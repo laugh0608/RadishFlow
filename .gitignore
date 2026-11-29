@@ -3,8 +3,9 @@
 **/*.rs.bk
 *.pdb
 
-# Independent local research repository; never part of the public repository.
+# Independent local repositories.
 /private-resources/
+/private-commercial/
 
 # Cargo mutants
 **/mutants.out*/

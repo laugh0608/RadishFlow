@@ -1,6 +1,6 @@
 # RadishFlow 开发路线图
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 ## 用途
 
@@ -224,6 +224,8 @@ QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也�
 工程可信度继续归 P3：按选定工况补焓参考态 / 潜热、PH 等所需 Flash 和单元能量衡算，以独立基准验证。现有 Mixer、Valve、Heater / Cooler 的简化行为见 [热力学模型](thermo/mvp-model.md#单元近似与能量解释)；这些改进不等待完整插件系统，目录 / COM 成功也不替代物理证据。循环块、EO 与动态仍按各自模型能力和退出标准推进。
 
 ### 插件与公共 API 的实施切片
+
+[公共底座与商业扩展方案](architecture/commercial-boundary.md)建议先沿 MC2 用同一公开模型验证独立参数包与公开 Help，再按客户模型的实际需要进入 MC3。本地商业仓及其隔离已建立，公共底座沿用根许可证，运行时扩展接口待对应切片评审。模块归属、依赖与阶段见[架构进度图](architecture/architecture-map.html)。
 
 2026-11-13 归档 [COBIA 分阶段接入计划](topics/capeopen-pmc-adapter.md#cobia-分阶段接入计划)：Mac 为主开发，Windows x64 做真实 PME 验收；后续按接入条件、独立验证、有限 PMC 和产品化推进，当前暂不接入或安装 SDK。该计划不替换既有 COM 层，不是核心开发前置；第三方宿主仍归 MC3。
 

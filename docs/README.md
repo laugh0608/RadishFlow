@@ -1,6 +1,6 @@
 # RadishFlow Docs
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 ## 先读什么
 
@@ -11,6 +11,8 @@
 3. `topics/README.md`
 4. `guides/studio-quick-start.md`
 5. `architecture/overview.md`
+
+[打开单文件架构与进度图](architecture/architecture-map.html)，可按模块展开、按状态筛选并追踪上下游；商业扩展的仓库划分与接入步骤见[公私边界方案](architecture/commercial-boundary.md)。
 
 阅读原则：
 

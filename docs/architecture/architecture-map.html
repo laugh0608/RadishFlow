@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="data:,">
+<title>RadishFlow · 架构与进度图</title>
+<style>
+* {box-sizing:border-box}
+:root {font-family:Inter,"PingFang SC","Microsoft YaHei",sans-serif;color:#192d30;background:#f4f5ee;--green:#15584d;--line:#c7d4c9;--muted:#526762}
+body {margin:0}
+header,main,footer {max-width:1700px;margin:auto;padding-inline:clamp(14px,3.1vw,54px)}
+header {height:56px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+.brand {display:flex;align-items:center;gap:10px;color:var(--green);font-size:19px;font-weight:750;letter-spacing:-.7px}
+.logo {width:22px;height:23px;background:linear-gradient(90deg,#186351 32%,transparent 32% 40%,#328570 40% 70%,transparent 70% 78%,#8caf64 78%);clip-path:polygon(0 0,100% 0,100% 40%,32% 100%,0 100%)}
+header small {margin-left:auto;color:var(--muted)}
+main {padding-bottom:10px}
+h1,h2,h3,p {margin:0}
+h1 {font-size:clamp(28px,3vw,46px);line-height:1.15;letter-spacing:-.045em}
+.intro {display:flex;align-items:end;justify-content:space-between;gap:20px;margin:25px 0 20px}
+.intro p {margin-top:9px;color:var(--muted);font-size:14px}
+a {color:var(--green);text-underline-offset:3px}
+.refs {display:flex;gap:18px;white-space:nowrap;font-size:13px}
+.controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+input,button,select {font:inherit}
+input,select,.action {border:1px solid var(--line);background:#fffefa;color:#223b35;border-radius:7px;padding:8px 12px;font-size:13px;min-height:36px}
+input {width:clamp(215px,26vw,390px)}
+button,select {cursor:pointer}
+button:hover,select:hover {border-color:#73998a}
+:focus-visible {outline:3px solid #0b776b;outline-offset:2px}
+.spacer {flex:1}
+.workspace {display:grid;grid-template-columns:minmax(0,1fr) minmax(250px,305px);border:1px solid var(--line);border-radius:13px;overflow:hidden;background:#fffefa}
+.workspaceHead {display:flex;align-items:center;gap:7px;padding:9px 14px;background:#f9faf5;border-bottom:1px solid var(--line)}
+.workspaceHead strong {color:var(--green);font-size:14px}
+#count {font-size:12px;color:var(--muted);margin-right:auto}
+.zoom {min-width:30px;min-height:30px;padding:1px 6px}
+#scale {font:12px ui-monospace,monospace;min-width:4ch;text-align:center}
+.board {min-width:0}
+#viewport {position:relative;height:clamp(450px,calc(100vh - 290px),920px);overflow:auto;overscroll-behavior:contain;background-color:#f5f7f0;background-image:radial-gradient(#cdd6c9 .8px,transparent .8px);background-size:17px 17px}
+#diagram {display:flex;width:max-content;min-width:100%;min-height:100%;padding:20px 26px;align-items:center}
+.group {display:flex;align-items:center}
+.children {display:flex;flex-direction:column;position:relative;padding-left:22px}
+.branch {display:flex;align-items:center;position:relative;padding:5px 0 5px 20px}
+.branch::before,.branch::after,.children::before {content:"";position:absolute;border-color:#a4bbae;border-style:solid;border-width:0}
+.children::before {top:50%;left:0;width:22px;border-top-width:1px}
+.branch::before {left:0;top:50%;width:20px;border-top-width:1px}
+.branch::after {left:0;top:0;bottom:0;border-left-width:1px}
+.branch:first-child::after {top:50%}
+.branch:last-child::after {bottom:50%}
+.branch:only-child::after {display:none}
+.node {display:flex;position:relative;align-items:stretch;width:196px;flex-shrink:0;border:1px solid #b8c8be;border-radius:8px;background:#fffefb;box-shadow:0 2px 3px #2d4d3210}
+.node[data-depth="0"] {width:150px;background:#205e50;border-color:#205e50;color:white}
+.node[data-depth="1"] {width:174px;background:#e7eee4;border-color:#a8bba9}
+.node[data-active="true"] {outline:2px solid #287d68;outline-offset:2px}
+.node .pick {min-width:0;flex:1;text-align:left;color:inherit}
+.pick,.fold {padding:7px 10px;background:transparent;border:0;font-size:13px}
+.pick {border-radius:8px}
+.pick strong {font-size:13px;display:block;line-height:1.4}
+.state {margin-top:3px;display:inline-flex;align-items:center;gap:6px;color:#4f615a;font-size:11px;font-weight:500;line-height:1.35}
+.node[data-depth="0"] .state {color:#eff8e9}
+.dot {width:8px;height:8px;flex-shrink:0;border-radius:50%;background:var(--tone,#71837d);border:1px solid #0002}
+.fold {color:inherit;border-left:1px solid #a1b7a54d;font-size:15px;min-width:30px;padding:2px 5px}
+.pick:hover,.fold:hover {background:#a3b69a26}
+#detail {background:#fffefa;border-left:1px solid var(--line);padding:19px 18px;overflow:auto;max-height:calc(clamp(450px,100vh - 290px,920px) + 49px)}
+.kicker {font-size:11px;font-weight:700;color:var(--green);letter-spacing:.12em}
+#detail h2 {font-size:23px;line-height:1.35;margin:12px 0 6px;overflow-wrap:anywhere}
+#detail p {font-size:14px;line-height:1.75;color:#40544d}
+.meta {margin:12px 0 17px;display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px}
+.meta .state {margin:0;border-radius:4px;padding:4px 7px;background:#f0f2ea;color:#283d34}
+.section {border-top:1px solid #dde4d9;margin-top:17px;padding-top:13px}
+.section h3 {margin-bottom:7px;color:#53665c;font-size:12px}
+.chips {display:flex;flex-wrap:wrap;gap:5px}
+.chip {border-radius:5px;border:1px solid #d2dbd1;background:#f3f6ee;font-size:12px;color:#215c4a;padding:5px 7px;text-align:left}
+.path {font-size:11px;color:#647569;line-height:1.6;margin-top:7px}
+#detail a {font-size:13px;overflow-wrap:anywhere}
+.empty {font-size:15px;text-align:center;padding:32px}
+footer {padding-bottom:18px}
+details {font-size:12px;color:var(--muted);line-height:1.8}
+summary {cursor:pointer;color:var(--green);font-weight:600}
+details p {padding:4px 0}
+noscript {display:block;padding:20px}
+@media(max-width:960px) {.workspace{grid-template-columns:minmax(0,1fr) 250px}.intro{align-items:start}.refs{flex-direction:column;gap:5px}#diagram{padding-inline:14px}}
+@media(max-width:720px) {header{height:44px}.intro{margin:16px 0;display:block}.refs{flex-direction:row;margin-top:12px}.controls{gap:5px}.controls input{flex:1;min-width:160px}.controls .spacer{display:none}.workspace{display:block}#detail{border-left:none;border-top:1px solid var(--line);max-height:none}#viewport{height:50vh;min-height:300px}.node{width:163px}.node[data-depth="0"]{width:115px}.node[data-depth="1"]{width:136px}.children{padding-left:13px}.branch{padding-left:12px}.children::before{width:13px}.branch::before{width:12px}.refs a{font-size:12px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-11-29</small></header>
+<main>
+<div class="intro"><div><h1>架构与进度图</h1><p>沿树查看模块归属，点选节点追踪上下游与验收依据。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
+<div class="controls" aria-label="图谱工具">
+<input type="search" id="search" aria-label="搜索模块、阶段或实现" placeholder="搜索模块、阶段或实现">
+<select id="status" aria-label="筛选节点状态"><option value="">全部状态</option></select>
+<button class="action" id="reset">返回总览</button><span class="spacer"></span>
+<button class="action" id="expand">展开全树</button>
+</div>
+<div class="workspace">
+<section class="board" aria-label="架构树"><div class="workspaceHead"><strong>模块关系</strong><span id="count" aria-live="polite"></span><button class="action zoom" id="minus" aria-label="缩小">−</button><span id="scale">100%</span><button class="action zoom" id="plus" aria-label="放大">＋</button></div>
+<div id="viewport" tabindex="0" aria-label="可横向及纵向滚动的架构图"><div id="diagram"></div></div></section>
+<aside id="detail" aria-label="节点详情"></aside>
+</div>
+<noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
+</main>
+<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>实现基线为 2026-11-28 的 dev 提交 976bc777，本地私仓、隔离及许可决策更新至 11 月 29 日。先维护所属专题，再更新本文件 map-data 内同一 ID 的阶段、状态、依据与上游；下游自动反查。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
+<script type="application/json" id="map-data">
+[
+  {"id": "rf", "parent": "", "title": "RadishFlow", "status": "部分交付", "stage": "P1–P7", "note": "Rust 桌面流程模拟平台。当前优先补齐工程、装配、执行与结果链路。里程碑与独立物理资格分别验收。", "source": "status/current.md", "upstream": []},
+  {"id": "work", "parent": "rf", "title": "工作台与工程", "status": "部分交付", "stage": "P1 / P2", "note": "从输入、编辑到保存和结果审阅。桌面壳、工程状态与计算内核分别拥有自己的数据。", "source": "architecture/app-architecture.md", "upstream": []},
+  {"id": "core", "parent": "rf", "title": "模拟与工程计算", "status": "部分交付", "stage": "P2–P6", "note": "从物质身份到热力学、单元、执行计划及设备任务。各模型按物系、规格和基准独立验收。", "source": "architecture/simulation-platform.md", "upstream": []},
+  {"id": "platform", "parent": "rf", "title": "接口、交付与演进", "status": "部分交付", "stage": "P2 / P7", "note": "外部调用、商业接入、发布证据和长期装置工程。", "source": "architecture/overview.md", "upstream": []},
+  {"id": "studio", "parent": "work", "title": "桌面与画布", "status": "部分交付", "stage": "P1", "note": "Rust eframe/egui 原生桌面。Home、物性、设备、流程图、运行和结果已有代表路径。", "source": "topics/studio-main-workflow.md", "upstream": ["commands"]},
+  {"id": "shell", "parent": "studio", "title": "Studio 桌面壳", "status": "已接通", "stage": "P1", "note": "apps/radishflow-studio 组合窗口、文件 IO、界面和命令消费者。Web 管理台另属控制面规划。", "source": "architecture/app-architecture.md", "upstream": ["ui"]},
+  {"id": "home", "parent": "shell", "title": "Home 与空白项目", "status": "阶段已验", "stage": "MVP β / macOS 后续", "note": "从示例或空白工程进入受控流程，可返回 Home 并重开。", "source": "guides/studio-quick-start.md", "upstream": ["save"]},
+  {"id": "ui", "parent": "studio", "title": "应用状态 rf-ui", "status": "已接通", "stage": "AF4 / AF5", "note": "持有工程草稿、输入事务、只读查询和结果呈现，桌面与无界面路径逐步复用。", "source": "architecture/app-architecture.md", "upstream": ["model"]},
+  {"id": "canvas", "parent": "studio", "title": "画布、端口与导航", "status": "部分交付", "stage": "P1 / Studio", "note": "Studio 绘制图元和连线；已有六类单元编辑、断开及候选重连的 macOS 证据。", "source": "architecture/canvas-interaction-contract.md", "upstream": ["model", "graph"]},
+  {"id": "canvascrate", "parent": "canvas", "title": "rf-canvas 独立实现", "status": "占位", "stage": "架构目标", "note": "crate 只有占位函数，实际画布代码归 Studio。独立拆分要有真实复用需求。", "source": "architecture/overview.md", "upstream": []},
+  {"id": "style", "parent": "studio", "title": "颜色、主题与流股图层", "status": "部分交付", "stage": "V0–V4", "note": "V1 动效与 V2 三类图层经 macOS 代表验证；气相分率图层暂缓评审。三维和动态回放另有前置。", "source": "topics/color-and-state-system.md", "upstream": ["result"]},
+  {"id": "browser", "parent": "studio", "title": "变量与对象浏览器", "status": "部分交付", "stage": "VB0–VB3", "note": "按稳定对象身份浏览变量及关注项，进料单值、批量编辑与 CLI 只读首片已接入。", "source": "topics/variable-and-object-browser.md", "upstream": ["commands", "model"]},
+  {"id": "spec", "parent": "studio", "title": "规格检查与建模辅助", "status": "部分交付", "stage": "A1 / A2", "note": "就绪检查、候选提示与显式接受共用正式事务；通用结构自由度、优化和未来 Agent 按场景展开。", "source": "topics/modeling-assistance-and-specifications.md", "upstream": ["catalog", "graph"]},
+  {"id": "project", "parent": "work", "title": "工程模型与存储", "status": "部分交付", "stage": "P1 / AF0–AF5", "note": "工程保存用户选择、连接和规格，运行上下文、布局和授权缓存各自拥有生命周期。", "source": "topics/project-lifecycle-storage.md", "upstream": []},
+  {"id": "types", "parent": "project", "title": "身份、量和错误 rf-types", "status": "已接通", "stage": "基础层", "note": "ID、相标签、诊断及单位转换共享；计算约定为 K、Pa、mol/s 和摩尔分率。", "source": "reference/units-and-conventions.md", "upstream": []},
+  {"id": "units", "parent": "types", "title": "单位集与输入输出", "status": "部分交付", "stage": "U2 / U3", "note": "单位目录、输入草稿、显示偏好及消费者换算逐步统一；上下文基准换算依赖可用物性。I5 单独跟踪。", "source": "topics/units-and-quantity-system.md", "upstream": []},
+  {"id": "model", "parent": "project", "title": "对象模型 rf-model", "status": "已接通", "stage": "AF0", "note": "工程持有组分选择、单元、端口、流股及设备任务。持久输入与求解时可变状态分离。", "source": "architecture/overview.md", "upstream": ["types"]},
+  {"id": "stream", "parent": "model", "title": "物流股与连接身份", "status": "阶段已验", "stage": "AF5 / macOS", "note": "稳定流股引用关联工程输入与执行快照；检查器区分工程值、当前值、过期和失败。", "source": "topics/modeling/material-stream.md", "upstream": ["types"]},
+  {"id": "commands", "parent": "project", "title": "草稿、正式命令与撤销", "status": "已接通", "stage": "P1 / AF4", "note": "草稿经校验后提交到工程修订；取消、撤销或重做经同一领域入口。", "source": "architecture/app-architecture.md", "upstream": ["model"]},
+  {"id": "storage", "parent": "project", "title": "编解码 rf-store", "status": "已接通", "stage": "工程 v1–v4", "note": "项目、sidecar、偏好、物性及授权缓存分别编解码。按消费者能力保护整份工程。", "source": "topics/project-lifecycle-storage.md", "upstream": ["model"]},
+  {"id": "save", "parent": "storage", "title": "打开、保存与另存", "status": "阶段已验", "stage": "限定路径 / macOS", "note": "目标变化、覆盖复核、误选工程文件和写失败重试已有原生验证；跨平台证据另行跟踪。", "source": "status/current.md", "upstream": ["commands"]},
+  {"id": "versions", "parent": "storage", "title": "v3 工程区与 v4 能力", "status": "已接通", "stage": "G0 / QS1–QS4", "note": "从独立设备至流程计划和 v4 关联逐项协商；未识别能力走只读保护。", "source": "topics/project-lifecycle-storage.md", "upstream": []},
+  {"id": "db", "parent": "storage", "title": "数据库与目录服务", "status": "规划", "stage": "按消费者评审", "note": "当前本地工程以版本化文件保存。完整组分库、远端资产目录和控制面持久化各按消费者设计。", "source": "topics/property-basis-and-components.md", "upstream": []},
+  {"id": "af1", "parent": "project", "title": "原生面板不可见调查", "status": "待补证", "stage": "AF1", "note": "两版各三轮未复现，原故障二进制缺失，根因待定。AF2 工作可独立推进。", "source": "status/current.md", "upstream": []},
+  {"id": "run", "parent": "work", "title": "运行、诊断与结果", "status": "部分交付", "stage": "AF3–AF5 / N0–N5", "note": "一个运行绑定输入、会话和工程修订，只有符合接收条件的结果可成为 Current。", "source": "topics/runtime-messages-and-diagnostics.md", "upstream": []},
+  {"id": "task", "parent": "run", "title": "任务、取消与结果守卫", "status": "阶段已验", "stage": "AF3 / macOS", "note": "后台正式执行与取消回执可区分；晚到和跨会话结果受接收守卫约束。", "source": "topics/runtime-messages/scenarios-and-acceptance.md", "upstream": ["solve", "commands"]},
+  {"id": "trace", "parent": "run", "title": "步骤、单步和条件停点", "status": "阶段已验", "stage": "N2–N4 / macOS Mixer", "note": "可审阅实际步骤、单步和按出口温度停点。循环内部控制按算法另验。", "source": "topics/runtime-messages/run-control-and-watch-conditions.md", "upstream": ["task"]},
+  {"id": "diag", "parent": "run", "title": "问题定位与衡算失败", "status": "部分交付", "stage": "N1 / S-09 / Q10", "note": "残差及三类衡算失败摘要已贯通限定 Rust、Studio 和 CLI 路径。", "source": "topics/runtime-messages/execution-trace-and-convergence.md", "upstream": ["task"]},
+  {"id": "result", "parent": "run", "title": "结果快照与资格", "status": "已接通", "stage": "AF5", "note": "Current、Stale、Missing、Failed 与所属运行可追踪，审阅及导出复用已接收的数值。", "source": "reference/solve-snapshot-results.md", "upstream": ["task"]},
+  {"id": "export", "parent": "result", "title": "结果导出与复核", "status": "阶段已验", "stage": "AF5 / macOS", "note": "TXT、CSV、JSON 输出覆盖复核、窄窗、失败与重试已验；工程数据表按已有字段交付。", "source": "guides/review-solve-results.md", "upstream": []},
+  {"id": "report", "parent": "result", "title": "工程报告与案例比较", "status": "规划", "stage": "P7", "note": "完整报告、能源与经济分析和跨方案差异需要独立任务、可信结果和适用准则。", "source": "topics/results-review-diagnostics.md", "upstream": ["basis"]},
+  {"id": "prop", "parent": "core", "title": "组分、数据与物性包", "status": "部分交付", "stage": "AF2b / MC2 / P3", "note": "工程选组分和一个物性包；包身份、参数来源与数值求值分层管理。", "source": "topics/property-basis-and-components.md", "upstream": []},
+  {"id": "comp", "parent": "prop", "title": "组分目录与选用", "status": "阶段已验", "stage": "P1 / macOS", "note": "内置二元示例支持查询、项目选择、引用保护与逐股进料核对。", "source": "topics/property/component-catalog-and-selection.md", "upstream": ["model"]},
+  {"id": "pure", "parent": "comp", "title": "纯组分记录", "status": "已接通", "stage": "演示包", "note": "身份、名称与模型所需的 Antoine / 热容数据按组分描述，缺失项可识别。", "source": "topics/property-basis-and-components.md", "upstream": []},
+  {"id": "binary", "parent": "comp", "title": "二元交互参数", "status": "规划", "stage": "P3 / 按方法", "note": "按组分对、方向和温度依赖声明参数；C2 研究与通用产品参数库分别推进。", "source": "topics/property-basis-and-components.md", "upstream": ["pure"]},
+  {"id": "mixture", "parent": "comp", "title": "混合物与流股组成", "status": "已接通", "stage": "小流程", "note": "工程持有组分 ID 与各流股的摩尔分率，装配时检查顺序、非负性及组成。", "source": "topics/modeling/material-stream.md", "upstream": ["pure"]},
+  {"id": "pseudo", "parent": "comp", "title": "油品、伪组分与固体", "status": "规划", "stage": "行业需求", "note": "由 assay、切割或非常规物料表征生成带来源的组分；需独立模型和验收数据。", "source": "architecture/simulation-platform.md", "upstream": []},
+  {"id": "packages", "parent": "prop", "title": "rf-property-package 装配", "status": "已接通", "stage": "AF2b / MC2", "note": "枚举 manifest，按需校验 payload，构建单次本地物性与闪蒸上下文。", "source": "topics/modeling/model-catalog-and-runtime.md", "upstream": ["storage"]},
+  {"id": "origin", "parent": "packages", "title": "版本、指纹与来源", "status": "已接通", "stage": "AF2b / AF5", "note": "记录实际 payload 指纹、来源和数值实现标识；完整固定历史版本的重放仍须设计。", "source": "architecture/overview.md", "upstream": []},
+  {"id": "multipack", "parent": "packages", "title": "跨工段多物性绑定", "status": "规划", "stage": "MC2 后续", "note": "首个多包工段需对齐组分、相映射、焓基准，并核对跨包物料与能量衡算。", "source": "topics/property-basis-and-components.md", "upstream": []},
+  {"id": "analysis", "parent": "prop", "title": "物性分析与数据回归", "status": "规划", "stage": "P3 / P7", "note": "性质曲线、相图、参数估算和不确定度分析可独立消费物性服务；拟合产生新版本参数。", "source": "architecture/simulation-platform.md", "upstream": ["thermo"]},
+  {"id": "physics", "parent": "core", "title": "热力学与相平衡", "status": "部分交付", "stage": "P3 / C2", "note": "当前产品以演示物性及限定显热路径运行。研究候选、工程资格和产品装配各有证据。", "source": "thermo/mvp-model.md", "upstream": []},
+  {"id": "thermo", "parent": "physics", "title": "性质服务 rf-thermo", "status": "已接通", "stage": "演示 / 单相显热", "note": "计算服务接收已解析参数和状态，供单元与闪蒸调用。", "source": "architecture/overview.md", "upstream": ["packages"]},
+  {"id": "antoine", "parent": "thermo", "title": "Antoine 与理想 K 值", "status": "已接通", "stage": "MVP", "note": "自然对数与 kPa 系数约定；由饱和压和总压求 K。需公开单位换算与演示物性限制。", "source": "thermo/mvp-model.md", "upstream": ["pure"]},
+  {"id": "enthalpy", "parent": "thermo", "title": "显热、热容与参考态", "status": "阶段已验", "stage": "定压单气相切片", "note": "给定温区、气相常热容和 298.15 K 基准，支持有限显热路径及闭合复核。", "source": "thermo/mvp-model.md", "upstream": ["mixture"]},
+  {"id": "eos", "parent": "thermo", "title": "立方型状态方程", "status": "研究中", "stage": "C2-A", "note": "PR76 作为相平衡研究候选，气液和密度证据按性质分别补齐。产品装配另审。", "source": "thermo/mvp-model.md", "upstream": []},
+  {"id": "activity", "parent": "thermo", "title": "活度系数与混合规则", "status": "规划", "stage": "P3 后续", "note": "按非理想液相场景选模型，先明确组分对参数、适用域和独立平衡数据。", "source": "architecture/simulation-platform.md", "upstream": ["binary"]},
+  {"id": "transport", "parent": "thermo", "title": "黏度、导热与输运性质", "status": "规划", "stage": "P3 后续", "note": "设备和管网需求给出温压范围、相态和误差标准，再接入具体关联式。", "source": "thermo/mvp-model.md", "upstream": []},
+  {"id": "flash", "parent": "physics", "title": "TP 闪蒸 rf-flash", "status": "已接通", "stage": "MVP", "note": "Rachford–Rice 计算相区、相分率和相组成；当前理想 K 体系有回归样例。", "source": "thermo/mvp-model.md", "upstream": ["thermo", "antoine"]},
+  {"id": "ph", "parent": "flash", "title": "PH / PS 与多相闪蒸", "status": "规划", "stage": "P3 后续", "note": "需要一致的焓熵参考态、相态模型和独立基准；支持的规格须逐项声明。", "source": "thermo/mvp-model.md", "upstream": ["enthalpy"]},
+  {"id": "c2", "parent": "physics", "title": "压缩液密度与独立留出", "status": "待补证", "stage": "C2-A", "note": "广义 Pcm 候选已技术审阅；Parrish 原页、复用依据和独立二元留出矩阵待补，C2-B / C3 待审。", "source": "thermo/mvp-model.md", "upstream": []},
+  {"id": "ops", "parent": "core", "title": "单元与设备工程", "status": "部分交付", "stage": "MC0 / MC1 / G / H", "note": "单元按端口、规格和可用算法能力装配；设备校核还可作为独立工况任务。", "source": "topics/equipment-design-and-rating.md", "upstream": []},
+  {"id": "catalog", "parent": "ops", "title": "内建模型目录 rf-unitops", "status": "已接通", "stage": "AF2a / MC1", "note": "七类内建模型由目录和工厂描述。工程保存实例与参数，任务按计划构造运行对象。", "source": "topics/modeling/model-catalog-and-runtime.md", "upstream": ["model"]},
+  {"id": "feed", "parent": "catalog", "title": "Feed 进料源", "status": "已接通", "stage": "内建", "note": "显式输入 T、P、F、z，写入 outlet 流股。缺组成可定位到进料流股。", "source": "topics/unitops/feed-source.md", "upstream": ["stream", "mixture"]},
+  {"id": "heater", "parent": "catalog", "title": "Heater 加热器", "status": "已接通", "stage": "内建 / 显热切片", "note": "支持限定温压调节；单相显热路径可指定出口温度或热负荷，按固定压力和温区验证。", "source": "topics/unitops/heater-cooler.md", "upstream": ["enthalpy"]},
+  {"id": "cooler", "parent": "catalog", "title": "Cooler 冷却器", "status": "已接通", "stage": "内建 / 显热切片", "note": "热负荷取正表示向物料供热。共享热模型，保留冷却器身份与规格检查。", "source": "topics/unitops/heater-cooler.md", "upstream": ["enthalpy"]},
+  {"id": "mixer", "parent": "catalog", "title": "Mixer 混合器", "status": "已接通", "stage": "内建", "note": "原路径以流量加权温度；限定单气相显热路径另做焓衡算。按所选模型解释结果。", "source": "topics/unitops/mixer.md", "upstream": ["stream"]},
+  {"id": "valve", "parent": "catalog", "title": "Valve 阀门", "status": "已接通", "stage": "内建", "note": "简化模型按出口压力降压并保持入口温度；等焓节流需要 PH 能力。", "source": "topics/unitops/valve.md", "upstream": ["stream"]},
+  {"id": "drum", "parent": "catalog", "title": "Flash Drum 闪蒸罐", "status": "已接通", "stage": "内建", "note": "给定条件下执行 TP 闪蒸，产生汽、液出口流股及分相结果。", "source": "topics/unitops/flash-drum.md", "upstream": ["flash"]},
+  {"id": "split", "parent": "catalog", "title": "Splitter 分流器", "status": "已接通", "stage": "QS1–QS4", "note": "按比例分流，共享受控物料衡算、响应或方程能力，参与显式回流和联立场景。", "source": "topics/modeling/recycle-and-block-execution.md", "upstream": ["stream"]},
+  {"id": "basis", "parent": "ops", "title": "工程基础、来源与工况", "status": "部分交付", "stage": "G0 / G2-B", "note": "设计条件、来源与覆盖随独立设备任务保存；后续变更影响与证据复核按工况推进。", "source": "topics/engineering-basis-and-cases.md", "upstream": ["model"]},
+  {"id": "sizing", "parent": "basis", "title": "分离器尺寸与固定校核", "status": "阶段已验", "stage": "S1 / S2-A / C1", "note": "独立尺寸、逐行校核、固定采纳已有代表验证；分离器与流程关联另审。", "source": "topics/equipment/separator-sizing-and-rating.md", "upstream": []},
+  {"id": "hx", "parent": "basis", "title": "换热器设计与套管校核", "status": "部分交付", "stage": "H3", "note": "双侧热工与独立工况校核已接通；可关联两侧流股或解除关联后独立复算。", "source": "topics/equipment/heat-exchanger-design-and-rating.md", "upstream": ["result"]},
+  {"id": "h3edit", "parent": "hx", "title": "独立工况入口编辑", "status": "待评审", "stage": "近期下一步", "note": "以冷侧 40／50 mol/s 区分取消、保存重开与显式复算。解除关联已有验收。", "source": "status/current.md", "upstream": []},
+  {"id": "futureops", "parent": "ops", "title": "扩展单元族", "status": "规划", "stage": "P3 / P7", "note": "泵与压机、塔器、管道、反应器、固体处理按模型和消费者增加。", "source": "architecture/simulation-platform.md", "upstream": ["catalog"]},
+  {"id": "reaction", "parent": "futureops", "title": "反应集与动力学", "status": "规划", "stage": "P7", "note": "化学计量、速率基准、反应热和催化条件由反应集定义；反应器引用所选机理。", "source": "architecture/simulation-platform.md", "upstream": ["mixture", "thermo"]},
+  {"id": "solver", "parent": "core", "title": "流程图与求解策略", "status": "部分交付", "stage": "P3 / P4", "note": "工程拓扑、正式计划和数学问题分别建模；能力检查在执行前完成。", "source": "topics/modeling/solver-strategies-and-assembly.md", "upstream": []},
+  {"id": "graph", "parent": "solver", "title": "流程校验 rf-flowsheet", "status": "已接通", "stage": "P1 / AF", "note": "检查端口和流股引用、一源一汇及入口压力上下文；终端流可无 sink。", "source": "architecture/overview.md", "upstream": ["model"]},
+  {"id": "solve", "parent": "solver", "title": "执行分派 rf-solver", "status": "已接通", "stage": "AF / QS", "note": "共享稳态入口按显式计划组装与执行，Studio、CLI、FFI 的支持范围分别声明。", "source": "topics/modeling/solver-strategies-and-assembly.md", "upstream": ["graph", "catalog", "packages"]},
+  {"id": "sequential", "parent": "solve", "title": "序贯模块与无回路计划", "status": "阶段已验", "stage": "MVP / QS", "note": "按流程依赖逐单元执行，保留中间流股和步骤，支持受控小流程。", "source": "topics/flowsheet-modeling-and-solve.md", "upstream": ["feed", "drum"]},
+  {"id": "recycle", "parent": "solve", "title": "递归分块与撕裂回流", "status": "阶段已验", "stage": "QS1 限定域", "note": "固定温压物料回路及限定压力显热回流可运行；收敛需独立复核残差。", "source": "topics/modeling/recycle-and-block-execution.md", "upstream": ["mixer", "split"]},
+  {"id": "sm", "parent": "solve", "title": "联立模块与仿射响应", "status": "阶段已验", "stage": "QS2 限定域", "note": "固定温压的有限 Feed / Mixer / Splitter 响应组成耦合问题，分别验算模块和整块衡算。", "source": "topics/modeling/simultaneous-modular-block.md", "upstream": ["mixer", "split"]},
+  {"id": "eo", "parent": "solve", "title": "联立方程与物料反算", "status": "阶段已验", "stage": "QS3 限定域", "note": "已验物料 EO 正向与单比例反算；数值补验已完成，平台残项独立跟踪。", "source": "topics/modeling/equation-oriented-block.md", "upstream": ["feed", "split"]},
+  {"id": "mixed", "parent": "solve", "title": "混合分区与串联回流", "status": "阶段已验", "stage": "QS4 / M1–M3", "note": "Local 与正向物料 EO 可组合；M3 两区串联已贯通核心、v4、CLI v15 和 macOS Studio。", "source": "topics/modeling/mixed-serial-recycle.md", "upstream": ["recycle", "eo"]},
+  {"id": "backend", "parent": "solver", "title": "通用数值后端与设计规格", "status": "规划", "stage": "P3 / P4 / P7", "note": "按数学问题引入稀疏求解、缩放与导数能力；设计规格先选有界目标、可调输入和独立基准。", "source": "topics/modeling/solver-strategies-and-assembly.md", "upstream": []},
+  {"id": "interop", "parent": "platform", "title": "自动化与互操作", "status": "部分交付", "stage": "P2 / PMC", "note": "外部调用经共享工程命令或窄 C 接口接入，COM 生命周期归 .NET。", "source": "architecture/overview.md", "upstream": []},
+  {"id": "cli", "parent": "interop", "title": "无界面 CLI", "status": "已接通", "stage": "至 v16", "note": "Studio 的 CLI 消费工程、查询、运行与诊断；v16 提供 Q10 失败回执，协议与文件格式独立版本化。", "source": "reference/headless-cli.md", "upstream": ["commands", "result"]},
+  {"id": "ffi", "parent": "interop", "title": "rf-ffi 与 bindings/c", "status": "已接通", "stage": "C ABI", "note": "engine 句柄、JSON、错误及字符串释放形成窄接口。外调范围按 ABI 版本判断。", "source": "capeopen/boundary.md", "upstream": ["solve"]},
+  {"id": "pmc", "parent": "interop", "title": ".NET 10 Unit Operation PMC", "status": "部分交付", "stage": "CAPE-OPEN / Windows", "note": "桥接自有单元，使外部 PME 可调用。含注册工具、SampleHost 和契约测试。", "source": "topics/capeopen-pmc-adapter.md", "upstream": ["ffi"]},
+  {"id": "pme", "parent": "pmc", "title": "Windows x64 PME 复验", "status": "待补证", "stage": "PME 门禁", "note": "物料治理已在本机检查；真实目标宿主场景、版本、平台需按 runbook 留证。", "source": "capeopen/pme-validation.md", "upstream": []},
+  {"id": "host", "parent": "interop", "title": "第三方 PMC 宿主与 COBIA", "status": "规划", "stage": "MC3 / 独立评审", "note": "加载外部 PMC 与对外提供自有 PMC 分开验收。COBIA 有分期规划，SDK 接入待审。", "source": "topics/capeopen-pmc-adapter.md", "upstream": []},
+  {"id": "auto", "parent": "interop", "title": "动作树、COM 自动化与录制", "status": "规划", "stage": "P2", "note": "复用变量、动作与正式命令，从语义录制到可参数化回放；已有变量查询可作为起点。", "source": "architecture/simulation-platform.md", "upstream": ["browser", "commands"]},
+  {"id": "biz", "parent": "platform", "title": "商业扩展与公开 Help", "status": "部分交付", "stage": "本地隔离已验", "note": "商业仓已建，数据包、运行接入与公开 Help 按各自切片推进。公开基础流程继续用公开资产验证。", "source": "architecture/commercial-boundary.md", "upstream": []},
+  {"id": "license", "parent": "biz", "title": "公共底座使用许可", "status": "阶段已验", "stage": "底座许可已确认", "note": "项目所有者确认公共底座继续沿用 source-available 根 LICENSE。SDK 与第三方资产各自核对许可。", "source": "architecture/auth-entitlement-architecture.md", "upstream": []},
+  {"id": "research", "parent": "biz", "title": "研究资料库", "status": "已接通", "stage": "本地治理", "note": "private-resources 为独立无远端资料仓，来源、审阅、再分发权限分别记录。", "source": "development/private-research-resources.md", "upstream": []},
+  {"id": "commercial", "parent": "biz", "title": "本地商业实现仓", "status": "阶段已验", "stage": "Git 与打包隔离", "note": "RadishFlowCommercial 已在 private-commercial 独立建仓，无远端。主仓索引、Git 归档和 Windows 合成打包夹具已验。", "source": "architecture/commercial-boundary.md", "upstream": ["license"]},
+  {"id": "packtrial", "parent": "commercial", "title": "首个授权参数包", "status": "待评审", "stage": "MC2 上的首片", "note": "两套合成参数、同一公开流程。对照显式选包、版本来源、缺包恢复与实例独立性。", "source": "architecture/commercial-boundary.md", "upstream": ["packages", "origin"]},
+  {"id": "plugin", "parent": "commercial", "title": "客户单元与专有算法", "status": "规划", "stage": "MC3", "note": "可信首方先静态组合，独立安装有需求时再定宿主兼容与故障隔离。验证升级、拒绝和缺模块重开。", "source": "architecture/simulation-platform.md", "upstream": ["catalog", "solve"]},
+  {"id": "remotecalc", "parent": "commercial", "title": "严格保密的远端计算", "status": "规划", "stage": "按需 / P7", "note": "按整任务或批次调用，先确认现场数据出域权限和延迟；本地装配当前拒绝 remote-only。", "source": "architecture/auth-entitlement-architecture.md", "upstream": ["control"]},
+  {"id": "help", "parent": "biz", "title": "公开模型帮助与示例", "status": "待评审", "stage": "首篇建议", "note": "现有指南可用。拟从 Antoine 和 TP Flash 开始，写明方程、单位、有效域、验证范围及恢复路径。", "source": "architecture/commercial-boundary.md", "upstream": ["antoine", "flash", "guides"]},
+  {"id": "control", "parent": "platform", "title": "账户、资产与控制面", "status": "部分交付", "stage": "独立平台规划", "note": "客户端已有 DTO、租约、缓存和 transport；本仓无可部署后端闭环。", "source": "architecture/auth-entitlement-architecture.md", "upstream": []},
+  {"id": "cache", "parent": "control", "title": "客户端授权与离线缓存", "status": "已接通", "stage": "桌面侧", "note": "应用编排清单、租约和缓存包元信息，工程文档独立保存。", "source": "architecture/auth-entitlement-architecture.md", "upstream": ["storage"]},
+  {"id": "service", "parent": "control", "title": "控制面服务与管理 Web", "status": "规划", "stage": "独立切片", "note": "服务端管理授权范围、资产和分发；管理台单独建设。", "source": "topics/platform/control-plane-service.md", "upstream": []},
+  {"id": "login", "parent": "control", "title": "账户与联合登录", "status": "规划", "stage": "M0 待审", "note": "身份来源、客户端授权及账户操作须定范围，真实 OIDC 部署另验。", "source": "topics/platform/account-and-federated-login.md", "upstream": []},
+  {"id": "apikey", "parent": "control", "title": "公共 API 权限与配额", "status": "规划", "stage": "P2 / P7", "note": "外部凭据、操作和资源权限、撤销和任务预算由控制面评审；数值热路径只使用已装配服务。", "source": "topics/platform/public-api-and-access-control.md", "upstream": ["service"]},
+  {"id": "quality", "parent": "platform", "title": "验证、文档与发布", "status": "部分交付", "stage": "贯穿各阶段", "note": "软件回归、独立物理验证、平台验收、发布分别记录。", "source": "status/current.md", "upstream": []},
+  {"id": "guides", "parent": "quality", "title": "使用指南与字段参考", "status": "已接通", "stage": "MVP 滚动维护", "note": "现有 guides / reference 记录操作、工程字段、单位和结果定义，可为公开 Help 供稿。", "source": "README.md", "upstream": []},
+  {"id": "test", "parent": "quality", "title": "集成、golden 与独立基准", "status": "已接通", "stage": "持续回归", "note": "tests/rust-integration、flash/thermo golden 与 solver/thermo 独立验证按各自问题解释。", "source": "thermo/mvp-model.md", "upstream": []},
+  {"id": "ci", "parent": "quality", "title": "xtask、CI 与固定工具链", "status": "已接通", "stage": "工程治理", "note": "治理、文本、格式、Clippy 和测试经统一检查；Rust 1.96.0 与锁定依赖构成当前正式基线。", "source": "status/current.md", "upstream": []},
+  {"id": "i5", "parent": "quality", "title": "I5 与跨平台原生路径", "status": "待补证", "stage": "受控延期", "note": "Windows / Linux 原生键盘、保存与输出等按节点集中补验；代表性 macOS 验证可单独引用。", "source": "topics/units/requirements-traceability.md", "upstream": []},
+  {"id": "release", "parent": "quality", "title": "安装器与正式发布", "status": "待评审", "stage": "发布门禁", "note": "尚无正式 tag / release，v26.5.1-dev 为历史 staging；发布前 GUI、PME 与跨平台项各自核销。", "source": "status/current.md", "upstream": ["ci", "pme", "i5"]},
+  {"id": "future", "parent": "platform", "title": "动态、瞬态与装置工程", "status": "规划", "stage": "P5–P7 / DT", "note": "面向时间演化、工程研究和装置运行的长期路线，各子任务按模型需求进入。", "source": "architecture/simulation-platform.md", "upstream": []},
+  {"id": "dynamic", "parent": "future", "title": "动态积存与控制", "status": "规划", "stage": "P5", "note": "从单容器积存、压流、稳态初始化起步，逐步接控制器、事件、ODE / DAE 和时间轨迹。", "source": "architecture/simulation-platform.md", "upstream": ["model", "thermo"]},
+  {"id": "batch", "parent": "dynamic", "title": "间歇与半间歇配方", "status": "规划", "stage": "P5", "note": "按阶段与条件切换，跟踪仿真时钟、加出料、能量和批次收支。", "source": "architecture/simulation-platform.md", "upstream": []},
+  {"id": "transient", "parent": "future", "title": "管网与分布参数瞬态", "status": "规划", "stage": "P6", "note": "先验一维单相管段的空间 / 时间收敛与守恒，再扩热耦合及多相网络。", "source": "architecture/simulation-platform.md", "upstream": ["transport"]},
+  {"id": "study", "parent": "future", "title": "敏感性、优化与工程分析", "status": "规划", "stage": "P7", "note": "参数估算、优化、数据协调和不确定度传播各有目标、约束、来源及独立结果。", "source": "architecture/simulation-platform.md", "upstream": ["result"]},
+  {"id": "twin", "parent": "future", "title": "装置工程与数字孪生", "status": "规划", "stage": "DT0–DT4", "note": "从资产组织、历史验证，到在线只读跟踪、动态情景与优化建议；各阶段独立验收。", "source": "radishflow-mvp-roadmap.md", "upstream": ["basis"]},
+  {"id": "helpmodel", "parent": "help", "title": "方法页与上下文帮助", "status": "规划", "stage": "首条 Help 路径", "note": "建议以稳定模型名链接公式、输入单位、默认参数依据、调用示例和诊断；公开与客户增补手册各自生成。", "source": "architecture/commercial-boundary.md", "upstream": []},
+  {"id": "sign", "parent": "commercial", "title": "构建、签发与客户分发", "status": "待评审", "stage": "首包之后", "note": "私有流水线锁定公共版本并依清单组包；交付签名、客户资格及更新回退按首个产品评审。", "source": "architecture/commercial-boundary.md", "upstream": ["cache", "ci"]},
+  {"id": "sdk", "parent": "plugin", "title": "公开 SDK 与兼容测试", "status": "规划", "stage": "P7", "note": "至少一个真实插件经历版本演进后发布宿主约定、示例、兼容测试及独立许可。", "source": "radishflow-mvp-roadmap.md", "upstream": ["license"]},
+  {"id": "clientweb", "parent": "service", "title": "控制面 Web 管理台", "status": "规划", "stage": "独立平台切片", "note": "面向运维人员管理身份、授权与资产；设计与桌面工程建模入口分别评审。", "source": "topics/platform/control-plane-web-ui.md", "upstream": ["login"]},
+  {"id": "timeplot", "parent": "dynamic", "title": "轨迹、事件与检查点", "status": "规划", "stage": "N5 / V4", "note": "时间状态、运行回放、断点与恢复依赖真实动态执行记录。", "source": "topics/runtime-messages/run-control-and-watch-conditions.md", "upstream": []},
+  {"id": "dt1", "parent": "twin", "title": "历史数据与单设备验证", "status": "规划", "stage": "DT0 / DT1", "note": "确定资产、工况和模型关系，按数据权利导入历史记录，在独立时间窗验证单设备模型。", "source": "radishflow-mvp-roadmap.md", "upstream": []},
+  {"id": "dt2", "parent": "twin", "title": "在线只读跟踪与运行反馈", "status": "规划", "stage": "DT2–DT4", "note": "处理迟到、缺测和失效，区分在线观测、动态试算和优化建议。现场自动下发另审。", "source": "radishflow-mvp-roadmap.md", "upstream": ["dt1"]}
+]
+</script>
+<script>
+'use strict';
+const nodes = JSON.parse(document.getElementById('map-data').textContent);
+const byId = new Map(nodes.map(node => [node.id, node]));
+const children = new Map(nodes.map(node => [node.id, []]));
+const consumers = new Map(nodes.map(node => [node.id, []]));
+for (const node of nodes) {
+  if (node.parent) children.get(node.parent).push(node.id);
+  for (const id of node.upstream) consumers.get(id).push(node.id);
+}
+const colors = {'阶段已验':'#21815f','已接通':'#377d91','部分交付':'#558175','待补证':'#b2662e','待评审':'#8b6094','研究中':'#9a7332','占位':'#787976','规划':'#a1aca4'};
+const find = id => document.getElementById(id);
+const diagram = find('diagram');
+const viewport = find('viewport');
+const detail = find('detail');
+const search = find('search');
+const status = find('status');
+for (const name of Object.keys(colors)) status.add(new Option(name, name));
+function element(tag, className, content) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (content !== undefined) el.textContent = content;
+  return el;
+}
+function lineage(id) {
+  const path = [];
+  for (let node = byId.get(id); node; node = byId.get(node.parent)) path.unshift(node.id);
+  return path;
+}
+function badge(node) {
+  const label = element('span','state');
+  const dot = element('span','dot');
+  dot.style.setProperty('--tone',colors[node.status]);
+  label.append(dot,node.status);
+  return label;
+}
+const root = nodes.find(node => !node.parent);
+const initial = [root.id,...children.get(root.id)];
+let opened = new Set(initial);
+let selected = root.id;
+let zoom = window.innerWidth < 720 ? 0.8 : 1;
+function setZoom(value) {
+  zoom = Math.max(0.5,Math.min(1.5,Math.round(value * 10) / 10));
+  diagram.style.zoom = zoom;
+  find('scale').textContent = Math.round(100 * zoom) + '%';
+  find('minus').disabled = zoom === 0.5;
+  find('plus').disabled = zoom === 1.5;
+}
+function makeButton(label, className, action) {
+  const button = element('button',className,label);
+  button.addEventListener('click',action);
+  return button;
+}
+function section(name) {
+  const area = element('div','section');
+  area.append(element('h3','',name));
+  detail.append(area);
+  return area;
+}
+function listRelations(name, ids) {
+  if (!ids.length) return;
+  const items = element('div','chips');
+  for (const id of ids) {
+    items.append(makeButton(byId.get(id).title,'chip',() => jump(id)));
+  }
+  section(name).append(items);
+}
+function showDetails(node) {
+  detail.replaceChildren(element('div','kicker','节点详情'));
+  detail.append(element('div','path',lineage(node.id).slice(0,-1).map(id => byId.get(id).title).join(' / ') || '架构根节点'));
+  detail.append(element('h2','',node.title));
+  const meta = element('div','meta');
+  meta.append(badge(node),element('span','',node.stage));
+  detail.append(meta,element('p','',node.note));
+  listRelations('下一级模块',children.get(node.id));
+  if (node.id === root.id) listRelations('当前评审与补验',['h3edit','c2','af1','i5','pme','packtrial']);
+  listRelations('上游 · 输入、服务或前提',node.upstream);
+  listRelations('下游 · 使用此节点',consumers.get(node.id));
+  const source = element('a','',node.source.split('/').pop() + ' ↗');
+  source.href = '../' + node.source;
+  section('状态与范围依据').append(source);
+  detail.scrollTop = 0;
+}
+function activate(id) {
+  const prior = diagram.querySelector('[data-active="true"]');
+  if (prior) {
+    prior.dataset.active = 'false';
+    prior.querySelector('.pick').setAttribute('aria-pressed','false');
+  }
+  selected = id;
+  const card = document.getElementById('card-' + id);
+  if (card) {
+    card.dataset.active = 'true';
+    card.querySelector('.pick').setAttribute('aria-pressed','true');
+  }
+  showDetails(byId.get(id));
+}
+function reveal(id, moveFocus) {
+  const card = document.getElementById('card-' + id);
+  if (!card) return;
+  const rect = card.getBoundingClientRect();
+  const frame = viewport.getBoundingClientRect();
+  if (rect.left < frame.left || rect.right > frame.right) viewport.scrollLeft += rect.left - frame.left - 18;
+  if (rect.top < frame.top || rect.bottom > frame.bottom) viewport.scrollTop += rect.top - frame.top - frame.height / 2 + rect.height / 2;
+  if (moveFocus) card.querySelector('.pick').focus({preventScroll:true});
+}
+function jump(id) {
+  search.value = status.value = '';
+  for (const parent of lineage(id).slice(0,-1)) opened.add(parent);
+  selected = id;
+  draw();
+  reveal(id,true);
+}
+function draw() {
+  const query = search.value.trim().toLocaleLowerCase();
+  const filtering = Boolean(query || status.value);
+  const hits = nodes.filter(node =>
+    (!status.value || node.status === status.value) &&
+    (!query || [node.title,node.stage,node.note,node.id].join(' ').toLocaleLowerCase().includes(query)));
+  const visible = filtering ? new Set(hits.flatMap(node => lineage(node.id))) : null;
+  find('expand').disabled = filtering;
+  diagram.replaceChildren();
+  if (!hits.length) {
+    diagram.append(element('p','empty','没有匹配节点。可更换关键词或清除状态筛选。'));
+    find('count').textContent = '0 项匹配';
+    detail.replaceChildren(element('p','','请调整筛选条件。'));
+    return;
+  }
+  if (filtering && !hits.some(node => node.id === selected)) selected = hits[0].id;
+  if (!filtering && lineage(selected).slice(0,-1).some(id => !opened.has(id))) selected = root.id;
+  let displayed = 0;
+  function branch(id, depth) {
+    const node = byId.get(id);
+    displayed++;
+    const group = element('div','group');
+    const card = element('div','node');
+    card.id = 'card-' + id;
+    card.dataset.depth = depth;
+    card.dataset.active = id === selected ? 'true' : 'false';
+    const pick = makeButton('', 'pick', () => activate(id));
+    pick.setAttribute('aria-label',node.title + ' · ' + node.status);
+    pick.setAttribute('aria-pressed',String(id === selected));
+    pick.append(element('strong','',node.title),badge(node));
+    card.append(pick);
+    const kids = children.get(id).filter(child => !visible || visible.has(child));
+    const expanded = filtering || opened.has(id);
+    if (kids.length && !filtering) {
+      const fold = makeButton(expanded ? '−' : '+','fold',() => {
+        selected = id;
+        if (expanded) opened.delete(id);
+        else opened.add(id);
+        draw();
+        reveal(id,false);
+        document.querySelector('#card-' + id + ' .fold').focus({preventScroll:true});
+      });
+      fold.setAttribute('aria-label',(expanded ? '收起' : '展开') + node.title);
+      fold.setAttribute('aria-expanded',String(expanded));
+      card.append(fold);
+    }
+    group.append(card);
+    if (kids.length && expanded) {
+      const list = element('div','children');
+      for (const child of kids) {
+        const item = element('div','branch');
+        item.append(branch(child,depth + 1));
+        list.append(item);
+      }
+      group.append(list);
+    }
+    return group;
+  }
+  diagram.append(branch(root.id,0));
+  find('count').textContent = filtering ? hits.length + ' 项匹配 · 含归属路径' : displayed + ' / ' + nodes.length + ' 个节点';
+  showDetails(byId.get(selected));
+}
+function filterChanged() {
+  draw();
+  reveal(selected,false);
+}
+search.addEventListener('input',filterChanged);
+status.addEventListener('change',filterChanged);
+find('reset').addEventListener('click',() => {
+  opened = new Set(initial);
+  selected = root.id;
+  search.value = status.value = '';
+  draw();
+  viewport.scrollTo(0,0);
+});
+find('expand').addEventListener('click',() => {
+  opened = new Set(nodes.map(node => node.id));
+  draw();
+  reveal(selected,false);
+});
+find('minus').addEventListener('click',() => setZoom(zoom - 0.1));
+find('plus').addEventListener('click',() => setZoom(zoom + 0.1));
+setZoom(zoom);
+draw();
+</script>
+</body>
+</html>
