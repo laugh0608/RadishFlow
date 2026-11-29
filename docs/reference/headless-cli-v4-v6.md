@@ -1,6 +1,6 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
@@ -76,7 +76,7 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 - 显式尺度使用 `scaling={kind:"explicit_couplings",values:[...]}`，每项含 `stream`、`source`、`sink`、`component_id`、`variable_mol_s` 与 `residual_mol_s`。前两类端口 / 流股引用沿 IdentityRef / Port，支持前序 receipt；必须完整覆盖所有联立块，重复 / 缺项 / 错绑定不自动补齐。形状合法但图未就绪可配置，Run 明确拒绝。
 - `run_flow` 同时检查物理与计划修订；`flow_plan` 查询输出规范配置、就绪诊断、耦合预览和内存所需能力。v5 `connect_exact` 可省略 `sink` 创建产品出口，显式 null 拒绝；旧 v4 仍要求 `sink`。
 - 成功结果为 `execution_kind="simultaneous_modular"`，含真实生产者 `streams`、`blocks`、`final_units`、`coupling` / `linear` 和 `costs`，不伪造 tears 或迭代次数。失败只有 `diagnostic_evidence`（含底层 `error_code` 和可选诊断 `code`），不提供正式 fields / streams；Stale / Missing 同样不提供值。未取得数值为 null；失败证据中的 NaN / ±Infinity 为 `{non_finite:"nan"|"positive_infinity"|"negative_infinity"}`，不折叠成 null。字段明细归 D06-04。
-- `origin.execution.plan` 包含冻结 method、capability、response / acceptance 版本、规范配置 SHA-256 及实际 `core_method`；包加载失败时 core_method 为 null，implementation 为 `not-invoked`。实际包来源只取本次已加载事实。
+- 有执行记录时，`origin.execution.plan` 给出冻结的方法、能力、response / acceptance 版本与配置 SHA-256，`core_method` 记录实际核心方法。若已确认在调用前因物性包到期而停止，`core_method` 为 `null`，`origin.execution.solver_implementation` 为 `not-invoked`。求解器返回失败时仍记录实际实现。同步准备失败时整个 `origin.execution` 为 `null`。 [流程结果来源](solve-snapshot-results.md#当前资格来源与动作守卫)
 - Project 响应的 `project_schema_version` / `file_sha256` 继续表示入口原文件；另列 `in_memory_required_project_schema_version` / `in_memory_required_capabilities`，不暗示内存已保存。影响确认前缀为 `headless-v5-confirm-v1:`，不接受 v3 / v4 摘要；普通配置 / Run 无额外确认。
 
 [四成员公开工程](../../examples/flowsheets/fixed-tp-cross-recycle-binary-hydrocarbon.rfproj.json)采用 α=0.6、β=0.25，内部模板刻意不是正确解。先运行[查询模板](../../examples/automation/query-cross-recycle-v5.request.json)，再填写[运行模板](../../examples/automation/run-cross-recycle-v5.request.template.json)的既有有效缓存路径；也可用[正式动作建图模板](../../examples/automation/build-cross-recycle-v5.request.template.json)从空工况创建同一模型、配置并 Run。文件改动后重新查询 SHA；CLI 不创建物性缓存、不保存工程。

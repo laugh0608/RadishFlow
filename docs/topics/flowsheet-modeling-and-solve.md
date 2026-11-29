@@ -1,6 +1,6 @@
 # 流程图建模与求解闭环
 
-更新时间：2026-11-25
+更新时间：2026-11-29
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -350,6 +350,10 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
+- [ ] **下次优先验收 Mixer 双入口旧名恢复后的重连（macOS Studio）。** Flash 的端口恢复和 Mixer 的多候选重连已分别验过，这次在同一份[公开双进料工程](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)副本上串起两步。
+  1. 先复算健康工程，记录进料端点以及气、液产品各自的流量和组成。仅把 Mixer 的两个入口改成不同的非标准名称，保留原流股，再运行触发 `invalid_port_signature`。
+  2. 执行 `Restore canonical ports` 后，核对 `inlet_a`、`inlet_b` 都留空，两股进料及各自的 Feed 出口仍在。先取消一次候选选择，核对连接和修订，再把 `stream-feed-a` 接回 `inlet_a`，将 `stream-feed-b` 接回余下的 `inlet_b`。
+  3. 撤销、重做重连并保存。新进程重开后，按流股 ID 逐条核对 Feed 出口和 Mixer 入口，再显式复算，对照基准的两股产品。Mixer 的入口互换也可能得到相同的混合结果，因此端点和数值须分别核对。
 - [x] 在双进料 Mixer 上实现并验收[重连候选与画布端口联动](#重连候选与画布端口联动)。
 - [ ] 在既定 Windows / Linux 原生验证节点补验单元重命名，覆盖名称输入、撤销 / 重做、原生另存、重开及复算。macOS 逐类证据见 B1-3。
 

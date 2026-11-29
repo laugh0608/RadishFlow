@@ -1,6 +1,6 @@
 # 本地无界面运行接口
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 本地脚本与适配器从这里查询 CLI v1–v16 的命令和兼容边界。v4–v6 的请求字段与回执示例集中在[固定温压求解计划参考](headless-cli-v4-v6.md)。
 
@@ -269,6 +269,8 @@ adopt_geometry.target 为 `{kind:"new", tag, name, copy_case}` 或 `{kind:"exist
 采纳始终先返回退出码 6 的审阅提案。preview 还包含本次候选尺寸、输入、来源、方法、限制、旧 / 新几何和完整固定证据。摘要排除执行身份和耗时，包含资源选择及调整内容；重放重新计算、重新验证当前资格。确认后输出 task / geometry、唯一 case（适用时）和 source（本次设计来源），created_sources 列出复制来源映射。复制来源在摘要中按原来源身份命名，不依赖生成字符串；原工程归档证据不套用当前身份归一化。
 
 运行回执的 outcome 区分 completed / start_failed / blocked / skipped；completed 另含 terminal（succeeded / failed / cancelled / infrastructure_failed）、reception（applied / discarded）、execution（request 范围的 step）、诊断及当时的 result。执行失败退出 4；开始前的正式门禁拒绝退出 3；版本错误仍退出 2。只有成功且接收的计算可继续后续动作，最终查询依然独立执行并保留原失败优先级。
+
+对新进程的 `run_flow` 请求，若缓存索引缺少所选包，退出 3，流程查询返回 `missing`，无 `origin` 字段。若索引有记录但包已到期或要求远端求值，退出 4，流程查询返回 `failed`。诊断说明具体原因，`origin.execution.solver_implementation` 为 `not-invoked`，`package` 为 `null`。若同步准备时发现缓存长度不符，同样退出 4，步骤为 `start_failed`，结果的 `origin.execution` 为 `null`。 [结果来源字段](solve-snapshot-results.md#当前资格来源与动作守卫)
 
 result 为 Current / Stale / Missing / Failed 的小写标记，仅 current 含数值和规范 SI 单位。设备结果 origin 包含任务 / case / geometry 版本、输入及证据 generation、方法和 basis / source 版本；流程 origin 包含真实 solver、package、payload 指纹及数据来源。所有运行引用只属于本次请求；重新启动不会恢复结果。显式 rate 算法成功但 conclusion 为 exceeded 是有效校核结果，退出 0 不表示满足工程准则或验证了物理精度。
 

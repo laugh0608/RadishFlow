@@ -73,7 +73,7 @@ Topics 按“整体规划 → 大专题（一级轨道）→ 子专题（二级�
 | --- | --- |
 | `development/agent-collaboration.md` | Agent 任务推进、操作授权、环境边界、验证选择和文档归位规则 |
 | `development/code-style.md` | 跨语言代码风格、命名、抽象和 review 判断标准 |
-| `development/private-research-resources.md` | 独立私有资料库、索引与公开提交 / 打包隔离 |
+| `development/private-research-resources.md` | 本地资料仓与商业实现仓、资料索引、主仓提交与打包隔离 |
 
 ## Guides
 
