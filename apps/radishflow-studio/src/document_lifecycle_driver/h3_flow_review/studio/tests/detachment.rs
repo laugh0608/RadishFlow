@@ -276,4 +276,40 @@ fn detachment_of_one_of_two_pairs_preserves_other_inputs_and_the_ordinary_write_
         panic!("linked sibling unavailable")
     };
     assert_eq!(detached, *rating);
+
+    let inputs = reopened.saved_inputs();
+    assert!(
+        inputs
+            .save_independent_cold_flow(&linked_member, 40.0)
+            .is_err()
+    );
+    inputs.save_independent_cold_flow(&member, 40.0).unwrap();
+    assert!(inputs.save_independent_cold_flow(&member, 45.0).is_err());
+    let edited = saved(&file.0);
+    assert_eq!(edited["engineering"]["tasks"][1], sibling);
+    assert_eq!(
+        edited["document"]["flowsheet"],
+        output["document"]["flowsheet"]
+    );
+    for path in [
+        "/document/revision",
+        "/engineering/tasks/0/revision",
+        "/engineering/tasks/0/case/revision",
+    ] {
+        assert_eq!(
+            edited.pointer(path).unwrap().as_u64().unwrap(),
+            output.pointer(path).unwrap().as_u64().unwrap() + 1
+        );
+    }
+    let (reloaded, _) = file.linked();
+    let inputs = reloaded.saved_inputs();
+    let task = inputs.case(&member).unwrap();
+    assert_eq!(task.geometry, before.geometry);
+    assert_eq!(task.case.cold.inlet.molar_flow_mol_s, Some(40.0));
+    let result = inputs
+        .rate(&member, RatingRevisions::from(task))
+        .unwrap()
+        .unwrap();
+    assert!((result.heat_duty_w - 5_521.707_636_437_1).abs() <= 1e-6);
+    assert_eq!(result.checks.cold_pressure_drop, LimitCheck::Passed);
 }

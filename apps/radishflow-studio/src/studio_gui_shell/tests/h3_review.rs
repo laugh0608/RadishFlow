@@ -1,3 +1,5 @@
+mod inlet_edit;
+
 use super::*;
 use crate::studio_gui_shell::locale::tr;
 use egui::accesskit::{Action, ActionRequest, NodeId, Role, TreeUpdate};

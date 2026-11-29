@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 ## 用途
 
@@ -35,7 +35,7 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 保持可靠性、固定工具链及跨平台回归；I5、未验平台和发布前 GUI / PME 门禁不变。
 
-### 最近进展（截至 2026-11-28）
+### 最近进展（截至 2026-11-29）
 
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
 - PR #20 已合入 `master` 并回灌 `dev`（`a26de5b2`）。
@@ -49,7 +49,7 @@
 
 ### 下一步
 
-- [ ] 评审 [H3 独立工况入口编辑](../topics/equipment/heat-exchanger-design-and-rating.md#接下来事项)，用冷侧 40／50 mol/s 核对取消、保存重开与复算。
+- [x] macOS 已验 [H3 独立工况冷侧入口编辑](../topics/equipment/heat-exchanger-design-and-rating.md#h3-独立工况冷侧入口编辑)。取消保留原值，保存重开后显式复算。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流) 已接通 v4、CLI v12 与 Studio。
 - [x] [AF3-V10 macOS 原版等待中返回](../topics/runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) 已在同一窗口验证草稿保留、取消回执拒收、旧 Current 保留和显式重跑接收。

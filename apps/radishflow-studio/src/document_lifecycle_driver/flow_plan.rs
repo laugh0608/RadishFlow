@@ -107,6 +107,7 @@ pub(super) fn parse_v4(
                 4,
                 &mut p.engineering,
                 contents,
+                path,
             ) {
                 return Ok(review);
             }

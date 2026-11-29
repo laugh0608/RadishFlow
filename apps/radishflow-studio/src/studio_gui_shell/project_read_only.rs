@@ -6,12 +6,15 @@ mod association_editor;
 mod detachment;
 mod h3;
 mod h3_flow;
+mod inlet_editor;
 
 use association_editor::{AssociationEditorView, EditorAction};
 
 struct ReviewControls {
     escape: bool,
     edit_available: bool,
+    inlet_available: bool,
+    edit_inlet: Option<inlet_editor::ColdInletEditor>,
     focus_edit: bool,
     edit: Option<EquipmentCaseKey>,
     unlink: Option<EquipmentCaseKey>,
@@ -59,6 +62,7 @@ pub(super) struct ReadOnlyProjectView {
     h3_flow: h3_flow::ReviewState,
     independent_tab: bool,
     detachment: Option<detachment::DetachmentView>,
+    inlet_editor: Option<inlet_editor::ColdInletEditor>,
     association_editable: bool,
     editor: Option<AssociationEditorView>,
     focus_edit: bool,
@@ -81,6 +85,7 @@ impl ReadOnlyProjectView {
             h3_flow: h3_flow::ReviewState::default(),
             independent_tab: false,
             detachment: None,
+            inlet_editor: None,
             association_editable,
             editor: None,
             focus_edit: false,
@@ -142,6 +147,14 @@ impl ReadyAppState {
             self.render_h3_detachment(ctx);
             return true;
         }
+        if self
+            .read_only_project
+            .as_ref()
+            .is_some_and(|v| v.inlet_editor.is_some())
+        {
+            self.render_h3_inlet_editor(ctx);
+            return true;
+        }
         let Some(view) = &mut self.read_only_project else {
             return false;
         };
@@ -153,6 +166,15 @@ impl ReadyAppState {
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut controls = ReviewControls {
             escape,
+            edit_inlet: None,
+            inlet_available: self.h3_flow_run.is_idle()
+                && self
+                    .platform_host
+                    .modeling_inputs()
+                    .workspace
+                    .document_path
+                    .as_deref()
+                    .is_none_or(|path| !paths_match(path, &view.path)),
             edit_available: view.association_editable && self.h3_flow_run.is_idle(),
             focus_edit: std::mem::take(&mut view.focus_edit),
             edit: None,
@@ -164,7 +186,9 @@ impl ReadyAppState {
             });
         }
         if let StudioReadOnlyProject::H3Flow(project) = view.project.as_mut() {
-            controls.edit_available &= project.activity(&self.h3_flow_run).is_none();
+            let idle = project.activity(&self.h3_flow_run).is_none();
+            controls.edit_available &= idle;
+            controls.inlet_available &= idle;
             if project.saved_inputs().independent_cases().next().is_some() {
                 egui::TopBottomPanel::top("h3-case-kinds").show(ctx, |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -206,6 +230,9 @@ impl ReadyAppState {
             } else if let Some(member) = controls.unlink {
                 view.detachment = Some(detachment::DetachmentView::new(member));
                 ctx.request_repaint();
+            } else if let Some(editor) = controls.edit_inlet {
+                view.inlet_editor = Some(editor);
+                ctx.request_repaint();
             } else if let Some(member) = controls.edit {
                 view.enter_association_editor(member);
                 ctx.request_repaint();
@@ -224,6 +251,9 @@ impl ReadyAppState {
                 .render(ctx, project, &view.path, self.locale, &mut controls);
             if close || close_requested {
                 self.close_read_only_project();
+            } else if let Some(editor) = controls.edit_inlet {
+                view.inlet_editor = Some(editor);
+                ctx.request_repaint();
             } else if let Some(member) = controls.edit {
                 view.enter_association_editor(member);
                 ctx.request_repaint();

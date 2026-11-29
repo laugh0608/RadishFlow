@@ -102,7 +102,7 @@ noscript {display:block;padding:20px}
 </div>
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
-<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>实现基线为 2026-11-28 的 dev 提交 976bc777，本地私仓、隔离及许可决策更新至 11 月 29 日。先维护所属专题，再更新本文件 map-data 内同一 ID 的阶段、状态、依据与上游；下游自动反查。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
+<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>全图以 2026-11-28 的 dev 提交 976bc777 为底稿。11 月 29 日复核了本地私仓、隔离、许可和 H3 独立工况冷侧入口编辑。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>随模块变更更新，每周收工复核。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
 <script type="application/json" id="map-data">
 [
   {"id": "rf", "parent": "", "title": "RadishFlow", "status": "部分交付", "stage": "P1–P7", "note": "Rust 桌面流程模拟平台。当前优先补齐工程、装配、执行与结果链路。里程碑与独立物理资格分别验收。", "source": "status/current.md", "upstream": []},
@@ -168,7 +168,7 @@ noscript {display:block;padding:20px}
   {"id": "basis", "parent": "ops", "title": "工程基础、来源与工况", "status": "部分交付", "stage": "G0 / G2-B", "note": "设计条件、来源与覆盖随独立设备任务保存；后续变更影响与证据复核按工况推进。", "source": "topics/engineering-basis-and-cases.md", "upstream": ["model"]},
   {"id": "sizing", "parent": "basis", "title": "分离器尺寸与固定校核", "status": "阶段已验", "stage": "S1 / S2-A / C1", "note": "独立尺寸、逐行校核、固定采纳已有代表验证；分离器与流程关联另审。", "source": "topics/equipment/separator-sizing-and-rating.md", "upstream": []},
   {"id": "hx", "parent": "basis", "title": "换热器设计与套管校核", "status": "部分交付", "stage": "H3", "note": "双侧热工与独立工况校核已接通；可关联两侧流股或解除关联后独立复算。", "source": "topics/equipment/heat-exchanger-design-and-rating.md", "upstream": ["result"]},
-  {"id": "h3edit", "parent": "hx", "title": "独立工况入口编辑", "status": "待评审", "stage": "近期下一步", "note": "以冷侧 40／50 mol/s 区分取消、保存重开与显式复算。解除关联已有验收。", "source": "status/current.md", "upstream": []},
+  {"id": "h3edit", "parent": "hx", "title": "独立工况冷侧入口编辑", "status": "阶段已验", "stage": "H3 / v4 / macOS", "note": "取消保留 40 mol/s 及原结果。保存 50 mol/s 后须显式复算，仅冷侧压降超限。上游冷进料保持 40 mol/s。", "source": "topics/equipment/heat-exchanger-design-and-rating.md", "upstream": ["units", "save"]},
   {"id": "futureops", "parent": "ops", "title": "扩展单元族", "status": "规划", "stage": "P3 / P7", "note": "泵与压机、塔器、管道、反应器、固体处理按模型和消费者增加。", "source": "architecture/simulation-platform.md", "upstream": ["catalog"]},
   {"id": "reaction", "parent": "futureops", "title": "反应集与动力学", "status": "规划", "stage": "P7", "note": "化学计量、速率基准、反应热和催化条件由反应集定义；反应器引用所选机理。", "source": "architecture/simulation-platform.md", "upstream": ["mixture", "thermo"]},
   {"id": "solver", "parent": "core", "title": "流程图与求解策略", "status": "部分交付", "stage": "P3 / P4", "note": "工程拓扑、正式计划和数学问题分别建模；能力检查在执行前完成。", "source": "topics/modeling/solver-strategies-and-assembly.md", "upstream": []},
@@ -296,7 +296,7 @@ function showDetails(node) {
   meta.append(badge(node),element('span','',node.stage));
   detail.append(meta,element('p','',node.note));
   listRelations('下一级模块',children.get(node.id));
-  if (node.id === root.id) listRelations('当前评审与补验',['h3edit','c2','af1','i5','pme','packtrial']);
+  if (node.id === root.id) listRelations('当前评审与补验',['c2','af1','i5','pme','packtrial']);
   listRelations('上游 · 输入、服务或前提',node.upstream);
   listRelations('下游 · 使用此节点',consumers.get(node.id));
   const source = element('a','',node.source.split('/').pop() + ' ↗');

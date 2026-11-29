@@ -75,6 +75,17 @@ impl ReviewState {
                         close = true;
                     }
                     controls.association_button(ui, self.selected.as_ref(), l, false);
+                    if controls.inlet_available
+                        && project.schema_version() == rf_store::project_v4::VERSION
+                        && let Some(task) = self.selected.as_ref().and_then(|key| project.case(key))
+                        && task.case.flow_association.is_none()
+                        && button(ui, tr(l, "编辑冷侧入口流量", "Edit cold inlet flow")).clicked()
+                    {
+                        controls.edit_inlet = Some(super::inlet_editor::ColdInletEditor::new(
+                            task,
+                            project.display_units(),
+                        ));
+                    }
                 });
                 ui.separator();
                 egui::ScrollArea::vertical()

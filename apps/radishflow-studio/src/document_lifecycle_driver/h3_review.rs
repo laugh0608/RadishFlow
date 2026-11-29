@@ -6,6 +6,9 @@ use rf_store::{
     StoredDocumentMetadata, StoredProjectDocument, project_v3::StoredEngineeringInputs, sha256_hex,
 };
 use rf_types::units::DisplayUnitSet;
+use std::path::{Path, PathBuf};
+
+mod inlet_edit;
 use rf_ui::engineering::{
     EquipmentCaseKey,
     concentric_tube::{ConcentricTubeRating, RatingRevisions, SavedRatingError, rate_saved_case},
@@ -18,6 +21,7 @@ pub struct StudioH3Review {
     pub(super) revision: u64,
     metadata: StoredDocumentMetadata,
     sha256: String,
+    source: PathBuf,
     units: DisplayUnitSet,
     inputs: StoredEngineeringInputs,
 }
@@ -28,8 +32,16 @@ pub(super) fn open(
     schema_version: u32,
     engineering: &mut Option<StoredEngineeringInputs>,
     contents: &str,
+    source: &Path,
 ) -> Option<StudioProjectOpen> {
-    let view = StudioH3Review::take(document, units, schema_version, engineering, contents)?;
+    let view = StudioH3Review::take(
+        document,
+        units,
+        schema_version,
+        engineering,
+        contents,
+        source,
+    )?;
     Some(StudioProjectOpen::ReadOnly(Box::new(
         StudioReadOnlyProject::H3(Box::new(view)),
     )))
@@ -42,12 +54,14 @@ impl StudioH3Review {
         schema_version: u32,
         engineering: &mut Option<StoredEngineeringInputs>,
         contents: &str,
+        source: &Path,
     ) -> Option<Self> {
         if !engineering.as_ref()?.has_concentric_tube_rating() {
             return None;
         }
         Some(Self {
             original_json: contents.into(),
+            source: source.to_owned(),
             schema_version,
             revision: document.revision,
             metadata: document.metadata.clone(),
