@@ -48,6 +48,10 @@ impl Default for ReviewState {
 }
 
 impl ReviewState {
+    pub(super) fn selected_member(&self) -> Option<&EquipmentCaseKey> {
+        self.selected.as_ref()
+    }
+
     pub(super) fn select_saved_case(&mut self, member: EquipmentCaseKey) {
         self.selected = Some(member);
     }

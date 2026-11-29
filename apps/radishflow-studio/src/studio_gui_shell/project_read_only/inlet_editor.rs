@@ -1,6 +1,5 @@
 //! Edit the selected independent inlet without disturbing the saved rating during drafting.
 use super::*;
-use radishflow_studio::StudioH3Review;
 use rf_model::equipment::ConcentricTubeRatingTask;
 use rf_types::units::{DisplayUnitSet, QuantityKind};
 use rf_ui::engineering::editor::QuantityDraft;
@@ -105,14 +104,6 @@ impl ColdInletEditor {
     }
 }
 
-fn independent_inputs(project: &StudioReadOnlyProject) -> Option<&StudioH3Review> {
-    match project {
-        StudioReadOnlyProject::H3(inputs) => Some(inputs),
-        StudioReadOnlyProject::H3Flow(flow) => Some(flow.saved_inputs()),
-        _ => None,
-    }
-}
-
 impl ReadyAppState {
     pub(super) fn render_h3_inlet_editor(&mut self, ctx: &egui::Context) {
         let view = self.read_only_project.as_mut().expect("H3 review");
@@ -121,12 +112,13 @@ impl ReadyAppState {
         let task = inputs
             .case(&editor.member)
             .expect("selected immutable case");
-        if ctx.input(|i| i.viewport().close_requested()) {
+        let action = if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            view.inlet_editor = None;
-            return;
-        }
-        match editor.render(ctx, self.locale, task, &view.path) {
+            Action::Cancel
+        } else {
+            editor.render(ctx, self.locale, task, &view.path)
+        };
+        match action {
             Action::Stay => return,
             Action::Cancel => {
                 view.inlet_editor = None;

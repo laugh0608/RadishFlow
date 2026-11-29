@@ -10,6 +10,16 @@ mod inlet_editor;
 
 use association_editor::{AssociationEditorView, EditorAction};
 
+fn independent_inputs(
+    project: &StudioReadOnlyProject,
+) -> Option<&radishflow_studio::StudioH3Review> {
+    match project {
+        StudioReadOnlyProject::H3(inputs) => Some(inputs),
+        StudioReadOnlyProject::H3Flow(flow) => Some(flow.saved_inputs()),
+        _ => None,
+    }
+}
+
 struct ReviewControls {
     escape: bool,
     edit_available: bool,
@@ -370,7 +380,7 @@ impl ReadyAppState {
         let view = self
             .read_only_project
             .as_ref()
-            .expect("returning from association editor");
+            .expect("returning to H3 review");
         let path = view.path.clone();
         if !force_reload
             && std::fs::read_to_string(&path)
@@ -380,8 +390,19 @@ impl ReadyAppState {
         }
         match read_studio_gui_project(&path) {
             Ok(StudioProjectOpen::ReadOnly(project)) => {
+                let mut next = ReadOnlyProjectView::new(path, project);
+                if (view.independent_tab || matches!(*view.project, StudioReadOnlyProject::H3(_)))
+                    && view.project.metadata().document_id == next.project.metadata().document_id
+                    && let Some(member) = view.h3.selected_member()
+                    && independent_inputs(&next.project)
+                        .and_then(|inputs| inputs.case(member))
+                        .is_some_and(|task| task.case.flow_association.is_none())
+                {
+                    next.h3.select_saved_case(member.clone());
+                    next.independent_tab = true;
+                }
                 self.close_read_only_project();
-                self.read_only_project = Some(ReadOnlyProjectView::new(path, project));
+                self.read_only_project = Some(next);
             }
             result => {
                 self.close_read_only_project();

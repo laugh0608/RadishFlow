@@ -49,7 +49,7 @@
 
 ### 下一步
 
-- [x] macOS 已验 [H3 独立工况冷侧入口编辑](../topics/equipment/heat-exchanger-design-and-rating.md#h3-独立工况冷侧入口编辑)。取消保留原值，保存重开后显式复算。
+- [x] macOS 已验 [H3 独立工况冷侧入口编辑](../topics/equipment/heat-exchanger-design-and-rating.md#h3-独立工况冷侧入口编辑)。保存后显式复算，关闭编辑页时核对来源并恢复工况。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流) 已接通 v4、CLI v12 与 Studio。
 - [x] [AF3-V10 macOS 原版等待中返回](../topics/runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) 已在同一窗口验证草稿保留、取消回执拒收、旧 Current 保留和显式重跑接收。
@@ -113,7 +113,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 
 最近通过记录：
 
-- 2026-11-28 macOS 全仓 Rust 2,397 项通过，1 项开发测量按标记跳过。见 [W48](../devlogs/2026-11/2026-W48.md)。
+- 2026-11-29 macOS 全仓 Rust 2,402 项通过，1 项开发测量按标记跳过。见 [W48](../devlogs/2026-11/2026-W48.md)。
 
 - 2026-11-22：PR #19 七项 CI 门禁全通过。跨平台原生、I5、PME 与发布验收见各专题。
 
