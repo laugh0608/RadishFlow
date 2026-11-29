@@ -18,14 +18,22 @@ fn lease_expiring_config() -> StudioRuntimeConfig {
     }
 }
 
-fn flash_drum_local_rules_config() -> (StudioRuntimeConfig, PathBuf) {
+fn shell_test_project_path(name: &str) -> PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
     let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("expected current timestamp")
         .as_nanos();
-    let project_path = std::env::temp_dir().join(format!(
-        "radishflow-studio-shell-local-rules-{timestamp}.rfproj.json"
-    ));
+    std::env::temp_dir().join(format!(
+        "radishflow-studio-shell-{name}-{}-{timestamp}-{sequence}.rfproj.json",
+        std::process::id()
+    ))
+}
+
+fn flash_drum_local_rules_config() -> (StudioRuntimeConfig, PathBuf) {
+    let project_path = shell_test_project_path("local-rules");
     let mut project = feed_heater_flash_binary_hydrocarbon_project();
     disconnect_unit_port(&mut project, "flash-1", "inlet");
     disconnect_unit_port(&mut project, "flash-1", "liquid");
@@ -50,17 +58,7 @@ pub(super) fn synced_workspace_config() -> StudioRuntimeConfig {
 }
 
 fn blank_workspace_config() -> (StudioRuntimeConfig, PathBuf) {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let sequence = NEXT.fetch_add(1, Ordering::Relaxed);
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("expected current timestamp")
-        .as_nanos();
-    let project_path = std::env::temp_dir().join(format!(
-        "radishflow-studio-shell-blank-project-{}-{timestamp}-{sequence}.rfproj.json",
-        std::process::id()
-    ));
+    let project_path = shell_test_project_path("blank-project");
     let project = StoredProjectFile::new(
         rf_model::Flowsheet::new("Blank Project"),
         StoredDocumentMetadata::new("blank-doc", "Blank Project", UNIX_EPOCH),
@@ -77,13 +75,7 @@ fn blank_workspace_config() -> (StudioRuntimeConfig, PathBuf) {
 }
 
 fn flash_drum_local_rules_synced_config() -> (StudioRuntimeConfig, PathBuf) {
-    let timestamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("expected current timestamp")
-        .as_nanos();
-    let project_path = std::env::temp_dir().join(format!(
-        "radishflow-studio-shell-local-rules-synced-{timestamp}.rfproj.json"
-    ));
+    let project_path = shell_test_project_path("local-rules-synced");
     let mut project = feed_heater_flash_binary_hydrocarbon_project();
     project
         .document

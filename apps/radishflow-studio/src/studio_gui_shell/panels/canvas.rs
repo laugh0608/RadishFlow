@@ -1,10 +1,12 @@
 use super::super::*;
 
+mod navigation;
 mod reconnect;
 mod streams;
 use streams::{
-    OpenPathEnd, canvas_stream_label_rect, paint_canvas_stream_label, paint_canvas_stream_line,
-    paint_canvas_stream_status_badges, paint_canvas_viewport_stream_focus, paint_flow_path_motion,
+    OpenPathEnd, STREAM_FOCUS_RADIUS, canvas_stream_label_rect, paint_canvas_stream_label,
+    paint_canvas_stream_line, paint_canvas_stream_status_badges,
+    paint_canvas_viewport_stream_focus, paint_flow_path_motion,
 };
 
 impl ReadyAppState {
@@ -482,7 +484,7 @@ impl ReadyAppState {
         let desired_size = egui::vec2(canvas_width.max(320.0), 280.0);
         let (rect, response) = ui.allocate_exact_size(desired_size, egui::Sense::click_and_drag());
         let fit_to_content = self.canvas_viewport_fit_to_content_requested;
-        let viewport_transform = if fit_to_content {
+        let mut viewport_transform = if fit_to_content {
             canvas_viewport_transform(rect, unit_blocks, stream_lines)
         } else {
             canvas_initial_viewport_transform(
@@ -492,6 +494,35 @@ impl ReadyAppState {
                 stream_lines,
             )
         };
+        let reconnect_ports = self.reconnect_picker.as_ref().and_then(|picker| {
+            picker.canvas_ports(
+                ui.ctx().cumulative_pass_nr(),
+                &self.platform_host.modeling_inputs().workspace,
+            )
+        });
+        if let Some(focus) = &view.viewport.focus
+            && !(focus.kind_label == "Stream" && reconnect_ports.is_some())
+            && self
+                .canvas_viewport_navigation
+                .take_pending_scroll_for_anchor(&focus.anchor_label)
+            && !fit_to_content
+            && let Some(target) = navigation::focus_bounds(
+                rect,
+                viewport_transform,
+                view,
+                focus,
+                self.canvas_unit_drag.as_ref(),
+                flow_path.and_then(|path| {
+                    unqualified_path_end.map(|end| (path.stream_id.as_str(), end))
+                }),
+            )
+        {
+            let delta = navigation::reveal_offset(rect, ui.clip_rect(), target);
+            viewport_transform.offset += delta;
+            self.canvas_initial_viewport_fit
+                .set_offset(viewport_transform.offset);
+            scroll_to_canvas_target(ui, target.translate(delta).expand(24.0), layer_legend);
+        }
         let current_viewport_offset = viewport_transform.offset;
         let painter = ui.painter_at(rect);
         paint_canvas_drop_surface(&painter, rect, pending_edit.is_some());
@@ -508,11 +539,7 @@ impl ReadyAppState {
             paint_canvas_surface_labels(&painter, rect, title, subtitle);
         }
 
-        let reconnect_overlay = self.reconnect_picker.as_ref().and_then(|picker| {
-            let ports = picker.canvas_ports(
-                ui.ctx().cumulative_pass_nr(),
-                &self.platform_host.modeling_inputs().workspace,
-            )?;
+        let reconnect_overlay = reconnect_ports.and_then(|ports| {
             reconnect::ReconnectOverlay::project(
                 rect,
                 &viewport_transform,
@@ -536,23 +563,10 @@ impl ReadyAppState {
             } else {
                 None
             };
-            let mut geometry = canvas_stream_line_geometry(rect, &viewport_transform, stream);
-            if let Some(end) = open_end {
-                end.shorten(&mut geometry);
-            }
+            let geometry = canvas_stream_line_geometry(rect, &viewport_transform, stream, open_end);
             let is_viewport_focus = self
                 .canvas_viewport_navigation
                 .is_active_anchor(&stream.line_id);
-            if self
-                .canvas_viewport_navigation
-                .take_pending_scroll_for_anchor(&stream.line_id)
-            {
-                scroll_to_canvas_target(
-                    ui,
-                    canvas_stream_line_hit_rect(geometry).expand(42.0),
-                    layer_legend,
-                );
-            }
             if is_viewport_focus {
                 paint_canvas_viewport_stream_focus(&painter, geometry);
             }
@@ -637,12 +651,6 @@ impl ReadyAppState {
             let is_viewport_focus = self
                 .canvas_viewport_navigation
                 .is_active_anchor(&anchor_label);
-            if self
-                .canvas_viewport_navigation
-                .take_pending_scroll_for_anchor(&anchor_label)
-            {
-                scroll_to_canvas_target(ui, unit_rect.expand(42.0), layer_legend);
-            }
             if is_viewport_focus {
                 paint_canvas_viewport_unit_focus(&painter, unit_rect);
             }
@@ -1108,12 +1116,17 @@ fn canvas_stream_line_geometry(
     rect: egui::Rect,
     viewport_transform: &CanvasViewportTransform,
     stream: &radishflow_studio::StudioGuiCanvasStreamLineViewModel,
+    open_end: Option<OpenPathEnd>,
 ) -> CanvasStreamLineGeometry {
     let geometry = canvas_stream_line_world_geometry(rect.width(), stream);
-    CanvasStreamLineGeometry {
+    let mut line = CanvasStreamLineGeometry {
         start: viewport_transform.world_pos_to_screen(rect, geometry.start),
         end: viewport_transform.world_pos_to_screen(rect, geometry.end),
+    };
+    if let Some(end) = open_end {
+        end.shorten(&mut line);
     }
+    line
 }
 
 fn canvas_stream_line_world_geometry(
@@ -1324,8 +1337,10 @@ fn paint_canvas_unit_block(
     );
 }
 
+const UNIT_FOCUS_MARGIN: f32 = 8.0;
+
 fn paint_canvas_viewport_unit_focus(painter: &egui::Painter, rect: egui::Rect) {
-    let focus_rect = rect.expand(8.0);
+    let focus_rect = rect.expand(UNIT_FOCUS_MARGIN);
     painter.rect_filled(
         focus_rect,
         7.0,
@@ -1501,7 +1516,7 @@ fn canvas_focus_callout_anchor(
         .iter()
         .find(|stream| stream.stream_id == callout.target_id)
         .map(|stream| {
-            let geometry = canvas_stream_line_geometry(rect, viewport_transform, stream);
+            let geometry = canvas_stream_line_geometry(rect, viewport_transform, stream, None);
             geometry.start.lerp(geometry.end, 0.58)
         })
 }

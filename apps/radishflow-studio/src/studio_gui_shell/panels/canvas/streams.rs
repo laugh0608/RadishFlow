@@ -84,8 +84,7 @@ fn topology_color(selected: bool) -> egui::Color32 {
     }
 }
 
-// Subdivide only the visible portion. Stream endpoints can be arbitrarily far
-// from the viewport on a large manually arranged flowsheet.
+// Stream endpoints can be arbitrarily far apart on a manually arranged flowsheet.
 pub(super) fn clip_stream_segment(
     geometry: CanvasStreamLineGeometry,
     clip: egui::Rect,
@@ -131,6 +130,8 @@ pub(super) fn paint_flow_path_motion(
     }
 }
 
+pub(super) const STREAM_FOCUS_RADIUS: f32 = 13.0;
+
 pub(super) fn paint_canvas_viewport_stream_focus(
     painter: &egui::Painter,
     geometry: CanvasStreamLineGeometry,
@@ -144,7 +145,7 @@ pub(super) fn paint_canvas_viewport_stream_focus(
     );
     painter.circle_stroke(
         geometry.start.lerp(geometry.end, 0.5),
-        13.0,
+        STREAM_FOCUS_RADIUS,
         egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(210, 128, 38)),
     );
 }
@@ -170,6 +171,7 @@ pub(super) fn paint_canvas_stream_label(
     selected: bool,
     readout: Option<&str>,
 ) -> Option<egui::Rect> {
+    clip_stream_segment(geometry, painter.clip_rect())?;
     let labeled_readout = readout.and_then(|readout| {
         let label = format!("{} · {readout}", truncate_canvas_label(&stream.name, 18));
         let size = canvas_stream_label_size(&label);

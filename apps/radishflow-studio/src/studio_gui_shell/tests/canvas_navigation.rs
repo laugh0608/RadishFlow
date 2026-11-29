@@ -94,3 +94,118 @@ fn clearing_selection_does_not_report_existing_object_as_expired() {
     assert!(app.canvas_viewport_navigation.active_anchor.is_none());
     let _ = fs::remove_file(path);
 }
+
+fn paint_located_object(app: &mut ReadyAppState, ctx: &egui::Context, stream: bool) -> egui::Rect {
+    let output = ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(500.0, 350.0),
+            )),
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                app.render_canvas_drop_surface(ui, ui.available_width());
+            });
+        },
+    );
+    if stream {
+        let labels: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text()),
+                _ => None,
+            })
+            .collect();
+        assert!(labels.contains(&"Feed (stream-feed)"));
+        assert!(!labels.contains(&"Liquid Outlet") && !labels.contains(&"Vapor Outlet"));
+    }
+    output
+        .shapes
+        .iter()
+        .find_map(|shape| {
+            let bounds = match &shape.shape {
+                egui::Shape::Circle(circle)
+                    if stream
+                        && circle.radius == 13.0
+                        && circle.stroke.color == egui::Color32::from_rgb(210, 128, 38) =>
+                {
+                    egui::Rect::from_center_size(circle.center, egui::Vec2::splat(26.0))
+                }
+                egui::Shape::Rect(r)
+                    if !stream
+                        && r.fill == egui::Color32::from_rgba_unmultiplied(210, 128, 38, 28) =>
+                {
+                    r.rect
+                }
+                _ => return None,
+            };
+            shape.clip_rect.contains_rect(bounds).then_some(bounds)
+        })
+        .expect("the entire navigation highlight must be inside the painted canvas on this frame")
+}
+
+#[test]
+fn far_objects_are_revealed_once_without_moving_equipment_or_replacing_the_saved_view() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("far-canvas").unwrap();
+    let path = temp.path().join("example.rfproj.json");
+    write_project_file(&path, &feed_heater_flash_binary_hydrocarbon_project()).unwrap();
+    radishflow_studio::save_persisted_canvas_unit_positions(
+        &path,
+        &[
+            ("feed-1".into(), rf_ui::CanvasPoint::new(40.0, 60.0)),
+            ("heater-1".into(), rf_ui::CanvasPoint::new(6200.0, 3100.0)),
+            ("flash-1".into(), rf_ui::CanvasPoint::new(6600.0, 3200.0)),
+        ]
+        .into(),
+    )
+    .unwrap();
+    save_persisted_canvas_viewport(&path, rf_ui::CanvasPoint::new(0.0, 0.0)).unwrap();
+    let layout = studio_layout_path_for_project(&path);
+    let files = (fs::read(&path).unwrap(), fs::read(&layout).unwrap());
+    let config = StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    };
+    let mut app = ready_app_state(&config);
+    app.dispatch_ui_command("run_panel.run_manual");
+    let snapshot = rf_ui::latest_snapshot(&app.platform_host.modeling_inputs().workspace)
+        .expect("current baseline")
+        .clone();
+    let ctx = egui::Context::default();
+
+    app.dispatch_ui_command("inspector.focus_unit:feed-1");
+    paint_located_object(&mut app, &ctx, false);
+    assert_eq!(app.canvas_initial_viewport_fit.offset, egui::Vec2::ZERO);
+
+    for (command, stream) in [
+        ("inspector.focus_unit:heater-1", false),
+        ("inspector.focus_stream:stream-feed", true),
+        ("inspector.focus_unit:feed-1", false),
+    ] {
+        app.dispatch_ui_command(command);
+        let first = paint_located_object(&mut app, &ctx, stream);
+        let offset = app.canvas_initial_viewport_fit.offset;
+        assert_eq!(paint_located_object(&mut app, &ctx, stream), first);
+        app.dispatch_ui_command(command);
+        assert_eq!(paint_located_object(&mut app, &ctx, stream), first);
+        assert_eq!(app.canvas_initial_viewport_fit.offset, offset);
+    }
+    let panned_offset = egui::vec2(-1200.0, -800.0);
+    app.canvas_initial_viewport_fit.set_offset(panned_offset);
+    let frame = app.platform_host.snapshot().window_model();
+    render_canvas(&mut app, &frame);
+    assert_eq!(app.canvas_initial_viewport_fit.offset, panned_offset);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert!(
+        matches!(workspace.flow_result(), rf_ui::result_query::FlowResultView::Current { snapshot: current, .. } if current == &snapshot)
+    );
+    assert_eq!(
+        (fs::read(&path).unwrap(), fs::read(&layout).unwrap()),
+        files
+    );
+    app.open_project(path, "project");
+    assert_eq!(app.canvas_initial_viewport_fit.offset, egui::Vec2::ZERO);
+}
