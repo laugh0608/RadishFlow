@@ -45,11 +45,11 @@
 - macOS 已验收六类单元的重命名、删除与恢复，以及流股断开、唯一与多候选重连。Mixer 双向第二项的画布预览与重开绑定一致。[建模专题](../topics/flowsheet-modeling-and-solve.md)
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验工程另存、TXT／CSV／JSON 覆盖复核、窄窗反馈、长文件名、误选工程名与写入失败后重试。
-- H3 已验解除关联后两档独立复算、取消与冲突、混合工程重开。
+- macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
+- [合成包](../architecture/commercial-boundary.md#合成包首轮验收)已验选包、来源及恢复重放。
 
 ### 下一步
 
-- [x] macOS 已验 [H3 独立工况冷侧入口编辑](../topics/equipment/heat-exchanger-design-and-rating.md#h3-独立工况冷侧入口编辑)。保存后显式复算，关闭编辑页时核对来源并恢复工况。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流) 已接通 v4、CLI v12 与 Studio。
 - [x] [AF3-V10 macOS 原版等待中返回](../topics/runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) 已在同一窗口验证草稿保留、取消回执拒收、旧 Current 保留和显式重跑接收。

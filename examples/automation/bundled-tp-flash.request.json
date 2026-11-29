@@ -1,0 +1,34 @@
+{
+  "schema_version": 3,
+  "project": "../flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json",
+  "expected_project": {
+    "document_id": "example-feed-heater-flash-binary-hydrocarbon",
+    "file_sha256": "c8b000e441c607f353fab376080c14ff98ad04186e684e54cc587bce8523ce42"
+  },
+  "flow_resources": {
+    "cache_root": "../sample-components/property-packages",
+    "auth_cache_index": "bundled-tp-flash.index.json",
+    "package": {
+      "kind": "explicit",
+      "package_id": "binary-hydrocarbon-lite-v1"
+    }
+  },
+  "steps": [
+    {
+      "id": "solve",
+      "action": {
+        "kind": "run_flow",
+        "expected_revision": 0
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "flow",
+      "query": {
+        "kind": "results",
+        "scope": "flow"
+      }
+    }
+  ]
+}

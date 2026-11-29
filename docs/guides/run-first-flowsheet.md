@@ -1,6 +1,6 @@
 # Run First Flowsheet
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -144,6 +144,21 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 如果你想按这条顺序系统地读一遍结果，继续阅读：
 
 - `docs/guides/review-solve-results.md`
+
+### 离线核对 Antoine 包与 TP Flash 结果
+
+在仓库根目录执行下面两条命令即可重算公开的 Feed–Heater–Flash 示例。请求指定随库提供的二元烃包和本地示例索引。索引中的账户是夹具标识，运行只读取本地文件。 [请求](../../examples/automation/bundled-tp-flash.request.json) · [示例索引](../../examples/automation/bundled-tp-flash.index.json)
+
+```sh
+cargo build --locked -p radishflow-studio
+target/debug/radishflow-studio --headless execute examples/automation/bundled-tp-flash.request.json
+```
+
+本例在 345 K、95000 Pa 下闪蒸 5 mol/s 进料。Antoine 关系为 `ln(P_sat / kPa) = A − B / (T[K] + C)`，A 对应该单位约定下的自然对数，B、C 以 K 计。将饱和压换算为 Pa 后，用 `K_i = P_sat,i / P` 求理想相平衡。两相时求使 `Σ z_i(K_i−1)/(1+β(K_i−1)) = 0` 的气相分率 β，得到 `x_i = z_i/(1+β(K_i−1))`、`y_i = K_i x_i`。单相时按相区端点取值。公开演示包在此工况给出气相出口 5 mol/s、液相出口 0 mol/s。此处的超临界纯组分饱和压外推仅供演示。 [模型和适用范围](../thermo/mvp-model.md#已实现公式与输入约定)
+
+在 `queries[0].value` 核对 `status = current`。其中 `origin.execution.package` 给出实际 ID、版本、来源类型、规范化 payload 指纹和热力学／闪蒸实现。出口读数在 `fields[].variable`，按流股 ID 和字段查找。对任何包都应先核对来源，再比较数值和各组分进出衡算。工程按包 ID 选包，历史重放还需同一工程字节、实现和相同版本的内容指纹。
+
+显式指定的包缺席时，先核对本地索引和对应的 manifest、payload，再恢复匹配版本。若文件损坏或已到期，完整性或可用性检查会拒绝求解。新进程查询结果从 `missing` 开始，恢复后须再次执行运行请求。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
 
 ## 5. 保存并重新打开
 
