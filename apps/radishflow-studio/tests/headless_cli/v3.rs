@@ -124,6 +124,13 @@ fn v3_bundled_package_reports_load_rejections_and_replays_after_restoration() {
     let current = &baseline["queries"][0]["value"];
     assert_eq!(current["status"], "current");
     assert_eq!(
+        current["origin"]["execution"]["solver_implementation"],
+        concat!(
+            "rf-solver::SequentialModularSolver@",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+    assert_eq!(
         current["origin"]["execution"]["package"]["id"],
         "binary-hydrocarbon-lite-v1"
     );
@@ -141,6 +148,7 @@ fn v3_bundled_package_reports_load_rejections_and_replays_after_restoration() {
         "cached_package_missing"
     );
     assert_eq!(missing["queries"][0]["value"]["status"], "missing");
+    assert!(missing["queries"][0]["value"].get("origin").is_none());
 
     let mut expired = record.clone();
     expired.downloaded_at = UNIX_EPOCH;
@@ -162,6 +170,10 @@ fn v3_bundled_package_reports_load_rejections_and_replays_after_restoration() {
         assert_eq!(step["reception"], "applied");
         assert_eq!(result["status"], "failed");
         assert!(result.get("fields").is_none());
+        assert_eq!(
+            result["origin"]["execution"]["solver_implementation"],
+            "not-invoked"
+        );
         assert!(result["origin"]["execution"]["package"].is_null());
         assert_eq!(step["diagnostic"], result["diagnostic"]);
         let diagnostic = &result["diagnostic"];

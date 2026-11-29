@@ -85,10 +85,19 @@ pub struct PreparedWorkspaceSolve {
 }
 
 #[derive(Debug)]
+pub(crate) enum WorkerFailureEvidence {
+    BeforeSolverDispatch,
+    UnverifiedExecution,
+}
+
+#[derive(Debug)]
 enum SolveOutcome {
     CancelledBeforeExecution,
     Executed(FlowExecutionOutcome),
-    InfrastructureFailed(RfError),
+    InfrastructureFailed {
+        error: RfError,
+        evidence: WorkerFailureEvidence,
+    },
     PackageFailed {
         error: RfError,
         message: String,
@@ -117,11 +126,45 @@ impl SolveOutcome {
         }
     }
 
-    fn equation_invoked(&self) -> bool {
-        matches!(
-            self,
-            Self::Executed(FlowExecutionOutcome::EquationOriented(_))
-        )
+    fn solver_implementation(&self) -> Option<&'static str> {
+        let executed = match self {
+            Self::Executed(outcome) => outcome,
+            Self::InfrastructureFailed {
+                evidence: WorkerFailureEvidence::UnverifiedExecution,
+                ..
+            } => return None,
+            Self::InfrastructureFailed {
+                evidence: WorkerFailureEvidence::BeforeSolverDispatch,
+                ..
+            }
+            | Self::CancelledBeforeExecution
+            | Self::PackageFailed { .. }
+            | Self::PreparationFailed { .. } => return Some("not-invoked"),
+        };
+        use FlowExecutionOutcome::*;
+        Some(match executed {
+            Acyclic(_) | SinglePhase(_) => concat!(
+                "rf-solver::SequentialModularSolver@",
+                env!("CARGO_PKG_VERSION")
+            ),
+            SinglePhaseRecycle(_) => concat!(
+                "rf-solver::SinglePhaseRecycleSolver@",
+                env!("CARGO_PKG_VERSION")
+            ),
+            Partitioned(_) => concat!(
+                "rf-solver::PartitionedSequentialSolver@",
+                env!("CARGO_PKG_VERSION")
+            ),
+            Simultaneous(_) => concat!(
+                "rf-solver::SimultaneousModularSolver@",
+                env!("CARGO_PKG_VERSION")
+            ),
+            EquationOriented(_) => concat!(
+                "rf-solver::EquationOrientedSolver@",
+                env!("CARGO_PKG_VERSION")
+            ),
+            Mixed(_) => concat!("rf-solver::MixedSolver@", env!("CARGO_PKG_VERSION")),
+        })
     }
 
     fn equation_backend(&self) -> Option<&'static str> {
@@ -336,7 +379,10 @@ impl WorkspaceSolveJob {
                     _ => unreachable!("project property plan"),
                 }),
                 Ok(ControlFlow::Break(())) => SolveOutcome::CancelledBeforeExecution,
-                Err(error) => SolveOutcome::InfrastructureFailed(error),
+                Err(error) => SolveOutcome::InfrastructureFailed {
+                    error,
+                    evidence: WorkerFailureEvidence::BeforeSolverDispatch,
+                },
             };
             return self.output(outcome, None);
         }
@@ -391,7 +437,15 @@ impl WorkspaceSolveJob {
             Ok(ControlFlow::Break(())) => {
                 return self.output(SolveOutcome::CancelledBeforeExecution, package);
             }
-            Err(error) => return self.output(SolveOutcome::InfrastructureFailed(error), package),
+            Err(error) => {
+                return self.output(
+                    SolveOutcome::InfrastructureFailed {
+                        error,
+                        evidence: WorkerFailureEvidence::BeforeSolverDispatch,
+                    },
+                    package,
+                );
+            }
         }
         let services = SolverServices {
             thermo: context.thermo(),
@@ -416,15 +470,77 @@ impl WorkspaceSolveJob {
 }
 
 impl CompletedWorkspaceSolve {
-    fn result_origin(&self, implementation: &'static str) -> rf_ui::result_query::FlowResultOrigin {
-        match &self.outcome {
-            SolveOutcome::Executed(
-                FlowExecutionOutcome::SinglePhase(_) | FlowExecutionOutcome::SinglePhaseRecycle(_),
+    fn result_origin(&self) -> rf_ui::result_query::FlowResultOrigin {
+        use rf_ui::result_query::FlowExecutionEvidence;
+        let origin = match (self.outcome.solver_implementation(), &self.outcome) {
+            (None, _) => self
+                .receipt
+                .result_origin(FlowExecutionEvidence::UNRECORDED_IMPLEMENTATION, None),
+            (
+                Some(implementation),
+                SolveOutcome::Executed(
+                    FlowExecutionOutcome::SinglePhase(_)
+                    | FlowExecutionOutcome::SinglePhaseRecycle(_),
+                ),
             ) => self.receipt.project_heat_capacity_origin(implementation),
-            _ => self.receipt.result_origin(
+            (Some(implementation), _) => self.receipt.result_origin(
                 implementation,
                 self.package.as_ref().map(executed_package_evidence),
             ),
+        };
+        origin.with_plan_evidence(self.plan_evidence())
+    }
+
+    fn plan_evidence(&self) -> rf_ui::result_query::ExecutedFlowPlan {
+        let (equation_oriented, acceptance_contract_version) = match &self.plan {
+            FlowPlanConfiguration::EquationOriented(options) => {
+                let (equation_version, acceptance_version) =
+                    self.outcome.equation_contract_versions(options);
+                (
+                    Some(rf_ui::result_query::EquationExecutionEvidence {
+                        capability: rf_store::project_v4::EQUATION_ORIENTED_CAPABILITY,
+                        capability_version: equation_version,
+                        equation_contract_version: equation_version,
+                        core_backend: self.outcome.equation_backend(),
+                    }),
+                    acceptance_version,
+                )
+            }
+            _ => (None, 1),
+        };
+        rf_ui::result_query::ExecutedFlowPlan {
+            method: match &self.plan {
+                FlowPlanConfiguration::Acyclic => "radishflow.acyclic-sm/1",
+                FlowPlanConfiguration::SinglePhase(_) => {
+                    "radishflow.acyclic-single-vapor-sensible/1"
+                }
+                FlowPlanConfiguration::SinglePhaseRecycle(_) => {
+                    "radishflow.single-vapor-sensible-recycle/1"
+                }
+                FlowPlanConfiguration::Mixed(options) => options.method(),
+                FlowPlanConfiguration::Partitioned(_) => "radishflow.partitioned-sm/1",
+                FlowPlanConfiguration::Simultaneous(_) => "radishflow.fixed-tp-affine-modular-lu/1",
+                FlowPlanConfiguration::EquationOriented(_) => "radishflow.fixed-tp-material-eo/1",
+            },
+            acceptance_contract_version,
+            configuration_sha256: crate::flow_plan_actions::runtime_configuration_sha256(
+                &self.plan,
+            ),
+            equation_oriented,
+            mixed: matches!(&self.plan, FlowPlanConfiguration::Mixed(o) if o.recycle.is_none())
+                .then(|| rf_ui::result_query::MixedExecutionEvidence {
+                    capability: rf_store::project_v4::MIXED_CAPABILITY,
+                    capability_version: 1,
+                    core_method: self.outcome.mixed_method(),
+                }),
+            modular: matches!(self.plan, FlowPlanConfiguration::Simultaneous(_)).then(|| {
+                rf_ui::result_query::ModularExecutionEvidence {
+                    capability: rf_store::project_v4::SIMULTANEOUS_CAPABILITY,
+                    capability_version: 1,
+                    response_contract_version: rf_solver::simultaneous::RESPONSE_VERSION,
+                    core_method: self.outcome.modular_method(),
+                }
+            }),
         }
     }
 
@@ -442,13 +558,14 @@ impl CompletedWorkspaceSolve {
         receipt: FlowRunReceipt,
         request: StudioSolveRequest,
         plan: FlowPlanConfiguration,
+        evidence: WorkerFailureEvidence,
         error: RfError,
     ) -> Self {
         Self {
             plan,
             receipt,
             request,
-            outcome: SolveOutcome::InfrastructureFailed(error),
+            outcome: SolveOutcome::InfrastructureFailed { error, evidence },
             package: None,
         }
     }
@@ -461,7 +578,7 @@ impl CompletedWorkspaceSolve {
                 FlowExecutionStatus::Cancelled => WorkspaceExecutionOutcome::Cancelled,
             },
             SolveOutcome::CancelledBeforeExecution => WorkspaceExecutionOutcome::Cancelled,
-            SolveOutcome::InfrastructureFailed(_) => {
+            SolveOutcome::InfrastructureFailed { .. } => {
                 WorkspaceExecutionOutcome::InfrastructureFailed
             }
             SolveOutcome::PreparationFailed { .. } | SolveOutcome::PackageFailed { .. } => {
@@ -521,7 +638,7 @@ impl CompletedWorkspaceSolve {
             SolveOutcome::Executed(execution) => execution.error(),
             SolveOutcome::PreparationFailed { error, .. }
             | SolveOutcome::PackageFailed { error, .. }
-            | SolveOutcome::InfrastructureFailed(error) => Some(error),
+            | SolveOutcome::InfrastructureFailed { error, .. } => Some(error),
             SolveOutcome::CancelledBeforeExecution => None,
         }
     }
@@ -557,7 +674,7 @@ impl CompletedWorkspaceSolve {
                 }
             }
             SolveOutcome::CancelledBeforeExecution => Err(cancelled_error()),
-            SolveOutcome::InfrastructureFailed(error)
+            SolveOutcome::InfrastructureFailed { error, .. }
             | SolveOutcome::PackageFailed { error, .. }
             | SolveOutcome::PreparationFailed { error, .. } => Err(error.clone()),
         }
@@ -606,98 +723,14 @@ fn complete_with_publication(
     }
     let mismatched = !completion.outcome.matches_plan(&completion.plan);
     if mismatched {
-        completion.outcome = SolveOutcome::InfrastructureFailed(
-            RfError::invalid_input("result payload does not match frozen run plan")
+        completion.outcome = SolveOutcome::InfrastructureFailed {
+            evidence: WorkerFailureEvidence::UnverifiedExecution,
+            error: RfError::invalid_input("result payload does not match frozen run plan")
                 .with_diagnostic_code("workspace.run.plan_payload_mismatch"),
-        );
+        };
     }
     let revision = completion.receipt.revision();
-    let implementation = match &completion.plan {
-        FlowPlanConfiguration::Mixed(_) if completion.outcome.mixed_method().is_some() => {
-            concat!("rf-solver::MixedSolver@", env!("CARGO_PKG_VERSION"))
-        }
-        FlowPlanConfiguration::Mixed(_) => "not-invoked",
-        FlowPlanConfiguration::Acyclic | FlowPlanConfiguration::SinglePhase(_) => concat!(
-            "rf-solver::SequentialModularSolver@",
-            env!("CARGO_PKG_VERSION")
-        ),
-        FlowPlanConfiguration::Partitioned(_) => concat!(
-            "rf-solver::PartitionedSequentialSolver@",
-            env!("CARGO_PKG_VERSION")
-        ),
-        FlowPlanConfiguration::SinglePhaseRecycle(_) => concat!(
-            "rf-solver::SinglePhaseRecycleSolver@",
-            env!("CARGO_PKG_VERSION")
-        ),
-        FlowPlanConfiguration::Simultaneous(_) if completion.outcome.modular_method().is_some() => {
-            concat!(
-                "rf-solver::SimultaneousModularSolver@",
-                env!("CARGO_PKG_VERSION")
-            )
-        }
-        FlowPlanConfiguration::Simultaneous(_) => "not-invoked",
-        FlowPlanConfiguration::EquationOriented(_) if completion.outcome.equation_invoked() => {
-            concat!(
-                "rf-solver::EquationOrientedSolver@",
-                env!("CARGO_PKG_VERSION")
-            )
-        }
-        FlowPlanConfiguration::EquationOriented(_) => "not-invoked",
-    };
-    let (equation_oriented, acceptance_contract_version) = match &completion.plan {
-        FlowPlanConfiguration::EquationOriented(options) => {
-            let (equation_version, acceptance_version) =
-                completion.outcome.equation_contract_versions(options);
-            (
-                Some(rf_ui::result_query::EquationExecutionEvidence {
-                    capability: rf_store::project_v4::EQUATION_ORIENTED_CAPABILITY,
-                    capability_version: equation_version,
-                    equation_contract_version: equation_version,
-                    core_backend: completion.outcome.equation_backend(),
-                }),
-                acceptance_version,
-            )
-        }
-        _ => (None, 1),
-    };
-    let origin =
-        completion
-            .result_origin(implementation)
-            .with_plan_evidence(rf_ui::result_query::ExecutedFlowPlan {
-            method: match &completion.plan {
-                FlowPlanConfiguration::Acyclic => "radishflow.acyclic-sm/1",
-                FlowPlanConfiguration::SinglePhase(_) => {
-                    "radishflow.acyclic-single-vapor-sensible/1"
-                }
-                FlowPlanConfiguration::SinglePhaseRecycle(_) => {
-                    "radishflow.single-vapor-sensible-recycle/1"
-                }
-                FlowPlanConfiguration::Mixed(options) => options.method(),
-                FlowPlanConfiguration::Partitioned(_) => "radishflow.partitioned-sm/1",
-                FlowPlanConfiguration::Simultaneous(_) => "radishflow.fixed-tp-affine-modular-lu/1",
-                FlowPlanConfiguration::EquationOriented(_) => "radishflow.fixed-tp-material-eo/1",
-            },
-            acceptance_contract_version,
-            configuration_sha256: crate::flow_plan_actions::runtime_configuration_sha256(
-                &completion.plan,
-            ),
-            equation_oriented,
-            mixed:
-                matches!(&completion.plan, FlowPlanConfiguration::Mixed(o) if o.recycle.is_none())
-                    .then(|| rf_ui::result_query::MixedExecutionEvidence {
-                        capability: rf_store::project_v4::MIXED_CAPABILITY,
-                        capability_version: 1,
-                        core_method: completion.outcome.mixed_method(),
-                    }),
-            modular: matches!(completion.plan, FlowPlanConfiguration::Simultaneous(_)).then(|| {
-                rf_ui::result_query::ModularExecutionEvidence {
-                    capability: rf_store::project_v4::SIMULTANEOUS_CAPABILITY,
-                    capability_version: 1,
-                    response_contract_version: rf_solver::simultaneous::RESPONSE_VERSION,
-                    core_method: completion.outcome.modular_method(),
-                }
-            }),
-        });
+    let origin = completion.result_origin();
     match &completion.outcome {
         SolveOutcome::CancelledBeforeExecution => {}
         SolveOutcome::Executed(execution)
@@ -805,7 +838,7 @@ fn complete_with_publication(
                 .workspace
                 .attach_partitioned_failure((**failure).clone());
         }
-        SolveOutcome::InfrastructureFailed(error) => record_solve_failure(
+        SolveOutcome::InfrastructureFailed { error, .. } => record_solve_failure(
             app_state,
             revision,
             error.message().into(),
@@ -901,7 +934,7 @@ fn complete_with_publication(
             false
         }
         SolveOutcome::Executed(execution) => execution.status() == FlowExecutionStatus::Failed,
-        SolveOutcome::PackageFailed { .. } | SolveOutcome::InfrastructureFailed(_) => true,
+        SolveOutcome::PackageFailed { .. } | SolveOutcome::InfrastructureFailed { .. } => true,
         SolveOutcome::PreparationFailed { .. } => publish_preparation_failure,
     };
     if publish_failure_origin {

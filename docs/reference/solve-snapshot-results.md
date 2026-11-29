@@ -86,7 +86,15 @@ M3 的复核报告按实际 A→B 运行顺序记录各区入口、尺度、候�
 
 `FlowResultRecord` 的数值不可变，但能否作为当前结果由 `WorkspaceState::flow_result()` 决定；文档 ID、revision、snapshot ID 或 sequence 相等都不能单独证明同属一次会话。`FlowResultView` 区分 Current、Stale、Missing、Failed，输入或计划 A→B→A、重开及重算都不能仅凭相同内容恢复旧资格；仅 Current 提供正式数值；Failed 携带该次诊断及来源，不能回退到上次成功值。未记录资格的旧快照明确视为不可用。
 
-共同 `origin` 保留冻结的 `FlowResultOrigin`：输入与计划的会话 / revision / generation，以及可用的执行身份、solver、实际物性包与指纹。当前配置或包标签不得回填旧结果；准备失败可以没有实际包。应用层 `FlowResultReview` 是这一查询的拥有数据投影，不复制领域有效性规则。
+`FlowResultOrigin` 按本次运行保存输入和计划的资格。Studio 和 CLI 从同一回执读取来源，`plan.method` 对应提交时冻结的方法。对于有执行身份的回执，可按 `solver_implementation` 复核运行停在哪里。
+
+| 回执值 | 含义 |
+| --- | --- |
+| 带版本的求解器名 | 已调用该实现。求解器返回失败时仍可核对方法和诊断。 |
+| `not-invoked` | 已知运行在调用求解器前停止。如果物性包已加载且有记录，仍能查看其版本与指纹。 |
+| `unrecorded` | 工作线程的终态载荷缺失或与冻结计划不符。回执保留运行身份、计划和诊断，求解器与包来源均无法核实。 |
+
+没有执行记录时，CLI 的 `origin.execution` 为 `null`。例如同步缓存完整性检查失败，由应用命令记录启动诊断。Studio 的来源详情也会提示未记录。
 
 跨帧结果动作和待写输出携带 `FlowResultGuard`，激活 / 写入时重新查询当前工作区；定位还检查目标存在。设备使用独立 `EquipmentResultGuard` 和原计算 / 矩阵输出捕获机制，按相关工况资格重验，不用流程 revision 作为设备全局锁。RunId / CalculationId 不透明且不持久化，技术详情 / 文本只说明身份已记录、会话内使用，不输出内存地址或可恢复令牌。
 

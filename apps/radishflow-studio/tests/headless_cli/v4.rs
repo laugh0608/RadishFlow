@@ -29,6 +29,15 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     assert_eq!(result["costs"]["local_unit_calls"], 102);
     assert_eq!(result["costs"]["verification_evaluations"], 1);
     assert_eq!(result["origin"]["execution"]["step"], "solve");
+    let executed = result["origin"]["execution"].clone();
+    assert_eq!(
+        executed["solver_implementation"],
+        concat!(
+            "rf-solver::PartitionedSequentialSolver@",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+    assert_eq!(executed["plan"]["method"], "radishflow.partitioned-sm/1");
     assert_eq!(result["blocks"][3]["recycle"]["iteration_evaluations"], 48);
     request["steps"].as_array_mut().unwrap().push(json!({"id":"plan","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":{"method":"radishflow.acyclic-sm/1"}}}));
     let (code, response) = f.v3("execute", &request);
@@ -53,7 +62,66 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
         result["diagnostic_evidence"]["costs"]["iteration_evaluations"],
         500
     );
+    assert_eq!(result["origin"]["execution"], executed);
     assert!(result.get("fields").is_none());
+}
+
+#[test]
+fn v4_package_recovery_preserves_the_frozen_plan_and_only_reports_actual_execution() {
+    let f = Fixture::new();
+    let request = request(&f);
+    let index_path = f.root.join("index.json");
+    let original = fs::read(&index_path).unwrap();
+    let mut cache = rf_store::read_auth_cache_index(&index_path).unwrap();
+    let mut inconsistent = cache.clone();
+    inconsistent.property_packages[0].size_bytes += 1;
+    write_auth_cache_index(&index_path, &inconsistent).unwrap();
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 4, "{response}");
+    assert_eq!(response["steps"][0]["outcome"], "start_failed");
+    assert_eq!(
+        response["error"]["details"]["reason"],
+        "local_cache_unavailable"
+    );
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    assert_eq!(result["origin"].get("execution"), Some(&Value::Null));
+
+    cache.property_packages[0].downloaded_at = UNIX_EPOCH;
+    cache.property_packages[0].expires_at = Some(UNIX_EPOCH);
+    write_auth_cache_index(&index_path, &cache).unwrap();
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 4, "{response}");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    let plan = result["origin"]["execution"]["plan"].clone();
+    assert_eq!(plan["method"], "radishflow.partitioned-sm/1");
+    assert_eq!(
+        result["origin"]["execution"]["solver_implementation"],
+        "not-invoked"
+    );
+    assert!(result["origin"]["execution"]["package"].is_null());
+    assert!(result.get("diagnostic_evidence").is_none());
+    assert!(result.get("fields").is_none());
+
+    fs::write(index_path, original).unwrap();
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{response}");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    let execution = &result["origin"]["execution"];
+    assert_eq!(execution["plan"], plan);
+    assert_eq!(
+        execution["package"]["id"],
+        test_support::OFFICIAL_BINARY_HYDROCARBON_PACKAGE_ID
+    );
+    assert_eq!(
+        execution["solver_implementation"],
+        concat!(
+            "rf-solver::PartitionedSequentialSolver@",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
 }
 #[test]
 fn v4_and_historical_protocols_reject_before_resources_and_unknown_v4_stays_readonly() {

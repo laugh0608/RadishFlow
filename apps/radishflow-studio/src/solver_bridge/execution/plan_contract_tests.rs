@@ -25,10 +25,15 @@ fn typed_payloads_cannot_be_published_under_the_other_frozen_plan() {
             complete_workspace_solve(app, completed),
             FlowRunDisposition::Applied
         );
-        assert!(matches!(
-            app.workspace.flow_result(),
-            rf_ui::result_query::FlowResultView::Failed { .. }
-        ));
+        let rf_ui::result_query::FlowResultView::Failed { origin, .. } =
+            app.workspace.flow_result()
+        else {
+            panic!("expected rejected payload diagnostic")
+        };
+        let execution = origin.execution().unwrap();
+        assert_eq!(execution.solver_implementation, "unrecorded");
+        assert_eq!(execution.run_id, completed.run_id().clone());
+        assert!(execution.package.is_none());
         assert!(rf_ui::latest_snapshot(&app.workspace).is_none());
         assert_eq!(
             completed

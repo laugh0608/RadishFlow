@@ -167,7 +167,7 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 | 同为退出码 4，正文含 `requires remote evaluation` | 所选包要求远端求值。运行这个离线示例需使用支持本地装配的包。 |
 | 退出码 4，`error.details.reason = local_cache_unavailable`，正文指出摘要或长度不符 | 核对索引、清单和参数文件是否来自同一份包，再恢复匹配的一套。即使旧清单留空，索引声明的值仍须匹配。长度和 SHA-256 都按规范化的 payload JSON 计算。 |
 
-上述退出码 4 的示例在 `queries[0].value` 中均为 `failed`，诊断可读，数值字段缺席。独立查询进程从 `missing` 开始。恢复资源后，重新执行同一条命令以取得新结果。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
+包到期或要求远端求值时，查看 `queries[0].value.origin.execution`。其中 `solver_implementation` 为 `not-invoked`，`package` 为 `null`。若同步缓存完整性检查失败，步骤为 `start_failed`，整个 `origin.execution` 为 `null`。这三种失败均可读取诊断。恢复资源后重新执行同一条命令，核对求解器名、包指纹和出口流量。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
 
 ## 5. 保存并重新打开
 

@@ -576,6 +576,14 @@ fn spawn_panic_and_disconnected_terminal_are_distinct_failures_and_release_quali
         owner.history().back().unwrap().diagnostic_code.as_deref(),
         Some("workspace.run.spawn_failed")
     );
+    let rf_ui::result_query::FlowResultView::Failed { origin, .. } = app.workspace.flow_result()
+    else {
+        panic!("expected worker launch failure")
+    };
+    assert_eq!(
+        origin.execution().unwrap().solver_implementation,
+        "not-invoked"
+    );
     spawn(
         &mut owner,
         &mut app,
@@ -608,6 +616,35 @@ fn spawn_panic_and_disconnected_terminal_are_distinct_failures_and_release_quali
     assert_eq!(disconnected.trace, WorkspaceTraceRecord::Unavailable);
     assert!(app.workspace.pending_flow_run().is_none());
     assert_eq!(app.workspace.solve_session.status, RunStatus::Error);
+}
+
+#[test]
+fn losing_the_worker_result_after_start_keeps_the_diagnostic_without_attributing_execution() {
+    let mut app = app();
+    let mut owner = WorkspaceRunOwner::new();
+    spawn(&mut owner, &mut app, load(), &ThreadSpawner);
+    let (_, disconnected) = mpsc::sync_channel(1);
+    owner.active.as_mut().unwrap().channels.result = disconnected;
+    let summary = drain(&mut owner, &mut app);
+    assert!(summary.started_at.is_some());
+    assert_eq!(summary.disposition, FlowRunDisposition::Applied);
+    let rf_ui::result_query::FlowResultView::Failed { origin, diagnostic } =
+        app.workspace.flow_result()
+    else {
+        panic!("expected lost worker result")
+    };
+    assert_eq!(
+        diagnostic.primary_code.as_deref(),
+        Some("workspace.run.completion_disconnected")
+    );
+    let execution = origin.execution().unwrap();
+    assert_eq!(execution.solver_implementation, "unrecorded");
+    assert_eq!(execution.run_id, summary.run_id);
+    assert!(execution.package.is_none());
+    assert!(
+        crate::flow_origin_lines(Some(origin)).contains(&("package".into(), "unrecorded".into()))
+    );
+    assert!(app.workspace.snapshot_history.is_empty());
 }
 
 #[test]
@@ -1107,6 +1144,14 @@ fn disconnected_ready_and_start_handshakes_are_infrastructure_failures() {
             WorkspaceExecutionOutcome::InfrastructureFailed
         );
         assert_eq!(summary.started_at, None);
+        let rf_ui::result_query::FlowResultView::Failed { origin, .. } =
+            app.workspace.flow_result()
+        else {
+            panic!("expected failure at Ready")
+        };
+        let execution = origin.execution().unwrap();
+        assert_eq!(execution.solver_implementation, "not-invoked");
+        assert_eq!(execution.package.as_ref().unwrap().package_id, PACKAGE);
         assert_eq!(
             summary.diagnostic_code.as_deref(),
             Some(if disconnect_ready {

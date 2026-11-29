@@ -1,6 +1,6 @@
 //! Calculation provenance supplements the existing result panel.
 use super::*;
-use rf_ui::result_query::{FlowResultUnavailable, ResultDataOrigin};
+use rf_ui::result_query::{FlowExecutionEvidence, FlowResultUnavailable, ResultDataOrigin};
 
 fn label(l: StudioShellLocale, zh: &'static str, en: &'static str) -> &'static str {
     match l {
@@ -69,6 +69,15 @@ pub(super) fn flow(
                         l,
                         "物性来源：工程指定的气相热容",
                         "Property source: project vapor heat capacities",
+                    ));
+                }
+                None if execution.solver_implementation
+                    == FlowExecutionEvidence::UNRECORDED_IMPLEMENTATION =>
+                {
+                    ui.label(label(
+                        l,
+                        "物性包来源未记录",
+                        "Property package origin unrecorded",
                     ));
                 }
                 None => {

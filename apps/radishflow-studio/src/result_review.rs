@@ -212,6 +212,10 @@ pub fn flow_origin_lines(origin: Option<&FlowResultOrigin>) -> Vec<(String, Stri
                 "property_source".into(),
                 "project vapor heat capacities".into(),
             ));
+        } else if execution.solver_implementation
+            == FlowExecutionEvidence::UNRECORDED_IMPLEMENTATION
+        {
+            rows.push(("package".into(), "unrecorded".into()));
         } else {
             rows.push(("package".into(), "not loaded during preparation".into()));
         }

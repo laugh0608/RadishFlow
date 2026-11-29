@@ -27,7 +27,8 @@ use crate::{
     app_facade::{WorkspaceRunPreflight, preflight_workspace_run},
     build_workspace_solve_request, prepare_workspace_solve,
     solver_bridge::execution::{
-        complete_background_workspace_solve, load_cached_context, load_local_context,
+        WorkerFailureEvidence, complete_background_workspace_solve, load_cached_context,
+        load_local_context,
     },
 };
 use authorization::RunAuthorization;
@@ -347,6 +348,7 @@ impl WorkspaceRunOwner {
                     receipt,
                     request,
                     plan.clone(),
+                    WorkerFailureEvidence::BeforeSolverDispatch,
                     error.clone(),
                 );
                 let disposition = complete_background_workspace_solve(app, &mut completion);
@@ -597,6 +599,7 @@ impl WorkspaceRunOwner {
                     active.receipt,
                     active.request,
                     active.plan,
+                    WorkerFailureEvidence::UnverifiedExecution,
                     infrastructure_error("worker_panicked", "solve worker panicked"),
                 )
             }
@@ -604,6 +607,7 @@ impl WorkspaceRunOwner {
                 active.receipt,
                 active.request,
                 active.plan,
+                WorkerFailureEvidence::UnverifiedExecution,
                 infrastructure_error(
                     "completion_disconnected",
                     "solve worker exited without a terminal payload",

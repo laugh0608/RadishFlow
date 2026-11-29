@@ -70,8 +70,12 @@ pub struct FlowExecutionEvidence {
     pub plan: Option<ExecutedFlowPlan>,
     pub run_id: FlowRunId,
     pub solver_implementation: &'static str,
-    /// Absent for project-supplied properties and when package loading did not complete.
+    /// Present only when this attempt supplied trustworthy evidence of a loaded package.
     pub package: Option<ExecutedPropertyPackage>,
+}
+impl FlowExecutionEvidence {
+    /// The attempt is known, but its terminal payload is missing or inconsistent.
+    pub const UNRECORDED_IMPLEMENTATION: &'static str = "unrecorded";
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowResultOrigin {
