@@ -519,6 +519,69 @@ fn canonical_fingerprint_ignores_file_whitespace_and_checks_declared_hash() {
 }
 
 #[test]
+fn cached_payload_honors_index_declarations_when_the_manifest_omits_them() {
+    let mut cache = Cache::new();
+    let actual = property_package_payload_integrity(&cache.payload).unwrap();
+    for (hash, size) in [
+        (actual.hash.as_str(), 0),
+        ("", actual.size_bytes),
+        (actual.hash.as_str(), actual.size_bytes),
+    ] {
+        let record = &mut cache.index.property_packages[0];
+        record.hash = hash.into();
+        record.size_bytes = size;
+        let loaded = cache.load();
+        assert!(loaded.manifest().hash.is_empty());
+        assert_eq!(loaded.manifest().size_bytes, 0);
+        assert_eq!(loaded.provenance().payload_fingerprint, actual.hash);
+        assert_eq!(
+            loaded.provenance().canonical_payload_size_bytes,
+            actual.size_bytes
+        );
+    }
+
+    let other_hash = format!("sha256:{}", "0".repeat(64));
+    for (manifest_hash, manifest_size, index_hash, index_size, reason) in [
+        (
+            "",
+            actual.size_bytes,
+            other_hash.as_str(),
+            0,
+            "expected hash",
+        ),
+        (
+            actual.hash.as_str(),
+            0,
+            "",
+            actual.size_bytes + 1,
+            "expected size",
+        ),
+    ] {
+        cache.manifest.hash = manifest_hash.into();
+        cache.manifest.size_bytes = manifest_size;
+        write_property_package_manifest(cache.manifest_path(), &cache.manifest).unwrap();
+        let record = &mut cache.index.property_packages[0];
+        record.hash = index_hash.into();
+        record.size_bytes = index_size;
+        let provider = cache.provider();
+        assert!(
+            provider.list_packages(at(10)).unwrap()[0]
+                .availability
+                .is_ok()
+        );
+        let error = provider
+            .load_package(&cache.payload.package_id, at(10))
+            .unwrap_err();
+        assert_eq!(error.kind, PackageFailureKind::IntegrityMismatch);
+        assert_eq!(
+            error.package_id.as_deref(),
+            Some(cache.payload.package_id.as_str())
+        );
+        assert!(error.source.message().contains(reason), "{error}");
+    }
+}
+
+#[test]
 fn descriptor_reports_gaps_without_eager_numerical_evaluation() {
     let mut cache = Cache::new();
     cache.payload.components[0].antoine = None;

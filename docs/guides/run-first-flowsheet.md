@@ -165,8 +165,9 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 | 退出码 3，`error.details.reason = cached_package_missing` | 显式选择的 ID 在索引中缺席。核对工程所需包，恢复匹配版本的本地记录和文件。 |
 | 退出码 4，`steps[0].diagnostic.message` 含 `has expired` | 包已登记，但资源已到期。取得有效且匹配的包。复现历史结果时还需核对上次回执里的版本与内容指纹。 |
 | 同为退出码 4，正文含 `requires remote evaluation` | 所选包要求远端求值。运行这个离线示例需使用支持本地装配的包。 |
+| 退出码 4，`error.details.reason = local_cache_unavailable`，正文指出摘要或长度不符 | 核对索引、清单和参数文件是否来自同一份包，再恢复匹配的一套。即使旧清单留空，索引声明的值仍须匹配。长度和 SHA-256 都按规范化的 payload JSON 计算。 |
 
-后两种情况在 `queries[0].value` 中均为 `failed`，诊断可读，数值字段缺席。独立查询进程从 `missing` 开始。恢复资源后，重新执行同一条命令以取得新结果。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
+上述退出码 4 的示例在 `queries[0].value` 中均为 `failed`，诊断可读，数值字段缺席。独立查询进程从 `missing` 开始。恢复资源后，重新执行同一条命令以取得新结果。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
 
 ## 5. 保存并重新打开
 

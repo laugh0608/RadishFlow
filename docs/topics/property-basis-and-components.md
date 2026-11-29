@@ -133,7 +133,7 @@ fn prepare_local_context(package: LoadedPropertyPackage)
 - `LoadedPropertyPackage`：字段私有，拥有已校验的 manifest、`ThermoSystem`、描述及来源证据；不持有路径读取回调或活动文档引用。由缓存、本地文件和内存来源共用校验 / 转换创建，不能通过公开字段绕过身份一致性。manifest 组分与 system 组分必须同序，重复 ID 拒绝。
 - `PropertyPackageDescriptor`：包身份、数据版本、来源、计算方法、按 payload 顺序的组分 ID / 名称、能力及数据缺口。分子式、适用域、准确性等级等未提供信息保持未知；现有 methane / ethane 展示分子式可由应用已有标签映射补充，不假称来自 payload。
 - `LocalThermoContext`：拥有当前 `PlaceholderThermoProvider` 和 `PlaceholderTpFlashSolver`，以及只读描述 / 来源证据；通过 `thermo()`、`tp_flash()` 的借用访问提供给既有 `SolverServices`。不自借用、不公开可变数据，不引入通用服务容器或插件工厂 trait。
-- 来源证据记录实际 package ID / version、schema、规范化 payload 指纹及当前实现标识；已有非空声明摘要继续校验，空摘要 / 零 size 的旧包仍可接受，但不能称为已验证发行者来源。内存来源采用同一规范化数据投影生成指纹，注明来源；不把计算得到的摘要伪造成 manifest 的声明值。实现标识采用当前实现名称与 crate 版本，明确其不保证区分同版本开发构建。
+- 来源证据记录实际 package ID / version、schema、规范化 payload 指纹及当前实现标识。缓存装配逐项核对索引和 manifest 声明的摘要及长度，任一方提供的值都须与同一次规范化测量一致。旧包允许空摘要和零长度；两处均省略时仍记录实测值，保留原清单字段。内存来源采用相同的规范化数据投影。内容指纹用于辨认数据，发行者认证另行处理。实现标识使用实现名称与 crate 版本，同版本开发构建可能共用标识。
 
 每次运行重新装载或从明确的不可变注册快照取值，再创建独立上下文。冻结之后删除 / 替换缓存文件或修改注册项不影响这次计算；下一次运行重新检查资源和资格。首批不加跨运行可变缓存、`Arc<Mutex<_>>` 或全局注册；未来 AF3 再确定 `Send / Sync`、队列等待期间的资格复查、取消及结果身份。
 
