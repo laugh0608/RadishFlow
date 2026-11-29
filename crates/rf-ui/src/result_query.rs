@@ -70,7 +70,7 @@ pub struct FlowExecutionEvidence {
     pub plan: Option<ExecutedFlowPlan>,
     pub run_id: FlowRunId,
     pub solver_implementation: &'static str,
-    /// None when preparation failed before a validated package was obtained.
+    /// Absent for project-supplied properties and when package loading did not complete.
     pub package: Option<ExecutedPropertyPackage>,
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +78,7 @@ pub struct FlowResultOrigin {
     qualification: FlowRunQualification,
     plan_generation: crate::flow_plan::FlowPlanGeneration,
     execution: Option<FlowExecutionEvidence>,
+    used_project_heat_capacities: bool,
 }
 impl FlowResultOrigin {
     pub fn document_id(&self) -> &DocumentId {
@@ -95,11 +96,15 @@ impl FlowResultOrigin {
     pub fn execution(&self) -> Option<&FlowExecutionEvidence> {
         self.execution.as_ref()
     }
+    pub fn used_project_heat_capacities(&self) -> bool {
+        self.used_project_heat_capacities
+    }
     pub(crate) fn local(workspace: &WorkspaceState) -> Self {
         Self {
             qualification: workspace.flow_run_qualification(),
             plan_generation: workspace.flow_plan.generation().clone(),
             execution: None,
+            used_project_heat_capacities: false,
         }
     }
     pub(crate) fn same_plan(&self, workspace: &WorkspaceState) -> bool {
@@ -116,6 +121,16 @@ impl FlowResultOrigin {
     }
 }
 impl FlowRunReceipt {
+    pub fn project_heat_capacity_origin(
+        &self,
+        solver_implementation: &'static str,
+    ) -> FlowResultOrigin {
+        FlowResultOrigin {
+            used_project_heat_capacities: true,
+            ..self.result_origin(solver_implementation, None)
+        }
+    }
+
     pub fn result_origin(
         &self,
         solver_implementation: &'static str,
@@ -130,6 +145,7 @@ impl FlowRunReceipt {
                 solver_implementation,
                 package,
             }),
+            used_project_heat_capacities: false,
         }
     }
 }

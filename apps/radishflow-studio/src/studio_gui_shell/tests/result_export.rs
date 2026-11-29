@@ -181,6 +181,27 @@ fn result_export_uses_fresh_payload_and_records_revision_without_changing_projec
     app.export_solve_snapshot_to_path(&rendered, path.clone());
     let text = fs::read_to_string(&path).unwrap();
     assert_eq!(text, current.light_text_export().unwrap());
+    let package = current
+        .origin
+        .as_ref()
+        .unwrap()
+        .execution()
+        .unwrap()
+        .package
+        .as_ref()
+        .unwrap();
+    let origin = text.split_once("\nExecution origin\n").unwrap().1;
+    assert!(
+        origin
+            .lines()
+            .any(|s| s == format!("package_id: {}", package.package_id))
+    );
+    assert!(
+        origin
+            .lines()
+            .any(|s| s == format!("payload_fingerprint: {}", package.payload_fingerprint))
+    );
+    assert!(!origin.contains("project vapor heat capacities"));
     assert!(text.contains(&format!("document_revision: {}", before.revision)));
     for unit in [" K", " Pa", " mol/s", " J/mol"] {
         assert!(text.contains(unit), "missing {unit}");

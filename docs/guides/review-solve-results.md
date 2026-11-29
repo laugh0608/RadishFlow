@@ -1,6 +1,6 @@
 # Review Solve Results
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -271,6 +271,8 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 - 执行来源段：实际包、方法与修订，以及来源未记录时的明确说明
 
 其中 `Review` 区按 case-level 审阅顺序汇总 source、intermediate、terminal stream，并列出 latest unit results 的状态、消费流股和产出流股；`Units` 区按单元列出真实执行位置、状态、summary、输入流股和输出流股，便于人工复核 unit-centric 结果。它们都从当前同一份有资格的流程结果派生，不是独立结果模型。
+
+核对显热回流时，在 `Units` 中找到 `Recycle verification` 行。例如，公开双进料工程的 `recycle-mixer` 消耗 `mixed` 和 `recycle`，产出 `cycle-mixed`。这些读数来自最终复核。`Execution origin` 中的 `property_source: project vapor heat capacities` 表示该次显热运行使用工程指定的气相热容。对使用物性包的流程，同一段给出实际包 ID、版本及内容指纹。 [双进料显热回流示例](../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)
 
 复制 / 导出使用发起时捕获的项目单位，不使用 Inspector 临时覆盖。文件选择或覆盖确认等待期间切换显示单位，不改变这次输出；重新发起才使用新单位。常规数量按 6 位有效数字显示，方法证据使用各自精度；文本不能作为无损 SI 数据交换格式。转换失败会明确报错，不打开保存选择器、不写目标文件或剪贴板，原始结果仍保留。
 

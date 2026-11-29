@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-11-28
+更新时间：2026-11-29
 
 ## 目的
 
@@ -294,10 +294,10 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 
 - `Streams`：来自当前载荷 common.streams 的流股摘要
 - `Review`：按 source / intermediate / terminal streams、latest unit results 和 diagnostics count 汇总同一份快照
-- `Units`：按单元列出真实执行位置、状态、summary、输入流股和输出流股；原 step 列在非顺序方法中表示块 / EO verification，不能按整数步骤解析
+- `Units` 按单元列出真实执行位置、状态、摘要及实际输入输出流股。非顺序方法的 step 列可为块号、`EO verification` 或 `Recycle verification`。显热回流的每一行取自与结果检查器共用的最终复核记录。
 - `Steps`：仅 Acyclic 来自 StepSnapshot；其他方法不造步骤，另附分块 / 联立 / EO 的真实证据
 - `Diagnostics`：来自当前快照的诊断条目
-- `Execution origin`：冻结的执行来源、实际包 / 方法 / 指纹；未记录明确说明，保持文本审阅用途，不建立机器协议
+- `Execution origin` 展示冻结的执行来源。使用物性包的运行记录实际包、方法和指纹。无回路和回流的单气相显热求解记录工程气相热容来源。准备失败前未取得包与旧快照未记录执行来源各有独立提示。
 
 稳定边界：
 

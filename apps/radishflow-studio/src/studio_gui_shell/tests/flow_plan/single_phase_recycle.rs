@@ -30,6 +30,103 @@ fn solve(app: &mut ReadyAppState, ctx: &egui::Context) -> std::sync::Arc<SingleP
 }
 
 #[test]
+fn sensible_results_export_final_units_and_project_property_source() {
+    let temp = PropertyPackageCacheRoot::temporary("sensible-result-export").unwrap();
+    let ctx = egui::Context::default();
+    for (case, count, locale) in [
+        ("recycle", 6, StudioShellLocale::ZhCn),
+        ("sensible", 4, StudioShellLocale::En),
+    ] {
+        let mut config = synced_workspace_config();
+        config.project_path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
+            "../../examples/flowsheets/two-feed-single-vapor-{case}.rfproj.json"
+        ));
+        let mut app = ready_app_state(&config);
+        app.enable_background_runs();
+        app.dispatch_ui_command("run_panel.run_manual");
+        drain(&mut app, &ctx);
+        let window = app.platform_host.snapshot().window_model();
+        assert_project_source_label(&window.runtime.result_review, locale);
+        let snapshot = window.runtime.latest_solve_snapshot.unwrap();
+        let path = temp.path().join(format!("{case}.txt"));
+        app.export_solve_snapshot_to_path(&snapshot, path.clone());
+        let report = fs::read_to_string(path).unwrap();
+        let table = report
+            .split_once("\nUnits\n")
+            .unwrap()
+            .1
+            .split_once("\n\n")
+            .unwrap()
+            .0;
+        let rows: Vec<_> = table
+            .lines()
+            .skip(1)
+            .map(|row| row.split('\t').collect::<Vec<_>>())
+            .collect();
+        assert_eq!(rows.len(), count, "{table}");
+        if case == "recycle" {
+            let units = snapshot.final_unit_results().unwrap();
+            assert_eq!(units.len(), rows.len());
+            for (row, unit) in rows.iter().zip(units) {
+                assert_eq!(row[0], unit.unit_id);
+                assert_eq!(row[1], "Recycle verification");
+                assert_eq!(row[2], "Converged");
+                for (cell, streams) in [
+                    (row[4], &unit.consumed_stream_results),
+                    (row[5], &unit.produced_stream_results),
+                ] {
+                    let expected = streams
+                        .iter()
+                        .map(|stream| format!("{} ({})", stream.stream_id, stream.summary))
+                        .collect::<Vec<_>>()
+                        .join("; ");
+                    assert_eq!(cell, expected, "{}", unit.unit_id);
+                }
+            }
+            assert!(!report.contains("\nSteps\n"));
+        } else {
+            assert!(report.contains("\nSteps\n"));
+        }
+        let origin = report.split_once("\nExecution origin\n").unwrap().1;
+        assert!(
+            origin
+                .lines()
+                .any(|line| line == "property_source: project vapor heat capacities"),
+            "{origin}"
+        );
+        assert!(!origin.contains("not loaded") && !origin.contains("payload_fingerprint:"));
+        let output = ctx.run(egui::RawInput::default(), |ctx| {
+            app.copy_solve_snapshot_to_clipboard(ctx, &snapshot);
+        });
+        assert!(output.platform_output.commands.iter().any(
+            |command| matches!(command, egui::OutputCommand::CopyText(text) if text == &report)
+        ));
+    }
+}
+
+fn assert_project_source_label(
+    review: &radishflow_studio::FlowResultReview,
+    locale: StudioShellLocale,
+) {
+    let ctx = egui::Context::default();
+    ctx.memory_mut(|m| m.set_everything_is_visible(true));
+    let output = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            crate::studio_gui_shell::result_review::flow(ui, locale, review);
+        });
+    });
+    let mut labels = Vec::new();
+    for shape in output.shapes {
+        collect_shape_texts(&shape.shape, &mut labels);
+    }
+    let expected = match locale {
+        StudioShellLocale::ZhCn => "物性来源：工程指定的气相热容",
+        StudioShellLocale::En => "Property source: project vapor heat capacities",
+    };
+    assert!(labels.iter().any(|text| text == expected), "{labels:?}");
+}
+
+#[test]
 fn single_phase_recycle_gui_edits_saves_reopens_and_reviews_both_thermal_modes() {
     let temp = PropertyPackageCacheRoot::temporary("single-phase-recycle-shell").unwrap();
     let ctx = egui::Context::default();

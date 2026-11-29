@@ -416,6 +416,18 @@ impl WorkspaceSolveJob {
 }
 
 impl CompletedWorkspaceSolve {
+    fn result_origin(&self, implementation: &'static str) -> rf_ui::result_query::FlowResultOrigin {
+        match &self.outcome {
+            SolveOutcome::Executed(
+                FlowExecutionOutcome::SinglePhase(_) | FlowExecutionOutcome::SinglePhaseRecycle(_),
+            ) => self.receipt.project_heat_capacity_origin(implementation),
+            _ => self.receipt.result_origin(
+                implementation,
+                self.package.as_ref().map(executed_package_evidence),
+            ),
+        }
+    }
+
     pub(crate) fn from_output(receipt: FlowRunReceipt, output: WorkspaceSolveOutput) -> Self {
         Self {
             receipt,
@@ -648,13 +660,10 @@ fn complete_with_publication(
         }
         _ => (None, 1),
     };
-    let origin = completion
-        .receipt
-        .result_origin(
-            implementation,
-            completion.package.as_ref().map(executed_package_evidence),
-        )
-        .with_plan_evidence(rf_ui::result_query::ExecutedFlowPlan {
+    let origin =
+        completion
+            .result_origin(implementation)
+            .with_plan_evidence(rf_ui::result_query::ExecutedFlowPlan {
             method: match &completion.plan {
                 FlowPlanConfiguration::Acyclic => "radishflow.acyclic-sm/1",
                 FlowPlanConfiguration::SinglePhase(_) => {

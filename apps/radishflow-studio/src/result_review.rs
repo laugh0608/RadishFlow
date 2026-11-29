@@ -207,7 +207,14 @@ pub fn flow_origin_lines(origin: Option<&FlowResultOrigin>) -> Vec<(String, Stri
         }
     }
     let Some(package) = &execution.package else {
-        rows.push(("package".into(), "not loaded during preparation".into()));
+        if origin.used_project_heat_capacities() {
+            rows.push((
+                "property_source".into(),
+                "project vapor heat capacities".into(),
+            ));
+        } else {
+            rows.push(("package".into(), "not loaded during preparation".into()));
+        }
         return rows;
     };
     rows.extend([
