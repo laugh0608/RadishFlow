@@ -296,6 +296,8 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 - `Review`：按 source / intermediate / terminal streams、latest unit results 和 diagnostics count 汇总同一份快照
 - `Units` 按单元列出真实执行位置、状态、摘要及实际输入输出流股。非顺序方法的 step 列可为块号、`EO verification` 或 `Recycle verification`。显热回流的每一行取自与结果检查器共用的最终复核记录。
 - `Steps`：仅 Acyclic 来自 StepSnapshot；其他方法不造步骤，另附分块 / 联立 / EO 的真实证据
+- `Sensible energy balances (SI)` 逐行输出快照已记录的单元进出口焓流、热负荷、残差及尺度（W）和无量纲缩放残差。显热回流额外输出整图衡算，取自 `overall_energy_balance`。
+- `Final tear verification (SI)` 取显热回流的 `verification.residual` 与该次冻结的尺度。组分残差取最大绝对值，焓流残差保留返回值减试值的符号。两段方法证据使用固定 SI，残差使用科学计数法。
 - `Diagnostics`：来自当前快照的诊断条目
 - `Execution origin` 展示冻结的执行来源。使用物性包的运行记录实际包、方法和指纹。无回路和回流的单气相显热求解记录工程气相热容来源。准备失败前未取得包与旧快照未记录执行来源各有独立提示。
 

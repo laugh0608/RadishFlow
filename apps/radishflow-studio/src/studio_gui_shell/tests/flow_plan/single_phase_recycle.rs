@@ -45,12 +45,26 @@ fn sensible_results_export_final_units_and_project_property_source() {
         app.enable_background_runs();
         app.dispatch_ui_command("run_panel.run_manual");
         drain(&mut app, &ctx);
+        if case == "recycle" {
+            app.apply_presentation_command(rf_ui::ProjectPresentationCommand::Apply(
+                rf_types::units::DisplayUnitSet::engineering(),
+            ))
+            .unwrap();
+        }
         let window = app.platform_host.snapshot().window_model();
         assert_project_source_label(&window.runtime.result_review, locale);
         let snapshot = window.runtime.latest_solve_snapshot.unwrap();
         let path = temp.path().join(format!("{case}.txt"));
         app.export_solve_snapshot_to_path(&snapshot, path.clone());
         let report = fs::read_to_string(path).unwrap();
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        let FlowResultView::Current {
+            snapshot: accepted, ..
+        } = workspace.flow_result()
+        else {
+            panic!("expected an accepted sensible result");
+        };
+        assert_energy_evidence(&report, accepted);
         let table = report
             .split_once("\nUnits\n")
             .unwrap()
@@ -102,6 +116,103 @@ fn sensible_results_export_final_units_and_project_property_source() {
             |command| matches!(command, egui::OutputCommand::CopyText(text) if text == &report)
         ));
     }
+}
+
+fn report_rows<'a>(report: &'a str, heading: &str) -> Vec<Vec<&'a str>> {
+    let mut lines = report.lines().skip_while(|line| *line != heading);
+    assert_eq!(lines.next(), Some(heading), "missing {heading}");
+    lines
+        .take_while(|line| !line.is_empty())
+        .map(|line| line.split('\t').collect())
+        .collect()
+}
+
+fn assert_energy_evidence(report: &str, accepted: &FlowResultRecord) {
+    let rows = report_rows(report, "Sensible energy balances (SI)");
+    assert_eq!(
+        rows[0],
+        [
+            "scope",
+            "unit_id",
+            "inlet_enthalpy_flow_w",
+            "outlet_enthalpy_flow_w",
+            "heat_duty_w",
+            "residual_w",
+            "residual_scale_w",
+            "scaled_residual"
+        ]
+    );
+    let mut expected = Vec::new();
+    match accepted {
+        FlowResultRecord::Acyclic(snapshot) => {
+            for (id, balance) in &snapshot.energy_balances {
+                expected.push(("unit", id.as_str(), balance));
+            }
+            assert!(!report.contains("Final tear verification (SI)"));
+        }
+        FlowResultRecord::SinglePhaseRecycle(snapshot) => {
+            let r = &snapshot.result;
+            for step in &r.final_units {
+                if let Some(balance) = &step.energy_balance {
+                    expected.push(("unit", step.unit_id.as_str(), balance));
+                }
+            }
+            expected.push(("flowsheet", "-", &r.overall_energy_balance));
+            let tear = report_rows(report, "Final tear verification (SI)");
+            assert_eq!(tear.len(), 2);
+            assert_eq!(
+                tear[0],
+                [
+                    "stream_id",
+                    "evaluation",
+                    "max_component_residual_mol_s",
+                    "component_scale_mol_s",
+                    "max_scaled_component_residual",
+                    "enthalpy_flow_residual_w",
+                    "enthalpy_scale_w",
+                    "scaled_enthalpy_flow_residual"
+                ]
+            );
+            assert_eq!(tear[1][0], r.tear.stream_id.as_str());
+            let residual = &r.verification.residual;
+            assert_eq!(
+                tear[1][1].parse::<usize>().unwrap(),
+                residual.material.evaluation
+            );
+            assert_numbers(
+                &tear[1][2..],
+                &[
+                    residual.material.max_absolute_mol_s,
+                    r.component_scale_mol_s,
+                    residual.material.max_scaled,
+                    residual.enthalpy_flow_residual_w,
+                    r.tear_enthalpy_scale_w,
+                    residual.scaled_enthalpy_flow_residual,
+                ],
+            );
+        }
+        _ => panic!("expected a sensible result"),
+    }
+    assert_eq!(rows.len(), expected.len() + 1);
+    for (row, (scope, id, balance)) in rows[1..].iter().zip(expected) {
+        assert_eq!(&row[..2], &[scope, id]);
+        assert_numbers(
+            &row[2..],
+            &[
+                balance.inlet_enthalpy_flow_w,
+                balance.outlet_enthalpy_flow_w,
+                balance.heat_duty_w,
+                balance.residual_w,
+                balance.residual_scale_w,
+                balance.scaled_residual,
+            ],
+        );
+    }
+}
+
+fn assert_numbers(cells: &[&str], expected: &[f64]) {
+    let numbers: Vec<f64> = cells.iter().map(|cell| cell.parse().unwrap()).collect();
+    assert_eq!(numbers, expected);
 }
 
 fn assert_project_source_label(
@@ -157,6 +268,13 @@ fn single_phase_recycle_gui_edits_saves_reopens_and_reviews_both_thermal_modes()
         assert!(text.contains(&format!("{duty:+.6} W")), "{text}");
         let window = app.platform_host.snapshot().window_model();
         let snapshot = window.runtime.latest_solve_snapshot.unwrap();
+        let report = snapshot.light_text_export().unwrap();
+        let rows = report_rows(&report, "Sensible energy balances (SI)");
+        let heat_row = rows
+            .iter()
+            .find(|row| row[0] == "unit" && row[1] == kind)
+            .unwrap();
+        assert!((heat_row[4].parse::<f64>().unwrap() - duty).abs() < 1e-6);
         let units = snapshot.final_unit_results().unwrap();
         assert_eq!(units.len(), 6);
         assert_eq!(
@@ -177,6 +295,19 @@ fn single_phase_recycle_gui_edits_saves_reopens_and_reviews_both_thermal_modes()
             app.platform_host.modeling_inputs().workspace.flow_result(),
             FlowResultView::Stale { .. }
         ));
+        let stale_path = temp.path().join(format!("{kind}-stale.txt"));
+        app.export_solve_snapshot_to_path(&snapshot, stale_path.clone());
+        assert!(!stale_path.exists());
+        let stale_copy = ctx.run(egui::RawInput::default(), |ctx| {
+            app.copy_solve_snapshot_to_clipboard(ctx, &snapshot);
+        });
+        assert!(
+            !stale_copy
+                .platform_output
+                .commands
+                .iter()
+                .any(|command| matches!(command, egui::OutputCommand::CopyText(_)))
+        );
         click_text(&mut app, &ctx, "Specify tear initial state", 0);
         click_text(&mut app, &ctx, "Specify heat duty", 0);
         let mut draft = app

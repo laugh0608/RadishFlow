@@ -322,7 +322,7 @@ CLI v1 / v2 / v3、FFI 与工程 schema 保持现状；AF5b 不增加 CLI 保存
 
 新增字段逐项来自 AF5a 结果记录；捕获缺失时明确 unknown / unrecorded，不填当前记录修订冒充执行修订。CSV 与 JSON 使用同一行模型，版本与字段表同步到设备输出专题。旧输出文件不改写；本项目当前没有这些输出表的导入器，不增加双版本导出菜单或兼容兜底。版本已确认；字段表见[设备计算表](equipment/separator-sizing-and-rating.md#af5b-执行来源输出2026-10-26)。
 
-流程显热求解在已采纳的运行记录中标注工程气相热容来源，供来源详情、复制和 TXT 共用。显热回流的单元表取最终复核记录，保留当次实际消耗和产出的流股。 [结果参考](../reference/solve-snapshot-results.md#text-copy--export)
+流程显热求解在已采纳的运行记录中标注工程气相热容来源。复制与 TXT 保留实际输入输出流股及各单元记录的显热衡算。回流结果还提供整图能量衡算和最终独立复核的组分、焓流残差。 [结果参考](../reference/solve-snapshot-results.md#text-copy--export)
 
 ### 实施切片与验收责任
 

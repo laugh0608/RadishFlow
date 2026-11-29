@@ -232,6 +232,7 @@ pub struct StudioGuiWindowEquationModel {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StudioGuiWindowSolveSnapshotModel {
     stream_ports: std::collections::BTreeMap<String, StreamComparisonPorts>,
+    sensible_energy: Option<snapshot_export::SensibleEnergyEvidence>,
     pub mixed: Option<mixed::StudioGuiWindowMixedModel>,
     pub equation_oriented: Option<StudioGuiWindowEquationModel>,
     pub simultaneous: Option<StudioGuiWindowSimultaneousModel>,

@@ -553,6 +553,7 @@ pub(super) fn solve_snapshot_model_from_ui(
         }
     }
     StudioGuiWindowSolveSnapshotModel {
+        sensible_energy: super::snapshot_export::SensibleEnergyEvidence::from_snapshot(snapshot),
         stream_ports: Default::default(),
         mixed,
         equation_oriented,

@@ -202,6 +202,8 @@ fn result_export_uses_fresh_payload_and_records_revision_without_changing_projec
             .any(|s| s == format!("payload_fingerprint: {}", package.payload_fingerprint))
     );
     assert!(!origin.contains("project vapor heat capacities"));
+    assert!(!text.contains("Sensible energy balances (SI)"));
+    assert!(!text.contains("Final tear verification (SI)"));
     assert!(text.contains(&format!("document_revision: {}", before.revision)));
     for unit in [" K", " Pa", " mol/s", " J/mol"] {
         assert!(text.contains(unit), "missing {unit}");

@@ -51,7 +51,7 @@
 ### 下一步
 
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
-- [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 导出。
+- [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 衡算与残差导出。
 - [x] [AF3-V10 macOS 原版等待中返回](../topics/runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) 已在同一窗口验证草稿保留、取消回执拒收、旧 Current 保留和显式重跑接收。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
@@ -83,7 +83,7 @@
 - Studio 主路径覆盖 Home、物性、独立设备、流程图、流程运行和流程结果。独立设备支持尺寸、逐行校核及有限矩阵 CSV / JSON。
 - Rust Core 与 `.NET 10` 适配层保持隔离；CAPE-OPEN / COM 语义不进入 Rust Core。
 - 数值实现仍使用演示物性、常热容显热和简化单元行为；golden、结果透传与用户路径验收不等于独立物理准确性证明，见 [热力学模型](../thermo/mvp-model.md)。
-- 能力、命令和验收证据以 `docs/topics/`、`docs/mvp/`、`docs/reference/` 与历史周志为准。
+- 能力、命令及验收见 `docs/topics/`、`docs/mvp/`、`docs/reference/` 和周志。
 
 ## 已知差异与风险路由
 

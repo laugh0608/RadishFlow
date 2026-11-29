@@ -274,6 +274,10 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 
 核对显热回流时，在 `Units` 中找到 `Recycle verification` 行。例如，公开双进料工程的 `recycle-mixer` 消耗 `mixed` 和 `recycle`，产出 `cycle-mixed`。这些读数来自最终复核。`Execution origin` 中的 `property_source: project vapor heat capacities` 表示该次显热运行使用工程指定的气相热容。对使用物性包的流程，同一段给出实际包 ID、版本及内容指纹。 [双进料显热回流示例](../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)
 
+在 `Sensible energy balances (SI)` 中，按单元 ID 核对进出口焓流和热负荷（W）。正热负荷表示加热，负值表示冷却。能量残差是出口焓流减入口焓流再减热负荷，缩放残差为该差值除以同一行的尺度。无回流工程列出实际记录衡算的单元。回流工程还提供 `flowsheet` 行，供核对从新鲜进料到最终产品的整体能量收支。
+
+要查看回流闭合程度，读 `Final tear verification (SI)`。它给出最终独立复核的撕裂流股、评价序号、最大组分残差（mol/s）、带符号的焓流残差（W）及各自的尺度和缩放残差。按该方法，同时检查组分绝对残差 ≤ 1e-10 mol/s、焓流残差绝对值 ≤ 1e-6 W，以及两项缩放残差的绝对值均 ≤ 1e-10。公开双进料回流工程中，`heater` 的热负荷约为 +7,800 W，`recycle` 最终焓流残差约为 +2.32e-7 W。 [显热回流判据](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流)
+
 复制 / 导出使用发起时捕获的项目单位，不使用 Inspector 临时覆盖。文件选择或覆盖确认等待期间切换显示单位，不改变这次输出；重新发起才使用新单位。常规数量按 6 位有效数字显示，方法证据使用各自精度；文本不能作为无损 SI 数据交换格式。转换失败会明确报错，不打开保存选择器、不写目标文件或剪贴板，原始结果仍保留。
 
 稳定边界：

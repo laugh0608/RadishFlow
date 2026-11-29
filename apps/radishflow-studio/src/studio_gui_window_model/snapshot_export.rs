@@ -1,4 +1,102 @@
 use super::*;
+use rf_solver::{UnitEnergyBalance, single_phase_recycle::SinglePhaseRecycleResult};
+use rf_types::UnitId;
+use std::{collections::BTreeMap, sync::Arc};
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum SensibleEnergyEvidence {
+    Acyclic(BTreeMap<UnitId, UnitEnergyBalance>),
+    Recycle(Arc<SinglePhaseRecycleResult>),
+}
+
+impl SensibleEnergyEvidence {
+    pub(super) fn from_snapshot(snapshot: &rf_ui::FlowResultRecord) -> Option<Self> {
+        match snapshot {
+            rf_ui::FlowResultRecord::Acyclic(s) if !s.energy_balances.is_empty() => {
+                Some(Self::Acyclic(s.energy_balances.clone()))
+            }
+            rf_ui::FlowResultRecord::SinglePhaseRecycle(s) => {
+                Some(Self::Recycle(Arc::clone(&s.result)))
+            }
+            _ => None,
+        }
+    }
+
+    fn append_to(&self, lines: &mut Vec<String>) {
+        lines.extend([
+            String::new(),
+            "Sensible energy balances (SI)".into(),
+            tsv_row([
+                "scope",
+                "unit_id",
+                "inlet_enthalpy_flow_w",
+                "outlet_enthalpy_flow_w",
+                "heat_duty_w",
+                "residual_w",
+                "residual_scale_w",
+                "scaled_residual",
+            ]),
+        ]);
+        match self {
+            Self::Acyclic(balances) => {
+                for (id, balance) in balances {
+                    lines.push(energy_balance_row("unit", id.as_str(), balance));
+                }
+            }
+            Self::Recycle(result) => {
+                for step in &result.final_units {
+                    if let Some(balance) = &step.energy_balance {
+                        lines.push(energy_balance_row("unit", step.unit_id.as_str(), balance));
+                    }
+                }
+                lines.push(energy_balance_row(
+                    "flowsheet",
+                    "-",
+                    &result.overall_energy_balance,
+                ));
+                let residual = &result.verification.residual;
+                lines.extend([
+                    String::new(),
+                    "Final tear verification (SI)".into(),
+                    tsv_row([
+                        "stream_id",
+                        "evaluation",
+                        "max_component_residual_mol_s",
+                        "component_scale_mol_s",
+                        "max_scaled_component_residual",
+                        "enthalpy_flow_residual_w",
+                        "enthalpy_scale_w",
+                        "scaled_enthalpy_flow_residual",
+                    ]),
+                    format!(
+                        "{}\t{}\t{:e}\t{}\t{:e}\t{:e}\t{}\t{:e}",
+                        one_line(result.tear.stream_id.as_str()),
+                        residual.material.evaluation,
+                        residual.material.max_absolute_mol_s,
+                        result.component_scale_mol_s,
+                        residual.material.max_scaled,
+                        residual.enthalpy_flow_residual_w,
+                        result.tear_enthalpy_scale_w,
+                        residual.scaled_enthalpy_flow_residual
+                    ),
+                ]);
+            }
+        }
+    }
+}
+
+fn energy_balance_row(scope: &str, id: &str, balance: &UnitEnergyBalance) -> String {
+    format!(
+        "{scope}\t{}\t{}\t{}\t{:+}\t{:e}\t{}\t{:e}",
+        one_line(id),
+        balance.inlet_enthalpy_flow_w,
+        balance.outlet_enthalpy_flow_w,
+        balance.heat_duty_w,
+        balance.residual_w,
+        balance.residual_scale_w,
+        balance.scaled_residual
+    )
+}
 
 impl StudioGuiWindowSolveSnapshotModel {
     pub fn light_text_export(&self) -> Result<String, StudioGuiQuantityPresentationError> {
@@ -163,6 +261,9 @@ impl StudioGuiWindowSolveSnapshotModel {
                     format_stream_references(&step.produced_stream_results).as_str(),
                 ]));
             }
+        }
+        if let Some(evidence) = &self.sensible_energy {
+            evidence.append_to(&mut lines);
         }
         lines.extend([
             String::new(),
