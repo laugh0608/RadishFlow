@@ -604,6 +604,13 @@ fn package_selection_and_expiration_keep_host_failure_categories() {
         diagnostic.primary_code.as_deref(),
         Some("workspace.run.property_package_missing")
     );
+    assert!(
+        diagnostic.primary_message.contains("has expired"),
+        "{diagnostic:?}"
+    );
+    let notice = app.workspace.run_panel.notice.as_ref().unwrap();
+    assert_eq!(notice.title, "Property package unavailable");
+    assert_eq!(notice.message, diagnostic.primary_message);
     request["package_id"] = json!(PACKAGE);
     let (code, cli) = f.run(&request);
     assert_eq!(code, 4, "{cli}");
@@ -612,5 +619,6 @@ fn package_selection_and_expiration_keep_host_failure_categories() {
         cli["diagnostic"]["code"],
         "workspace.run.property_package_missing"
     );
+    assert_eq!(cli["diagnostic"]["message"], diagnostic.primary_message);
     assert_eq!(cli["variables"], json!([]));
 }

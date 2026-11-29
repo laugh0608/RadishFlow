@@ -75,6 +75,8 @@
 
 本轮验证本地缓存与 CLI 同步执行。私有脚本、两套样本、逐点对照和原始回执归商业仓。CLI 同步动作本身没有取消入口。任务取消后拒绝发布由已有工作区回归单独验证。样本没有物理留出数据、商业许可签发或客户部署资格。 [AF2b 物性装配](../topics/property-basis-and-components.md#af2b-物性装配与运行上下文) · [工作区取消回归](../../apps/radishflow-studio/src/workspace_run_owner/tests.rs)
 
+**到期诊断复验。** 首轮发现的“已登记却提示缺包”来自工作区转换包错误时重写了正文。修复后，Studio 运行提示与 CLI 直接给出包已到期或需要远端求值的原因。macOS 上用上述公开请求区分了索引无记录与装配拒绝，恢复原索引后显式重跑，结果字段及包来源与基准完全一致。 [公开复算与恢复步骤](../guides/run-first-flowsheet.md#离线核对-antoine-包与-tp-flash-结果)
+
 ## 公开 Help 如何编写
 
 让用户能回答四个问题：我应该选哪个方法，它算了什么，在哪些条件下可信，失败后怎么办。可借鉴 Aspen 按方法组织参考手册、把方法选择与数据来源分别说明的做法。DWSIM 可用作源码可读的模型参考。RadishFlow 使用自己的文字、图、推导和可复现案例。 [Aspen 物性方法参考](https://esupport.aspentech.com/S_Article?id=000103438) · [DWSIM 项目](https://github.com/DanWBR/dwsim)

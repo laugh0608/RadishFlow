@@ -158,7 +158,15 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 
 在 `queries[0].value` 核对 `status = current`。其中 `origin.execution.package` 给出实际 ID、版本、来源类型、规范化 payload 指纹和热力学／闪蒸实现。出口读数在 `fields[].variable`，按流股 ID 和字段查找。对任何包都应先核对来源，再比较数值和各组分进出衡算。工程按包 ID 选包，历史重放还需同一工程字节、实现和相同版本的内容指纹。
 
-显式指定的包缺席时，先核对本地索引和对应的 manifest、payload，再恢复匹配版本。若文件损坏或已到期，完整性或可用性检查会拒绝求解。新进程查询结果从 `missing` 开始，恢复后须再次执行运行请求。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
+如果这份请求运行失败，可按回执确认所需资源。
+
+| CLI v3 回执 | 如何恢复 |
+| --- | --- |
+| 退出码 3，`error.details.reason = cached_package_missing` | 显式选择的 ID 在索引中缺席。核对工程所需包，恢复匹配版本的本地记录和文件。 |
+| 退出码 4，`steps[0].diagnostic.message` 含 `has expired` | 包已登记，但资源已到期。取得有效且匹配的包。复现历史结果时还需核对上次回执里的版本与内容指纹。 |
+| 同为退出码 4，正文含 `requires remote evaluation` | 所选包要求远端求值。运行这个离线示例需使用支持本地装配的包。 |
+
+后两种情况在 `queries[0].value` 中均为 `failed`，诊断可读，数值字段缺席。独立查询进程从 `missing` 开始。恢复资源后，重新执行同一条命令以取得新结果。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
 
 ## 5. 保存并重新打开
 

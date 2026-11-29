@@ -149,7 +149,7 @@ fn prepare_local_context(package: LoadedPropertyPackage)
 - 目录发现与工厂构造不试算物性。能力描述不为现有求解新增“必须提供全部性质”的总门禁；缺少 Antoine / 热容及工况数值失败仍由实际调用路径明确拒绝，保持旧 `solver.step.*` 诊断。未来新增能力请求接口时再依据明确请求做预检。
 - `PackageLoadError` 至少区分 Missing、Expired、UnsupportedSource、MetadataMismatch、IntegrityMismatch、ResourceUnavailable、InvalidData；统一领域投影使用 `property_package.*` 诊断码。未支持的存储 schema 仍由 store 拒绝，归 InvalidData 并保留原错误；完整性与元数据错误不可按缺包 fallback。分类在校验点形成，不从 store 消息猜测错误类型。
 - store 已增加有类型的校验阶段出口（身份 / 组分、完整性、schema / 数据），包层复用该结果。旧 `validate_* -> RfResult` 入口保留为兼容投影，原文本不变；不在新 crate 再复制一套存储校验，也不靠重复尝试来推断失败原因。
-- Studio 保留既有 `workspace.run.*` 投影及恢复动作：缓存损坏仍归本地缓存不可用，到期 / 仅远端包沿用旧“物性包不可用”外层语义，内部保留具体包原因。FFI 文件缺失等已有 `ffi.property_package.*` 文本和代码保持；新增拒绝场景才新增对应码。现有回归保持旧映射，不通过字符串解析新原因。
+- Studio 按包层的失败类别生成工作区诊断。缓存损坏归本地缓存不可用。已选包到期或要求远端求值时，运行面板和 CLI 沿用 `workspace.run.property_package_missing`，诊断正文直接带出装配层给出的具体原因，面板沿用既有恢复动作。包记录缺席则在显式选包时阻止提交。FFI 文件缺失等已有 `ffi.property_package.*` 文本和代码保持，新增拒绝场景才新增对应码。 [跨入口回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs)
 
 ### 兼容要求与显式行为变化
 

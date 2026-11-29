@@ -102,7 +102,7 @@ noscript {display:block;padding:20px}
 </div>
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
-<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>全图以 2026-11-28 的 dev 提交 976bc777 为底稿。11 月 29 日复核了本地私仓、隔离、许可、H3 独立工况、合成参数包与公开 Help 示例。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>随模块变更更新，每周收工复核。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
+<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>全图以 2026-11-28 的 dev 提交 976bc777 为底稿。11 月 29 日复核了本地私仓、隔离、许可、H3 独立工况、合成参数包、运行诊断与公开 Help 示例。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>随模块变更更新，每周收工复核。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
 <script type="application/json" id="map-data">
 [
   {"id": "rf", "parent": "", "title": "RadishFlow", "status": "部分交付", "stage": "P1–P7", "note": "Rust 桌面流程模拟平台。当前优先补齐工程、装配、执行与结果链路。里程碑与独立物理资格分别验收。", "source": "status/current.md", "upstream": []},
@@ -132,7 +132,7 @@ noscript {display:block;padding:20px}
   {"id": "run", "parent": "work", "title": "运行、诊断与结果", "status": "部分交付", "stage": "AF3–AF5 / N0–N5", "note": "一个运行绑定输入、会话和工程修订，只有符合接收条件的结果可成为 Current。", "source": "topics/runtime-messages-and-diagnostics.md", "upstream": []},
   {"id": "task", "parent": "run", "title": "任务、取消与结果守卫", "status": "阶段已验", "stage": "AF3 / macOS", "note": "后台正式执行与取消回执可区分；晚到和跨会话结果受接收守卫约束。", "source": "topics/runtime-messages/scenarios-and-acceptance.md", "upstream": ["solve", "commands"]},
   {"id": "trace", "parent": "run", "title": "步骤、单步和条件停点", "status": "阶段已验", "stage": "N2–N4 / macOS Mixer", "note": "可审阅实际步骤、单步和按出口温度停点。循环内部控制按算法另验。", "source": "topics/runtime-messages/run-control-and-watch-conditions.md", "upstream": ["task"]},
-  {"id": "diag", "parent": "run", "title": "问题定位与衡算失败", "status": "部分交付", "stage": "N1 / S-09 / Q10", "note": "残差及三类衡算失败摘要已贯通限定 Rust、Studio 和 CLI 路径。", "source": "topics/runtime-messages/execution-trace-and-convergence.md", "upstream": ["task"]},
+  {"id": "diag", "parent": "run", "title": "问题定位与衡算失败", "status": "部分交付", "stage": "N1 / S-09 / Q10 / AF2b", "note": "残差及三类衡算失败摘要已贯通限定路径。Studio 运行提示和 CLI 回执可区分物性包到期与需要远端求值。", "source": "topics/runtime-messages/execution-trace-and-convergence.md", "upstream": ["task", "packages"]},
   {"id": "result", "parent": "run", "title": "结果快照与资格", "status": "已接通", "stage": "AF5", "note": "Current、Stale、Missing、Failed 与所属运行可追踪，审阅及导出复用已接收的数值。", "source": "reference/solve-snapshot-results.md", "upstream": ["task"]},
   {"id": "export", "parent": "result", "title": "结果导出与复核", "status": "阶段已验", "stage": "AF5 / macOS", "note": "TXT、CSV、JSON 输出覆盖复核、窄窗、失败与重试已验；工程数据表按已有字段交付。", "source": "guides/review-solve-results.md", "upstream": []},
   {"id": "report", "parent": "result", "title": "工程报告与案例比较", "status": "规划", "stage": "P7", "note": "完整报告、能源与经济分析和跨方案差异需要独立任务、可信结果和适用准则。", "source": "topics/results-review-diagnostics.md", "upstream": ["basis"]},
@@ -191,10 +191,10 @@ noscript {display:block;padding:20px}
   {"id": "license", "parent": "biz", "title": "公共底座使用许可", "status": "阶段已验", "stage": "底座许可已确认", "note": "项目所有者确认公共底座继续沿用 source-available 根 LICENSE。SDK 与第三方资产各自核对许可。", "source": "architecture/auth-entitlement-architecture.md", "upstream": []},
   {"id": "research", "parent": "biz", "title": "研究资料库", "status": "已接通", "stage": "本地治理", "note": "private-resources 为独立无远端资料仓，来源、审阅、再分发权限分别记录。", "source": "development/private-research-resources.md", "upstream": []},
   {"id": "commercial", "parent": "biz", "title": "本地商业实现仓", "status": "阶段已验", "stage": "Git 与打包隔离", "note": "RadishFlowCommercial 已在 private-commercial 独立建仓，无远端。主仓索引、Git 归档和 Windows 合成打包夹具已验。", "source": "architecture/commercial-boundary.md", "upstream": ["license"]},
-  {"id": "packtrial", "parent": "commercial", "title": "首个合成物性参数包", "status": "阶段已验", "stage": "AF2b / MC2 · macOS CLI", "note": "同一公开工程已验显式选包、二元闪蒸独立算术、结果来源、缺包恢复和重放。实际客户数据与签发仍待后续验收。", "source": "architecture/commercial-boundary.md", "upstream": ["packages", "origin"]},
+  {"id": "packtrial", "parent": "commercial", "title": "首个合成物性参数包", "status": "阶段已验", "stage": "AF2b / MC2 · macOS CLI", "note": "同一公开工程已验显式选包、二元闪蒸独立算术、结果来源与重放。公开样例另验缺包、到期、仅远端求值及恢复原包后的重跑。实际客户数据与签发待验。", "source": "architecture/commercial-boundary.md", "upstream": ["packages", "origin", "diag"]},
   {"id": "plugin", "parent": "commercial", "title": "客户单元与专有算法", "status": "规划", "stage": "MC3", "note": "可信首方先静态组合，独立安装有需求时再定宿主兼容与故障隔离。验证升级、拒绝和缺模块重开。", "source": "architecture/simulation-platform.md", "upstream": ["catalog", "solve"]},
   {"id": "remotecalc", "parent": "commercial", "title": "严格保密的远端计算", "status": "规划", "stage": "按需 / P7", "note": "按整任务或批次调用，先确认现场数据出域权限和延迟；本地装配当前拒绝 remote-only。", "source": "architecture/auth-entitlement-architecture.md", "upstream": ["control"]},
-  {"id": "help", "parent": "biz", "title": "公开模型帮助与示例", "status": "部分交付", "stage": "Antoine / TP Flash 首例", "note": "离线指南已有可重跑的公开请求、公式、结果来源与缺包恢复说明。按版本检索和 F1 上下文帮助待实施。", "source": "guides/run-first-flowsheet.md", "upstream": ["antoine", "flash", "guides"]},
+  {"id": "help", "parent": "biz", "title": "公开模型帮助与示例", "status": "部分交付", "stage": "Antoine / TP Flash 首例", "note": "离线指南包含可重跑的公开请求、公式、结果来源，并按回执说明缺包、到期与仅远端求值的处理。按版本检索和 F1 上下文帮助待实施。", "source": "guides/run-first-flowsheet.md", "upstream": ["antoine", "flash", "guides"]},
   {"id": "control", "parent": "platform", "title": "账户、资产与控制面", "status": "部分交付", "stage": "独立平台规划", "note": "客户端已有 DTO、租约、缓存和 transport；本仓无可部署后端闭环。", "source": "architecture/auth-entitlement-architecture.md", "upstream": []},
   {"id": "cache", "parent": "control", "title": "客户端授权与离线缓存", "status": "已接通", "stage": "桌面侧", "note": "应用编排清单、租约和缓存包元信息，工程文档独立保存。", "source": "architecture/auth-entitlement-architecture.md", "upstream": ["storage"]},
   {"id": "service", "parent": "control", "title": "控制面服务与管理 Web", "status": "规划", "stage": "独立切片", "note": "服务端管理授权范围、资产和分发；管理台单独建设。", "source": "topics/platform/control-plane-service.md", "upstream": []},
