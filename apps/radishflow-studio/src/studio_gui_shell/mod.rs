@@ -361,6 +361,7 @@ impl CanvasInitialViewportFitState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CanvasViewportDragState {
     start_offset: egui::Vec2,
+    pointer_origin: egui::Pos2,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

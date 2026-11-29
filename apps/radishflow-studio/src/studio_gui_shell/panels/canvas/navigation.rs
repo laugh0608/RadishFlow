@@ -1,4 +1,4 @@
-//! Bounds of the highlight drawn for an explicit navigation command.
+//! Canvas viewport movement for explicit navigation and manual panning.
 use super::*;
 use radishflow_studio::{StudioGuiCanvasViewModel, StudioGuiCanvasViewportFocusViewModel};
 
@@ -53,4 +53,54 @@ pub(super) fn reveal_offset(
         return egui::Vec2::ZERO;
     }
     visible.center() - target.center()
+}
+
+pub(super) fn primary_press_origin(response: &egui::Response) -> Option<egui::Pos2> {
+    if !response.is_pointer_button_down_on() {
+        return None;
+    }
+    let origin = response.ctx.input(|input| {
+        if input.pointer.primary_pressed() {
+            input.pointer.press_origin()
+        } else {
+            None
+        }
+    })?;
+    Some(
+        response
+            .ctx
+            .layer_transform_from_global(response.layer_id)
+            .map_or(origin, |transform| transform * origin),
+    )
+}
+
+impl ReadyAppState {
+    pub(super) fn pan_canvas_from_blank(
+        &mut self,
+        response: &egui::Response,
+        press_origin: Option<egui::Pos2>,
+        viewport_offset: egui::Vec2,
+    ) {
+        if let Some(pointer_origin) = press_origin {
+            self.canvas_viewport_drag = Some(CanvasViewportDragState {
+                start_offset: viewport_offset,
+                pointer_origin,
+            });
+        }
+        if let Some(drag) = self.canvas_viewport_drag
+            && (response.dragged_by(egui::PointerButton::Primary)
+                || response.drag_stopped_by(egui::PointerButton::Primary))
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let offset = drag.start_offset + (pointer - drag.pointer_origin);
+            if offset != viewport_offset {
+                self.update_canvas_viewport_offset(offset);
+            }
+        }
+        if self.canvas_viewport_drag.is_some()
+            && !response.ctx.input(|input| input.pointer.primary_down())
+        {
+            self.canvas_viewport_drag = None;
+        }
+    }
 }

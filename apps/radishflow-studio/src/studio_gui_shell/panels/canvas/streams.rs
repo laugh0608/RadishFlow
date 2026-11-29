@@ -89,6 +89,9 @@ pub(super) fn clip_stream_segment(
     geometry: CanvasStreamLineGeometry,
     clip: egui::Rect,
 ) -> Option<[egui::Pos2; 2]> {
+    if !clip.is_positive() {
+        return None;
+    }
     let delta = geometry.end - geometry.start;
     let (mut enter, mut leave) = (0.0_f32, 1.0_f32);
     for (start, direction, low, high) in [
@@ -112,6 +115,43 @@ pub(super) fn clip_stream_segment(
             geometry.start + leave * delta,
         ]
     })
+}
+
+pub(super) const HIT_RADIUS: f32 = 8.0;
+
+pub(super) fn hover_text(hint: &str, readout: Option<&str>) -> String {
+    readout.map_or_else(|| hint.to_owned(), |value| format!("{hint}\n{value}"))
+}
+
+pub(super) fn stream_button(
+    ui: &egui::Ui,
+    bounds: egui::Rect,
+    stream: &radishflow_studio::StudioGuiCanvasStreamLineViewModel,
+    selected: bool,
+    readout: Option<&str>,
+) -> egui::Response {
+    let id = ui.make_persistent_id(format!("canvas-stream:{}", stream.line_id));
+    let response = ui.interact(bounds, id, egui::Sense::click());
+    response.widget_info(|| {
+        let label = readout.map_or_else(
+            || stream.name.clone(),
+            |value| format!("{} · {value}", stream.name),
+        );
+        egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label)
+    });
+    response
+        .on_hover_text(hover_text(&stream.hover_text, readout))
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+pub(super) fn distance_sq_to_segment(point: egui::Pos2, [start, end]: [egui::Pos2; 2]) -> f32 {
+    let delta = end - start;
+    let length_sq = delta.length_sq();
+    if length_sq == 0.0 {
+        return point.distance_sq(start);
+    }
+    let t = ((point - start).dot(delta) / length_sq).clamp(0.0, 1.0);
+    point.distance_sq(start + delta * t)
 }
 
 pub(super) fn paint_flow_path_motion(
@@ -171,7 +211,6 @@ pub(super) fn paint_canvas_stream_label(
     selected: bool,
     readout: Option<&str>,
 ) -> Option<egui::Rect> {
-    clip_stream_segment(geometry, painter.clip_rect())?;
     let labeled_readout = readout.and_then(|readout| {
         let label = format!("{} · {readout}", truncate_canvas_label(&stream.name, 18));
         let size = canvas_stream_label_size(&label);
@@ -338,8 +377,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn stream_pointer_distance_stops_at_the_endpoints() {
+        let start = egui::pos2(5.0, 5.0);
+        let end = egui::pos2(15.0, 15.0);
+        for segment in [[start, end], [end, start]] {
+            assert_eq!(distance_sq_to_segment(egui::pos2(12.0, 8.0), segment), 8.0);
+            assert_eq!(
+                distance_sq_to_segment(egui::pos2(18.0, 19.0), segment),
+                25.0
+            );
+        }
+        assert_eq!(
+            distance_sq_to_segment(egui::pos2(8.0, 9.0), [start, start]),
+            25.0
+        );
+    }
+
+    #[test]
     fn dashed_stream_subdivision_is_limited_to_the_viewport() {
         let clip = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(250.0, 100.0));
+        let diagonal = CanvasStreamLineGeometry {
+            start: clip.min,
+            end: clip.max,
+        };
+        assert!(clip_stream_segment(diagonal, egui::Rect::NOTHING).is_none());
         for (y, visible) in [(50.0, true), (120.0, false)] {
             let geometry = CanvasStreamLineGeometry {
                 start: egui::pos2(-10_000.0, y),

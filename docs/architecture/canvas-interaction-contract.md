@@ -167,7 +167,8 @@ pub enum CanvasViewMode {
 
 - 打开示例或项目后，若 sidecar 中没有 viewport offset，shell 可根据当前单元与流股 bounds 做初始 fit-to-content / center，让小流程自然处于可视区域中央。
 - 若 sidecar 中已有 viewport offset，shell 可优先恢复该 offset，避免用户每次重开项目后重复平移画布。
-- 用户在空白画布上拖拽平移 viewport 时，只允许保存 offset，不保存缩放、滚动历史、选区、完整 camera state 或复杂 viewport profile。
+- 点选流股时，标签可直接激活。在线身附近按指针到可见线段的距离选取，容差为 8 个逻辑像素，多股同时命中时优先最近的一股。每条流股保留一个键盘与辅助技术可激活的按钮。
+- 空白处点按可清除对象选择，从空白处按下并拖动可平移画布。每帧视口偏移由按下时的视口和指针总位移计算，保存到布局 sidecar。
 - 用户触发 `Fit to content` 时，只允许基于当前 Canvas 内容 bounds 重算并保存 offset；不保存缩放、滚动历史、选区、完整 camera state，也不改变单元 placement。
 - 项目树选择设备或流股后，画布按当前几何检查设备高亮框或流股中点标记。目标越界时，在绘制该帧前平移到可视区中央。目标已完整可见时保留偏移。外层面板按需纵向滚动。
 - 每次定位只处理一次，随后用户可以自由平移。自动定位仅改变会话视口，重开工程仍读取上次手动平移或「适应内容」保存的偏移。

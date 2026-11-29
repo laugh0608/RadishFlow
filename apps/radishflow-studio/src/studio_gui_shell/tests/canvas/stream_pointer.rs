@@ -1,0 +1,188 @@
+use super::*;
+use crate::studio_gui_shell::tests::reconnect_picker::paint_frame;
+
+fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
+    egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    }
+}
+
+fn click_at(app: &mut ReadyAppState, ctx: &egui::Context, pos: egui::Pos2) {
+    for event in [
+        egui::Event::PointerMoved(pos),
+        button(pos, true),
+        button(pos, false),
+    ] {
+        paint_frame(app, ctx, Some(event));
+    }
+}
+
+fn drag(app: &mut ReadyAppState, ctx: &egui::Context, start: egui::Pos2, end: egui::Pos2) {
+    paint_frame(app, ctx, Some(egui::Event::PointerMoved(start)));
+    // A native input frame can deliver the press and the first motion together.
+    paint_frame(
+        app,
+        ctx,
+        [
+            button(start, true),
+            egui::Event::PointerMoved(start.lerp(end, 0.33)),
+        ],
+    );
+    for event in [
+        egui::Event::PointerMoved(start.lerp(end, 0.5)),
+        egui::Event::PointerMoved(end),
+        button(end, false),
+    ] {
+        paint_frame(app, ctx, Some(event));
+    }
+}
+
+struct StreamPoints {
+    line: egui::Pos2,
+    label: egui::Pos2,
+    blank: egui::Pos2,
+}
+
+fn stream_points(app: &mut ReadyAppState, ctx: &egui::Context) -> StreamPoints {
+    paint_frame(app, ctx, None);
+    let output = paint_frame(app, ctx, None);
+    let (segment, clip) = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::LineSegment { points, .. } if points[0].distance(points[1]) > 5_000.0 => {
+                Some((*points, shape.clip_rect))
+            }
+            _ => None,
+        })
+        .unwrap();
+    let center = segment[0].lerp(segment[1], 0.5);
+    let line = center + (segment[1] - segment[0]).normalized() * 150.0;
+    let blank = center + egui::vec2(-80.0, 80.0);
+    let label = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(t) if t.galley.text() == "Feed (stream-feed)" => {
+                Some(t.pos + egui::vec2(4.0, t.galley.size().y * 0.5))
+            }
+            _ => None,
+        })
+        .unwrap();
+    for point in [blank, line, label] {
+        assert!(
+            clip.contains(point)
+                && egui::Rect::from_two_pos(segment[0], segment[1]).contains(point)
+        );
+    }
+
+    StreamPoints { line, label, blank }
+}
+
+#[test]
+fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("stream-pointer").unwrap();
+    let path = temp.path().join("example.rfproj.json");
+    write_project_file(&path, &feed_heater_flash_binary_hydrocarbon_project()).unwrap();
+    let positions = [
+        ("feed-1".into(), rf_ui::CanvasPoint::new(40.0, 60.0)),
+        ("heater-1".into(), rf_ui::CanvasPoint::new(6200.0, 3100.0)),
+        ("flash-1".into(), rf_ui::CanvasPoint::new(6600.0, 3200.0)),
+    ]
+    .into();
+    radishflow_studio::save_persisted_canvas_unit_positions(&path, &positions).unwrap();
+    let original = fs::read(&path).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.screen = StudioShellScreen::Workbench;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let selected = Some(rf_ui::InspectorTarget::Stream(StreamId::new("stream-feed")));
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed");
+    let blank = stream_points(&mut app, &ctx).blank;
+    click_at(&mut app, &ctx, blank);
+    assert_eq!(
+        app.platform_host.snapshot().runtime.active_inspector_target,
+        None,
+        "blank corner of a long diagonal must clear selection"
+    );
+    for pick in [|p: StreamPoints| p.line, |p: StreamPoints| p.label] {
+        let point = pick(stream_points(&mut app, &ctx));
+        click_at(&mut app, &ctx, point);
+        assert_eq!(
+            app.platform_host.snapshot().runtime.active_inspector_target,
+            selected,
+            "selection at {point:?}"
+        );
+        let blank = stream_points(&mut app, &ctx).blank;
+        click_at(&mut app, &ctx, blank);
+        assert_eq!(
+            app.platform_host.snapshot().runtime.active_inspector_target,
+            None
+        );
+    }
+    let frame = paint_frame(&mut app, &ctx, None);
+    let tree = frame.platform_output.accesskit_update.unwrap();
+    let buttons: Vec<_> = tree
+        .nodes
+        .iter()
+        .filter(|(_, n)| n.label() == Some("Feed") && n.role() == egui::accesskit::Role::Button)
+        .map(|(id, _)| *id)
+        .collect();
+    let [stream_button] = buttons.as_slice() else {
+        panic!("expected one accessible stream button: {buttons:?}")
+    };
+    paint_frame(
+        &mut app,
+        &ctx,
+        Some(super::super::reconnect_picker::click(*stream_button)),
+    );
+    assert_eq!(
+        app.platform_host.snapshot().runtime.active_inspector_target,
+        selected
+    );
+    let blank = stream_points(&mut app, &ctx).blank;
+    click_at(&mut app, &ctx, blank);
+
+    let points = stream_points(&mut app, &ctx);
+    let start = app.canvas_initial_viewport_fit.offset;
+    drag(
+        &mut app,
+        &ctx,
+        points.line,
+        points.line + egui::vec2(44.0, -42.0),
+    );
+    assert_eq!(
+        app.canvas_initial_viewport_fit.offset, start,
+        "pan starts only on blank canvas"
+    );
+    let blank = points.blank;
+    let end = blank + egui::vec2(62.0, -44.0);
+    drag(&mut app, &ctx, blank, end);
+    assert_eq!(
+        app.canvas_initial_viewport_fit.offset,
+        start + (end - blank)
+    );
+    assert_eq!(
+        app.platform_host.snapshot().runtime.active_inspector_target,
+        None
+    );
+    assert_eq!(fs::read(&path).unwrap(), original);
+    app.open_project(path, "project");
+    let reopened = app.platform_host.snapshot().window_model();
+    for unit in &reopened.canvas.widget.view().unit_blocks {
+        assert_eq!(
+            unit.layout_position.as_ref(),
+            positions.get(&UnitId::new(&unit.unit_id))
+        );
+    }
+    assert_eq!(
+        app.canvas_initial_viewport_fit.offset,
+        start + (end - blank)
+    );
+}

@@ -1,6 +1,7 @@
 mod cooler;
 mod mixer;
 mod stream_connections;
+mod stream_pointer;
 mod variable_browser;
 
 use super::result_review::{
