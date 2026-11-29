@@ -30,6 +30,148 @@ fn solve(app: &mut ReadyAppState, ctx: &egui::Context) -> std::sync::Arc<SingleP
 }
 
 #[test]
+fn sensible_recycle_failure_reviews_only_completed_evaluations_and_recovers() {
+    let temp = PropertyPackageCacheRoot::temporary("sensible-failure-review").unwrap();
+    let path = temp.path().join("example.rfproj.json");
+    fs::write(&path, PROJECT).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    let ctx = egui::Context::default();
+    let baseline = solve(&mut app, &ctx);
+    let old = app
+        .platform_host
+        .snapshot()
+        .window_model()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowPlanConfiguration::SinglePhaseRecycle(original) = workspace.flow_plan.current().clone()
+    else {
+        panic!("expected the example's sensible recycle plan")
+    };
+    let mut limited = original.clone();
+    limited.recycle.max_iteration_evaluations = 1;
+    let mut high_guess = limited.clone();
+    high_guess.recycle.initial_state =
+        Some(rf_solver::single_phase_recycle::SinglePhaseTearState {
+            component_flows_mol_s: [("component-a".into(), 6.0), ("component-b".into(), 9.0)]
+                .into(),
+            enthalpy_flow_w: 51565.5,
+        });
+    let mut outside = original.clone();
+    outside.recycle.initial_state = Some(rf_solver::single_phase_recycle::SinglePhaseTearState {
+        component_flows_mol_s: [("component-a".into(), 2.0), ("component-b".into(), 3.0)].into(),
+        enthalpy_flow_w: 1e6,
+    });
+    for (options, expected_residual_w) in [
+        (limited, Some(10313.1_f64)),
+        (high_guess, Some(-10313.1)),
+        (outside, None),
+    ] {
+        apply_test_plan(&mut app, FlowPlanConfiguration::SinglePhaseRecycle(options));
+        assert!(
+            app.platform_host
+                .modeling_inputs()
+                .workspace
+                .single_phase_recycle_failure_evidence()
+                .is_none()
+        );
+        app.dispatch_ui_command("run_panel.run_manual");
+        drain(&mut app, &ctx);
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        let FlowResultView::Failed { diagnostic, origin } = workspace.flow_result() else {
+            panic!(
+                "expected a qualified failure: {:?}",
+                workspace.flow_result()
+            );
+        };
+        assert!(origin.used_project_heat_capacities());
+        assert!(
+            diagnostic
+                .related_stream_ids
+                .iter()
+                .any(|id| id.as_str() == "recycle")
+        );
+
+        app.locale = StudioShellLocale::En;
+        let labels = frame(&mut app, &ctx, 400.0).join("\n");
+        assert!(labels.contains("Sensible recycle failure"), "{labels}");
+        assert!(
+            labels.contains("Run uses the project vapor heat capacities"),
+            "{labels}"
+        );
+        if let Some(watts) = expected_residual_w {
+            assert!(
+                labels.contains("Failure stage · Iteration 1 · completed"),
+                "{labels}"
+            );
+            assert!(
+                labels.contains("Last completed tear evaluation · recycle · Iteration 1"),
+                "{labels}"
+            );
+            assert!(labels.contains("1.800000e0 mol/s"), "{labels}");
+            assert!(labels.contains("Scaled residual 3.600000e-1"), "{labels}");
+            assert!(
+                labels.contains(&format!("Tear enthalpy-flow residual {watts:+.6e} W")),
+                "{labels}"
+            );
+            assert!(
+                labels.contains(&format!("Scaled residual {:+.6e}", watts / 9388.5)),
+                "{labels}"
+            );
+        } else {
+            assert!(labels.contains("Failure stage · Initializing"), "{labels}");
+            assert!(labels.contains("No completed tear evaluation"), "{labels}");
+            assert!(!labels.contains("Last completed tear evaluation"));
+            assert!(!labels.contains("Tear enthalpy-flow residual"));
+        }
+        app.locale = StudioShellLocale::ZhCn;
+        let labels = frame(&mut app, &ctx, 400.0).join("\n");
+        assert!(
+            labels.contains(if expected_residual_w.is_some() {
+                "最后完成的撕裂评价"
+            } else {
+                "尚无已完成的撕裂评价"
+            }),
+            "{labels}"
+        );
+        let output = temp.path().join("old.txt");
+        app.export_solve_snapshot_to_path(&old, output.clone());
+        assert!(!output.exists());
+    }
+    apply_test_plan(
+        &mut app,
+        FlowPlanConfiguration::SinglePhaseRecycle(original),
+    );
+    assert!(
+        !frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("显热回流失败")
+    );
+    assert_eq!(solve(&mut app, &ctx), baseline);
+    assert!(
+        !frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("显热回流失败")
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), PROJECT);
+}
+
+fn apply_test_plan(app: &mut ReadyAppState, plan: FlowPlanConfiguration) {
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    app.background_action(Action::ConfigureFlowPlan {
+        expected: FlowPlanEditContext::capture(workspace),
+        access: FlowEditAccess::Editable,
+        command: FlowPlanCommand::Apply(plan),
+    });
+}
+
+#[test]
 fn sensible_results_export_final_units_and_project_property_source() {
     let temp = PropertyPackageCacheRoot::temporary("sensible-result-export").unwrap();
     let ctx = egui::Context::default();

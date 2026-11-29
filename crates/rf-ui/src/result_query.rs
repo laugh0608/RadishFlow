@@ -151,6 +151,7 @@ impl FlowRunReceipt {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FlowFailureEvidence {
+    SinglePhaseRecycle(std::sync::Arc<rf_solver::single_phase_recycle::SinglePhaseRecycleFailure>),
     Partitioned(std::sync::Arc<rf_solver::partitioned::PartitionedSolveFailure>),
     Simultaneous(std::sync::Arc<rf_solver::simultaneous::ModularFailure>),
     EquationOriented(std::sync::Arc<rf_solver::equation_oriented::EquationFailure>),
@@ -272,18 +273,39 @@ impl crate::AppState {
 }
 
 impl WorkspaceState {
+    fn current_failure_evidence(&self) -> Option<&FlowFailureEvidence> {
+        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
+            return None;
+        }
+        self.flow_failure.as_ref()?.evidence.as_ref()
+    }
+
+    pub fn single_phase_recycle_failure_evidence(
+        &self,
+    ) -> Option<&rf_solver::single_phase_recycle::SinglePhaseRecycleFailure> {
+        match self.current_failure_evidence()? {
+            FlowFailureEvidence::SinglePhaseRecycle(failure) => Some(failure),
+            _ => None,
+        }
+    }
+
+    pub fn attach_single_phase_recycle_failure(
+        &mut self,
+        failure: rf_solver::single_phase_recycle::SinglePhaseRecycleFailure,
+    ) {
+        if let Some(record) = &mut self.flow_failure {
+            record.evidence = Some(FlowFailureEvidence::SinglePhaseRecycle(
+                std::sync::Arc::new(failure),
+            ));
+        }
+    }
+
     pub fn partitioned_failure_evidence(
         &self,
     ) -> Option<&rf_solver::partitioned::PartitionedSolveFailure> {
-        if matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            match self.flow_failure.as_ref()?.evidence.as_ref()? {
-                FlowFailureEvidence::Partitioned(f) => Some(f.as_ref()),
-                FlowFailureEvidence::Simultaneous(_)
-                | FlowFailureEvidence::EquationOriented(_)
-                | FlowFailureEvidence::Mixed(_) => None,
-            }
-        } else {
-            None
+        match self.current_failure_evidence()? {
+            FlowFailureEvidence::Partitioned(f) => Some(f),
+            _ => None,
         }
     }
     pub fn attach_partitioned_failure(
@@ -299,14 +321,9 @@ impl WorkspaceState {
     pub fn simultaneous_failure_evidence(
         &self,
     ) -> Option<&rf_solver::simultaneous::ModularFailure> {
-        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            return None;
-        }
-        match self.flow_failure.as_ref()?.evidence.as_ref()? {
-            FlowFailureEvidence::Simultaneous(f) => Some(f.as_ref()),
-            FlowFailureEvidence::Partitioned(_)
-            | FlowFailureEvidence::EquationOriented(_)
-            | FlowFailureEvidence::Mixed(_) => None,
+        match self.current_failure_evidence()? {
+            FlowFailureEvidence::Simultaneous(f) => Some(f),
+            _ => None,
         }
     }
     pub fn attach_simultaneous_failure(
@@ -325,10 +342,7 @@ impl WorkspaceState {
     pub fn equation_failure_evidence(
         &self,
     ) -> Option<&rf_solver::equation_oriented::EquationFailure> {
-        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            return None;
-        }
-        match self.flow_failure.as_ref()?.evidence.as_ref()? {
+        match self.current_failure_evidence()? {
             FlowFailureEvidence::EquationOriented(f) => Some(f.as_ref()),
             _ => None,
         }
@@ -347,10 +361,7 @@ impl WorkspaceState {
 
 impl WorkspaceState {
     pub fn mixed_failure_evidence(&self) -> Option<&rf_solver::mixed::MixedFailure> {
-        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            return None;
-        }
-        match self.flow_failure.as_ref()?.evidence.as_ref()? {
+        match self.current_failure_evidence()? {
             FlowFailureEvidence::Mixed(f) => Some(f),
             _ => None,
         }

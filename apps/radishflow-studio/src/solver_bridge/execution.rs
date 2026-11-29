@@ -719,6 +719,9 @@ fn complete_with_publication(
                 failure.error.to_string(),
                 SolveFailureContext::from_error(&failure.error),
             );
+            app_state
+                .workspace
+                .attach_single_phase_recycle_failure((**failure).clone());
         }
         SolveOutcome::Executed(FlowExecutionOutcome::Mixed(Ok(result))) => {
             let mut accepted = rf_ui::MixedFlowSnapshot::new(

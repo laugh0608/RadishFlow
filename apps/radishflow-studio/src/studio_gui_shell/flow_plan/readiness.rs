@@ -16,11 +16,13 @@ pub(super) fn render_applied_plan(ui: &mut egui::Ui, workspace: &WorkspaceState,
         });
         let Err(error) = applied.validate_for(flow) else {
             ui.strong(tr(zh, "拓扑与绑定已就绪", "Topology and bindings ready"));
-            ui.label(tr(
-                zh,
-                "运行时继续检查输入与物性。",
-                "Run also checks physical inputs and the property package.",
-            ));
+            ui.label(if applied.single_phase_properties().is_some() {
+                tr(zh, "运行时使用工程气相热容，并检查输入是否在模型适用范围内。",
+                    "Run uses the project vapor heat capacities and checks the model's input range.")
+            } else {
+                tr(zh, "运行时继续检查输入与物性。",
+                    "Run also checks physical inputs and the property package.")
+            });
             return;
         };
         ui.colored_label(

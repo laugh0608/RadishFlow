@@ -6,7 +6,7 @@ use rf_solver::partitioned::{
 };
 use rf_types::units::QuantityKind;
 
-fn phase(phase: EvaluationPhase, zh: bool) -> &'static str {
+pub(super) fn phase(phase: EvaluationPhase, zh: bool) -> &'static str {
     match phase {
         EvaluationPhase::Iteration => tr(zh, "迭代", "Iteration"),
         EvaluationPhase::Verification => tr(zh, "独立复核", "Independent verification"),
@@ -18,11 +18,7 @@ fn flow(value: f64, unit: MeasurementUnit) -> String {
 fn number(value: f64) -> String {
     rf_ui::format_display_number(value).unwrap_or_else(|e| e.to_string())
 }
-pub(in crate::studio_gui_shell) fn progress_text(
-    p: &PartitionedProgress,
-    unit: MeasurementUnit,
-    zh: bool,
-) -> String {
+pub(super) fn stage_text(p: &PartitionedProgress, zh: bool) -> String {
     use PartitionedStage::*;
     let stage = match p.stage {
         AssemblyStarted => tr(zh, "开始装配", "Assembly started"),
@@ -46,10 +42,18 @@ pub(in crate::studio_gui_shell) fn progress_text(
     if let Some(id) = &p.unit {
         current.push(id.to_string());
     }
+    current.join(" · ")
+}
+
+pub(in crate::studio_gui_shell) fn progress_text(
+    p: &PartitionedProgress,
+    unit: MeasurementUnit,
+    zh: bool,
+) -> String {
     let mut text = format!(
         "{} · {}",
         tr(zh, "当前执行", "Current execution"),
-        current.join(" · ")
+        stage_text(p, zh)
     );
     if let Some(s) = &p.residual {
         text.push_str(&format!(

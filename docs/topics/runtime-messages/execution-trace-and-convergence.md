@@ -1,6 +1,6 @@
 # 执行追踪与收敛诊断
 
-更新时间：2026-11-26
+更新时间：2026-11-29
 
 ## 用途与状态
 
@@ -118,6 +118,10 @@
 | 流股往返 | 成功定位同次整图快照里的生产端返回行。失败定位已完成块或终止块的工程流股，核对报告中的撕裂和工程源、汇端口后打开对象树与检查器。返回时同一回执内恢复原按钮焦点和证据展开状态。 |
 
 [结果区](../../../apps/radishflow-studio/src/studio_gui_shell/flow_plan/partitioned_results.rs)和[流股导航](../../../apps/radishflow-studio/src/studio_gui_shell/flow_plan/recycle_review.rs)共用既有结果资格查询。验收对照了 CLI v4 和 macOS 实窗的 617 个轨迹样本及四次流股往返。[场景与验证记录](scenarios-and-acceptance.md#q7-串联双回流块)
+
+## 显热回流的失败证据
+
+单气相显热回流在「流程运行」复用运行结果的资格检查。终止阶段来自求解器最后到达的检查点，残差来自最后一次完整撕裂评价。即使界面未轮询到中间进度，预算耗尽后仍可核对实际组分与焓流残差；首次评价前失败时显示阶段和原因。已应用的计划或输入发生变化后，旧残差退出当前诊断。 [显热回流 Studio](../modeling/recycle-and-block-execution.md#显热回流-studio)
 
 ## 接下来事项
 

@@ -104,6 +104,9 @@ impl ReadyAppState {
                 if workspace.partitioned_failure_evidence().is_none() {
                     ui.label(format!("Failed · {}", diagnostic.primary_message));
                 }
+                if let Some(failure) = workspace.single_phase_recycle_failure_evidence() {
+                    single_phase_recycle_failure(ui, failure, zh);
+                }
                 if let Some(failure) = workspace.mixed_failure_evidence() {
                     ui.strong(tr(
                         zh,
@@ -231,6 +234,48 @@ impl ReadyAppState {
             }
         }
     }
+}
+
+fn single_phase_recycle_failure(
+    ui: &mut egui::Ui,
+    failure: &rf_solver::single_phase_recycle::SinglePhaseRecycleFailure,
+    zh: bool,
+) {
+    ui.strong(tr(zh, "显热回流失败诊断", "Sensible recycle failure"));
+    ui.label(format!(
+        "{} · {}",
+        tr(zh, "失败阶段", "Failure stage"),
+        super::partitioned_residuals::stage_text(&failure.stage, zh)
+    ));
+    let Some(evaluation) = &failure.last_evaluation else {
+        ui.label(tr(
+            zh,
+            "尚无已完成的撕裂评价",
+            "No completed tear evaluation",
+        ));
+        return;
+    };
+    let residual = &evaluation.residual;
+    ui.label(format!(
+        "{} · {} · {} {}",
+        tr(zh, "最后完成的撕裂评价", "Last completed tear evaluation"),
+        evaluation.returned.id,
+        super::partitioned_residuals::phase(residual.material.phase, zh),
+        residual.material.evaluation
+    ));
+    let scaled = tr(zh, "缩放残差", "Scaled residual");
+    ui.label(format!(
+        "{} {:.6e} mol/s · {scaled} {:.6e}",
+        tr(zh, "最大组分残差", "Maximum component residual"),
+        residual.material.max_absolute_mol_s,
+        residual.material.max_scaled
+    ));
+    ui.label(format!(
+        "{} {:+.6e} W · {scaled} {:+.6e}",
+        tr(zh, "撕裂焓流残差", "Tear enthalpy-flow residual"),
+        residual.enthalpy_flow_residual_w,
+        residual.scaled_enthalpy_flow_residual
+    ));
 }
 
 fn single_phase_recycle(
