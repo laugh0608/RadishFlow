@@ -12,7 +12,7 @@
 4. `guides/studio-quick-start.md`
 5. `architecture/overview.md`
 
-[打开单文件架构与进度图](architecture/architecture-map.html)，可按模块展开、按状态筛选并追踪上下游；商业扩展的仓库划分与接入步骤见[公私边界方案](architecture/commercial-boundary.md)。
+[打开单文件架构与进度图](architecture/architecture-map.html)，可按模块展开、按状态筛选并追踪上下游，按[同步约定](development/agent-collaboration.md#架构进度图同步)随切片及每周复核；商业扩展的仓库划分与接入步骤见[公私边界方案](architecture/commercial-boundary.md)。
 
 阅读原则：
 
