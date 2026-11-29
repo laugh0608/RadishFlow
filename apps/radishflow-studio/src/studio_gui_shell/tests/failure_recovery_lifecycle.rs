@@ -823,6 +823,57 @@ fn invalid_port_signature_recovery_saves_reopens_and_reruns_official_case() {
 }
 
 #[test]
+fn canonical_flash_port_repair_preserves_both_products_through_history_and_reopen() {
+    let path = shell_test_project_path("flash-port-repair");
+    let mut project = feed_heater_flash_binary_hydrocarbon_project();
+    let original = project.document.flowsheet.clone();
+    let flash = project
+        .document
+        .flowsheet
+        .units
+        .get_mut(&"flash-1".into())
+        .unwrap();
+    flash
+        .ports
+        .iter_mut()
+        .find(|p| p.name == "liquid")
+        .unwrap()
+        .name = "legacy-product".into();
+    flash.ports.reverse();
+    write_project_file(&path, &project).unwrap();
+    let mut app = ready_app_state(&project_config(path.clone()));
+    run_and_assert_failure(
+        &mut app,
+        ExpectedFailure {
+            title: "Invalid port signature",
+            primary_code: "solver.connection_validation.invalid_port_signature",
+            recovery_title: Some("Restore canonical ports"),
+            recovery_target: Some(("Unit", "flash-1")),
+        },
+    );
+    app.dispatch_ui_command("run_panel.recover_failure");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    assert_eq!(
+        app.platform_host.document().revision,
+        project.document.revision + 1
+    );
+    app.dispatch_ui_command("edit.undo");
+    assert_eq!(
+        app.platform_host.document().flowsheet,
+        project.document.flowsheet
+    );
+    app.dispatch_ui_command("edit.redo");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    save_project_with_upgrade_consent(&mut app);
+    reopen_and_assert_clean(&mut app, &path);
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    run_and_assert_converged(&mut app);
+    assert_latest_snapshot_has_stream(&app, "stream-vapor");
+    assert_latest_snapshot_has_stream(&app, "stream-liquid");
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn self_loop_recovery_saves_reopens_and_exposes_unbound_inlet_path() {
     let project_path = temporary_failure_project_path("self-loop-recovery");
     write_fixture_project(
