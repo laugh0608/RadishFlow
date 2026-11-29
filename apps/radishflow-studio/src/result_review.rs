@@ -57,6 +57,10 @@ impl FlowResultGuard {
         Self(Arc::new(FlowResultIdentity::Unavailable))
     }
 
+    pub fn is_current_failure(&self, workspace: &WorkspaceState) -> bool {
+        matches!(self.0.as_ref(), FlowResultIdentity::Failed { .. }) && self.is_current(workspace)
+    }
+
     pub fn is_current(&self, workspace: &WorkspaceState) -> bool {
         match (self.0.as_ref(), workspace.flow_result()) {
             (

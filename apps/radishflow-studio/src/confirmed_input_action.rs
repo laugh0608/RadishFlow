@@ -3,20 +3,23 @@ use rf_ui::{
     AppState, InputDiscardScope, InputEditCheckpoint, InspectorTarget, RunPanelRecoveryAction,
 };
 
-use crate::{StudioDocumentHistoryCommand, StudioRuntimeDispatch};
+use crate::{FlowResultGuard, StudioDocumentHistoryCommand, StudioRuntimeDispatch};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StudioInputAction {
     History(StudioDocumentHistoryCommand),
     Delete(InspectorTarget),
-    Repair(RunPanelRecoveryAction),
+    Repair {
+        action: RunPanelRecoveryAction,
+        failure: FlowResultGuard,
+    },
 }
 
 impl StudioInputAction {
     pub fn discard_scope(&self) -> InputDiscardScope {
         match self {
             Self::Delete(target) => InputDiscardScope::Object(target.clone()),
-            Self::History(_) | Self::Repair(_) => InputDiscardScope::All,
+            Self::History(_) | Self::Repair { .. } => InputDiscardScope::All,
         }
     }
 }
@@ -38,9 +41,14 @@ pub(crate) fn apply_confirmed_input_action(
             "deletion selection changed; review the operation again",
         ));
     }
-    if let StudioInputAction::Repair(expected) = &request.action {
+    if let StudioInputAction::Repair { action, failure } = &request.action {
+        if !failure.is_current_failure(&app.workspace) {
+            return Err(RfError::invalid_input(
+                "the original run failure changed; review the current diagnostic before repairing",
+            ));
+        }
         let current = rf_ui::RunPanelWidgetModel::from_state(&app.workspace.run_panel);
-        if current.recovery_action() != Some(expected) || expected.mutation.is_none() {
+        if current.recovery_action() != Some(action) || action.mutation.is_none() {
             return Err(RfError::invalid_input(
                 "repair action changed; review the operation again",
             ));
@@ -70,7 +78,7 @@ pub(crate) fn apply_confirmed_input_action(
                     revision,
                 })
             }
-            StudioInputAction::Repair(_) => crate::apply_run_panel_recovery_action(candidate)
+            StudioInputAction::Repair { .. } => crate::apply_run_panel_recovery_action(candidate)
                 .map(StudioRuntimeDispatch::RunPanelRecovery)
                 .ok_or_else(|| RfError::invalid_input("repair action is unavailable")),
         },

@@ -116,7 +116,16 @@ impl ReadyAppState {
             else {
                 return false;
             };
-            StudioInputAction::Repair(action.clone())
+            let Some(failure) = snapshot.runtime.result_review.guard.filter(|guard| {
+                guard.is_current_failure(&self.platform_host.modeling_inputs().workspace)
+            }) else {
+                self.report_expired_repair();
+                return true;
+            };
+            StudioInputAction::Repair {
+                action: action.clone(),
+                failure,
+            }
         } else {
             return false;
         };
@@ -174,6 +183,12 @@ impl ReadyAppState {
         let Some(mut pending) = self.pending_input_action.take() else {
             return;
         };
+        if let StudioInputAction::Repair { failure, .. } = &pending.request.action
+            && !failure.is_current_failure(&self.platform_host.modeling_inputs().workspace)
+        {
+            self.report_expired_repair();
+            return;
+        }
         let current = self.input_checkpoint();
         if pending.request.checkpoint != current {
             pending.request.checkpoint = current;
@@ -191,6 +206,26 @@ impl ReadyAppState {
             return;
         }
         self.execute_confirmed_input_action(pending.request);
+    }
+
+    fn report_expired_repair(&mut self) {
+        self.bottom_drawer_tab = StudioShellBottomDrawerTab::Messages;
+        self.background_run_details_open = false;
+        let (title, detail) = match self.locale {
+            StudioShellLocale::ZhCn => (
+                "原修复操作已失效",
+                "草稿已保留。请从当前运行诊断重新发起修复。",
+            ),
+            StudioShellLocale::En => (
+                "Repair action expired",
+                "Your drafts are preserved. Start the repair from the current run diagnostic.",
+            ),
+        };
+        self.project_open.notice = Some(ProjectOpenNotice {
+            level: ProjectOpenNoticeLevel::Warning,
+            title: title.into(),
+            detail: detail.into(),
+        });
     }
 
     pub(super) fn render_input_action_dialog(&mut self, ctx: &egui::Context) {
@@ -220,7 +255,7 @@ impl ReadyAppState {
                     "Delete stream and connections"
                 }
             }
-            StudioInputAction::Repair(_) => {
+            StudioInputAction::Repair { .. } => {
                 if zh {
                     "修复模型"
                 } else {

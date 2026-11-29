@@ -21,7 +21,7 @@ fn start_flow(app: &mut ReadyAppState) -> radishflow_studio::StudioRunActivity {
         .activity()
         .expect("background accepted")
 }
-fn drain(app: &mut ReadyAppState) {
+pub(super) fn drain(app: &mut ReadyAppState) {
     let ctx = egui::Context::default();
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
