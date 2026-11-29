@@ -83,6 +83,20 @@ impl ReadyAppState {
             .is_some_and(|navigation| navigation.phase == ReturnPhase::AtTarget)
     }
 
+    pub(super) fn current_run_diagnostic_port(&self, unit_id: &str) -> Option<&str> {
+        let origin = self.run_diagnostic_navigation.as_ref()?;
+        let SpecificationTarget::Port(port) = &origin.target else {
+            return None;
+        };
+        (origin.phase == ReturnPhase::AtTarget
+            && port.unit_id.as_str() == unit_id
+            && origin.window == self.current_window_id()
+            && origin
+                .action
+                .result_is_current(&self.platform_host.modeling_inputs().workspace))
+        .then_some(port.port_name.as_str())
+    }
+
     pub(super) fn render_run_diagnostic_return(&mut self, ui: &mut egui::Ui) {
         if self.screen == StudioShellScreen::Workbench
             && self

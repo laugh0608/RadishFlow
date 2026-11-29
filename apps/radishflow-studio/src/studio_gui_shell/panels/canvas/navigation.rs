@@ -39,6 +39,24 @@ pub(super) fn focus_bounds(
     }
 }
 
+pub(super) fn paint_diagnostic_port(
+    painter: &egui::Painter,
+    anchor: egui::Pos2,
+    port_name: &str,
+    locale: StudioShellLocale,
+) -> String {
+    painter.circle_stroke(anchor, 7.0, egui::Stroke::new(3.0, egui::Color32::WHITE));
+    painter.circle_stroke(
+        anchor,
+        7.0,
+        egui::Stroke::new(2.0, egui::Color32::from_rgb(210, 128, 38)),
+    );
+    match locale {
+        StudioShellLocale::ZhCn => format!("诊断端口 · {port_name}"),
+        StudioShellLocale::En => format!("Diagnostic port · {port_name}"),
+    }
+}
+
 pub(super) fn reveal_offset(
     canvas: egui::Rect,
     clip: egui::Rect,

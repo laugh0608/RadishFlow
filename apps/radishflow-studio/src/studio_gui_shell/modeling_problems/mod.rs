@@ -265,7 +265,12 @@ impl ReadyAppState {
         unit_id: &str,
         port: &str,
     ) {
-        let selected = matches!(self.modeling_problems.destination.as_ref(), Some(SpecificationTarget::Port(target)) if target.unit_id.as_str() == unit_id && target.port_name == port);
+        let selected = if self.at_run_diagnostic_target() {
+            self.current_run_diagnostic_port(unit_id) == Some(port)
+        } else {
+            matches!(self.modeling_problems.destination.as_ref(), Some(SpecificationTarget::Port(target))
+                if target.unit_id.as_str() == unit_id && target.port_name == port)
+        };
         let response = ui.add(
             egui::Label::new(if selected {
                 format!("→ {port}")

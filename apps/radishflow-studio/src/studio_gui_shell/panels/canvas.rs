@@ -665,6 +665,7 @@ impl ReadyAppState {
         let mut hovered_unit = false;
         let mut clicked_port_command = None;
         let mut hovered_port_callout = None;
+        let mut diagnostic_port_caption = None;
         let mut completed_unit_drag = None;
         for unit in unit_blocks {
             let unit_rect = canvas_displayed_unit_rect(
@@ -695,6 +696,12 @@ impl ReadyAppState {
                 );
             }
             paint_canvas_unit_status_badges(&painter, unit_rect, &unit.status_badges);
+            let diagnostic_port = if unit.is_active_inspector_target && reconnect_overlay.is_none()
+            {
+                self.current_run_diagnostic_port(&unit.unit_id)
+            } else {
+                None
+            };
             for port in &unit.ports {
                 let port_anchor = canvas_unit_port_anchor_in_rect(
                     unit_rect,
@@ -702,6 +709,16 @@ impl ReadyAppState {
                     port.side_index,
                     port.side_count,
                 );
+                if diagnostic_port == Some(port.name.as_str())
+                    && painter.clip_rect().contains(port_anchor)
+                {
+                    diagnostic_port_caption = Some(navigation::paint_diagnostic_port(
+                        &painter,
+                        port_anchor,
+                        &port.name,
+                        self.locale,
+                    ));
+                }
                 let port_response = ui
                     .interact(
                         egui::Rect::from_center_size(port_anchor, egui::vec2(18.0, 18.0)),
@@ -822,7 +839,15 @@ impl ReadyAppState {
                 stream_lines,
             )
         {
-            paint_canvas_focus_callout(&painter, rect, anchor, callout);
+            paint_canvas_focus_callout(
+                &painter,
+                rect,
+                anchor,
+                callout,
+                diagnostic_port_caption
+                    .as_deref()
+                    .unwrap_or(&callout.detail),
+            );
         }
         if let Some((anchor, port)) = hovered_port_callout {
             paint_canvas_port_hover_callout(&painter, rect, anchor, port);
@@ -1538,6 +1563,7 @@ fn paint_canvas_focus_callout(
     canvas_rect: egui::Rect,
     anchor: egui::Pos2,
     callout: &radishflow_studio::StudioGuiCanvasFocusCalloutViewModel,
+    detail: &str,
 ) {
     let color = if callout.kind_label == "Stream" {
         egui::Color32::from_rgb(42, 142, 122)
@@ -1589,7 +1615,7 @@ fn paint_canvas_focus_callout(
     painter.text(
         callout_rect.left_top() + egui::vec2(13.0, 30.0),
         egui::Align2::LEFT_TOP,
-        truncate_canvas_label(&callout.detail, 30),
+        truncate_canvas_label(detail, 30),
         egui::FontId::proportional(11.0),
         egui::Color32::from_rgb(86, 96, 108),
     );

@@ -1,13 +1,9 @@
 use super::*;
 
+mod distant_port;
+
 fn failed_fixture(name: &str) -> (ReadyAppState, PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "rf-b22-{name}-{}.rfproj.json",
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let path = shell_test_project_path(name);
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../../examples/flowsheets/failures/{name}.rfproj.json"
     ));
@@ -205,7 +201,19 @@ fn diagnostic_frame(
     width: f32,
     events: Vec<egui::Event>,
 ) -> egui::accesskit::TreeUpdate {
-    let output = ctx.run(
+    diagnostic_output(app, ctx, width, events)
+        .platform_output
+        .accesskit_update
+        .unwrap()
+}
+
+fn diagnostic_output(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    width: f32,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -226,8 +234,7 @@ fn diagnostic_frame(
                 app.render_bottom_drawer(ctx, &window);
             }
         },
-    );
-    output.platform_output.accesskit_update.unwrap()
+    )
 }
 
 fn diagnostic_button(

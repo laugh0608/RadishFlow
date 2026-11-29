@@ -132,7 +132,9 @@
 
 验证：5 项新增回归测试覆盖三种恢复入口的定位、只定位不改文档、单次事务与撤销重做、禁用重试、删除目标清理、顶部动作语义与 F5 结果面板；既有失败生命周期测试继续覆盖组分 readiness、参数、缺失引用、重复连接、孤立流股与拓扑失败。macOS 237 项 shell 测试及全仓 1,159 项测试、严格 clippy 通过。
 
-macOS 实窗：普通空白来源 Feed–Heater–Flash，降低 Feed 压力产生 `solver.step.parameter`，恢复定位 Heater 后修正压力并重跑；断开中间流股目标端产生 `unbound_inlet_port`，恢复定位 Flash 后显式重连、保存重开、F5 重跑及当前结果复制通过。具体 revision、数据及环境见 [W38](../devlogs/2026-09/2026-W38.md#2026-09-14-b2-2-运行失败诊断与恢复)。项目树发起的远距离设备与流股定位已在 macOS 另行验收。诊断恢复入口的极远目标、各类恢复动作逐项实窗及 Windows / Linux 原生键盘仍待验证。 [画布导航](flowsheet-modeling-and-solve.md#b1-2-canvas-导航反馈2026-09-13)
+macOS 实窗：普通空白来源 Feed–Heater–Flash，降低 Feed 压力产生 `solver.step.parameter`，恢复定位 Heater 后修正压力并重跑；断开中间流股目标端产生 `unbound_inlet_port`，恢复定位 Flash 后显式重连、保存重开、F5 重跑及当前结果复制通过。具体 revision、数据及环境见 [W38](../devlogs/2026-09/2026-W38.md#2026-09-14-b2-2-运行失败诊断与恢复)。项目树发起的远距离设备与流股定位已在 macOS 另行验收。其余恢复动作的逐项实窗及 Windows / Linux 原生键盘仍待验证。 [画布导航](flowsheet-modeling-and-solve.md#b1-2-canvas-导航反馈2026-09-13)
+
+2026-11-29 在 macOS 从运行页实际触发 `unbound_inlet_port`，定位到远端 Heater 的 `inlet` 和双入口 Mixer 的 `inlet_b`。端口圆环、设备标注和端口表指向同一个端口。可直接返回原诊断，也可显式重连后返回，看到原诊断失效，再运行取得当前结果。未保存的定位与修复保留磁盘上的工程和手动视口。 [W48 验收](../devlogs/2026-11/2026-W48.md#2026-11-29-远端运行诊断定位到具体端口)
 
 后续进展：B2-3 / B2-4 / B2-5 已分别完成 Valve、Mixer、Cooler 的 macOS 空白建模、参数联动、保存重跑和结果输出，证据见各单元专题与 W38。下一步按当前状态补剩余用户路径；完整报表和公共 API 保持独立规划。
 
