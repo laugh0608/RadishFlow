@@ -2,6 +2,16 @@ use super::*;
 use radishflow_studio::{flow_actions::FlowEditOutcome, run_actions::StudioRunReply};
 use rf_ui::engineering::editor::*;
 
+fn mixer_equipment_fixture(name: &str) -> (ReadyAppState, PathBuf) {
+    super::equipment_rating_export::fixture(name, |data| {
+        let mixer: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
+        ))
+        .unwrap();
+        data["document"] = mixer["document"].clone();
+    })
+}
+
 #[test]
 fn gui_equipment_consumes_formal_and_check_receipts_then_reports_busy_without_navigation() {
     let mut app = ready_app_state(&synced_workspace_config());
@@ -61,13 +71,7 @@ fn cross_domain_f5_preserves_current_results_while_the_worker_is_occupied() {
     use radishflow_studio::{StudioBackgroundRunAction, UnitRunCommand};
     use rf_ui::engineering::EquipmentResultStatus;
 
-    let (mut app, project) = super::equipment_rating_export::fixture("cross-domain-f5", |data| {
-        let mixer: serde_json::Value = serde_json::from_str(include_str!(
-            "../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
-        ))
-        .unwrap();
-        data["document"] = mixer["document"].clone();
-    });
+    let (mut app, project) = mixer_equipment_fixture("cross-domain-f5");
     let member = super::equipment_rating_export::member();
     app.equipment_command(EquipmentEditorCommand::Select(
         EquipmentEditorTarget::RatingCase(member.clone()),
@@ -167,6 +171,105 @@ fn cross_domain_f5_preserves_current_results_while_the_worker_is_occupied() {
         .unwrap();
     assert_eq!(current.sequence, flow.sequence + 1);
     assert_eq!(current.streams, flow.streams);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn failed_save_and_close_keeps_the_paused_flow_through_save_retry() {
+    use super::background_run::{drain, start_flow, wait_for_unit};
+    use super::equipment_editor::change;
+    use super::equipment_export::apply;
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::{StudioBackgroundRunAction, StudioRunOutcome, UnitRunCommand};
+
+    let (mut app, project) = mixer_equipment_fixture("paused-save-and-close");
+    let original = fs::read(&project).unwrap();
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    start_flow(&mut app);
+    drain(&mut app);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+
+    app.enter_equipment();
+    let target = EquipmentEditorTarget::RatingCase(super::equipment_rating_export::member());
+    app.equipment_command(EquipmentEditorCommand::Select(target.clone()));
+    change(&mut app, &target, |draft| {
+        let EquipmentDraft::RatingCase(case) = draft else {
+            panic!("expected an editable rating case");
+        };
+        case.name = "Save retry rating".into();
+    });
+    apply(&mut app, &target);
+    app.screen = StudioShellScreen::Run;
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    let dirty = app.platform_host.snapshot().runtime.workspace_document;
+    assert!(dirty.has_unsaved_changes);
+    assert!(!app.close_current_window_for_viewport_request());
+
+    // An existing directory at the target blocks the save on every supported OS.
+    let parked_project = project.with_file_name("original.rfproj.json");
+    fs::rename(&project, &parked_project).unwrap();
+    fs::create_dir(&project).unwrap();
+    let closed = app.save_pending_close_window();
+    fs::remove_dir(&project).unwrap();
+    fs::rename(parked_project, &project).unwrap();
+
+    assert!(!closed);
+    assert_eq!(fs::read(&project).unwrap(), original);
+    assert_eq!(app.logical_window_count(), 1);
+    assert!(app.project_open.pending_close_window_confirmation.is_some());
+    assert!(app.pending_run_exit.is_none());
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().title,
+        "Project save failed"
+    );
+    assert_eq!(
+        app.platform_host.snapshot().runtime.workspace_document,
+        dirty
+    );
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+
+    app.cancel_pending_close_window();
+    app.save_project();
+    let after_save = app.platform_host.snapshot();
+    assert!(!after_save.runtime.workspace_document.has_unsaved_changes);
+    assert_eq!(
+        after_save.runtime.latest_solve_snapshot,
+        Some(baseline.clone())
+    );
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&project).unwrap()).unwrap();
+    assert_eq!(
+        saved["engineering"]["tasks"][0]["cases"][0]["name"],
+        "Save retry rating"
+    );
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+
+    app.background_action(StudioBackgroundRunAction::ControlUnits {
+        id: paused.id.clone(),
+        command: UnitRunCommand::Continue { step: 1 },
+    });
+    drain(&mut app);
+    let owner = app.background_runs.as_ref().unwrap().borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(receipt.activity.id, paused.id);
+    assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+    assert!(receipt.applied);
+    assert_eq!(owner.history().len(), 2);
+    let current = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    assert_eq!(current.sequence, baseline.sequence + 1);
+    assert_eq!(current.document_revision, baseline.document_revision);
+    assert_eq!(current.streams, baseline.streams);
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
