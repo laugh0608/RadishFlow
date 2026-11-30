@@ -527,50 +527,79 @@ fn clean_last_window_waits_for_reaping_before_viewport_close() {
 
 #[test]
 fn read_only_overlay_detaches_but_return_does_not_revive_automatic_work() {
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::WorkspaceRunCancelReason;
+
     let mut app = flow_app();
-    app.dispatch_ui_command("run_panel.set_active");
     start_flow(&mut app);
+    drain(&mut app);
     let original = app.platform_host.document().clone();
+    let current = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected original current result");
+    app.dispatch_ui_command("run_panel.set_active");
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+
     let path = super::equipment_storage::v3_file("background-readonly", true);
-    app.open_project(path.clone(), "test");
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.clone())));
+    app.open_project_from_picker();
     assert!(app.read_only_project.is_some());
+    let owner = app.background_runs.as_ref().unwrap().clone();
     assert_eq!(
-        app.background_runs
-            .as_ref()
-            .unwrap()
-            .borrow()
-            .activity()
-            .unwrap()
-            .phase,
+        owner.borrow().activity().unwrap().phase,
         WorkspaceRunPhase::CancelRequested
     );
-    drain(&mut app);
-    app.read_only_project = None;
-    let count = app
-        .background_runs
-        .as_ref()
-        .unwrap()
-        .borrow()
-        .history()
-        .len();
-    drain(&mut app);
+
+    let ctx = egui::Context::default();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.background_busy() {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| app.update(ctx));
+        assert!(app.read_only_project.is_some());
+        assert!(
+            Instant::now() < deadline,
+            "worker did not drain in read-only view"
+        );
+        thread::yield_now();
+    }
+    let history = owner.borrow().history().clone();
+    let cancelled = history.back().expect("expected a terminal receipt");
+    assert_eq!(cancelled.activity.id, paused.id);
+    assert_eq!(cancelled.outcome, StudioRunOutcome::Cancelled);
+    assert_eq!(
+        cancelled.cancellation,
+        Some(WorkspaceRunCancelReason::Detached)
+    );
+    assert!(!cancelled.applied);
+
+    run_with_key_press(egui::Key::Escape, egui::Modifiers::NONE, |ctx| {
+        app.update(ctx)
+    });
+    let _ = ctx.run(egui::RawInput::default(), |ctx| app.update(ctx));
+    assert!(app.read_only_project.is_none());
+    assert!(!app.background_busy());
+    assert_eq!(owner.borrow().history(), &history);
     assert_eq!(app.platform_host.document(), &original);
     assert_eq!(
-        app.background_runs
-            .as_ref()
-            .unwrap()
-            .borrow()
-            .history()
-            .len(),
-        count
+        app.platform_host.snapshot().runtime.latest_solve_snapshot,
+        Some(current.clone())
     );
-    assert!(
-        app.platform_host
-            .snapshot()
-            .runtime
-            .latest_solve_snapshot
-            .is_none()
-    );
+
+    let rerun = start_flow(&mut app);
+    assert_ne!(rerun.id, paused.id);
+    drain(&mut app);
+    let result = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected explicit rerun result");
+    assert_eq!(result.sequence, current.sequence + 1);
+    assert_eq!(result.document_revision, current.document_revision);
+    assert_eq!(result.streams, current.streams);
     fs::remove_dir_all(path.parent().unwrap()).unwrap();
 }
 
