@@ -209,6 +209,64 @@ fn stale_palette_cancel_stays_bound_to_original_task() {
 }
 
 #[test]
+fn canceling_project_picker_keeps_paused_run_and_accepts_its_result() {
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::UnitRunCommand;
+
+    let mut app = flow_app();
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(None));
+    start_flow(&mut app);
+    drain(&mut app);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected a current result before opening the picker");
+    let document = app.platform_host.document().clone();
+
+    app.dispatch_ui_command(START_PAUSED);
+    let task = wait_for_unit(&mut app, 1);
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    app.open_project_from_picker();
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().title,
+        "Project picker canceled"
+    );
+    assert_eq!(wait_for_unit(&mut app, 1).id, task.id);
+    assert_eq!(app.platform_host.document(), &document);
+    assert_eq!(
+        app.platform_host.snapshot().runtime.latest_solve_snapshot,
+        Some(baseline.clone())
+    );
+
+    app.background_action(Action::ControlUnits {
+        id: task.id.clone(),
+        command: UnitRunCommand::Step { step: 1 },
+    });
+    assert_eq!(wait_for_unit(&mut app, 2).id, task.id);
+    app.background_action(Action::ControlUnits {
+        id: task.id.clone(),
+        command: UnitRunCommand::Continue { step: 2 },
+    });
+    drain(&mut app);
+    let owner = owner.borrow();
+    let terminal = owner.history().back().unwrap();
+    assert_eq!(terminal.activity.id, task.id);
+    assert_eq!(terminal.outcome, StudioRunOutcome::Succeeded);
+    assert!(terminal.applied);
+    let current = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected the original task to publish its result");
+    assert_eq!(current.sequence, baseline.sequence + 1);
+    assert_eq!(current.document_revision, baseline.document_revision);
+    assert_eq!(current.streams, baseline.streams);
+}
+
+#[test]
 fn failed_open_preserves_run_while_successful_replacement_detaches_and_keeps_shared_owner() {
     let mut app = flow_app();
     let task = start_flow(&mut app);
