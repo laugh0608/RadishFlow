@@ -626,6 +626,123 @@ fn undoing_case_deletion_does_not_restore_inflight_rating_qualification() {
 }
 
 #[test]
+fn confirming_shared_source_locator_rejects_old_rating_without_changing_inputs() {
+    use super::background_run::drain;
+    use radishflow_studio::WorkspaceRunCancelReason;
+
+    let (mut app, project) = matrix("matrix-inflight-source");
+    let first = member();
+    let other = second();
+    rate(&mut app, first.clone());
+    rate(&mut app, other.clone());
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    let first_generation = session.case_generation(&first).unwrap();
+    let other_generation = session.case_generation(&other).unwrap();
+    let old_performance = session
+        .current_rating(&first)
+        .unwrap()
+        .performance()
+        .clone();
+    let baseline_path = project.with_file_name("before-source-edit.json");
+    encoded(&mut app, Format::Json, &baseline_path);
+
+    app.enable_background_runs();
+    rate(&mut app, first.clone());
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let old_run = owner.borrow().activity().unwrap().id;
+    let source = EquipmentEditorTarget::Source("source-test".into());
+    app.equipment_command(EquipmentEditorCommand::Select(source.clone()));
+    change(&mut app, &source, |draft| {
+        let EquipmentDraft::Source(draft) = draft else {
+            panic!("expected an editable source");
+        };
+        draft.locator = "Fixture locator updated".into();
+    });
+    app.equipment_command(EquipmentEditorCommand::Apply(source));
+    let editor = &app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor;
+    let confirmation = editor
+        .confirmation()
+        .expect("expected source evidence confirmation");
+    for case in [&first, &other] {
+        let impact = confirmation
+            .impacts()
+            .iter()
+            .find(|impact| impact.case_id == case.case_id)
+            .expect("expected an impact for each affected case");
+        assert!(impact.evidence_changed);
+        assert!(!impact.input_changed);
+    }
+    app.equipment_command(EquipmentEditorCommand::Confirm(confirmation.key()));
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, old_run);
+    assert_eq!(
+        receipt.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
+    assert!(!receipt.applied);
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    for (case, old) in [(&first, first_generation), (&other, other_generation)] {
+        let generation = session.case_generation(case).unwrap();
+        assert_eq!(generation.input, old.input);
+        assert_eq!(generation.evidence, old.evidence + 1);
+        assert_eq!(
+            session.case_result_status(case),
+            EquipmentResultStatus::Stale
+        );
+    }
+
+    rate(&mut app, first.clone());
+    drain(&mut app);
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        session.current_rating(&first).unwrap().performance(),
+        &old_performance
+    );
+    assert_eq!(
+        session.case_result_status(&other),
+        EquipmentResultStatus::Stale
+    );
+    let output = project.with_file_name("after-source-edit.json");
+    encoded(&mut app, Format::Json, &output);
+    let first_id = first.case_id.as_str();
+    let baseline = read(&baseline_path);
+    let updated = read(&output);
+    let baseline_revision = row(
+        &baseline,
+        Some(first_id),
+        "executionOrigin",
+        first_id,
+        "sourceRevision.source-test",
+    )["text"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let updated_revision = row(
+        &updated,
+        Some(first_id),
+        "executionOrigin",
+        first_id,
+        "sourceRevision.source-test",
+    )["text"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    assert_eq!(updated_revision, baseline_revision + 1);
+    assert_eq!(
+        row(&updated, Some(first_id), "source", "source-test", "locator")["text"],
+        "Fixture locator updated"
+    );
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn matrix_and_detail_layouts_fit_both_languages_narrow_and_doubled_text() {
     for locale in [StudioShellLocale::ZhCn, StudioShellLocale::En] {
         for width in [400.0, 1440.0] {
