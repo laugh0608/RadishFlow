@@ -484,6 +484,13 @@ fn gui_host_dispatches_canvas_ui_command_by_command_id() {
         other => panic!("expected canvas ui command outcome, got {other:?}"),
     }
 
+    let snapshot = gui_host.snapshot();
+    assert_eq!(
+        snapshot.runtime.result_review.status,
+        rf_ui::result_query::ResultStatus::Current
+    );
+    assert_eq!(snapshot.command_registry, gui_host.command_registry());
+
     let _ = fs::remove_file(project_path);
 }
 
@@ -519,6 +526,29 @@ fn gui_host_dispatches_canvas_begin_place_unit_command_by_command_id() {
         }
         other => panic!("expected begin place unit canvas ui command outcome, got {other:?}"),
     }
+
+    let placing = gui_host.snapshot();
+    assert!(placing.canvas.view().pending_edit.is_some());
+    assert!(
+        placing
+            .command_registry
+            .command("canvas.cancel_pending_edit")
+            .is_some_and(|command| command.enabled)
+    );
+    assert_eq!(placing.command_registry, gui_host.command_registry());
+
+    gui_host
+        .dispatch_ui_command("canvas.cancel_pending_edit")
+        .expect("expected cancel placement command");
+    let canceled = gui_host.snapshot();
+    assert!(canceled.canvas.view().pending_edit.is_none());
+    assert!(
+        !canceled
+            .command_registry
+            .command("canvas.cancel_pending_edit")
+            .is_some_and(|command| command.enabled)
+    );
+    assert_eq!(canceled.command_registry, gui_host.command_registry());
 }
 
 #[test]
