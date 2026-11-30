@@ -539,6 +539,92 @@ fn matrix_selection_f5_reorder_delete_and_undo_follow_case_identity() {
     );
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn undoing_case_deletion_does_not_restore_inflight_rating_qualification() {
+    use super::background_run::drain;
+    use radishflow_studio::WorkspaceRunCancelReason;
+
+    let (mut app, project) = matrix("matrix-inflight-delete-undo");
+    let first = member();
+    let other = second();
+    rate(&mut app, first.clone());
+    rate(&mut app, other.clone());
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    let prior_generation = session.case_generation(&first).unwrap();
+    let prior_result = session.case_calculation_id(&first).unwrap().clone();
+    let other_result = session.case_calculation_id(&other).unwrap().clone();
+
+    app.enable_background_runs();
+    rate(&mut app, first.clone());
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let old_run = owner.borrow().activity().unwrap().id;
+    app.equipment_command(EquipmentEditorCommand::Delete(
+        EquipmentEditorTarget::RatingCase(first.clone()),
+    ));
+    let editor = &app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor;
+    let pending = editor.confirmation().expect("expected delete confirmation");
+    assert_eq!(pending.deleted_rating_case(), Some(&first));
+    app.equipment_command(EquipmentEditorCommand::Confirm(pending.key()));
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert!(session.case_generation(&first).is_none());
+    assert_eq!(session.case_calculation_id(&other), Some(&other_result));
+
+    app.equipment_command(EquipmentEditorCommand::History { redo: false });
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert!(session.case_generation(&first).unwrap().input > prior_generation.input);
+    assert!(!session.case_calculation_pending(&first));
+    assert_eq!(
+        session.case_result_status(&first),
+        EquipmentResultStatus::Stale
+    );
+    assert_eq!(owner.borrow().activity().unwrap().id, old_run);
+
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, old_run);
+    assert_eq!(
+        receipt.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
+    assert!(!receipt.applied);
+    let out = project.with_file_name("after-undo.json");
+    encoded(&mut app, Format::Json, &out);
+    let table = read(&out);
+    let first_id = first.case_id.as_str();
+    let other_id = other.case_id.as_str();
+    assert_eq!(
+        row(&table, Some(first_id), "member", first_id, "resultStatus")["text"],
+        "stale"
+    );
+    assert_eq!(
+        row(&table, Some(other_id), "member", other_id, "resultStatus")["text"],
+        "current"
+    );
+    assert!(
+        !table["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| { row["caseId"] == first_id && row["section"] == "result" })
+    );
+
+    rate(&mut app, first.clone());
+    drain(&mut app);
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        session.case_result_status(&first),
+        EquipmentResultStatus::Current
+    );
+    assert_ne!(session.case_calculation_id(&first), Some(&prior_result));
+    assert_eq!(session.case_calculation_id(&other), Some(&other_result));
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn matrix_and_detail_layouts_fit_both_languages_narrow_and_doubled_text() {
     for locale in [StudioShellLocale::ZhCn, StudioShellLocale::En] {
