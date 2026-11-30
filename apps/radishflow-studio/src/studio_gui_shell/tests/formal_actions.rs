@@ -55,6 +55,122 @@ fn gui_equipment_consumes_formal_and_check_receipts_then_reports_busy_without_na
 }
 
 #[test]
+fn cross_domain_f5_preserves_current_results_while_the_worker_is_occupied() {
+    use super::background_run::{drain, start_flow, wait_for_unit};
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::{StudioBackgroundRunAction, UnitRunCommand};
+    use rf_ui::engineering::EquipmentResultStatus;
+
+    let (mut app, project) = super::equipment_rating_export::fixture("cross-domain-f5", |data| {
+        let mixer: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
+        ))
+        .unwrap();
+        data["document"] = mixer["document"].clone();
+    });
+    let member = super::equipment_rating_export::member();
+    app.equipment_command(EquipmentEditorCommand::Select(
+        EquipmentEditorTarget::RatingCase(member.clone()),
+    ));
+    super::equipment_rating_export::calculate(&mut app);
+    let rating = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .engineering
+        .case_calculation_id(&member)
+        .unwrap()
+        .clone();
+
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    start_flow(&mut app);
+    drain(&mut app);
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+
+    app.enter_equipment();
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+    assert_eq!(
+        app.equipment.last_run_reply,
+        Some(StudioRunReply::Busy(paused.id.clone()))
+    );
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        engineering.case_result_status(&member),
+        EquipmentResultStatus::Current
+    );
+    assert_eq!(engineering.case_calculation_id(&member), Some(&rating));
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+    app.screen = StudioShellScreen::Run;
+    app.background_action(StudioBackgroundRunAction::ControlUnits {
+        id: paused.id,
+        command: UnitRunCommand::Continue { step: 1 },
+    });
+    drain(&mut app);
+    let flow = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    let qualification = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_execution_qualification();
+
+    app.enter_equipment();
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let rating_run = owner.borrow().activity().expect("expected rating to run");
+    app.screen = StudioShellScreen::Run;
+    assert!(!app.background_command_enabled("run_panel.run_manual"));
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+    assert_eq!(owner.borrow().activity().unwrap().id, rating_run.id);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.flow_execution_qualification(), qualification);
+    assert!(workspace.pending_flow_run().is_none());
+
+    drain(&mut app);
+    assert_eq!(
+        app.platform_host.snapshot().runtime.latest_solve_snapshot,
+        Some(flow.clone())
+    );
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        engineering.case_result_status(&member),
+        EquipmentResultStatus::Current
+    );
+    assert_ne!(engineering.case_calculation_id(&member).unwrap(), &rating);
+    assert_eq!(owner.borrow().history().len(), 3);
+    assert!(
+        owner
+            .borrow()
+            .history()
+            .iter()
+            .all(|receipt| receipt.applied)
+    );
+    assert_eq!(
+        owner.borrow().history().back().unwrap().activity.id,
+        rating_run.id
+    );
+
+    let explicit = start_flow(&mut app);
+    drain(&mut app);
+    assert_eq!(explicit.number, rating_run.number + 1);
+    let current = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    assert_eq!(current.sequence, flow.sequence + 1);
+    assert_eq!(current.streams, flow.streams);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn readonly_call_boundary_rejects_injected_equipment_and_flow_events() {
     let path = super::equipment_storage::v3_file("formal-readonly", true);
     let mut app = ready_app_state(&synced_workspace_config());

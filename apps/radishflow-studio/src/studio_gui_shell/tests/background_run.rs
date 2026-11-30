@@ -12,7 +12,7 @@ fn flow_app() -> ReadyAppState {
     app.enable_background_runs();
     app
 }
-fn start_flow(app: &mut ReadyAppState) -> radishflow_studio::StudioRunActivity {
+pub(super) fn start_flow(app: &mut ReadyAppState) -> radishflow_studio::StudioRunActivity {
     app.dispatch_ui_command("run_panel.run_manual");
     app.background_runs
         .as_ref()
@@ -941,7 +941,10 @@ fn background_result_projection_and_export_share_executed_origin() {
     }
 }
 
-fn wait_for_unit(app: &mut ReadyAppState, step: usize) -> radishflow_studio::StudioRunActivity {
+pub(super) fn wait_for_unit(
+    app: &mut ReadyAppState,
+    step: usize,
+) -> radishflow_studio::StudioRunActivity {
     let deadline = Instant::now() + Duration::from_secs(10);
     let ctx = egui::Context::default();
     loop {
