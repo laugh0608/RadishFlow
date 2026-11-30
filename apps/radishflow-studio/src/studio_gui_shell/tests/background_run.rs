@@ -308,6 +308,119 @@ fn failed_open_preserves_run_while_successful_replacement_detaches_and_keeps_sha
 }
 
 #[test]
+fn malformed_picker_project_preserves_paused_run_until_valid_retry() {
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::WorkspaceRunCancelReason;
+    use rf_ui::result_query::ResultStatus;
+
+    let mut app = flow_app();
+    start_flow(&mut app);
+    drain(&mut app);
+    let original_document = app.platform_host.document().clone();
+    let original_result = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected original current result");
+    let malformed_path = shell_test_project_path("malformed-picker-open");
+    fs::write(
+        &malformed_path,
+        r#"{"kind":"radishflow.project-file","document": "#,
+    )
+    .expect("expected malformed project fixture");
+    let retry_path = shell_test_project_path("valid-picker-retry");
+    let mut project = feed_heater_flash_binary_hydrocarbon_project();
+    project.document.revision = original_document.revision;
+    project.document.metadata.document_id = original_document.metadata.document_id.as_str().into();
+    project.document.metadata.title = "Picker retry project".into();
+    let feed_id = StreamId::new("stream-feed");
+    let retry_flow = original_document.flowsheet.streams[&feed_id].total_molar_flow_mol_s + 1.0;
+    project
+        .document
+        .flowsheet
+        .streams
+        .get_mut(&feed_id)
+        .unwrap()
+        .total_molar_flow_mol_s = retry_flow;
+    write_project_file(&retry_path, &project).expect("expected valid retry fixture");
+
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(malformed_path.clone())));
+    app.open_project_from_picker();
+    let notice = app
+        .project_open
+        .notice
+        .as_ref()
+        .expect("expected open error");
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Error);
+    assert!(notice.detail.contains("EOF while parsing"), "{notice:?}");
+    assert!(!app.project_open.recent_projects.contains(&malformed_path));
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+    assert_eq!(app.platform_host.document(), &original_document);
+    assert_eq!(
+        app.platform_host.snapshot().runtime.latest_solve_snapshot,
+        Some(original_result)
+    );
+
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(retry_path.clone())));
+    app.open_project_from_picker();
+    assert!(std::rc::Rc::ptr_eq(
+        &owner,
+        app.background_runs.as_ref().unwrap()
+    ));
+    assert_eq!(app.project_open.recent_projects.first(), Some(&retry_path));
+    let reopened = app.platform_host.document();
+    assert_eq!(reopened.metadata.title, "Picker retry project");
+    assert_eq!(
+        reopened.metadata.document_id,
+        original_document.metadata.document_id
+    );
+    assert_eq!(reopened.revision, original_document.revision);
+    assert_eq!(
+        reopened.flowsheet.streams[&feed_id].total_molar_flow_mol_s,
+        retry_flow
+    );
+    drain(&mut app);
+    let detached = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(detached.activity.id, paused.id);
+    assert_eq!(detached.outcome, StudioRunOutcome::Cancelled);
+    assert_eq!(
+        detached.cancellation,
+        Some(WorkspaceRunCancelReason::Detached)
+    );
+    assert!(!detached.applied);
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_result()
+            .status(),
+        ResultStatus::Missing
+    );
+
+    start_flow(&mut app);
+    drain(&mut app);
+    let reopened_result = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected result from the retry project");
+    let feed = reopened_result
+        .streams
+        .iter()
+        .find(|stream| stream.stream_id == feed_id)
+        .unwrap();
+    assert_eq!(feed.total_molar_flow_mol_s, retry_flow);
+
+    fs::remove_file(malformed_path).expect("expected malformed fixture cleanup");
+    fs::remove_file(retry_path).expect("expected retry fixture cleanup");
+}
+
+#[test]
 fn dirty_close_confirm_then_return_preserves_drafts_and_requires_new_confirmation() {
     let mut app = flow_app();
     start_flow(&mut app);
