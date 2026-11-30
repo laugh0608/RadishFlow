@@ -743,6 +743,101 @@ fn confirming_shared_source_locator_rejects_old_rating_without_changing_inputs()
 }
 
 #[test]
+fn rating_rerun_updates_its_original_row_after_selecting_another_case() {
+    use super::background_run::drain;
+    use radishflow_studio::StudioRunOutcome;
+
+    let (mut app, project) = matrix("matrix-rerun-after-selection");
+    let first = member();
+    let other = second();
+    rate(&mut app, first.clone());
+    rate(&mut app, other.clone());
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    let first_calculation = session.case_calculation_id(&first).unwrap().clone();
+    let other_calculation = session.case_calculation_id(&other).unwrap().clone();
+    let other_performance = session
+        .current_rating(&other)
+        .unwrap()
+        .performance()
+        .clone();
+
+    let target = EquipmentEditorTarget::RatingCase(first.clone());
+    app.equipment_command(EquipmentEditorCommand::Select(target.clone()));
+    change(&mut app, &target, |draft| {
+        let EquipmentDraft::RatingCase(draft) = draft else {
+            panic!("expected an editable case");
+        };
+        draft
+            .inputs
+            .get_mut(&SeparatorRatingInput::GasVolumeFlow)
+            .unwrap()
+            .value
+            .set_text("2160".into());
+    });
+    apply(&mut app, &target);
+
+    app.enable_background_runs();
+    app.calculate_active_equipment();
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let rerun = owner
+        .borrow()
+        .activity()
+        .expect("expected the first case to run");
+    app.equipment_command(EquipmentEditorCommand::Select(
+        EquipmentEditorTarget::RatingCase(other.clone()),
+    ));
+    assert_eq!(
+        app.equipment.rating_selection[&first.task_id],
+        other.case_id
+    );
+    assert!(app.capture_rating_output(&first, Format::Json).is_none());
+    assert!(app.capture_rating_output(&other, Format::Json).is_some());
+    assert!(
+        app.capture_matrix_output(&first.task_id, Format::Json)
+            .is_some()
+    );
+
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, rerun.id);
+    assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+    assert!(receipt.applied);
+    assert_eq!(
+        app.equipment.rating_selection[&first.task_id],
+        other.case_id
+    );
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_ne!(
+        session.case_calculation_id(&first).unwrap(),
+        &first_calculation
+    );
+    assert_eq!(
+        session.case_calculation_id(&other),
+        Some(&other_calculation)
+    );
+    assert_eq!(
+        session.current_rating(&other).unwrap().performance(),
+        &other_performance
+    );
+
+    let output = project.with_file_name("after-rerun.json");
+    encoded(&mut app, Format::Json, &output);
+    let table = read(&output);
+    for (case, expected) in [(&first, 0.375), (&other, 0.5)] {
+        let id = case.case_id.as_str();
+        assert_eq!(
+            row(&table, Some(id), "member", id, "resultStatus")["text"],
+            "current"
+        );
+        let load = row(&table, Some(id), "result", id, "gasLoadFraction")["valueSi"]
+            .as_f64()
+            .unwrap();
+        assert!((load - expected).abs() < 1e-14, "{id}: {load}");
+    }
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn matrix_and_detail_layouts_fit_both_languages_narrow_and_doubled_text() {
     for locale in [StudioShellLocale::ZhCn, StudioShellLocale::En] {
         for width in [400.0, 1440.0] {
