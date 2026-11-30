@@ -86,7 +86,7 @@ noscript {display:block;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-11-29</small></header>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-11-30</small></header>
 <main>
 <div class="intro"><div><h1>架构与进度图</h1><p>沿树查看模块归属，点选节点追踪上下游与验收依据。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
 <div class="controls" aria-label="图谱工具">
@@ -102,7 +102,7 @@ noscript {display:block;padding:20px}
 </div>
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
-<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>11 月 29 日已按 dev 提交 762f63ff 复核私仓隔离、H3 独立工况、物性包与公开 Help、显热衡算、运行来源、画布定位及端口恢复。<a href="../devlogs/2026-11/2026-W48.md#2026-11-29-日终复核">日终记录</a>列出对应提交。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>随模块变更更新，每周收工复核。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
+<footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p><p>11 月 30 日复核 Mixer 双入口恢复、快照内画布复用、AF3 生命周期与设备资格、显示单位及 C2-A 取证。<a href="../devlogs/2026-11/2026-W49.md#2026-11-30-日终复核">日终记录</a>列出对应提交。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>随模块变更更新，每周收工复核。复制单个 HTML 可离线使用，依据链接在仓库目录内打开。</p></details></footer>
 <script type="application/json" id="map-data">
 [
   {"id": "rf", "parent": "", "title": "RadishFlow", "status": "部分交付", "stage": "P1–P7", "note": "Rust 桌面流程模拟平台。当前优先补齐工程、装配、执行与结果链路。里程碑与独立物理资格分别验收。", "source": "status/current.md", "upstream": []},
@@ -114,23 +114,24 @@ noscript {display:block;padding:20px}
   {"id": "home", "parent": "shell", "title": "Home 与空白项目", "status": "阶段已验", "stage": "MVP β / macOS 后续", "note": "从示例或空白工程进入受控流程，可返回 Home 并重开。", "source": "guides/studio-quick-start.md", "upstream": ["save"]},
   {"id": "ui", "parent": "studio", "title": "应用状态 rf-ui", "status": "已接通", "stage": "AF4 / AF5", "note": "持有工程草稿、输入事务、只读查询和结果呈现，桌面与无界面路径逐步复用。", "source": "architecture/app-architecture.md", "upstream": ["model"]},
   {"id": "canvas", "parent": "studio", "title": "画布、端口与导航", "status": "部分交付", "stage": "P1 / Studio", "note": "macOS 已验六类单元编辑、断开重连、长斜流股点选与视口恢复。运行诊断可定位远端设备，并标出 Heater 或 Mixer 的具体入口。", "source": "architecture/canvas-interaction-contract.md", "upstream": ["model", "graph", "storage", "diag"]},
+  {"id": "canvasprojection", "parent": "canvas", "title": "画布模型与命令注册表", "status": "阶段已验", "stage": "Studio / macOS 调试构建", "note": "同一次快照内，命令注册表借用画布 widget。独立查询按当前状态构造。512 块的 Missing 与 Current 连续重绘均有整帧收益；4,096 块的帧间隔仍约 1.17 秒，后续先分测结果投影。", "source": "architecture/app-architecture.md", "upstream": ["ui", "commands"]},
   {"id": "canvascrate", "parent": "canvas", "title": "rf-canvas 独立实现", "status": "占位", "stage": "架构目标", "note": "crate 只有占位函数，实际画布代码归 Studio。独立拆分要有真实复用需求。", "source": "architecture/overview.md", "upstream": []},
   {"id": "style", "parent": "studio", "title": "颜色、主题与流股图层", "status": "部分交付", "stage": "V0–V4", "note": "V1 动效与 V2 三类图层经 macOS 代表验证；气相分率图层暂缓评审。三维和动态回放另有前置。", "source": "topics/color-and-state-system.md", "upstream": ["result"]},
   {"id": "browser", "parent": "studio", "title": "变量与对象浏览器", "status": "部分交付", "stage": "VB0–VB3", "note": "按稳定对象身份浏览变量及关注项，进料单值、批量编辑与 CLI 只读首片已接入。", "source": "topics/variable-and-object-browser.md", "upstream": ["commands", "model"]},
   {"id": "spec", "parent": "studio", "title": "规格检查与建模辅助", "status": "部分交付", "stage": "A1 / A2", "note": "就绪检查、候选提示与显式接受共用正式事务；通用结构自由度、优化和未来 Agent 按场景展开。", "source": "topics/modeling-assistance-and-specifications.md", "upstream": ["catalog", "graph"]},
   {"id": "project", "parent": "work", "title": "工程模型与存储", "status": "部分交付", "stage": "P1 / AF0–AF5", "note": "工程保存用户选择、连接和规格，运行上下文、布局和授权缓存各自拥有生命周期。", "source": "topics/project-lifecycle-storage.md", "upstream": []},
   {"id": "types", "parent": "project", "title": "身份、量和错误 rf-types", "status": "已接通", "stage": "基础层", "note": "ID、相标签、诊断及单位转换共享；计算约定为 K、Pa、mol/s 和摩尔分率。", "source": "reference/units-and-conventions.md", "upstream": []},
-  {"id": "units", "parent": "types", "title": "单位集与输入输出", "status": "部分交付", "stage": "U2 / U3", "note": "单位目录、输入草稿、显示偏好及消费者换算逐步统一；上下文基准换算依赖可用物性。I5 单独跟踪。", "source": "topics/units-and-quantity-system.md", "upstream": []},
+  {"id": "units", "parent": "types", "title": "单位集与输入输出", "status": "部分交付", "stage": "U2 / U3", "note": "单位目录、输入草稿与显示换算逐步统一。macOS 已验流程暂停时切换项目单位，保留执行资格并按新单位导出。I5 单独跟踪。", "source": "topics/units/unit-sets-and-persistence.md", "upstream": []},
   {"id": "model", "parent": "project", "title": "对象模型 rf-model", "status": "已接通", "stage": "AF0", "note": "工程持有组分选择、单元、端口、流股及设备任务。持久输入与求解时可变状态分离。", "source": "architecture/overview.md", "upstream": ["types"]},
   {"id": "stream", "parent": "model", "title": "物流股与连接身份", "status": "阶段已验", "stage": "AF5 / macOS", "note": "稳定流股引用关联工程输入与执行快照；检查器区分工程值、当前值、过期和失败。", "source": "topics/modeling/material-stream.md", "upstream": ["types"]},
   {"id": "commands", "parent": "project", "title": "草稿、正式命令与撤销", "status": "已接通", "stage": "P1 / AF4", "note": "草稿经校验后提交到工程修订；取消、撤销或重做经同一领域入口。", "source": "architecture/app-architecture.md", "upstream": ["model"]},
   {"id": "storage", "parent": "project", "title": "编解码 rf-store", "status": "已接通", "stage": "工程 v1–v4", "note": "项目、sidecar、偏好、物性及授权缓存分别编解码。按消费者能力保护整份工程。", "source": "topics/project-lifecycle-storage.md", "upstream": ["model"]},
-  {"id": "save", "parent": "storage", "title": "打开、保存与另存", "status": "阶段已验", "stage": "限定路径 / macOS", "note": "目标变化、覆盖复核、误选工程文件和写失败重试已有原生验证；跨平台证据另行跟踪。", "source": "status/current.md", "upstream": ["commands"]},
+  {"id": "save", "parent": "storage", "title": "打开、保存与另存", "status": "阶段已验", "stage": "限定路径 / macOS", "note": "目标变化、覆盖复核、误选工程文件已有原生证据。暂停时打开失败或取消、保存并关闭失败均保留原任务；恢复写入后可保存并继续。跨平台证据另行跟踪。", "source": "topics/project-lifecycle-storage.md", "upstream": ["commands"]},
   {"id": "versions", "parent": "storage", "title": "v3 工程区与 v4 能力", "status": "已接通", "stage": "G0 / QS1–QS4", "note": "从独立设备至流程计划和 v4 关联逐项协商；未识别能力走只读保护。", "source": "topics/project-lifecycle-storage.md", "upstream": []},
   {"id": "db", "parent": "storage", "title": "数据库与目录服务", "status": "规划", "stage": "按消费者评审", "note": "当前本地工程以版本化文件保存。完整组分库、远端资产目录和控制面持久化各按消费者设计。", "source": "topics/property-basis-and-components.md", "upstream": []},
   {"id": "af1", "parent": "project", "title": "原生面板不可见调查", "status": "待补证", "stage": "AF1", "note": "两版各三轮未复现，原故障二进制缺失，根因待定。AF2 工作可独立推进。", "source": "status/current.md", "upstream": []},
   {"id": "run", "parent": "work", "title": "运行、诊断与结果", "status": "部分交付", "stage": "AF3–AF5 / N0–N5", "note": "一个运行绑定输入、会话和工程修订，只有符合接收条件的结果可成为 Current。", "source": "topics/runtime-messages-and-diagnostics.md", "upstream": []},
-  {"id": "task", "parent": "run", "title": "任务、取消与结果守卫", "status": "阶段已验", "stage": "AF3 / macOS", "note": "后台执行与取消回执可区分，晚到和跨会话结果受接收守卫约束。macOS 已验暂停时取消原生打开，保留停点与原 Current，继续后接收同一运行。", "source": "topics/runtime-messages/scenarios-and-acceptance.md", "upstream": ["solve", "commands"]},
+  {"id": "task", "parent": "run", "title": "任务、取消与结果守卫", "status": "阶段已验", "stage": "AF3 / macOS 代表路径", "note": "流程和设备共用一个后台名额。macOS 已验暂停时打开或保存失败、切入只读回收、设备晚到回执与双向占用。下一项补验正式输入撤销后拒收旧任务。", "source": "topics/runtime-messages/requirements-traceability.md", "upstream": ["solve", "commands"]},
   {"id": "trace", "parent": "run", "title": "步骤、单步和条件停点", "status": "阶段已验", "stage": "N2–N4 / macOS Mixer", "note": "可审阅实际步骤、单步和按出口温度停点。循环内部控制按算法另验。", "source": "topics/runtime-messages/run-control-and-watch-conditions.md", "upstream": ["task"]},
   {"id": "diag", "parent": "run", "title": "问题定位与衡算失败", "status": "部分交付", "stage": "N1 / S-09 / Q10 / AF2b / AF5", "note": "已验三类物料衡算失败、物性包到期和远端求值诊断。显热回流保留失败阶段与最后完整评价的组分、焓流残差。旧修复确认保留草稿。macOS 已验 Flash 端口恢复及气液产品绑定，以及 Mixer 双入口旧名恢复、显式重连、撤销重做、重开与复算。", "source": "topics/results-review-diagnostics.md", "upstream": ["task", "packages", "recycle", "commands", "catalog"]},
   {"id": "result", "parent": "run", "title": "结果快照与资格", "status": "已接通", "stage": "AF5", "note": "Current、Stale、Missing、Failed 与所属运行可追踪。来源区分冻结计划、求解器调用前停止、实际执行与回执缺失。审阅和导出只采用合格数值。", "source": "reference/solve-snapshot-results.md", "upstream": ["task", "origin"]},
@@ -155,7 +156,7 @@ noscript {display:block;padding:20px}
   {"id": "transport", "parent": "thermo", "title": "黏度、导热与输运性质", "status": "规划", "stage": "P3 后续", "note": "设备和管网需求给出温压范围、相态和误差标准，再接入具体关联式。", "source": "thermo/mvp-model.md", "upstream": []},
   {"id": "flash", "parent": "physics", "title": "TP 闪蒸 rf-flash", "status": "已接通", "stage": "MVP", "note": "Rachford–Rice 计算相区、相分率和相组成；当前理想 K 体系有回归样例。", "source": "thermo/mvp-model.md", "upstream": ["thermo", "antoine"]},
   {"id": "ph", "parent": "flash", "title": "PH / PS 与多相闪蒸", "status": "规划", "stage": "P3 后续", "note": "需要一致的焓熵参考态、相态模型和独立基准；支持的规格须逐项声明。", "source": "thermo/mvp-model.md", "upstream": ["enthalpy"]},
-  {"id": "c2", "parent": "physics", "title": "压缩液密度与独立留出", "status": "待补证", "stage": "C2-A", "note": "广义 Pcm 候选已技术审阅；Parrish 原页、复用依据和独立二元留出矩阵待补，C2-B / C3 待审。", "source": "thermo/mvp-model.md", "upstream": []},
+  {"id": "c2", "parent": "physics", "title": "压缩液密度与独立留出", "status": "待补证", "stage": "C2-A", "note": "广义 Pcm 候选已技术审阅，已定位 Parrish 表 A-2 的页码。原页与公开夹具复用依据待取得，二元留出矩阵待冻结，C2-B / C3 待审。", "source": "thermo/mvp-model.md", "upstream": []},
   {"id": "ops", "parent": "core", "title": "单元与设备工程", "status": "部分交付", "stage": "MC0 / MC1 / G / H", "note": "单元按端口、规格和可用算法能力装配；设备校核还可作为独立工况任务。", "source": "topics/equipment-design-and-rating.md", "upstream": []},
   {"id": "catalog", "parent": "ops", "title": "内建模型目录 rf-unitops", "status": "已接通", "stage": "AF2a / MC1", "note": "七类内建模型由目录和工厂描述。工程保存实例与参数，任务按计划构造运行对象。", "source": "topics/modeling/model-catalog-and-runtime.md", "upstream": ["model"]},
   {"id": "feed", "parent": "catalog", "title": "Feed 进料源", "status": "已接通", "stage": "内建", "note": "显式输入 T、P、F、z，写入 outlet 流股。缺组成可定位到进料流股。", "source": "topics/unitops/feed-source.md", "upstream": ["stream", "mixture"]},
@@ -166,7 +167,7 @@ noscript {display:block;padding:20px}
   {"id": "drum", "parent": "catalog", "title": "Flash Drum 闪蒸罐", "status": "已接通", "stage": "内建", "note": "给定条件下执行 TP 闪蒸，产生汽、液出口流股及分相结果。", "source": "topics/unitops/flash-drum.md", "upstream": ["flash"]},
   {"id": "split", "parent": "catalog", "title": "Splitter 分流器", "status": "已接通", "stage": "QS1–QS4", "note": "按比例分流，共享受控物料衡算、响应或方程能力，参与显式回流和联立场景。", "source": "topics/modeling/recycle-and-block-execution.md", "upstream": ["stream"]},
   {"id": "basis", "parent": "ops", "title": "工程基础、来源与工况", "status": "部分交付", "stage": "G0 / G2-B", "note": "设计条件、来源与覆盖随独立设备任务保存；后续变更影响与证据复核按工况推进。", "source": "topics/engineering-basis-and-cases.md", "upstream": ["model"]},
-  {"id": "sizing", "parent": "basis", "title": "分离器尺寸与固定校核", "status": "阶段已验", "stage": "S1 / S2-A / C1", "note": "独立尺寸、逐行校核、固定采纳已有代表验证；分离器与流程关联另审。", "source": "topics/equipment/separator-sizing-and-rating.md", "upstream": []},
+  {"id": "sizing", "parent": "basis", "title": "分离器尺寸与固定校核", "status": "阶段已验", "stage": "S1 / S2-A / C1", "note": "独立尺寸、逐行校核与固定采纳已有代表证据。macOS 补验取消后恢复尺寸候选，以及切行、共同几何、证据变更和撤销后的矩阵资格。分离器与流程关联另审。", "source": "topics/equipment/separator-sizing-and-rating.md", "upstream": []},
   {"id": "hx", "parent": "basis", "title": "换热器设计与套管校核", "status": "部分交付", "stage": "H3", "note": "双侧热工与独立工况校核已接通；可关联两侧流股或解除关联后独立复算。", "source": "topics/equipment/heat-exchanger-design-and-rating.md", "upstream": ["result"]},
   {"id": "h3edit", "parent": "hx", "title": "独立工况冷侧入口编辑", "status": "阶段已验", "stage": "H3 / v4 / macOS", "note": "保存 50 mol/s 后显式复算，仅冷侧压降超限，上游仍为 40 mol/s。退出编辑时核对源文件。外部改写后恢复同一独立工况并显示待复算，来源删除时返回工作区。", "source": "topics/equipment/heat-exchanger-design-and-rating.md", "upstream": ["units", "save"]},
   {"id": "futureops", "parent": "ops", "title": "扩展单元族", "status": "规划", "stage": "P3 / P7", "note": "泵与压机、塔器、管道、反应器、固体处理按模型和消费者增加。", "source": "architecture/simulation-platform.md", "upstream": ["catalog"]},

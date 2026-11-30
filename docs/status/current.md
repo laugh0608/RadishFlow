@@ -4,7 +4,7 @@
 
 ## 用途
 
-当前顺位、门禁与范围见下文，设计与验收见[专题索引](../topics/README.md)。
+设计与验收见[专题索引](../topics/README.md)。
 
 ## 当前结论
 
@@ -43,7 +43,8 @@
 - macOS Mixer 已验收 N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元重命名、删除与恢复，流股断开与重连。Mixer 双向多候选的第二项预览与重开绑定一致。
+- macOS 已验六类单元编辑及流股重连，补验 [AF3 运行交接与设备资格](../topics/runtime-messages/requirements-traceability.md#macos-代表验收增量2026-11-30)。
+- [画布模型复用](../architecture/app-architecture.md#维护性与执行边界)经 macOS 调试版整帧对照。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验工程另存、TXT／CSV／JSON 覆盖复核、窄窗反馈、长文件名、误选工程名与写入失败后重试。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
@@ -53,14 +54,14 @@
 
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 衡算导出与失败恢复。
-- [x] macOS [AF3-V03／V10](../topics/runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) 已验退出等待中返回、取消或打开失败后继续原运行、有效重试及只读覆盖时回收旧任务。
+- [ ] 优先补验 [AF3 正式输入撤销与旧任务拒收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
 - [x] QS3／QS4 macOS 取消与重跑通过，QS3 英文窄区焦点可见性复验通过。见 [专题](../topics/modeling/equation-oriented-block.md#接下来事项)。
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
 - [x] G0 / S1、S2-A、G2-B 与 [C1](../architecture/designs/studio-equipment-adoption-brief.md#接下来事项)已通过代表验证，分离器关联另审。
 - [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 两个构建各三轮未复现面板不可见，原故障二进制缺失，根因待定。
-- [x] AF2a/b 与 AF3—AF6 已接通批准范围。macOS [流股检查器](../topics/modeling/material-stream.md)已验工程输入、求解值与失效提示。
+- [x] AF2a/b 与 AF3—AF6 已接通批准范围。[流股检查器](../topics/modeling/material-stream.md)已通过 macOS 代表验收。
 - [x] Studio R2、V1 动效与 V2 三个流股图层通过 macOS 代表验证。 [UI 计划](../architecture/studio-ui-topic-plan.md)
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。
 
@@ -142,7 +143,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
 - 代码风格、命名和抽象判断：`docs/development/code-style.md`
 - 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W49](../devlogs/2026-11/2026-W49.md)。M3 核心、保存与 CLI 见 [W47](../devlogs/2026-11/2026-W47.md)。
+- 最新周志：[W49](../devlogs/2026-11/2026-W49.md)。
 
 ## 更新规则
 
