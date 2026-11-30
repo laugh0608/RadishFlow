@@ -762,8 +762,16 @@ fn selecting_another_rating_row_keeps_cancel_target_and_unrelated_exports_availa
         app.capture_matrix_output(&running.task_id, equipment::CalculationTableFormat::Json)
             .is_some()
     );
-    app.background_action(Action::Cancel(activity.id));
+
+    app.command_palette.open();
+    app.capture_background_palette_target();
+    let cancel = format!("background.cancel.{}", activity.number);
+    app.dispatch_ui_command(&cancel);
     drain(&mut app);
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let terminal = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(terminal.activity.id, activity.id);
+    assert!(!terminal.applied);
     assert_eq!(
         app.platform_host
             .modeling_inputs()
@@ -780,6 +788,42 @@ fn selecting_another_rating_row_keeps_cancel_target_and_unrelated_exports_availa
             .case_result_status(&running),
         EquipmentResultStatus::Stale
     );
+
+    let matrix = app
+        .capture_matrix_output(&running.task_id, equipment::CalculationTableFormat::Json)
+        .expect("expected matrix covering both cases after cancellation");
+    let output = project.with_file_name("cancelled-matrix.json");
+    app.export_equipment_to_path(matrix, output.clone());
+    let table: serde_json::Value = serde_json::from_slice(&fs::read(output).unwrap()).unwrap();
+    let rows = table["rows"].as_array().unwrap();
+    for (case, status) in [(&running, "stale"), (&other, "current")] {
+        let id = case.case_id.as_str();
+        let qualification = rows
+            .iter()
+            .find(|row| row["caseId"] == id && row["field"] == "resultStatus")
+            .expect("expected case status in matrix export");
+        assert_eq!(qualification["text"], status);
+        assert_eq!(
+            rows.iter()
+                .any(|row| row["caseId"] == id && row["section"] == "result"),
+            status == "current"
+        );
+    }
+
+    app.equipment_command(EquipmentEditorCommand::CalculateRating(running.clone()));
+    let retry = owner.borrow().activity().expect("expected explicit retry");
+    assert_ne!(retry.id, activity.id);
+    app.dispatch_ui_command(cancel);
+    drain(&mut app);
+    let terminal = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(terminal.activity.id, retry.id);
+    assert!(terminal.applied);
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        engineering.case_result_status(&running),
+        EquipmentResultStatus::Current
+    );
+    assert_eq!(engineering.case_calculation_id(&other), previous.as_ref());
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
 
