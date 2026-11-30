@@ -610,27 +610,31 @@ fn sizing_retains_last_candidate_but_blocks_adoption_and_exports_until_drained()
         panic!("sizing")
     };
     app.equipment_command(EquipmentEditorCommand::Calculate(id.clone()));
-    let previous = app
-        .platform_host
-        .modeling_inputs()
-        .workspace
-        .engineering
-        .calculation_id(&id)
-        .cloned();
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    let previous = engineering.calculation_id(&id).unwrap().clone();
+    let candidate = engineering.current_candidate(&id).unwrap().clone();
+    let format = equipment::CalculationTableFormat::Json;
+    let artifacts = test_preferences_path("sizing-cancel-exports");
+    let directory = artifacts.parent().unwrap();
+    fs::create_dir_all(directory).unwrap();
+    let baseline_path = directory.join("before-rerun.json");
+    let baseline = app.capture_equipment_output(&id, format).unwrap();
+    app.export_equipment_to_path(baseline, baseline_path.clone());
+    let protected_path = directory.join("protected.json");
+    fs::write(&protected_path, b"existing destination").unwrap();
+    let pending = app.capture_equipment_output(&id, format).unwrap();
+    app.export_equipment_to_path(pending, protected_path.clone());
+    assert!(app.equipment.pending_export.is_some());
+
     app.enable_background_runs();
     app.equipment_command(EquipmentEditorCommand::Calculate(id.clone()));
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
     assert_eq!(
-        app.platform_host
-            .modeling_inputs()
-            .workspace
-            .engineering
-            .result_status(&id),
+        engineering.result_status(&id),
         EquipmentResultStatus::Current
     );
-    assert!(
-        app.capture_equipment_output(&id, equipment::CalculationTableFormat::Json)
-            .is_none()
-    );
+    assert_eq!(engineering.current_candidate(&id), Some(&candidate));
+    assert!(app.capture_equipment_output(&id, format).is_none());
     app.begin_geometry_adoption(&id);
     assert!(app.equipment.adoption.is_none());
     let activity = app
@@ -641,23 +645,28 @@ fn sizing_retains_last_candidate_but_blocks_adoption_and_exports_until_drained()
         .activity()
         .unwrap();
     app.background_action(Action::Cancel(activity.id));
-    assert!(
-        app.capture_equipment_output(&id, equipment::CalculationTableFormat::Json)
-            .is_none()
-    );
+    assert!(app.capture_equipment_output(&id, format).is_none());
+    app.begin_geometry_adoption(&id);
+    assert!(app.equipment.adoption.is_none());
+    app.confirm_equipment_export();
+    assert!(app.equipment.pending_export.is_none());
+    assert_eq!(fs::read(&protected_path).unwrap(), b"existing destination");
+
     drain(&mut app);
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(engineering.calculation_id(&id), Some(&previous));
+    assert_eq!(engineering.current_candidate(&id), Some(&candidate));
+    let restored_path = directory.join("after-cancel.json");
+    let restored = app.capture_equipment_output(&id, format).unwrap();
+    app.export_equipment_to_path(restored, restored_path.clone());
     assert_eq!(
-        app.platform_host
-            .modeling_inputs()
-            .workspace
-            .engineering
-            .calculation_id(&id),
-        previous.as_ref()
+        fs::read(baseline_path).unwrap(),
+        fs::read(restored_path).unwrap()
     );
-    assert!(
-        app.capture_equipment_output(&id, equipment::CalculationTableFormat::Json)
-            .is_some()
-    );
+    app.begin_geometry_adoption(&id);
+    assert!(app.equipment.adoption.is_some());
+    app.cancel_geometry_adoption_form();
+    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]
