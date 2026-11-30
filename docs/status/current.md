@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-11-29
+更新时间：2026-11-30
 
 ## 用途
 
@@ -35,8 +35,9 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 保持可靠性、固定工具链及跨平台回归；I5、未验平台和发布前 GUI / PME 门禁不变。
 
-### 最近进展（截至 2026-11-29）
+### 最近进展（截至 2026-11-30）
 
+- macOS 已验 [Mixer 双入口恢复、重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
 - PR #20 已合入 `master` 并回灌 `dev`（`a26de5b2`）。
 - macOS Mixer 已验收 N2 步骤审阅、N3 单步与 N4 出口温度停点。
@@ -50,7 +51,6 @@
 
 ### 下一步
 
-- [ ] 优先验收 [Mixer 双入口旧名恢复后的重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 衡算导出与失败恢复。
 - [x] [AF3-V10 macOS 原版等待中返回](../topics/runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) 已在同一窗口验证草稿保留、取消回执拒收、旧 Current 保留和显式重跑接收。
@@ -142,7 +142,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
 - 代码风格、命名和抽象判断：`docs/development/code-style.md`
 - 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W48](../devlogs/2026-11/2026-W48.md)。M3 核心、保存与 CLI 见 [W47](../devlogs/2026-11/2026-W47.md)。
+- 最新周志：[W49](../devlogs/2026-11/2026-W49.md)。M3 核心、保存与 CLI 见 [W47](../devlogs/2026-11/2026-W47.md)。
 
 ## 更新规则
 
