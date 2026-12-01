@@ -1,4 +1,6 @@
+use super::super::command_palette_rows::PaletteScrollAnchor;
 use super::super::*;
+use radishflow_studio::StudioGuiWindowCommandPaletteItemModel;
 
 impl ReadyAppState {
     pub(in crate::studio_gui_shell) fn render_commands_area(
@@ -167,11 +169,11 @@ impl ReadyAppState {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_width((ctx.screen_rect().width() - 40.0).clamp(220.0, 560.0));
-                let palette_items =
-                    self.command_palette_items(commands, &self.command_palette.query);
+                let query = self.command_palette.query.clone();
+                let palette_items = self.command_palette_items(commands, &query);
                 let canvas_result = self
                     .canvas_command_result_command_surface()
-                    .filter(|result| result.matches_query(&self.command_palette.query));
+                    .filter(|result| result.matches_query(&query));
                 ui.small(self.locale.command_count_summary(
                     commands.total_command_count.min(palette_items.len()),
                     commands.total_command_count,
@@ -184,64 +186,139 @@ impl ReadyAppState {
                     response.request_focus();
                     self.command_palette.focus_query_input = false;
                 }
-                if response.changed() {
-                    self.command_palette.selected_index = 0;
-                }
-
                 ui.add_space(8.0);
                 self.command_palette.sync_selection(&palette_items);
 
-                egui::ScrollArea::vertical()
+                let mut list = egui::ScrollArea::vertical()
                     .max_height(320.0)
-                    .show(ui, |ui| {
+                    .auto_shrink([false, true]);
+                if let Some(offset) = self.command_palette.rows.begin(ui, &query, &palette_items) {
+                    list = list.vertical_scroll_offset(offset);
+                }
+                let clicked = list
+                    .show_viewport(ui, |ui, viewport| {
                         if let Some(result) = canvas_result.as_ref() {
                             self.render_canvas_command_result_palette_surface(ui, result);
                             ui.separator();
                         }
-                        if palette_items.is_empty() && canvas_result.is_none() {
-                            ui.small(self.locale.text(ShellText::NoMatchingCommands));
-                            return;
+                        if palette_items.is_empty() {
+                            if canvas_result.is_none() {
+                                ui.small(self.locale.text(ShellText::NoMatchingCommands));
+                            }
+                            return None;
                         }
-
-                        for (index, item) in palette_items.iter().enumerate() {
-                            let selected = index == self.command_palette.selected_index;
-                            let response = ui
-                                .add_enabled(
-                                    item.enabled,
-                                    egui::Button::new(
-                                        self.background_command_label(
-                                            &item.command_id,
-                                            &item.label,
-                                        ),
-                                    )
-                                    .selected(selected),
-                                )
-                                .on_hover_text(&item.hover_text);
-                            if selected {
-                                response.scroll_to_me(Some(egui::Align::Center));
-                            }
-                            if response.hovered() && item.enabled {
-                                self.command_palette.selected_index = index;
-                            }
-                            ui.small(&item.menu_path_text);
-                            ui.small(
-                                egui::RichText::new(&item.detail)
-                                    .color(egui::Color32::from_rgb(92, 104, 117)),
-                            );
-                            ui.add_space(6.0);
-
-                            if response.clicked() {
-                                let command_id = item.command_id.clone();
-                                self.dispatch_ui_command(command_id);
-                                self.command_palette.close();
-                            }
-                        }
-                    });
+                        self.render_visible_palette_rows(ui, viewport, &palette_items)
+                    })
+                    .inner;
+                if let Some(command_id) = clicked {
+                    self.dispatch_ui_command(command_id);
+                    self.command_palette.close();
+                } else if response.changed() {
+                    self.command_palette.selected_index = 0;
+                    ctx.request_repaint();
+                }
             });
 
         if !open {
             self.command_palette.close();
         }
+    }
+
+    fn render_visible_palette_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        viewport: egui::Rect,
+        items: &[StudioGuiWindowCommandPaletteItemModel],
+    ) -> Option<String> {
+        let content_top = ui.max_rect().top();
+        let rows_top = ui.next_widget_position().y;
+        let header_height = rows_top - content_top;
+        let top = viewport.min.y - header_height;
+        let bottom = viewport.max.y - header_height;
+        let range = self.command_palette.rows.visible_range(top, bottom);
+        ui.add_space(self.command_palette.rows.offset(range.start));
+
+        let viewport_top = content_top + viewport.min.y;
+        let viewport_bottom = content_top + viewport.max.y;
+        let selected_index = self.command_palette.selected_index;
+        let reveal_selection = self.command_palette.rows.selection_needs_reveal();
+        let pointer_moved = ui.input(|input| input.pointer.delta() != egui::Vec2::ZERO);
+        let mut selected_rect = None;
+        let mut viewport_anchor = None;
+        let mut first_changed_row = None;
+        let mut clicked = None;
+        for index in range.clone() {
+            let item = &items[index];
+            let selected = index == selected_index;
+            let row_top = ui.next_widget_position().y;
+            let response = ui
+                .push_id((index, &item.command_id), |ui| {
+                    let button = ui
+                        .add_enabled(
+                            item.enabled,
+                            egui::Button::new(
+                                self.background_command_label(&item.command_id, &item.label),
+                            )
+                            .selected(selected),
+                        )
+                        .on_hover_text(&item.hover_text);
+                    ui.small(&item.menu_path_text);
+                    ui.small(
+                        egui::RichText::new(&item.detail)
+                            .color(egui::Color32::from_rgb(92, 104, 117)),
+                    );
+                    ui.add_space(6.0);
+                    button
+                })
+                .inner;
+            let row_end = ui.next_widget_position().y;
+            if self.command_palette.rows.measure(index, row_end - row_top) {
+                first_changed_row.get_or_insert(index);
+            }
+            if viewport_anchor.is_none() && row_end > viewport_top && row_top < viewport_bottom {
+                viewport_anchor = Some(PaletteScrollAnchor {
+                    row: index,
+                    inset: (viewport_top - row_top).max(0.0),
+                });
+            }
+            if selected {
+                selected_rect = Some(response.rect);
+            }
+            if !reveal_selection && pointer_moved && response.hovered() && item.enabled {
+                self.command_palette.selected_index = index;
+            }
+            if response.clicked() {
+                clicked = Some(item.command_id.clone());
+            }
+        }
+
+        let remaining = self.command_palette.rows.offset(items.len())
+            - self.command_palette.rows.offset(range.end);
+        ui.set_min_height(ui.next_widget_position().y - content_top + remaining);
+        let selection_visible = selected_rect.is_some_and(|rect| {
+            rect.top() >= ui.clip_rect().top() - 0.5
+                && rect.bottom() <= ui.clip_rect().bottom() + 0.5
+        }) && ui.is_visible();
+        if reveal_selection && !selection_visible && ui.is_visible() {
+            let rect = selected_rect.unwrap_or_else(|| {
+                let y = rows_top + self.command_palette.rows.offset(selected_index);
+                egui::Rect::from_min_max(
+                    egui::pos2(ui.min_rect().left(), y),
+                    egui::pos2(ui.min_rect().left() + 1.0, y + ui.spacing().interact_size.y),
+                )
+            });
+            ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
+        }
+        let restoring = self.command_palette.rows.finish(
+            header_height,
+            viewport_anchor,
+            first_changed_row,
+            selection_visible,
+        );
+        if restoring || first_changed_row.is_some() {
+            ui.ctx().request_repaint();
+        }
+        clicked
     }
 
     fn render_canvas_command_result_palette_surface(

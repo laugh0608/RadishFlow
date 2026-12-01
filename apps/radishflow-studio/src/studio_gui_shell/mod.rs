@@ -35,6 +35,7 @@ mod canvas_navigation;
 mod canvas_stream_layer;
 mod choice_selector;
 mod chrome;
+mod command_palette_rows;
 mod equipment;
 mod failure_recovery;
 mod file_target;
@@ -75,6 +76,7 @@ mod tests;
 #[cfg(test)]
 mod timer_tests;
 
+use self::command_palette_rows::CommandPaletteRows;
 use self::locale::{ShellText, StudioShellLocale};
 use self::project_picker::{NativeProjectFilePicker, ProjectFilePicker};
 use self::state_presentation::{render_project_notice, render_project_save_state};
@@ -235,7 +237,7 @@ struct DropPreviewOverlayAnchor {
     priority: u8,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct CommandPaletteState {
     background_target_captured: bool,
     background_target: Option<radishflow_studio::StudioRunActivity>,
@@ -243,6 +245,7 @@ struct CommandPaletteState {
     query: String,
     selected_index: usize,
     focus_query_input: bool,
+    rows: CommandPaletteRows,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -804,6 +807,7 @@ impl CommandPaletteState {
         self.query.clear();
         self.selected_index = 0;
         self.focus_query_input = true;
+        self.rows = CommandPaletteRows::default();
     }
 
     fn close(&mut self) {
@@ -813,14 +817,24 @@ impl CommandPaletteState {
         self.query.clear();
         self.selected_index = 0;
         self.focus_query_input = false;
+        self.rows = CommandPaletteRows::default();
     }
 
     fn sync_selection<T: PaletteSelectable>(&mut self, commands: &[T]) {
-        self.selected_index = normalized_palette_selection(commands, self.selected_index);
+        let selected = normalized_palette_selection(commands, self.selected_index);
+        self.select_with_keyboard(selected);
     }
 
     fn move_selection<T: PaletteSelectable>(&mut self, delta: isize, commands: &[T]) {
-        self.selected_index = moved_palette_selection(commands, self.selected_index, delta);
+        let selected = moved_palette_selection(commands, self.selected_index, delta);
+        self.select_with_keyboard(selected);
+    }
+
+    fn select_with_keyboard(&mut self, selected: usize) {
+        if selected != self.selected_index {
+            self.selected_index = selected;
+            self.rows.reveal_selection();
+        }
     }
 }
 

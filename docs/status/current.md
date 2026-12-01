@@ -33,7 +33,7 @@
 2. QS0—QS4 批准范围已完成本机接入与阶段验证；[QS3](../topics/modeling/equation-oriented-block.md)数值补验已完成，原生和平台残项保持。后续算法另审，发布门禁不变。
 3. C2-A 统一广义 Pcm 候选技术审阅已完成，独立留出矩阵待冻结；结果采纳与物理资格待审。原失败及来源 / VLE / 气相缺口保持，C2-B / C3 不实施。
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
-5. 保持可靠性、固定工具链及跨平台回归；I5、未验平台和发布前 GUI / PME 门禁不变。
+5. 保持可靠性、固定工具链及跨平台回归，按专题执行 I5 和发布前 GUI / PME 门禁。
 
 ### 最近进展（截至 2026-12-01）
 
@@ -44,7 +44,7 @@
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
 - macOS 已验六类单元编辑、流股重连及 [AF3 运行交接与设备资格](../topics/runtime-messages/requirements-traceability.md#macos-代表验收增量2026-11-30)。
-- macOS 已验[画布、显示复用及命令面板视口与锚点原型](../architecture/app-architecture.md#维护性与执行边界)。
+- macOS 已验 [Studio 命令面板按视口构造列表行](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验工程另存、TXT／CSV／JSON 覆盖复核、窄窗反馈、长文件名、误选工程名与写入失败后重试。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
@@ -76,7 +76,7 @@
 ### 后续事项
 
 - [ ] 按 2026-09-15 约定，Windows / Linux 原生键盘、保存与输出在后续节点集中验证。macOS 已验远距定位、流股点选与平移、出口修复及 Flash 端口恢复。
-- 实窗先告知。UTM 同时最多运行一台。
+- VoiceOver 留到最后阶段。实窗先告知。UTM 同时最多运行一台。
 - 插件运行时、具体许可政策、公共 API 与完整报告继续按独立规划推进。
 
 ## 当前能力基线
