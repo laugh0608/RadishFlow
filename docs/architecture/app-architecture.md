@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-11-29
+更新时间：2026-12-01
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -841,25 +841,25 @@ App 不应直接操作底层求解细节，而应通过稳定的数据结构与�
 
 ## 维护性与执行边界
 
-桌面流程 / 设备 / QS0 共用 `StudioRunOwner` 单 worker；切工程保留拥有者，最后窗口待回收才关闭；未安装后台会话的调用者保持同步。
+流程、设备和 QS0 共用单 worker。切工程保留 `StudioRunOwner`，末窗回收后关闭。无后台会话时同步执行。
 
-左右非拖动侧栏按当前布局宽度渲染。 [VB-D04 补验](../topics/variable-browser/single-value-editing.md#400-px-原生补验2026-11-14)
+固定侧栏按布局宽度渲染。 [VB-D04 补验](../topics/variable-browser/single-value-editing.md#400-px-原生补验2026-11-14)
 
-画布展示排序用反向邻接及按 ID 排序的就绪集合；回路及其阻塞下游仍按 ID 追加，不承担求解拓扑校验。`StudioGuiHost::snapshot` 从画布状态构造一份 widget，命令注册表借用该模型。独立注册表查询实时构造。
+画布用反向邻接和 ID 有序就绪集合，回路及受阻下游按 ID 追加。拓扑校验归求解层。命令注册表借用 `StudioGuiHost::snapshot` 的 widget，独立查询实时构造。
 
-Shell 用 `modeling_inputs()` 借用草稿、单位与焦点；窗口选择共用 `StudioGuiWindowLayoutScope::from_app_host_state`。单位命令后重读、确认重验；无到期事件跳过 batch，保留重绘及公开空批次契约。主帧与命令后画布实时取快照，无跨帧缓存或结果所有权变化。
+Shell 用 `modeling_inputs()` 借用草稿、单位与焦点，窗口选择用 `StudioGuiWindowLayoutScope::from_app_host_state`。单位命令后重读、确认重验。无到期事件跳过 batch，保留重绘与公开空批次契约。主帧及命令后定位实时读快照。
 
-[命令面板](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-命令面板可见行接入)按视口构造变高行，改宽时保持首个可见项，搜索和分派沿用完整候选。
+[命令面板](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-命令面板可见行接入)按视口布局变高行。Shell 在打开期间保存行高和锚点，搜索与分派使用完整候选。
 
-[结果显示](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-结果显示值复用接入)在单次投影内按量、显示单位和 SI 原值位模式复用成功文本，最多 256 槽。
+[结果显示](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-结果显示值复用接入)单次投影以 256 槽按量、单位和 SI 位模式复用成功文本。
 
 ### 接下来事项
 
-保持输入 / 计划双资格。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法特定及平台补验独立跟踪，原生代表通过不核销残项。
+[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)先核对 F5 的画布预查询与宿主分派，保留输入 / 计划双资格。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验独立跟踪。
 
 ## 其他待细化事项
 
-优先级归 AF 与当前状态；以下契约在对应实施切片细化：
+优先级归 AF 与当前状态，各切片维护以下契约。
 
 - 保存失败恢复、跨平台文件选择与偏好范围见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
 - Inspector 与关注清单进料批量共用 U2 草稿和正式输入事务。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。
