@@ -969,6 +969,101 @@ pub(super) fn wait_for_unit(
 }
 
 #[test]
+fn undoing_committed_feed_flow_does_not_resume_its_paused_run() {
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::{UnitRunCommand, WorkspaceRunCancelReason};
+    use rf_ui::result_query::ResultStatus;
+
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"),
+        ..synced_workspace_config()
+    });
+    app.screen = StudioShellScreen::Run;
+    app.enable_background_runs();
+    let original = app.platform_host.document().flowsheet.clone();
+    start_flow(&mut app);
+    drain(&mut app);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+
+    app.dispatch_ui_command(START_PAUSED);
+    let first_stop = wait_for_unit(&mut app, 1);
+    app.background_action(Action::ControlUnits {
+        id: first_stop.id.clone(),
+        command: UnitRunCommand::Step { step: 1 },
+    });
+    let old = wait_for_unit(&mut app, 2);
+    assert_eq!(old.id, first_stop.id);
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed-b");
+    let field = "stream:stream-feed-b:total_molar_flow_mol_s";
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(field),
+        "4",
+    );
+    assert_eq!(wait_for_unit(&mut app, 2).id, old.id);
+    app.command_palette.open();
+    app.capture_background_palette_target();
+    let mut items = Vec::new();
+    app.append_background_palette_items(&mut items, "continue");
+    let old_continue = items
+        .into_iter()
+        .find(|item| item.enabled)
+        .unwrap()
+        .command_id;
+
+    app.dispatch_inspector_field_draft_commit(
+        radishflow_studio::inspector_draft_commit_command_id(field),
+    );
+    assert_eq!(
+        app.platform_host.document().flowsheet.streams[&"stream-feed-b".into()]
+            .total_molar_flow_mol_s,
+        4.0
+    );
+    app.dispatch_ui_command("edit.undo");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    app.dispatch_ui_command(old_continue);
+    drain(&mut app);
+    assert_eq!(
+        app.platform_host.snapshot().runtime.result_review.status,
+        ResultStatus::Stale
+    );
+    {
+        let owner = app.background_runs.as_ref().unwrap().borrow();
+        let receipt = owner.history().back().unwrap();
+        assert_eq!(receipt.activity.id, old.id);
+        assert_eq!(receipt.outcome, StudioRunOutcome::Cancelled);
+        assert_eq!(
+            receipt.cancellation,
+            Some(WorkspaceRunCancelReason::QualificationChanged)
+        );
+        assert!(!receipt.applied);
+    }
+
+    let rerun = start_flow(&mut app);
+    assert_ne!(rerun.id, old.id);
+    drain(&mut app);
+    let current = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    assert_eq!(current.document_revision, baseline.document_revision + 2);
+    assert_eq!(current.sequence, baseline.sequence + 1);
+    assert_eq!(current.streams, baseline.streams);
+    let owner = app.background_runs.as_ref().unwrap().borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(owner.history().len(), 3);
+    assert_eq!(receipt.activity.id, rerun.id);
+    assert!(receipt.applied);
+}
+
+#[test]
 fn stale_palette_step_cannot_release_the_next_stop_or_a_new_run() {
     use crate::studio_gui_shell::background_run::START_PAUSED;
     let mut app = flow_app();
