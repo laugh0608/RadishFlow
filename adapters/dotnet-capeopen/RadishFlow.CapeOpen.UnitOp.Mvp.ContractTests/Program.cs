@@ -83,6 +83,7 @@ internal static class ContractTestExecutable
             ("validation-failure-report", static context => ContractTests.CalculateValidationFailure_PopulatesFailureReport(context)),
             ("companion-validation-report", static context => ContractTests.CalculateCompanionValidationFailure_PopulatesFailureReport(context)),
             ("native-failure-report", static context => ContractTests.CalculateNativeFailure_PopulatesFailureReport(context)),
+            ("native-feed-composition-diagnostic-contract", ContractTests.NativeFeedCompositionFailure_PreservesTargetsAndRecovers),
             ("success-report", static context => ContractTests.SuccessfulCalculate_PopulatesSuccessReport(context)),
             ("feed-material-overlay-contract", static context => ContractTests.ConnectedFeedMaterial_OverlaysBoundaryInputBeforeNativeSolve(context)),
             ("configuration-invalidation", static context => ContractTests.ConfigurationChange_ClearsReportAndMarksNotValidated(context)),
