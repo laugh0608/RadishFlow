@@ -847,7 +847,7 @@ App 不应直接操作底层求解细节，而应通过稳定的数据结构与�
 
 画布用反向邻接和 ID 有序就绪集合，回路及受阻下游按 ID 追加。拓扑校验归求解层。命令注册表借用 `StudioGuiHost::snapshot` 的 widget，独立查询实时构造。
 
-Shell 用 `modeling_inputs()` 借用草稿、单位与焦点，使用 `StudioGuiWindowLayoutScope::from_app_host_state` 选窗。单位命令后重读、确认重验。无到期事件跳过 batch，保留重绘和公开空批次。主帧实时读快照。定位命令先解析检查器目标，再读画布对象，分派后核对视口锚点。
+Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读、确认重验。无到期事件跳过 batch，保留重绘和公开空批次。定位命令先解析目标，再核对画布对象和锚点。同步分派复用工作区快照，处理定时器请求后投影窗口。
 
 [命令面板](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-命令面板可见行接入)按视口布局变高行。Shell 在打开期间保存行高和锚点，搜索与分派使用完整候选。
 
@@ -855,7 +855,7 @@ Shell 用 `modeling_inputs()` 借用草稿、单位与焦点，使用 `StudioGui
 
 ### 接下来事项
 
-[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)核对分派投影复用。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法及平台补验独立跟踪。
+[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)核对 F5 运行前检查开销。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验另行跟踪。
 
 ## 其他待细化事项
 

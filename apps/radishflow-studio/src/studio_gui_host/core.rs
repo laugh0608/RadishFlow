@@ -250,9 +250,16 @@ impl StudioGuiHost {
         &self,
         window_id: Option<StudioWindowHostId>,
     ) -> StudioGuiWindowModel {
-        let snapshot = self.snapshot();
+        self.window_model_from_snapshot(&self.snapshot(), window_id)
+    }
+
+    pub(crate) fn window_model_from_snapshot(
+        &self,
+        snapshot: &StudioGuiSnapshot,
+        window_id: Option<StudioWindowHostId>,
+    ) -> StudioGuiWindowModel {
         let mut window = snapshot.window_model_for_window(window_id);
-        window.layout_state = self.layout_state_for_window_from_snapshot(&snapshot, window_id);
+        window.layout_state = self.layout_state_for_window_from_snapshot(snapshot, window_id);
         window
     }
 

@@ -600,6 +600,60 @@ fn platform_host_batches_due_timer_drain_and_exposes_final_snapshot() {
 }
 
 #[test]
+fn platform_host_combined_run_projects_the_current_result_and_activity() {
+    let mut host = StudioGuiPlatformHost::new(&synced_config()).expect("expected platform host");
+    host.dispatch_event(StudioGuiEvent::OpenWindowRequested)
+        .expect("expected open dispatch");
+    let mut executor = TestPlatformTimerExecutor::with_responses(vec![
+        StudioGuiPlatformTimerExecutorResponse::Started {
+            native_timer_id: 9001,
+        },
+    ]);
+
+    let executed = host
+        .dispatch_event_and_execute_platform_timer(
+            StudioGuiEvent::UiCommandRequested {
+                command_id: "run_panel.run_manual".into(),
+            },
+            &mut executor,
+        )
+        .expect("expected run command dispatch");
+    let dispatch = executed.dispatch;
+    let crate::StudioGuiDriverOutcome::HostCommand(
+        crate::StudioGuiHostCommandOutcome::UiCommandDispatched(
+            crate::StudioGuiHostUiCommandDispatchResult::Executed(receipt),
+        ),
+    ) = &dispatch.outcome
+    else {
+        panic!("expected executed run command");
+    };
+    let rf_ui::result_query::FlowResultView::Current { snapshot, .. } =
+        host.modeling_inputs().workspace.flow_result()
+    else {
+        panic!("expected current flow result");
+    };
+    let fresh = host.snapshot();
+    assert_eq!(
+        dispatch.snapshot.runtime.latest_solve_snapshot.as_ref(),
+        Some(snapshot)
+    );
+    assert_eq!(dispatch.snapshot, fresh);
+    assert_eq!(
+        dispatch.window,
+        fresh.window_model_for_window(Some(receipt.target_window_id))
+    );
+    assert_eq!(dispatch.command_registry, fresh.command_registry);
+    assert!(
+        dispatch
+            .window
+            .runtime
+            .gui_activity_lines
+            .iter()
+            .any(|line| line.starts_with("app log info: Solved document revision"))
+    );
+}
+
+#[test]
 fn platform_host_combined_execution_refreshes_dispatch_snapshot_after_start_failure() {
     let mut host =
         StudioGuiPlatformHost::new(&lease_expiring_config()).expect("expected platform host");
@@ -664,6 +718,12 @@ fn platform_host_combined_execution_refreshes_dispatch_snapshot_after_start_fail
         latest_log
             .message
             .contains("simulated combined execution failure")
+    );
+    let fresh = host.snapshot();
+    assert_eq!(executed.dispatch.snapshot, fresh);
+    assert_eq!(
+        executed.dispatch.window,
+        fresh.window_model_for_window(Some(window_id))
     );
 }
 
