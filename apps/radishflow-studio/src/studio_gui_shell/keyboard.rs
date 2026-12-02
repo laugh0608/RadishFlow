@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use super::*;
 
 impl ReadyAppState {
@@ -164,9 +166,11 @@ impl ReadyAppState {
 
         let shortcuts = ctx.input(collect_shortcuts);
         for shortcut in shortcuts {
-            if self.intercept_modeling_readiness_shortcut_if_needed(&shortcut) {
+            let ControlFlow::Continue(readiness) =
+                self.check_modeling_readiness_shortcut(&shortcut)
+            else {
                 continue;
-            }
+            };
             if let radishflow_studio::StudioGuiShortcutRoute::DispatchCommandId { command_id } =
                 radishflow_studio::route_shortcut(
                     &self.platform_host.snapshot().command_registry,
@@ -178,7 +182,7 @@ impl ReadyAppState {
                 ctx.input_mut(|i| {
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Tab);
                 });
-                self.dispatch_ui_command(command_id);
+                self.dispatch_ui_command_with_readiness(command_id, readiness);
                 continue;
             }
             self.dispatch_event(StudioGuiEvent::ShortcutPressed {

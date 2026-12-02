@@ -35,6 +35,7 @@ mod canvas_navigation;
 mod canvas_stream_layer;
 mod choice_selector;
 mod chrome;
+mod command_dispatch;
 mod command_palette_rows;
 mod equipment;
 mod failure_recovery;

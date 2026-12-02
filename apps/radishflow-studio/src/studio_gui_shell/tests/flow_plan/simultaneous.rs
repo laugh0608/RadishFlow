@@ -200,8 +200,14 @@ fn modular_gui_unfinished_scale_draft_blocks_run_output_preserves_units_and_miss
     }
     assert!(!app.background_command_enabled("run_panel.run_manual"));
     let before = model.snapshot_id.clone();
-    app.dispatch_ui_command("run_panel.run_manual");
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
     assert!(!app.background_busy());
+    assert!(
+        app.platform_host
+            .gui_activity_lines()
+            .iter()
+            .any(|line| line.contains("Apply or discard the modular plan draft before running."))
+    );
     assert_eq!(
         app.platform_host
             .snapshot()

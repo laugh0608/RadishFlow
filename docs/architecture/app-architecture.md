@@ -636,7 +636,7 @@ pub struct StepSnapshot {
 
 ### 运行前 readiness
 
-Studio 的用户可触达运行入口在调用正式 Run Panel 求解命令前，会先做一层通用建模输入检查。当前包括 `流程图` / `流程运行` 上下文工具栏中的 `运行当前流程`、Run Panel `Resume`、`F5 / Shift+F5`、命令面板、AppHost、StudioGuiDriver 与 StudioGuiHost command registry 等正式入口。它的职责是阻止明显未完成的建模输入进入求解器，让用户先回到具体 stream / unit 补齐输入。
+工具栏、Run Panel、快捷键、命令面板和正式宿主入口在求解前检查建模输入，并定位缺项。F5 与 Shift+F5 在同次分派内按命令、会话、输入和计划资格复用已通过的检查，正式分派仍核对计划草稿。
 
 当前检查范围：
 
@@ -855,7 +855,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)核对 F5 运行前检查开销。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验另行跟踪。
+[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 
 ## 其他待细化事项
 
