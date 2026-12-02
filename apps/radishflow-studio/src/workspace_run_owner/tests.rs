@@ -725,27 +725,97 @@ fn shutdown_is_nonblocking_and_cancel_exit_never_uncancels_the_worker() {
 }
 
 #[test]
-fn summary_history_is_bounded_across_one_hundred_real_background_runs() {
+fn one_hundred_background_runs_keep_bounded_history_and_release_worker_resources() {
+    let (root, index) = cache();
+    let cache_path = root.path().to_owned();
+    let command = WorkspaceRunCommand::manual(PACKAGE);
     let mut app = app();
     let mut owner = WorkspaceRunOwner::new();
-    let mut first = None;
-    for i in 0..100 {
-        let id = spawn(&mut owner, &mut app, load(), &ThreadSpawner);
-        if i == 0 {
-            first = Some(id);
-        } else {
-            assert_ne!(Some(&id), first.as_ref());
+    let mut submitted_ids = Vec::new();
+    let mut expected_sequence = 0;
+    for round in 0..100 {
+        let WorkspaceRunSubmission::Accepted(id) = owner
+            .submit_cached(&mut app, root.clone(), &index, &command, now())
+            .unwrap()
+        else {
+            panic!("run {round} must be accepted after the previous worker was joined");
+        };
+        assert!(!submitted_ids.contains(&id));
+        let channels = &owner.active.as_ref().unwrap().channels;
+        let cancel_flag = Arc::downgrade(&channels.cancel);
+        let progress_slot = Arc::downgrade(&channels.progress);
+        let unit_gate = Arc::downgrade(channels.units.as_ref().unwrap());
+
+        let cancelled = round % 2 == 1;
+        if cancelled {
+            assert_eq!(
+                owner.control_units(
+                    &mut app,
+                    &id,
+                    UnitRunCommand::Pause { last_released: 0 },
+                    now(),
+                ),
+                UnitControlReply::Accepted
+            );
+            until(|| {
+                assert!(owner.poll(&mut app, now()).is_none());
+                owner.state().unwrap().unit_control.is_some_and(|control| {
+                    matches!(control.phase, UnitRunPhase::Paused { step: 1, .. })
+                })
+            });
+            assert_eq!(
+                owner.cancel(&mut app, &id),
+                WorkspaceRunCancelReply::Requested
+            );
         }
-        assert_eq!(
-            drain(&mut owner, &mut app).outcome,
-            WorkspaceExecutionOutcome::Succeeded
+
+        let summary = drain(&mut owner, &mut app);
+        assert_eq!(summary.run_id, id);
+        assert!(summary.started_at.is_some());
+        if cancelled {
+            assert_eq!(summary.outcome, WorkspaceExecutionOutcome::Cancelled);
+            assert_eq!(
+                summary.disposition,
+                FlowRunDisposition::Discarded(FlowRunDiscardReason::AcceptanceRevoked)
+            );
+            assert_eq!(
+                summary.cancellation,
+                Some(WorkspaceRunCancelReason::UserRequested)
+            );
+        } else {
+            assert_eq!(summary.outcome, WorkspaceExecutionOutcome::Succeeded);
+            assert_eq!(summary.disposition, FlowRunDisposition::Applied);
+            expected_sequence += 1;
+        }
+
+        let rf_ui::result_query::FlowResultView::Current { snapshot, .. } =
+            app.workspace.flow_result()
+        else {
+            panic!("run {round} must leave a current result");
+        };
+        assert_eq!(snapshot.sequence, expected_sequence);
+        assert!(cancel_flag.upgrade().is_none());
+        assert!(progress_slot.upgrade().is_none());
+        assert!(unit_gate.upgrade().is_none());
+        submitted_ids.push(id);
+        let first_retained = submitted_ids.len().saturating_sub(HISTORY_LIMIT);
+        assert!(
+            owner
+                .history()
+                .iter()
+                .map(|run| &run.run_id)
+                .eq(&submitted_ids[first_retained..])
         );
-        assert!(owner.history().len() <= HISTORY_LIMIT);
     }
     assert_eq!(owner.history().len(), HISTORY_LIMIT);
     assert_eq!(
-        owner.cancel(&mut app, first.as_ref().unwrap()),
+        owner.cancel(&mut app, &submitted_ids[0]),
         WorkspaceRunCancelReply::UnknownRun
+    );
+    drop(root);
+    assert!(
+        !cache_path.exists(),
+        "a drained run retained the cache lease"
     );
     assert!(owner.try_close().is_ok());
 }
