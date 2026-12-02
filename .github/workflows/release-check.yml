@@ -46,26 +46,7 @@ jobs:
 
   rust-baseline:
     name: Rust Baseline
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@1.96.0
-        with:
-          components: rustfmt, clippy
-
-      - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@v2
-
-      - name: Run rust baseline
-        run: cargo run --locked --quiet --target-dir target/xtask -p xtask -- validate-workspace --skip-format
-
-  rust-baseline-macos:
-    name: Rust Baseline (macOS)
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -131,7 +112,6 @@ jobs:
     needs:
       - repo-hygiene
       - rust-baseline
-      - rust-baseline-macos
       - rust-baseline-windows
       - dotnet-adapter-baseline
 

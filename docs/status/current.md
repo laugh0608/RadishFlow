@@ -101,7 +101,7 @@ workspace 最低支持版本声明为 Rust `1.96`，`rust-toolchain.toml`、`PR 
 
 2026-09-12 核对完整锁定依赖图共 469 个包，外部依赖已声明的最高 Rust 要求为 `1.88.0`（`image`、`time`、`time-core`、`time-macros`），另有 127 个包未声明最低版本。元数据不构成完整 workspace 在 Rust 1.88 上可构建的证据；原有 `1.86` 声明已撤回，`Cargo.lock` 保持不变。
 
-正式 Rust 检查与 CI 构建入口使用 `--locked`；浮动 `stable` 由独立的 `Rust Compatibility` 手动工作流在三平台检查，不进入 `Candidate Quality`，不自动升级固定版本。维护步骤与复现范围见 [工具链维护规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)。
+正式 Rust 检查与 CI 使用 `--locked`。`Rust Compatibility` 在 Linux amd64 与 Windows 手动检查浮动 `stable`。平台验证分工见 [工具链维护规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)。
 
 macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警告；固定工具链不等于完成依赖升级，也不保证未来编译器兼容。
 

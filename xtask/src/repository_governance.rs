@@ -563,6 +563,7 @@ fn check_workflow_contract(repo_root: &Path, errors: &mut Vec<String>) {
             "permissions:\n  contents: read",
             "RUSTUP_TOOLCHAIN: stable",
             "dtolnay/rust-toolchain@stable",
+            "os: [ubuntu-24.04, windows-latest]",
             "./scripts/check-repo.sh",
             "./scripts/check-repo.ps1",
         ],
@@ -577,6 +578,11 @@ fn check_workflow_contract(repo_root: &Path, errors: &mut Vec<String>) {
         let Ok(content) = fs::read_to_string(repo_root.join(relative_path)) else {
             continue;
         };
+        if content.contains("macos-") {
+            errors.push(format!(
+                "workflow {relative_path} must leave macOS native checks to local hosts"
+            ));
+        }
         for forbidden_trigger in ["pull_request_target:", "workflow_run:"] {
             if content.contains(forbidden_trigger) {
                 errors.push(format!(

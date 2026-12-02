@@ -103,7 +103,7 @@ vYY.M.RELEASE.DDXX
 当前仓库自动化口径冻结为：
 
 - `pull_request -> dev/master/main`
-  - 由 `PR Checks` workflow 执行 `Repo Hygiene`、三平台 `Rust Baseline`、Windows `.NET Adapter Baseline` 与 `Windows Staging Package`
+  - 由 `PR Checks` workflow 执行 `Repo Hygiene`、Linux amd64 和 Windows 的 `Rust Baseline`、Windows `.NET Adapter Baseline` 与 `Windows Staging Package`
   - 目标为 `dev` 的 PR 为其他开发者和隔离分支提供合并前反馈，但 `dev` 当前不启用 required checks 或 branch protection
   - 目标为 `master` / `main` 的 PR 面向阶段稳定化合并，并由远端 ruleset 强制 required checks
 - `workflow_dispatch`
@@ -111,7 +111,7 @@ vYY.M.RELEASE.DDXX
 
 当前补充口径：
 
-- `master` / `main` ruleset 只要求聚合检查 `Candidate Quality`；它汇总 `Repo Hygiene`、三平台 `Rust Baseline`、`.NET Adapter Baseline` 与 `Windows Staging Package`，任一组件失败、取消或跳过都会使聚合失败。配置真相源见 [分支治理 ADR](../adr/0001-branch-and-pr-governance.md) 与 [ruleset 模板](../../.github/rulesets/master-protection.json)
+- `master` / `main` ruleset 只要求聚合检查 `Candidate Quality`，其中五个组件均须成功。配置真相源见 [分支治理 ADR](../adr/0001-branch-and-pr-governance.md) 与 [ruleset 模板](../../.github/rulesets/master-protection.json)
 - GitHub 对 Actions required status checks 当前按 job 名匹配，不看 workflow 前缀或事件后缀
 - 组件分开执行，稳定主线通过单一 `Candidate Quality` context 收口；不引入 `Frontend Lint`，也不把目标为 `dev` 的 PR 检查提升为强制门禁
 - 仓库检查正式由 Rust `xtask` 实现，`.ps1` 与 `.sh` 只保留为调用包装层
