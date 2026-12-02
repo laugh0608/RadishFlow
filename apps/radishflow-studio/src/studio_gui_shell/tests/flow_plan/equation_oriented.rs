@@ -46,6 +46,14 @@ fn equation_app() -> ReadyAppState {
     configure(&mut app, options(true));
     app
 }
+
+#[test]
+fn cancel_button_preserves_current() {
+    let mut app = equation_app();
+    app.locale = StudioShellLocale::ZhCn;
+    super::cancellation::verify_cancel_button(&mut app);
+}
+
 fn key(app: &mut ReadyAppState, ctx: &egui::Context, key: egui::Key) {
     output(
         app,

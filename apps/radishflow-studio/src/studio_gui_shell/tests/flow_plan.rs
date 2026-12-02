@@ -2,6 +2,7 @@ use super::runtime::collect_shape_texts;
 use super::*;
 use radishflow_studio::{StudioBackgroundRunAction as Action, flow_actions::FlowEditAccess};
 use rf_ui::flow_plan::*;
+mod cancellation;
 mod partitioned_residuals;
 mod readiness;
 mod single_phase;

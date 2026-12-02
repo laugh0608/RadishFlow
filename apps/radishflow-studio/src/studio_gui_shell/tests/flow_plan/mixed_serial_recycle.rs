@@ -21,6 +21,14 @@ fn shell(path: &std::path::Path) -> ReadyAppState {
     app
 }
 
+#[test]
+fn cancel_button_preserves_current() {
+    let temp = PropertyPackageCacheRoot::temporary("m3-shell-cancellation").unwrap();
+    let path = temp.path().join("serial.rfproj.json");
+    fs::write(&path, SAVED).unwrap();
+    super::cancellation::verify_cancel_button(&mut shell(&path));
+}
+
 fn edit(app: &mut ReadyAppState, stream: &str, raw: &str) {
     let workspace = &app.platform_host.modeling_inputs().workspace;
     let mut draft = FlowPlanDraft::new(workspace, workspace.flow_plan.current().clone());
