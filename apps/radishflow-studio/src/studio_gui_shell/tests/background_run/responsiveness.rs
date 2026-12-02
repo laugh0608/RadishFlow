@@ -1,0 +1,215 @@
+use super::*;
+use rf_ui::result_query::FlowResultView;
+
+const FEED_PRESSURE: &str = "stream:stream-feed:pressure_pa";
+const EDITED_PRESSURE: &str = "110000 Pa";
+
+#[test]
+fn paused_flow_keeps_repainting_and_accepts_an_inspector_edit() {
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    let revision = app.platform_host.document().revision;
+
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    let output = frame(&mut app, &ctx, vec![]);
+    assert_activity_frame(&output, paused.number, "Paused");
+    draft_feed_pressure(&mut app, &ctx, &output);
+    let edited = frame(&mut app, &ctx, vec![]);
+    assert_activity_frame(&edited, paused.number, "Paused");
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+    assert_eq!(app.platform_host.document().revision, revision);
+    assert_eq!(current_sequence(&app), baseline);
+    assert_feed_pressure_draft(&app);
+
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    assert_pressure_committed(&app, revision);
+    assert_cancelled_then_reruns(&mut app, paused, baseline);
+}
+
+fn workbench_with_current_result() -> (ReadyAppState, egui::Context, u64) {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    start_flow(&mut app);
+    drain(&mut app);
+    let baseline = current_sequence(&app);
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed");
+    app.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    frame(&mut app, &ctx, vec![]);
+    (app, ctx, baseline)
+}
+
+fn frame(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1280.0, 1500.0),
+            )),
+            focused: true,
+            events,
+            ..Default::default()
+        },
+        |ctx| app.update(ctx),
+    )
+}
+
+fn key(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
+    egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+fn assert_activity_frame(output: &egui::FullOutput, number: u64, status: &str) {
+    assert!(
+        rendered_text_rects(output).iter().any(|(text, _)| text
+            .starts_with(&format!("Flowsheet #{number} ·"))
+            && text.contains(status)),
+        "run {number} must show {status}"
+    );
+    assert!(
+        output.viewport_output[&egui::ViewportId::ROOT].repaint_delay <= Duration::from_millis(50)
+    );
+}
+
+fn draft_feed_pressure(app: &mut ReadyAppState, ctx: &egui::Context, output: &egui::FullOutput) {
+    let detail = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .active_inspector_detail
+        .unwrap();
+    let field = detail
+        .property_fields
+        .iter()
+        .find(|field| field.key == FEED_PRESSURE)
+        .unwrap()
+        .numeric
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .unwrap();
+    let bounds = output
+        .platform_output
+        .accesskit_update
+        .as_ref()
+        .unwrap()
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.role() == egui::accesskit::Role::TextInput
+                && node.value() == Some(field.text.as_str()))
+            .then(|| node.bounds())
+            .flatten()
+        })
+        .expect("visible feed pressure input");
+    let pos = egui::pos2(
+        ((bounds.x0 + bounds.x1) / 2.0) as f32,
+        ((bounds.y0 + bounds.y1) / 2.0) as f32,
+    );
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    let primary = egui::Modifiers {
+        command: true,
+        mac_cmd: cfg!(target_os = "macos"),
+        ctrl: !cfg!(target_os = "macos"),
+        ..egui::Modifiers::NONE
+    };
+    frame(
+        app,
+        ctx,
+        vec![
+            key(egui::Key::A, primary),
+            egui::Event::Paste(EDITED_PRESSURE.into()),
+        ],
+    );
+}
+
+fn assert_feed_pressure_draft(app: &ReadyAppState) {
+    let rf_ui::DraftValue::Numeric(draft) =
+        &app.platform_host.modeling_inputs().workspace.drafts.fields[FEED_PRESSURE]
+    else {
+        panic!("expected a pressure draft");
+    };
+    assert_eq!(draft.raw_text(), EDITED_PRESSURE);
+}
+
+fn current_sequence(app: &ReadyAppState) -> u64 {
+    match app.platform_host.modeling_inputs().workspace.flow_result() {
+        FlowResultView::Current { snapshot, .. } => snapshot.sequence,
+        other => panic!("expected Current, got {other:?}"),
+    }
+}
+
+fn assert_pressure_committed(app: &ReadyAppState, previous_revision: u64) {
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.document.revision, previous_revision + 1);
+    assert_eq!(
+        workspace.document.flowsheet.streams[&"stream-feed".into()].pressure_pa,
+        110_000.0
+    );
+    assert!(matches!(
+        workspace.flow_result(),
+        FlowResultView::Stale { .. }
+    ));
+}
+
+fn assert_cancelled_then_reruns(
+    app: &mut ReadyAppState,
+    old: radishflow_studio::StudioRunActivity,
+    baseline: u64,
+) {
+    drain(app);
+    {
+        let owner = app.background_runs.as_ref().unwrap().borrow();
+        let terminal = owner.history().back().unwrap();
+        assert_eq!(terminal.activity.id, old.id);
+        assert_eq!(terminal.outcome, StudioRunOutcome::Cancelled);
+        assert_eq!(
+            terminal.cancellation,
+            Some(radishflow_studio::WorkspaceRunCancelReason::QualificationChanged)
+        );
+        assert!(!terminal.applied);
+    }
+    let rerun = start_flow(app);
+    assert_ne!(rerun.id, old.id);
+    drain(app);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowResultView::Current { snapshot, .. } = workspace.flow_result() else {
+        panic!("expected fresh result after rerun");
+    };
+    assert_eq!(snapshot.sequence, baseline + 1);
+    assert_eq!(snapshot.document_revision, workspace.document.revision);
+    let feed = snapshot
+        .streams
+        .iter()
+        .find(|stream| stream.stream_id.as_str() == "stream-feed")
+        .expect("rerun feed result");
+    assert_eq!(feed.pressure_pa, 110_000.0);
+}
