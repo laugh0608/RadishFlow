@@ -1227,6 +1227,7 @@ fn current_cache_preparation_failure_is_published_and_clears_its_pending_attempt
 mod partitioned;
 
 mod equation_oriented;
+mod method_checkpoints;
 mod mixed_recycle;
 mod serial_recycle;
 mod simultaneous;

@@ -44,8 +44,16 @@ pub(super) struct WorkerTerminal {
     pub trace: Option<Box<TraceRecorder>>,
 }
 
+#[cfg(test)]
+pub(super) type CheckpointObserver = Box<dyn FnMut(&WorkspaceSolveProgress) + Send>;
+
 pub(super) trait WorkerSpawner {
     fn spawn(&self, job: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>;
+
+    #[cfg(test)]
+    fn checkpoint_observer(&self) -> Option<CheckpointObserver> {
+        None
+    }
 }
 
 pub(super) struct ThreadSpawner;
@@ -76,6 +84,8 @@ pub(super) struct WorkerControl {
     ready: SyncSender<()>,
     start: Receiver<bool>,
     trace: Option<Box<TraceRecorder>>,
+    #[cfg(test)]
+    checkpoint_observer: Option<CheckpointObserver>,
 }
 
 impl WorkerChannels {
@@ -109,6 +119,8 @@ impl WorkerChannels {
                 ready: ready_tx,
                 start: start_rx,
                 trace: record_trace.then(|| Box::new(TraceRecorder::new())),
+                #[cfg(test)]
+                checkpoint_observer: None,
             },
             result_tx,
         )
@@ -133,6 +145,11 @@ impl Drop for WorkerChannels {
 
 impl WorkerControl {
     fn emit(&mut self, progress: WorkspaceSolveProgress) -> ControlFlow<()> {
+        // Tests can hold an entered checkpoint before it reads the cancellation flag.
+        #[cfg(test)]
+        if let Some(observer) = &mut self.checkpoint_observer {
+            observer(&progress);
+        }
         if self.cancel.load(Ordering::Acquire) {
             return ControlFlow::Break(());
         }
@@ -259,6 +276,10 @@ pub(super) fn spawn_worker(
     mut control: WorkerControl,
     result: SyncSender<WorkerTerminal>,
 ) -> std::io::Result<JoinHandle<()>> {
+    #[cfg(test)]
+    {
+        control.checkpoint_observer = spawner.checkpoint_observer();
+    }
     spawner.spawn(Box::new(move || {
         let outcome =
             match catch_unwind(AssertUnwindSafe(|| job.execute(load, cached, &mut control))) {
