@@ -82,6 +82,7 @@ impl ReadyAppState {
         &self,
         command_id: &str,
     ) -> Option<radishflow_studio::StudioGuiCanvasCommandTargetViewModel> {
+        let target = radishflow_studio::inspector_target_from_command_id(command_id)?;
         let snapshot = self.platform_host.snapshot();
         let window = snapshot.window_model();
         if let Some(item) = window
@@ -96,20 +97,16 @@ impl ReadyAppState {
             return Some(item.command_target());
         }
 
-        radishflow_studio::inspector_target_from_command_id(command_id).map(|target| {
-            let (kind_label, target_id) = match target {
-                rf_ui::InspectorTarget::Unit(unit_id) => ("Unit", unit_id.as_str().to_string()),
-                rf_ui::InspectorTarget::Stream(stream_id) => {
-                    ("Stream", stream_id.as_str().to_string())
-                }
-            };
-            radishflow_studio::StudioGuiCanvasCommandTargetViewModel {
-                kind_label,
-                label: target_id.clone(),
-                target_id,
-                viewport_anchor_label: None,
-                command_id: command_id.to_string(),
-            }
+        let (kind_label, target_id) = match target {
+            rf_ui::InspectorTarget::Unit(unit_id) => ("Unit", unit_id.as_str().to_string()),
+            rf_ui::InspectorTarget::Stream(stream_id) => ("Stream", stream_id.as_str().to_string()),
+        };
+        Some(radishflow_studio::StudioGuiCanvasCommandTargetViewModel {
+            kind_label,
+            label: target_id.clone(),
+            target_id,
+            viewport_anchor_label: None,
+            command_id: command_id.to_string(),
         })
     }
 

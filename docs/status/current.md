@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-01
+更新时间：2026-12-02
 
 ## 用途
 
@@ -35,7 +35,7 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 保持可靠性、固定工具链及跨平台回归，按专题执行 I5 和发布前 GUI / PME 门禁。
 
-### 最近进展（截至 2026-12-01）
+### 最近进展（截至 2026-12-02）
 
 - macOS 已验 [Mixer 双入口恢复、重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
@@ -44,7 +44,7 @@
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
 - macOS 已验六类单元编辑、流股重连及 [AF3 运行交接与设备资格](../topics/runtime-messages/requirements-traceability.md#macos-代表验收增量2026-11-30)。
-- Studio [命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)已接入。
+- Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验工程另存、TXT／CSV／JSON 覆盖复核、窄窗反馈、长文件名、误选工程名与写入失败后重试。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
@@ -54,7 +54,7 @@
 
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 衡算导出与失败恢复。
-- [ ] 优先核对 [AF3 F5 分派与投影](../topics/runtime-messages/requirements-traceability.md#接下来的事项)，p95 319 ms。
+- [ ] F5 p95 338.5 ms，优先核对 [AF3 分派投影](../topics/runtime-messages/requirements-traceability.md#接下来的事项)。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
 - [x] QS3／QS4 macOS 取消与重跑通过，QS3 英文窄区焦点可见性复验通过。见 [专题](../topics/modeling/equation-oriented-block.md#接下来事项)。
