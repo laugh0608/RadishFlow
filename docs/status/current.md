@@ -57,7 +57,7 @@
 - [ ] [AF3 后台运行](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 全仓与代表实窗已验，平台待补。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
-- [x] QS3 macOS 11 个 EO 安全点取消及英文窄区焦点已验，QS4 代表取消已验。见 [专题](../topics/modeling/equation-oriented-block.md#接下来事项)。
+- [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
 - [x] G0 / S1、S2-A、G2-B 与 [C1](../architecture/designs/studio-equipment-adoption-brief.md#接下来事项)已通过代表验证，分离器关联另审。
 - [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 已补四步离屏回归。两版各三轮原生未复现，原故障二进制缺失，根因待定。
