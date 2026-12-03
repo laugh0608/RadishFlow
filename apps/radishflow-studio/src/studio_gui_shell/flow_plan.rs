@@ -25,6 +25,7 @@ mod recycle_review;
 mod results;
 mod simultaneous;
 mod single_phase;
+mod tear_bindings;
 use simultaneous::PlanMethod;
 pub(super) mod modular_results;
 
@@ -227,39 +228,7 @@ impl ReadyAppState {
             .workspace
             .document
             .flowsheet;
-        let bindings: Vec<_> = flow
-            .streams
-            .keys()
-            .filter_map(|stream| {
-                let ports: Vec<_> = flow
-                    .units
-                    .values()
-                    .flat_map(|u| {
-                        u.ports
-                            .iter()
-                            .filter(|p| {
-                                p.kind == PortKind::Material && p.stream_id.as_ref() == Some(stream)
-                            })
-                            .map(move |p| (u.id.clone(), p.name.clone(), p.direction))
-                    })
-                    .collect();
-                let sources: Vec<_> = ports
-                    .iter()
-                    .filter(|p| p.2 == PortDirection::Outlet)
-                    .collect();
-                let sinks: Vec<_> = ports
-                    .iter()
-                    .filter(|p| p.2 == PortDirection::Inlet)
-                    .collect();
-                (sources.len() == 1 && sinks.len() == 1).then(|| TearSpecification {
-                    stream_id: stream.clone(),
-                    source: DiagnosticPortTarget::new(sources[0].0.clone(), sources[0].1.clone()),
-                    sink: DiagnosticPortTarget::new(sinks[0].0.clone(), sinks[0].1.clone()),
-                    initial_component_flows_mol_s: None,
-                    component_scales_mol_s: None,
-                })
-            })
-            .collect();
+        let bindings = tear_bindings::candidates(flow);
         let mut apply_requested = false;
         let sensible_tears: Vec<_> = bindings
             .iter()
