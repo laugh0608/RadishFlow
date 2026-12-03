@@ -54,7 +54,7 @@
 
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 衡算导出与失败恢复。
-- [ ] [AF3 后台运行](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 代表方法取消及暂停时新建已验，平台残项待补。
+- [ ] [AF3 后台运行](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 全仓与代表实窗已验，平台待补。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
 - [x] QS3／QS4 macOS 取消与重跑通过，QS3 英文窄区焦点可见性复验通过。见 [专题](../topics/modeling/equation-oriented-block.md#接下来事项)。
@@ -113,12 +113,8 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 下的外部参考资料保留上游编码、BOM 和换行格式，不为通过仓库文本门禁而批量改写。
 - 重要验证若出现明显的沙盒权限、受限 restore、project reference 解析或 native 装载差异，先按 Agent 协作规则告知用户，再申请最小范围真实环境复验。
 
-最近通过记录：
-
-- 2026-11-29 macOS 全仓 Rust 2,416 项通过，1 项开发测量按标记跳过。[W48](../devlogs/2026-11/2026-W48.md)
-
+- 2026-12-03 macOS 全仓 2,443 项通过，1 项跳过。[W49](../devlogs/2026-11/2026-W49.md#2026-12-03-af3c-macos-全仓回归)
 - 2026-11-22：PR #19 七项 CI 门禁全通过。跨平台原生、I5、PME 与发布验收见各专题。
-
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
