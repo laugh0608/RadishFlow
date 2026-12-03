@@ -32,6 +32,7 @@ pub(super) mod modular_results;
 #[derive(Default)]
 pub(super) struct FlowPlanPanelState {
     recycle: recycle_review::RecycleReview,
+    applied_readiness: readiness::AppliedPlanReadiness,
     notice: Option<String>,
     restore_apply_focus: bool,
     pub(super) adoption: Option<radishflow_studio::equation_actions::EquationAdoptionPreview>,
@@ -474,7 +475,7 @@ impl ReadyAppState {
             }
         });
         let workspace = &self.platform_host.modeling_inputs().workspace;
-        readiness::render_applied_plan(ui, workspace, zh);
+        readiness::render_applied_plan(ui, workspace, &mut self.flow_plan.applied_readiness, zh);
         self.render_exact_connection(ui, access);
         self.render_flow_results(ui);
         self.render_equation_adoption(ui.ctx());

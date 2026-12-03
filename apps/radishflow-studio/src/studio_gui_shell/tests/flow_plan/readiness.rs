@@ -204,3 +204,71 @@ fn terminal_tear_keeps_the_original_reason_and_only_its_confirmed_port() {
     }
     assert!(!text.contains("Sink port  "));
 }
+
+#[test]
+fn applied_readiness_rechecks_formal_connection_edits_and_reopened_inputs() {
+    use radishflow_studio::{
+        PropertyPackageCacheRoot,
+        flow_actions::{FlowAction, FlowActionRequest, FlowEditContext},
+        modeling_actions::MaterialPortTarget,
+    };
+
+    let mut app = serial_app();
+    let ctx = egui::Context::default();
+    let check_readiness = |app: &mut ReadyAppState, ready: bool| {
+        let text = frame(app, &ctx, 800.0).join("\n");
+        assert_eq!(
+            text.contains("Topology and bindings ready"),
+            ready,
+            "{text}"
+        );
+        assert_eq!(
+            text.contains("Topology and bindings not ready"),
+            !ready,
+            "{text}"
+        );
+        assert!(text.contains("Plan revision 0"));
+    };
+    check_readiness(&mut app, true);
+
+    app.background_action(Action::EditFlow {
+        access: FlowEditAccess::Editable,
+        request: FlowActionRequest {
+            expected: FlowEditContext::capture(&app.platform_host.modeling_inputs().workspace),
+            action: FlowAction::Disconnect(MaterialPortTarget {
+                unit_id: "mixer-2".into(),
+                port: "inlet_b".into(),
+            }),
+        },
+    });
+    check_readiness(&mut app, false);
+    app.dispatch_ui_command("edit.undo");
+    check_readiness(&mut app, true);
+
+    let document = app.platform_host.document().clone();
+    let mut reopened: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json"
+    ))
+    .unwrap();
+    reopened["document"]["revision"] = document.revision.into();
+    let inlet = reopened["document"]["flowsheet"]["units"]["mixer-2"]["ports"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|port| port["name"] == "inlet_b")
+        .unwrap();
+    inlet["stream_id"] = serde_json::Value::Null;
+    let temp = PropertyPackageCacheRoot::temporary("applied-readiness-reopen").unwrap();
+    let path = temp.path().join("reopened.rfproj.json");
+    fs::write(&path, serde_json::to_vec(&reopened).unwrap()).unwrap();
+    app.open_project(path.clone(), "applied readiness test");
+
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.document_path.as_ref(), Some(&path));
+    assert_eq!(
+        workspace.document.metadata.document_id,
+        document.metadata.document_id
+    );
+    assert_eq!(workspace.document.revision, document.revision);
+    check_readiness(&mut app, false);
+}

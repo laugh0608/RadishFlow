@@ -1,8 +1,42 @@
 use super::{FlowPlanConfiguration, PortDirection, TearSpecification, egui, recycle_review, tr};
-use rf_types::RfErrorContext;
-use rf_ui::WorkspaceState;
+use rf_types::{RfErrorContext, RfResult};
+use rf_ui::{FlowExecutionQualification, WorkspaceState};
 
-pub(super) fn render_applied_plan(ui: &mut egui::Ui, workspace: &WorkspaceState, zh: bool) {
+#[derive(Default)]
+pub(super) struct AppliedPlanReadiness {
+    checked: Option<(FlowExecutionQualification, RfResult<()>)>,
+}
+
+impl AppliedPlanReadiness {
+    fn validation(&mut self, workspace: &WorkspaceState) -> &RfResult<()> {
+        let qualification = workspace.flow_execution_qualification();
+        // A run's acceptance epoch can change without changing the graph or applied plan.
+        if self
+            .checked
+            .as_ref()
+            .is_some_and(|(previous, _)| !previous.same_input(&qualification))
+        {
+            self.checked = None;
+        }
+        let (_, result) = self.checked.get_or_insert_with(|| {
+            (
+                qualification,
+                workspace
+                    .flow_plan
+                    .current()
+                    .validate_for(&workspace.document.flowsheet),
+            )
+        });
+        result
+    }
+}
+
+pub(super) fn render_applied_plan(
+    ui: &mut egui::Ui,
+    workspace: &WorkspaceState,
+    readiness: &mut AppliedPlanReadiness,
+    zh: bool,
+) {
     let applied = workspace.flow_plan.current();
     let flow = &workspace.document.flowsheet;
     egui::Frame::group(ui.style()).show(ui, |ui| {
@@ -14,7 +48,7 @@ pub(super) fn render_applied_plan(ui: &mut egui::Ui, workspace: &WorkspaceState,
                 workspace.flow_plan.revision()
             ));
         });
-        let Err(error) = applied.validate_for(flow) else {
+        let Err(error) = readiness.validation(workspace) else {
             ui.strong(tr(zh, "拓扑与绑定已就绪", "Topology and bindings ready"));
             ui.label(if applied.single_phase_properties().is_some() {
                 tr(zh, "运行时使用工程气相热容，并检查输入是否在模型适用范围内。",
