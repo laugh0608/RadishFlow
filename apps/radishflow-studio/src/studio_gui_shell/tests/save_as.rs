@@ -1,6 +1,82 @@
 use super::*;
 
 #[test]
+fn recycle_save_as_retry_prepares_a_fresh_review_after_either_failure() {
+    let temp =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("recycle-save-retry").unwrap();
+    let source = temp.path().join("source.rfproj.json");
+    let target = temp.path().join("copy.rfproj.json");
+    let original = include_bytes!(
+        "../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json"
+    );
+    fs::write(&source, original).unwrap();
+    fs::write(&target, b"unreadable project").unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: source.clone(),
+        ..synced_workspace_config()
+    });
+    app.locale = StudioShellLocale::En;
+    app.screen = StudioShellScreen::Run;
+    let before = app.project_departure_checkpoint();
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(target.clone())));
+    app.save_project_as_from_picker();
+    let assert_retry = |app: &mut ReadyAppState| {
+        assert_eq!(
+            app.project_open.notice.as_ref().unwrap().level,
+            ProjectOpenNoticeLevel::Error
+        );
+        assert!(app.pending_format_upgrade.is_none());
+        assert!(
+            basic::render_top_bar_texts(app)
+                .iter()
+                .any(|text| text == "Retry Save As")
+        );
+        assert_eq!(app.project_departure_checkpoint(), before);
+        assert!(app.project_open.recent_projects.is_empty());
+        assert!(!studio_layout_path_for_project(&target).exists());
+    };
+    assert_retry(&mut app);
+    app.confirm_pending_save_as_overwrite();
+    assert_retry(&mut app);
+    assert_eq!(fs::read(&target).unwrap(), b"unreadable project");
+
+    fs::write(&target, original).unwrap();
+    app.confirm_pending_save_as_overwrite();
+    assert!(matches!(
+        app.pending_format_upgrade,
+        Some(project_save::PendingFormatUpgrade::FlowPlan {
+            overwrite: true,
+            ..
+        })
+    ));
+    let external = [original.as_slice(), b"\n"].concat();
+    fs::write(&target, &external).unwrap();
+    assert!(!app.confirm_format_upgrade());
+    assert_retry(&mut app);
+    assert_eq!(fs::read(&target).unwrap(), external);
+
+    flow_plan::write_fraction(&mut app, "split", 0.5);
+    app.confirm_pending_save_as_overwrite();
+    assert!(matches!(
+        app.pending_format_upgrade,
+        Some(project_save::PendingFormatUpgrade::FlowPlan {
+            overwrite: true,
+            ..
+        })
+    ));
+    assert_eq!(fs::read(&target).unwrap(), external);
+    assert!(app.confirm_format_upgrade());
+    assert!(app.project_open.pending_save_as_overwrite.is_none());
+    assert_eq!(app.project_open.recent_projects.first(), Some(&target));
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+    assert_eq!(
+        saved["document"]["flowsheet"]["units"]["split"]["parameters"]["outlet_a_split_fraction"],
+        0.5
+    );
+    assert_eq!(fs::read(source).unwrap(), original);
+}
+
+#[test]
 fn overwrite_confirmation_preserves_externally_changed_or_removed_target() {
     let source = equipment_storage::v3_file("overwrite-review", false);
     let target = source.with_file_name("copy.rfproj.json");

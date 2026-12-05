@@ -85,7 +85,6 @@ impl ReadyAppState {
             Ok(value) => value.map(Box::new),
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                self.project_open.pending_save_as_overwrite = None;
                 return;
             }
         };
@@ -241,10 +240,6 @@ impl ReadyAppState {
             return false;
         };
         let save_as = !self.is_current_project_path(&path);
-        let prepared_plan = matches!(
-            command,
-            StudioDocumentLifecycleCommand::SavePreparedFlowPlan { .. }
-        );
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::DocumentLifecycle(command),
@@ -271,23 +266,13 @@ impl ReadyAppState {
             }
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                if prepared_plan {
-                    self.project_open.pending_save_as_overwrite = None;
-                }
                 false
             }
         }
     }
 
     fn record_project_save_failure(&mut self, path: PathBuf, error: &rf_types::RfError) {
-        let save_as = self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .project_path
-            .as_deref()
-            .is_none_or(|current| !paths_match(std::path::Path::new(current), &path));
+        let save_as = !self.is_current_project_path(&path);
         self.pending_format_upgrade = None;
         if save_as {
             self.project_open.pending_save_as_overwrite = Some(PendingSaveAs::retry(path.clone()));
