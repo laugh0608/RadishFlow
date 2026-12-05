@@ -163,6 +163,17 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
     );
     let blank = points.blank;
     let end = blank + egui::vec2(62.0, -44.0);
+    let other = temp.path().join("damaged.rfproj.json");
+    fs::write(&other, b"incomplete project").unwrap();
+    save_persisted_canvas_viewport(&other, rf_ui::CanvasPoint::new(15.0, 90.0)).unwrap();
+    let other_layout = studio_layout_path_for_project(&other);
+    let other_layout_before = fs::read(&other_layout).unwrap();
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(other)));
+    app.open_project_from_picker();
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().title,
+        "Project open failed"
+    );
     drag(&mut app, &ctx, blank, end);
     assert_eq!(
         app.canvas_initial_viewport_fit.offset,
@@ -173,6 +184,7 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
         None
     );
     assert_eq!(fs::read(&path).unwrap(), original);
+    assert_eq!(fs::read(other_layout).unwrap(), other_layout_before);
     app.open_project(path, "project");
     let reopened = app.platform_host.snapshot().window_model();
     for unit in &reopened.canvas.widget.view().unit_blocks {

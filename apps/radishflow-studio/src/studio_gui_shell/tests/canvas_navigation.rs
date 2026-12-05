@@ -10,6 +10,42 @@ fn render_canvas(app: &mut ReadyAppState, frame: &StudioGuiWindowModel) {
 }
 
 #[test]
+fn untitled_viewport_stays_in_memory_until_an_open_project_owns_the_layout() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("untitled-viewport").unwrap();
+    let path = temp.path().join("other.rfproj.json");
+    write_project_file(&path, &feed_heater_flash_binary_hydrocarbon_project()).unwrap();
+    let original = fs::read(&path).unwrap();
+    let mut app = ready_app_state(&studio_shell_blank_runtime_config());
+
+    app.project_open.path_input = path.display().to_string();
+    let offset = egui::vec2(35.0, -18.0);
+    app.update_canvas_viewport_offset(offset);
+    assert_eq!(app.canvas_initial_viewport_fit.offset, offset);
+    assert!(!studio_layout_path_for_project(&path).exists());
+
+    app.open_project_from_input();
+    assert!(app.project_open.pending_confirmation.is_some());
+    app.update_canvas_viewport_offset(egui::vec2(20.0, 10.0));
+    assert!(!studio_layout_path_for_project(&path).exists());
+    app.confirm_pending_project_open();
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .document_path
+            .as_deref(),
+        Some(path.as_path())
+    );
+    app.project_open.path_input.clear();
+    app.update_canvas_viewport_offset(egui::vec2(-80.0, 45.0));
+    assert_eq!(
+        load_persisted_canvas_viewport(&path).unwrap(),
+        Some(rf_ui::CanvasPoint::new(-80.0, 45.0))
+    );
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
 fn navigation_survives_selection_after_the_frame_snapshot_for_units_and_streams() {
     let (config, path) = flash_drum_local_rules_config();
     let mut app = ready_app_state(&config);

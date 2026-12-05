@@ -868,7 +868,7 @@ impl ProjectOpenState {
         }
     }
 
-    fn current_path(&self) -> Option<PathBuf> {
+    fn entered_path(&self) -> Option<PathBuf> {
         let trimmed = self.path_input.trim();
         if trimmed.is_empty() {
             None

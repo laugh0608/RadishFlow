@@ -12,7 +12,7 @@ impl ReadyAppState {
     }
 
     pub(super) fn open_project_from_input(&mut self) {
-        let Some(project_path) = self.project_open.current_path() else {
+        let Some(project_path) = self.project_open.entered_path() else {
             self.project_open.notice = Some(ProjectOpenNotice {
                 level: ProjectOpenNoticeLevel::Error,
                 title: "Project path is empty".to_string(),
@@ -835,12 +835,13 @@ impl ReadyAppState {
 
     pub(super) fn update_canvas_viewport_offset(&mut self, offset: egui::Vec2) {
         self.canvas_initial_viewport_fit.set_offset(offset);
-        let Some(project_path) = self.project_open.current_path() else {
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        let Some(project_path) = workspace.document_path.as_deref() else {
             return;
         };
 
         if let Err(error) = save_persisted_canvas_viewport(
-            &project_path,
+            project_path,
             rf_ui::CanvasPoint::new(offset.x as f64, offset.y as f64),
         ) {
             self.platform_host.record_activity_line(format!(
