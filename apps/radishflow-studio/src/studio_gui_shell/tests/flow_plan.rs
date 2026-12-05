@@ -17,7 +17,7 @@ fn app() -> ReadyAppState {
     app.enable_background_runs();
     app
 }
-fn write_fraction(app: &mut ReadyAppState, unit: &str, value: f64) {
+pub(super) fn write_fraction(app: &mut ReadyAppState, unit: &str, value: f64) {
     use rf_ui::variable_browser::*;
     let w = &app.platform_host.modeling_inputs().workspace;
     app.background_action(Action::EditFlow {

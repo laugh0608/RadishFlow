@@ -7,6 +7,7 @@ use radishflow_studio::modeling_specifications::SpecificationTarget;
 pub(super) enum RunDiagnosticSurface {
     Toolbar,
     Drawer,
+    FlowPlan,
     Runtime(StudioGuiWindowAreaId),
 }
 
@@ -15,6 +16,7 @@ pub(super) struct RunDiagnosticNavigation {
     window: Option<StudioWindowHostId>,
     drawer: StudioShellBottomDrawerTab,
     inspector: StudioShellRightSidebarTab,
+    variable_browser_open: bool,
     runtime_details: bool,
     background_details: bool,
     surface: RunDiagnosticSurface,
@@ -130,6 +132,7 @@ impl ReadyAppState {
         self.screen = navigation.screen;
         self.bottom_drawer_tab = navigation.drawer;
         self.right_sidebar_tab = navigation.inspector;
+        self.variable_browser.open = navigation.variable_browser_open;
         self.background_run_details_open = navigation.background_details;
         self.modeling_problems
             .set_runtime_details(navigation.runtime_details);
@@ -186,6 +189,7 @@ impl ReadyAppState {
             window: self.current_window_id(),
             drawer: self.bottom_drawer_tab,
             inspector: self.right_sidebar_tab,
+            variable_browser_open: self.variable_browser.open,
             runtime_details: self.modeling_problems.runtime_details(),
             background_details: self.background_run_details_open,
             surface,
@@ -196,7 +200,11 @@ impl ReadyAppState {
         };
         self.dispatch_result_action(action);
         self.screen = StudioShellScreen::Workbench;
+        if let SpecificationTarget::Stream(id) = &target {
+            self.flow_path.select(self.current_window_id(), id.clone());
+        }
         self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+        self.variable_browser.open = false;
         if let Some(view) = origin.window.map(rf_ui::DisplayUnitViewId) {
             self.unit_settings.closed_inspectors.remove(&view);
         }

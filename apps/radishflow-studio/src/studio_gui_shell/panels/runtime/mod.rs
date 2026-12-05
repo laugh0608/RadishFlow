@@ -1208,7 +1208,11 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         action: &radishflow_studio::StudioGuiWindowCommandActionModel,
     ) -> egui::Response {
-        let response = self.render_small_command_button(ui, action);
+        let response = self.render_small_command_button(
+            ui,
+            action,
+            self.localized_command_action_label(action).as_ref(),
+        );
         if response.clicked() {
             self.dispatch_result_action(action);
         }
@@ -1222,7 +1226,19 @@ impl ReadyAppState {
         surface: RunDiagnosticSurface,
         port: Option<rf_types::DiagnosticPortTarget>,
     ) -> egui::Response {
-        let response = self.render_small_command_button(ui, action);
+        let label = self.localized_command_action_label(action);
+        self.render_named_run_diagnostic_action(ui, action, &label, surface, port)
+    }
+
+    pub(in crate::studio_gui_shell) fn render_named_run_diagnostic_action(
+        &mut self,
+        ui: &mut egui::Ui,
+        action: &radishflow_studio::StudioGuiWindowCommandActionModel,
+        label: &str,
+        surface: RunDiagnosticSurface,
+        port: Option<rf_types::DiagnosticPortTarget>,
+    ) -> egui::Response {
+        let response = self.render_small_command_button(ui, action, label);
         self.restore_run_diagnostic_button(surface, action, &response);
         if response.clicked() {
             ui.input_mut(|input| {
@@ -1238,12 +1254,12 @@ impl ReadyAppState {
         &self,
         ui: &mut egui::Ui,
         action: &radishflow_studio::StudioGuiWindowCommandActionModel,
+        label: &str,
     ) -> egui::Response {
         let current = action.result_is_current(&self.platform_host.modeling_inputs().workspace);
-        let label = self.localized_command_action_label(action);
         ui.add_enabled(
             self.background_command_enabled(&action.command_id) && current,
-            egui::Button::new(label.as_ref()).small(),
+            egui::Button::new(label).small(),
         )
         .on_hover_text(&action.hover_text)
         .on_disabled_hover_text(match self.locale {
@@ -1255,7 +1271,7 @@ impl ReadyAppState {
     }
 
     fn localized_command_action_label<'a>(
-        &'a self,
+        &self,
         action: &'a radishflow_studio::StudioGuiWindowCommandActionModel,
     ) -> std::borrow::Cow<'a, str> {
         match self.locale {

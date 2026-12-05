@@ -3,6 +3,79 @@ use rf_solver::single_phase_recycle::{SinglePhaseRecycleResult, single_phase_ent
 use rf_types::units::{DisplayUnitSet, QuantityKind};
 use rf_ui::result_query::FlowResultView;
 impl ReadyAppState {
+    pub(in crate::studio_gui_shell) fn render_sensible_failure_targets(
+        &mut self,
+        ui: &mut egui::Ui,
+        window: &StudioGuiWindowModel,
+    ) {
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        if workspace.single_phase_recycle_failure_evidence().is_none()
+            || !window
+                .runtime
+                .result_review
+                .guard
+                .as_ref()
+                .is_some_and(|guard| guard.is_current_failure(workspace))
+        {
+            return;
+        }
+        let Some(detail) = window
+            .runtime
+            .latest_failure
+            .as_ref()
+            .and_then(|f| f.diagnostic_detail.as_ref())
+        else {
+            return;
+        };
+        if detail.related_units.is_empty()
+            && detail.related_streams.is_empty()
+            && detail.related_ports.is_empty()
+        {
+            return;
+        }
+        let zh = self.locale == StudioShellLocale::ZhCn;
+        let surface = flow_diagnostics::RunDiagnosticSurface::FlowPlan;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(tr(zh, "在流程图中定位", "Locate on flowsheet"));
+            for (kind, targets) in [
+                (tr(zh, "单元", "Unit"), &detail.related_units),
+                (tr(zh, "流股", "Stream"), &detail.related_streams),
+            ] {
+                for target in targets {
+                    let label = format!("{kind} {}", target.target_id);
+                    let button = self.render_named_run_diagnostic_action(
+                        ui,
+                        &target.action,
+                        &label,
+                        surface,
+                        None,
+                    );
+                    reveal_plan_focus(&button);
+                }
+            }
+            for target in &detail.related_ports {
+                let port = rf_types::DiagnosticPortTarget::new(
+                    target.unit_id.as_str(),
+                    target.port_name.clone(),
+                );
+                let label = format!(
+                    "{} {}.{}",
+                    tr(zh, "端口", "Port"),
+                    port.unit_id,
+                    port.port_name
+                );
+                let button = self.render_named_run_diagnostic_action(
+                    ui,
+                    &target.unit_action,
+                    &label,
+                    surface,
+                    Some(port),
+                );
+                reveal_plan_focus(&button);
+            }
+        });
+    }
+
     pub(super) fn render_flow_results(&mut self, ui: &mut egui::Ui) {
         let zh = self.locale == StudioShellLocale::ZhCn;
         let workspace = &self.platform_host.modeling_inputs().workspace;

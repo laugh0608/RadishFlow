@@ -179,7 +179,7 @@ impl FlowPathState {
         self.stream.as_ref()
     }
 
-    fn select(&mut self, window: Option<StudioWindowHostId>, stream: StreamId) {
+    pub(super) fn select(&mut self, window: Option<StudioWindowHostId>, stream: StreamId) {
         if self.stream.as_ref() != Some(&stream) {
             self.playing = None;
             self.return_focus = None;

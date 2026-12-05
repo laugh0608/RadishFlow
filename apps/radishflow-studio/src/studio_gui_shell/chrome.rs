@@ -1705,6 +1705,11 @@ impl ReadyAppState {
                     .id_salt("material-balance-page")
                     .show(ui, |ui| {
                         self.render_flow_plan(ui);
+                        self.render_sensible_failure_targets(ui, window);
+                        self.render_run_diagnostic_return_notice(
+                            ui,
+                            RunDiagnosticSurface::FlowPlan,
+                        );
                         ui.separator();
                         ui.collapsing(
                             if self.locale == StudioShellLocale::ZhCn {

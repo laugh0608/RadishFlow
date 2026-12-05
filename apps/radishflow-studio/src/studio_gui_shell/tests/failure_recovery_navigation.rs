@@ -1,6 +1,7 @@
 use super::*;
 
 mod distant_port;
+mod sensible_recycle;
 
 fn failed_fixture(name: &str) -> (ReadyAppState, PathBuf) {
     let path = shell_test_project_path(name);
