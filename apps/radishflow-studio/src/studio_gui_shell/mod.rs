@@ -37,6 +37,7 @@ mod choice_selector;
 mod chrome;
 mod command_dispatch;
 mod command_palette_rows;
+mod csv;
 mod equipment;
 mod failure_recovery;
 mod file_target;
@@ -79,7 +80,7 @@ mod timer_tests;
 
 use self::command_palette_rows::CommandPaletteRows;
 use self::locale::{ShellText, StudioShellLocale};
-use self::project_picker::{NativeProjectFilePicker, ProjectFilePicker};
+use self::project_picker::{NativeProjectFilePicker, ProjectFilePicker, ResultExportFormat};
 use self::state_presentation::{render_project_notice, render_project_save_state};
 use self::utils::*;
 

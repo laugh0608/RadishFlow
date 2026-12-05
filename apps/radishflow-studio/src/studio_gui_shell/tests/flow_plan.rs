@@ -17,6 +17,26 @@ fn app() -> ReadyAppState {
     app.enable_background_runs();
     app
 }
+fn write_fraction(app: &mut ReadyAppState, unit: &str, value: f64) {
+    use rf_ui::variable_browser::*;
+    let w = &app.platform_host.modeling_inputs().workspace;
+    app.background_action(Action::EditFlow {
+        access: FlowEditAccess::Editable,
+        request: radishflow_studio::flow_actions::FlowActionRequest {
+            expected: radishflow_studio::flow_actions::FlowEditContext::capture(w),
+            action: radishflow_studio::flow_actions::FlowAction::Write {
+                variable: VariableId {
+                    document: w.document.metadata.document_id.clone(),
+                    object: ObjectId::Unit(unit.into()),
+                    section: VariableSection::Inputs,
+                    field: VariableField::OutletASplitFraction,
+                },
+                value: VariableValue::Number(value),
+            },
+        },
+    });
+}
+
 fn frame(app: &mut ReadyAppState, ctx: &egui::Context, width: f32) -> Vec<String> {
     let output = ctx.run(
         egui::RawInput {

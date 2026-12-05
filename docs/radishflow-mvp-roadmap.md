@@ -176,7 +176,7 @@ G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 �
 
 2026-11-14 将工程变更影响和工程差异摘要并入既有切片。Q1 补规则覆盖与独立错误样本，分离器 C3 在 C2 物理资格通过并获准实施后验证关联失效，G3／Q3 承接持久记录和交付资料复核。换热器 H3 已在 Studio 验证关联失效、解除后独立复算和混合工程重开，CLI v13／v14 各按其支持的工况复核。全局优先级仍由当前状态维护。 [工程变更影响](topics/engineering-basis-and-cases.md#工程变更影响与证据复核) · [工程差异摘要](topics/results-review-diagnostics.md#工程差异摘要规划) · [H3 接下来事项](topics/equipment/heat-exchanger-design-and-rating.md#接下来事项)
 
-2026-12-03 将 [MetCal 的工程工作流参考](architecture/simulation-platform.md#metcal-工程工作流参考) 纳入既有切片。DS0—DS2 明确给定关系、反算目标、校核限值与优化目标。QS 继续从现有回流计划和诊断提供衡算依据。Q2 可先评审 [显热回流轻量工程表](topics/results-review-diagnostics.md#回流混配轻量工程表候选)，再由 Q3／G3 评审持久的基准记录与差异。专业模型按真实需求、数据和独立验证进入各自切片，现场联动沿下文 DT0—DT4 演进。具体实现与排期以各专题评审和当前状态为准。
+2026-12-03 将 [MetCal 的工程工作流参考](architecture/simulation-platform.md#metcal-工程工作流参考) 纳入既有切片。DS0—DS2 明确给定关系、反算目标、校核限值与优化目标。QS 继续从现有回流计划和诊断提供衡算依据。Q2 已交付首张[单次显热回流工程表](guides/review-solve-results.md#导出显热回流工程表)，持久基准记录与差异留待 Q3／G3 评审。专业模型按真实需求、数据和独立验证进入各自切片，现场联动沿下文 DT0—DT4 演进。具体实现与排期以各专题评审和当前状态为准。
 
 ### 装置工程与数字孪生的演进切片
 

@@ -115,7 +115,7 @@ impl ProjectFilePicker for UnsupportedResultPicker {
     fn pick_save_project_file(&mut self) -> Option<PathBuf> {
         unreachable!()
     }
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
         panic!("unsupported picker must not open")
     }
 }
@@ -126,11 +126,11 @@ fn result_export_distinguishes_cancel_unsupported_and_write_failure() {
     let snapshot = current_snapshot(&app);
     let before = app.platform_host.snapshot().runtime.workspace_document;
     app.project_file_picker = Box::new(TestProjectFilePicker::new(None));
-    app.export_solve_snapshot_from_picker(&snapshot);
+    app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
     let canceled = app.project_open.notice.as_ref().unwrap().clone();
     assert_eq!(canceled.level, ProjectOpenNoticeLevel::Info);
     app.project_file_picker = Box::new(UnsupportedResultPicker);
-    app.export_solve_snapshot_from_picker(&snapshot);
+    app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
     let unsupported = app.project_open.notice.as_ref().unwrap();
     assert_eq!(unsupported.level, ProjectOpenNoticeLevel::Warning);
     assert_ne!(unsupported.title, canceled.title);
@@ -157,14 +157,17 @@ fn result_export_normalizes_extension_before_overwrite_confirmation() {
     let path = output_path("中文 空格");
     fs::write(&path, "original").unwrap();
     app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.with_extension(""))));
-    app.export_solve_snapshot_from_picker(&snapshot);
+    app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
     assert!(app.pending_result_export.is_some());
     assert_eq!(fs::read_to_string(&path).unwrap(), "original");
     app.cancel_result_export();
     fs::remove_file(path).unwrap();
     for name in ["结果.TXT", "result.txt"] {
         assert_eq!(
-            project_picker::ensure_text_file_extension(PathBuf::from(name)),
+            project_picker::ensure_result_extension(
+                PathBuf::from(name),
+                ResultExportFormat::SnapshotText
+            ),
             PathBuf::from(name)
         );
     }
@@ -309,12 +312,12 @@ fn conversion_failure_preserves_file_and_clipboard_without_invalidating_si_resul
         fn pick_save_project_file(&mut self) -> Option<PathBuf> {
             unreachable!()
         }
-        fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+        fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
             panic!("conversion must precede picker")
         }
     }
     app.project_file_picker = Box::new(MustNotOpenPicker);
-    app.export_solve_snapshot_from_picker(&si);
+    app.export_solve_snapshot_from_picker(&si, ResultExportFormat::SnapshotText);
     let ctx = egui::Context::default();
     let output = ctx.run(egui::RawInput::default(), |ctx| {
         app.copy_solve_snapshot_to_clipboard(ctx, &si);
@@ -400,7 +403,7 @@ fn overwrite_confirmation_tracks_export_target() {
         &output_path("target-change"),
         |app, path| {
             app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.to_owned())));
-            app.export_solve_snapshot_from_picker(&snapshot);
+            app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
         },
         ReadyAppState::confirm_result_export,
         ReadyAppState::cancel_result_export,

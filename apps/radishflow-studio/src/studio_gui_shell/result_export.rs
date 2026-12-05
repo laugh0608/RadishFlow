@@ -1,7 +1,10 @@
 use super::file_target::ExportTarget;
 use super::*;
 
+mod recycle_table;
+
 struct CapturedResultOutput {
+    format: ResultExportFormat,
     document_id: String,
     snapshot: radishflow_studio::StudioGuiWindowSolveSnapshotModel,
     text: String,
@@ -18,7 +21,8 @@ impl ReadyAppState {
         ctx: &egui::Context,
         snapshot: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
     ) {
-        let Some(output) = self.capture_result_output(snapshot) else {
+        let Some(output) = self.capture_result_output(snapshot, ResultExportFormat::SnapshotText)
+        else {
             return;
         };
         ctx.copy_text(output.text);
@@ -37,8 +41,9 @@ impl ReadyAppState {
     pub(super) fn export_solve_snapshot_from_picker(
         &mut self,
         snapshot: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
+        format: ResultExportFormat,
     ) {
-        let Some(output) = self.capture_result_output(snapshot) else {
+        let Some(output) = self.capture_result_output(snapshot, format) else {
             return;
         };
         if !self.project_file_picker.supports_result_export_dialogs() {
@@ -51,7 +56,7 @@ impl ReadyAppState {
             );
             return;
         }
-        let Some(path) = self.project_file_picker.pick_result_export_file() else {
+        let Some(path) = self.project_file_picker.pick_result_export_file(format) else {
             self.cancel_result_export();
             return;
         };
@@ -64,14 +69,15 @@ impl ReadyAppState {
         snapshot: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
         path: PathBuf,
     ) {
-        let Some(output) = self.capture_result_output(snapshot) else {
+        let Some(output) = self.capture_result_output(snapshot, ResultExportFormat::SnapshotText)
+        else {
             return;
         };
         self.export_captured_result_to_path(output, path);
     }
 
     fn export_captured_result_to_path(&mut self, output: CapturedResultOutput, path: PathBuf) {
-        let path = project_picker::ensure_text_file_extension(path);
+        let path = project_picker::ensure_result_extension(path, output.format);
         let Some(target) = self.select_export_target(path) else {
             return;
         };
@@ -136,24 +142,38 @@ impl ReadyAppState {
     fn capture_result_output(
         &mut self,
         requested: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
+        format: ResultExportFormat,
     ) -> Option<CapturedResultOutput> {
         // Re-read SI and project units at invocation, before opening the picker.
         let snapshot = self.current_result_for_output(requested)?;
-        let text = match snapshot.light_text_export() {
-            Ok(text) => text,
-            Err(error) => {
-                let detail = error.to_string();
-                self.result_output_notice(
-                    ProjectOpenNoticeLevel::Error,
+        let encoded = match format {
+            ResultExportFormat::SnapshotText => snapshot.light_text_export().map_err(|e| {
+                (
                     "Result conversion failed",
                     "结果单位转换失败",
-                    &detail,
-                    &detail,
-                );
+                    e.to_string(),
+                )
+            }),
+            ResultExportFormat::RecycleTableCsv => recycle_table::encode(
+                &self.platform_host.modeling_inputs().workspace,
+            )
+            .map_err(|e| {
+                (
+                    "Engineering table unavailable",
+                    "无法生成工程表",
+                    e.to_string(),
+                )
+            }),
+        };
+        let text = match encoded {
+            Ok(text) => text,
+            Err((en, zh, detail)) => {
+                self.result_output_notice(ProjectOpenNoticeLevel::Error, en, zh, &detail, &detail);
                 return None;
             }
         };
         Some(CapturedResultOutput {
+            format,
             document_id: self
                 .platform_host
                 .document()
@@ -235,7 +255,25 @@ impl ReadyAppState {
                         .clicked()
                         && let Some(snapshot) = snapshot
                     {
-                        self.export_solve_snapshot_from_picker(snapshot);
+                        self.export_solve_snapshot_from_picker(
+                            snapshot,
+                            ResultExportFormat::SnapshotText,
+                        );
+                    }
+                    if let Some(snapshot) = snapshot
+                        && snapshot.single_phase_recycle_units.is_some()
+                        && ui
+                            .small_button(result_output_text(
+                                self.locale,
+                                "Export recycle table (CSV, SI)",
+                                "导出回流工程表（CSV，SI）",
+                            ))
+                            .clicked()
+                    {
+                        self.export_solve_snapshot_from_picker(
+                            snapshot,
+                            ResultExportFormat::RecycleTableCsv,
+                        );
                     }
                 },
             );
@@ -249,8 +287,8 @@ impl ReadyAppState {
         });
         ui.small(result_output_text(
             self.locale,
-            "Copy / export uses project units captured when requested.",
-            "复制 / 导出使用发起时的项目单位。",
+            "Copied results and TXT use the project units at the time of the request.",
+            "复制结果和 TXT 使用发起时的项目单位。",
         ));
         if let Some(notice) = &self.project_open.notice {
             ui.label(format!("{}：{}", notice.title, notice.detail));

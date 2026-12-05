@@ -310,25 +310,6 @@ fn modular_gui_same_v4_save_as_capability_prompt_cancel_and_confirm() {
     fs::remove_file(path).unwrap();
 }
 
-fn write_fraction(app: &mut ReadyAppState, unit: &str, value: f64) {
-    use rf_ui::variable_browser::*;
-    let w = &app.platform_host.modeling_inputs().workspace;
-    app.background_action(Action::EditFlow {
-        access: FlowEditAccess::Editable,
-        request: radishflow_studio::flow_actions::FlowActionRequest {
-            expected: radishflow_studio::flow_actions::FlowEditContext::capture(w),
-            action: radishflow_studio::flow_actions::FlowAction::Write {
-                variable: VariableId {
-                    document: w.document.metadata.document_id.clone(),
-                    object: ObjectId::Unit(unit.into()),
-                    section: VariableSection::Inputs,
-                    field: VariableField::OutletASplitFraction,
-                },
-                value: VariableValue::Number(value),
-            },
-        },
-    });
-}
 #[test]
 fn modular_gui_failed_result_keeps_diagnostics_out_of_current_fields() {
     let mut app = modular_app();

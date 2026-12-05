@@ -318,7 +318,7 @@ impl ProjectFilePicker for RatingExportSequence {
         panic!("rating export must not open a project save picker");
     }
 
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
         panic!("rating export must not open a flow result picker");
     }
 }

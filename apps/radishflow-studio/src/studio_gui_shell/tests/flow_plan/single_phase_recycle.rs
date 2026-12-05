@@ -7,6 +7,8 @@ use rf_store::project_v4::{
 use rf_types::units::MeasurementUnit;
 use rf_ui::{FlowResultRecord, result_query::FlowResultView};
 
+mod engineering_table;
+
 const PROJECT: &str =
     include_str!("../../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json");
 

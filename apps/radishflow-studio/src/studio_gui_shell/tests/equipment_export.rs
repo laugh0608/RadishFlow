@@ -416,7 +416,7 @@ impl ProjectFilePicker for EquipmentPicker {
     fn pick_save_project_file(&mut self) -> Option<PathBuf> {
         unreachable!()
     }
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
         unreachable!()
     }
 }
@@ -668,7 +668,7 @@ fn equipment_export_conversion_failure_precedes_picker_and_preserves_result() {
         fn pick_save_project_file(&mut self) -> Option<PathBuf> {
             unreachable!()
         }
-        fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+        fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
             unreachable!()
         }
     }

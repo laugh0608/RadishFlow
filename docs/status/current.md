@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-03
+更新时间：2026-12-05
 
 ## 用途
 
@@ -53,7 +53,7 @@
 ### 下一步
 
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
-- [x] [显热回流](../topics/modeling/recycle-and-block-execution.md#显热回流-studio)已验 v4、CLI v12、Studio 衡算导出与失败恢复。
+- [x] 显热回流已验 v4、CLI v12 与失败恢复。[Q2 单次工程表](../guides/review-solve-results.md#导出显热回流工程表)已验双工况及 macOS 导出。
 - [ ] [AF3 后台运行](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 全仓及 1×／2× 代表实窗已验，平台待补。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。

@@ -700,7 +700,7 @@ impl ProjectFilePicker for TestProjectFilePicker {
         self.selected_project.take()
     }
 
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
         self.selected_project.take()
     }
 }
