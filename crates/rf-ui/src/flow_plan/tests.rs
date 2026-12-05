@@ -132,6 +132,7 @@ fn accepted_results_and_pending_receipts_are_both_invalidated_including_after_re
         }
     ));
     apply(&mut app, FlowPlanCommand::RestoreSaved);
+    app.set_simulation_mode(crate::SimulationMode::Active);
     assert!(matches!(
         app.workspace.flow_result(),
         FlowResultView::Stale {

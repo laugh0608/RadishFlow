@@ -7,6 +7,15 @@ fn export(app: &mut ReadyAppState, snapshot: &StudioGuiWindowSolveSnapshotModel,
     app.export_solve_snapshot_from_picker(snapshot, ResultExportFormat::RecycleTableCsv);
 }
 
+fn snapshot(app: &ReadyAppState) -> StudioGuiWindowSolveSnapshotModel {
+    app.platform_host
+        .snapshot()
+        .window_model()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap()
+}
+
 // This public fixture has simple ASCII IDs. Numerical cells must round-trip in SI.
 fn value(csv: &str, section: &str, object: &str, component: &str, field: &str, unit: &str) -> f64 {
     let prefix = format!("\"{section}\",\"{object}\",\"{component}\",\"{field}\",\"{unit}\",");
@@ -105,14 +114,6 @@ fn csv_uses_current_run_and_survives_edit_reopen_failure_and_recovery() {
     });
     app.enable_background_runs();
     let ctx = egui::Context::default();
-    let snapshot = |app: &ReadyAppState| {
-        app.platform_host
-            .snapshot()
-            .window_model()
-            .runtime
-            .latest_solve_snapshot
-            .unwrap()
-    };
     let baseline_path = temp.path().join("baseline.csv");
     let rejected = temp.path().join("rejected.csv");
     let result = solve(&mut app, &ctx);
@@ -151,11 +152,11 @@ fn csv_uses_current_run_and_survives_edit_reopen_failure_and_recovery() {
     write_fraction(&mut app, "split", 1.0);
     app.dispatch_ui_command("run_panel.run_manual");
     drain(&mut app, &ctx);
-    let FlowResultView::Failed { diagnostic, .. } =
-        app.platform_host.modeling_inputs().workspace.flow_result()
-    else {
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowResultView::Failed { diagnostic, .. } = workspace.flow_result() else {
         panic!("expected full-recycle failure");
     };
+    assert!(rf_ui::stale_snapshot(workspace).is_none());
     assert_eq!(
         diagnostic.primary_code.as_deref(),
         Some("solver.single_phase_recycle.no_finite_steady_state")
@@ -174,4 +175,85 @@ fn csv_uses_current_run_and_survives_edit_reopen_failure_and_recovery() {
     assert!(csv.contains(&current.snapshot_id));
     assert_eq!(fs::read_to_string(baseline_path).unwrap(), baseline);
     assert_eq!(fs::read(path).unwrap(), saved);
+}
+
+fn try_exports_during_and_after_cancel(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    previous: &StudioGuiWindowSolveSnapshotModel,
+    while_waiting: &Path,
+    after_cancel: &Path,
+) {
+    use crate::studio_gui_shell::tests::background_run::start_flow;
+    use radishflow_studio::{StudioRunOutcome, WorkspaceRunPhase};
+
+    let task = start_flow(app);
+    app.background_action(Action::Cancel(task.id.clone()));
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    assert_eq!(
+        owner.borrow().activity().unwrap().phase,
+        WorkspaceRunPhase::CancelRequested
+    );
+    export(app, previous, while_waiting);
+    drain(app, ctx);
+    {
+        let owner = owner.borrow();
+        let receipt = owner.history().back().unwrap();
+        assert_eq!(receipt.activity.id, task.id);
+        assert_eq!(receipt.outcome, StudioRunOutcome::Cancelled);
+        assert!(!receipt.applied);
+    }
+    export(app, previous, after_cancel);
+}
+
+#[test]
+fn cancelling_a_rerun_preserves_only_a_still_current_engineering_table() {
+    let temp = PropertyPackageCacheRoot::temporary("recycle-cancel-export").unwrap();
+    let path = temp.path().join("project.rfproj.json");
+    fs::write(&path, PROJECT).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path,
+        ..synced_workspace_config()
+    });
+    app.enable_background_runs();
+    let ctx = egui::Context::default();
+    let baseline_result = solve(&mut app, &ctx);
+    let baseline = snapshot(&app);
+    let baseline_path = temp.path().join("baseline.csv");
+    export(&mut app, &baseline, &baseline_path);
+    let original = fs::read_to_string(&baseline_path).unwrap();
+    check_table(&original, &baseline_result, 0.6);
+
+    let waiting = temp.path().join("while-cancelling.csv");
+    let after = temp.path().join("after-cancellation.csv");
+    try_exports_during_and_after_cancel(&mut app, &ctx, &baseline, &waiting, &after);
+    assert_eq!(fs::read_to_string(waiting).unwrap(), original);
+    assert_eq!(fs::read_to_string(after).unwrap(), original);
+
+    write_fraction(&mut app, "split", 0.5);
+    let rejected = temp.path().join("rejected.csv");
+    try_exports_during_and_after_cancel(&mut app, &ctx, &baseline, &rejected, &baseline_path);
+    assert!(matches!(
+        app.platform_host.modeling_inputs().workspace.flow_result(),
+        FlowResultView::Stale {
+            reason: rf_ui::result_query::FlowResultUnavailable::InputChanged,
+            ..
+        }
+    ));
+    assert!(!rejected.exists());
+    assert!(app.pending_result_export.is_none());
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().level,
+        ProjectOpenNoticeLevel::Warning
+    );
+
+    let rerun = solve(&mut app, &ctx);
+    let current = snapshot(&app);
+    assert_eq!(current.sequence, baseline.sequence + 1);
+    let path = temp.path().join("rerun.csv");
+    export(&mut app, &current, &path);
+    let csv = fs::read_to_string(path).unwrap();
+    check_table(&csv, &rerun, 0.5);
+    assert!(csv.contains(&current.snapshot_id));
+    assert_eq!(fs::read_to_string(baseline_path).unwrap(), original);
 }

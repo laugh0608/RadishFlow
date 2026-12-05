@@ -146,6 +146,43 @@ fn equation_worker_honors_cancellation_at_each_declared_stage() {
     }
 }
 
+#[test]
+fn sensible_recycle_worker_discards_cancelled_iterations_and_final_verification() {
+    use rf_solver::partitioned::{EvaluationPhase::*, PartitionedStage::*};
+    let case = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json");
+    let crate::StudioProjectOpen::Editable(app) = crate::read_studio_project_with_support(
+        &case,
+        rf_store::project_v4::FlowPlanSupport::SinglePhaseRecycle,
+    )
+    .unwrap() else {
+        panic!("expected an editable sensible recycle project");
+    };
+    for (stage, phase, evaluation, unit) in [
+        (AssemblyStarted, None, None, None),
+        (AssemblyCompleted, None, None, None),
+        (Initializing, None, None, None),
+        (IterationStarted, Some(Iteration), Some(2), None),
+        (UnitCompleted, Some(Iteration), Some(2), Some("heater")),
+        (IterationCompleted, Some(Iteration), Some(2), None),
+        (VerificationStarted, Some(Verification), Some(1), None),
+        (UnitStarted, Some(Verification), Some(1), Some("heater")),
+        (UnitCompleted, Some(Verification), Some(1), Some("split")),
+        (VerificationCompleted, Some(Verification), Some(1), None),
+        (Completing, Some(Verification), Some(1), None),
+    ] {
+        let (_, summary) = cancel_at((*app).clone(), move |progress| {
+            matches!(progress, WorkspaceSolveProgress::Partitioned(p)
+                if p.stage == stage && p.phase == phase && p.evaluation == evaluation
+                    && p.unit.as_ref().map(|id| id.as_str()) == unit)
+        });
+        assert_eq!(
+            summary.diagnostic_code.as_deref(),
+            Some("workspace.run.cancelled")
+        );
+    }
+}
+
 fn cancel_mixed_at(
     app: AppState,
     matches_checkpoint: impl Fn(&MixedProgress) -> bool + Send + 'static,
