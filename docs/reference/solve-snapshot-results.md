@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-11-29
+更新时间：2026-12-05
 
 ## 目的
 
@@ -85,6 +85,8 @@ M3 的复核报告按实际 A→B 运行顺序记录各区入口、尺度、候�
 ## 当前资格、来源与动作守卫
 
 `FlowResultRecord` 的数值不可变，但能否作为当前结果由 `WorkspaceState::flow_result()` 决定；文档 ID、revision、snapshot ID 或 sequence 相等都不能单独证明同属一次会话。`FlowResultView` 区分 Current、Stale、Missing、Failed，输入或计划 A→B→A、重开及重算都不能仅凭相同内容恢复旧资格；仅 Current 提供正式数值；Failed 携带该次诊断及来源，不能回退到上次成功值。未记录资格的旧快照明确视为不可用。
+
+启动重算、请求取消和回收任务时，上一次已接收结果的资格仍取决于正式输入和计划。显热回流在独立复核入口取消后，日志将取消回执归入该次运行。输入与计划未变时仍可导出原快照；改过分流比后旧快照保持 Stale，须显式重跑成功才能导出新表。[三次运行的日志与快照对照](../devlogs/2026-11/2026-W49.md#2026-12-05-af3-显热回流独立复核实窗取消)
 
 `FlowResultOrigin` 按本次运行保存输入和计划的资格。Studio 和 CLI 从同一回执读取来源，`plan.method` 对应提交时冻结的方法。对于有执行身份的回执，可按 `solver_implementation` 复核运行停在哪里。
 
@@ -316,6 +318,10 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 - 不写项目文件或 layout sidecar
 - 不进入 `CommandHistory`
 - 不承担完整结果报表、模板、批量导出或跨快照历史职责
+
+### 显热回流工程表（CSV）
+
+Studio 把当前显热回流快照与对应的已应用计划整理成一张固定 SI 的表。整图按外部进料与产品核算，各单元取最终复核的实际进出量，Feed 单列供给。输出使用同一快照守卫，阻止运行与输出的计划草稿也会阻止导出。选路和写入时检查目标路径，保护当前工程及其布局文件。[字段、单位与使用示例](../guides/review-solve-results.md#导出显热回流工程表)
 
 ## `H`、`phase_region` 和 `bubble_dew_window`
 

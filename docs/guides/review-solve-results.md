@@ -6,20 +6,7 @@
 
 ## 目的
 
-本文档面向已经能打开并运行示例 flowsheet 的读者，解释当前应该如何在 Studio 中审阅 `SolveSnapshot` 结果。
-
-它回答的是：
-
-- 先看哪几类流股和步骤
-- `流股选择`、`流股对比`、`Module Results` 三种结果面该怎么配合看
-- `source stream`、非 flash 中间流股、flash outlet、unit step 输入/输出各自该怎么看
-- `检查` / `诊断目标` / `结果` commands 应该怎样帮助你核对同一份结果
-- 当前对象 `检查器` / Module Settings 和右侧 `模块结果` / Module Results 的职责边界是什么
-- `H`、`phase_region`、`bubble_dew_window` 在结果区里分别代表什么
-- 当前快照复制 / 导出应该怎样理解
-- 从小案例作者路径运行后应该先核对哪些结果
-
-它不是架构文档，也不展开测试或实现细节。
+在 Studio 运行流程后，用本文核对流股、端口、单元和诊断，并从当前快照复制或导出读数。无回路示例从进料读到 Flash 出口，显热回流可直接查看[物料收支](#查看显热回流的全流程物料收支)和[工程表](#导出显热回流工程表)。
 
 ## 方法与审阅范围
 
@@ -43,16 +30,12 @@ EO 的原比例与求得值并列；采纳必须显式预览 / 确认，完成�
 
 ## 先看哪四处
 
-一次运行成功后，右侧切到 `模块结果`，底部切到 `结果表`。需要完整结果审阅时点击顶部 `流程结果`，按下面顺序看：
+运行成功后，右侧切到「模块结果」，底部切到「结果表」。按以下顺序核对：
 
-1. 顶部 `流程结果` screen 的当前快照状态，以及右侧 `模块结果` 的选中单元 Module Results 摘要
-2. 结果审阅区的流股结果视图和 comparison
-3. 底部 `结果表`、`关联求解步骤` / step 列表和诊断目标
-4. 当前对象 `检查器` / Module Settings 中的已提交参数、端口和关联诊断
-
-当前这些位置里的结果相关字段都应该只读消费同一份有资格的流程结果 DTO；如果某个结果字段只在其中一处出现，通常应先怀疑消费层回归，而不是先猜数值层分叉。Module Settings 中的参数字段和端口仍来自 active inspector / document command surface，不是结果快照字段。
-
-当前中文 UI 中，这四处通常对应顶部 `流程结果` screen、右侧 `模块结果` tab、右侧 `检查器 / 模块设置` tab、底部 `结果表 / 诊断`，以及命令入口中的结果定位项。英文术语在本文档中只用于指代内部结果组织方式，不表示默认界面必须显示英文。右侧 `检查器` 在选中单元时消费当前对象 Inspector；右侧 `模块设置` 消费 Module Settings DTO，负责参数、端口、连接动作、诊断动作和帮助空状态；latest unit result 应在右侧 `模块结果` 中看，不应回流到 Module Settings。
+1. 在顶部「流程结果」确认快照状态、比较流股及其端口。
+2. 在右侧「模块结果」核对所选单元的实际输入和输出流股。
+3. 在底部「结果表」核对流股与单元行，沿关联步骤和诊断定位对象。
+4. 在右侧「检查器／模块设置」核对工程已提交的参数、端口和连接。前三处的结果读数取自同一份有效快照。
 
 ## 从画布查看流向与诊断
 
@@ -98,25 +81,9 @@ official hydrocarbon demo 的稳定数值口径详见 `docs/guides/author-small-
 
 ## 先定 selector，再看 comparison / unit
 
-当前结果区至少有三类选择态：
+在「流程结果」选择基准流股，再在「流股对比」选择另一股。先核对名称、稳定 ID 和端口。例如双进料 Mixer 的两股料都进入同一设备，要区分 `inlet_a` 和 `inlet_b`。差值按对比股减基准股计算。把基准切到对比股会清空对比选择。切换所选单元可查看同次运行的输入和输出。
 
-- `selected stream`
-- `comparison stream`
-- `selected unit`
-
-稳定阅读方式是：
-
-1. 先定一个 base stream
-2. 需要比较时，在「流程结果」中央的「流股对比」选择另一股流，先核对两侧的名称、稳定 ID 和端口，再读数值差异。例如双进料 Mixer 的两个目标端可能同属一台设备，要看清各自的 `inlet_a` 或 `inlet_b`。
-3. 最后再切 unit-centric 视图核对 step 输入/输出
-
-- 切换流股时直接读取同一次求解的结果，端口取自对应工作区的绑定。改动接线后需显式重跑，才能在对比表查看新绑定与数值。差值按对比股减基准股计算。
-- Flash 空出口的零流量会显示为零。任一侧缺少摩尔焓时，该侧焓值和两股焓差显示为 `-`。结果表、复制和导出同样保留零流量与缺焓的区别。[双流股端口对照与缺值回归](../topics/results-review-diagnostics.md#双流股端口对照与缺值回归)
-- 如果把 base stream 切成当前 compared stream，comparison 会被清空；这表示 selector state 复位，不表示结果丢失
-
-`selected unit` 也只是切换“看哪一个单元的结果面”。当前 Studio 会从同一份 Current `FlowResultRecord` 派生 `StudioGuiWindowModuleResultsModel`，不应该改变任何 stream result 本身的数值语义。
-
-结果审阅区的选择区应是紧凑可选项：流股、对比流股和单元以按钮 / chip 形式切换，不应为每个选项重复显示 `Inspect`。需要跳到对象详情时，使用当前选项、`检查` 动作、诊断目标或命令入口定位到同一份对象结果。
+流股选择和「检查」只定位已有读数。改动接线后须显式重跑才能核对新端口。Flash 空出口的零流量显示为零；任一侧缺少摩尔焓时，该侧焓值和两股焓差均显示为 `-`。结果表、复制和导出沿用相同口径。[双流股端口对照与缺值回归](../topics/results-review-diagnostics.md#双流股端口对照与缺值回归)
 
 ## 1. 先看 source stream
 
@@ -205,37 +172,16 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 
 ## 5. 用 Module Results、`检查`、`诊断目标` 和 `结果` commands 交叉核对
 
-当前结果审阅不只靠静态字段，还可以借助两类动作面：
+从对比表「检查」液相或气相出口，再从 Flash 的「模块结果」选择同一流股，核对端口与步骤记录。「诊断目标」只列当前结果、步骤或诊断携带的对象。在命令面板或菜单搜索 `result`、`snapshot` 或流股名称，也可定位同一对象。上述入口共用 `inspector.focus_stream:*` 和 `inspector.focus_unit:*`，定位时沿用已有快照。
 
-- `检查`
-- `诊断目标`
-- command palette / menu / command list 里的 `Results` commands
-- 结果审阅区的当前快照轻量复制 / 导出
-
-推荐用法：
-
-1. 在流股对比里用 `检查` 或当前流股选项从 `stream-liquid / stream-vapor` 跳到对应对象详情
-2. 在 Module Results 里用输入/输出流股的 `检查`，核对 `Flash Drum` inlet/outlet 和 step stream 是否还是同一份结果
-3. 在 `诊断目标` 里再跳一次 flash inlet 或 flash unit，确认 `流程结果` 页、当前对象 `检查器` 和 Module Settings 没有分叉成第二套 consumer 语义
-4. 在 command palette 或菜单中搜索 `result` / `snapshot` / stream label，确认 `Results` command 也定位到同一份当前快照结果
-
-这里要注意：
-
-- `检查` 只是定位到当前已有 stream/unit 结果，不会重新求解
-- `诊断目标` 只汇总当前 `SolveSnapshot`、相关 step 和相关 diagnostic 已经存在的目标，不是 shell 私造的第三套导航模型
-- `Results` commands 也只派发既有 `inspector.focus_stream:*` / `inspector.focus_unit:*`，不会创建第二套结果缓存
-- Module Settings 只显示参数、端口、连接动作、诊断动作和帮助空状态；当前还没有正式模块帮助 command，因此不应出现临时 help action
-- `复制当前结果` / `导出当前结果...` 只把当前同一份有资格的流程结果格式化为纯文本，覆盖流股摘要、Review 摘要、单元结果、求解步骤和诊断；它们不写项目文件、不进入 undo，也不是完整报表、模板系统或批量导出入口
-- 如果某个 section 没有 `诊断目标`，应先理解为“当前没有已物化目标”，而不是默认它被隐藏或漏显示
-
-底部 `结果表` 当前采用中文 `流股 / 相态` 表头。`相态` 列应显示短摘要，例如 `总体 1 mol/mol`、`气相 1 mol/mol`、`无`，过长的原始相态明细只适合放进 tooltip、日志或开发诊断，不应撑开表格或裁切主要数值列。
+「模块设置」提供参数、端口、连接和诊断动作，模块帮助尚未接入。底部「结果表」的「相态」列给出短摘要，如「气相 1 mol/mol」或「无」。
 
 ## 底部结果表
 
 底部 `结果表` 当前分两段展示当前 revision 的同一份 Current 流程结果：
 
 - 上半段是流股表：按流股列出 `T / P / F / H / 相态`，点击流股会派发 `inspector.focus_stream:*` 并切到右侧 `检查器`。
-- 下半段是单元表：按 `review_summary.unit_results` 列出每个单元的真实执行位置、状态、消费流股和产出流股；无回路位置为 step，其他方法为块 / EO verification，点击单元会派发 `inspector.focus_unit:*` 并切到右侧 `模块结果`。
+- 下半段是单元表：按 `review_summary.unit_results` 列出每个单元的真实执行位置、状态、消费流股和产出流股；无回路位置为 step，其他方法按载荷显示块、EO verification 或 Recycle verification，点击单元会派发 `inspector.focus_unit:*` 并切到右侧 `模块结果`。
 
 点击结果表不会离开底部 `结果表` tab，也不会触发重新求解；它只通过正式 focus command 同步 Canvas 当前选择、右侧 `画布选择`、Inspector / Module Results。小案例作者路径运行后，建议先在流股表确认关键 outlet，再在单元表确认 upstream / downstream 消费关系是否正确。
 
@@ -318,6 +264,8 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 在 `Sensible energy balances (SI)` 中，按单元 ID 核对进出口焓流和热负荷（W）。正热负荷表示加热，负值表示冷却。能量残差是出口焓流减入口焓流再减热负荷，缩放残差为该差值除以同一行的尺度。无回流工程列出实际记录衡算的单元。回流工程还提供 `flowsheet` 行，供核对从新鲜进料到最终产品的整体能量收支。
 
 要查看回流闭合程度，读 `Final tear verification (SI)`。它给出最终独立复核的撕裂流股、评价序号、最大组分残差（mol/s）、带符号的焓流残差（W）及各自的尺度和缩放残差。按该方法，同时检查组分绝对残差 ≤ 1e-10 mol/s、焓流残差绝对值 ≤ 1e-6 W，以及两项缩放残差的绝对值均 ≤ 1e-10。公开双进料回流工程中，`heater` 的热负荷约为 +7,800 W，`recycle` 最终焓流残差约为 +2.32e-7 W。 [显热回流判据](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流)
+
+显热回流在独立复核阶段取消后，日志把取消记在该次运行名下。正式输入和计划未变时，工程表仍对应上一次成功的快照。改过分流比时，须显式重跑成功后才能导出。
 
 复制与 TXT 导出使用发起时的项目单位。文件选择或覆盖确认期间切换显示单位，下次发起时生效。常规数量按 6 位有效数字显示，方法证据使用各自精度。转换失败会显示错误，原始结果仍保留。
 
