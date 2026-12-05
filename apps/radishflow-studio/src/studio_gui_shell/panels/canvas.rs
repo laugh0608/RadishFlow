@@ -923,20 +923,6 @@ fn scroll_to_canvas_target(
     ui.scroll_to_rect(target, Some(egui::Align::Center));
 }
 
-impl ReadyAppState {
-    fn apply_canvas_viewport_fit(&mut self, offset: egui::Vec2) {
-        self.canvas_viewport_fit_to_content_requested = false;
-        self.update_canvas_viewport_offset(offset);
-        let result =
-            radishflow_studio::StudioGuiCanvasCommandResultViewModel::viewport_fit_to_content(
-                offset.x, offset.y,
-            );
-        self.platform_host
-            .record_activity_line(result.activity_line.clone());
-        self.canvas_command_result = Some(result);
-    }
-}
-
 fn canvas_can_pan_viewport(
     pending_edit: bool,
     hovered_stream: bool,

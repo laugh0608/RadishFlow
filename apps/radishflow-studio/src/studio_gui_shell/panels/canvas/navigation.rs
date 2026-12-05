@@ -1,5 +1,6 @@
 //! Canvas viewport movement for explicit navigation and manual panning.
 use super::*;
+use crate::studio_gui_shell::{locale::tr, project_layout_save::CanvasViewportSave};
 use radishflow_studio::{StudioGuiCanvasViewModel, StudioGuiCanvasViewportFocusViewModel};
 
 pub(super) fn focus_bounds(
@@ -93,6 +94,42 @@ pub(super) fn primary_press_origin(response: &egui::Response) -> Option<egui::Po
 }
 
 impl ReadyAppState {
+    pub(super) fn apply_canvas_viewport_fit(&mut self, offset: egui::Vec2) {
+        self.canvas_viewport_fit_to_content_requested = false;
+        let mut result =
+            radishflow_studio::StudioGuiCanvasCommandResultViewModel::viewport_fit_to_content(
+                offset.x, offset.y,
+            );
+        let message = match self.update_canvas_viewport_offset(offset) {
+            CanvasViewportSave::Saved => tr(
+                self.locale,
+                "视口已保存到工程布局文件。",
+                "Viewport saved to the project layout file.",
+            )
+            .to_owned(),
+            CanvasViewportSave::SessionOnly => tr(
+                self.locale,
+                "工程尚未命名，视口仅用于本次会话。",
+                "The project is untitled. The viewport applies to this session only.",
+            )
+            .to_owned(),
+            CanvasViewportSave::Failed(reason) => {
+                result.level = rf_ui::RunPanelNoticeLevel::Warning;
+                let retry = tr(
+                    self.locale,
+                    "视口已调整，布局保存失败。检查布局文件后可再次点击「适应内容」。",
+                    "The viewport was adjusted. Saving the layout failed. Check the layout file and choose Fit to content again.",
+                );
+                format!("{retry} {reason}")
+            }
+        };
+        result.detail = format!("{} {message}", result.detail);
+        result.activity_line = format!("{} {message}", result.activity_line);
+        self.platform_host
+            .record_activity_line(result.activity_line.clone());
+        self.canvas_command_result = Some(result);
+    }
+
     pub(super) fn pan_canvas_from_blank(
         &mut self,
         response: &egui::Response,
@@ -111,8 +148,12 @@ impl ReadyAppState {
             && let Some(pointer) = response.interact_pointer_pos()
         {
             let offset = drag.start_offset + (pointer - drag.pointer_origin);
-            if offset != viewport_offset {
-                self.update_canvas_viewport_offset(offset);
+            if offset != viewport_offset
+                && let CanvasViewportSave::Failed(reason) =
+                    self.update_canvas_viewport_offset(offset)
+            {
+                self.platform_host
+                    .record_activity_line(format!("save canvas viewport failed {reason}"));
             }
         }
         if self.canvas_viewport_drag.is_some()

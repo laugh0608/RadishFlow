@@ -299,9 +299,7 @@ impl StudioGuiCanvasCommandResultViewModel {
         Self {
             level: rf_ui::RunPanelNoticeLevel::Info,
             status_label: "viewport_fit",
-            detail: format!(
-                "Canvas viewport offset was reset to sidecar ({offset_x:.1}, {offset_y:.1}) from the current visible content bounds."
-            ),
+            detail: format!("({offset_x:.1}, {offset_y:.1})"),
             activity_line: format!(
                 "canvas viewport fit to content: offset ({offset_x:.1}, {offset_y:.1})"
             ),

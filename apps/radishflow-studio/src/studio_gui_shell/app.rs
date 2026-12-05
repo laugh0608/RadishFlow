@@ -833,26 +833,6 @@ impl ReadyAppState {
         self.canvas_viewport_navigation.active_anchor = None;
     }
 
-    pub(super) fn update_canvas_viewport_offset(&mut self, offset: egui::Vec2) {
-        self.canvas_initial_viewport_fit.set_offset(offset);
-        let workspace = &self.platform_host.modeling_inputs().workspace;
-        let Some(project_path) = workspace.document_path.as_deref() else {
-            return;
-        };
-
-        if let Err(error) = save_persisted_canvas_viewport(
-            project_path,
-            rf_ui::CanvasPoint::new(offset.x as f64, offset.y as f64),
-        ) {
-            self.platform_host.record_activity_line(format!(
-                "save canvas viewport failed [{}]: {} ({})",
-                error.code().as_str(),
-                error.message(),
-                project_path.display()
-            ));
-        }
-    }
-
     pub(super) fn request_canvas_viewport_fit_to_content(&mut self) {
         self.canvas_viewport_fit_to_content_requested = true;
     }

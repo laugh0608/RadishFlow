@@ -9,6 +9,76 @@ fn render_canvas(app: &mut ReadyAppState, frame: &StudioGuiWindowModel) {
     });
 }
 
+fn fit_canvas(app: &mut ReadyAppState) -> radishflow_studio::StudioGuiCanvasCommandResultViewModel {
+    app.request_canvas_viewport_fit_to_content();
+    let window = app.platform_host.snapshot().window_model();
+    render_canvas(app, &window);
+    let result = app.canvas_command_result.clone().unwrap();
+    assert_eq!(result.target.command_id, "canvas.fit_to_content");
+    assert!(
+        app.platform_host
+            .snapshot()
+            .runtime
+            .gui_activity_lines
+            .contains(&result.activity_line)
+    );
+    result
+}
+
+#[test]
+fn untitled_viewport_fit_reports_session_only() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("fit-untitled").unwrap();
+    let candidate = temp.path().join("candidate.rfproj.json");
+    let mut app = ready_app_state(&studio_shell_blank_runtime_config());
+    app.project_open.path_input = candidate.display().to_string();
+    let receipt = fit_canvas(&mut app);
+    assert_eq!(receipt.level, RunPanelNoticeLevel::Info);
+    assert!(receipt.detail.contains("本次会话"));
+    assert!(receipt.activity_line.contains("本次会话"));
+    assert!(!studio_layout_path_for_project(&candidate).exists());
+}
+
+#[test]
+fn viewport_fit_reports_layout_write_failure_and_retries_the_same_offset() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("fit-retry").unwrap();
+    let path = temp.path().join("active.rfproj.json");
+    write_project_file(&path, &feed_heater_flash_binary_hydrocarbon_project()).unwrap();
+    let original = fs::read(&path).unwrap();
+    save_persisted_canvas_viewport(&path, rf_ui::CanvasPoint::new(400.0, 600.0)).unwrap();
+    let layout = studio_layout_path_for_project(&path);
+    let valid_layout = fs::read(&layout).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.locale = StudioShellLocale::En;
+    let before = app.project_departure_checkpoint();
+    fs::write(&layout, b"incomplete layout").unwrap();
+    let warning = fit_canvas(&mut app);
+    let fitted = app.canvas_initial_viewport_fit.offset;
+    assert_ne!(fitted, egui::vec2(400.0, 600.0));
+    assert_eq!(warning.level, RunPanelNoticeLevel::Warning);
+    assert!(warning.detail.contains("Fit to content"));
+    for text in [&warning.detail, &warning.activity_line] {
+        assert!(text.contains("invalid_input"));
+        assert!(text.contains(layout.to_str().unwrap()));
+    }
+    assert_eq!(fs::read(&layout).unwrap(), b"incomplete layout");
+    assert_eq!(app.project_departure_checkpoint(), before);
+
+    fs::write(&layout, valid_layout).unwrap();
+    let recovered = fit_canvas(&mut app);
+    assert_eq!(recovered.level, RunPanelNoticeLevel::Info);
+    assert!(recovered.detail.contains("saved"));
+    assert!(recovered.activity_line.contains("saved"));
+    assert_eq!(
+        load_persisted_canvas_viewport(&path).unwrap(),
+        Some(rf_ui::CanvasPoint::new(fitted.x as f64, fitted.y as f64))
+    );
+    assert_eq!(fs::read(path).unwrap(), original);
+    assert_eq!(app.project_departure_checkpoint(), before);
+}
+
 #[test]
 fn untitled_viewport_stays_in_memory_until_an_open_project_owns_the_layout() {
     let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("untitled-viewport").unwrap();

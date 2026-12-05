@@ -193,6 +193,8 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 
 如果当前项目已有 Canvas placement 或 viewport offset，保存并重开后应能恢复这份 sidecar 状态。单元拖动、空白画布平移和 `Fit to content` 只更新这份 sidecar，不改变项目流程语义。
 
+点击「适应内容」后，画布会显示新偏移和保存结果。未命名工程的视口仅用于本次会话。如果布局保存失败，画布仍显示调整后的位置。可按提示检查布局文件，再点击一次「适应内容」保存当前偏移。
+
 ## 6. 从空白项目建模
 
 如果想验证“不是只会打开示例”，可以用当前 MVP α 支持的最短空白路径：
