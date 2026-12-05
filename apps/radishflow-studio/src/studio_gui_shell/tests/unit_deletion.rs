@@ -213,6 +213,9 @@ fn untitled_project_first_save_preserves_only_live_unit_positions() {
     let heater = place(&mut app, "heater", rf_ui::CanvasPoint::new(200.0, 90.0));
     request_delete(&mut app, &heater);
     app.confirm_unit_deletion();
+    let manual = egui::vec2(82.0, -49.0);
+    app.update_canvas_viewport_offset(manual);
+    assert!(!studio_layout_path_for_project(&target).exists());
     save_project_with_upgrade_consent(&mut app);
     assert!(
         !snapshot(&app)
@@ -221,6 +224,10 @@ fn untitled_project_first_save_preserves_only_live_unit_positions() {
             .has_unsaved_changes
     );
     app.open_project(target, "test first save");
+    assert_eq!(
+        app.canvas_initial_viewport_fit,
+        CanvasInitialViewportFitState::restore(manual)
+    );
     let blocks = snapshot(&app).canvas.widget.view().unit_blocks.clone();
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0].unit_id, feed);
@@ -263,6 +270,7 @@ fn layout_save_failure_reports_saved_project_and_can_be_retried() {
     let mut app = ready_app_state(&config);
     let sidecar = studio_layout_path_for_project(&path);
     fs::create_dir(&sidecar).unwrap();
+    app.update_canvas_viewport_offset(egui::vec2(-91.0, 42.0));
     save_project_with_upgrade_consent(&mut app);
     assert!(read_project_file(&path).is_ok());
     assert!(
@@ -277,7 +285,10 @@ fn layout_save_failure_reports_saved_project_and_can_be_retried() {
     );
     fs::remove_dir(&sidecar).unwrap();
     save_project_with_upgrade_consent(&mut app);
-    assert!(read_studio_layout_file(&sidecar).is_ok());
+    assert_eq!(
+        load_persisted_canvas_viewport(&path).unwrap(),
+        Some(rf_ui::CanvasPoint::new(-91.0, 42.0))
+    );
     assert_eq!(
         app.project_open.notice.as_ref().unwrap().title,
         "Project saved"

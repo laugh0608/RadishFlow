@@ -1,5 +1,30 @@
 use super::*;
 
+#[derive(Default)]
+pub(super) struct ManualCanvasViewport {
+    offset: Option<rf_ui::CanvasPoint>,
+    needs_write: bool,
+}
+
+impl ManualCanvasViewport {
+    pub(super) fn load(path: Option<&std::path::Path>) -> RfResult<Self> {
+        let offset = match path {
+            Some(path) => load_persisted_canvas_viewport(path)?,
+            None => None,
+        };
+        Ok(Self {
+            offset,
+            needs_write: false,
+        })
+    }
+
+    pub(super) fn initial_fit(&self) -> CanvasInitialViewportFitState {
+        self.offset
+            .map(|p| CanvasInitialViewportFitState::restore(egui::vec2(p.x as f32, p.y as f32)))
+            .unwrap_or_default()
+    }
+}
+
 pub(super) enum CanvasViewportSave {
     Saved,
     SessionOnly,
@@ -12,15 +37,18 @@ impl ReadyAppState {
         offset: egui::Vec2,
     ) -> CanvasViewportSave {
         self.canvas_initial_viewport_fit.set_offset(offset);
+        let point = rf_ui::CanvasPoint::new(offset.x as f64, offset.y as f64);
+        self.manual_canvas_viewport.offset = Some(point);
+        self.manual_canvas_viewport.needs_write = true;
         let workspace = &self.platform_host.modeling_inputs().workspace;
         let Some(project_path) = workspace.document_path.as_deref() else {
             return CanvasViewportSave::SessionOnly;
         };
-        match save_persisted_canvas_viewport(
-            project_path,
-            rf_ui::CanvasPoint::new(offset.x as f64, offset.y as f64),
-        ) {
-            Ok(()) => CanvasViewportSave::Saved,
+        match save_persisted_canvas_viewport(project_path, point) {
+            Ok(()) => {
+                self.manual_canvas_viewport.needs_write = false;
+                CanvasViewportSave::Saved
+            }
             Err(error) => CanvasViewportSave::Failed(format!(
                 "[{}] {} ({})",
                 error.code().as_str(),
@@ -30,9 +58,15 @@ impl ReadyAppState {
         }
     }
 
-    pub(super) fn persist_saved_canvas_layout(&mut self) {
+    pub(super) fn persist_saved_canvas_layout(&mut self, save_as: bool) {
         let window = self.platform_host.snapshot().window_model();
-        let Some(path) = window.runtime.workspace_document.project_path.as_deref() else {
+        let Some(path) = self
+            .platform_host
+            .modeling_inputs()
+            .workspace
+            .document_path
+            .as_deref()
+        else {
             return;
         };
         let positions = window
@@ -46,10 +80,18 @@ impl ReadyAppState {
                     .map(|position| (rf_types::UnitId::new(&unit.unit_id), position))
             })
             .collect();
-        if let Err(error) = radishflow_studio::save_persisted_canvas_unit_positions(
-            std::path::Path::new(path),
-            &positions,
-        ) {
+        let write = if save_as || self.manual_canvas_viewport.needs_write {
+            let write = radishflow_studio::save_persisted_canvas_layout(
+                path,
+                &positions,
+                self.manual_canvas_viewport.offset,
+            );
+            self.manual_canvas_viewport.needs_write = write.is_err();
+            write
+        } else {
+            radishflow_studio::save_persisted_canvas_unit_positions(path, &positions)
+        };
+        if let Err(error) = write {
             self.project_open.notice = Some(ProjectOpenNotice {
                 level: ProjectOpenNoticeLevel::Warning,
                 title: "项目已保存，布局保存失败".to_string(),

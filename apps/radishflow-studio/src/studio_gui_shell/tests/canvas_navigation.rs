@@ -1,6 +1,6 @@
 use super::*;
 
-fn render_canvas(app: &mut ReadyAppState, frame: &StudioGuiWindowModel) {
+pub(super) fn render_canvas(app: &mut ReadyAppState, frame: &StudioGuiWindowModel) {
     let ctx = egui::Context::default();
     let _ = ctx.run(egui::RawInput::default(), |ctx| {
         egui::CentralPanel::default().show(ctx, |ui| {
@@ -311,6 +311,28 @@ fn far_objects_are_revealed_once_without_moving_equipment_or_replacing_the_saved
     assert_eq!(
         (fs::read(&path).unwrap(), fs::read(&layout).unwrap()),
         files
+    );
+    // The highlighted heater is far from the remembered manual viewport.
+    app.dispatch_ui_command("inspector.focus_unit:heater-1");
+    paint_located_object(&mut app, &ctx, false);
+    assert_ne!(app.canvas_initial_viewport_fit.offset, egui::Vec2::ZERO);
+    let copy = temp.path().join("copy.rfproj.json");
+    app.request_save_project_as(copy.clone(), true);
+    if app.pending_format_upgrade.is_some() {
+        assert!(app.confirm_format_upgrade());
+    }
+    assert_eq!(
+        load_persisted_canvas_viewport(&copy).unwrap(),
+        Some(rf_ui::CanvasPoint::new(0.0, 0.0))
+    );
+    assert_eq!(
+        (fs::read(&path).unwrap(), fs::read(&layout).unwrap()),
+        files
+    );
+    app.open_project(copy, "project copy");
+    assert_eq!(
+        app.canvas_initial_viewport_fit,
+        CanvasInitialViewportFitState::restore(egui::Vec2::ZERO)
     );
     app.open_project(path, "project");
     assert_eq!(app.canvas_initial_viewport_fit.offset, egui::Vec2::ZERO);

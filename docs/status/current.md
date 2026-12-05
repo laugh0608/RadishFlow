@@ -46,7 +46,7 @@
 - macOS 已验六类单元编辑、流股重连及 [AF3 运行交接与设备资格](../topics/runtime-messages/requirements-traceability.md#macos-代表验收增量2026-11-30)。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
-- macOS 已验 v4 另存为失败后重试、导出覆盖复核、窄窗、长文件名、工程与布局路径保护及导出重试。
+- macOS 已验 v4 另存失败重试、副本视口恢复、导出覆盖复核、窄窗、长文件名、工程与布局路径保护及导出重试。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
 
@@ -113,7 +113,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 下的外部参考资料保留上游编码、BOM 和换行格式，不为通过仓库文本门禁而批量改写。
 - 重要验证若出现明显的沙盒权限、受限 restore、project reference 解析或 native 装载差异，先按 Agent 协作规则告知用户，再申请最小范围真实环境复验。
 
-- 2026-12-05 macOS 全仓 2,460 项通过，1 项跳过。[W49](../devlogs/2026-11/2026-W49.md#2026-12-05-画布适应内容的保存反馈)
+- 2026-12-05 macOS 全仓 2,462 项通过，1 项跳过。[W49](../devlogs/2026-11/2026-W49.md#2026-12-05-首次保存与另存时的画布视口)
 - 2026-11-22：PR #19 七项 CI 门禁全通过。跨平台原生、I5、PME 与发布验收见各专题。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 

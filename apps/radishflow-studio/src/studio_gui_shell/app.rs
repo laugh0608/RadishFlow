@@ -186,6 +186,7 @@ impl ReadyAppState {
                 self.last_viewport_focused = None;
                 self.canvas_viewport_navigation = CanvasViewportNavigationState::default();
                 self.canvas_initial_viewport_fit.reset();
+                self.manual_canvas_viewport = ManualCanvasViewport::default();
                 self.canvas_viewport_fit_to_content_requested = false;
                 self.canvas_viewport_drag = None;
                 self.canvas_unit_drag = None;
@@ -357,8 +358,11 @@ impl ReadyAppState {
         };
         let config = studio_shell_runtime_config(Some(project_path.clone()));
 
-        match StudioGuiPlatformHost::from_project_app(&config, project_app) {
-            Ok(platform_host) => {
+        match StudioGuiPlatformHost::from_project_app(&config, project_app).and_then(|host| {
+            let manual = ManualCanvasViewport::load(Some(&project_path))?;
+            Ok((host, manual))
+        }) {
+            Ok((platform_host, manual_viewport)) => {
                 self.replace_background_host(platform_host);
                 self.close_read_only_project();
                 self.modeling_problems
@@ -380,7 +384,8 @@ impl ReadyAppState {
                 self.drop_preview_overlay_anchor = None;
                 self.last_viewport_focused = None;
                 self.canvas_viewport_navigation = CanvasViewportNavigationState::default();
-                self.canvas_initial_viewport_fit = canvas_initial_viewport_fit_from_config(&config);
+                self.canvas_initial_viewport_fit = manual_viewport.initial_fit();
+                self.manual_canvas_viewport = manual_viewport;
                 self.canvas_viewport_fit_to_content_requested = false;
                 self.canvas_viewport_drag = None;
                 self.canvas_unit_drag = None;

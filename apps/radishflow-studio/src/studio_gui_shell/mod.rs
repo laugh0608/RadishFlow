@@ -81,6 +81,7 @@ mod timer_tests;
 
 use self::command_palette_rows::CommandPaletteRows;
 use self::locale::{ShellText, StudioShellLocale};
+use self::project_layout_save::ManualCanvasViewport;
 use self::project_picker::{NativeProjectFilePicker, ProjectFilePicker, ResultExportFormat};
 use self::state_presentation::{render_project_notice, render_project_save_state};
 use self::utils::*;
@@ -189,6 +190,7 @@ struct ReadyAppState {
     canvas_stream_layer: canvas_stream_layer::CanvasStreamLayer,
     canvas_viewport_navigation: CanvasViewportNavigationState,
     canvas_initial_viewport_fit: CanvasInitialViewportFitState,
+    manual_canvas_viewport: ManualCanvasViewport,
     canvas_viewport_fit_to_content_requested: bool,
     canvas_viewport_drag: Option<CanvasViewportDragState>,
     canvas_unit_drag: Option<CanvasUnitDragState>,
@@ -452,21 +454,6 @@ fn studio_shell_blank_runtime_config() -> StudioRuntimeConfig {
     }
 }
 
-fn canvas_initial_viewport_fit_from_config(
-    config: &StudioRuntimeConfig,
-) -> CanvasInitialViewportFitState {
-    if config.untitled_blank_project.is_some() {
-        return CanvasInitialViewportFitState::default();
-    }
-
-    match load_persisted_canvas_viewport(&config.project_path) {
-        Ok(Some(offset)) => {
-            CanvasInitialViewportFitState::restore(egui::vec2(offset.x as f32, offset.y as f32))
-        }
-        Ok(None) | Err(_) => CanvasInitialViewportFitState::default(),
-    }
-}
-
 impl ReadyAppState {
     fn from_config(config: &StudioRuntimeConfig, preferences_path: PathBuf) -> RfResult<Self> {
         Self::from_config_with_project_file_picker(
@@ -516,6 +503,13 @@ impl ReadyAppState {
         };
         let modeling_problems =
             modeling_problems::ModelingProblemsState::new(platform_host.document());
+        let manual_canvas_viewport = ManualCanvasViewport::load(
+            platform_host
+                .modeling_inputs()
+                .workspace
+                .document_path
+                .as_deref(),
+        )?;
         let mut ready = ReadyAppState {
             background_runs: None,
             h3_flow_run: radishflow_studio::WorkspaceRunOwner::new(),
@@ -559,7 +553,8 @@ impl ReadyAppState {
             flow_path: flow_path::FlowPathState::default(),
             canvas_stream_layer: canvas_stream_layer::CanvasStreamLayer::default(),
             canvas_viewport_navigation: CanvasViewportNavigationState::default(),
-            canvas_initial_viewport_fit: canvas_initial_viewport_fit_from_config(config),
+            canvas_initial_viewport_fit: manual_canvas_viewport.initial_fit(),
+            manual_canvas_viewport,
             canvas_viewport_fit_to_content_requested: false,
             canvas_viewport_drag: None,
             canvas_unit_drag: None,

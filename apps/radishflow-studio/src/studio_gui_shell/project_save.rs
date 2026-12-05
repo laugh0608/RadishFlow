@@ -210,14 +210,13 @@ impl ReadyAppState {
         false
     }
 
-    fn is_current_project_path(&self, path: &std::path::Path) -> bool {
+    pub(super) fn is_current_project_path(&self, path: &std::path::Path) -> bool {
         self.platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .project_path
+            .modeling_inputs()
+            .workspace
+            .document_path
             .as_deref()
-            .is_some_and(|current| paths_match(std::path::Path::new(current), path))
+            .is_some_and(|current| paths_match(current, path))
     }
 
     fn execute_project_save(&mut self, path: PathBuf, upgrade: bool) -> bool {
@@ -261,7 +260,7 @@ impl ReadyAppState {
                     title: if save_as { "Project saved as" } else { "Project saved" }.into(),
                     detail: format!("Saved revision {revision} to {}. 未提交输入 {pending} 项；草稿未写入文件。", path.display()),
                 }));
-                self.persist_saved_canvas_layout();
+                self.persist_saved_canvas_layout(save_as);
                 true
             }
             Err(error) => {

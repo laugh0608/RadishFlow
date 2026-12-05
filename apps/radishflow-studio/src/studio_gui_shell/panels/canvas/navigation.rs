@@ -109,8 +109,8 @@ impl ReadyAppState {
             .to_owned(),
             CanvasViewportSave::SessionOnly => tr(
                 self.locale,
-                "工程尚未命名，视口仅用于本次会话。",
-                "The project is untitled. The viewport applies to this session only.",
+                "工程尚未命名，视口暂存在本次会话。首次保存工程时会写入布局文件。",
+                "The project is untitled. The viewport stays in this session until the first project save writes the layout file.",
             )
             .to_owned(),
             CanvasViewportSave::Failed(reason) => {

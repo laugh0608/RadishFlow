@@ -48,6 +48,7 @@ impl ReadyAppState {
             return;
         };
         let path = prepared.path().to_owned();
+        let save_as = !self.is_current_project_path(&path);
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::DocumentLifecycle(
@@ -69,7 +70,7 @@ impl ReadyAppState {
                 if notice.is_some() {
                     self.project_open.notice = notice;
                 }
-                self.persist_saved_canvas_layout();
+                self.persist_saved_canvas_layout(save_as);
             }
             Err(error) => {
                 self.identity_save_notice(ProjectOpenNoticeLevel::Error, error.to_string())

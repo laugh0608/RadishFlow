@@ -58,66 +58,71 @@ pub fn save_persisted_window_layouts(
     project_path: &Path,
     layouts: &BTreeMap<String, StudioGuiWindowLayoutPersistenceState>,
 ) -> RfResult<()> {
-    let layout_path = studio_layout_path_for_project(project_path);
-    let canvas_unit_positions = load_stored_canvas_unit_positions(&layout_path)?;
-    let canvas_viewport = load_stored_canvas_viewport(&layout_path)?;
-    let stored = StoredStudioLayoutFile::new(
-        layouts
+    update_stored_layout(project_path, |stored| {
+        stored.entries = layouts
             .values()
             .cloned()
             .map(stored_entry_from_persistence)
-            .collect(),
-    )
-    .with_canvas_unit_positions(canvas_unit_positions)
-    .with_canvas_viewport(canvas_viewport);
-    write_studio_layout_file(&layout_path, &stored)
+            .collect();
+    })
 }
 
 pub fn save_persisted_canvas_unit_positions(
     project_path: &Path,
     positions: &BTreeMap<UnitId, CanvasPoint>,
 ) -> RfResult<()> {
-    let layout_path = studio_layout_path_for_project(project_path);
-    let window_entries = load_stored_window_entries(&layout_path)?;
-    let canvas_viewport = load_stored_canvas_viewport(&layout_path)?;
-    let stored = StoredStudioLayoutFile::new(window_entries)
-        .with_canvas_unit_positions(
-            positions
-                .iter()
-                .map(|(unit_id, position)| StoredStudioCanvasUnitPosition {
-                    unit_id: unit_id.as_str().to_string(),
-                    x: position.x,
-                    y: position.y,
-                })
-                .collect(),
-        )
-        .with_canvas_viewport(canvas_viewport);
-    write_studio_layout_file(&layout_path, &stored)
+    update_stored_layout(project_path, |stored| {
+        stored.canvas_unit_positions = stored_unit_positions(positions);
+    })
+}
+
+/// Save the project's canvas in one layout write, retaining the destination's window settings.
+/// An absent manual viewport lets Studio fit the canvas when the project is reopened.
+pub fn save_persisted_canvas_layout(
+    project_path: &Path,
+    positions: &BTreeMap<UnitId, CanvasPoint>,
+    manual_viewport: Option<CanvasPoint>,
+) -> RfResult<()> {
+    update_stored_layout(project_path, |stored| {
+        stored.canvas_unit_positions = stored_unit_positions(positions);
+        stored.canvas_viewport = manual_viewport.map(stored_viewport);
+    })
 }
 
 pub fn save_persisted_canvas_viewport(project_path: &Path, offset: CanvasPoint) -> RfResult<()> {
+    update_stored_layout(project_path, |stored| {
+        stored.canvas_viewport = Some(stored_viewport(offset));
+    })
+}
+
+fn stored_unit_positions(
+    positions: &BTreeMap<UnitId, CanvasPoint>,
+) -> Vec<StoredStudioCanvasUnitPosition> {
+    positions
+        .iter()
+        .map(|(unit_id, position)| StoredStudioCanvasUnitPosition {
+            unit_id: unit_id.as_str().to_string(),
+            x: position.x,
+            y: position.y,
+        })
+        .collect()
+}
+
+fn stored_viewport(offset: CanvasPoint) -> StoredStudioCanvasViewport {
+    StoredStudioCanvasViewport {
+        offset_x: offset.x,
+        offset_y: offset.y,
+    }
+}
+
+fn update_stored_layout(
+    project_path: &Path,
+    update: impl FnOnce(&mut StoredStudioLayoutFile),
+) -> RfResult<()> {
     let layout_path = studio_layout_path_for_project(project_path);
-    let stored = read_stored_layout_or_empty(&layout_path)?.with_canvas_viewport(Some(
-        StoredStudioCanvasViewport {
-            offset_x: offset.x,
-            offset_y: offset.y,
-        },
-    ));
+    let mut stored = read_stored_layout_or_empty(&layout_path)?;
+    update(&mut stored);
     write_studio_layout_file(&layout_path, &stored)
-}
-
-fn load_stored_window_entries(layout_path: &Path) -> RfResult<Vec<StoredStudioWindowLayoutEntry>> {
-    Ok(read_stored_layout_or_empty(layout_path)?.entries)
-}
-
-fn load_stored_canvas_unit_positions(
-    layout_path: &Path,
-) -> RfResult<Vec<StoredStudioCanvasUnitPosition>> {
-    Ok(read_stored_layout_or_empty(layout_path)?.canvas_unit_positions)
-}
-
-fn load_stored_canvas_viewport(layout_path: &Path) -> RfResult<Option<StoredStudioCanvasViewport>> {
-    Ok(read_stored_layout_or_empty(layout_path)?.canvas_viewport)
 }
 
 fn read_stored_layout_or_empty(layout_path: &Path) -> RfResult<StoredStudioLayoutFile> {
