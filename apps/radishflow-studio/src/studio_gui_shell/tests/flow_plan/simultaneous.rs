@@ -206,7 +206,7 @@ fn modular_gui_unfinished_scale_draft_blocks_run_output_preserves_units_and_miss
         app.platform_host
             .gui_activity_lines()
             .iter()
-            .any(|line| line.contains("Apply or discard the modular plan draft before running."))
+            .any(|line| line.contains("请到「流程运行」应用或放弃稳态运行计划草稿。"))
     );
     assert_eq!(
         app.platform_host

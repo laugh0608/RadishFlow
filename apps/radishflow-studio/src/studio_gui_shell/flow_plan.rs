@@ -48,6 +48,14 @@ fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
     if zh { cn } else { en }
 }
 impl ReadyAppState {
+    pub(super) fn flow_plan_draft_blocks_run_and_output(&self) -> bool {
+        self.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_plan
+            .draft_blocks_run_and_output()
+    }
+
     fn plan_action(&mut self, action: Action) -> bool {
         match self.platform_host.background_run_action(action) {
             Ok(_) => {
@@ -354,35 +362,19 @@ impl ReadyAppState {
         draft.replace_candidate(candidate);
         let configuration = draft.configuration();
         let pending = draft.is_pending(&current);
-        if pending
-            && (matches!(
-                draft.candidate(),
-                FlowPlanConfiguration::Simultaneous(_)
-                    | FlowPlanConfiguration::EquationOriented(_)
-                    | FlowPlanConfiguration::Mixed(_)
-                    | FlowPlanConfiguration::SinglePhase(_)
-                    | FlowPlanConfiguration::SinglePhaseRecycle(_)
-            ) || matches!(
-                current,
-                FlowPlanConfiguration::Simultaneous(_)
-                    | FlowPlanConfiguration::EquationOriented(_)
-                    | FlowPlanConfiguration::Mixed(_)
-                    | FlowPlanConfiguration::SinglePhase(_)
-                    | FlowPlanConfiguration::SinglePhaseRecycle(_)
-            ))
-        {
+        if draft != original {
+            self.plan_action(Action::FlowPlanDraft {
+                access,
+                draft: Some(draft.clone()),
+            });
+        }
+        if pending && self.flow_plan_draft_blocks_run_and_output() {
             ui.label(tr(zh, "先应用或放弃草稿，才可 Run / F5 或输出当前结果；保存仅写正式配置。", "Apply or discard the draft before Run / F5 or current output. Save writes only formal configuration."));
         } else if pending {
             ui.label(tr(zh,"草稿未应用；Run/F5 使用已应用计划。保存保留草稿，只写正式配置。","Draft is not applied. Run/F5 uses the applied plan. Save writes formal configuration and preserves drafts."));
         }
         if let Err(error) = &configuration {
             ui.colored_label(egui::Color32::DARK_RED, error.to_string());
-        }
-        if draft != original {
-            self.plan_action(Action::FlowPlanDraft {
-                access,
-                draft: Some(draft.clone()),
-            });
         }
         ui.horizontal_wrapped(|ui| {
             let can_apply = editable && pending && configuration.is_ok();

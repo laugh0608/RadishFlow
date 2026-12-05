@@ -89,9 +89,7 @@ impl ReadyAppState {
     }
 
     fn write_result_export(&mut self, output: CapturedResultOutput, target: ExportTarget) {
-        if self.platform_host.document().metadata.document_id.as_str() != output.document_id
-            || self.current_result_for_output(&output.snapshot).is_none()
-        {
+        if self.platform_host.document().metadata.document_id.as_str() != output.document_id {
             self.result_output_notice(
                 ProjectOpenNoticeLevel::Warning,
                 "Current results unavailable",
@@ -99,6 +97,9 @@ impl ReadyAppState {
                 "The project or results changed. Start a new export.",
                 "工程或结果已变化，请重新发起导出。",
             );
+            return;
+        }
+        if self.current_result_for_output(&output.snapshot).is_none() {
             return;
         }
         let Some(overwrite) = self.export_write_policy(&target) else {
@@ -190,13 +191,13 @@ impl ReadyAppState {
         &mut self,
         requested: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
     ) -> Option<radishflow_studio::StudioGuiWindowSolveSnapshotModel> {
-        if self.modular_plan_draft_pending() {
+        if self.flow_plan_draft_blocks_run_and_output() {
             self.result_output_notice(
                 ProjectOpenNoticeLevel::Warning,
                 "Current results unavailable",
                 "当前结果不可输出",
-                "Apply or discard the modular plan draft before output.",
-                "请先应用或放弃联立计划草稿再输出。",
+                StudioShellLocale::En.text(ShellText::ResolveFlowPlanDraft),
+                StudioShellLocale::ZhCn.text(ShellText::ResolveFlowPlanDraft),
             );
             return None;
         }
@@ -239,45 +240,45 @@ impl ReadyAppState {
         window: &StudioGuiWindowModel,
     ) {
         let snapshot = window.runtime.latest_solve_snapshot.as_ref();
+        let draft_blocks_output = self.flow_plan_draft_blocks_run_and_output();
         ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(
-                snapshot.is_some() && !self.modular_plan_draft_pending(),
-                |ui| {
-                    if ui
-                        .small_button(self.locale.text(ShellText::CopySnapshot))
+            ui.add_enabled_ui(snapshot.is_some() && !draft_blocks_output, |ui| {
+                if ui
+                    .small_button(self.locale.text(ShellText::CopySnapshot))
+                    .clicked()
+                    && let Some(snapshot) = snapshot
+                {
+                    self.copy_solve_snapshot_to_clipboard(ui.ctx(), snapshot);
+                }
+                if ui
+                    .small_button(self.locale.text(ShellText::ExportSnapshot))
+                    .clicked()
+                    && let Some(snapshot) = snapshot
+                {
+                    self.export_solve_snapshot_from_picker(
+                        snapshot,
+                        ResultExportFormat::SnapshotText,
+                    );
+                }
+                if let Some(snapshot) = snapshot
+                    && snapshot.single_phase_recycle_units.is_some()
+                    && ui
+                        .small_button(result_output_text(
+                            self.locale,
+                            "Export recycle table (CSV, SI)",
+                            "导出回流工程表（CSV，SI）",
+                        ))
                         .clicked()
-                        && let Some(snapshot) = snapshot
-                    {
-                        self.copy_solve_snapshot_to_clipboard(ui.ctx(), snapshot);
-                    }
-                    if ui
-                        .small_button(self.locale.text(ShellText::ExportSnapshot))
-                        .clicked()
-                        && let Some(snapshot) = snapshot
-                    {
-                        self.export_solve_snapshot_from_picker(
-                            snapshot,
-                            ResultExportFormat::SnapshotText,
-                        );
-                    }
-                    if let Some(snapshot) = snapshot
-                        && snapshot.single_phase_recycle_units.is_some()
-                        && ui
-                            .small_button(result_output_text(
-                                self.locale,
-                                "Export recycle table (CSV, SI)",
-                                "导出回流工程表（CSV，SI）",
-                            ))
-                            .clicked()
-                    {
-                        self.export_solve_snapshot_from_picker(
-                            snapshot,
-                            ResultExportFormat::RecycleTableCsv,
-                        );
-                    }
-                },
-            );
-            if snapshot.is_none() {
+                {
+                    self.export_solve_snapshot_from_picker(
+                        snapshot,
+                        ResultExportFormat::RecycleTableCsv,
+                    );
+                }
+            });
+            if draft_blocks_output {
+                ui.small(self.locale.text(ShellText::ResolveFlowPlanDraft));
+            } else if snapshot.is_none() {
                 ui.small(result_output_text(
                     self.locale,
                     "Run to generate current results before exporting.",

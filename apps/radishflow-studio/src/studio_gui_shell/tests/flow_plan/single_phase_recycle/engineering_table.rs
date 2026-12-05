@@ -16,6 +16,83 @@ fn snapshot(app: &ReadyAppState) -> StudioGuiWindowSolveSnapshotModel {
         .unwrap()
 }
 
+#[test]
+fn unapplied_recycle_plan_explains_blocked_run_and_export_until_discarded() {
+    use crate::studio_gui_shell::tests::basic::render_top_bar_texts;
+    let temp = PropertyPackageCacheRoot::temporary("recycle-draft-output").unwrap();
+    let project = temp.path().join("input.rfproj.json");
+    fs::write(&project, PROJECT).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: project,
+        ..synced_workspace_config()
+    });
+    app.enable_background_runs();
+    let ctx = egui::Context::default();
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let mut draft = FlowPlanDraft::new(workspace, workspace.flow_plan.current().clone());
+    draft
+        .edit_number(
+            FlowPlanNumericField::IterationBudget,
+            500.0,
+            MeasurementUnit::One,
+        )
+        .unwrap()
+        .raw = "1e-".into();
+    let edit = |app: &mut ReadyAppState, draft| {
+        app.background_action(Action::FlowPlanDraft {
+            access: FlowEditAccess::Editable,
+            draft,
+        })
+    };
+    app.screen = StudioShellScreen::Results;
+    app.locale = StudioShellLocale::En;
+    edit(&mut app, Some(draft.clone()));
+    let missing = render_top_bar_texts(&mut app).join("\n");
+    let english = "Apply or discard the steady-state plan draft in Flowsheet run.";
+    assert!(missing.contains(english), "{missing}");
+    assert!(!missing.contains("Run to generate current results"));
+    edit(&mut app, None);
+    assert!(
+        render_top_bar_texts(&mut app)
+            .join("\n")
+            .contains("Run to generate current results")
+    );
+
+    solve(&mut app, &ctx);
+    let current = snapshot(&app);
+    let baseline = temp.path().join("original.csv");
+    export(&mut app, &current, &baseline);
+    let original = fs::read(&baseline).unwrap();
+    let target = temp.path().join("confirmed.csv");
+    fs::write(&target, b"before confirmation").unwrap();
+    export(&mut app, &current, &target);
+    assert!(app.pending_result_export.is_some());
+    edit(&mut app, Some(draft));
+    app.locale = StudioShellLocale::ZhCn;
+    app.screen = StudioShellScreen::Results;
+    let chinese = "请到「流程运行」应用或放弃稳态运行计划草稿。";
+    assert!(render_top_bar_texts(&mut app).join("\n").contains(chinese));
+    app.confirm_result_export();
+    assert_eq!(fs::read(&target).unwrap(), b"before confirmation");
+    assert_eq!(app.project_open.notice.as_ref().unwrap().detail, chinese);
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+    assert!(!app.background_busy());
+    assert_eq!(app.screen, StudioShellScreen::Run);
+    assert!(
+        app.platform_host
+            .gui_activity_lines()
+            .last()
+            .unwrap()
+            .contains(chinese)
+    );
+    assert_eq!(snapshot(&app).snapshot_id, current.snapshot_id);
+    assert!(frame(&mut app, &ctx, 400.0).join("\n").contains("1e-"));
+    click_text(&mut app, &ctx, "放弃草稿", 0);
+    export(&mut app, &current, &target);
+    app.confirm_result_export();
+    assert_eq!(fs::read(target).unwrap(), original);
+}
+
 // This public fixture has simple ASCII IDs. Numerical cells must round-trip in SI.
 fn value(csv: &str, section: &str, object: &str, component: &str, field: &str, unit: &str) -> f64 {
     let prefix = format!("\"{section}\",\"{object}\",\"{component}\",\"{field}\",\"{unit}\",");

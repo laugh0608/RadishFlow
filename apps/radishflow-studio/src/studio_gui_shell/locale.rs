@@ -77,6 +77,7 @@ pub(super) enum ShellText {
     ExampleProjects,
     Results,
     FlowsheetResults,
+    ResolveFlowPlanDraft,
     CopySnapshot,
     ExportSnapshot,
     ResultInspector,
@@ -597,6 +598,9 @@ impl ShellText {
             ShellText::ExampleProjects => "Example projects",
             ShellText::Results => "Results",
             ShellText::FlowsheetResults => "Flowsheet results",
+            ShellText::ResolveFlowPlanDraft => {
+                "Apply or discard the steady-state plan draft in Flowsheet run."
+            }
             ShellText::CopySnapshot => "Copy current results",
             ShellText::ExportSnapshot => "Export current results...",
             ShellText::ResultInspector => "Result inspector",
@@ -757,6 +761,7 @@ impl ShellText {
             ShellText::ExampleProjects => "示例项目",
             ShellText::Results => "结果",
             ShellText::FlowsheetResults => "流程结果",
+            ShellText::ResolveFlowPlanDraft => "请到「流程运行」应用或放弃稳态运行计划草稿。",
             ShellText::CopySnapshot => "复制当前结果",
             ShellText::ExportSnapshot => "导出当前结果...",
             ShellText::ResultInspector => "结果检查器",

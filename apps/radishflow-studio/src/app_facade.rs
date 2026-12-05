@@ -856,8 +856,11 @@ fn describe_simulation_mode(mode: SimulationMode) -> &'static str {
 mod tests;
 
 fn workspace_pending_flow_draft_block(app: &AppState) -> Option<StudioWorkspaceRunBlocked> {
-    (app.workspace.flow_plan.has_pending_modular_draft() || app.workspace.flow_plan.has_pending_equation_draft() || app.workspace.flow_plan.has_pending_mixed_draft() || app.workspace.flow_plan.has_pending_single_phase_draft()).then(|| StudioWorkspaceRunBlocked {
-        reason: StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts,
-        message: "Apply or discard the modular plan draft before running; only the applied plan can execute.".into(),
-    })
+    app.workspace
+        .flow_plan
+        .draft_blocks_run_and_output()
+        .then(|| StudioWorkspaceRunBlocked {
+            reason: StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts,
+            message: "Apply or discard the steady-state plan draft before running.".into(),
+        })
 }

@@ -353,7 +353,7 @@ impl ReadyAppState {
     pub(super) fn can_start_background_flow(&self) -> bool {
         self.read_only_project.is_none()
             && !self.background_busy()
-            && !self.modular_plan_draft_pending()
+            && !self.flow_plan_draft_blocks_run_and_output()
     }
     pub(super) fn background_command_label<'a>(&self, command: &str, fallback: &'a str) -> &'a str {
         let fallback = self.recommendation_command_label(command, fallback);

@@ -82,10 +82,11 @@ impl ReadyAppState {
                 | temperature_watch::START
                 | "run_panel.resume_workspace"
                 | "run_panel.set_active"
-        ) && self.modular_plan_draft_pending()
+        ) && self.flow_plan_draft_blocks_run_and_output()
         {
             self.screen = StudioShellScreen::Run;
-            self.platform_host.record_activity_line("请先应用或放弃联立计划草稿 / Apply or discard the modular plan draft before running.");
+            self.platform_host
+                .record_activity_line(self.locale.text(ShellText::ResolveFlowPlanDraft));
             return;
         }
         if self.intercept_recommendation_command(&command_id) {
