@@ -1,6 +1,8 @@
 //! Single-run engineering table in SI, captured from qualified Studio results.
 use crate::studio_gui_shell::csv::csv_cell;
-use crate::studio_gui_shell::recycle_material::{MaterialTotal, UnitMaterialBalance};
+use crate::studio_gui_shell::recycle_material::{
+    MaterialTotal, UnitMaterialBalance, fresh_feed_streams,
+};
 use rf_model::Flowsheet;
 use rf_solver::{
     UnitEnergyBalance,
@@ -64,7 +66,6 @@ pub(super) fn encode(workspace: &WorkspaceState) -> RfResult<String> {
         }
     }
 
-    let mut feeds = MaterialTotal::default();
     for step in &snapshot.result.final_units {
         let id = step.unit_id.as_str();
         let mut material = Section::new(&mut csv, "unit_material", id);
@@ -73,14 +74,12 @@ pub(super) fn encode(workspace: &WorkspaceState) -> RfResult<String> {
             material.balance(inlet, &balance.outlet, graph);
         } else {
             material.number("external_feed", "mol/s", balance.outlet.flow);
-            for state in &step.produced_streams {
-                feeds.add(state);
-            }
         }
         if let Some(balance) = &step.energy_balance {
             Section::new(&mut csv, "unit_energy", id).energy(balance);
         }
     }
+    let feeds = MaterialTotal::from_streams(fresh_feed_streams(&snapshot.result));
     Section::new(&mut csv, "overall_material", "").balance(&feeds, &products, graph);
     Section::new(&mut csv, "overall_energy", "").energy(&snapshot.result.overall_energy_balance);
     append_tear(&mut csv, &snapshot.result)?;

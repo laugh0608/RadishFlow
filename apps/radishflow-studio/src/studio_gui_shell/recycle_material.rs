@@ -1,8 +1,18 @@
 //! Material flows from the final, independently verified single-phase recycle evaluation.
 use rf_model::MaterialStreamState;
-use rf_solver::UnitSolveStep;
+use rf_solver::{UnitSolveStep, single_phase_recycle::SinglePhaseRecycleResult};
 use rf_types::ComponentId;
 use std::collections::BTreeMap;
+
+pub(super) fn fresh_feed_streams(
+    result: &SinglePhaseRecycleResult,
+) -> impl Iterator<Item = &MaterialStreamState> {
+    result
+        .final_units
+        .iter()
+        .filter(|step| step.unit_kind == rf_ui::BuiltinUnitKind::Feed.as_str())
+        .flat_map(|step| &step.produced_streams)
+}
 
 #[derive(Default)]
 pub(super) struct MaterialTotal {
@@ -23,7 +33,7 @@ impl MaterialTotal {
         self.components.get(id).copied().unwrap_or_default()
     }
 
-    fn from_streams(streams: &[MaterialStreamState]) -> Self {
+    pub fn from_streams<'a>(streams: impl IntoIterator<Item = &'a MaterialStreamState>) -> Self {
         let mut total = Self::default();
         for stream in streams {
             total.add(stream);

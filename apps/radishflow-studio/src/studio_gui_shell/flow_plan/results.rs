@@ -1,4 +1,5 @@
 use super::*;
+use crate::studio_gui_shell::recycle_material::{MaterialTotal, fresh_feed_streams};
 use rf_solver::single_phase_recycle::{SinglePhaseRecycleResult, single_phase_enthalpy_flow_w};
 use rf_types::units::{DisplayUnitSet, QuantityKind};
 use rf_ui::result_query::FlowResultView;
@@ -389,7 +390,7 @@ fn render_single_phase_recycle(
         "Inspect tear stream on flowsheet",
     ));
     reveal_plan_focus(&locate);
-    render_sensible_material_boundary(ui, result, units, zh);
+    render_sensible_material_boundary(ui, result, graph, units, zh);
     sensible_unit_balance::render(
         ui,
         result,
@@ -439,11 +440,17 @@ fn render_single_phase_recycle(
 fn render_sensible_material_boundary(
     ui: &mut egui::Ui,
     result: &SinglePhaseRecycleResult,
+    graph: &rf_model::Flowsheet,
     units: &DisplayUnitSet,
     zh: bool,
 ) {
     ui.strong(tr(zh, "全流程物料收支", "Flowsheet material balance"));
-    let flow = |value| partitioned_residuals::flow(value, units.unit_for(QuantityKind::MolarFlow));
+    let unit = units.unit_for(QuantityKind::MolarFlow);
+    let flow = |value| partitioned_residuals::flow(value, unit);
+    let delta = |value| {
+        rf_ui::format_quantity_delta(value, QuantityKind::MolarFlow, unit)
+            .unwrap_or_else(|error| error.to_string())
+    };
     let stream_row = |ui: &mut egui::Ui, role: &str, stream: &rf_model::MaterialStreamState| {
         let temperature = rf_ui::format_quantity(
             stream.temperature_k,
@@ -461,12 +468,7 @@ fn render_sensible_material_boundary(
         ));
     };
     let mut fresh = 0.0;
-    for stream in result
-        .final_units
-        .iter()
-        .filter(|step| step.unit_kind == rf_ui::BuiltinUnitKind::Feed.as_str())
-        .flat_map(|step| &step.produced_streams)
-    {
+    for stream in fresh_feed_streams(result) {
         stream_row(ui, tr(zh, "新鲜进料", "Fresh feed"), stream);
         fresh += stream.total_molar_flow_mol_s;
     }
@@ -482,19 +484,37 @@ fn render_sensible_material_boundary(
         });
     if let Some(product) = product {
         stream_row(ui, tr(zh, "外送产品", "External product"), product);
-        let difference = rf_ui::format_quantity_delta(
-            product.total_molar_flow_mol_s - fresh,
-            QuantityKind::MolarFlow,
-            units.unit_for(QuantityKind::MolarFlow),
-        )
-        .unwrap_or_else(|e| e.to_string());
+        let product_minus_feed = tr(zh, "产品减进料", "Product minus feed");
         ui.label(format!(
             "{} {} · {} {}",
             tr(zh, "新鲜进料合计", "Total fresh feed"),
             flow(fresh),
-            tr(zh, "产品减进料", "Product minus feed"),
-            difference
+            product_minus_feed,
+            delta(product.total_molar_flow_mol_s - fresh)
         ));
+        let section =
+            egui::CollapsingHeader::new(tr(zh, "全流程组分收支", "Flowsheet component balances"))
+                .id_salt("sensible-flowsheet-components")
+                .show(ui, |ui| {
+                    let inlet = MaterialTotal::from_streams(fresh_feed_streams(result));
+                    let outlet = MaterialTotal::from_streams([product]);
+                    for id in graph.components.keys() {
+                        let feed = inlet.component_flow(id);
+                        let exported = outlet.component_flow(id);
+                        render_wrapped_small(
+                            ui,
+                            format!(
+                                "{id} · {} {} · {} {} · {product_minus_feed} {}",
+                                tr(zh, "新鲜进料", "Fresh feed"),
+                                flow(feed),
+                                tr(zh, "外送产品", "External product"),
+                                flow(exported),
+                                delta(exported - feed),
+                            ),
+                        );
+                    }
+                });
+        reveal_plan_focus(&section.header_response);
     }
     stream_row(
         ui,

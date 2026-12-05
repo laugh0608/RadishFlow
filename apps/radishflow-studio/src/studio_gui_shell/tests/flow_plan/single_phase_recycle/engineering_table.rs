@@ -245,6 +245,93 @@ fn run_page_distinguishes_fresh_product_and_internal_flows_from_current_run() {
 }
 
 #[test]
+fn flowsheet_component_balances_count_external_streams_and_keep_signed_deltas() {
+    use rf_types::units::{DisplayUnitSet, QuantityKind};
+    let temp = PropertyPackageCacheRoot::temporary("recycle-component-balance").unwrap();
+    let path = temp.path().join("blended-feeds.rfproj.json");
+    let source = PROJECT
+        .replace("component-a", "methane")
+        .replace("component-b", "ethane");
+    let mut project: serde_json::Value = serde_json::from_str(&source).unwrap();
+    let graph = &mut project["document"]["flowsheet"];
+    graph["components"]["tracer"] = serde_json::json!({"id": "tracer", "name": "Tracer"});
+    for (feed, a, b) in [("a-out", 0.25, 0.75), ("b-out", 0.75, 0.25)] {
+        graph["streams"][feed]["overall_mole_fractions"] =
+            serde_json::json!({"methane": a, "ethane": b});
+    }
+    project["simulation"]["steadyStatePlan"]["singlePhaseRecycle"]["singlePhase"]["heatCapacitiesJPerMolK"]
+        ["tracer"] = 45.0.into();
+    fs::write(&path, serde_json::to_vec_pretty(&project).unwrap()).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path,
+        ..synced_workspace_config()
+    });
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.0);
+    let heading = "Flowsheet component balances";
+    assert!(!frame(&mut app, &ctx, 400.0).iter().any(|s| s == heading));
+    let result = solve(&mut app, &ctx);
+    let current = snapshot(&app);
+    let csv_path = temp.path().join("material.csv");
+    export(&mut app, &current, &csv_path);
+    let csv = fs::read_to_string(csv_path).unwrap();
+    click_text(&mut app, &ctx, heading, 0);
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    let product = &result.streams[&"product".into()];
+    for (id, feed) in [("methane", 2.75), ("ethane", 2.25), ("tracer", 0.0)] {
+        let fraction = product
+            .overall_mole_fractions
+            .get(&id.into())
+            .copied()
+            .unwrap_or_default();
+        let outlet = product.total_molar_flow_mol_s * fraction;
+        let delta = value(
+            &csv,
+            "overall_material",
+            "",
+            id,
+            "outlet_minus_inlet",
+            "mol/s",
+        );
+        assert_eq!(delta, outlet - feed);
+        assert_eq!(delta == 0.0, id == "tracer");
+        let delta = rf_ui::format_quantity_delta(
+            delta,
+            QuantityKind::MolarFlow,
+            MeasurementUnit::MolePerSecond,
+        )
+        .unwrap();
+        assert!(text.contains(&format!("{id} · Fresh feed {feed} mol/s · External product {feed} mol/s · Product minus feed {delta}")), "{text}");
+    }
+
+    write_fraction(&mut app, "split", 1.0);
+    assert!(!frame(&mut app, &ctx, 400.0).join("\n").contains(heading));
+    app.dispatch_ui_command("run_panel.run_manual");
+    drain(&mut app, &ctx);
+    let failed = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(failed.contains("Sensible recycle failure") && !failed.contains(heading));
+    write_fraction(&mut app, "split", 0.0);
+    solve(&mut app, &ctx);
+    app.apply_presentation_command(rf_ui::ProjectPresentationCommand::Apply(
+        DisplayUnitSet::engineering(),
+    ))
+    .unwrap();
+    app.locale = StudioShellLocale::ZhCn;
+    let rerun = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(
+        rerun.contains("methane · 新鲜进料 9.9 kmol/h · 外送产品 9.9 kmol/h"),
+        "{rerun}"
+    );
+    assert!(
+        rerun.contains("tracer · 新鲜进料 0 kmol/h · 外送产品 0 kmol/h · 产品减进料 0 kmol/h"),
+        "{rerun}"
+    );
+}
+
+#[test]
 fn unit_material_review_uses_final_step_io_and_the_same_si_differences_as_csv() {
     use rf_types::units::{DisplayUnitSet, QuantityKind};
     let temp = PropertyPackageCacheRoot::temporary("recycle-unit-material").unwrap();
