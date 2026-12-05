@@ -513,14 +513,14 @@ impl ReadyAppState {
         }
         true
     }
-    pub(super) fn render_background_history(&self, ui: &mut egui::Ui) {
+    pub(super) fn render_background_history(&self, ui: &mut egui::Ui) -> bool {
         use radishflow_studio::StudioRunOutcome;
         let Some(owner) = &self.background_runs else {
-            return;
+            return false;
         };
         let owner = owner.borrow();
         if owner.history().is_empty() {
-            return;
+            return false;
         }
         let zh = self.locale == StudioShellLocale::ZhCn;
         ui.label(if zh { "最近运行" } else { "Recent runs" });
@@ -683,7 +683,7 @@ impl ReadyAppState {
                 ui.small(code);
             }
         }
-        ui.separator();
+        true
     }
     pub(super) fn begin_background_exit(&mut self, window_id: StudioWindowHostId) {
         if self.pending_run_exit.is_some() {

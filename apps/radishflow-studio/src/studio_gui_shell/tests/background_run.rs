@@ -7,6 +7,7 @@ use std::{
 };
 
 mod responsiveness;
+mod run_log;
 
 fn flow_app() -> ReadyAppState {
     let mut app = ready_app_state(&synced_workspace_config());

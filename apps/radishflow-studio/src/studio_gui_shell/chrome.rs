@@ -1529,10 +1529,15 @@ impl ReadyAppState {
     }
 
     fn render_bottom_run_log(&self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
-        self.render_background_history(ui);
+        let has_history = self.render_background_history(ui);
         if window.runtime.log_entries.is_empty() {
-            ui.small(self.locale.text(ShellText::NoRuntimeLog));
+            if !has_history {
+                ui.small(self.locale.text(ShellText::NoRuntimeLog));
+            }
             return;
+        }
+        if has_history {
+            ui.separator();
         }
         for entry in window.runtime.log_entries.iter().rev().take(12) {
             render_wrapped_small(
