@@ -104,6 +104,98 @@ fn check_table(csv: &str, result: &SinglePhaseRecycleResult, fraction: f64) {
 }
 
 #[test]
+fn run_page_distinguishes_fresh_product_and_internal_flows_from_current_run() {
+    use rf_types::units::{DisplayUnitSet, QuantityKind};
+    let temp = PropertyPackageCacheRoot::temporary("sensible-boundary-review").unwrap();
+    let path = temp.path().join("example.rfproj.json");
+    let project = PROJECT
+        .replace("\"product\"", "\"sale\"")
+        .replace("\"recycle\"", "\"return-line\"");
+    fs::write(&path, &project).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    assert!(
+        !frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("Flowsheet material balance")
+    );
+    solve(&mut app, &ctx);
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    assert_eq!(text.matches("Fresh feed ·").count(), 2);
+    for row in [
+        "Fresh feed · a-out · 2 mol/s · 300 K",
+        "Fresh feed · b-out · 3 mol/s · 360 K",
+        "External product · sale · 5 mol/s · 380 K",
+        "Internal recycle · return-line · 7.5 mol/s · 380 K",
+    ] {
+        assert!(text.contains(row), "{text}");
+    }
+    let first = snapshot(&app);
+    let csv_path = temp.path().join("balance.csv");
+    export(&mut app, &first, &csv_path);
+    let csv = fs::read_to_string(&csv_path).unwrap();
+    let residual = value(
+        &csv,
+        "overall_material",
+        "",
+        "",
+        "outlet_minus_inlet",
+        "mol/s",
+    );
+    assert_ne!(residual, 0.0);
+    let difference = rf_ui::format_quantity_delta(
+        residual,
+        QuantityKind::MolarFlow,
+        MeasurementUnit::MolePerSecond,
+    )
+    .unwrap();
+    assert!(
+        text.contains(&format!(
+            "Total fresh feed 5 mol/s · Product minus feed {difference}"
+        )),
+        "{text}"
+    );
+
+    write_fraction(&mut app, "split", 1.0);
+    assert!(
+        !frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("Flowsheet material balance")
+    );
+    app.dispatch_ui_command("run_panel.run_manual");
+    drain(&mut app, &ctx);
+    let failed = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(failed.contains("Failed") && !failed.contains("Flowsheet material balance"));
+
+    app.locale = StudioShellLocale::ZhCn;
+    app.apply_presentation_command(rf_ui::ProjectPresentationCommand::Apply(
+        DisplayUnitSet::engineering(),
+    ))
+    .unwrap();
+    for (fraction, recycle) in [(0.5, "18 kmol/h"), (0.0, "0 kmol/h")] {
+        write_fraction(&mut app, "split", fraction);
+        solve(&mut app, &ctx);
+        let text = frame(&mut app, &ctx, 400.0).join("\n");
+        assert!(text.contains("新鲜进料合计 18 kmol/h"), "{text}");
+        assert!(
+            text.contains("外送产品 · sale · 18 kmol/h · 106.85 °C"),
+            "{text}"
+        );
+        assert!(
+            text.contains(&format!("内部回流 · return-line · {recycle}")),
+            "{text}"
+        );
+    }
+    assert_eq!(fs::read_to_string(path).unwrap(), project);
+}
+
+#[test]
 fn csv_uses_current_run_and_survives_edit_reopen_failure_and_recovery() {
     let temp = PropertyPackageCacheRoot::temporary("recycle-engineering-table").unwrap();
     let path = temp.path().join("project.rfproj.json");

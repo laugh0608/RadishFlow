@@ -1,4 +1,6 @@
 use super::*;
+use rf_solver::single_phase_recycle::{SinglePhaseRecycleResult, single_phase_enthalpy_flow_w};
+use rf_types::units::{DisplayUnitSet, QuantityKind};
 use rf_ui::result_query::FlowResultView;
 impl ReadyAppState {
     pub(super) fn render_flow_results(&mut self, ui: &mut egui::Ui) {
@@ -7,10 +9,8 @@ impl ReadyAppState {
         ui.separator();
         ui.heading(tr(zh, "流程结果", "Flow results"));
         let mut recycle_action = None;
-        let unit = workspace
-            .project_presentation
-            .display_units()
-            .unit_for(rf_types::units::QuantityKind::MolarFlow);
+        let units = workspace.project_presentation.display_units();
+        let unit = units.unit_for(QuantityKind::MolarFlow);
         let mut adopt = false;
         let mut locate = None;
         match workspace.flow_result() {
@@ -72,7 +72,7 @@ impl ReadyAppState {
                     locate = self.render_mixed_current(ui, &s.result, origin);
                 }
                 if let rf_ui::FlowResultRecord::SinglePhaseRecycle(s) = snapshot
-                    && let Some(stream) = render_single_phase_recycle(ui, &s.result, zh)
+                    && let Some(stream) = render_single_phase_recycle(ui, &s.result, units, zh)
                 {
                     self.screen = StudioShellScreen::Workbench;
                     self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
@@ -291,10 +291,10 @@ fn single_phase_recycle_failure(
 
 fn render_single_phase_recycle(
     ui: &mut egui::Ui,
-    result: &rf_solver::single_phase_recycle::SinglePhaseRecycleResult,
+    result: &SinglePhaseRecycleResult,
+    units: &DisplayUnitSet,
     zh: bool,
 ) -> Option<StreamId> {
-    use rf_solver::single_phase_recycle::single_phase_enthalpy_flow_w;
     let verification = &result.verification;
     let tear = &result.tear;
     let balance = result.overall_energy_balance;
@@ -310,24 +310,7 @@ fn render_single_phase_recycle(
         "Inspect tear stream on flowsheet",
     ));
     reveal_plan_focus(&locate);
-    let product = result
-        .final_units
-        .iter()
-        .find(|u| u.unit_id == tear.source.unit_id)
-        .and_then(|u| u.produced_streams.iter().find(|s| s.id != tear.stream_id));
-    for (label, stream) in [
-        (tr(zh, "产品", "Product"), product),
-        (tr(zh, "回流", "Recycle"), Some(&verification.returned)),
-    ] {
-        if let Some(stream) = stream
-            && let Ok(enthalpy) = single_phase_enthalpy_flow_w(stream)
-        {
-            ui.label(format!(
-                "{label} · {} · {:.6} mol/s · {:.6} K · {:.6} W",
-                stream.id, stream.total_molar_flow_mol_s, stream.temperature_k, enthalpy
-            ));
-        }
-    }
+    render_sensible_material_boundary(ui, result, units, zh);
     ui.label(format!(
         "{} {:+.6} W · {} {:.6e} W · {} {:.6e}",
         tr(zh, "热负荷", "Heat duty"),
@@ -337,7 +320,12 @@ fn render_single_phase_recycle(
         tr(zh, "缩放残差", "Scaled residual"),
         balance.scaled_residual
     ));
-    sensible_tear::closure_residuals(ui, verification, MeasurementUnit::MolePerSecond, zh);
+    sensible_tear::closure_residuals(
+        ui,
+        verification,
+        units.unit_for(QuantityKind::MolarFlow),
+        zh,
+    );
     ui.collapsing(
         tr(zh, "撕裂试值与返回值", "Assumed and returned tear states"),
         |ui| {
@@ -368,6 +356,73 @@ fn render_single_phase_recycle(
         }
     });
     locate.clicked().then(|| tear.stream_id.clone())
+}
+
+fn render_sensible_material_boundary(
+    ui: &mut egui::Ui,
+    result: &SinglePhaseRecycleResult,
+    units: &DisplayUnitSet,
+    zh: bool,
+) {
+    ui.strong(tr(zh, "全流程物料收支", "Flowsheet material balance"));
+    let flow = |value| partitioned_residuals::flow(value, units.unit_for(QuantityKind::MolarFlow));
+    let stream_row = |ui: &mut egui::Ui, role: &str, stream: &rf_model::MaterialStreamState| {
+        let temperature = rf_ui::format_quantity(
+            stream.temperature_k,
+            QuantityKind::AbsoluteTemperature,
+            units.unit_for(QuantityKind::AbsoluteTemperature),
+        )
+        .unwrap_or_else(|e| e.to_string());
+        let enthalpy = single_phase_enthalpy_flow_w(stream)
+            .map(|w| format!("{} W", partitioned_residuals::number(w)))
+            .unwrap_or_else(|e| e.to_string());
+        ui.label(format!(
+            "{role} · {} · {} · {temperature} · {enthalpy}",
+            stream.id,
+            flow(stream.total_molar_flow_mol_s)
+        ));
+    };
+    let mut fresh = 0.0;
+    for stream in result
+        .final_units
+        .iter()
+        .filter(|step| step.unit_kind == rf_ui::BuiltinUnitKind::Feed.as_str())
+        .flat_map(|step| &step.produced_streams)
+    {
+        stream_row(ui, tr(zh, "新鲜进料", "Fresh feed"), stream);
+        fresh += stream.total_molar_flow_mol_s;
+    }
+    // Assembly requires the other outlet of the tear's Splitter to be the terminal product.
+    let product = result
+        .final_units
+        .iter()
+        .find(|step| step.unit_id == result.tear.source.unit_id)
+        .and_then(|step| {
+            step.produced_streams
+                .iter()
+                .find(|s| s.id != result.tear.stream_id)
+        });
+    if let Some(product) = product {
+        stream_row(ui, tr(zh, "外送产品", "External product"), product);
+        let difference = rf_ui::format_quantity_delta(
+            product.total_molar_flow_mol_s - fresh,
+            QuantityKind::MolarFlow,
+            units.unit_for(QuantityKind::MolarFlow),
+        )
+        .unwrap_or_else(|e| e.to_string());
+        ui.label(format!(
+            "{} {} · {} {}",
+            tr(zh, "新鲜进料合计", "Total fresh feed"),
+            flow(fresh),
+            tr(zh, "产品减进料", "Product minus feed"),
+            difference
+        ));
+    }
+    stream_row(
+        ui,
+        tr(zh, "内部回流", "Internal recycle"),
+        &result.verification.returned,
+    );
 }
 
 pub(super) fn state(ui: &mut egui::Ui, title: &str, stream: &rf_model::MaterialStreamState) {
