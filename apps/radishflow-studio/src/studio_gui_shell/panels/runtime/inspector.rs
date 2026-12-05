@@ -349,6 +349,7 @@ impl ReadyAppState {
             if let Some(stream) = &detail.latest_stream_result {
                 self.render_stream_result_summary(ui, stream);
             }
+            self.render_sensible_tear_inspector(ui, &detail.target.target_id);
         }
 
         if !detail.connection_actions.is_empty() {

@@ -12,10 +12,10 @@ pub(super) fn phase(phase: EvaluationPhase, zh: bool) -> &'static str {
         EvaluationPhase::Verification => tr(zh, "独立复核", "Independent verification"),
     }
 }
-fn flow(value: f64, unit: MeasurementUnit) -> String {
+pub(super) fn flow(value: f64, unit: MeasurementUnit) -> String {
     rf_ui::format_quantity(value, QuantityKind::MolarFlow, unit).unwrap_or_else(|e| e.to_string())
 }
-fn number(value: f64) -> String {
+pub(super) fn number(value: f64) -> String {
     rf_ui::format_display_number(value).unwrap_or_else(|e| e.to_string())
 }
 pub(super) fn stage_text(p: &PartitionedProgress, zh: bool) -> String {

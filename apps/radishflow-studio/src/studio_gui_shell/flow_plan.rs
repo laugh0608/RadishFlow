@@ -23,6 +23,7 @@ mod partitioned_results;
 mod readiness;
 mod recycle_review;
 mod results;
+mod sensible_tear;
 mod simultaneous;
 mod single_phase;
 mod tear_bindings;

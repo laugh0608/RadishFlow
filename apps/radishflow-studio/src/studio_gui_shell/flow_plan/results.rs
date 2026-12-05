@@ -71,8 +71,19 @@ impl ReadyAppState {
                 if let rf_ui::FlowResultRecord::Mixed(s) = snapshot {
                     locate = self.render_mixed_current(ui, &s.result, origin);
                 }
-                if let rf_ui::FlowResultRecord::SinglePhaseRecycle(s) = snapshot {
-                    single_phase_recycle(ui, &s.result, zh);
+                if let rf_ui::FlowResultRecord::SinglePhaseRecycle(s) = snapshot
+                    && let Some(stream) = render_single_phase_recycle(ui, &s.result, zh)
+                {
+                    self.screen = StudioShellScreen::Workbench;
+                    self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+                    self.variable_browser.open = false;
+                    self.select_canvas_stream(&radishflow_studio::inspector_target_command_id(
+                        &rf_ui::InspectorTarget::Stream(stream),
+                    ));
+                    if let Some(view) = self.current_window_id().map(rf_ui::DisplayUnitViewId) {
+                        self.unit_settings.closed_inspectors.remove(&view);
+                    }
+                    return;
                 }
                 if let rf_ui::FlowResultRecord::EquationOriented(s) = snapshot {
                     adopt = self.render_equation_current(ui, &s.result);
@@ -278,11 +289,11 @@ fn single_phase_recycle_failure(
     ));
 }
 
-fn single_phase_recycle(
+fn render_single_phase_recycle(
     ui: &mut egui::Ui,
     result: &rf_solver::single_phase_recycle::SinglePhaseRecycleResult,
     zh: bool,
-) {
+) -> Option<StreamId> {
     use rf_solver::single_phase_recycle::single_phase_enthalpy_flow_w;
     let verification = &result.verification;
     let tear = &result.tear;
@@ -292,14 +303,13 @@ fn single_phase_recycle(
         "单相显热回流复核",
         "Single-vapor recycle verification",
     ));
-    ui.label(format!(
-        "{} · {}.{} → {}.{}",
-        tear.stream_id,
-        tear.source.unit_id,
-        tear.source.port_name,
-        tear.sink.unit_id,
-        tear.sink.port_name,
+    sensible_tear::binding(ui, tear);
+    let locate = ui.button(tr(
+        zh,
+        "在流程图中查看撕裂流股",
+        "Inspect tear stream on flowsheet",
     ));
+    reveal_plan_focus(&locate);
     let product = result
         .final_units
         .iter()
@@ -327,13 +337,7 @@ fn single_phase_recycle(
         tr(zh, "缩放残差", "Scaled residual"),
         balance.scaled_residual
     ));
-    ui.label(format!(
-        "{} {:.6e} mol/s · {} {:.6e} W",
-        tr(zh, "最大组分残差", "Maximum component residual"),
-        verification.residual.material.max_absolute_mol_s,
-        tr(zh, "撕裂焓流残差", "Tear enthalpy-flow residual"),
-        verification.residual.enthalpy_flow_residual_w
-    ));
+    sensible_tear::closure_residuals(ui, verification, MeasurementUnit::MolePerSecond, zh);
     ui.collapsing(
         tr(zh, "撕裂试值与返回值", "Assumed and returned tear states"),
         |ui| {
@@ -363,6 +367,7 @@ fn single_phase_recycle(
             ));
         }
     });
+    locate.clicked().then(|| tear.stream_id.clone())
 }
 
 pub(super) fn state(ui: &mut egui::Ui, title: &str, stream: &rf_model::MaterialStreamState) {

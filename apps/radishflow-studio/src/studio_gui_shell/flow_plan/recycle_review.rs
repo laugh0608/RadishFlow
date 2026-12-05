@@ -20,14 +20,23 @@ struct Visit {
 }
 
 pub(super) fn tear_is_bound(workspace: &rf_ui::WorkspaceState, tear: &TearSpecification) -> bool {
-    let flow = &workspace.document.flowsheet;
-    flow.streams.contains_key(&tear.stream_id)
-        && [
-            (&tear.source, PortDirection::Outlet),
-            (&tear.sink, PortDirection::Inlet),
-        ]
-        .iter()
-        .all(|(end, direction)| material_port_is_bound(flow, &tear.stream_id, end, *direction))
+    tear_ports_are_bound(
+        &workspace.document.flowsheet,
+        &tear.stream_id,
+        &tear.source,
+        &tear.sink,
+    )
+}
+
+pub(super) fn tear_ports_are_bound(
+    flow: &rf_model::Flowsheet,
+    stream: &StreamId,
+    source: &DiagnosticPortTarget,
+    sink: &DiagnosticPortTarget,
+) -> bool {
+    flow.streams.contains_key(stream)
+        && material_port_is_bound(flow, stream, source, PortDirection::Outlet)
+        && material_port_is_bound(flow, stream, sink, PortDirection::Inlet)
 }
 
 pub(super) fn material_port_is_bound(

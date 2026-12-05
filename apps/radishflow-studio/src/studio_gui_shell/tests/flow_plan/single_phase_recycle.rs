@@ -8,6 +8,7 @@ use rf_types::units::MeasurementUnit;
 use rf_ui::{FlowResultRecord, result_query::FlowResultView};
 
 mod engineering_table;
+mod tear_inspector;
 
 const PROJECT: &str =
     include_str!("../../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json");
