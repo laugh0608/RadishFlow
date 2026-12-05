@@ -151,6 +151,55 @@ fn result_export_distinguishes_cancel_unsupported_and_write_failure() {
 }
 
 #[test]
+fn result_export_rechecks_the_project_path_after_save_as() {
+    let mut app = solved_app();
+    app.locale = StudioShellLocale::En;
+    let snapshot = current_snapshot(&app);
+    let target = test_preferences_path("result-project-path").with_file_name("case.txt");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    let original = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .document_path
+        .as_ref()
+        .unwrap();
+    fs::copy(original, &target).unwrap();
+
+    app.export_solve_snapshot_to_path(&snapshot, target.clone());
+    assert!(app.pending_result_export.is_some());
+    app.request_save_project_as(target.clone(), true);
+    app.confirm_pending_save_as_overwrite();
+    assert!(app.confirm_format_upgrade());
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .document_path
+            .as_ref(),
+        Some(&target)
+    );
+    let project_bytes = fs::read(&target).unwrap();
+
+    app.confirm_result_export();
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Warning);
+    assert!(notice.detail.contains("open project file"), "{notice:?}");
+    assert_eq!(fs::read(&target).unwrap(), project_bytes);
+
+    app.export_solve_snapshot_to_path(&snapshot, target.with_extension(""));
+    assert!(app.pending_result_export.is_none());
+    assert_eq!(fs::read(&target).unwrap(), project_bytes);
+    let result = target.with_file_name("result.txt");
+    app.export_solve_snapshot_to_path(&snapshot, result.clone());
+    assert_eq!(
+        fs::read_to_string(result).unwrap(),
+        snapshot.light_text_export().unwrap()
+    );
+    fs::remove_dir_all(target.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn result_export_normalizes_extension_before_overwrite_confirmation() {
     let mut app = solved_app();
     let snapshot = current_snapshot(&app);
