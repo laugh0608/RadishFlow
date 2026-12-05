@@ -91,16 +91,30 @@ impl ReadyAppState {
         } else {
             radishflow_studio::save_persisted_canvas_unit_positions(path, &positions)
         };
+        let saved = write.is_ok();
         if let Err(error) = write {
+            let layout = rf_store::studio_layout_path_for_project(path);
+            let detail = locale::tr(
+                self.locale,
+                "工程数据已保存。布局写入失败，请检查以下布局文件后重试保存。",
+                "Project data was saved. The layout write failed. Check the layout file below and retry saving.",
+            );
             self.project_open.notice = Some(ProjectOpenNotice {
                 level: ProjectOpenNoticeLevel::Warning,
-                title: "项目已保存，布局保存失败".to_string(),
+                title: locale::tr(
+                    self.locale,
+                    "项目已保存，布局保存失败",
+                    "Project saved, layout save failed",
+                )
+                .into(),
                 detail: format!(
-                    "[{}] {}。工程数据已保存，可重试保存布局。",
+                    "{detail}\n{}\n[{}] {}",
+                    layout.display(),
                     error.code().as_str(),
                     error.message()
                 ),
             });
         }
+        self.record_close_layout_result(saved);
     }
 }

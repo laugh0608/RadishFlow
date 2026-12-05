@@ -454,20 +454,7 @@ impl ReadyAppState {
     }
 
     fn confirm_save_and_maybe_close(&mut self, ctx: &egui::Context) {
-        if self.confirm_format_upgrade()
-            && !self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .save_state
-                .needs_close_confirmation()
-            && self
-                .project_open
-                .pending_close_window_confirmation
-                .is_some()
-            && self.finish_saved_close()
-        {
+        if self.confirm_format_upgrade() && self.finish_saved_close() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }

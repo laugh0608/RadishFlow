@@ -213,7 +213,7 @@ fn platform_shortcuts_pending_document_dialogs_block_history() {
                     project_save::PendingSaveAs::retry(PathBuf::from("unused.rfproj.json")),
                 )
             }
-            2 => app.project_open.pending_close_window_confirmation = app.current_window_id(),
+            2 => assert!(!app.close_current_window_for_viewport_request()),
             _ => app.command_palette.open = true,
         }
         dispatch_shortcut_for_test(&mut app, egui::Key::Z, primary_modifiers());
