@@ -281,13 +281,32 @@ fn flowsheet_component_balances_count_external_streams_and_keep_signed_deltas() 
     click_text(&mut app, &ctx, heading, 0);
     let text = frame(&mut app, &ctx, 400.0).join("\n");
     let product = &result.streams[&"product".into()];
-    for (id, feed) in [("methane", 2.75), ("ethane", 2.25), ("tracer", 0.0)] {
+    for (id, feed_a, feed_b) in [
+        ("methane", 0.5, 2.25),
+        ("ethane", 1.5, 0.75),
+        ("tracer", 0.0, 0.0),
+    ] {
+        let feed = feed_a + feed_b;
         let fraction = product
             .overall_mole_fractions
             .get(&id.into())
             .copied()
             .unwrap_or_default();
         let outlet = product.total_molar_flow_mol_s * fraction;
+        for (unit, supplied) in [("feed-a", feed_a), ("feed-b", feed_b)] {
+            assert_eq!(
+                value(&csv, "unit_material", unit, id, "external_feed", "mol/s"),
+                supplied
+            );
+        }
+        assert_eq!(
+            value(&csv, "overall_material", "", id, "inlet_flow", "mol/s"),
+            feed
+        );
+        assert_eq!(
+            value(&csv, "overall_material", "", id, "outlet_flow", "mol/s"),
+            outlet
+        );
         let delta = value(
             &csv,
             "overall_material",
@@ -305,6 +324,12 @@ fn flowsheet_component_balances_count_external_streams_and_keep_signed_deltas() 
         )
         .unwrap();
         assert!(text.contains(&format!("{id} · Fresh feed {feed} mol/s · External product {feed} mol/s · Product minus feed {delta}")), "{text}");
+    }
+    for row in csv
+        .lines()
+        .filter(|row| row.starts_with("\"unit_material\",\"feed-"))
+    {
+        assert!(row.contains(",\"external_feed\",\"mol/s\","), "{row}");
     }
 
     write_fraction(&mut app, "split", 1.0);
@@ -392,14 +417,11 @@ fn unit_material_review_uses_final_step_io_and_the_same_si_differences_as_csv() 
         };
         let inlet = component_flow(mixed) + component_flow(assumed);
         let outlet = component_flow(product);
-        let delta = value(
-            &csv,
-            "unit_material",
-            "recycle-mixer",
-            id,
-            "outlet_minus_inlet",
-            "mol/s",
-        );
+        let component_row =
+            |field| value(&csv, "unit_material", "recycle-mixer", id, field, "mol/s");
+        assert_eq!(component_row("inlet_flow"), inlet);
+        assert_eq!(component_row("outlet_flow"), outlet);
+        let delta = component_row("outlet_minus_inlet");
         assert_eq!(delta, outlet - inlet);
         let flow = |v| {
             rf_ui::format_quantity(v, QuantityKind::MolarFlow, MeasurementUnit::MolePerSecond)

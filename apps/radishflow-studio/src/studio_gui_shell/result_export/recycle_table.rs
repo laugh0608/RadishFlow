@@ -74,6 +74,14 @@ pub(super) fn encode(workspace: &WorkspaceState) -> RfResult<String> {
             material.balance(inlet, &balance.outlet, graph);
         } else {
             material.number("external_feed", "mol/s", balance.outlet.flow);
+            for id in graph.components.keys() {
+                material.component(
+                    id,
+                    "external_feed",
+                    "mol/s",
+                    balance.outlet.component_flow(id),
+                );
+            }
         }
         if let Some(balance) = &step.energy_balance {
             Section::new(&mut csv, "unit_energy", id).energy(balance);
@@ -219,6 +227,8 @@ impl<'a> Section<'a> {
         for component in graph.components.keys() {
             let input = inlet.component_flow(component);
             let output = outlet.component_flow(component);
+            self.component(component, "inlet_flow", "mol/s", input);
+            self.component(component, "outlet_flow", "mol/s", output);
             self.component(component, "outlet_minus_inlet", "mol/s", output - input);
         }
     }
