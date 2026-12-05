@@ -196,6 +196,122 @@ fn run_page_distinguishes_fresh_product_and_internal_flows_from_current_run() {
 }
 
 #[test]
+fn unit_material_review_uses_final_step_io_and_the_same_si_differences_as_csv() {
+    use rf_types::units::{DisplayUnitSet, QuantityKind};
+    let temp = PropertyPackageCacheRoot::temporary("recycle-unit-material").unwrap();
+    let path = temp.path().join("project.rfproj.json");
+    fs::write(&path, PROJECT).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.style_mut(|s| s.animation_time = 0.0);
+    assert!(
+        !frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("Unit material balances")
+    );
+    let result = solve(&mut app, &ctx);
+    let first = snapshot(&app);
+    let csv_path = temp.path().join("units.csv");
+    export(&mut app, &first, &csv_path);
+    let csv = fs::read_to_string(&csv_path).unwrap();
+    click_text(&mut app, &ctx, "Unit material balances", 0);
+    click_text(&mut app, &ctx, "Feed A · feed-a", 0);
+    let feed = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(
+        feed.contains("Total · External supply 2 mol/s")
+            && feed.contains("component-b · External supply 0 mol/s"),
+        "{feed}"
+    );
+    assert!(!feed.contains("Outlet minus inlet"));
+    click_text(&mut app, &ctx, "Recycle mixer · recycle-mixer", 0);
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    let mixed = &result.streams[&"mixed".into()];
+    let product = &result.streams[&"cycle-mixed".into()];
+    let assumed = &result.verification.assumed;
+    let total_in = mixed.total_molar_flow_mol_s + assumed.total_molar_flow_mol_s;
+    assert_ne!(
+        total_in,
+        mixed.total_molar_flow_mol_s + result.verification.returned.total_molar_flow_mol_s
+    );
+    assert_eq!(
+        value(
+            &csv,
+            "unit_material",
+            "recycle-mixer",
+            "",
+            "inlet_flow",
+            "mol/s"
+        ),
+        total_in
+    );
+    for id in ["component-a", "component-b"] {
+        let component_flow = |stream: &rf_model::MaterialStreamState| {
+            stream.total_molar_flow_mol_s * stream.overall_mole_fractions[&id.into()]
+        };
+        let inlet = component_flow(mixed) + component_flow(assumed);
+        let outlet = component_flow(product);
+        let delta = value(
+            &csv,
+            "unit_material",
+            "recycle-mixer",
+            id,
+            "outlet_minus_inlet",
+            "mol/s",
+        );
+        assert_eq!(delta, outlet - inlet);
+        let flow = |v| {
+            rf_ui::format_quantity(v, QuantityKind::MolarFlow, MeasurementUnit::MolePerSecond)
+                .unwrap()
+        };
+        let delta = rf_ui::format_quantity_delta(
+            delta,
+            QuantityKind::MolarFlow,
+            MeasurementUnit::MolePerSecond,
+        )
+        .unwrap();
+        assert!(
+            text.contains(&format!(
+                "{id} · Inlet {} · Outlet {} · Outlet minus inlet {delta}",
+                flow(inlet),
+                flow(outlet)
+            )),
+            "{text}"
+        );
+    }
+    write_fraction(&mut app, "split", 1.0);
+    assert!(
+        !frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("Unit material balances")
+    );
+    app.dispatch_ui_command("run_panel.run_manual");
+    drain(&mut app, &ctx);
+    let failed = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(failed.contains("Failed") && !failed.contains("Unit material balances"));
+    app.locale = StudioShellLocale::ZhCn;
+    app.apply_presentation_command(rf_ui::ProjectPresentationCommand::Apply(
+        DisplayUnitSet::engineering(),
+    ))
+    .unwrap();
+    write_fraction(&mut app, "split", 0.5);
+    solve(&mut app, &ctx);
+    click_text(&mut app, &ctx, "Return and product split · split", 0);
+    let rerun = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(
+        rerun.contains("总量 · 入口 36 kmol/h · 出口 36 kmol/h")
+            && rerun.contains("component-a · 入口 14.4 kmol/h"),
+        "{rerun}"
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), PROJECT);
+}
+
+#[test]
 fn csv_uses_current_run_and_survives_edit_reopen_failure_and_recovery() {
     let temp = PropertyPackageCacheRoot::temporary("recycle-engineering-table").unwrap();
     let path = temp.path().join("project.rfproj.json");

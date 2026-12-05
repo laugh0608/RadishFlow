@@ -61,6 +61,7 @@ mod project_layout_save;
 mod project_picker;
 mod project_read_only;
 mod project_save;
+mod recycle_material;
 mod result_export;
 mod result_review;
 mod result_table;

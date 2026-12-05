@@ -1,6 +1,7 @@
 //! Single-run engineering table in SI, captured from qualified Studio results.
 use crate::studio_gui_shell::csv::csv_cell;
-use rf_model::{Flowsheet, MaterialStreamState};
+use crate::studio_gui_shell::recycle_material::{MaterialTotal, UnitMaterialBalance};
+use rf_model::Flowsheet;
 use rf_solver::{
     UnitEnergyBalance,
     flow_plan::SinglePhaseRecycleConfiguration,
@@ -12,7 +13,7 @@ use rf_ui::{
     FlowResultRecord, WorkspaceState, flow_plan::FlowPlanConfiguration,
     result_query::FlowResultView,
 };
-use std::{collections::BTreeMap, fmt::Display};
+use std::fmt::Display;
 
 pub(super) fn encode(workspace: &WorkspaceState) -> RfResult<String> {
     let (
@@ -67,22 +68,14 @@ pub(super) fn encode(workspace: &WorkspaceState) -> RfResult<String> {
     for step in &snapshot.result.final_units {
         let id = step.unit_id.as_str();
         let mut material = Section::new(&mut csv, "unit_material", id);
-        let mut outlet = MaterialTotal::default();
-        for state in &step.produced_streams {
-            outlet.add(state);
-        }
-        if step.consumed_streams.is_empty() {
-            material.number("external_feed", "mol/s", outlet.flow);
+        let balance = UnitMaterialBalance::from_final_step(step);
+        if let Some(inlet) = &balance.inlet {
+            material.balance(inlet, &balance.outlet, graph);
+        } else {
+            material.number("external_feed", "mol/s", balance.outlet.flow);
             for state in &step.produced_streams {
                 feeds.add(state);
             }
-        } else {
-            let mut inlet = MaterialTotal::default();
-            // The recycle Mixer consumes the assumed tear state in the final evaluation.
-            for state in &step.consumed_streams {
-                inlet.add(state);
-            }
-            material.balance(&inlet, &outlet, graph);
         }
         if let Some(balance) = &step.energy_balance {
             Section::new(&mut csv, "unit_energy", id).energy(balance);
@@ -186,22 +179,6 @@ fn append_tear(csv: &mut String, result: &SinglePhaseRecycleResult) -> RfResult<
     Ok(())
 }
 
-#[derive(Default)]
-struct MaterialTotal {
-    flow: f64,
-    components: BTreeMap<ComponentId, f64>,
-}
-
-impl MaterialTotal {
-    fn add(&mut self, state: &MaterialStreamState) {
-        self.flow += state.total_molar_flow_mol_s;
-        for (component, fraction) in &state.overall_mole_fractions {
-            *self.components.entry(component.clone()).or_default() +=
-                state.total_molar_flow_mol_s * fraction;
-        }
-    }
-}
-
 struct Section<'a> {
     csv: &'a mut String,
     name: &'static str,
@@ -241,12 +218,8 @@ impl<'a> Section<'a> {
         self.number("outlet_flow", "mol/s", outlet.flow);
         self.number("outlet_minus_inlet", "mol/s", outlet.flow - inlet.flow);
         for component in graph.components.keys() {
-            let input = inlet.components.get(component).copied().unwrap_or_default();
-            let output = outlet
-                .components
-                .get(component)
-                .copied()
-                .unwrap_or_default();
+            let input = inlet.component_flow(component);
+            let output = outlet.component_flow(component);
             self.component(component, "outlet_minus_inlet", "mol/s", output - input);
         }
     }

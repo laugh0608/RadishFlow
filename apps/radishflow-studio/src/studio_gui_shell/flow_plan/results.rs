@@ -72,7 +72,13 @@ impl ReadyAppState {
                     locate = self.render_mixed_current(ui, &s.result, origin);
                 }
                 if let rf_ui::FlowResultRecord::SinglePhaseRecycle(s) = snapshot
-                    && let Some(stream) = render_single_phase_recycle(ui, &s.result, units, zh)
+                    && let Some(stream) = render_single_phase_recycle(
+                        ui,
+                        &s.result,
+                        &workspace.document.flowsheet,
+                        units,
+                        zh,
+                    )
                 {
                     self.screen = StudioShellScreen::Workbench;
                     self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
@@ -292,6 +298,7 @@ fn single_phase_recycle_failure(
 fn render_single_phase_recycle(
     ui: &mut egui::Ui,
     result: &SinglePhaseRecycleResult,
+    graph: &rf_model::Flowsheet,
     units: &DisplayUnitSet,
     zh: bool,
 ) -> Option<StreamId> {
@@ -311,6 +318,13 @@ fn render_single_phase_recycle(
     ));
     reveal_plan_focus(&locate);
     render_sensible_material_boundary(ui, result, units, zh);
+    sensible_unit_balance::render(
+        ui,
+        result,
+        graph,
+        units.unit_for(QuantityKind::MolarFlow),
+        zh,
+    );
     ui.label(format!(
         "{} {:+.6} W · {} {:.6e} W · {} {:.6e}",
         tr(zh, "热负荷", "Heat duty"),
