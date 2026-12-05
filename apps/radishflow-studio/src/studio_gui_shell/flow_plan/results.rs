@@ -304,7 +304,6 @@ fn render_single_phase_recycle(
 ) -> Option<StreamId> {
     let verification = &result.verification;
     let tear = &result.tear;
-    let balance = result.overall_energy_balance;
     ui.strong(tr(
         zh,
         "单相显热回流复核",
@@ -325,15 +324,7 @@ fn render_single_phase_recycle(
         units.unit_for(QuantityKind::MolarFlow),
         zh,
     );
-    ui.label(format!(
-        "{} {:+.6} W · {} {:.6e} W · {} {:.6e}",
-        tr(zh, "热负荷", "Heat duty"),
-        balance.heat_duty_w,
-        tr(zh, "整体能量残差", "Overall energy residual"),
-        balance.residual_w,
-        tr(zh, "缩放残差", "Scaled residual"),
-        balance.scaled_residual
-    ));
+    sensible_energy::render(ui, result, zh);
     sensible_tear::closure_residuals(
         ui,
         verification,

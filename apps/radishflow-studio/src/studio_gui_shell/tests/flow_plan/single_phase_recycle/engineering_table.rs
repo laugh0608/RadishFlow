@@ -25,6 +25,55 @@ fn value(csv: &str, section: &str, object: &str, component: &str, field: &str, u
     cell.strip_suffix(",\"\"").unwrap().parse().unwrap()
 }
 
+pub(super) fn check_energy_review(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    result: &SinglePhaseRecycleResult,
+    path: &Path,
+) {
+    let current = snapshot(app);
+    export(app, &current, path);
+    let csv = fs::read_to_string(path).unwrap();
+    click_text(app, ctx, "Unit sensible energy balances", 0);
+    let text = frame(app, ctx, 400.0).join("\n");
+    let section = text
+        .split_once("Flowsheet sensible energy balance\n")
+        .unwrap()
+        .1;
+    let (overall, units) = section
+        .split_once("Unit sensible energy balances\n")
+        .unwrap();
+    let check = |text: &str, section: &str, id: &str, residual_label: &str| {
+        let watts = |field| value(&csv, section, id, "", field, "W");
+        let inlet = watts("inlet_enthalpy_flow");
+        let outlet = watts("outlet_enthalpy_flow");
+        let duty = watts("heat_duty");
+        let residual = watts("residual");
+        let scale = watts("residual_scale");
+        let scaled = value(&csv, section, id, "", "scaled_residual", "1");
+        let expected = format!(
+            "Inlet enthalpy flow {inlet:.6} W · Outlet enthalpy flow {outlet:.6} W\nHeat duty {duty:+.6} W · {residual_label} {residual:+.6e} W\nResidual scale {scale:.6e} W · Scaled residual {scaled:+.6e}"
+        );
+        assert!(text.starts_with(&expected), "{id}: {text}");
+    };
+    check(overall, "overall_energy", "", "Overall energy residual");
+    for step in &result.final_units {
+        let header = format!("{} · {}\n", step.unit_name, step.unit_id);
+        if step.energy_balance.is_some() {
+            let (_, rows) = units.split_once(&header).expect(&header);
+            check(
+                rows,
+                "unit_energy",
+                step.unit_id.as_str(),
+                "Energy residual",
+            );
+        } else {
+            assert!(!units.contains(&header), "{header}");
+        }
+    }
+    click_text(app, ctx, "Unit sensible energy balances", 0);
+}
+
 fn check_table(csv: &str, result: &SinglePhaseRecycleResult, fraction: f64) {
     assert!(csv.starts_with("section,object_id,component_id,field,unit,value,text\r\n"));
     assert!(csv.contains("\"stream\",\"recycle\",\"\",\"source_port\",\"\",,\"outlet_a\""));

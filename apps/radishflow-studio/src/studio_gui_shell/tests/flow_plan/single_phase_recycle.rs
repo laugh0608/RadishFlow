@@ -104,6 +104,8 @@ fn sensible_recycle_failure_reviews_only_completed_evaluations_and_recovers() {
         app.locale = StudioShellLocale::En;
         let labels = frame(&mut app, &ctx, 400.0).join("\n");
         assert!(labels.contains("Sensible recycle failure"), "{labels}");
+        assert!(!labels.contains("Flowsheet sensible energy balance"));
+        assert!(!labels.contains("Unit sensible energy balances"));
         assert!(
             labels.contains("Run uses the project vapor heat capacities"),
             "{labels}"
@@ -386,6 +388,7 @@ fn assert_project_source_label(
 fn single_phase_recycle_gui_edits_saves_reopens_and_reviews_both_thermal_modes() {
     let temp = PropertyPackageCacheRoot::temporary("single-phase-recycle-shell").unwrap();
     let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.0);
     for (kind, temperature, duty) in [("heater", 380.0, 7800.0), ("cooler", 320.0, -4800.0)] {
         let path = temp.path().join(format!("{kind}.rfproj.json"));
         let mut project: serde_json::Value = serde_json::from_str(PROJECT).unwrap();
@@ -411,6 +414,12 @@ fn single_phase_recycle_gui_edits_saves_reopens_and_reviews_both_thermal_modes()
         assert!(text.contains("Single-vapor recycle verification"), "{text}");
         assert!(text.contains("Overall energy residual"), "{text}");
         assert!(text.contains(&format!("{duty:+.6} W")), "{text}");
+        engineering_table::check_energy_review(
+            &mut app,
+            &ctx,
+            &forward,
+            &temp.path().join(format!("{kind}.csv")),
+        );
         let window = app.platform_host.snapshot().window_model();
         let snapshot = window.runtime.latest_solve_snapshot.unwrap();
         let report = snapshot.light_text_export().unwrap();
@@ -436,6 +445,9 @@ fn single_phase_recycle_gui_edits_saves_reopens_and_reviews_both_thermal_modes()
         );
 
         click_text(&mut app, &ctx, "Clear outlet temperature", 0);
+        let stale = frame(&mut app, &ctx, 400.0).join("\n");
+        assert!(!stale.contains("Flowsheet sensible energy balance"));
+        assert!(!stale.contains("Unit sensible energy balances"));
         assert!(matches!(
             app.platform_host.modeling_inputs().workspace.flow_result(),
             FlowResultView::Stale { .. }
