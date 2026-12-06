@@ -2,7 +2,7 @@ use super::*;
 use crate::studio_gui_shell::background_run::START_PAUSED;
 
 fn drawer_text(app: &mut ReadyAppState, message: Option<&str>) -> String {
-    app.show_background_run_details();
+    app.run_log_origin = Some(RunLogOrigin::ExecutionTrace);
     let mut window = app.platform_host.snapshot().window_model();
     if let Some(message) = message {
         window.runtime.log_entries.push(rf_ui::AppLogEntry {

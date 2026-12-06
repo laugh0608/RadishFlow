@@ -688,9 +688,9 @@ fn rating_recalculation_uses_precise_member_and_cancel_never_restores_old_curren
     let member = super::equipment_rating_export::member();
     super::equipment_rating_export::calculate(&mut app);
     app.enable_background_runs();
-    app.show_background_run_details();
+    app.run_log_origin = Some(RunLogOrigin::ExecutionTrace);
     app.calculate_active_equipment();
-    assert!(app.background_run_details_open);
+    assert!(app.run_log_origin.is_some());
     assert_eq!(
         app.platform_host
             .modeling_inputs()
@@ -761,7 +761,7 @@ fn selecting_another_rating_row_keeps_cancel_target_and_unrelated_exports_availa
         EquipmentEditorTarget::RatingCase(other.clone()),
     ));
     let before_view = app.platform_host.modeling_inputs().workspace.clone();
-    app.show_background_run_details();
+    app.run_log_origin = Some(RunLogOrigin::Activity(activity.number));
     assert_eq!(app.screen, StudioShellScreen::Equipment);
     assert_eq!(app.platform_host.modeling_inputs().workspace, before_view);
     assert_eq!(

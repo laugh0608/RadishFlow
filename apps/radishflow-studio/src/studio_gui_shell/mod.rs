@@ -148,12 +148,14 @@ enum AppState {
 
 mod background_run;
 mod execution_trace;
+use background_run::RunLogOrigin;
 
 struct ReadyAppState {
     background_runs: Option<radishflow_studio::SharedStudioRunOwner>,
     h3_flow_run: radishflow_studio::WorkspaceRunOwner,
     pending_run_exit: Option<background_run::PendingRunExit>,
-    background_run_details_open: bool,
+    run_log_origin: Option<RunLogOrigin>,
+    activity_log_return_focus: Option<u64>,
     execution_trace: execution_trace::ExecutionTraceView,
     platform_host: StudioGuiPlatformHost,
     platform_timer_executor: EguiPlatformTimerExecutor,
@@ -514,7 +516,8 @@ impl ReadyAppState {
             background_runs: None,
             h3_flow_run: radishflow_studio::WorkspaceRunOwner::new(),
             pending_run_exit: None,
-            background_run_details_open: false,
+            run_log_origin: None,
+            activity_log_return_focus: None,
             execution_trace: execution_trace::ExecutionTraceView::default(),
             material: material_balance::MaterialPanelState::default(),
             flow_plan: flow_plan::FlowPlanPanelState::default(),

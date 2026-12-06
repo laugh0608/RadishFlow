@@ -555,7 +555,7 @@ impl ReadyAppState {
         ctx: &egui::Context,
         window: &StudioGuiWindowModel,
     ) {
-        let height = if self.background_run_details_open {
+        let height = if self.run_log_origin.is_some() {
             230.0
         } else {
             workbench_bottom_drawer_height(self.bottom_drawer_tab, window)
@@ -564,22 +564,10 @@ impl ReadyAppState {
             .exact_height(height)
             .resizable(false)
             .show(ctx, |ui| {
-                if self.background_run_details_open {
+                if self.run_log_origin.is_some() {
                     ui.horizontal_wrapped(|ui| {
                         ui.strong(self.locale.text(ShellText::RuntimeLog));
-                        let back = ui.button(match self.locale {
-                            StudioShellLocale::ZhCn => "返回计算过程",
-                            StudioShellLocale::En => "Back to execution trace",
-                        });
-                        if back.clicked()
-                            || (back.has_focus()
-                                && ui.input_mut(|input| {
-                                    input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)
-                                }))
-                        {
-                            self.background_run_details_open = false;
-                            self.execution_trace.restore_log_button();
-                        }
+                        self.render_run_log_return(ui);
                     });
                     ui.separator();
                     egui::ScrollArea::vertical()

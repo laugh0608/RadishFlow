@@ -136,7 +136,7 @@ impl ReadyAppState {
     pub(super) fn render_read_only_project(&mut self, ctx: &egui::Context) -> bool {
         if self.read_only_project.is_some() {
             self.render_background_activity(ctx);
-            if self.background_run_details_open {
+            if self.run_log_origin.is_some() {
                 let window = self.platform_host.snapshot().window_model();
                 self.render_bottom_drawer(ctx, &window);
             }

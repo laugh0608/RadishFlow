@@ -73,7 +73,7 @@ pub(super) fn verify_cancel_button(app: &mut ReadyAppState) {
     assert_eq!(current(app), (&previous, &baseline));
 
     click_activity_button(app, &ctx, &waiting, labels.log);
-    assert!(app.background_run_details_open);
+    assert!(app.run_log_origin.is_some());
     drain(app, &ctx);
     assert_eq!(current(app), (&previous, &baseline));
     {

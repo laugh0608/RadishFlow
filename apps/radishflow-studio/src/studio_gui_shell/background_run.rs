@@ -4,6 +4,12 @@ use radishflow_studio::{StudioBackgroundRunAction as Action, StudioRunId, Worksp
 mod unit_controls;
 pub(super) use unit_controls::START_PAUSED;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RunLogOrigin {
+    Activity(u64),
+    ExecutionTrace,
+}
+
 pub(super) struct PendingRunExit {
     window_id: StudioWindowHostId,
     requested_at: std::time::Instant,
@@ -226,6 +232,7 @@ impl ReadyAppState {
         }
     }
     pub(super) fn render_background_activity(&mut self, ctx: &egui::Context) {
+        let return_focus = self.activity_log_return_focus.take();
         let activity = self
             .background_runs
             .as_ref()
@@ -303,8 +310,12 @@ impl ReadyAppState {
                 if ui.add_enabled(!cancelling, egui::Button::new(if zh { "取消本次运行" } else { "Cancel this run" })).clicked() {
                     self.background_action(Action::Cancel(activity.id.clone()));
                 }
-                if ui.button(if zh { "运行日志" } else { "Run log" }).clicked() {
-                    self.show_background_run_details();
+                let log = ui.button(if zh { "运行日志" } else { "Run log" });
+                if return_focus == Some(activity.number) {
+                    log.request_focus();
+                }
+                if log.clicked() {
+                    self.run_log_origin.get_or_insert(RunLogOrigin::Activity(activity.number));
                 }
             }));
             if !paused && let Some(owner) = &self.background_runs
@@ -336,9 +347,35 @@ impl ReadyAppState {
             }
         });
     }
-    pub(super) fn show_background_run_details(&mut self) {
-        self.background_run_details_open = true;
-        self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
+    pub(super) fn render_run_log_return(&mut self, ui: &mut egui::Ui) {
+        let back_to_trace = self.run_log_origin == Some(RunLogOrigin::ExecutionTrace)
+            && self.bottom_drawer_tab == StudioShellBottomDrawerTab::ExecutionTrace
+            && self.read_only_project.is_none()
+            && matches!(
+                self.screen,
+                StudioShellScreen::Workbench | StudioShellScreen::Run | StudioShellScreen::Results
+            );
+        let back = ui.button(match (back_to_trace, self.locale) {
+            (true, StudioShellLocale::ZhCn) => "返回计算过程",
+            (true, StudioShellLocale::En) => "Back to execution trace",
+            (false, StudioShellLocale::ZhCn) => "关闭运行日志",
+            (false, StudioShellLocale::En) => "Close run log",
+        });
+        if back.clicked()
+            || (back.has_focus()
+                && ui
+                    .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))
+        {
+            match self.run_log_origin.take() {
+                Some(RunLogOrigin::Activity(number)) => {
+                    self.activity_log_return_focus = Some(number)
+                }
+                Some(RunLogOrigin::ExecutionTrace) if back_to_trace => {
+                    self.execution_trace.restore_log_button()
+                }
+                _ => {}
+            }
+        }
     }
     pub(super) fn equipment_target_busy(
         &self,

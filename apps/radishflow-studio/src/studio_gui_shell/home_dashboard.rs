@@ -100,7 +100,7 @@ impl ReadyAppState {
         self.reconcile_home_case_selection(window);
         self.render_home_app_bar(ctx, window);
         self.render_background_activity(ctx);
-        if self.background_run_details_open {
+        if self.run_log_origin.is_some() {
             self.render_bottom_drawer(ctx, window);
         } else {
             self.render_home_messages(ctx, window);

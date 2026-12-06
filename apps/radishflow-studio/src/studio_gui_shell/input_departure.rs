@@ -210,7 +210,8 @@ impl ReadyAppState {
 
     fn report_expired_repair(&mut self) {
         self.bottom_drawer_tab = StudioShellBottomDrawerTab::Messages;
-        self.background_run_details_open = false;
+        self.run_log_origin = None;
+        self.activity_log_return_focus = None;
         let (title, detail) = match self.locale {
             StudioShellLocale::ZhCn => (
                 "原修复操作已失效",

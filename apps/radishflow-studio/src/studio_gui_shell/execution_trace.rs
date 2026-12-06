@@ -216,7 +216,7 @@ fn target_is_exact(
 impl ReadyAppState {
     pub(super) fn open_execution_trace(&mut self) {
         self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
-        self.background_run_details_open = false;
+        self.run_log_origin = None;
     }
 
     pub(super) fn render_execution_trace(&mut self, ui: &mut egui::Ui) {
@@ -311,7 +311,7 @@ impl ReadyAppState {
             let log = ui.button(tr(locale, "查看运行日志", "View run log"));
             self.execution_trace.restore_focus(TraceFocus::Log, &log);
             if log.clicked() {
-                self.show_background_run_details();
+                self.run_log_origin = Some(RunLogOrigin::ExecutionTrace);
             }
         });
         if let Some(activity) = &active {

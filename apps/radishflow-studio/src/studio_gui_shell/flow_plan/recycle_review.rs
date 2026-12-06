@@ -163,7 +163,7 @@ impl ReadyAppState {
             self.focus_browser_object(rf_ui::variable_browser::ObjectId::Stream(stream.clone()));
             self.left_sidebar_tab = StudioShellLeftSidebarTab::Project;
         }
-        self.background_run_details_open = false;
+        self.run_log_origin = None;
         self.flow_plan.recycle.visit = Some(Visit {
             stream,
             binding,

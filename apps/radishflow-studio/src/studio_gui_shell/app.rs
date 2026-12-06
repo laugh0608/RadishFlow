@@ -598,7 +598,7 @@ impl ReadyAppState {
             self.render_browser_navigation_dialog(ctx);
             return;
         }
-        if self.background_run_details_open
+        if self.run_log_origin.is_some()
             && matches!(
                 self.screen,
                 StudioShellScreen::Equipment | StudioShellScreen::Property
@@ -667,7 +667,7 @@ impl ReadyAppState {
             &mut hovered_drop_target,
         );
         self.render_background_activity(ctx);
-        if self.background_run_details_open
+        if self.run_log_origin.is_some()
             && matches!(
                 self.screen,
                 StudioShellScreen::Equipment | StudioShellScreen::Property

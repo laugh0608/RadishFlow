@@ -102,13 +102,13 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
     }
     click_workbench_text(&mut app, &ctx, "2  Completed  ·  Heater");
     click_workbench_text(&mut app, &ctx, "View run log");
-    assert!(app.background_run_details_open);
+    assert!(app.run_log_origin.is_some());
 
     app.dispatch_ui_command("run_panel.set_active");
     app.poll_background_runs(&ctx);
     assert!(app.background_busy());
     assert!(
-        app.background_run_details_open,
+        app.run_log_origin.is_some(),
         "automatic acceptance closed the run log"
     );
     assert!(
@@ -119,7 +119,7 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
             .contains("Calculation accepted.")
     );
     drain(&mut app);
-    assert!(app.background_run_details_open);
+    assert!(app.run_log_origin.is_some());
     assert_eq!(current_sequence(&app), 3);
 
     click_workbench_text(&mut app, &ctx, "Back to execution trace");
@@ -132,9 +132,9 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
         );
     }
 
-    app.show_background_run_details();
+    app.run_log_origin = Some(RunLogOrigin::ExecutionTrace);
     start_flow(&mut app);
-    assert!(!app.background_run_details_open);
+    assert!(app.run_log_origin.is_none());
     drain(&mut app);
     let output = frame(&mut app, &ctx, vec![]);
     let labels = rendered_text_rects(&output);
@@ -144,6 +144,57 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
             "missing {expected}"
         );
     }
+}
+
+#[test]
+fn activity_log_returns_to_the_results_table_and_its_opening_button() {
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    click_workbench_text(&mut app, &ctx, "Results Table");
+    click_workbench_text(&mut app, &ctx, "Run log");
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number))
+    );
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+    click_workbench_text(&mut app, &ctx, "Close run log");
+    assert!(app.run_log_origin.is_none());
+    let restored = frame(&mut app, &ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    assert_eq!(
+        restored.focus,
+        super::super::reconnect_picker::node(&restored, "Run log")
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number)),
+        "Enter should reopen the activity log"
+    );
+    app.screen = StudioShellScreen::Home;
+    app.locale = StudioShellLocale::ZhCn;
+    app.background_action(Action::Cancel(paused.id));
+    drain(&mut app);
+    click_workbench_text(&mut app, &ctx, "关闭运行日志");
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.run_log_origin.is_none());
+    assert!(app.activity_log_return_focus.is_none());
+    assert_eq!(app.screen, StudioShellScreen::Home);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+    assert_eq!(current_sequence(&app), baseline);
 }
 
 fn click_workbench_text(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
