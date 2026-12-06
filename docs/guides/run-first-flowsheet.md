@@ -111,7 +111,7 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 
 ## 4. 查看结果
 
-运行成功后，右侧切到 `模块结果`，底部切到 `结果表`，顶部停留在当前页面。点击顶部 `流程结果` 可完整审阅，优先看这四个位置：
+手动运行受理后，底部「计算过程」跟随本次运行。当本次运行产生当前结果时，点「查看结果」进入结果表。也可从顶部「流程结果」进入，再按下面四处核对。
 
 1. `流程结果` 页或结果审阅区的流股结果选择区
 2. 右侧 `模块结果` 中的单元结果，以及结果审阅区的流股对比区
@@ -214,7 +214,7 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 7. 从左侧 `项目` 的 `对象树` 或 Canvas 画布实体选择 stream / unit，右侧 `检查器` 会显示当前对象。
 8. 流股检查器当前可编辑 `name / temperature_k / pressure_pa / total_molar_flow_mol_s` 和已有 flowsheet component catalog 中的组成条目；组成修改需要显式提交、归一化或丢弃。若流股缺少项目组分，可先通过检查器中的受控 add component 动作添加，再编辑对应摩尔分率。
 9. 单元检查器当前已暴露首批高频参数：Feed 的 source temperature / pressure、Heater / Cooler 的 outlet temperature / outlet pressure、Mixer / Valve 的 outlet pressure 与 Flash Drum 的 flash temperature / flash pressure；字段使用 SI 单位并显示约束提示，Mixer outlet pressure 不能高于两股已连接 inlet pressure 的较低值，Heater / Cooler / Valve outlet pressure 若高于已连接 inlet pressure 会停留在无效草稿态。其余内容仍以端口、关联步骤、关联诊断和最新 `SolveSnapshot` 中的单元结果为主，不等同于完整单元参数表。若字段显示的是 outlet stream 模板值或内置默认值，但单元参数尚未显式提交，仍应点提交；即使输入值与显示值相同，也会写入正式单元参数。通过 Inspector 提交上游 Feed / 流股压力后，保留的下游压力草稿会按新入口上限重新校验，不必重输；有效草稿仍需显式应用。字段来源与 readiness 关系见 `docs/reference/units-and-conventions.md`。
-10. 在 `流程图` 或 `流程运行` 上下文工具栏点击 `运行当前流程`。若 Feed source stream 的 `T / P / F / z`、项目组分引用、composition 归一或必要单元参数尚未就绪，Studio 会先显示“模型输入未完成”并聚焦到对应 stream / unit；输入补齐并运行成功后，右侧切至 `模块结果`、底部切至 `结果表`；需要复制或导出时再点击顶部 `流程结果`。正式物性包解析失败、结构性连接错误、拓扑错误和求解阶段参数失败仍由 Run Panel 诊断 / recovery 承载。
+10. 在「流程图」或「流程运行」点击「运行当前流程」。若进料的 `T / P / F / z`、组分引用、组成归一或必要单元参数尚未就绪，Studio 会显示「模型输入未完成」并定位流股或单元。补齐后再次运行，按「计算过程」中的运行编号核对结果。需要复制或导出时进入「流程结果」。物性包解析、连接、拓扑和求解阶段的参数错误由运行面板给出诊断和恢复入口。
 
 如果误接或漏接了流股，可以选中对应 material stream 后使用右侧检查器或 Canvas 操作区中的受控恢复动作：
 
