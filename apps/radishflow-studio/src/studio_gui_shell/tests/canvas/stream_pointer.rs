@@ -1,5 +1,6 @@
 use super::*;
 use crate::studio_gui_shell::tests::reconnect_picker::paint_frame;
+use std::{collections::BTreeMap, path::Path};
 
 fn button(pos: egui::Pos2, pressed: bool) -> egui::Event {
     egui::Event::PointerButton {
@@ -100,24 +101,29 @@ fn stream_points(app: &mut ReadyAppState, ctx: &egui::Context) -> StreamPoints {
     StreamPoints { line, label, blank }
 }
 
-#[test]
-fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning() {
-    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("stream-pointer").unwrap();
-    let path = temp.path().join("example.rfproj.json");
-    write_project_file(&path, &feed_heater_flash_binary_hydrocarbon_project()).unwrap();
+fn long_diagonal_project(path: &Path) -> (ReadyAppState, BTreeMap<UnitId, rf_ui::CanvasPoint>) {
+    write_project_file(path, &feed_heater_flash_binary_hydrocarbon_project()).unwrap();
     let positions = [
         ("feed-1".into(), rf_ui::CanvasPoint::new(40.0, 60.0)),
         ("heater-1".into(), rf_ui::CanvasPoint::new(6200.0, 3100.0)),
         ("flash-1".into(), rf_ui::CanvasPoint::new(6600.0, 3200.0)),
     ]
     .into();
-    radishflow_studio::save_persisted_canvas_unit_positions(&path, &positions).unwrap();
-    let original = fs::read(&path).unwrap();
+    radishflow_studio::save_persisted_canvas_unit_positions(path, &positions).unwrap();
     let mut app = ready_app_state(&StudioRuntimeConfig {
-        project_path: path.clone(),
+        project_path: path.to_owned(),
         ..synced_workspace_config()
     });
     app.screen = StudioShellScreen::Workbench;
+    (app, positions)
+}
+
+#[test]
+fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("stream-pointer").unwrap();
+    let path = temp.path().join("example.rfproj.json");
+    let (mut app, positions) = long_diagonal_project(&path);
+    let original = fs::read(&path).unwrap();
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let selected = Some(rf_ui::InspectorTarget::Stream(StreamId::new("stream-feed")));
@@ -241,4 +247,83 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
         app.canvas_initial_viewport_fit.offset,
         panned + (end - blank)
     );
+}
+
+#[test]
+fn panning_while_paused_preserves_the_stop_and_the_resumed_flow_result() {
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use crate::studio_gui_shell::tests::background_run::{drain, start_flow, wait_for_unit};
+    use radishflow_studio::{StudioBackgroundRunAction, StudioRunOutcome, UnitRunCommand};
+
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("paused-canvas").unwrap();
+    let path = temp.path().join("paused.rfproj.json");
+    let (mut app, _) = long_diagonal_project(&path);
+    let original = fs::read(&path).unwrap();
+    let layout = studio_layout_path_for_project(&path);
+    let positions = read_studio_layout_file(&layout)
+        .unwrap()
+        .canvas_unit_positions;
+    app.enable_background_runs();
+    start_flow(&mut app);
+    drain(&mut app);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    let inputs = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_execution_qualification();
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed");
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let start = stream_points(&mut app, &ctx).blank;
+    let delta = egui::vec2(59.0, -28.0);
+    let offset = app.canvas_initial_viewport_fit.offset + delta;
+    drag_in_one_frame(&mut app, &ctx, start, start + delta);
+    assert_eq!(
+        load_persisted_canvas_viewport(&path).unwrap(),
+        Some(rf_ui::CanvasPoint::new(offset.x.into(), offset.y.into()))
+    );
+    assert_eq!(
+        read_studio_layout_file(&layout)
+            .unwrap()
+            .canvas_unit_positions,
+        positions
+    );
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.flow_execution_qualification(), inputs);
+    assert!(
+        matches!(workspace.flow_result(), rf_ui::result_query::FlowResultView::Current { snapshot, .. } if snapshot == &baseline)
+    );
+    let still_paused = wait_for_unit(&mut app, 1);
+    assert_eq!(still_paused.id, paused.id);
+    assert_eq!(still_paused.unit_control, paused.unit_control);
+
+    app.background_action(StudioBackgroundRunAction::ControlUnits {
+        id: paused.id.clone(),
+        command: UnitRunCommand::Continue { step: 1 },
+    });
+    drain(&mut app);
+    let owner = app.background_runs.as_ref().unwrap().borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(receipt.activity.id, paused.id);
+    assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+    assert!(receipt.applied);
+    let result = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    assert_eq!(result.document_revision, baseline.document_revision);
+    assert_eq!(result.sequence, baseline.sequence + 1);
+    assert_eq!(result.streams, baseline.streams);
+    assert_eq!(fs::read(&path).unwrap(), original);
 }
