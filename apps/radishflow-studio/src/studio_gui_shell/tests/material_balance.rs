@@ -34,6 +34,7 @@ fn frame(
             ..Default::default()
         },
         |ctx| {
+            app.render_background_activity(ctx);
             egui::CentralPanel::default().show(ctx, |ui| app.render_material_balance(ui));
         },
     )
@@ -130,6 +131,134 @@ fn gui_buttons_apply_settings_submit_real_worker_and_render_qualified_material_r
             .is_empty()
     );
 }
+#[test]
+fn material_activity_shows_row_counts_and_waits_for_result_acceptance() {
+    use crate::studio_gui_shell::material_balance::render_progress;
+    use radishflow_studio::WorkspaceRunPhase::{CancelRequested, Preparing, Running};
+    use rf_solver::component_balance::{MaterialBalanceProgress, MaterialBalanceStage::*};
+
+    for (zh, expected) in [
+        (
+            true,
+            [
+                "求解物料方程 · 已求解 2/6 行",
+                "复核物料衡算 · 已求解 6/6 行",
+                "复核结束，等待接收结果 · 已求解 6/6 行",
+            ],
+        ),
+        (
+            false,
+            [
+                "Solving material equations · 2/6 rows solved",
+                "Verifying material balance · 6/6 rows solved",
+                "Verification complete, awaiting result acceptance · 6/6 rows solved",
+            ],
+        ),
+    ] {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                render_progress(ui, Running, None, zh);
+                for (phase, stage, completed_rows) in [
+                    (Preparing, Solving, 0),
+                    (Running, Solving, 2),
+                    (Running, Verifying, 6),
+                    (Running, Completed, 6),
+                    (CancelRequested, Completed, 6),
+                ] {
+                    render_progress(
+                        ui,
+                        phase,
+                        Some(MaterialBalanceProgress {
+                            stage,
+                            completed_rows,
+                            total_rows: 6,
+                        }),
+                        zh,
+                    );
+                }
+            });
+        });
+        assert_eq!(texts(&output), expected);
+        for (_, rect) in rendered_text_rects(&output) {
+            assert!(
+                rect.max.x <= 400.0,
+                "material progress exceeds narrow panel: {rect:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn material_cancellation_disables_both_cancel_buttons_until_reaped() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let activity = owner.borrow().activity().unwrap();
+    click(&mut app, &ctx, "Cancel this calculation");
+    for (locale, waiting, buttons) in [
+        (
+            StudioShellLocale::En,
+            "Cancelling · waiting for the current calculation",
+            [
+                "Cancel this calculation",
+                "Cancel this run",
+                "Calculate material balance",
+            ],
+        ),
+        (
+            StudioShellLocale::ZhCn,
+            "正在取消 · 等待当前计算结束",
+            ["取消本次计算", "取消本次运行", "计算物料衡算"],
+        ),
+    ] {
+        app.locale = locale;
+        let output = frame(&mut app, &ctx, 400.0, vec![]);
+        assert!(texts(&output).contains(&format!("{} · {waiting}", activity.target)));
+        let tree = output.platform_output.accesskit_update.unwrap();
+        for label in buttons {
+            let (_, button) = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == egui::accesskit::Role::Button && node.label() == Some(label)
+                })
+                .unwrap_or_else(|| panic!("missing {label}"));
+            assert!(button.is_disabled(), "{label} is enabled while cancelling");
+        }
+    }
+    drain(&mut app, &ctx);
+    {
+        let owner = owner.borrow();
+        let receipt = owner.history().back().unwrap();
+        assert_eq!(receipt.activity.id, activity.id);
+        assert_eq!(
+            receipt.cancellation,
+            Some(radishflow_studio::WorkspaceRunCancelReason::UserRequested)
+        );
+        assert!(!receipt.applied);
+    }
+    app.locale = StudioShellLocale::En;
+    click(&mut app, &ctx, "Calculate material balance");
+    let rerun = owner.borrow().activity().unwrap();
+    assert_ne!(rerun.id, activity.id);
+    drain(&mut app, &ctx);
+    let owner = owner.borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(receipt.activity.id, rerun.id);
+    assert!(receipt.applied);
+}
+
 #[test]
 fn unfinished_numeric_draft_survives_narrow_bilingual_render_without_showing_old_values() {
     let mut app = app();

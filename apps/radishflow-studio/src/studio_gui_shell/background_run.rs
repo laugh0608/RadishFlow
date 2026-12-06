@@ -1,6 +1,9 @@
 use super::*;
 use radishflow_studio::run_actions::StudioRunReply;
-use radishflow_studio::{StudioBackgroundRunAction as Action, StudioRunId, WorkspaceRunPhase};
+use radishflow_studio::{
+    StudioBackgroundRunAction as Action, StudioRunActivity, StudioRunId, WorkspaceRunPhase,
+};
+use std::borrow::Cow;
 mod unit_controls;
 pub(super) use unit_controls::START_PAUSED;
 
@@ -17,6 +20,24 @@ pub(super) struct PendingRunExit {
 }
 
 impl ReadyAppState {
+    pub(super) fn background_activity_status(
+        &self,
+        activity: &StudioRunActivity,
+    ) -> Cow<'static, str> {
+        if let Some(status) = self.unit_control_status(activity) {
+            return Cow::Owned(status);
+        }
+        Cow::Borrowed(match activity.phase {
+            WorkspaceRunPhase::Preparing => locale::tr(self.locale, "准备中", "Preparing"),
+            WorkspaceRunPhase::Running => locale::tr(self.locale, "运行中", "Running"),
+            WorkspaceRunPhase::CancelRequested => locale::tr(
+                self.locale,
+                "正在取消 · 等待当前计算结束",
+                "Cancelling · waiting for the current calculation",
+            ),
+        })
+    }
+
     pub(super) fn enable_background_runs(&mut self) {
         if self.background_runs.is_some() {
             return;
@@ -265,34 +286,10 @@ impl ReadyAppState {
                 }
             }
         };
-        let phase = match activity.phase {
-            WorkspaceRunPhase::Preparing => {
-                if zh {
-                    "准备中"
-                } else {
-                    "Preparing"
-                }
-            }
-            WorkspaceRunPhase::Running => {
-                if zh {
-                    "运行中"
-                } else {
-                    "Running"
-                }
-            }
-            WorkspaceRunPhase::CancelRequested => {
-                if zh {
-                    "正在取消 · 等待当前计算结束"
-                } else {
-                    "Cancelling · waiting for the current calculation"
-                }
-            }
-        };
-        let control_status = self.unit_control_status(&activity);
+        let phase = self.background_activity_status(&activity);
         let paused = matches!(&activity.unit_control, Some(c) if matches!(c.phase, radishflow_studio::UnitRunPhase::Paused { .. }))
             && !cancelling;
         egui::TopBottomPanel::top("background-run-activity").show(ctx, |ui| {
-            let phase = control_status.as_deref().unwrap_or(phase);
             let status = ui.push_id(("activity-status", activity.number), |ui| {
                 ui.add(egui::Label::new(format!("{kind} #{} · {} · {phase}", activity.number, activity.target))
                     .wrap()
@@ -337,6 +334,11 @@ impl ReadyAppState {
                     }
                     _ => {}
                 }
+            }
+            if matches!(activity.id, StudioRunId::Material(_))
+                && let Some(owner) = &self.background_runs
+            {
+                material_balance::render_progress(ui, activity.phase, owner.borrow().material_progress(), zh);
             }
             if let Ok(elapsed) = activity.submitted_at.elapsed() {
                 ui.small(if zh { format!("已用时 {} 秒", elapsed.as_secs()) } else { format!("Elapsed {} s", elapsed.as_secs()) });

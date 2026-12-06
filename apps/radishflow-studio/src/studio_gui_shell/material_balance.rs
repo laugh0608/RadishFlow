@@ -1,9 +1,13 @@
 //! Local run-page presentation. Formal inputs and qualified results stay in the app.
 use super::*;
 use radishflow_studio::{
-    StudioBackgroundRunAction, flow_actions::FlowEditContext, run_actions::StudioRunAccess,
+    StudioBackgroundRunAction, WorkspaceRunPhase, flow_actions::FlowEditContext,
+    run_actions::StudioRunAccess,
 };
-use rf_solver::component_balance::{MaterialBalancePlan, MixerComponentBalanceProblem};
+use rf_solver::component_balance::{
+    MaterialBalancePlan, MaterialBalanceProgress, MaterialBalanceStage,
+    MixerComponentBalanceProblem,
+};
 use rf_ui::material_balance::{
     MaterialBalanceDraft, MaterialBalanceResultView, MaterialBalanceTable,
 };
@@ -16,6 +20,39 @@ pub(super) struct MaterialPanelState {
 fn label(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
     if zh { cn } else { en }
 }
+
+pub(super) fn render_progress(
+    ui: &mut egui::Ui,
+    phase: WorkspaceRunPhase,
+    progress: Option<MaterialBalanceProgress>,
+    zh: bool,
+) {
+    let (WorkspaceRunPhase::Running, Some(progress)) = (phase, progress) else {
+        return;
+    };
+    let stage = match progress.stage {
+        MaterialBalanceStage::Solving => label(zh, "求解物料方程", "Solving material equations"),
+        MaterialBalanceStage::Verifying => label(zh, "复核物料衡算", "Verifying material balance"),
+        MaterialBalanceStage::Completed => label(
+            zh,
+            "复核结束，等待接收结果",
+            "Verification complete, awaiting result acceptance",
+        ),
+    };
+    let text = if zh {
+        format!(
+            "{stage} · 已求解 {}/{} 行",
+            progress.completed_rows, progress.total_rows
+        )
+    } else {
+        format!(
+            "{stage} · {}/{} rows solved",
+            progress.completed_rows, progress.total_rows
+        )
+    };
+    ui.add(egui::Label::new(text).wrap());
+}
+
 impl ReadyAppState {
     fn material_action(&mut self, action: StudioBackgroundRunAction) {
         match self.platform_host.background_run_action(action) {
@@ -242,17 +279,20 @@ impl ReadyAppState {
             if let Some(activity) = &activity
                 && matches!(activity.id, radishflow_studio::StudioRunId::Material(_))
                 && ui
-                    .button(label(zh, "取消本次计算", "Cancel this calculation"))
+                    .add_enabled(
+                        activity.phase != WorkspaceRunPhase::CancelRequested,
+                        egui::Button::new(label(zh, "取消本次计算", "Cancel this calculation")),
+                    )
                     .clicked()
             {
                 self.material_action(StudioBackgroundRunAction::Cancel(activity.id.clone()));
             }
         });
-        if activity.is_some() {
-            ui.label(label(
-                zh,
-                "已有计算在途；取消后等待退出再释放名额。",
-                "A calculation is active; cancellation releases the worker after it exits.",
+        if let Some(activity) = activity {
+            ui.label(format!(
+                "{} · {}",
+                activity.target,
+                self.background_activity_status(&activity)
             ));
         }
         self.material.draft = Some(draft);
