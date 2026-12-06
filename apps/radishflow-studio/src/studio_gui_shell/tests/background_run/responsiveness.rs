@@ -197,6 +197,108 @@ fn activity_log_returns_to_the_results_table_and_its_opening_button() {
     assert_eq!(current_sequence(&app), baseline);
 }
 
+#[test]
+fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_log() {
+    use super::super::reconnect_picker::node;
+    use egui::accesskit::{Action as AccessibleAction, ActionRequest};
+
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    click_workbench_text(&mut app, &ctx, "Results Table");
+    app.dispatch_ui_command("view.variable_browser");
+    click_workbench_text(&mut app, &ctx, "Search objects / fields / units");
+    let search = "HeAtEr-1";
+    frame(&mut app, &ctx, vec![egui::Event::Text(search.into())]);
+
+    click_workbench_text(&mut app, &ctx, "Run log");
+    let visible = frame(&mut app, &ctx, vec![]);
+    let labels = rendered_text_rects(&visible);
+    for expected in ["Recent runs", search] {
+        assert!(
+            labels.iter().any(|(text, _)| text == expected),
+            "missing {expected}"
+        );
+    }
+    let close = node(
+        visible.platform_output.accesskit_update.as_ref().unwrap(),
+        "Close run log",
+    );
+    let focused = frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            action: AccessibleAction::Focus,
+            target: close,
+            data: None,
+        })],
+    );
+    assert_eq!(
+        focused.platform_output.accesskit_update.unwrap().focus,
+        close
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(app.run_log_origin.is_none());
+    assert!(app.browser_expanded());
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+    let restored = frame(&mut app, &ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    assert_eq!(restored.focus, node(&restored, "Run log"));
+
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    click_workbench_text(&mut app, &ctx, "Cancel this run");
+    drain(&mut app);
+    let receipt = frame(&mut app, &ctx, vec![]);
+    assert!(rendered_text_rects(&receipt).iter().any(|(text, _)| {
+        text.starts_with(&format!("#{} ·", paused.number))
+            && text.contains("Cancelled · Result not accepted")
+    }));
+    click_workbench_text(&mut app, &ctx, "Close run log");
+    let browser = frame(&mut app, &ctx, vec![]);
+    assert!(app.browser_expanded());
+    assert!(
+        rendered_text_rects(&browser)
+            .iter()
+            .any(|(text, _)| text == search)
+    );
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+    assert_eq!(current_sequence(&app), baseline);
+}
+
+#[test]
+fn closing_a_trace_log_in_the_expanded_browser_keeps_the_browser_visible() {
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    click_workbench_text(&mut app, &ctx, "View run log");
+    app.dispatch_ui_command("view.variable_browser");
+    click_workbench_text(&mut app, &ctx, "Close run log");
+    assert!(app.browser_expanded());
+    assert!(app.run_log_origin.is_none());
+    click_workbench_text(&mut app, &ctx, "Close");
+    assert!(!app.browser_expanded());
+    let workbench = frame(&mut app, &ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    assert_ne!(
+        workbench.focus,
+        super::super::reconnect_picker::node(&workbench, "View run log")
+    );
+    assert_eq!(current_sequence(&app), baseline);
+}
+
 fn click_workbench_text(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
     let output = frame(app, ctx, vec![]);
     let pos = rendered_text_rects(&output)

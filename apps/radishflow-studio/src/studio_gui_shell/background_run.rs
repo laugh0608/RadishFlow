@@ -351,6 +351,7 @@ impl ReadyAppState {
         let back_to_trace = self.run_log_origin == Some(RunLogOrigin::ExecutionTrace)
             && self.bottom_drawer_tab == StudioShellBottomDrawerTab::ExecutionTrace
             && self.read_only_project.is_none()
+            && !self.browser_expanded()
             && matches!(
                 self.screen,
                 StudioShellScreen::Workbench | StudioShellScreen::Run | StudioShellScreen::Results
@@ -361,11 +362,7 @@ impl ReadyAppState {
             (false, StudioShellLocale::ZhCn) => "关闭运行日志",
             (false, StudioShellLocale::En) => "Close run log",
         });
-        if back.clicked()
-            || (back.has_focus()
-                && ui
-                    .input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)))
-        {
+        if back.clicked() || escape_on(ui, &back) {
             match self.run_log_origin.take() {
                 Some(RunLogOrigin::Activity(number)) => {
                     self.activity_log_return_focus = Some(number)

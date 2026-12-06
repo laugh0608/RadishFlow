@@ -590,6 +590,9 @@ impl ReadyAppState {
         self.render_background_activity(ctx);
         if self.browser_expanded() {
             self.render_bottom_status_bar(ctx, &window);
+            if self.run_log_origin.is_some() {
+                self.render_bottom_drawer(ctx, &window);
+            }
             self.render_variable_browser(ctx);
             self.render_command_palette(ctx, &window.commands);
             self.render_project_confirmations(ctx, modal_actions);

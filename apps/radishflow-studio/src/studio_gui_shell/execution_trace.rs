@@ -824,11 +824,6 @@ impl ReadyAppState {
     }
 }
 
-fn escape_on(ui: &mut egui::Ui, response: &egui::Response) -> bool {
-    (response.has_focus() || response.lost_focus())
-        && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
