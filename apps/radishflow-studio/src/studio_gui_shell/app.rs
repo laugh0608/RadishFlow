@@ -497,6 +497,15 @@ impl ReadyAppState {
         ctx.with_accessibility_parent(workspace, || self.update_window_contents(ctx, workspace));
     }
 
+    fn project_confirmation_owns_input(&self) -> bool {
+        self.pending_unit_deletion.is_some()
+            || self.pending_format_upgrade.is_some()
+            || self
+                .project_open
+                .pending_close_window_confirmation
+                .is_some()
+    }
+
     fn update_window_contents(&mut self, ctx: &egui::Context, workspace: egui::Id) {
         self.reconcile_reconnect_picker();
         self.reconcile_browser_session();
@@ -509,8 +518,7 @@ impl ReadyAppState {
         if self.render_read_only_project(ctx) {
             return;
         }
-        let confirming =
-            self.pending_unit_deletion.is_some() || self.pending_format_upgrade.is_some();
+        let confirming = self.project_confirmation_owns_input();
         let actions = if confirming {
             ctx.accesskit_node_builder(workspace, |node| node.set_hidden());
             // AccessKit clicks in egui 0.31 target IDs even below a modal backdrop.
@@ -526,9 +534,7 @@ impl ReadyAppState {
             Vec::new()
         };
         self.update_workspace(ctx, actions);
-        if confirming
-            != (self.pending_unit_deletion.is_some() || self.pending_format_upgrade.is_some())
-        {
+        if confirming != self.project_confirmation_owns_input() {
             ctx.request_repaint();
         }
     }

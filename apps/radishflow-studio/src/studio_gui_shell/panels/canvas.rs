@@ -552,6 +552,7 @@ impl ReadyAppState {
         let mut clicked_stream_command = None;
         let mut hovered_stream = false;
         let press_origin = navigation::primary_press_origin(&response);
+        let mut press_on_object = false;
         let pointer = press_origin
             .or_else(|| response.hover_pos())
             .or_else(|| response.interact_pointer_pos())
@@ -630,6 +631,8 @@ impl ReadyAppState {
                 }
             }
             hovered_stream |= stream_response.hovered();
+            press_on_object |=
+                press_origin.is_some_and(|p| stream_response.interact_rect.contains(p));
             if stream_response.clicked() {
                 clicked_stream_command = Some(stream.command_id.clone());
             }
@@ -650,7 +653,7 @@ impl ReadyAppState {
                     .on_hover_text_at_pointer(hint)
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
             }
-            hovered_stream |= press_origin.is_some();
+            press_on_object |= press_origin.is_some();
             if response.clicked_by(egui::PointerButton::Primary) && clicked_stream_command.is_none()
             {
                 ui.memory_mut(|memory| memory.request_focus(id));
@@ -738,6 +741,8 @@ impl ReadyAppState {
                     } else {
                         egui::CursorIcon::Default
                     });
+                press_on_object |=
+                    press_origin.is_some_and(|p| port_response.interact_rect.contains(p));
                 if port_response.hovered() {
                     hovered_port_callout = Some((port_anchor, port));
                 }
@@ -754,6 +759,8 @@ impl ReadyAppState {
                 .on_hover_text(&unit.hover_text)
                 .on_hover_cursor(egui::CursorIcon::Grab);
             hovered_unit |= unit_response.hovered();
+            press_on_object |=
+                press_origin.is_some_and(|p| unit_response.interact_rect.contains(p));
             if unit_response.drag_started()
                 && clicked_port_command.is_none()
                 && hovered_port_callout.is_none()
@@ -877,7 +884,9 @@ impl ReadyAppState {
         );
         self.pan_canvas_from_blank(
             &response,
-            press_origin.filter(|_| can_pan_viewport),
+            press_origin.filter(|_| {
+                pending_edit.is_none() && !press_on_object && self.canvas_unit_drag.is_none()
+            }),
             current_viewport_offset,
         );
         if let Some(drag) = completed_unit_drag {

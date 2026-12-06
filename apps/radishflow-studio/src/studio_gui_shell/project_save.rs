@@ -55,37 +55,40 @@ pub(super) enum PendingFormatUpgrade {
 }
 
 impl ReadyAppState {
-    pub(super) fn save_project(&mut self) {
+    pub(super) fn save_project(&mut self) -> bool {
         let snapshot = self.platform_host.snapshot();
         let Some(path) = snapshot.runtime.workspace_document.project_path.as_ref() else {
-            self.save_project_as_from_picker();
-            return;
+            return self.save_project_as_from_picker();
         };
-        self.request_save_project_as(PathBuf::from(path), false);
+        self.request_save_project_as(PathBuf::from(path), false)
     }
 
-    pub(super) fn save_project_as_from_picker(&mut self) {
+    pub(super) fn save_project_as_from_picker(&mut self) -> bool {
         if !self.project_dialogs_available() {
-            return;
+            return false;
         }
         let Some(path) = self.project_file_picker.pick_save_project_file() else {
             self.cancel_project_save("Save As canceled", "Current workspace remains open.");
-            return;
+            return false;
         };
-        self.request_save_project_as(path, true);
+        self.request_save_project_as(path, true)
     }
 
-    pub(super) fn request_save_project_as(&mut self, path: PathBuf, confirm_overwrite: bool) {
+    pub(super) fn request_save_project_as(
+        &mut self,
+        path: PathBuf,
+        confirm_overwrite: bool,
+    ) -> bool {
         self.project_open.pending_save_as_overwrite = None;
         self.pending_format_upgrade = None;
         if self.read_only_project.is_some() {
-            return;
+            return false;
         }
         let prepared = match self.platform_host.prepare_flow_plan_save(&path) {
             Ok(value) => value.map(Box::new),
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                return;
+                return false;
             }
         };
         if let Some(prepared) = prepared {
@@ -95,22 +98,21 @@ impl ReadyAppState {
                     prepared,
                     overwrite,
                 });
-            } else {
-                self.dispatch_project_save(
-                    path,
-                    StudioDocumentLifecycleCommand::SavePreparedFlowPlan {
-                        prepared,
-                        capability_confirmed: false,
-                    },
-                );
+                return false;
             }
-            return;
+            return self.dispatch_project_save(
+                path,
+                StudioDocumentLifecycleCommand::SavePreparedFlowPlan {
+                    prepared,
+                    capability_confirmed: false,
+                },
+            );
         }
         let compatibility = match self.platform_host.project_save_compatibility(&path) {
             Ok(value) => value,
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                return;
+                return false;
             }
         };
         let check_overwrite = confirm_overwrite && !self.is_current_project_path(&path);
@@ -119,7 +121,7 @@ impl ReadyAppState {
                 Ok(value) => value,
                 Err(error) => {
                     self.record_project_save_failure(path, &error);
-                    return;
+                    return false;
                 }
             };
             let overwrite = check_overwrite && target_sha256.is_some();
@@ -146,7 +148,7 @@ impl ReadyAppState {
                         compatibility,
                     },
                 });
-                return;
+                return false;
             }
             if let Some(compatibility) = compatibility {
                 self.pending_format_upgrade = Some(PendingFormatUpgrade::Legacy {
@@ -154,10 +156,10 @@ impl ReadyAppState {
                     review: capture_review(),
                     compatibility,
                 });
-                return;
+                return false;
             }
         }
-        self.execute_project_save(path, false);
+        self.execute_project_save(path, false)
     }
 
     pub(super) fn confirm_format_upgrade(&mut self) -> bool {
@@ -297,11 +299,11 @@ impl ReadyAppState {
         });
     }
 
-    pub(super) fn confirm_pending_save_as_overwrite(&mut self) {
+    pub(super) fn confirm_pending_save_as_overwrite(&mut self) -> bool {
         let Some(PendingSaveAs { path, action }) =
             self.project_open.pending_save_as_overwrite.take()
         else {
-            return;
+            return false;
         };
         match action {
             SaveAsAction::Retry => self.request_save_project_as(path, true),
@@ -310,7 +312,7 @@ impl ReadyAppState {
                 compatibility,
             } => {
                 if !self.validate_save_review(&path, &review, compatibility.as_ref()) {
-                    return;
+                    return false;
                 }
                 if let Some(compatibility) = compatibility {
                     self.pending_format_upgrade = Some(PendingFormatUpgrade::Legacy {
@@ -318,8 +320,9 @@ impl ReadyAppState {
                         review,
                         compatibility,
                     });
+                    false
                 } else {
-                    self.execute_project_save(path, false);
+                    self.execute_project_save(path, false)
                 }
             }
         }
@@ -440,7 +443,9 @@ impl ReadyAppState {
                 }
                 if save_as.clicked() {
                     self.pending_format_upgrade = None;
-                    self.save_project_as_from_picker();
+                    if self.save_project_as_from_picker() && self.finish_saved_close() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 }
                 if cancel.clicked() {
                     self.cancel_project_save("已取消升级", "文件、保存基线和草稿保持不变。");
@@ -553,7 +558,9 @@ impl ReadyAppState {
                 }
                 if save_as.clicked() {
                     self.pending_format_upgrade = None;
-                    self.save_project_as_from_picker();
+                    if self.save_project_as_from_picker() && self.finish_saved_close() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 }
                 if confirm.clicked() {
                     self.confirm_save_and_maybe_close(ctx);

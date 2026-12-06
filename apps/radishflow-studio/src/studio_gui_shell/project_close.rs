@@ -110,6 +110,14 @@ impl ReadyAppState {
         let Some(pending) = self.project_open.pending_close_window_confirmation else {
             return;
         };
+        if let Some(review) = &self.project_open.pending_save_as_overwrite {
+            self.render_close_save_target(
+                ctx,
+                review.button_label(),
+                review.path.display().to_string(),
+            );
+            return;
+        }
         let state = self
             .platform_host
             .snapshot()
@@ -182,6 +190,46 @@ impl ReadyAppState {
         }
     }
 
+    fn render_close_save_target(&mut self, ctx: &egui::Context, action: ShellText, path: String) {
+        let response = egui::Modal::new(egui::Id::new((
+            "close-save-target",
+            self.locale.text(action),
+        )))
+        .show(ctx, |ui| {
+            ui.set_width((ctx.screen_rect().width() - 32.0).clamp(240.0, 520.0));
+            ui.heading(self.locale.text(action));
+            if action == ShellText::ConfirmSaveAsOverwrite {
+                ui.label(locale::tr(
+                    self.locale,
+                    "将用当前工程替换以下文件。",
+                    "Replace this file with the current project.",
+                ));
+                render_wrapped_label(ui, &path);
+            } else if let Some(notice) = &self.project_open.notice {
+                render_wrapped_label(ui, &notice.detail);
+            }
+            ui.horizontal_wrapped(|ui| {
+                let cancel = ui.button(self.locale.text(ShellText::CancelSaveAsOverwrite));
+                let confirm = ui.button(self.locale.text(action));
+                if !cancel.has_focus() && !confirm.has_focus() && !confirm.lost_focus() {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() {
+                    self.cancel_pending_save_as_overwrite();
+                }
+                if confirm.clicked()
+                    && self.confirm_pending_save_as_overwrite()
+                    && self.finish_saved_close()
+                {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+        });
+        if response.should_close() {
+            self.cancel_pending_save_as_overwrite();
+        }
+    }
+
     pub(super) fn save_pending_close_window(&mut self) -> bool {
         let Some(pending) = self.project_open.pending_close_window_confirmation else {
             return false;
@@ -202,13 +250,7 @@ impl ReadyAppState {
                 return self.finish_saved_close();
             }
         }
-        self.save_project();
-        if self.pending_format_upgrade.is_some()
-            || self.project_open.pending_save_as_overwrite.is_some()
-        {
-            return false;
-        }
-        self.finish_saved_close()
+        self.save_project() && self.finish_saved_close()
     }
 
     pub(super) fn record_close_layout_result(&mut self, saved: bool) {

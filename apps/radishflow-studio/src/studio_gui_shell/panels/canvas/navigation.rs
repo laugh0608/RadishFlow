@@ -74,23 +74,51 @@ pub(super) fn reveal_offset(
     visible.center() - target.center()
 }
 
+fn local_pointer_position(response: &egui::Response, point: egui::Pos2) -> egui::Pos2 {
+    response
+        .ctx
+        .layer_transform_from_global(response.layer_id)
+        .map_or(point, |transform| transform * point)
+}
+
+fn primary_button_position(input: &egui::InputState, down: bool) -> Option<egui::Pos2> {
+    input.events.iter().rev().find_map(|event| match event {
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            ..
+        } if *pressed == down => Some(*pos),
+        _ => None,
+    })
+}
+
 pub(super) fn primary_press_origin(response: &egui::Response) -> Option<egui::Pos2> {
-    if !response.is_pointer_button_down_on() {
+    let ctx = &response.ctx;
+    let origin = ctx.input(|input| {
+        if !input.pointer.primary_pressed() || input.key_pressed(egui::Key::Escape) {
+            return None;
+        }
+        if response.is_pointer_button_down_on() {
+            return input.pointer.press_origin();
+        }
+        // A complete drag can arrive in one frame without egui capturing the canvas.
+        if input.pointer.primary_released()
+            && !input.pointer.primary_down()
+            && !input.pointer.primary_clicked()
+        {
+            return primary_button_position(input, true);
+        }
+        None
+    })?;
+    if !response.enabled()
+        || ctx.layer_id_at(origin) != Some(response.layer_id)
+        || !ctx.memory(|memory| memory.allows_interaction(response.layer_id))
+    {
         return None;
     }
-    let origin = response.ctx.input(|input| {
-        if input.pointer.primary_pressed() {
-            input.pointer.press_origin()
-        } else {
-            None
-        }
-    })?;
-    Some(
-        response
-            .ctx
-            .layer_transform_from_global(response.layer_id)
-            .map_or(origin, |transform| transform * origin),
-    )
+    let origin = local_pointer_position(response, origin);
+    response.interact_rect.contains(origin).then_some(origin)
 }
 
 impl ReadyAppState {
@@ -142,23 +170,37 @@ impl ReadyAppState {
                 pointer_origin,
             });
         }
-        if let Some(drag) = self.canvas_viewport_drag
-            && (response.dragged_by(egui::PointerButton::Primary)
-                || response.drag_stopped_by(egui::PointerButton::Primary))
-            && let Some(pointer) = response.interact_pointer_pos()
-        {
-            let offset = drag.start_offset + (pointer - drag.pointer_origin);
-            if offset != viewport_offset
-                && let CanvasViewportSave::Failed(reason) =
+        let Some(drag) = self.canvas_viewport_drag else {
+            return;
+        };
+        let pointer = response.ctx.input(|input| {
+            if input.key_pressed(egui::Key::Escape) {
+                self.canvas_viewport_drag = None;
+                return None;
+            }
+            // A release can follow the first motion before egui starts a drag.
+            if input.pointer.primary_released() && !input.pointer.primary_clicked() {
+                return primary_button_position(input, false);
+            }
+            if response.dragged() && input.pointer.primary_down() {
+                return input.pointer.interact_pos();
+            }
+            None
+        });
+        if let Some(pointer) = pointer {
+            let offset = drag.start_offset
+                + (local_pointer_position(response, pointer) - drag.pointer_origin);
+            if offset != viewport_offset {
+                if let CanvasViewportSave::Failed(reason) =
                     self.update_canvas_viewport_offset(offset)
-            {
-                self.platform_host
-                    .record_activity_line(format!("save canvas viewport failed {reason}"));
+                {
+                    self.platform_host
+                        .record_activity_line(format!("save canvas viewport failed {reason}"));
+                }
+                response.ctx.request_repaint();
             }
         }
-        if self.canvas_viewport_drag.is_some()
-            && !response.ctx.input(|input| input.pointer.primary_down())
-        {
+        if !response.ctx.input(|input| input.pointer.primary_down()) {
             self.canvas_viewport_drag = None;
         }
     }

@@ -40,6 +40,24 @@ fn drag(app: &mut ReadyAppState, ctx: &egui::Context, start: egui::Pos2, end: eg
     }
 }
 
+fn drag_in_one_frame(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    from: egui::Pos2,
+    to: egui::Pos2,
+) {
+    paint_frame(app, ctx, Some(egui::Event::PointerMoved(from)));
+    paint_frame(
+        app,
+        ctx,
+        [
+            button(from, true),
+            egui::Event::PointerMoved(to),
+            button(to, false),
+        ],
+    );
+}
+
 struct StreamPoints {
     line: egui::Pos2,
     label: egui::Pos2,
@@ -161,6 +179,32 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
         app.canvas_initial_viewport_fit.offset, start,
         "pan starts only on blank canvas"
     );
+    for from in [points.line, points.label] {
+        drag_in_one_frame(&mut app, &ctx, from, points.blank);
+        assert_eq!(app.canvas_initial_viewport_fit.offset, start);
+    }
+    // Ending over a stream still pans when the press was on blank canvas.
+    drag_in_one_frame(&mut app, &ctx, points.blank, points.line);
+    let panned = start + (points.line - points.blank);
+    assert_eq!(app.canvas_initial_viewport_fit.offset, panned);
+    let blank = stream_points(&mut app, &ctx).blank;
+    let delta = egui::vec2(-14.0, 11.0);
+    paint_frame(
+        &mut app,
+        &ctx,
+        [egui::Event::PointerMoved(blank), button(blank, true)],
+    );
+    paint_frame(
+        &mut app,
+        &ctx,
+        [
+            egui::Event::PointerMoved(blank + delta),
+            button(blank + delta, false),
+        ],
+    );
+    let panned = panned + delta;
+    assert_eq!(app.canvas_initial_viewport_fit.offset, panned);
+    let points = stream_points(&mut app, &ctx);
     let blank = points.blank;
     let end = blank + egui::vec2(62.0, -44.0);
     let other = temp.path().join("damaged.rfproj.json");
@@ -177,7 +221,7 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
     drag(&mut app, &ctx, blank, end);
     assert_eq!(
         app.canvas_initial_viewport_fit.offset,
-        start + (end - blank)
+        panned + (end - blank)
     );
     assert_eq!(
         app.platform_host.snapshot().runtime.active_inspector_target,
@@ -195,6 +239,6 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
     }
     assert_eq!(
         app.canvas_initial_viewport_fit.offset,
-        start + (end - blank)
+        panned + (end - blank)
     );
 }
