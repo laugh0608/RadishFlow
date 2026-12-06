@@ -1,4 +1,5 @@
 use super::*;
+use radishflow_studio::run_actions::StudioRunReply;
 use radishflow_studio::{StudioBackgroundRunAction as Action, StudioRunId, WorkspaceRunPhase};
 mod unit_controls;
 pub(super) use unit_controls::START_PAUSED;
@@ -21,10 +22,15 @@ impl ReadyAppState {
         self.background_runs = Some(owner);
     }
     pub(super) fn background_action(&mut self, action: Action) {
+        let polling = matches!(action, Action::Poll { .. });
         match self.platform_host.background_run_action(action) {
             Ok(reply) => {
                 if let Some(submission) = reply.submission {
-                    self.record_run_reply(&submission);
+                    if polling {
+                        self.log_run_reply(&submission);
+                    } else {
+                        self.present_run_command_reply(&submission);
+                    }
                 }
                 let zh = self.locale == StudioShellLocale::ZhCn;
                 if let Some(message) = reply
@@ -57,25 +63,26 @@ impl ReadyAppState {
                 .record_activity_line(format!("Background calculation: {error}")),
         }
     }
-    pub(super) fn record_run_reply(
-        &mut self,
-        reply: &radishflow_studio::run_actions::StudioRunReply,
-    ) {
+    pub(super) fn present_run_command_reply(&mut self, reply: &StudioRunReply) {
+        if matches!(reply, StudioRunReply::Accepted(_)) {
+            self.execution_trace.follow_latest();
+            self.open_execution_trace();
+        }
+        self.log_run_reply(reply);
+    }
+
+    fn log_run_reply(&mut self, reply: &StudioRunReply) {
         use radishflow_studio::run_actions::{
             StudioRunRejection as Rejection, StudioRunReply as Reply,
         };
         let zh = self.locale == StudioShellLocale::ZhCn;
         let message: String = match reply {
-            Reply::Accepted(_) => {
-                self.execution_trace.follow_latest();
-                self.open_execution_trace();
-                if zh {
-                    "计算已受理。"
-                } else {
-                    "Calculation accepted."
-                }
-                .into()
+            Reply::Accepted(_) => if zh {
+                "计算已受理。"
+            } else {
+                "Calculation accepted."
             }
+            .into(),
             Reply::AlreadyRunning(_) => if zh {
                 "本次输入已有计算正在运行。"
             } else {

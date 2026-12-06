@@ -22,7 +22,7 @@ impl ReadyAppState {
             Ok(reply) => {
                 self.material.notice = None;
                 if let Some(submission) = reply.submission {
-                    self.record_run_reply(&submission);
+                    self.present_run_command_reply(&submission);
                 }
             }
             Err(error) => {

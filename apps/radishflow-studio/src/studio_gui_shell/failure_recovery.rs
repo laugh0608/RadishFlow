@@ -54,7 +54,7 @@ impl ReadyAppState {
                     &outcome.dispatch
                     && let Some(receipt) = &run.formal_receipt
                 {
-                    self.record_run_reply(receipt);
+                    self.present_run_command_reply(receipt);
                 }
                 if matches!(&outcome.dispatch, radishflow_studio::StudioAppResultDispatch::WorkspaceRun(run)
                     if matches!(run.outcome, radishflow_studio::StudioWorkspaceRunOutcome::Background(_)))

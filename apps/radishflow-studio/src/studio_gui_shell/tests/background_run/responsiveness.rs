@@ -53,11 +53,16 @@ fn active_flow_recalculates_the_latest_input_once_after_a_draft_is_discarded() {
         app.platform_host.modeling_inputs().workspace.flow_result(),
         FlowResultView::Stale { .. }
     ));
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
     app.dispatch_inspector_field_draft_discard(
         radishflow_studio::inspector_draft_discard_command_id(field),
     );
     drain(&mut app);
     assert_eq!(current_sequence(&app), baseline + 1);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
     let model = &app.platform_host.modeling_inputs().workspace;
     let result = model.snapshot_history.back().unwrap();
     assert_eq!(result.document_revision, revision);
@@ -75,6 +80,99 @@ fn active_flow_recalculates_the_latest_input_once_after_a_draft_is_discarded() {
         assert!(!app.background_busy());
     }
     assert_eq!(current_sequence(&app), baseline + 1);
+}
+
+#[test]
+fn automatic_run_preserves_the_open_log_and_reviewed_step() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    for _ in 0..2 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+
+    click_workbench_text(&mut app, &ctx, "#2 · Completed");
+    for selection_key in [egui::Key::End, egui::Key::Enter] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(selection_key, egui::Modifiers::NONE)],
+        );
+    }
+    click_workbench_text(&mut app, &ctx, "2  Completed  ·  Heater");
+    click_workbench_text(&mut app, &ctx, "View run log");
+    assert!(app.background_run_details_open);
+
+    app.dispatch_ui_command("run_panel.set_active");
+    app.poll_background_runs(&ctx);
+    assert!(app.background_busy());
+    assert!(
+        app.background_run_details_open,
+        "automatic acceptance closed the run log"
+    );
+    assert!(
+        app.platform_host
+            .gui_activity_lines()
+            .last()
+            .unwrap()
+            .contains("Calculation accepted.")
+    );
+    drain(&mut app);
+    assert!(app.background_run_details_open);
+    assert_eq!(current_sequence(&app), 3);
+
+    click_workbench_text(&mut app, &ctx, "Back to execution trace");
+    let output = frame(&mut app, &ctx, vec![]);
+    let labels = rendered_text_rects(&output);
+    for expected in ["#1 · Completed", "Step 2 · Completed", "Current result #3"] {
+        assert!(
+            labels.iter().any(|(label, _)| label == expected),
+            "missing {expected}"
+        );
+    }
+
+    app.show_background_run_details();
+    start_flow(&mut app);
+    assert!(!app.background_run_details_open);
+    drain(&mut app);
+    let output = frame(&mut app, &ctx, vec![]);
+    let labels = rendered_text_rects(&output);
+    for expected in ["#4 · Completed", "Current result #4", "View results"] {
+        assert!(
+            labels.iter().any(|(label, _)| label == expected),
+            "missing {expected}"
+        );
+    }
+}
+
+fn click_workbench_text(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
+    let output = frame(app, ctx, vec![]);
+    let pos = rendered_text_rects(&output)
+        .iter()
+        .find(|(text, _)| text == label)
+        .unwrap_or_else(|| panic!("missing control {label}"))
+        .1
+        .center();
+    click_workbench_at(app, ctx, pos);
+}
+
+fn click_workbench_at(app: &mut ReadyAppState, ctx: &egui::Context, pos: egui::Pos2) {
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::PointerButton {
+                    pos,
+                    pressed,
+                    button: egui::PointerButton::Primary,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+    }
 }
 
 #[test]
@@ -306,21 +404,7 @@ fn draft_feed_pressure(app: &mut ReadyAppState, ctx: &egui::Context, output: &eg
         ((bounds.x0 + bounds.x1) / 2.0) as f32,
         ((bounds.y0 + bounds.y1) / 2.0) as f32,
     );
-    for pressed in [true, false] {
-        frame(
-            app,
-            ctx,
-            vec![
-                egui::Event::PointerMoved(pos),
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
-        );
-    }
+    click_workbench_at(app, ctx, pos);
     let primary = egui::Modifiers {
         command: true,
         mac_cmd: cfg!(target_os = "macos"),
