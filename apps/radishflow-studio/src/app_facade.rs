@@ -489,6 +489,12 @@ impl StudioAppFacade {
         app_state: &mut AppState,
         mode: SimulationMode,
     ) -> StudioWorkspaceModeDispatch {
+        if app_state.workspace.solve_session.mode == SimulationMode::Hold
+            && mode == SimulationMode::Active
+            && let Some(background) = &self.background
+        {
+            background.owner.borrow_mut().workspace_reactivated();
+        }
         app_state.set_simulation_mode(mode);
         app_state.push_log(
             AppLogLevel::Info,

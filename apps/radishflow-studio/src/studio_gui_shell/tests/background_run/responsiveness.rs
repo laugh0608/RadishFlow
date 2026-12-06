@@ -77,6 +77,74 @@ fn active_flow_recalculates_the_latest_input_once_after_a_draft_is_discarded() {
     assert_eq!(current_sequence(&app), baseline + 1);
 }
 
+#[test]
+fn reactivating_after_convergence_runs_the_same_revision_once() {
+    let mut app = flow_app();
+    let revision = app.platform_host.document().revision;
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    let first = current_sequence(&app);
+    app.dispatch_ui_command("run_panel.set_hold");
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), first);
+
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), first + 1);
+    drain(&mut app);
+    let owner = app.background_runs.as_ref().unwrap().borrow();
+    assert_eq!(owner.history().len(), 2);
+    assert_ne!(
+        owner.history()[0].activity.id,
+        owner.history()[1].activity.id
+    );
+    assert!(owner.history().iter().all(|run| run.applied));
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(
+        workspace.snapshot_history.back().unwrap().document_revision,
+        revision
+    );
+    assert_eq!(workspace.solve_session.pending_reason, None);
+}
+
+#[test]
+fn reactivating_after_user_cancellation_accepts_only_the_new_run() {
+    let mut app = flow_app();
+    app.dispatch_ui_command("run_panel.set_active");
+    app.poll_background_runs(&egui::Context::default());
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let original = owner.borrow().activity().unwrap();
+    app.command_palette.open();
+    app.capture_background_palette_target();
+    app.dispatch_ui_command(format!("background.cancel.{}", original.number));
+    drain(&mut app);
+    assert_eq!(owner.borrow().history().len(), 1);
+    assert!(!owner.borrow().history()[0].applied);
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .solve_session
+            .mode,
+        SimulationMode::Hold
+    );
+
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    let owner = owner.borrow();
+    assert_eq!(owner.history().len(), 2);
+    assert_ne!(owner.history()[1].activity.id, original.id);
+    assert!(owner.history()[1].applied);
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .snapshot_history
+            .len(),
+        1
+    );
+}
+
 fn workbench_with_current_result() -> (ReadyAppState, egui::Context, u64) {
     let mut app = flow_app();
     app.locale = StudioShellLocale::En;

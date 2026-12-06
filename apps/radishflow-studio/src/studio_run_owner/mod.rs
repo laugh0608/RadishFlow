@@ -544,6 +544,11 @@ impl StudioRunOwner {
             self.history.pop_front();
         }
     }
+    pub(crate) fn workspace_reactivated(&mut self) {
+        // An explicit Hold -> Active transition requests a check even at the same revision.
+        self.last_auto_attempt = None;
+    }
+
     fn record_automatic_attempt(&mut self, app: &AppState) {
         self.waiting_for_flow_drafts = false;
         self.last_auto_attempt = Some((
