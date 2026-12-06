@@ -278,14 +278,20 @@ impl ReadyAppState {
             }
             if let Some(activity) = &activity
                 && matches!(activity.id, radishflow_studio::StudioRunId::Material(_))
-                && ui
-                    .add_enabled(
-                        activity.phase != WorkspaceRunPhase::CancelRequested,
-                        egui::Button::new(label(zh, "取消本次计算", "Cancel this calculation")),
-                    )
-                    .clicked()
             {
-                self.material_action(StudioBackgroundRunAction::Cancel(activity.id.clone()));
+                ui.push_id(("material-cancel", activity.number), |ui| {
+                    if ui
+                        .add_enabled(
+                            activity.phase != WorkspaceRunPhase::CancelRequested,
+                            egui::Button::new(label(zh, "取消本次计算", "Cancel this calculation")),
+                        )
+                        .clicked()
+                    {
+                        self.material_action(StudioBackgroundRunAction::Cancel(
+                            activity.id.clone(),
+                        ));
+                    }
+                });
             }
         });
         if let Some(activity) = activity {

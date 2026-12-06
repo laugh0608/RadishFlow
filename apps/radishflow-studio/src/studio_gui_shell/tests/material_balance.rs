@@ -53,7 +53,7 @@ fn find(shape: &egui::Shape, label: &str) -> Option<egui::Pos2> {
         _ => None,
     }
 }
-fn click(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
+fn press(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) -> egui::Pos2 {
     let output = frame(app, ctx, 900.0, vec![]);
     let pos = output
         .shapes
@@ -74,6 +74,9 @@ fn click(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
             },
         ],
     );
+    pos
+}
+fn release(app: &mut ReadyAppState, ctx: &egui::Context, pos: egui::Pos2) {
     frame(
         app,
         ctx,
@@ -85,6 +88,10 @@ fn click(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
             modifiers: egui::Modifiers::NONE,
         }],
     );
+}
+fn click(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
+    let pos = press(app, ctx, label);
+    release(app, ctx, pos);
 }
 fn drain(app: &mut ReadyAppState, ctx: &egui::Context) {
     let until = Instant::now() + Duration::from_secs(10);
@@ -193,6 +200,52 @@ fn material_activity_shows_row_counts_and_waits_for_result_acceptance() {
                 "material progress exceeds narrow panel: {rect:?}"
             );
         }
+    }
+}
+
+#[test]
+fn releasing_cancel_pressed_on_a_completed_material_run_leaves_its_successor_running() {
+    for button in ["Cancel this calculation", "Cancel this run"] {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        click(&mut app, &ctx, "Apply settings");
+        click(&mut app, &ctx, "Calculate material balance");
+        let owner = app.background_runs.as_ref().unwrap().clone();
+        let first = owner.borrow().activity().unwrap();
+        let pos = press(&mut app, &ctx, button);
+        drain(&mut app, &ctx);
+        let expected = FlowEditContext::capture(&app.platform_host.modeling_inputs().workspace);
+        app.background_action(Action::RunMaterial {
+            expected,
+            access: StudioRunAccess::Allowed,
+        });
+        let second = owner.borrow().activity().unwrap();
+        assert_ne!(first.id, second.id);
+        frame(&mut app, &ctx, 900.0, vec![]);
+        release(&mut app, &ctx, pos);
+        drain(&mut app, &ctx);
+
+        let owner = owner.borrow();
+        assert_eq!(owner.history().len(), 2);
+        for (receipt, activity) in owner.history().iter().zip([&first, &second]) {
+            assert_eq!(receipt.activity.id, activity.id);
+            assert_eq!(
+                receipt.cancellation, None,
+                "{button} cancelled a different run"
+            );
+            assert!(receipt.applied);
+        }
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        let MaterialBalanceResultView::Current { solution, origin } =
+            workspace.material_balance_result()
+        else {
+            panic!("expected the second calculation's result");
+        };
+        assert_eq!(
+            radishflow_studio::StudioRunId::Material(origin.qualification().run_id().clone()),
+            second.id
+        );
+        assert!((solution.values.total_molar_flow_mol_s - 5.0).abs() < 1e-12);
     }
 }
 
