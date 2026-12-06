@@ -326,6 +326,54 @@ fn automatic_latest_input_eligible_once_but_clear_results_and_detach_do_not_rest
 }
 
 #[test]
+fn automatic_run_waits_for_both_plan_and_inspector_drafts_and_respects_hold() {
+    use rf_solver::equation_oriented::{EquationOptions, FixedBoundary};
+    use rf_ui::flow_plan::{FlowPlanConfiguration, FlowPlanDraft};
+    use rf_ui::{InspectorTarget, StreamInspectorDraftField};
+
+    let mut app = app();
+    let mut owner = StudioRunOwner::default();
+    app.set_simulation_mode(SimulationMode::Active);
+    let stream = rf_types::StreamId::new("stream-feed");
+    app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
+    app.update_stream_inspector_draft(&stream, StreamInspectorDraftField::Name, "pending")
+        .unwrap();
+    let draft = FlowPlanDraft::new(
+        &app.workspace,
+        FlowPlanConfiguration::EquationOriented(EquationOptions::new(FixedBoundary {
+            temperature_k: 300.0,
+            pressure_pa: 650000.0,
+        })),
+    );
+    app.workspace.flow_plan.set_draft(draft);
+    let (root, index) = cache();
+    let submit = owner
+        .submit_flow(
+            &mut app,
+            root,
+            &index,
+            &WorkspaceRunCommand::automatic_preferred(),
+            SystemTime::now(),
+        )
+        .unwrap();
+    assert!(
+        matches!(submit, StudioRunSubmission::Flow(WorkspaceRunSubmission::Blocked(
+        crate::WorkspaceRunBlock::Preflight(ref blocked))) if blocked.reason == crate::StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts)
+    );
+    assert!(!owner.should_attempt_automatic(&app));
+    app.workspace.flow_plan.discard_draft();
+    assert!(!owner.should_attempt_automatic(&app));
+    app.set_simulation_mode(SimulationMode::Hold);
+    app.discard_stream_inspector_draft(&stream, StreamInspectorDraftField::Name)
+        .unwrap();
+    assert!(!owner.should_attempt_automatic(&app));
+    app.set_simulation_mode(SimulationMode::Active);
+    assert!(owner.should_attempt_automatic(&app));
+    owner.detach(&mut app);
+    assert!(!owner.should_attempt_automatic(&app));
+}
+
+#[test]
 fn bounded_history_under_repeated_real_calculations() {
     let mut app = app();
     let mut owner = StudioRunOwner::default();

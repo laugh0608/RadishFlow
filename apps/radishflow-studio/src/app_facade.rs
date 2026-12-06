@@ -648,13 +648,15 @@ fn map_workspace_solve_dispatch(dispatch: WorkspaceSolveDispatch) -> StudioWorks
 pub(crate) fn workspace_pending_inspector_draft_block(
     app_state: &AppState,
 ) -> Option<StudioWorkspaceRunBlocked> {
-    let invalid_draft_count = app_state
-        .workspace
-        .drafts
-        .fields
-        .values()
-        .filter(|draft| draft_validation(draft) == rf_ui::DraftValidationState::Invalid)
-        .count();
+    let mut invalid_draft_count = 0;
+    let mut dirty_draft_count = 0;
+    for validation in blocking_inspector_drafts(app_state) {
+        if validation == rf_ui::DraftValidationState::Invalid {
+            invalid_draft_count += 1;
+        } else {
+            dirty_draft_count += 1;
+        }
+    }
     if invalid_draft_count > 0 {
         return Some(StudioWorkspaceRunBlocked {
             reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
@@ -665,13 +667,6 @@ pub(crate) fn workspace_pending_inspector_draft_block(
         });
     }
 
-    let dirty_draft_count = app_state
-        .workspace
-        .drafts
-        .fields
-        .values()
-        .filter(|draft| draft_is_dirty(draft))
-        .count();
     if dirty_draft_count > 0 {
         return Some(StudioWorkspaceRunBlocked {
             reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
@@ -683,6 +678,19 @@ pub(crate) fn workspace_pending_inspector_draft_block(
     }
 
     None
+}
+
+fn blocking_inspector_drafts(app: &AppState) -> impl Iterator<Item = rf_ui::DraftValidationState> {
+    app.workspace.drafts.fields.values().filter_map(|draft| {
+        let validation = draft_validation(draft);
+        (validation == rf_ui::DraftValidationState::Invalid || draft_is_dirty(draft))
+            .then_some(validation)
+    })
+}
+
+pub(crate) fn workspace_flow_drafts_block_run(app: &AppState) -> bool {
+    app.workspace.flow_plan.draft_blocks_run_and_output()
+        || blocking_inspector_drafts(app).next().is_some()
 }
 
 fn workspace_modeling_readiness_block(app_state: &AppState) -> Option<StudioWorkspaceRunBlocked> {

@@ -30,6 +30,53 @@ fn paused_flow_keeps_repainting_and_accepts_an_inspector_edit() {
     assert_cancelled_then_reruns(&mut app, paused, baseline);
 }
 
+#[test]
+fn active_flow_recalculates_the_latest_input_once_after_a_draft_is_discarded() {
+    let mut app = flow_app();
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    let baseline = current_sequence(&app);
+    let field = "stream:stream-feed:temperature_k";
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed");
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(field),
+        "1e-",
+    );
+    commit_pressure(&mut app, "110000");
+    let revision = app.platform_host.document().revision;
+    let ctx = egui::Context::default();
+    for _ in 0..3 {
+        app.poll_background_runs(&ctx);
+        assert!(!app.background_busy());
+    }
+    assert!(matches!(
+        app.platform_host.modeling_inputs().workspace.flow_result(),
+        FlowResultView::Stale { .. }
+    ));
+    app.dispatch_inspector_field_draft_discard(
+        radishflow_studio::inspector_draft_discard_command_id(field),
+    );
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), baseline + 1);
+    let model = &app.platform_host.modeling_inputs().workspace;
+    let result = model.snapshot_history.back().unwrap();
+    assert_eq!(result.document_revision, revision);
+    assert_eq!(
+        result
+            .streams
+            .iter()
+            .find(|s| s.stream_id.as_str() == "stream-feed")
+            .unwrap()
+            .pressure_pa,
+        110_000.0
+    );
+    for _ in 0..3 {
+        app.poll_background_runs(&ctx);
+        assert!(!app.background_busy());
+    }
+    assert_eq!(current_sequence(&app), baseline + 1);
+}
+
 fn workbench_with_current_result() -> (ReadyAppState, egui::Context, u64) {
     let mut app = flow_app();
     app.locale = StudioShellLocale::En;

@@ -77,6 +77,7 @@ pub struct StudioRunOwner {
     next_number: u64,
     accepting: bool,
     last_auto_attempt: Option<(FlowRunQualification, Option<rf_ui::SolvePendingReason>)>,
+    waiting_for_flow_drafts: bool,
 }
 impl std::fmt::Debug for StudioRunOwner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -96,6 +97,7 @@ impl Default for StudioRunOwner {
             next_number: 0,
             accepting: true,
             last_auto_attempt: None,
+            waiting_for_flow_drafts: false,
         }
     }
 }
@@ -216,11 +218,19 @@ impl StudioRunOwner {
                 now,
             );
         }
-        if !matches!(submission, WorkspaceRunSubmission::Busy(_)) {
-            self.last_auto_attempt = Some((
-                app.flow_run_qualification(),
-                app.workspace.solve_session.pending_reason,
-            ));
+        match &submission {
+            WorkspaceRunSubmission::Busy(_) => {}
+            WorkspaceRunSubmission::Blocked(crate::WorkspaceRunBlock::Preflight(blocked))
+                if matches!(
+                    blocked.reason,
+                    crate::StudioWorkspaceRunBlockedReason::PendingInspectorDrafts
+                        | crate::StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts
+                ) =>
+            {
+                // Discarding a draft can reopen preflight without changing the input revision.
+                self.waiting_for_flow_drafts = true;
+            }
+            _ => self.record_automatic_attempt(app),
         }
         Ok(StudioRunSubmission::Flow(submission))
     }
@@ -412,10 +422,7 @@ impl StudioRunOwner {
         if let Some(run) = &mut self.equipment {
             run.cancel(Some(app), crate::WorkspaceRunCancelReason::Detached);
         }
-        self.last_auto_attempt = Some((
-            app.flow_run_qualification(),
-            app.workspace.solve_session.pending_reason,
-        ));
+        self.record_automatic_attempt(app);
         if let Some(activity) = &mut self.activity {
             activity
                 .cancel_requested_at
@@ -424,10 +431,7 @@ impl StudioRunOwner {
     }
     pub fn begin_shutdown(&mut self, app: &mut AppState) {
         self.accepting = false;
-        self.last_auto_attempt = Some((
-            app.flow_run_qualification(),
-            app.workspace.solve_session.pending_reason,
-        ));
+        self.record_automatic_attempt(app);
         if let Some(activity) = &mut self.activity {
             activity
                 .cancel_requested_at
@@ -540,6 +544,14 @@ impl StudioRunOwner {
             self.history.pop_front();
         }
     }
+    fn record_automatic_attempt(&mut self, app: &AppState) {
+        self.waiting_for_flow_drafts = false;
+        self.last_auto_attempt = Some((
+            app.flow_run_qualification(),
+            app.workspace.solve_session.pending_reason,
+        ));
+    }
+
     pub fn should_attempt_automatic(&self, app: &AppState) -> bool {
         self.accepting
             && self.is_idle()
@@ -558,6 +570,8 @@ impl StudioRunOwner {
                     app.flow_run_qualification(),
                     app.workspace.solve_session.pending_reason,
                 ))
+            && (!self.waiting_for_flow_drafts
+                || !crate::app_facade::workspace_flow_drafts_block_run(app))
     }
     pub fn equipment_target_busy(
         &self,
