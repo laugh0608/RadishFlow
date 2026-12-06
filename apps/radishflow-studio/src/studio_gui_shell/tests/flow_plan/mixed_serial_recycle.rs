@@ -29,6 +29,31 @@ fn cancel_button_preserves_current() {
     super::cancellation::verify_cancel_button(&mut shell(&path));
 }
 
+#[test]
+fn resume_checks_the_serial_recycle_plan_without_submitting_a_manual_run() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/flowsheets/fixed-tp-mixed-serial-recycle.rfproj.json");
+    let mut app = shell(&path);
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::SHIFT);
+    app.poll_background_runs(&egui::Context::default());
+
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.solve_session.mode, SimulationMode::Active);
+    assert!(matches!(
+        workspace.flow_result(),
+        FlowResultView::Missing { .. }
+    ));
+    assert!(
+        app.background_runs
+            .as_ref()
+            .unwrap()
+            .borrow()
+            .history()
+            .is_empty()
+    );
+    assert!(!app.background_busy());
+}
+
 fn edit(app: &mut ReadyAppState, stream: &str, raw: &str) {
     let workspace = &app.platform_host.modeling_inputs().workspace;
     let mut draft = FlowPlanDraft::new(workspace, workspace.flow_plan.current().clone());

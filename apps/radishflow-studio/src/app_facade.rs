@@ -1,3 +1,4 @@
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use rf_solver::SolveFailureContext;
@@ -122,6 +123,17 @@ pub struct StudioWorkspaceRunDispatch {
     pub run_status: RunStatus,
     pub log_entry_count: usize,
     pub latest_log_entry: Option<AppLogEntry>,
+}
+
+impl StudioWorkspaceRunDispatch {
+    fn with_formal_receipt(mut self, app: &AppState, previous: Option<crate::StudioRunId>) -> Self {
+        self.formal_receipt = Some(Box::new(crate::run_actions::normalize_flow_dispatch(
+            app,
+            previous,
+            self.clone(),
+        )));
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -305,13 +317,8 @@ impl StudioAppFacade {
         command: &WorkspaceRunCommand,
     ) -> RfResult<StudioWorkspaceRunDispatch> {
         let previous = crate::run_actions::flow_execution_id(app_state);
-        let mut dispatch = self.run_workspace_legacy(app_state, context, command)?;
-        dispatch.formal_receipt = Some(Box::new(crate::run_actions::normalize_flow_dispatch(
-            app_state,
-            previous,
-            dispatch.clone(),
-        )));
-        Ok(dispatch)
+        let dispatch = self.run_workspace_legacy(app_state, context, command)?;
+        Ok(dispatch.with_formal_receipt(app_state, previous))
     }
 
     fn run_workspace_legacy(
@@ -341,21 +348,11 @@ impl StudioAppFacade {
             return Ok(map_workspace_run_dispatch(app_state, None, outcome));
         }
         let package_id =
-            match preflight_workspace_run(app_state, Some(context.auth_cache_index), command) {
-                WorkspaceRunPreflight::Ready(package_id) => package_id,
-                WorkspaceRunPreflight::Skipped(reason) => {
-                    let outcome = StudioWorkspaceRunOutcome::Skipped(reason);
-                    record_workspace_run_outcome(app_state, &outcome);
-                    return Ok(map_workspace_run_dispatch(app_state, None, outcome));
-                }
-                WorkspaceRunPreflight::Blocked {
-                    package_id,
-                    blocked,
-                } => {
-                    let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-                    record_workspace_run_outcome(app_state, &outcome);
-                    return Ok(map_workspace_run_dispatch(app_state, package_id, outcome));
-                }
+            match preflight_workspace_run(app_state, Some(context.auth_cache_index), command)
+                .for_dispatch(app_state)
+            {
+                ControlFlow::Continue(id) => id,
+                ControlFlow::Break(dispatch) => return Ok(dispatch),
             };
 
         match self.solve_service.dispatch_from_auth_cache(
@@ -431,37 +428,18 @@ impl StudioAppFacade {
         context: &StudioAppAuthCacheContext<'_>,
         selection: &WorkspaceRunPackageSelection,
     ) -> RfResult<StudioWorkspaceRunDispatch> {
-        if let Some(blocked) = workspace_pending_flow_draft_block(app_state)
-            .or_else(|| workspace_pending_inspector_draft_block(app_state))
-        {
-            let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-            record_workspace_run_outcome(app_state, &outcome);
-            return Ok(map_workspace_run_dispatch(app_state, None, outcome));
-        }
-
-        let package_id = match resolve_workspace_run_package_id(
-            app_state,
-            context.auth_cache_index,
-            selection,
-        ) {
-            Ok(package_id) => package_id,
-            Err(error) => {
-                let blocked = map_workspace_run_blocked(&error);
-                let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-                record_workspace_run_outcome(app_state, &outcome);
-                return Ok(map_workspace_run_dispatch(app_state, None, outcome));
-            }
-        };
-
-        if let Some(blocked) = workspace_modeling_readiness_block(app_state) {
-            let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-            record_workspace_run_outcome(app_state, &outcome);
-            return Ok(map_workspace_run_dispatch(
-                app_state,
-                Some(package_id),
-                outcome,
-            ));
-        }
+        // Check this explicit request while still on Hold. The actual submission
+        // below uses Automatic, including its method-specific run policy.
+        let check = WorkspaceRunCommand::new(WorkspaceSolveTrigger::Manual, selection.clone());
+        let package_id =
+            match preflight_workspace_run(app_state, Some(context.auth_cache_index), &check)
+                .for_dispatch(app_state)
+            {
+                ControlFlow::Continue(id) => id,
+                ControlFlow::Break(dispatch) => {
+                    return Ok(dispatch.with_formal_receipt(app_state, None));
+                }
+            };
 
         if let Some(background) = &self.background
             && let Some(activity) = background.owner.borrow().activity()
@@ -514,6 +492,21 @@ pub(crate) enum WorkspaceRunPreflight {
         package_id: Option<String>,
         blocked: StudioWorkspaceRunBlocked,
     },
+}
+
+impl WorkspaceRunPreflight {
+    fn for_dispatch(self, app: &mut AppState) -> ControlFlow<StudioWorkspaceRunDispatch, String> {
+        let (package_id, outcome) = match self {
+            Self::Ready(id) => return ControlFlow::Continue(id),
+            Self::Skipped(reason) => (None, StudioWorkspaceRunOutcome::Skipped(reason)),
+            Self::Blocked {
+                package_id,
+                blocked,
+            } => (package_id, StudioWorkspaceRunOutcome::Blocked(blocked)),
+        };
+        record_workspace_run_outcome(app, &outcome);
+        ControlFlow::Break(map_workspace_run_dispatch(app, package_id, outcome))
+    }
 }
 
 /// Shared read-only gates for synchronous and background submission. Logging
