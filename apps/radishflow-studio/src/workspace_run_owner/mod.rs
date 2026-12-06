@@ -13,7 +13,7 @@ use std::{collections::VecDeque, sync::mpsc::TryRecvError, thread::JoinHandle, t
 
 use rf_property_package::PropertyPackageProvider;
 use rf_store::StoredAuthCacheIndex;
-use rf_types::RfResult;
+use rf_types::{RfError, RfResult};
 use rf_ui::FlowExecutionQualification;
 use rf_ui::flow_plan::FlowPlanConfiguration;
 use rf_ui::{
@@ -50,6 +50,28 @@ pub(crate) const HISTORY_LIMIT: usize = 8;
 pub(crate) enum CachedFlowStart {
     Run(WorkspaceSolveTrigger),
     Resume,
+}
+
+#[derive(Debug)]
+pub(crate) enum FlowSubmissionError {
+    Preparation(RfError),
+    WorkerStart {
+        id: FlowRunId,
+        disposition: FlowRunDisposition,
+        error: RfError,
+    },
+}
+impl From<RfError> for FlowSubmissionError {
+    fn from(error: RfError) -> Self {
+        Self::Preparation(error)
+    }
+}
+impl FlowSubmissionError {
+    pub(crate) fn into_error(self) -> RfError {
+        match self {
+            Self::Preparation(error) | Self::WorkerStart { error, .. } => error,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +194,7 @@ impl ActiveRun {
 /// There is deliberately no blocking Drop or forced thread termination.
 #[must_use = "keep the run owner alive and drain it before closing its application"]
 pub struct WorkspaceRunOwner {
+    spawner: &'static (dyn WorkerSpawner + Sync),
     active: Option<Box<ActiveRun>>,
     history: VecDeque<WorkspaceRunSummary>,
     accepting: bool,
@@ -186,6 +209,7 @@ impl Default for WorkspaceRunOwner {
 impl WorkspaceRunOwner {
     pub fn new() -> Self {
         Self {
+            spawner: &ThreadSpawner,
             active: None,
             history: VecDeque::new(),
             accepting: true,
@@ -239,6 +263,18 @@ impl WorkspaceRunOwner {
         command: &WorkspaceRunCommand,
         now: SystemTime,
     ) -> RfResult<WorkspaceRunSubmission> {
+        self.submit_cached_typed(app, root, index, command, now)
+            .map_err(FlowSubmissionError::into_error)
+    }
+
+    pub(crate) fn submit_cached_typed(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        command: &WorkspaceRunCommand,
+        now: SystemTime,
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
         if !self.accepting {
             return Ok(WorkspaceRunSubmission::Blocked(WorkspaceRunBlock::Closing));
         }
@@ -271,7 +307,7 @@ impl WorkspaceRunOwner {
         package_id: String,
         start: CachedFlowStart,
         now: SystemTime,
-    ) -> RfResult<WorkspaceRunSubmission> {
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
         // A manual-only plan can change mode without starting a package-backed calculation.
         if matches!(start, CachedFlowStart::Resume)
             && crate::workspace_solve_service::plan_requires_manual_run(app)
@@ -292,10 +328,10 @@ impl WorkspaceRunOwner {
         if let Some(reply) = self.existing_submission(app, &package_id) {
             return Ok(reply);
         }
+        let request = build_workspace_solve_request(app, package_id)?;
         if matches!(start, CachedFlowStart::Resume) {
             crate::app_facade::activate_for_resume(app);
         }
-        let request = build_workspace_solve_request(app, package_id)?;
         let index = index.clone();
         let load: PackageLoader = Box::new(move |id| {
             // Consuming this closure releases the root lease immediately after
@@ -305,7 +341,7 @@ impl WorkspaceRunOwner {
         if matches!(start, CachedFlowStart::Run(WorkspaceSolveTrigger::Manual)) {
             app.request_manual_run();
         }
-        self.spawn(app, request, authorization, load, true, now, &ThreadSpawner)
+        self.spawn(app, request, authorization, load, true, now, self.spawner)
     }
 
     pub(crate) fn submit_local(
@@ -331,15 +367,8 @@ impl WorkspaceRunOwner {
         }
         let load: PackageLoader = Box::new(move |id| load_local_context(&provider, id));
         app.request_manual_run();
-        self.spawn(
-            app,
-            request,
-            authorization,
-            load,
-            false,
-            now,
-            &ThreadSpawner,
-        )
+        self.spawn(app, request, authorization, load, false, now, self.spawner)
+            .map_err(FlowSubmissionError::into_error)
     }
 
     fn existing_submission(&self, app: &AppState, package: &str) -> Option<WorkspaceRunSubmission> {
@@ -367,8 +396,8 @@ impl WorkspaceRunOwner {
         load: PackageLoader,
         cached: bool,
         now: SystemTime,
-        spawner: &impl WorkerSpawner,
-    ) -> RfResult<WorkspaceRunSubmission> {
+        spawner: &dyn WorkerSpawner,
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
         let object_identities_enabled = app.workspace.object_identities_enabled();
         let prepared = prepare_workspace_solve(app, &request)?;
         let plan = prepared.plan().clone();
@@ -395,7 +424,7 @@ impl WorkspaceRunOwner {
                 let disposition = complete_background_workspace_solve(app, &mut completion);
                 self.record_summary(WorkspaceRunSummary {
                     observation: None,
-                    run_id: id,
+                    run_id: id.clone(),
                     qualification,
                     object_identities_enabled,
                     trace: if collect_trace {
@@ -416,7 +445,11 @@ impl WorkspaceRunOwner {
                     equation_diagnostic: None,
                     simultaneous_diagnostic: None,
                 });
-                return Err(error);
+                return Err(FlowSubmissionError::WorkerStart {
+                    id,
+                    disposition,
+                    error,
+                });
             }
         };
         self.active = Some(Box::new(ActiveRun {

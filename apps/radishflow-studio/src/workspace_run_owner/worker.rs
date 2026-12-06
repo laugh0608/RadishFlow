@@ -269,7 +269,7 @@ impl WorkspaceSolveControl for WorkerControl {
 }
 
 pub(super) fn spawn_worker(
-    spawner: &impl WorkerSpawner,
+    spawner: &dyn WorkerSpawner,
     job: WorkspaceSolveJob,
     load: PackageLoader,
     cached: bool,

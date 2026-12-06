@@ -539,6 +539,14 @@ fn detached_old_worker_holds_slot_and_cannot_change_reopened_document() {
 }
 
 struct FailingSpawner;
+impl WorkspaceRunOwner {
+    pub(crate) fn with_failing_spawner() -> Self {
+        Self {
+            spawner: &FailingSpawner,
+            ..Self::new()
+        }
+    }
+}
 impl WorkerSpawner for FailingSpawner {
     fn spawn(&self, _: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
         Err(std::io::Error::other("injected spawn failure"))

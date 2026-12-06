@@ -3,6 +3,7 @@
 mod equipment;
 mod material;
 mod numeric_worker;
+use crate::workspace_run_owner::FlowSubmissionError;
 use crate::{
     PropertyPackageCacheRoot, WorkspaceExecutionOutcome, WorkspaceRunCommand, WorkspaceRunOwner,
     WorkspaceRunPhase, WorkspaceRunSubmission,
@@ -182,6 +183,18 @@ impl StudioRunOwner {
         command: &WorkspaceRunCommand,
         now: SystemTime,
     ) -> RfResult<StudioRunSubmission> {
+        self.submit_flow_typed(app, root, index, command, now)
+            .map_err(FlowSubmissionError::into_error)
+    }
+
+    pub(crate) fn submit_flow_typed(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        command: &WorkspaceRunCommand,
+        now: SystemTime,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
         if !self.accepting {
             return Ok(StudioRunSubmission::Closing);
         }
@@ -204,7 +217,7 @@ impl StudioRunOwner {
             ));
         }
         self.track_flow_submission(app, now, |flow, app| {
-            flow.submit_cached(app, root, index, command, now)
+            flow.submit_cached_typed(app, root, index, command, now)
         })
     }
 
@@ -215,7 +228,7 @@ impl StudioRunOwner {
         index: &StoredAuthCacheIndex,
         package_id: &str,
         now: SystemTime,
-    ) -> RfResult<StudioRunSubmission> {
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
         if !self.accepting {
             return Ok(StudioRunSubmission::Closing);
         }
@@ -238,29 +251,30 @@ impl StudioRunOwner {
         &mut self,
         app: &mut AppState,
         now: SystemTime,
-        submit: impl FnOnce(&mut WorkspaceRunOwner, &mut AppState) -> RfResult<WorkspaceRunSubmission>,
-    ) -> RfResult<StudioRunSubmission> {
-        let previous_run = self.flow.history().back().map(|run| run.run_id.clone());
-        let submission = match submit(&mut self.flow, app) {
-            Ok(submission) => submission,
-            Err(error) => {
-                // Preparation can accept a receipt and fail to spawn before an activity is set.
-                if let Some(run) = self
-                    .flow
-                    .history()
-                    .back()
-                    .filter(|run| Some(&run.run_id) != previous_run.as_ref())
-                {
-                    let id = StudioRunId::Flow(run.run_id.clone());
-                    let applied = run.disposition == rf_ui::FlowRunDisposition::Applied;
-                    let code = run.diagnostic_code.clone();
-                    let activity =
-                        self.next_activity(id, app.workspace.document.metadata.title.clone(), now);
-                    self.record_start_failure(activity, applied, code);
-                }
-                return Err(error);
-            }
-        };
+        submit: impl FnOnce(
+            &mut WorkspaceRunOwner,
+            &mut AppState,
+        ) -> Result<WorkspaceRunSubmission, FlowSubmissionError>,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
+        let result = submit(&mut self.flow, app);
+        if let Err(FlowSubmissionError::WorkerStart {
+            id,
+            disposition,
+            error,
+        }) = &result
+        {
+            let activity = self.next_activity(
+                StudioRunId::Flow(id.clone()),
+                app.workspace.document.metadata.title.clone(),
+                now,
+            );
+            self.record_start_failure(
+                activity,
+                *disposition == rf_ui::FlowRunDisposition::Applied,
+                error.context().diagnostic_code().map(str::to_owned),
+            );
+        }
+        let submission = result?;
         if let WorkspaceRunSubmission::Accepted(id) = &submission {
             self.activity = Some(self.next_activity(
                 StudioRunId::Flow(id.clone()),

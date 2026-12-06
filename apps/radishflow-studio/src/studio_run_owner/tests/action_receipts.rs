@@ -365,6 +365,128 @@ fn flow_inline_returns_terminal_and_background_returns_same_domain_identity() {
 }
 
 #[test]
+fn flow_thread_start_failure_returns_reserved_id_from_run_action() {
+    let (root, index) = cache();
+    let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
+    let owner = Rc::new(RefCell::new(StudioRunOwner {
+        flow: WorkspaceRunOwner::with_failing_spawner(),
+        ..StudioRunOwner::default()
+    }));
+    let mut app = app();
+    let request = StudioRunRequest::Flow {
+        expected: crate::flow_actions::FlowEditContext::capture(&app.workspace),
+        command: WorkspaceRunCommand::manual(PACKAGE),
+    };
+    let reply = facade(&owner, &root).execute_run_action(
+        &mut app,
+        &context,
+        StudioRunAccess::Allowed,
+        request,
+    );
+    assert_flow_start_failure(&mut owner.borrow_mut(), &mut app, reply);
+}
+
+#[test]
+fn flow_thread_start_failure_returns_reserved_id_from_resume_panel() {
+    let (root, index) = cache();
+    let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
+    let owner = Rc::new(RefCell::new(StudioRunOwner {
+        flow: WorkspaceRunOwner::with_failing_spawner(),
+        ..StudioRunOwner::default()
+    }));
+    let mut app = app();
+    let reply = resume_from_panel(&facade(&owner, &root), &mut app, &context);
+    assert_flow_start_failure(&mut owner.borrow_mut(), &mut app, reply);
+    assert!(
+        app.workspace
+            .run_panel
+            .notice
+            .as_ref()
+            .unwrap()
+            .message
+            .contains("injected spawn failure")
+    );
+}
+
+fn assert_flow_start_failure(
+    owner: &mut StudioRunOwner,
+    app: &mut AppState,
+    reply: StudioRunReply,
+) {
+    let StudioRunReply::StartFailed {
+        id: Some(id @ StudioRunId::Flow(_)),
+        error: StudioRunStartFailure::Infrastructure(error),
+    } = reply
+    else {
+        panic!("{reply:?}")
+    };
+    let code = Some("workspace.run.spawn_failed");
+    assert_eq!(error.context().diagnostic_code(), code);
+    assert_eq!(
+        crate::run_actions::flow_execution_id(app).as_ref(),
+        Some(&id)
+    );
+    assert!(owner.is_idle());
+    assert_eq!(owner.history().len(), 1);
+    let completion = owner.history()[0].completion();
+    assert_eq!(completion.id, id);
+    assert_eq!(completion.outcome, StudioRunOutcome::InfrastructureFailed);
+    assert_eq!(completion.diagnostic_code.as_deref(), code);
+    assert!(completion.applied);
+    assert_eq!(
+        owner.cancel(app, &id),
+        crate::WorkspaceRunCancelReply::AlreadyFinished
+    );
+    assert!(app.workspace.pending_flow_run().is_none());
+    assert!(app.workspace.snapshot_history.is_empty());
+}
+
+#[test]
+fn background_request_error_before_reservation_preserves_previous_run() {
+    let (root, index) = cache();
+    let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
+    let owner = Rc::new(RefCell::new(StudioRunOwner::default()));
+    let facade = facade(&owner, &root);
+    let mut app = app();
+    let request = StudioRunRequest::Flow {
+        expected: crate::flow_actions::FlowEditContext::capture(&app.workspace),
+        command: WorkspaceRunCommand::manual(PACKAGE),
+    };
+    let StudioRunReply::Accepted(previous) = facade.execute_run_action(
+        &mut app,
+        &context,
+        StudioRunAccess::Allowed,
+        request.clone(),
+    ) else {
+        panic!("expected first run")
+    };
+    drain(&mut owner.borrow_mut(), &mut app);
+    app.set_simulation_mode(SimulationMode::Hold);
+    app.workspace.snapshot_history.back_mut().unwrap().sequence = u64::MAX;
+    let session = app.workspace.solve_session.clone();
+    let snapshots = app.workspace.snapshot_history.clone();
+    let code = Some("workspace.run.snapshot_sequence_exhausted");
+    assert!(matches!(
+        facade.execute_run_action(&mut app, &context, StudioRunAccess::Allowed, request),
+        StudioRunReply::StartFailed { id: None, error: StudioRunStartFailure::Infrastructure(error) }
+            if error.context().diagnostic_code() == code
+    ));
+    let error = facade
+        .resume_workspace_from_auth_cache(
+            &mut app,
+            &context,
+            &crate::WorkspaceRunPackageSelection::Preferred,
+        )
+        .unwrap_err();
+    assert_eq!(error.context().diagnostic_code(), code);
+    assert_eq!(app.workspace.solve_session, session);
+    assert_eq!(app.workspace.snapshot_history, snapshots);
+    assert_eq!(owner.borrow().history().len(), 1);
+    assert_eq!(owner.borrow().history()[0].activity.id, previous);
+    assert!(!owner.borrow().should_attempt_automatic(&app));
+}
+
+#[test]
 fn cache_start_failure_cannot_borrow_a_previous_success_identity() {
     let (root, index) = cache();
     let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
