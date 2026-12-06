@@ -466,11 +466,11 @@ fn gated_device(
         .unwrap();
     let id = StudioRunId::Equipment(request.qualification().id().clone());
     owner.equipment = Some(EquipmentRun::spawn_with(request, execute).unwrap());
-    owner.set_activity(
+    owner.activity = Some(owner.next_activity(
         id.clone(),
         "rating-1 / rating-case-1".into(),
         SystemTime::now(),
-    );
+    ));
     id
 }
 

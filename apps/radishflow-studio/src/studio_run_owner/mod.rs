@@ -139,12 +139,17 @@ impl StudioRunOwner {
             .iter()
             .find(|summary| &summary.run_id == id)
     }
-    fn set_activity(&mut self, id: StudioRunId, target: String, now: SystemTime) {
+    fn next_activity(
+        &mut self,
+        id: StudioRunId,
+        target: String,
+        now: SystemTime,
+    ) -> StudioRunActivity {
         self.next_number = self
             .next_number
             .checked_add(1)
             .expect("run display counter exhausted");
-        self.activity = Some(StudioRunActivity {
+        StudioRunActivity {
             unit_control: None,
             id,
             number: self.next_number,
@@ -152,6 +157,21 @@ impl StudioRunOwner {
             phase: WorkspaceRunPhase::Preparing,
             submitted_at: now,
             cancel_requested_at: None,
+        }
+    }
+    fn record_start_failure(
+        &mut self,
+        activity: StudioRunActivity,
+        applied: bool,
+        diagnostic_code: Option<String>,
+    ) {
+        self.record_terminal(StudioRunSummary {
+            finished_at: activity.submitted_at,
+            activity,
+            outcome: StudioRunOutcome::InfrastructureFailed,
+            applied,
+            cancellation: None,
+            diagnostic_code,
         });
     }
     pub fn submit_flow(
@@ -234,26 +254,19 @@ impl StudioRunOwner {
                     let id = StudioRunId::Flow(run.run_id.clone());
                     let applied = run.disposition == rf_ui::FlowRunDisposition::Applied;
                     let code = run.diagnostic_code.clone();
-                    self.set_activity(id, app.workspace.document.metadata.title.clone(), now);
-                    let activity = self.activity.take().expect("recorded failed start");
-                    self.record_terminal(StudioRunSummary {
-                        activity,
-                        outcome: StudioRunOutcome::InfrastructureFailed,
-                        applied,
-                        finished_at: now,
-                        cancellation: None,
-                        diagnostic_code: code,
-                    });
+                    let activity =
+                        self.next_activity(id, app.workspace.document.metadata.title.clone(), now);
+                    self.record_start_failure(activity, applied, code);
                 }
                 return Err(error);
             }
         };
         if let WorkspaceRunSubmission::Accepted(id) = &submission {
-            self.set_activity(
+            self.activity = Some(self.next_activity(
                 StudioRunId::Flow(id.clone()),
                 app.workspace.document.metadata.title.clone(),
                 now,
-            );
+            ));
         }
         match &submission {
             WorkspaceRunSubmission::Busy(_) => {}
@@ -356,19 +369,23 @@ impl StudioRunOwner {
             qualification.member().task_id.as_str(),
             qualification.member().case_id.as_str()
         );
+        let activity = self.next_activity(id.clone(), target, now);
         match spawn(request) {
             Ok(run) => {
                 self.equipment = Some(run);
-                self.set_activity(id.clone(), target, now);
+                self.activity = Some(activity);
             }
             Err(error) => {
                 workspace.engineering.revoke_calculation(&qualification);
-                return Err(EquipmentRunError::StartFailed {
-                    id,
-                    error: RfError::invalid_input(format!(
-                        "Could not start equipment worker: {error}"
-                    )),
-                });
+                let error =
+                    RfError::invalid_input(format!("Could not start equipment worker: {error}"))
+                        .with_diagnostic_code("equipment.worker_start_failed");
+                self.record_start_failure(
+                    activity,
+                    false,
+                    error.context().diagnostic_code().map(str::to_owned),
+                );
+                return Err(EquipmentRunError::StartFailed { id, error });
             }
         }
         Ok(StudioRunSubmission::Accepted(id))

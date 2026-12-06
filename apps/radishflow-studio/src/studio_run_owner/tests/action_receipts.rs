@@ -271,6 +271,20 @@ fn startup_failure_returns_reserved_id_and_revokes_pending_publication() {
     assert_ne!(id, previous);
     assert!(error.message().contains("test thread refusal"));
     assert!(owner.is_idle());
+    let failed = StudioRunId::Equipment(id);
+    let summary = owner.history().back().expect("reserved run recorded");
+    assert_eq!(summary.activity.id, failed);
+    assert_eq!(summary.outcome, StudioRunOutcome::InfrastructureFailed);
+    assert!(!summary.applied);
+    assert_eq!(
+        error.context().diagnostic_code(),
+        Some("equipment.worker_start_failed")
+    );
+    assert_eq!(
+        summary.diagnostic_code.as_deref(),
+        error.context().diagnostic_code()
+    );
+    let failed_number = summary.activity.number;
     assert!(
         !app.workspace
             .engineering
@@ -280,6 +294,18 @@ fn startup_failure_returns_reserved_id_and_revokes_pending_publication() {
         app.workspace.engineering.case_result_status(&member()),
         EquipmentResultStatus::Current
     );
+    let retry = equipment(&mut owner, &mut app);
+    assert_ne!(retry, failed);
+    assert_eq!(
+        owner.cancel(&mut app, &failed),
+        crate::WorkspaceRunCancelReply::AlreadyFinished
+    );
+    drain(&mut owner, &mut app);
+    let summary = owner.history().back().unwrap();
+    assert_eq!(summary.activity.id, retry);
+    assert_eq!(summary.activity.number, failed_number + 1);
+    assert_eq!(summary.outcome, StudioRunOutcome::Succeeded);
+    assert!(summary.applied);
 }
 
 #[test]

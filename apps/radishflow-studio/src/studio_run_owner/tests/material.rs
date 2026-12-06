@@ -173,8 +173,7 @@ fn running_cancel_keeps_the_slot_until_join_and_rejects_a_completed_late_result(
 }
 
 #[test]
-fn thread_start_failure_and_actual_worker_panic_publish_current_infrastructure_failure() {
-    use crate::studio_run_owner::material::MaterialRun;
+fn thread_start_failure_records_material_failure_and_allows_retry() {
     use rf_ui::material_balance::MaterialBalanceFailure;
     let mut owner = StudioRunOwner::default();
     let mut app = material_app();
@@ -186,21 +185,57 @@ fn thread_start_failure_and_actual_worker_panic_publish_current_infrastructure_f
             ))
         })
         .unwrap();
-    assert!(matches!(
-        reply,
-        StudioRunReply::StartFailed {
-            id: Some(StudioRunId::Material(_)),
-            ..
-        }
-    ));
+    let StudioRunReply::StartFailed {
+        id: Some(failed @ StudioRunId::Material(_)),
+        error: crate::run_actions::StudioRunStartFailure::Infrastructure(error),
+    } = reply
+    else {
+        panic!("{reply:?}");
+    };
     assert!(owner.is_idle());
+    let summary = owner.history().back().expect("reserved run recorded");
+    assert_eq!(summary.activity.id, failed);
+    assert_eq!(summary.outcome, StudioRunOutcome::InfrastructureFailed);
+    assert!(summary.applied);
+    assert_eq!(
+        error.context().diagnostic_code(),
+        Some("material.worker_start_failed")
+    );
+    assert_eq!(
+        summary.diagnostic_code.as_deref(),
+        error.context().diagnostic_code()
+    );
+    let failed_number = summary.activity.number;
     assert!(matches!(
         app.workspace.material_balance_result(),
         MaterialBalanceResultView::Failed {
-            failure: MaterialBalanceFailure::Infrastructure(_),
+            failure: MaterialBalanceFailure::Infrastructure(recorded),
             ..
-        }
+        } if recorded == &error
     ));
+    let retry = submit(&mut owner, &mut app);
+    assert_ne!(retry, failed);
+    assert_eq!(
+        owner.cancel(&mut app, &failed),
+        crate::WorkspaceRunCancelReply::AlreadyFinished
+    );
+    drain(&mut owner, &mut app);
+    let summary = owner.history().back().unwrap();
+    assert_eq!(summary.activity.id, retry);
+    assert_eq!(summary.activity.number, failed_number + 1);
+    assert_eq!(summary.outcome, StudioRunOutcome::Succeeded);
+    assert!(summary.applied);
+    assert!(matches!(
+        app.workspace.material_balance_result(),
+        MaterialBalanceResultView::Current { .. }
+    ));
+}
+
+#[test]
+fn actual_worker_panic_publishes_current_material_infrastructure_failure() {
+    use crate::studio_run_owner::material::MaterialRun;
+    let mut owner = StudioRunOwner::default();
+    let mut app = material_app();
     owner
         .submit_material_with(&mut app, SystemTime::now(), |input, receipt| {
             MaterialRun::spawn_with(input, receipt, |_, _| panic!("injected material panic"))

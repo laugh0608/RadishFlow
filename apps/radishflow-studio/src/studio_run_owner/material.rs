@@ -162,10 +162,11 @@ impl StudioRunOwner {
             app.workspace.document.metadata.title,
             input.plan().specification.mixer_id
         );
+        let activity = self.next_activity(id.clone(), target, now);
         match spawn(input, receipt) {
             Ok(run) => {
                 self.material = Some(run);
-                self.set_activity(id.clone(), target, now);
+                self.activity = Some(activity);
                 Ok(StudioRunReply::Accepted(id))
             }
             Err((mut receipt, error)) => {
@@ -173,11 +174,16 @@ impl StudioRunOwner {
                     "Could not start material calculation worker: {error}"
                 ))
                 .with_diagnostic_code("material.worker_start_failed");
-                app.workspace.complete_material_balance(
+                let disposition = app.workspace.complete_material_balance(
                     &mut receipt,
                     MaterialBalanceOutcome::Failed(Arc::new(
                         MaterialBalanceFailure::Infrastructure(error.clone()),
                     )),
+                );
+                self.record_start_failure(
+                    activity,
+                    disposition == MaterialBalanceDisposition::Applied,
+                    error.context().diagnostic_code().map(str::to_owned),
                 );
                 Ok(StudioRunReply::StartFailed {
                     id: Some(id),
