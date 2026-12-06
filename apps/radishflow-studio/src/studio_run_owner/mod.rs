@@ -216,9 +216,14 @@ impl StudioRunOwner {
                 self.activity.as_ref().expect("occupied slot").id.clone(),
             ));
         }
-        self.track_flow_submission(app, now, |flow, app| {
+        let submission = self.track_flow_submission(app, now, |flow, app| {
             flow.submit_cached_typed(app, root, index, command, now)
-        })
+        });
+        // Preparation can fail before a run ID exists, leaving the same input pending.
+        if command.trigger == crate::WorkspaceSolveTrigger::Automatic && submission.is_err() {
+            self.record_automatic_attempt(app);
+        }
+        submission
     }
 
     pub(crate) fn resume_flow(
