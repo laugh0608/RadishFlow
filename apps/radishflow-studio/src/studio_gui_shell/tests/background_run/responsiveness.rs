@@ -163,10 +163,7 @@ fn activity_log_returns_to_the_results_table_and_its_opening_button() {
     );
     click_workbench_text(&mut app, &ctx, "Close run log");
     assert!(app.run_log_origin.is_none());
-    let restored = frame(&mut app, &ctx, vec![])
-        .platform_output
-        .accesskit_update
-        .unwrap();
+    let restored = accessibility_tree(&mut app, &ctx);
     assert_eq!(
         restored.focus,
         super::super::reconnect_picker::node(&restored, "Run log")
@@ -200,7 +197,6 @@ fn activity_log_returns_to_the_results_table_and_its_opening_button() {
 #[test]
 fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_log() {
     use super::super::reconnect_picker::node;
-    use egui::accesskit::{Action as AccessibleAction, ActionRequest};
 
     let (mut app, ctx, baseline) = workbench_with_current_result();
     app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
@@ -224,19 +220,7 @@ fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_lo
         visible.platform_output.accesskit_update.as_ref().unwrap(),
         "Close run log",
     );
-    let focused = frame(
-        &mut app,
-        &ctx,
-        vec![egui::Event::AccessKitActionRequest(ActionRequest {
-            action: AccessibleAction::Focus,
-            target: close,
-            data: None,
-        })],
-    );
-    assert_eq!(
-        focused.platform_output.accesskit_update.unwrap().focus,
-        close
-    );
+    focus_button(&mut app, &ctx, close);
     frame(
         &mut app,
         &ctx,
@@ -245,10 +229,7 @@ fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_lo
     assert!(app.run_log_origin.is_none());
     assert!(app.browser_expanded());
     assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
-    let restored = frame(&mut app, &ctx, vec![])
-        .platform_output
-        .accesskit_update
-        .unwrap();
+    let restored = accessibility_tree(&mut app, &ctx);
     assert_eq!(restored.focus, node(&restored, "Run log"));
 
     frame(
@@ -288,15 +269,131 @@ fn closing_a_trace_log_in_the_expanded_browser_keeps_the_browser_visible() {
     assert!(app.run_log_origin.is_none());
     click_workbench_text(&mut app, &ctx, "Close");
     assert!(!app.browser_expanded());
-    let workbench = frame(&mut app, &ctx, vec![])
-        .platform_output
-        .accesskit_update
-        .unwrap();
+    let workbench = accessibility_tree(&mut app, &ctx);
     assert_ne!(
         workbench.focus,
         super::super::reconnect_picker::node(&workbench, "View run log")
     );
     assert_eq!(current_sequence(&app), baseline);
+}
+
+#[test]
+fn equipment_source_and_run_log_handle_escape_at_the_focused_control() {
+    use super::super::reconnect_picker::{click, node};
+    use rf_model::equipment::SeparatorGeometryInput;
+
+    let (mut app, project) =
+        super::super::formal_actions::mixer_equipment_fixture("equipment-source-log-escape");
+    app.locale = StudioShellLocale::En;
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    app.enter_equipment();
+    let geometry = EquipmentEditorTarget::RatingGeometry(
+        super::super::equipment_rating_export::member().task_id,
+    );
+    app.equipment_command(EquipmentEditorCommand::Select(geometry.clone()));
+    super::super::equipment_editor::change(&mut app, &geometry, |draft| {
+        let EquipmentDraft::RatingGeometry(draft) = draft else {
+            panic!("expected rating geometry")
+        };
+        draft
+            .fields
+            .get_mut(&RatingGeometryField::Input(
+                SeparatorGeometryInput::InternalDiameter,
+            ))
+            .unwrap()
+            .value
+            .set_text("1e-".into());
+    });
+    let draft = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor
+        .draft(&geometry)
+        .unwrap()
+        .clone();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let tree = accessibility_tree(&mut app, &ctx);
+    let field = node(&tree, "Edit / view source");
+    frame(&mut app, &ctx, vec![click(field)]);
+    let source = EquipmentEditorTarget::Source("drawing".into());
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .equipment_editor
+            .active(),
+        Some(&source)
+    );
+    click_workbench_text(&mut app, &ctx, "Run log");
+    let tree = accessibility_tree(&mut app, &ctx);
+    let close = node(&tree, "Close run log");
+    focus_button(&mut app, &ctx, close);
+    let escape = || key(egui::Key::Escape, egui::Modifiers::NONE);
+    frame(&mut app, &ctx, vec![escape()]);
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .equipment_editor
+            .active(),
+        Some(&source)
+    );
+    assert!(app.run_log_origin.is_none());
+    let tree = accessibility_tree(&mut app, &ctx);
+    assert_eq!(tree.focus, node(&tree, "Run log"));
+
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let tree = accessibility_tree(&mut app, &ctx);
+    let back = node(&tree, "Return to input field");
+    focus_button(&mut app, &ctx, back);
+    frame(&mut app, &ctx, vec![escape()]);
+    let tree = accessibility_tree(&mut app, &ctx);
+    assert_eq!(tree.focus, field);
+    let editor = &app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor;
+    assert_eq!(editor.active(), Some(&geometry));
+    assert_eq!(editor.draft(&geometry), Some(&draft));
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number))
+    );
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+    app.background_action(Action::Cancel(paused.id));
+    drain(&mut app);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+fn accessibility_tree(app: &mut ReadyAppState, ctx: &egui::Context) -> egui::accesskit::TreeUpdate {
+    frame(app, ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap()
+}
+
+fn focus_button(app: &mut ReadyAppState, ctx: &egui::Context, target: egui::accesskit::NodeId) {
+    use egui::accesskit::{Action, ActionRequest};
+    let event = egui::Event::AccessKitActionRequest(ActionRequest {
+        action: Action::Focus,
+        target,
+        data: None,
+    });
+    let output = frame(app, ctx, vec![event]);
+    assert_eq!(
+        output.platform_output.accesskit_update.unwrap().focus,
+        target
+    );
 }
 
 fn click_workbench_text(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {

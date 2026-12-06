@@ -143,7 +143,8 @@ impl ReadyAppState {
             if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::F5)) {
                 self.calculate_active_equipment();
             }
-            if !ctx.memory(|memory| memory.any_popup_open())
+            if !self.run_log_return_owns_escape(ctx)
+                && !ctx.memory(|memory| memory.any_popup_open())
                 && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
             {
                 self.return_from_equipment_source();
@@ -190,6 +191,14 @@ impl ReadyAppState {
                 focus_context,
             });
         }
+    }
+
+    fn run_log_return_owns_escape(&self, ctx: &egui::Context) -> bool {
+        // Page shortcuts run before the drawer, and egui can release focus on Escape.
+        self.run_log_origin.is_some()
+            && self.run_log_return_button.is_some_and(|button| {
+                ctx.memory(|memory| memory.has_focus(button) || memory.had_focus_last_frame(button))
+            })
     }
 
     fn has_modal_dialog(&self) -> bool {

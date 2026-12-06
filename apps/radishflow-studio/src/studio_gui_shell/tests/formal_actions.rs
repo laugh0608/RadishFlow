@@ -2,7 +2,7 @@ use super::*;
 use radishflow_studio::{flow_actions::FlowEditOutcome, run_actions::StudioRunReply};
 use rf_ui::engineering::editor::*;
 
-fn mixer_equipment_fixture(name: &str) -> (ReadyAppState, PathBuf) {
+pub(super) fn mixer_equipment_fixture(name: &str) -> (ReadyAppState, PathBuf) {
     super::equipment_rating_export::fixture(name, |data| {
         let mixer: serde_json::Value = serde_json::from_str(include_str!(
             "../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"

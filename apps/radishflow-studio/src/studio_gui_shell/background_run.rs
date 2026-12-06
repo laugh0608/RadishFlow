@@ -362,6 +362,7 @@ impl ReadyAppState {
             (false, StudioShellLocale::ZhCn) => "关闭运行日志",
             (false, StudioShellLocale::En) => "Close run log",
         });
+        self.run_log_return_button = Some(back.id);
         if back.clicked() || escape_on(ui, &back) {
             match self.run_log_origin.take() {
                 Some(RunLogOrigin::Activity(number)) => {
