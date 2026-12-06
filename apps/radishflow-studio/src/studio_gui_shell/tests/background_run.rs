@@ -51,7 +51,12 @@ fn commit_pressure(app: &mut ReadyAppState, value: &str) {
 #[test]
 fn gui_manual_submission_and_repeated_command_keep_one_task_then_refresh_snapshot() {
     let mut app = flow_app();
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
     let task = start_flow(&mut app);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ExecutionTrace
+    );
     assert!(
         app.platform_host
             .snapshot()
@@ -61,7 +66,12 @@ fn gui_manual_submission_and_repeated_command_keep_one_task_then_refresh_snapsho
     );
     assert_eq!(task.phase, WorkspaceRunPhase::Preparing);
     assert!(!app.background_command_enabled("run_panel.run_manual"));
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
     app.dispatch_ui_command("run_panel.run_manual");
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ExecutionTrace
+    );
     assert_eq!(
         app.background_runs
             .as_ref()
@@ -678,7 +688,9 @@ fn rating_recalculation_uses_precise_member_and_cancel_never_restores_old_curren
     let member = super::equipment_rating_export::member();
     super::equipment_rating_export::calculate(&mut app);
     app.enable_background_runs();
+    app.show_background_run_details();
     app.calculate_active_equipment();
+    assert!(app.background_run_details_open);
     assert_eq!(
         app.platform_host
             .modeling_inputs()

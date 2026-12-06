@@ -129,10 +129,19 @@ fn cross_domain_f5_preserves_current_results_while_the_worker_is_occupied() {
     let owner = app.background_runs.as_ref().unwrap().clone();
     let rating_run = owner.borrow().activity().expect("expected rating to run");
     app.screen = StudioShellScreen::Run;
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
     assert!(!app.background_command_enabled("run_panel.run_manual"));
     dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
     assert_eq!(owner.borrow().activity().unwrap().id, rating_run.id);
     let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(
+        workspace.run_panel.notice.as_ref().unwrap().title,
+        "Calculation busy"
+    );
     assert_eq!(workspace.flow_execution_qualification(), qualification);
     assert!(workspace.pending_flow_run().is_none());
 

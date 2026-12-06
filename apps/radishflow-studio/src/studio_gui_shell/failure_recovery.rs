@@ -44,23 +44,19 @@ impl ReadyAppState {
             return;
         };
         let recovery = match runtime_dispatch {
-            StudioRuntimeDispatch::AppCommand(outcome)
-                if matches!(
-                    outcome.dispatch,
-                    radishflow_studio::StudioAppResultDispatch::WorkspaceRun(_)
-                ) =>
-            {
-                if let radishflow_studio::StudioAppResultDispatch::WorkspaceRun(run) =
+            StudioRuntimeDispatch::AppCommand(outcome) => {
+                let radishflow_studio::StudioAppResultDispatch::WorkspaceRun(run) =
                     &outcome.dispatch
-                    && let Some(receipt) = &run.formal_receipt
-                {
+                else {
+                    return;
+                };
+                if let Some(receipt) = &run.formal_receipt {
                     self.present_run_command_reply(receipt);
                 }
-                if matches!(&outcome.dispatch, radishflow_studio::StudioAppResultDispatch::WorkspaceRun(run)
-                    if matches!(run.outcome, radishflow_studio::StudioWorkspaceRunOutcome::Background(_)))
-                {
-                    self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
-                } else {
+                if !matches!(
+                    run.outcome,
+                    radishflow_studio::StudioWorkspaceRunOutcome::Background(_)
+                ) {
                     self.update_workbench_tabs_after_run(&dispatch.dispatch.window);
                 }
                 return;

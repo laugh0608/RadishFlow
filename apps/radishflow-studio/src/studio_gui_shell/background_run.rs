@@ -64,9 +64,15 @@ impl ReadyAppState {
         }
     }
     pub(super) fn present_run_command_reply(&mut self, reply: &StudioRunReply) {
-        if matches!(reply, StudioRunReply::Accepted(_)) {
-            self.execution_trace.follow_latest();
-            self.open_execution_trace();
+        match reply {
+            StudioRunReply::Accepted(StudioRunId::Flow(_)) => {
+                self.execution_trace.follow_latest();
+                self.open_execution_trace();
+            }
+            StudioRunReply::AlreadyRunning(StudioRunId::Flow(_)) => {
+                self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
+            }
+            _ => {}
         }
         self.log_run_reply(reply);
     }

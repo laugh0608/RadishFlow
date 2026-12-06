@@ -106,8 +106,17 @@ fn gui_buttons_apply_settings_submit_real_worker_and_render_qualified_material_r
             .material_balance_plan()
             .is_some()
     );
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
     click(&mut app, &ctx, "Calculate material balance");
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
     drain(&mut app, &ctx);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
     let out = frame(&mut app, &ctx, 900.0, vec![]);
     let labels = texts(&out).join("\n");
     assert!(labels.contains("Current material result"), "{labels}");
