@@ -1261,8 +1261,18 @@ fn explicit_cancel_after_automatic_invalidation_also_holds_future_runs() {
         WorkspaceRunCancelReply::AlreadyRequested
     );
     assert_eq!(app.workspace.solve_session.mode, SimulationMode::Hold);
+    app.set_simulation_mode(SimulationMode::Active);
+    assert_eq!(
+        owner.cancel(&mut app, &id),
+        WorkspaceRunCancelReply::AlreadyRequested
+    );
+    assert_eq!(app.workspace.solve_session.mode, SimulationMode::Active);
     release.send(()).unwrap();
-    drain(&mut owner, &mut app);
+    let terminal = drain(&mut owner, &mut app);
+    assert_eq!(
+        terminal.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
 }
 
 #[test]

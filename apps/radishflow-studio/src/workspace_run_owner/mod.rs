@@ -127,6 +127,8 @@ struct ActiveRun {
     submitted_at: SystemTime,
     started_at: Option<SystemTime>,
     cancel_reason: Option<WorkspaceRunCancelReason>,
+    // An internal stop can precede the user's first explicit cancellation.
+    held_for_user_cancel: bool,
     channels: WorkerChannels,
     handle: JoinHandle<()>,
     received: Option<WorkerTerminal>,
@@ -387,6 +389,7 @@ impl WorkspaceRunOwner {
             submitted_at: now,
             started_at: None,
             cancel_reason: None,
+            held_for_user_cancel: false,
             channels,
             handle,
             received: None,
@@ -457,12 +460,14 @@ impl WorkspaceRunOwner {
                 WorkspaceRunCancelReply::UnknownRun
             };
         };
-        if active
-            .receipt
-            .qualification()
-            .same_session(&app.flow_run_qualification())
+        if !active.held_for_user_cancel
+            && active
+                .receipt
+                .qualification()
+                .same_session(&app.flow_run_qualification())
         {
             app.set_simulation_mode(SimulationMode::Hold);
+            active.held_for_user_cancel = true;
         }
         if active.cancel_reason.is_some() {
             return WorkspaceRunCancelReply::AlreadyRequested;

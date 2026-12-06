@@ -145,6 +145,77 @@ fn reactivating_after_user_cancellation_accepts_only_the_new_run() {
     );
 }
 
+#[test]
+fn repeated_cancel_while_draining_keeps_the_new_activation() {
+    use radishflow_studio::WorkspaceRunCancelReply;
+
+    let mut app = flow_app();
+    app.dispatch_ui_command("run_panel.set_active");
+    app.poll_background_runs(&egui::Context::default());
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let original = owner.borrow().activity().unwrap();
+    let cancel = Action::Cancel(original.id.clone());
+    let first = app
+        .platform_host
+        .background_run_action(cancel.clone())
+        .unwrap();
+    assert_eq!(first.cancellation, Some(WorkspaceRunCancelReply::Requested));
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .solve_session
+            .mode,
+        SimulationMode::Hold
+    );
+
+    commit_pressure(&mut app, "110000");
+    let revision = app.platform_host.document().revision;
+    app.dispatch_ui_command("run_panel.set_active");
+    let duplicate = app.platform_host.background_run_action(cancel).unwrap();
+    assert_eq!(
+        duplicate.cancellation,
+        Some(WorkspaceRunCancelReply::AlreadyRequested)
+    );
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .solve_session
+            .mode,
+        SimulationMode::Active
+    );
+    assert_eq!(owner.borrow().activity().unwrap().id, original.id);
+
+    drain(&mut app);
+    let owner = owner.borrow();
+    assert_eq!(owner.history().len(), 2);
+    assert_eq!(owner.history()[0].activity.id, original.id);
+    assert!(!owner.history()[0].applied);
+    let radishflow_studio::StudioRunId::Flow(new_id) = &owner.history()[1].activity.id else {
+        panic!("expected automatic flowsheet run");
+    };
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowResultView::Current {
+        origin, snapshot, ..
+    } = workspace.flow_result()
+    else {
+        panic!("expected a current result after reactivation");
+    };
+    assert_eq!(&origin.execution().unwrap().run_id, new_id);
+    assert_eq!(snapshot.document_revision, revision);
+    assert_eq!(workspace.snapshot_history.len(), 1);
+    assert_eq!(
+        snapshot
+            .streams
+            .iter()
+            .find(|s| s.stream_id.as_str() == "stream-feed")
+            .unwrap()
+            .pressure_pa,
+        110_000.0
+    );
+}
+
 fn workbench_with_current_result() -> (ReadyAppState, egui::Context, u64) {
     let mut app = flow_app();
     app.locale = StudioShellLocale::En;
