@@ -708,7 +708,7 @@ pub struct StepSnapshot {
 - `WorkspaceRunCommand` 承接触发类型与 package 选择；Automatic 命中 `HoldMode` / `NoPendingRequest` 时先 skip，再决定是否解析 package，避免无运行意图时多包解析失败
 - 默认包选择当前采取保守策略：无 entitlement 时仅在本地缓存中唯一包可选时自动选中；有 entitlement 时仅在“本地缓存 ∩ entitlement manifests”唯一时自动选中，多包场景必须显式指定 package
 - `WorkspaceSolveService` 生成默认 `snapshot_id` / `sequence`；应用层以 `Manual / Automatic`、`SimulationMode` 和 `pending_reason` 门控运行
-- `ResumeWorkspace` 在切换模式前复用流程运行预检，检查未提交草稿、已应用计划的结构、物性包和建模输入。预检拒绝时保留 `Hold` 和原待处理原因，运行面板显示具体诊断。通过后才切到 `Active`，按 `Automatic` 策略调度，要求手动运行的方法仍由 F5 提交
+- `ResumeWorkspace` 先检查草稿、已应用计划、物性包和建模输入。桌面后台确认运行名额可用，并在恢复将启动计算时检查当前授权，通过后才切到 `Active`。拒绝时保留 `Hold` 与原待处理原因，运行面板显示具体原因。要求手动运行的方法可以恢复模式，按 F5 提交时再检查启动授权
 - `rf-property-package` 装载已选包，`prepare_local_context` 冻结服务。`rf-solver::execution::execute_flow` 分派捕获的计划并返回类型化结果。后台与同步准备失败的处理见 [AF3 契约](../topics/runtime-messages/run-control-and-watch-conditions.md#af3b-已实现契约2026-10-24)。
 - 完成先经输入 / 计划资格及载荷检查，再把成功结果映射为对应 `FlowResultRecord` 并 `store_snapshot`；失败沿既有诊断 / 日志路径处理，迟到结果不得发布。`SolveSnapshot` 仅指无回路载荷，详见[结果参考](../reference/solve-snapshot-results.md)
 - Automatic 的上述 skip 也写入 `AppLogFeed`；运行回执 `StudioWorkspaceRunDispatch` 提供模式、pending、最新快照和日志摘要，`StudioWorkspaceModeDispatch` 独立承接模式切换

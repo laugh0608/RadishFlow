@@ -335,17 +335,7 @@ impl StudioAppFacade {
                 command,
                 std::time::SystemTime::now(),
             )?;
-            let outcome = match submission {
-                crate::StudioRunSubmission::Flow(crate::WorkspaceRunSubmission::Blocked(
-                    crate::WorkspaceRunBlock::Preflight(blocked),
-                )) => StudioWorkspaceRunOutcome::Blocked(blocked),
-                crate::StudioRunSubmission::Flow(crate::WorkspaceRunSubmission::Skipped(
-                    reason,
-                )) => StudioWorkspaceRunOutcome::Skipped(reason),
-                submission => StudioWorkspaceRunOutcome::Background(submission),
-            };
-            record_workspace_run_outcome(app_state, &outcome);
-            return Ok(map_workspace_run_dispatch(app_state, None, outcome));
+            return Ok(background_run_dispatch(app_state, None, submission));
         }
         let package_id =
             match preflight_workspace_run(app_state, Some(context.auth_cache_index), command)
@@ -441,19 +431,20 @@ impl StudioAppFacade {
                 }
             };
 
-        if let Some(background) = &self.background
-            && let Some(activity) = background.owner.borrow().activity()
-        {
-            return Ok(map_workspace_run_dispatch(
+        if let Some(background) = &self.background {
+            let submission = background.owner.borrow_mut().resume_flow(
                 app_state,
-                Some(package_id),
-                StudioWorkspaceRunOutcome::Background(crate::StudioRunSubmission::Busy(
-                    activity.id,
-                )),
-            ));
+                background.root.clone(),
+                context.auth_cache_index,
+                &package_id,
+                std::time::SystemTime::now(),
+            )?;
+            let busy_package =
+                matches!(submission, crate::StudioRunSubmission::Busy(_)).then_some(package_id);
+            let dispatch = background_run_dispatch(app_state, busy_package, submission);
+            return Ok(dispatch.with_formal_receipt(app_state, None));
         }
-        app_state.set_simulation_mode(SimulationMode::Active);
-        app_state.push_log(AppLogLevel::Info, "Activated workspace simulation mode");
+        activate_for_resume(app_state);
 
         self.run_workspace_from_auth_cache(
             app_state,
@@ -575,6 +566,30 @@ pub(crate) fn preflight_workspace_run(
         };
     }
     WorkspaceRunPreflight::Ready(package_id)
+}
+
+pub(crate) fn activate_for_resume(app: &mut AppState) {
+    app.set_simulation_mode(SimulationMode::Active);
+    app.push_log(AppLogLevel::Info, "Activated workspace simulation mode");
+}
+
+fn background_run_dispatch(
+    app: &mut AppState,
+    package_id: Option<String>,
+    submission: crate::StudioRunSubmission,
+) -> StudioWorkspaceRunDispatch {
+    use crate::{StudioRunSubmission, WorkspaceRunBlock, WorkspaceRunSubmission};
+    let outcome = match submission {
+        StudioRunSubmission::Flow(WorkspaceRunSubmission::Blocked(
+            WorkspaceRunBlock::Preflight(blocked),
+        )) => StudioWorkspaceRunOutcome::Blocked(blocked),
+        StudioRunSubmission::Flow(WorkspaceRunSubmission::Skipped(reason)) => {
+            StudioWorkspaceRunOutcome::Skipped(reason)
+        }
+        submission => StudioWorkspaceRunOutcome::Background(submission),
+    };
+    record_workspace_run_outcome(app, &outcome);
+    map_workspace_run_dispatch(app, package_id, outcome)
 }
 
 fn record_workspace_run_outcome(app_state: &mut AppState, outcome: &StudioWorkspaceRunOutcome) {

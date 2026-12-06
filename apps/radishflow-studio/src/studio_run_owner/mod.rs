@@ -183,8 +183,45 @@ impl StudioRunOwner {
                 self.activity.as_ref().expect("occupied slot").id.clone(),
             ));
         }
+        self.track_flow_submission(app, now, |flow, app| {
+            flow.submit_cached(app, root, index, command, now)
+        })
+    }
+
+    pub(crate) fn resume_flow(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        package_id: &str,
+        now: SystemTime,
+    ) -> RfResult<StudioRunSubmission> {
+        if !self.accepting {
+            return Ok(StudioRunSubmission::Closing);
+        }
+        if let Some(activity) = &self.activity {
+            return Ok(StudioRunSubmission::Busy(activity.id.clone()));
+        }
+        self.track_flow_submission(app, now, |flow, app| {
+            flow.submit_selected_cached(
+                app,
+                root,
+                index,
+                package_id.to_owned(),
+                crate::workspace_run_owner::CachedFlowStart::Resume,
+                now,
+            )
+        })
+    }
+
+    fn track_flow_submission(
+        &mut self,
+        app: &mut AppState,
+        now: SystemTime,
+        submit: impl FnOnce(&mut WorkspaceRunOwner, &mut AppState) -> RfResult<WorkspaceRunSubmission>,
+    ) -> RfResult<StudioRunSubmission> {
         let previous_run = self.flow.history().back().map(|run| run.run_id.clone());
-        let submission = match self.flow.submit_cached(app, root, index, command, now) {
+        let submission = match submit(&mut self.flow, app) {
             Ok(submission) => submission,
             Err(error) => {
                 // Preparation can accept a receipt and fail to spawn before an activity is set.

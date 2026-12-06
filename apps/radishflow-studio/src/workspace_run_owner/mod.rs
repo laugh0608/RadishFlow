@@ -47,6 +47,11 @@ use worker::{
 
 const HISTORY_LIMIT: usize = 8;
 
+pub(crate) enum CachedFlowStart {
+    Run(WorkspaceSolveTrigger),
+    Resume,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkspaceRunBlock {
     Preflight(StudioWorkspaceRunBlocked),
@@ -245,6 +250,34 @@ impl WorkspaceRunOwner {
                 ));
             }
         };
+        self.submit_selected_cached(
+            app,
+            root,
+            index,
+            package_id,
+            CachedFlowStart::Run(command.trigger),
+            now,
+        )
+    }
+
+    pub(crate) fn submit_selected_cached(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        package_id: String,
+        start: CachedFlowStart,
+        now: SystemTime,
+    ) -> RfResult<WorkspaceRunSubmission> {
+        // A manual-only plan can change mode without starting a package-backed calculation.
+        if matches!(start, CachedFlowStart::Resume)
+            && crate::workspace_solve_service::plan_requires_manual_run(app)
+        {
+            crate::app_facade::activate_for_resume(app);
+            return Ok(WorkspaceRunSubmission::Skipped(
+                WorkspaceSolveSkipReason::ExplicitRunRequired,
+            ));
+        }
         let authorization = match RunAuthorization::capture(app, &package_id, now) {
             Ok(authorization) => authorization,
             Err(reason) => {
@@ -256,6 +289,9 @@ impl WorkspaceRunOwner {
         if let Some(reply) = self.existing_submission(app, &package_id) {
             return Ok(reply);
         }
+        if matches!(start, CachedFlowStart::Resume) {
+            crate::app_facade::activate_for_resume(app);
+        }
         let request = build_workspace_solve_request(app, package_id)?;
         let index = index.clone();
         let load: PackageLoader = Box::new(move |id| {
@@ -263,7 +299,7 @@ impl WorkspaceRunOwner {
             // loading, before Ready or a potentially long numeric calculation.
             load_cached_context(root.path(), &index, id)
         });
-        if command.trigger == WorkspaceSolveTrigger::Manual {
+        if matches!(start, CachedFlowStart::Run(WorkspaceSolveTrigger::Manual)) {
             app.request_manual_run();
         }
         self.spawn(app, request, authorization, load, true, now, &ThreadSpawner)

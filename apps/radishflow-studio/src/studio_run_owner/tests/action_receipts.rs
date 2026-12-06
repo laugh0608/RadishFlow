@@ -61,6 +61,138 @@ fn inline_and_background_share_terminal_but_never_confuse_acceptance_with_comple
     );
 }
 
+fn resume_from_panel(
+    facade: &crate::StudioAppFacade,
+    app: &mut AppState,
+    context: &crate::StudioAppAuthCacheContext<'_>,
+) -> StudioRunReply {
+    let outcome = crate::dispatch_run_panel_intent_with_auth_cache(
+        facade,
+        app,
+        context,
+        &rf_ui::RunPanelIntent::Resume(rf_ui::RunPanelPackageSelection::Preferred),
+    )
+    .unwrap();
+    let crate::StudioAppResultDispatch::WorkspaceRun(run) = outcome.dispatch else {
+        panic!("expected workspace run dispatch");
+    };
+    *run.formal_receipt.expect("background run receipt")
+}
+
+fn expired_offline_grant(now: SystemTime) -> rf_ui::EntitlementSnapshot {
+    rf_ui::EntitlementSnapshot {
+        schema_version: 1,
+        subject_id: "user".into(),
+        tenant_id: None,
+        issued_at: UNIX_EPOCH,
+        expires_at: now + Duration::from_secs(3600),
+        offline_lease_expires_at: Some(UNIX_EPOCH),
+        features: Default::default(),
+        allowed_package_ids: [PACKAGE.into()].into_iter().collect(),
+    }
+}
+
+#[test]
+fn resume_preserves_hold_on_expired_lease_and_runs_once_after_renewal() {
+    let (root, index) = cache();
+    let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
+    let owner = Rc::new(RefCell::new(StudioRunOwner::default()));
+    let facade = facade(&owner, &root);
+    let mut app = app();
+    let now = SystemTime::now();
+    let mut grant = expired_offline_grant(now);
+    app.update_entitlement(grant.clone(), vec![], now);
+    let session = app.workspace.solve_session.clone();
+    let qualification = app.flow_run_qualification();
+    assert_eq!(
+        resume_from_panel(&facade, &mut app, &context),
+        StudioRunReply::Blocked(StudioRunRejection::Flow(
+            crate::WorkspaceRunBlock::Authorization(crate::RunAuthorizationRefusal::Expired)
+        ))
+    );
+    assert_eq!(
+        app.workspace.run_panel.notice.as_ref().unwrap().title,
+        "Authorization expired"
+    );
+    assert_eq!(app.workspace.solve_session, session);
+    assert_eq!(app.flow_run_qualification(), qualification);
+    assert!(app.workspace.pending_flow_run().is_none());
+    assert!(owner.borrow().is_idle());
+    assert!(owner.borrow().history().is_empty());
+
+    grant.offline_lease_expires_at = Some(grant.expires_at);
+    app.update_entitlement(grant, vec![], now);
+    assert!(!owner.borrow().should_attempt_automatic(&app));
+    let StudioRunReply::Accepted(id) = resume_from_panel(&facade, &mut app, &context) else {
+        panic!("expected an accepted flow after renewal");
+    };
+    drain(&mut owner.borrow_mut(), &mut app);
+    assert_eq!(app.workspace.solve_session.mode, SimulationMode::Active);
+    let owner = owner.borrow();
+    assert_eq!(owner.history().len(), 1);
+    let completion = owner.history()[0].completion();
+    assert_eq!(completion.id, id);
+    assert_eq!(completion.outcome, StudioRunOutcome::Succeeded);
+    assert!(completion.applied);
+    assert_eq!(app.workspace.snapshot_history.len(), 1);
+    assert!(!owner.should_attempt_automatic(&app));
+}
+
+#[test]
+fn manual_only_plan_checks_the_lease_at_explicit_run_after_resume() {
+    let (root, index) = cache();
+    let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
+    let owner = Rc::new(RefCell::new(StudioRunOwner::default()));
+    let facade = facade(&owner, &root);
+    let mut app = crate::qs4_test_support::serial_case(500);
+    let now = SystemTime::now();
+    app.update_entitlement(expired_offline_grant(now), vec![], now);
+    assert_eq!(
+        resume_from_panel(&facade, &mut app, &context),
+        StudioRunReply::Skipped(crate::WorkspaceSolveSkipReason::ExplicitRunRequired)
+    );
+    assert_eq!(app.workspace.solve_session.mode, SimulationMode::Active);
+    let request = StudioRunRequest::Flow {
+        expected: crate::flow_actions::FlowEditContext::capture(&app.workspace),
+        command: WorkspaceRunCommand::manual(PACKAGE),
+    };
+    assert_eq!(
+        facade.execute_run_action(&mut app, &context, StudioRunAccess::Allowed, request),
+        StudioRunReply::Blocked(StudioRunRejection::Flow(
+            crate::WorkspaceRunBlock::Authorization(crate::RunAuthorizationRefusal::Expired)
+        ))
+    );
+    assert!(owner.borrow().is_idle());
+    assert!(owner.borrow().history().is_empty());
+    assert!(app.workspace.pending_flow_run().is_none());
+}
+
+#[test]
+fn resume_while_equipment_is_running_or_closing_preserves_the_flow_session() {
+    let (root, index) = cache();
+    let context = crate::StudioAppAuthCacheContext::new(root.path(), &index);
+    let owner = Rc::new(RefCell::new(StudioRunOwner::default()));
+    let facade = facade(&owner, &root);
+    let mut app = app();
+    let session = app.workspace.solve_session.clone();
+    let id = equipment(&mut owner.borrow_mut(), &mut app);
+    assert_eq!(
+        resume_from_panel(&facade, &mut app, &context),
+        StudioRunReply::Busy(id.clone())
+    );
+    assert_eq!(app.workspace.solve_session, session);
+    owner.borrow_mut().begin_shutdown(&mut app);
+    drain(&mut owner.borrow_mut(), &mut app);
+    assert_eq!(
+        resume_from_panel(&facade, &mut app, &context),
+        StudioRunReply::Closing
+    );
+    assert_eq!(app.workspace.solve_session, session);
+    assert_eq!(owner.borrow().history().len(), 1);
+    assert_eq!(owner.borrow().history()[0].activity.id, id);
+    assert!(app.workspace.snapshot_history.is_empty());
+}
+
 #[test]
 fn typed_run_rechecks_access_and_context_without_claiming_a_slot() {
     let (root, index) = cache();
