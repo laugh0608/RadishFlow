@@ -2,6 +2,17 @@ use std::ops::ControlFlow;
 
 use super::*;
 
+fn take_command_palette_key(input: &mut egui::InputState) -> Option<egui::Key> {
+    use egui::Key::{ArrowDown, ArrowUp, Enter, Escape};
+    let keys = [Escape, ArrowDown, ArrowUp, Enter];
+    let selected = keys.into_iter().find(|&key| input.key_pressed(key))?;
+    // Act on one key per frame, but keep every palette press out of the underlying view.
+    input.events.retain(
+        |event| !matches!(event, egui::Event::Key { key, pressed: true, .. } if keys.contains(key)),
+    );
+    Some(selected)
+}
+
 impl ReadyAppState {
     pub(super) fn handle_quit_shortcut(&mut self, ctx: &egui::Context) -> bool {
         let quit_requested =
@@ -46,31 +57,22 @@ impl ReadyAppState {
         let palette_items = self.command_palette_items(commands, &self.command_palette.query);
         self.command_palette.sync_selection(&palette_items);
 
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
-            self.command_palette.close();
-            return true;
-        }
-        if ctx.input(|input| input.key_pressed(egui::Key::ArrowDown)) {
-            self.command_palette.move_selection(1, &palette_items);
-            return true;
-        }
-        if ctx.input(|input| input.key_pressed(egui::Key::ArrowUp)) {
-            self.command_palette.move_selection(-1, &palette_items);
-            return true;
-        }
-        if ctx.input(|input| input.key_pressed(egui::Key::Enter)) {
-            let selected_command_id = selected_palette_item_command_id(
-                &palette_items,
-                self.command_palette.selected_index,
-            );
-            if let Some(command_id) = selected_command_id {
-                self.dispatch_ui_command(command_id);
-                self.command_palette.close();
+        match ctx.input_mut(take_command_palette_key) {
+            Some(egui::Key::Escape) => self.command_palette.close(),
+            Some(egui::Key::ArrowDown) => self.command_palette.move_selection(1, &palette_items),
+            Some(egui::Key::ArrowUp) => self.command_palette.move_selection(-1, &palette_items),
+            Some(egui::Key::Enter) => {
+                if let Some(command_id) = selected_palette_item_command_id(
+                    &palette_items,
+                    self.command_palette.selected_index,
+                ) {
+                    self.dispatch_ui_command(command_id);
+                    self.command_palette.close();
+                }
             }
-            return true;
+            _ => return false,
         }
-
-        false
+        true
     }
 
     pub(super) fn dispatch_shortcuts(&mut self, ctx: &egui::Context) {

@@ -216,10 +216,45 @@ fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_lo
             "missing {expected}"
         );
     }
-    let close = node(
-        visible.platform_output.accesskit_update.as_ref().unwrap(),
-        "Close run log",
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::K, egui::Modifiers::COMMAND)],
     );
+    assert!(app.command_palette.open);
+    frame(&mut app, &ctx, vec![egui::Event::Text("run".into())]);
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.command_palette.query, "run");
+    let first = app.command_palette.selected_index;
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::ArrowDown, egui::Modifiers::NONE)],
+    );
+    assert!(app.command_palette.selected_index > first);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            key(egui::Key::ArrowUp, egui::Modifiers::NONE),
+            key(egui::Key::Enter, egui::Modifiers::NONE),
+        ],
+    );
+    assert_eq!(app.command_palette.selected_index, first);
+    assert!(app.command_palette.open);
+    assert!(!ctx.input(|input| input.key_pressed(egui::Key::Enter)));
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    assert!(!app.command_palette.open);
+    assert!(app.browser_expanded(), "Esc should close only the palette");
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number))
+    );
+    let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
     focus_button(&mut app, &ctx, close);
     frame(
         &mut app,

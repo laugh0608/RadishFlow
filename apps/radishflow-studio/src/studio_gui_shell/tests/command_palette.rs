@@ -226,6 +226,7 @@ fn command_palette_enter_executes_selected_command_and_closes_palette() {
     let commands = app.platform_host.snapshot().window_model().commands;
     run_with_key_press(egui::Key::Enter, egui::Modifiers::NONE, |ctx| {
         assert!(app.handle_command_palette_keyboard(ctx, &commands));
+        assert!(!ctx.input(|input| input.key_pressed(egui::Key::Enter)));
     });
 
     assert!(!app.command_palette.open);
