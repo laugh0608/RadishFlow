@@ -342,7 +342,11 @@ impl ReadyAppState {
         }
         let Some((display_number, run)) = runs.get(active_selection) else {
             if active.is_none() {
-                ui.label(tr(locale, "本会话尚无运行。", "No runs in this session."));
+                ui.label(tr(
+                    locale,
+                    "暂无本会话的近期流程运行记录。",
+                    "No recent flow runs for this session.",
+                ));
             }
             return;
         };

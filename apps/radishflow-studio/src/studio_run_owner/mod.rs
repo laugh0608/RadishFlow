@@ -576,10 +576,13 @@ impl StudioRunOwner {
         }
     }
     fn record_terminal(&mut self, summary: StudioRunSummary) {
-        self.history.push_back(summary);
-        while self.history.len() > 8 {
-            self.history.pop_front();
+        if self.history.len() == crate::workspace_run_owner::HISTORY_LIMIT {
+            let evicted = self.history.pop_front().expect("full run history");
+            if let StudioRunId::Flow(id) = evicted.activity.id {
+                self.flow.forget_summary(&id);
+            }
         }
+        self.history.push_back(summary);
     }
     pub(crate) fn workspace_reactivated(&mut self) {
         // An explicit Hold -> Active transition requests a check even at the same revision.

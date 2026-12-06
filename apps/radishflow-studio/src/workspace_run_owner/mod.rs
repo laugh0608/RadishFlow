@@ -45,7 +45,7 @@ use worker::{
     infrastructure_error, spawn_worker,
 };
 
-const HISTORY_LIMIT: usize = 8;
+pub(crate) const HISTORY_LIMIT: usize = 8;
 
 pub(crate) enum CachedFlowStart {
     Run(WorkspaceSolveTrigger),
@@ -197,6 +197,9 @@ impl WorkspaceRunOwner {
     }
     pub fn history(&self) -> &VecDeque<WorkspaceRunSummary> {
         &self.history
+    }
+    pub(crate) fn forget_summary(&mut self, id: &FlowRunId) {
+        self.history.retain(|summary| &summary.run_id != id);
     }
 
     #[cfg(test)]

@@ -175,6 +175,49 @@ fn cross_domain_f5_preserves_current_results_while_the_worker_is_occupied() {
 }
 
 #[test]
+fn execution_trace_reports_empty_recent_history_when_equipment_displaces_the_current_flow() {
+    use super::background_run::{drain, start_flow};
+    use super::basic::render_bottom_drawer_texts;
+
+    let (mut app, project) = mixer_equipment_fixture("evicted-flow-trace");
+    app.enable_background_runs();
+    app.screen = StudioShellScreen::Run;
+    start_flow(&mut app);
+    drain(&mut app);
+    let member = super::equipment_rating_export::member();
+    for _ in 0..8 {
+        app.equipment_command(EquipmentEditorCommand::CalculateRating(member.clone()));
+        assert!(matches!(
+            app.equipment.last_run_reply,
+            Some(StudioRunReply::Accepted(_))
+        ));
+        drain(&mut app);
+    }
+    app.open_execution_trace();
+    for (locale, history, result, view) in [
+        (
+            StudioShellLocale::ZhCn,
+            "暂无本会话的近期流程运行记录。",
+            "当前结果见结果表",
+            "查看结果",
+        ),
+        (
+            StudioShellLocale::En,
+            "No recent flow runs for this session.",
+            "Current result is in the result table",
+            "View results",
+        ),
+    ] {
+        app.locale = locale;
+        let labels = render_bottom_drawer_texts(&mut app);
+        assert!(labels.iter().any(|text| text == result), "{labels:?}");
+        assert!(labels.iter().any(|text| text == history), "{labels:?}");
+        assert!(!labels.iter().any(|text| text == view));
+    }
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn failed_save_and_close_keeps_the_paused_flow_through_save_retry() {
     use super::background_run::{drain, start_flow, wait_for_unit};
     use super::equipment_editor::change;

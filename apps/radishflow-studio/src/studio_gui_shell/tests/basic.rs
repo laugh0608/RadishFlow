@@ -366,7 +366,7 @@ fn commit_displayed_unit_parameter(
     assert!(after_field.commit_command_id.is_none());
 }
 
-fn render_bottom_drawer_texts(app: &mut ReadyAppState) -> Vec<String> {
+pub(super) fn render_bottom_drawer_texts(app: &mut ReadyAppState) -> Vec<String> {
     let snapshot = app.platform_host.snapshot();
     let window = snapshot.window_model();
     let ctx = egui::Context::default();
