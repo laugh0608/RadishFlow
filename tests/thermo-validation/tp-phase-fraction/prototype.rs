@@ -2,6 +2,9 @@
 
 use std::cmp::Ordering::{self, Equal, Greater, Less};
 
+#[path = "adaptive.rs"]
+pub(crate) mod adaptive;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SolveError {
     Indeterminate,
@@ -59,10 +62,14 @@ impl Bounds {
     }
 
     fn subtract(self, other: Self) -> Self {
-        self.add(Self {
-            low: -other.high,
-            high: -other.low,
-        })
+        self.add(other.negate())
+    }
+
+    fn negate(self) -> Self {
+        Self {
+            low: -self.high,
+            high: -self.low,
+        }
     }
 
     fn combine(self, other: Self, operation: impl Fn(f64, f64) -> Self) -> Self {
@@ -158,6 +165,7 @@ fn residual_representable(value: f64) -> bool {
 
 struct Term {
     k: f64,
+    weight: f64,
     numerator: Bounds,
     square_numerator: Bounds,
 }
@@ -197,6 +205,7 @@ impl Residual {
             let numerator = Bounds::point(weight).multiply(difference);
             terms.push(Term {
                 k,
+                weight,
                 numerator,
                 square_numerator: Bounds::point(weight).multiply(difference.multiply(difference)),
             });
@@ -209,18 +218,20 @@ impl Residual {
     }
 
     fn dew_sign(&self) -> Option<Ordering> {
-        self.at(1.0).sign().or_else(|| {
-            // R(1) 的分母乘积恒正。通分后用分子区间判定符号或精确零。
-            let (mut numerator, mut denominator) = (Bounds::point(0.0), Bounds::point(1.0));
-            for term in &self.terms {
-                let k = Bounds::point(term.k);
-                numerator = numerator
-                    .multiply(k)
-                    .add(term.numerator.multiply(denominator));
-                denominator = denominator.multiply(k);
-            }
-            numerator.sign()
-        })
+        self.at(1.0).sign().or_else(|| self.dew_ratio().0.sign())
+    }
+
+    fn dew_ratio(&self) -> (Bounds, Bounds) {
+        // R(1) 的分母乘积恒正。通分后用分子区间判定符号或精确零。
+        let (mut numerator, mut denominator) = (Bounds::point(0.0), Bounds::point(1.0));
+        for term in &self.terms {
+            let k = Bounds::point(term.k);
+            numerator = numerator
+                .multiply(k)
+                .add(term.numerator.multiply(denominator));
+            denominator = denominator.multiply(k);
+        }
+        (numerator, denominator)
     }
 
     fn at(&self, beta: f64) -> Bounds {
@@ -240,51 +251,80 @@ impl Residual {
     }
 }
 
-pub(crate) fn solve(z: &[f64], k: &[f64]) -> Result<f64, SolveError> {
-    const WIDTH_TARGET: f64 = 1e-12;
+enum Seed {
+    Endpoint(f64),
+    Interior(Residual),
+}
 
+fn seed(
+    z: &[f64],
+    k: &[f64],
+    dew_sign: impl FnOnce(&Residual) -> Option<Ordering>,
+) -> Result<Seed, SolveError> {
     if z.iter().zip(k).all(|(&z, &k)| z == 0.0 || k == 1.0) {
         return Err(SolveError::Indeterminate);
     }
     if z.iter().zip(k).all(|(&z, &k)| z == 0.0 || k <= 1.0) {
-        return Ok(0.0);
+        return Ok(Seed::Endpoint(0.0));
     }
     if z.iter().zip(k).all(|(&z, &k)| z == 0.0 || k >= 1.0) {
-        return Ok(1.0);
+        return Ok(Seed::Endpoint(1.0));
     }
     let residual = Residual::new(z, k);
     let bubble = residual.at(0.0).sign().ok_or(SolveError::BubbleSign)?;
     if matches!(bubble, Less | Equal) {
-        return Ok(0.0);
+        return Ok(Seed::Endpoint(0.0));
     }
-    let dew = residual.dew_sign().ok_or(SolveError::DewSign)?;
+    let dew = dew_sign(&residual).ok_or(SolveError::DewSign)?;
     if matches!(dew, Greater | Equal) {
-        return Ok(1.0);
+        return Ok(Seed::Endpoint(1.0));
     }
+    Ok(Seed::Interior(residual))
+}
 
-    let (mut low, mut high) = (0.0_f64, 1.0_f64);
-    while high - low > WIDTH_TARGET {
+pub(crate) fn solve(z: &[f64], k: &[f64]) -> Result<f64, SolveError> {
+    const WIDTH_TARGET: f64 = 1e-12;
+    let residual = match seed(z, k, Residual::dew_sign)? {
+        Seed::Endpoint(vapor) => return Ok(vapor),
+        Seed::Interior(residual) => residual,
+    };
+    bisect(
+        1.0,
+        |point| residual.at(point).sign(),
+        |low, high| (high - low <= WIDTH_TARGET).then(|| low.midpoint(high)),
+    )
+}
+
+fn bisect(
+    mut high: f64,
+    sign: impl Fn(f64) -> Option<Ordering>,
+    stop: impl Fn(f64, f64) -> Option<f64>,
+) -> Result<f64, SolveError> {
+    let mut low = 0.0_f64;
+    loop {
+        if let Some(point) = stop(low, high) {
+            return Ok(point);
+        }
         let middle = low.midpoint(high);
-        match residual.at(middle).sign() {
+        let before = (low, high);
+        match sign(middle) {
             Some(Equal) => return Ok(middle),
             Some(Greater) => low = middle,
             Some(Less) => high = middle,
             None => {
                 // 中点符号未决时，只由四分点的已证符号更新括区。
-                let before = (low, high);
                 for point in [low.midpoint(middle), middle.midpoint(high)] {
-                    match residual.at(point).sign() {
+                    match sign(point) {
                         Some(Equal) => return Ok(point),
                         Some(Greater) => low = low.max(point),
                         Some(Less) => high = high.min(point),
                         None => {}
                     }
                 }
-                if (low, high) == before {
-                    return Err(SolveError::InteriorSign);
-                }
             }
         }
+        if (low, high) == before {
+            return Err(SolveError::InteriorSign);
+        }
     }
-    Ok(low.midpoint(high))
 }
