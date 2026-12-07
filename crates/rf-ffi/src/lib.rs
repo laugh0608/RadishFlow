@@ -462,6 +462,8 @@ impl RfFfiStatus {
 
 #[cfg(test)]
 mod tests {
+    mod phase_fraction;
+
     use super::{
         DEMO_PACKAGE_ID, Engine, RfFfiStatus, engine_create as raw_engine_create,
         engine_destroy as raw_engine_destroy, engine_last_error_json as raw_engine_last_error_json,

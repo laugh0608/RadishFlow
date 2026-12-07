@@ -74,7 +74,7 @@
 
 - 参数提交走正式 unit parameter command。
 - 结果定位走 stream / unit focus command。
-- flash 失败诊断走 Run Panel / solver diagnostic，不在 UI 层吞掉错误。
+- flash 失败诊断走 Run Panel / solver diagnostic。当有效组分的 K 都精确为 1 时，流程报告 `flash.phase_fraction_indeterminate`，并定位到首次触及该 TP 状态的单元和流股。[TP 退化约定](../../thermo/mvp-model.md#退化与精确相界的返回语义评审)
 
 ### UI 与交互
 

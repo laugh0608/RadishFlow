@@ -169,6 +169,18 @@ impl PlaceholderTpFlashSolver {
     }
 
     fn solve_vapor_fraction(overall: &[f64], k_values: &[f64]) -> RfResult<f64> {
+        // In this case every Rachford–Rice term is zero for every vapor fraction.
+        if overall
+            .iter()
+            .zip(k_values)
+            .all(|(&z, &k)| z == 0.0 || k == 1.0)
+        {
+            return Err(RfError::flash(
+                "TP conditions do not determine a unique phase fraction when all components with nonzero mole fraction have K = 1",
+            )
+            .with_diagnostic_code("flash.phase_fraction_indeterminate"));
+        }
+
         let all_liquid = k_values.iter().all(|value| *value <= 1.0);
         if all_liquid {
             return Ok(0.0);
@@ -280,7 +292,9 @@ impl TpFlashSolver for PlaceholderTpFlashSolver {
             ));
         }
 
-        let vapor_fraction = Self::solve_vapor_fraction(&input.overall_mole_fractions, &k_values)?;
+        let vapor_fraction =
+            Self::solve_vapor_fraction(&input.overall_mole_fractions, &k_values)
+                .map_err(|error| error.with_related_stream_id(input.stream_id.clone()))?;
         let liquid_fraction = 1.0 - vapor_fraction;
 
         let liquid_mole_fractions = Self::normalize_composition(
@@ -390,6 +404,7 @@ fn phase_weighted_enthalpy(
 #[cfg(test)]
 mod tests {
     mod flow_input;
+    mod phase_fraction;
     use super::{
         FlashPhaseRegion, FlashStatus, PlaceholderTpFlashSolver, TpFlashInput, TpFlashSolver,
         estimate_bubble_dew_window,

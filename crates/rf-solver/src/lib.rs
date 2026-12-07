@@ -26,7 +26,9 @@ use rf_flash::TpFlashSolver;
 use rf_flowsheet::dependencies::material_dependencies;
 use rf_model::{Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_thermo::{SensibleEnthalpyModel, ThermoProvider};
-use rf_types::{DiagnosticPortTarget, PortDirection, RfError, RfResult, StreamId, UnitId};
+use rf_types::{
+    DiagnosticPortTarget, ErrorCode, PortDirection, RfError, RfResult, StreamId, UnitId,
+};
 use rf_unitops::{
     BuiltinUnitKind, UnitOperation, UnitOperationInputs, UnitOperationServices, validate_unit_node,
 };
@@ -917,6 +919,12 @@ fn solver_step_execution_error(
     error: RfError,
 ) -> RfError {
     let context = error.context();
+    let step_code = SolverDiagnosticCode::StepExecution;
+    let diagnostic_code = match error.code() {
+        ErrorCode::Flash => context.diagnostic_code(),
+        _ => None,
+    }
+    .unwrap_or(step_code.as_str());
     let related_stream_ids = consumed_stream_ids
         .iter()
         .chain(context.related_stream_ids())
@@ -926,15 +934,15 @@ fn solver_step_execution_error(
         error.code(),
         format!(
             "{}: solver step {} {} failed for {} after consuming [{}]: {}",
-            SolverDiagnosticCode::StepExecution.as_str(),
+            diagnostic_code,
             step_number,
-            SolverDiagnosticCode::StepExecution.stage_label(),
+            step_code.stage_label(),
             unit_context(unit),
             format_stream_ids(consumed_stream_ids),
             error.message()
         ),
     )
-    .with_diagnostic_code(SolverDiagnosticCode::StepExecution.as_str())
+    .with_diagnostic_code(diagnostic_code)
     .with_related_unit_id(unit.id.clone())
     .with_related_stream_ids(related_stream_ids)
     .with_related_port_targets(context.related_port_targets().to_vec());
