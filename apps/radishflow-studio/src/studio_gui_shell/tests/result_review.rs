@@ -675,6 +675,69 @@ fn assert_close(actual: f64, expected: f64, context: impl AsRef<str>) {
 }
 
 #[test]
+fn background_flash_result_table_preserves_a_positive_trace_liquid_flow() {
+    let path = shell_test_project_path("trace-liquid");
+    let mut project = feed_heater_flash_binary_hydrocarbon_project();
+    let flowsheet = &mut project.document.flowsheet;
+    flowsheet.units.remove(&UnitId::new("heater-1"));
+    flowsheet.streams.remove(&StreamId::new("stream-heated"));
+    let feed_id = StreamId::new("stream-feed");
+    let feed = flowsheet.streams.get_mut(&feed_id).unwrap();
+    feed.temperature_k = 300.0;
+    feed.pressure_pa = 655_356.0;
+    feed.total_molar_flow_mol_s = 10.0;
+    feed.overall_mole_fractions
+        .values_mut()
+        .for_each(|z| *z = 0.5);
+    let flash = flowsheet.units.get_mut(&UnitId::new("flash-1")).unwrap();
+    flash.parameters.outlet_temperature_k = Some(300.0);
+    // Just above this composition's dew pressure, with margin for platform rounding.
+    flash.parameters.outlet_pressure_pa = Some(689_848.697_490_069_7);
+    flash
+        .ports
+        .iter_mut()
+        .find(|port| port.name == "inlet")
+        .unwrap()
+        .stream_id = Some(feed_id);
+    write_project_file(&path, &project).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.locale = StudioShellLocale::ZhCn;
+    app.enable_background_runs();
+    super::background_run::start_flow(&mut app);
+    super::background_run::drain(&mut app);
+
+    let snapshot = app
+        .platform_host
+        .snapshot()
+        .window_model()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected an accepted flash result");
+    let liquid = snapshot_stream(&snapshot, "stream-liquid");
+    assert!(liquid.total_molar_flow_mol_s > 0.0 && liquid.total_molar_flow_mol_s < 1.0e-10);
+    let amount: f64 = liquid
+        .molar_flow_text
+        .strip_suffix(" mol/s")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(amount > 0.0);
+    let texts = render_bottom_results_table_texts(&mut app);
+    let row = texts.iter().position(|text| text == &liquid.label).unwrap();
+    assert!(texts[row..row + 6].contains(&liquid.molar_flow_text));
+    assert!(
+        texts[row..row + 6]
+            .iter()
+            .any(|text| text == "液相 1 mol/mol")
+    );
+
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn visible_result_table_consumes_project_units_and_molar_basis() {
     use rf_types::units::{DisplayUnitSet, MeasurementUnit as U, QuantityKind as Q};
     let mut app = ready_app_state(&synced_workspace_config());
