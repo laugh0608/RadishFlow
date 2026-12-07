@@ -43,7 +43,7 @@
 - macOS Mixer 已验收 N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及 [AF3 运行交接与设备资格](../topics/runtime-messages/requirements-traceability.md#macos-代表验收增量2026-11-30)。
+- macOS 已验六类单元编辑和流股重连。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
@@ -53,6 +53,7 @@
 
 ### 下一步
 
+- [ ] 优先复测 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) 的 128 块回流提交与取消回执。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。

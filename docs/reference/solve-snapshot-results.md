@@ -187,6 +187,8 @@ flowing outlet：
 
 consumer 不应为了“显示完整”而补造这些缺席字段。
 
+固定 K TP 按实际相状态生成出口。主相的分率摘要可能舍入为 `1.0`。判断出口是否有相，用 `phases` 与实际摩尔流量，并在显示时保留非零微量。已验证的精确泡露点可以有 `two_phase` 窗口，同时对侧为零流量且无相、焓和泡露点窗口。[TP 返回约定](../thermo/mvp-model.md#固定-k-tp-求解与返回约定)
+
 ### 4. Step 输入/输出流股
 
 step 输入/输出当前的职责是表达“这一步执行时实际看到的流股快照”，不是全局 stream map 的另一种索引视图。
@@ -289,6 +291,7 @@ case-level `review_summary` 是 Studio window-model 从同一份 Current `FlowRe
 
 - `solver.step.stream_input` 表示下游单元消费的输入流股缺少可用 stream specification，例如已连接 stream 没有至少一项 overall mole fraction。target 应优先携带相关 stream 与 inlet port，让 Run Panel recovery / focus 进入可编辑的 stream 输入，而不是把问题误归因为下游单元故障。
 - `solver.step.parameter` 表示已进入项目文档的单元参数不满足当前单元约束，例如 pressure / temperature 不是正有限值，或 outlet pressure 高于已连接 inlet pressure。target 应携带 unit / port / stream context，修复入口是 Unit Inspector 的参数字段。
+- `flash.phase_fraction_indeterminate` 表示所有正含量组分的 K 恰为 1，相分率无唯一解。`flash.phase_fraction_uncertain` 表示数值计算无法认证端点符号或将可信括区缩至目标精度。序贯运行保留原诊断码，附上实际失败单元与相关流股。Studio 的计算过程显示失败诊断，当前结果资格按本次运行与输入修订判定。[Studio 实窗回执](../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-的-studio-结果与诊断)
 
 UI / shell 不应通过解析错误文本反推出这些分类；分类、summary 和 target 应来自结构化 diagnostic DTO。
 
