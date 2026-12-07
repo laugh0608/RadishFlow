@@ -49,7 +49,7 @@
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
-- P3 [TP 接入评审](../thermo/mvp-model.md#tp-接入评审)已复验微相、失败回执与独立 golden，接入范围待确认。
+- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-求解与返回约定)已接入可信括区、微相分率与独立 golden。
 
 ### 下一步
 

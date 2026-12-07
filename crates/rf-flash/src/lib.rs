@@ -1,3 +1,6 @@
+mod phase_fraction;
+
+use phase_fraction::{PhaseFractionError, PhaseSplit};
 use rf_model::{BubbleDewWindow, Composition, MaterialStreamState, PhaseState};
 use rf_thermo::{
     BubbleDewPressureInput, BubbleDewPressures, BubbleDewTemperatureInput, BubbleDewTemperatures,
@@ -64,6 +67,7 @@ pub struct TpFlashResult {
     pub dew_pressure_pa: f64,
     pub bubble_temperature_k: f64,
     pub dew_temperature_k: f64,
+    /// Rounded bulk vapor fraction. Use the phase states for phase presence and individual fractions.
     pub vapor_fraction: Option<f64>,
     pub k_values: Option<Vec<f64>>,
 }
@@ -157,84 +161,6 @@ impl PlaceholderTpFlashSolver {
             .collect()
     }
 
-    fn rachford_rice(beta: f64, overall: &[f64], k_values: &[f64]) -> f64 {
-        overall
-            .iter()
-            .zip(k_values.iter())
-            .map(|(z_i, k_i)| {
-                let k_minus_one = k_i - 1.0;
-                z_i * k_minus_one / (1.0 + beta * k_minus_one)
-            })
-            .sum()
-    }
-
-    fn solve_vapor_fraction(overall: &[f64], k_values: &[f64]) -> RfResult<f64> {
-        // In this case every Rachford–Rice term is zero for every vapor fraction.
-        if overall
-            .iter()
-            .zip(k_values)
-            .all(|(&z, &k)| z == 0.0 || k == 1.0)
-        {
-            return Err(RfError::flash(
-                "TP conditions do not determine a unique phase fraction when all components with nonzero mole fraction have K = 1",
-            )
-            .with_diagnostic_code("flash.phase_fraction_indeterminate"));
-        }
-
-        let all_liquid = k_values.iter().all(|value| *value <= 1.0);
-        if all_liquid {
-            return Ok(0.0);
-        }
-
-        let all_vapor = k_values.iter().all(|value| *value >= 1.0);
-        if all_vapor {
-            return Ok(1.0);
-        }
-
-        let f_zero = Self::rachford_rice(0.0, overall, k_values);
-        let f_one = Self::rachford_rice(1.0, overall, k_values);
-
-        if !f_zero.is_finite() || !f_one.is_finite() {
-            return Err(RfError::flash(
-                "Rachford-Rice evaluation produced a non-finite boundary value",
-            ));
-        }
-
-        if f_zero < 0.0 {
-            return Ok(0.0);
-        }
-
-        if f_one > 0.0 {
-            return Ok(1.0);
-        }
-
-        let mut lower = 0.0;
-        let mut upper = 1.0;
-
-        for _ in 0..100 {
-            let beta = 0.5 * (lower + upper);
-            let value = Self::rachford_rice(beta, overall, k_values);
-
-            if !value.is_finite() {
-                return Err(RfError::flash(
-                    "Rachford-Rice iteration produced a non-finite value",
-                ));
-            }
-
-            if value.abs() <= 1e-12 || (upper - lower) <= 1e-12 {
-                return Ok(beta.clamp(0.0, 1.0));
-            }
-
-            if value > 0.0 {
-                lower = beta;
-            } else {
-                upper = beta;
-            }
-        }
-
-        Ok((0.5 * (lower + upper)).clamp(0.0, 1.0))
-    }
-
     fn normalize_composition(values: Vec<f64>) -> RfResult<Vec<f64>> {
         if values
             .iter()
@@ -253,6 +179,70 @@ impl PlaceholderTpFlashSolver {
         }
 
         Ok(values.into_iter().map(|value| value / sum).collect())
+    }
+
+    fn equilibrium_phases(
+        thermo: &dyn ThermoProvider,
+        input: &TpFlashInput,
+        k_values: &[f64],
+        liquid: f64,
+        vapor: f64,
+    ) -> RfResult<(Option<PhaseState>, Option<PhaseState>)> {
+        let z = &input.overall_mole_fractions;
+        if vapor == 0.0 {
+            let phase =
+                Self::equilibrium_phase(thermo, input, PhaseLabel::Liquid, liquid, z.clone())?;
+            return Ok((Some(phase), None));
+        }
+        if liquid == 0.0 {
+            let phase =
+                Self::equilibrium_phase(thermo, input, PhaseLabel::Vapor, vapor, z.clone())?;
+            return Ok((None, Some(phase)));
+        }
+
+        let (liquid_composition, vapor_composition) = z
+            .iter()
+            .zip(k_values)
+            .map(|(&z, &k)| {
+                let x = z / vapor.mul_add(k, liquid);
+                // Keep the vapor composition representable even if x underflows for very large K.
+                let y = if k > 1.0 {
+                    z / (vapor + liquid / k)
+                } else {
+                    k * x
+                };
+                (x, y)
+            })
+            .unzip();
+        let liquid_phase = Self::equilibrium_phase(
+            thermo,
+            input,
+            PhaseLabel::Liquid,
+            liquid,
+            liquid_composition,
+        )?;
+        let vapor_phase =
+            Self::equilibrium_phase(thermo, input, PhaseLabel::Vapor, vapor, vapor_composition)?;
+        Ok((Some(liquid_phase), Some(vapor_phase)))
+    }
+
+    fn equilibrium_phase(
+        thermo: &dyn ThermoProvider,
+        input: &TpFlashInput,
+        label: PhaseLabel,
+        fraction: f64,
+        composition: Vec<f64>,
+    ) -> RfResult<PhaseState> {
+        let composition = Self::normalize_composition(composition)?;
+        let mut phase = PhaseState::new(
+            label,
+            fraction,
+            Self::build_composition(thermo, &composition),
+        );
+        phase.molar_enthalpy_j_per_mol = Some(thermo.phase_molar_enthalpy(
+            &PhaseThermoState::new(label, input.temperature_k, input.pressure_pa, composition),
+        )?);
+        Ok(phase)
     }
 }
 
@@ -292,51 +282,21 @@ impl TpFlashSolver for PlaceholderTpFlashSolver {
             ));
         }
 
-        let vapor_fraction =
-            Self::solve_vapor_fraction(&input.overall_mole_fractions, &k_values)
-                .map_err(|error| error.with_related_stream_id(input.stream_id.clone()))?;
-        let liquid_fraction = 1.0 - vapor_fraction;
-
-        let liquid_mole_fractions = Self::normalize_composition(
-            input
-                .overall_mole_fractions
-                .iter()
-                .zip(k_values.iter())
-                .map(|(z_i, k_i)| z_i / (1.0 + vapor_fraction * (k_i - 1.0)))
-                .collect(),
-        )?;
-        let vapor_mole_fractions = Self::normalize_composition(
-            liquid_mole_fractions
-                .iter()
-                .zip(k_values.iter())
-                .map(|(x_i, k_i)| k_i * x_i)
-                .collect(),
-        )?;
-        let liquid_enthalpy = (liquid_fraction > 0.0)
-            .then(|| {
-                thermo.phase_molar_enthalpy(&PhaseThermoState::new(
-                    PhaseLabel::Liquid,
-                    input.temperature_k,
-                    input.pressure_pa,
-                    liquid_mole_fractions.clone(),
-                ))
-            })
-            .transpose()?;
-        let vapor_enthalpy = (vapor_fraction > 0.0)
-            .then(|| {
-                thermo.phase_molar_enthalpy(&PhaseThermoState::new(
-                    PhaseLabel::Vapor,
-                    input.temperature_k,
-                    input.pressure_pa,
-                    vapor_mole_fractions.clone(),
-                ))
-            })
-            .transpose()?;
+        let PhaseSplit { vapor, liquid } =
+            phase_fraction::solve(&input.overall_mole_fractions, &k_values).map_err(|error| {
+                phase_fraction_error(error).with_related_stream_id(input.stream_id.clone())
+            })?;
+        let (liquid_phase, vapor_phase) =
+            Self::equilibrium_phases(thermo, input, &k_values, liquid, vapor)?;
         let overall_enthalpy = phase_weighted_enthalpy(
-            liquid_fraction,
-            liquid_enthalpy,
-            vapor_fraction,
-            vapor_enthalpy,
+            liquid,
+            liquid_phase
+                .as_ref()
+                .and_then(|phase| phase.molar_enthalpy_j_per_mol),
+            vapor,
+            vapor_phase
+                .as_ref()
+                .and_then(|phase| phase.molar_enthalpy_j_per_mol),
         );
 
         let overall_mole_fractions = Self::build_composition(thermo, &input.overall_mole_fractions);
@@ -353,24 +313,8 @@ impl TpFlashSolver for PlaceholderTpFlashSolver {
             overall_mole_fractions,
         );
         stream.phases.push(overall_phase);
-        if liquid_fraction > 0.0 {
-            let mut liquid_phase = PhaseState::new(
-                PhaseLabel::Liquid,
-                liquid_fraction,
-                Self::build_composition(thermo, &liquid_mole_fractions),
-            );
-            liquid_phase.molar_enthalpy_j_per_mol = liquid_enthalpy;
-            stream.phases.push(liquid_phase);
-        }
-        if vapor_fraction > 0.0 {
-            let mut vapor_phase = PhaseState::new(
-                PhaseLabel::Vapor,
-                vapor_fraction,
-                Self::build_composition(thermo, &vapor_mole_fractions),
-            );
-            vapor_phase.molar_enthalpy_j_per_mol = vapor_enthalpy;
-            stream.phases.push(vapor_phase);
-        }
+        stream.phases.extend(liquid_phase);
+        stream.phases.extend(vapor_phase);
         stream.bubble_dew_window = Some(bubble_dew_window.clone());
 
         Ok(TpFlashResult {
@@ -381,10 +325,31 @@ impl TpFlashSolver for PlaceholderTpFlashSolver {
             dew_pressure_pa: bubble_dew_window.dew_pressure_pa,
             bubble_temperature_k: bubble_dew_window.bubble_temperature_k,
             dew_temperature_k: bubble_dew_window.dew_temperature_k,
-            vapor_fraction: Some(vapor_fraction),
+            vapor_fraction: Some(vapor),
             k_values: Some(k_values),
         })
     }
+}
+
+fn phase_fraction_error(error: PhaseFractionError) -> RfError {
+    let message = match error {
+        PhaseFractionError::Indeterminate => {
+            return RfError::flash(
+                "TP conditions do not determine a unique phase fraction when all components with nonzero mole fraction have K = 1",
+            )
+            .with_diagnostic_code("flash.phase_fraction_indeterminate");
+        }
+        PhaseFractionError::BubbleSignUncertain => {
+            "TP flash could not certify the sign of the bubble-point residual"
+        }
+        PhaseFractionError::DewSignUncertain => {
+            "TP flash could not certify the sign of the dew-point residual"
+        }
+        PhaseFractionError::RootUncertain => {
+            "TP flash could not bound the phase fractions to the required precision"
+        }
+    };
+    RfError::flash(message).with_diagnostic_code("flash.phase_fraction_uncertain")
 }
 
 fn phase_weighted_enthalpy(

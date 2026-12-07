@@ -41,12 +41,12 @@
   "expectedBubbleTemperatureK": 299.9796507687297,
   "expectedDewTemperatureK": 300.9138867482865,
   "expectedVaporFraction": 0.0,
-  "expectedOverallMolarEnthalpyJPerMol": 89.0278626756076,
+  "expectedOverallMolarEnthalpyJPerMol": 89.02786267560761,
   "expectedLiquidMoleFractions": [
     0.195,
     0.805
   ],
-  "expectedLiquidMolarEnthalpyJPerMol": 89.0278626756076,
+  "expectedLiquidMolarEnthalpyJPerMol": 89.02786267560761,
   "expectedVaporMoleFractions": null,
   "expectedVaporMolarEnthalpyJPerMol": null
 }

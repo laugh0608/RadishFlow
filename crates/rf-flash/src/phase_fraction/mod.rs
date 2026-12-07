@@ -1,7 +1,19 @@
-//! 使用两相绝对误差与较小相相对误差的离线停止条件。
+//! Certified Rachford–Rice phase fractions for validated z and fixed positive K.
 
-use super::{Bounds, Residual, Seed, SolveError, Term, bisect, seed, two_sum};
+mod interval;
+mod residual;
+
+use interval::Bounds;
+use residual::{Residual, Term};
 use std::cmp::Ordering::{self, Equal, Greater, Less};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PhaseFractionError {
+    Indeterminate,
+    BubbleSignUncertain,
+    DewSignUncertain,
+    RootUncertain,
+}
 
 const ABSOLUTE_TARGET: f64 = 5e-13;
 const RELATIVE_TARGET: f64 = 0.01;
@@ -13,12 +25,12 @@ pub(crate) struct PhaseSplit {
 }
 
 #[derive(Clone, Copy)]
-enum Fraction {
+enum FractionCoordinate {
     Vapor,
     Liquid { initial: Bounds },
 }
 
-impl Fraction {
+impl FractionCoordinate {
     fn split(self, fraction: f64) -> PhaseSplit {
         match self {
             Self::Vapor => PhaseSplit {
@@ -65,7 +77,7 @@ impl Fraction {
         }
     }
 
-    fn estimate(self, z: &[f64], k: &[f64], mut high: f64) -> f64 {
+    fn newton_estimate(self, z: &[f64], k: &[f64], mut high: f64) -> f64 {
         let mut low = 0.0_f64;
         let mut point = low.midpoint(high);
         for _ in 0..12 {
@@ -109,7 +121,7 @@ fn accurate_midpoint(low: f64, high: f64) -> Option<f64> {
 }
 
 fn certify_estimate(
-    fraction: Fraction,
+    fraction: FractionCoordinate,
     residual: &Residual,
     estimate: f64,
     high: f64,
@@ -126,70 +138,94 @@ fn certify_estimate(
     (lower_sign != Less && upper_sign != Greater).then_some(midpoint)
 }
 
-fn compensated_dew(residual: &Residual) -> Bounds {
-    // R(1) = Σ(z − z/K)。用 FMA 括住每项除法余数，再补偿相消的求和。
-    let mut sum = 0.0;
-    let mut tails = Bounds::point(0.0);
-    for term in &residual.terms {
-        let quotient = term.weight / term.k;
-        let remainder = (-quotient).mul_add(term.k, term.weight);
-        if !remainder.is_finite() {
-            return Bounds::unbounded();
-        }
-        let quotient_error = Bounds {
-            low: remainder.next_down(),
-            high: remainder.next_up(),
-        }
-        .divide_positive(Bounds::point(term.k));
-        let (difference, difference_tail) = two_sum(term.weight, -quotient);
-        let (updated_sum, addition_tail) = two_sum(sum, difference);
-        sum = updated_sum;
-        tails = tails
-            .add(Bounds::point(difference_tail))
-            .add(Bounds::point(addition_tail))
-            .subtract(quotient_error);
+pub(crate) fn solve(z: &[f64], k: &[f64]) -> Result<PhaseSplit, PhaseFractionError> {
+    if z.iter().zip(k).all(|(&z, &k)| z == 0.0 || k == 1.0) {
+        return Err(PhaseFractionError::Indeterminate);
     }
-    Bounds::point(sum).add(tails)
-}
+    if z.iter().zip(k).all(|(&z, &k)| z == 0.0 || k <= 1.0) {
+        return Ok(FractionCoordinate::Vapor.split(0.0));
+    }
+    if z.iter().zip(k).all(|(&z, &k)| z == 0.0 || k >= 1.0) {
+        return Ok(FractionCoordinate::Vapor.split(1.0));
+    }
 
-pub(crate) fn solve(z: &[f64], k: &[f64]) -> Result<PhaseSplit, SolveError> {
-    let mut dew_bounds = None;
-    let residual = match seed(z, k, |residual| {
-        residual.dew_sign().or_else(|| {
-            let bounds = compensated_dew(residual);
-            dew_bounds = Some(bounds);
-            bounds.sign()
-        })
-    })? {
-        Seed::Endpoint(vapor) => return Ok(Fraction::Vapor.split(vapor)),
-        Seed::Interior(residual) => residual,
+    let residual = Residual::new(z, k);
+    let bubble = residual
+        .at(0.0)
+        .sign()
+        .ok_or(PhaseFractionError::BubbleSignUncertain)?;
+    if matches!(bubble, Less | Equal) {
+        return Ok(FractionCoordinate::Vapor.split(0.0));
+    }
+    let (dew, dew_bounds) = match residual.dew_sign() {
+        Some(sign) => (sign, None),
+        None => {
+            let bounds = residual.compensated_dew();
+            (
+                bounds.sign().ok_or(PhaseFractionError::DewSignUncertain)?,
+                Some(bounds),
+            )
+        }
     };
-    let (fraction, high) = match Fraction::Vapor.sign(&residual, 0.5) {
-        Some(Equal) => return Ok(Fraction::Vapor.split(0.5)),
-        Some(Less) => (Fraction::Vapor, 0.5),
+    if matches!(dew, Greater | Equal) {
+        return Ok(FractionCoordinate::Vapor.split(1.0));
+    }
+
+    let (fraction, high) = match FractionCoordinate::Vapor.sign(&residual, 0.5) {
+        Some(Equal) => return Ok(FractionCoordinate::Vapor.split(0.5)),
+        Some(Less) => (FractionCoordinate::Vapor, 0.5),
         Some(Greater) => {
             let (numerator, denominator) = residual.dew_ratio();
-            let compensated = dew_bounds.unwrap_or_else(|| compensated_dew(&residual));
+            let compensated = dew_bounds.unwrap_or_else(|| residual.compensated_dew());
             let initial = residual
                 .at(1.0)
                 .intersect(compensated)
                 .intersect(numerator.divide_positive(denominator))
                 .negate();
-            (Fraction::Liquid { initial }, 0.5)
+            (FractionCoordinate::Liquid { initial }, 0.5)
         }
-        None => (Fraction::Vapor, 1.0),
+        None => (FractionCoordinate::Vapor, 1.0),
     };
 
-    // 牛顿结果只提出括区。两个端点仍须通过残差包络核查。
-    let estimate = fraction.estimate(z, k, high);
+    // A Newton estimate only proposes a bracket. Both endpoint signs need certification.
+    let estimate = fraction.newton_estimate(z, k, high);
     if let Some(point) = certify_estimate(fraction, &residual, estimate, high) {
         return Ok(fraction.split(point));
     }
 
-    bisect(
-        high,
-        |point| fraction.sign(&residual, point),
-        accurate_midpoint,
-    )
-    .map(|point| fraction.split(point))
+    bisect(fraction, &residual, high).map(|point| fraction.split(point))
+}
+
+fn bisect(
+    fraction: FractionCoordinate,
+    residual: &Residual,
+    mut high: f64,
+) -> Result<f64, PhaseFractionError> {
+    let mut low = 0.0_f64;
+    loop {
+        if let Some(point) = accurate_midpoint(low, high) {
+            return Ok(point);
+        }
+        let middle = low.midpoint(high);
+        let before = (low, high);
+        match fraction.sign(residual, middle) {
+            Some(Equal) => return Ok(middle),
+            Some(Greater) => low = middle,
+            Some(Less) => high = middle,
+            None => {
+                // If the midpoint sign is uncertain, only certified quarter points can shrink the bracket.
+                for point in [low.midpoint(middle), middle.midpoint(high)] {
+                    match fraction.sign(residual, point) {
+                        Some(Equal) => return Ok(point),
+                        Some(Greater) => low = low.max(point),
+                        Some(Less) => high = high.min(point),
+                        None => {}
+                    }
+                }
+            }
+        }
+        if (low, high) == before {
+            return Err(PhaseFractionError::RootUncertain);
+        }
+    }
 }

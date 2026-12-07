@@ -69,12 +69,13 @@
 - flash T/P 必须进入 `UnitOperationParameters`。
 - liquid / vapor outlet 结果来自当前 `SolveSnapshot`，不由 UI 自行推断。
 - 单相对侧 outlet 可缺席或零流量，但必须在结果审阅语义上可解释。
+- 分相出口以对应相状态的摩尔分率乘总摩尔流量。主相分率可舍入到 `1.0`，微相仍按独立求得的分率生成出口。[TP 相分率约定](../../thermo/mvp-model.md#固定-k-tp-求解与返回约定)
 
 ### 命令与接口
 
 - 参数提交走正式 unit parameter command。
 - 结果定位走 stream / unit focus command。
-- flash 失败诊断走 Run Panel / solver diagnostic。当有效组分的 K 都精确为 1 时，流程报告 `flash.phase_fraction_indeterminate`，并定位到首次触及该 TP 状态的单元和流股。[TP 退化约定](../../thermo/mvp-model.md#退化与精确相界的返回语义评审)
+- flash 失败诊断走 Run Panel / solver diagnostic。有效组分的 K 都精确为 1 时报告 `flash.phase_fraction_indeterminate`，无法认证相分率精度时报告 `flash.phase_fraction_uncertain`。诊断定位到首次触及该 TP 状态的单元和流股。[TP 退化约定](../../thermo/mvp-model.md#退化与精确相界的返回语义评审)
 
 ### UI 与交互
 

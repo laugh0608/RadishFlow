@@ -1,6 +1,7 @@
-mod prototype;
+#[path = "../../../crates/rf-flash/src/phase_fraction/mod.rs"]
+mod phase_fraction;
 
-use prototype::{SolveError, adaptive, solve};
+use phase_fraction::{PhaseFractionError, PhaseSplit, solve};
 
 const MAX_FRACTION_ERROR: f64 = 5e-13;
 
@@ -21,35 +22,23 @@ fn compare_matrix(matrix: &str) {
         let reference = fields.next().unwrap();
 
         let result = solve(&z, &k);
-        let adaptive_result = adaptive::solve(&z, &k);
         if region == "flat" {
-            assert_eq!(result, Err(SolveError::Indeterminate), "{case}");
-            assert_eq!(adaptive_result, Err(SolveError::Indeterminate), "{case}");
+            assert_eq!(result, Err(PhaseFractionError::Indeterminate), "{case}");
             continue;
         }
 
-        let beta = result.unwrap_or_else(|error| panic!("{case}: {error:?}"));
-        let split = adaptive_result.unwrap_or_else(|error| panic!("{case}: {error:?}"));
+        let split = result.unwrap_or_else(|error| panic!("{case}: {error:?}"));
         let expected = reference.parse::<f64>().unwrap();
         if region == "two-phase" {
-            assert!(beta > 0.0 && beta < 1.0, "{case}: {beta:e}");
-            let error = (beta - expected).abs();
-            assert!(error <= MAX_FRACTION_ERROR, "{case}: |Δβ| = {error:e}");
             assert_bounded_split(case, split, expected < 0.5, expected.min(1.0 - expected));
         } else {
-            assert_eq!(beta, expected, "{case}: {region}");
             assert_eq!(split.vapor, expected, "{case}: {region}");
             assert_eq!(split.liquid, 1.0 - expected, "{case}: {region}");
         }
     }
 }
 
-fn assert_bounded_split(
-    case: &str,
-    split: adaptive::PhaseSplit,
-    vapor_minor: bool,
-    reference_minor: f64,
-) {
+fn assert_bounded_split(case: &str, split: PhaseSplit, vapor_minor: bool, reference_minor: f64) {
     let (minor, major) = if vapor_minor {
         (split.vapor, split.liquid)
     } else {
@@ -86,7 +75,7 @@ fn relative_accuracy_preserves_minor_phase_below_complement_resolution() {
         let [case, z, k, minor_phase, expected, outcome] = fields[..] else {
             panic!("invalid relative accuracy fixture: {row}");
         };
-        let result = adaptive::solve(&parse_vector(z), &parse_vector(k));
+        let result = solve(&parse_vector(z), &parse_vector(k));
         match outcome {
             "bounded" => assert_bounded_split(
                 case,
@@ -94,7 +83,7 @@ fn relative_accuracy_preserves_minor_phase_below_complement_resolution() {
                 minor_phase == "vapor",
                 expected.parse().unwrap(),
             ),
-            "uncertain" => assert_eq!(result, Err(SolveError::InteriorSign), "{case}"),
+            "uncertain" => assert_eq!(result, Err(PhaseFractionError::RootUncertain), "{case}"),
             _ => panic!("invalid outcome: {row}"),
         }
     }
