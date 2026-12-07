@@ -42,7 +42,7 @@
 
 ### 重放整图对照
 
-复用 [CLI v6 查询与执行契约](../../reference/headless-cli.md#qs3-cli-v62026-10-31已实现)与已有 `binary-hydrocarbon-lite-v1` 测试包缓存。将查询及运行模板的 `project` 改为上述工程，先查询再用其 `document_id`、`file_sha256` 填写 `expected_project`，使用查询返回的输入及计划修订。`run_flow` 后核对 `results(flow)` 的 13 股与来源。两组区分工况在副本中分别只编辑 `s-fb` 的进料组成和 `splitter-recycle-a` 的固定比例，修改后重新查询身份与指纹。
+复用 [CLI v6 查询与执行契约](../../reference/headless-cli-v4-v6.md#qs3-cli-v62026-10-31已实现)与已有 `binary-hydrocarbon-lite-v1` 测试包缓存。将查询及运行模板的 `project` 改为上述工程，先查询再用其 `document_id`、`file_sha256` 填写 `expected_project`，使用查询返回的输入及计划修订。`run_flow` 后核对 `results(flow)` 的 13 股与来源。两组区分工况在副本中分别只编辑 `s-fb` 的进料组成和 `splitter-recycle-a` 的固定比例，修改后重新查询身份与指纹。
 
 ## 核心执行范围
 
@@ -251,3 +251,9 @@ macOS 本机重放通过。两份 M3 产物在冻结构建和当前构建的 v4�
 ## 接下来的事项
 
 本批 macOS 原版通过两区配置保存重开、成功与两区失败验收。受控实窗验证了取消和换会话后的旧回执拒收。Windows／Linux 原生路径按既有平台节点补验。 [本周验收记录](../../devlogs/2026-11/2026-W48.md)
+
+2026-12-02 在 Studio 后台工作线程验证 M3 两个回流区的区域复核及区间转供边界取消。旧结果拒收，join 后重跑得到新 Current。 [后台取消矩阵](../../devlogs/2026-11/2026-W49.md#2026-12-02-af3-eo-与-mixed-安全点取消)
+
+2026-12-03 macOS 受控实窗逐项验证 A 区复核、B 区复核和 `mixer-makeup-b` 区间转供边界。取消等待期间按 F5 保留在途任务和原 Current，回收后从运行日志展开诊断并显式重跑，流股数值与验收基准一致。 [实窗取消矩阵](../../devlogs/2026-11/2026-W49.md#2026-12-03-af3-qs4-mixed-安全点实窗取消)
+
+同日以 macOS 1× 和 2× 实窗对照 `mixer-makeup-b` 转供边界的取消、诊断展开与显式重跑。两种倍率均保留原 Current，接收重跑结果。 [显示倍率对照](../../devlogs/2026-11/2026-W49.md#2026-12-03-af3-macos-显示倍率对照)

@@ -3,11 +3,13 @@ use super::equipment_export::EquipmentPicker;
 use super::*;
 use egui::accesskit::{Action, ActionRequest, NodeId, TreeUpdate};
 use equipment::CalculationTableFormat as Format;
+use radishflow_studio::{StudioRunId, StudioRunOutcome};
 use rf_model::equipment::SeparatorRatingInput;
 use rf_ui::engineering::{
     EquipmentCaseKey, EquipmentResultStatus,
     editor::{EquipmentDraft, EquipmentEditorCommand, EquipmentEditorTarget},
 };
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
 fn context(width: f32) -> egui::Context {
     let ctx = egui::Context::default();
@@ -288,6 +290,161 @@ fn rating_export_cancel_returns_to_the_same_format_after_window_focus() {
     }
 }
 
+type RatingExportSelection = (Format, Option<PathBuf>);
+
+struct RatingExportSequence {
+    selections: Rc<RefCell<VecDeque<RatingExportSelection>>>,
+}
+
+impl ProjectFilePicker for RatingExportSequence {
+    fn supports_equipment_export_dialogs(&self) -> bool {
+        true
+    }
+
+    fn pick_equipment_export_file(&mut self, format: Format) -> Option<PathBuf> {
+        let (expected, selection) = self
+            .selections
+            .borrow_mut()
+            .pop_front()
+            .expect("unexpected equipment export picker call");
+        assert_eq!(format, expected);
+        selection
+    }
+
+    fn pick_project_file(&mut self) -> Option<PathBuf> {
+        panic!("rating export must not open a project picker");
+    }
+
+    fn pick_save_project_file(&mut self) -> Option<PathBuf> {
+        panic!("rating export must not open a project save picker");
+    }
+
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
+        panic!("rating export must not open a flow result picker");
+    }
+}
+
+#[test]
+fn rating_export_csv_cancel_allows_the_next_json_export_in_the_same_workspace() {
+    const CSV: &str = "Current case CSV";
+    const JSON: &str = "Current case JSON";
+    let (mut app, project, member) = super::equipment_adoption::fixture("af1-export-sequence");
+    let original_project = fs::read(&project).unwrap();
+    app.locale = StudioShellLocale::En;
+    let case = EquipmentEditorTarget::RatingCase(member.clone());
+    app.equipment_command(EquipmentEditorCommand::Select(case.clone()));
+    app.enable_background_runs();
+
+    let output_dir = project.with_file_name("rating-exports");
+    fs::create_dir(&output_dir).unwrap();
+    let csv_path = output_dir.join("before.csv");
+    let json_path = output_dir.join("before.json");
+    let retry_path = output_dir.join("after.json");
+    let selections = Rc::new(RefCell::new(VecDeque::from([
+        (Format::Csv, Some(csv_path.clone())),
+        (Format::Json, Some(json_path.clone())),
+        (Format::Csv, None),
+        (Format::Json, Some(retry_path.clone())),
+    ])));
+    app.project_file_picker = Box::new(RatingExportSequence {
+        selections: selections.clone(),
+    });
+
+    let ctx = context(1280.0);
+    let frame = |app: &mut ReadyAppState, focused, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 940.0),
+                )),
+                focused,
+                events,
+                ..Default::default()
+            },
+            |ctx| app.update(ctx),
+        )
+        .platform_output
+        .accesskit_update
+        .unwrap()
+    };
+    frame(&mut app, true, keys(egui::Key::F5));
+    super::background_run::drain(&mut app);
+    let before = app.platform_host.modeling_inputs().workspace.clone();
+    {
+        let owner = app.background_runs.as_ref().unwrap().borrow();
+        assert_eq!(owner.history().len(), 1);
+        let receipt = owner.history().back().unwrap();
+        let StudioRunId::Equipment(calculation_id) = &receipt.activity.id else {
+            panic!("expected an equipment calculation receipt after F5");
+        };
+        assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+        assert!(receipt.applied);
+        assert_eq!(
+            before.engineering.case_calculation_id(&member),
+            Some(calculation_id)
+        );
+    }
+    assert_eq!(
+        before.engineering.case_result_status(&member),
+        EquipmentResultStatus::Current
+    );
+
+    for (label, path) in [(CSV, &csv_path), (JSON, &json_path)] {
+        let tree = frame(&mut app, true, vec![]);
+        let click = super::reconnect_picker::click(action(&tree, label));
+        frame(&mut app, true, vec![click]);
+        assert!(path.is_file());
+    }
+    let csv = fs::read_to_string(&csv_path).unwrap();
+    let first_json = fs::read(&json_path).unwrap();
+    let table: serde_json::Value = serde_json::from_slice(&first_json).unwrap();
+    assert_eq!(table["format"], "radishflow.separator-rating-table");
+    assert_eq!(
+        super::equipment_export::row(&table, "metadata", "", "caseId")["text"],
+        member.case_id.as_str()
+    );
+    let records = super::equipment_export::csv_records(&csv);
+    assert_eq!(records.len(), table["rows"].as_array().unwrap().len() + 1);
+    assert!(records.iter().all(|row| row.len() == 11));
+
+    let tree = frame(&mut app, true, vec![]);
+    let cancel_csv = super::reconnect_picker::click(action(&tree, CSV));
+    frame(&mut app, true, vec![cancel_csv]);
+    assert!(app.equipment.pending_export.is_none());
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().title,
+        "Calculation table export canceled"
+    );
+    assert_eq!(fs::read_dir(&output_dir).unwrap().count(), 2);
+    assert_eq!(app.platform_host.modeling_inputs().workspace, before);
+
+    ctx.memory_mut(|memory| {
+        if let Some(id) = memory.focused() {
+            memory.surrender_focus(id);
+        }
+    });
+    let unfocused = frame(&mut app, false, vec![]);
+    assert_ne!(unfocused.focus, action(&unfocused, CSV));
+    let restored = frame(&mut app, true, vec![]);
+    assert_eq!(restored.focus, action(&restored, CSV));
+    let retry_json = super::reconnect_picker::click(action(&restored, JSON));
+    frame(&mut app, true, vec![retry_json]);
+    assert!(selections.borrow().is_empty());
+    assert!(app.equipment.pending_export.is_none());
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().title,
+        "Calculation table exported"
+    );
+    assert_eq!(fs::read_dir(&output_dir).unwrap().count(), 3);
+    assert_eq!(fs::read(&retry_path).unwrap(), first_json);
+    assert_eq!(fs::read(&json_path).unwrap(), first_json);
+    assert_eq!(fs::read_to_string(&csv_path).unwrap(), csv);
+    assert_eq!(fs::read(&project).unwrap(), original_project);
+    assert_eq!(app.platform_host.modeling_inputs().workspace, before);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn canceled_rating_export_does_not_focus_another_same_named_case() {
     let (mut app, project, _) = super::equipment_adoption::fixture("r2-export-other-case");
@@ -337,4 +494,65 @@ fn canceled_rating_export_does_not_focus_another_same_named_case() {
         Some(&EquipmentEditorTarget::RatingCase(first)),
     );
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn matrix_overview_shows_expired_overwrite_notice_without_opening_a_case() {
+    for (locale, matrix_button, current_case_button, expired) in [
+        (
+            StudioShellLocale::ZhCn,
+            "矩阵 JSON",
+            "当前工况 JSON",
+            "导出覆盖确认已失效",
+        ),
+        (
+            StudioShellLocale::En,
+            "Matrix JSON",
+            "Current case JSON",
+            "Export overwrite confirmation expired",
+        ),
+    ] {
+        let (mut app, project, _) = super::equipment_adoption::fixture("matrix-overwrite-notice");
+        app.locale = locale;
+        app.equipment_command(EquipmentEditorCommand::Select(
+            EquipmentEditorTarget::RatingTask("matrix-v2".into()),
+        ));
+        let output = project.with_file_name("review.json");
+        fs::write(&output, b"original").unwrap();
+        app.project_file_picker = Box::new(EquipmentPicker {
+            path: Some(output.clone()),
+            supported: true,
+        });
+
+        let width = 400.0;
+        let ctx = context(width);
+        let tree = frame(&ctx, &mut app, width, true, vec![]);
+        let button = action(&tree, matrix_button);
+        assert!(
+            !tree
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some(current_case_button))
+        );
+        activate(&ctx, &mut app, width, button);
+        assert!(app.equipment.pending_export.is_some());
+        fs::write(&output, b"external").unwrap();
+        app.confirm_equipment_export();
+        assert_eq!(fs::read(&output).unwrap(), b"external");
+
+        let tree = frame(&ctx, &mut app, width, true, vec![]);
+        let texts: Vec<_> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::Label)
+            .filter_map(|(_, node)| node.value())
+            .collect();
+        assert_eq!(
+            texts.iter().filter(|t| t.contains(expired)).count(),
+            1,
+            "{texts:?}"
+        );
+        assert!(texts.iter().any(|t| t.contains(output.to_str().unwrap())));
+        fs::remove_dir_all(project.parent().unwrap()).unwrap();
+    }
 }

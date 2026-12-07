@@ -1,5 +1,20 @@
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ResultExportFormat {
+    SnapshotText,
+    RecycleTableCsv,
+}
+
+impl ResultExportFormat {
+    pub(super) fn extension(self) -> &'static str {
+        match self {
+            Self::SnapshotText => "txt",
+            Self::RecycleTableCsv => "csv",
+        }
+    }
+}
+
 pub(super) trait ProjectFilePicker {
     fn supports_equipment_export_dialogs(&self) -> bool {
         false
@@ -18,7 +33,7 @@ pub(super) trait ProjectFilePicker {
     }
     fn pick_project_file(&mut self) -> Option<PathBuf>;
     fn pick_save_project_file(&mut self) -> Option<PathBuf>;
-    fn pick_result_export_file(&mut self) -> Option<PathBuf>;
+    fn pick_result_export_file(&mut self, format: ResultExportFormat) -> Option<PathBuf>;
 }
 
 #[derive(Debug, Default)]
@@ -109,8 +124,12 @@ impl ProjectFilePicker for NativeProjectFilePicker {
         cfg!(any(target_os = "windows", target_os = "macos"))
     }
 
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
-        self.trace_selection("result_export", pick_native_result_export_file)
+    fn pick_result_export_file(&mut self, format: ResultExportFormat) -> Option<PathBuf> {
+        let operation = match format {
+            ResultExportFormat::SnapshotText => "result_export",
+            ResultExportFormat::RecycleTableCsv => "recycle_table_csv",
+        };
+        self.trace_selection(operation, || pick_native_result_export_file(format))
     }
 }
 
@@ -142,16 +161,22 @@ fn pick_native_save_project_file() -> Option<PathBuf> {
 }
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-fn pick_native_result_export_file() -> Option<PathBuf> {
-    rfd::FileDialog::new()
-        .set_title("Export RadishFlow solve snapshot")
-        .add_filter("Text", &["txt"])
-        .save_file()
-        .map(ensure_text_file_extension)
+fn pick_native_result_export_file(format: ResultExportFormat) -> Option<PathBuf> {
+    let dialog = rfd::FileDialog::new();
+    match format {
+        ResultExportFormat::SnapshotText => dialog
+            .set_title("Export RadishFlow solve snapshot")
+            .add_filter("Text", &["txt"]),
+        ResultExportFormat::RecycleTableCsv => dialog
+            .set_title("Export sensible recycle engineering table")
+            .set_file_name("sensible-recycle.csv")
+            .add_filter("CSV", &["csv"]),
+    }
+    .save_file()
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-fn pick_native_result_export_file() -> Option<PathBuf> {
+fn pick_native_result_export_file(_: ResultExportFormat) -> Option<PathBuf> {
     None
 }
 
@@ -168,15 +193,16 @@ fn ensure_project_file_extension(path: PathBuf) -> PathBuf {
     ))
 }
 
-pub(super) fn ensure_text_file_extension(path: PathBuf) -> PathBuf {
+pub(super) fn ensure_result_extension(path: PathBuf, format: ResultExportFormat) -> PathBuf {
     if path
         .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("txt"))
+        .is_some_and(|extension| extension.eq_ignore_ascii_case(format.extension()))
     {
         return path;
     }
     let mut value = path.into_os_string();
-    value.push(".txt");
+    value.push(".");
+    value.push(format.extension());
     PathBuf::from(value)
 }
 

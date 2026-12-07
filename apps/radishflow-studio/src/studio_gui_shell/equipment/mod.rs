@@ -132,7 +132,7 @@ impl ReadyAppState {
                         }
                         StudioEquipmentDispatch::Run(reply) => {
                             self.equipment.last_run_reply = Some(reply.clone());
-                            self.record_run_reply(reply);
+                            self.present_run_command_reply(reply);
                             return;
                         }
                         StudioEquipmentDispatch::Rejected(error) => {

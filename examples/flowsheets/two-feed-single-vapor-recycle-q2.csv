@@ -1,0 +1,132 @@
+类别,对象 ID,字段,单位,60% 回流（r0）,50% 回流（r1）,上游端口,下游端口,字段依据
+运行与条件,split,回流比例,mol/mol,0.6,0.5,,,工程 · outlet_a_split_fraction
+运行与条件,heater,出口温度规格,K,380,380,,,工程 · outlet_temperature_k
+运行与条件,flowsheet,固定压力,Pa,100000,100000,,,工程 · singlePhase
+运行与条件,flowsheet,适用温区下限,K,280,280,,,工程 · singlePhase
+运行与条件,flowsheet,适用温区上限,K,420,420,,,工程 · singlePhase
+运行与条件,flowsheet,焓参考温度,K,298.15,298.15,,,CLI · flow_plan
+运行与条件,component-a,指定气相摩尔热容,J/(mol·K),30,30,,,工程 · heatCapacitiesJPerMolK
+运行与条件,component-b,指定气相摩尔热容,J/(mol·K),50,50,,,工程 · heatCapacitiesJPerMolK
+运行与条件,recycle,撕裂初始化,,zero_flows_and_enthalpy,zero_flows_and_enthalpy,,,工程 · tear.initialization
+运行与条件,recycle,迭代预算,次,500,500,,,工程 · maxIterationEvaluations
+运行与条件,flowsheet,工程 ID,,example-two-feed-single-vapor-recycle,example-two-feed-single-vapor-recycle,,,工程、Studio 与 CLI
+运行与条件,flowsheet,工程修订,,0,1,,,工程、Studio 与 CLI
+运行与条件,flowsheet,输入文件 SHA-256,,e495a76cfdccf6ce3babc05ed910aaf37fa3b2e84521251c08ed67c28bb776b5,4f44bce3859d188f5e782ee02a406380addd4b706395f2e96d8cbb00966b8f86,,,CLI · project.file_sha256
+运行与条件,flowsheet,Studio 快照 ID,,example-two-feed-single-vapor-recycle-rev-0-seq-1,example-two-feed-single-vapor-recycle-rev-1-seq-1,,,Studio · snapshot_id
+运行与条件,flowsheet,CLI 请求步骤,,q2-60,q2-50,,,CLI · origin.execution.step
+运行与条件,flowsheet,CLI 结果资格,,current,current,,,CLI · flow.status
+运行与条件,flowsheet,方法,,radishflow.single-vapor-sensible-recycle/1,radishflow.single-vapor-sensible-recycle/1,,,Studio 与 CLI · 运行来源
+运行与条件,flowsheet,实现,,rf-solver::SinglePhaseRecycleSolver@0.1.0,rf-solver::SinglePhaseRecycleSolver@0.1.0,,,Studio 与 CLI · 运行来源
+运行与条件,flowsheet,计划配置 SHA-256,,f184771242dc87e29e8f6ec84c236b1107641a4af6956ba9f1178ab28f1e9614,f184771242dc87e29e8f6ec84c236b1107641a4af6956ba9f1178ab28f1e9614,,,Studio 与 CLI · 计划配置
+运行与条件,flowsheet,验收契约版本,,1,1,,,Studio 与 CLI · 运行来源
+流股,a-out,总摩尔流量,mol/s,2,2,feed-a.outlet,mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,a-out,温度,K,300,300,feed-a.outlet,mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,a-out,绝对压力,Pa,100000,100000,feed-a.outlet,mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,a-out,焓流,W,111.00000000000136,111.00000000000136,feed-a.outlet,mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,a-out,component-a 摩尔分数,mol/mol,1,1,feed-a.outlet,mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,a-out,component-b 摩尔分数,mol/mol,0,0,feed-a.outlet,mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,b-out,总摩尔流量,mol/s,3,3,feed-b.outlet,mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,b-out,温度,K,360,360,feed-b.outlet,mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,b-out,绝对压力,Pa,100000,100000,feed-b.outlet,mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,b-out,焓流,W,9277.500000000004,9277.500000000004,feed-b.outlet,mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,b-out,component-a 摩尔分数,mol/mol,0,0,feed-b.outlet,mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,b-out,component-b 摩尔分数,mol/mol,1,1,feed-b.outlet,mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,mixed,总摩尔流量,mol/s,5,5,mixer.outlet,recycle-mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,mixed,温度,K,342.8571428571429,342.8571428571429,mixer.outlet,recycle-mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,mixed,绝对压力,Pa,100000,100000,mixer.outlet,recycle-mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,mixed,焓流,W,9388.500000000011,9388.500000000011,mixer.outlet,recycle-mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,mixed,component-a 摩尔分数,mol/mol,0.4,0.4,mixer.outlet,recycle-mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,mixed,component-b 摩尔分数,mol/mol,0.6,0.6,mixer.outlet,recycle-mixer.inlet_a,当前快照、CLI streams 与工程端口
+流股,recycle,总摩尔流量,mol/s,7.499999999898964,4.99999999992724,split.outlet_a,recycle-mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,recycle,温度,K,380,380,split.outlet_a,recycle-mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,recycle,绝对压力,Pa,100000,100000,split.outlet_a,recycle-mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,recycle,焓流,W,25782.749999652675,17188.499999749878,split.outlet_a,recycle-mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,recycle,component-a 摩尔分数,mol/mol,0.39999999999999997,0.4,split.outlet_a,recycle-mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,recycle,component-b 摩尔分数,mol/mol,0.6000000000000001,0.6,split.outlet_a,recycle-mixer.inlet_b,当前快照、CLI streams 与工程端口
+流股,cycle-mixed,总摩尔流量,mol/s,12.499999999831608,9.99999999985448,recycle-mixer.outlet,heater.inlet,当前快照、CLI streams 与工程端口
+流股,cycle-mixed,温度,K,365.142857142657,361.4285714283012,recycle-mixer.outlet,heater.inlet,当前快照、CLI streams 与工程端口
+流股,cycle-mixed,绝对压力,Pa,100000,100000,recycle-mixer.outlet,heater.inlet,当前快照、CLI streams 与工程端口
+流股,cycle-mixed,焓流,W,35171.24999942115,26576.999999499774,recycle-mixer.outlet,heater.inlet,当前快照、CLI streams 与工程端口
+流股,cycle-mixed,component-a 摩尔分数,mol/mol,0.39999999999999997,0.4,recycle-mixer.outlet,heater.inlet,当前快照、CLI streams 与工程端口
+流股,cycle-mixed,component-b 摩尔分数,mol/mol,0.6000000000000001,0.6,recycle-mixer.outlet,heater.inlet,当前快照、CLI streams 与工程端口
+流股,conditioned,总摩尔流量,mol/s,12.499999999831608,9.99999999985448,heater.outlet,split.inlet,当前快照、CLI streams 与工程端口
+流股,conditioned,温度,K,380,380,heater.outlet,split.inlet,当前快照、CLI streams 与工程端口
+流股,conditioned,绝对压力,Pa,100000,100000,heater.outlet,split.inlet,当前快照、CLI streams 与工程端口
+流股,conditioned,焓流,W,42971.24999942113,34376.999999499756,heater.outlet,split.inlet,当前快照、CLI streams 与工程端口
+流股,conditioned,component-a 摩尔分数,mol/mol,0.39999999999999997,0.4,heater.outlet,split.inlet,当前快照、CLI streams 与工程端口
+流股,conditioned,component-b 摩尔分数,mol/mol,0.6000000000000001,0.6,heater.outlet,split.inlet,当前快照、CLI streams 与工程端口
+流股,product,总摩尔流量,mol/s,4.999999999932644,4.99999999992724,split.outlet_b,工程外送,当前快照、CLI streams 与工程端口
+流股,product,温度,K,380,380,split.outlet_b,工程外送,当前快照、CLI streams 与工程端口
+流股,product,绝对压力,Pa,100000,100000,split.outlet_b,工程外送,当前快照、CLI streams 与工程端口
+流股,product,焓流,W,17188.499999768454,17188.499999749878,split.outlet_b,工程外送,当前快照、CLI streams 与工程端口
+流股,product,component-a 摩尔分数,mol/mol,0.39999999999999997,0.4,split.outlet_b,工程外送,当前快照、CLI streams 与工程端口
+流股,product,component-b 摩尔分数,mol/mol,0.6000000000000001,0.6,split.outlet_b,工程外送,当前快照、CLI streams 与工程端口
+物料收支,feed-a,外部进料供给,mol/s,2,2,,,最终单元产出 · 进料边界
+物料收支,feed-b,外部进料供给,mol/s,3,3,,,最终单元产出 · 进料边界
+物料收支,mixer,流入,mol/s,5,5,,,最终单元实际消耗与产出的流股求和
+物料收支,mixer,流出,mol/s,5,5,,,最终单元实际消耗与产出的流股求和
+物料收支,mixer,流出减流入,mol/s,0,0,,,最终单元实际消耗与产出的流股求和
+物料收支,mixer,component-a 流出减流入,mol/s,0,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,mixer,component-b 流出减流入,mol/s,0,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,recycle-mixer,流入,mol/s,12.499999999831608,9.99999999985448,,,最终单元实际消耗与产出的流股求和
+物料收支,recycle-mixer,流出,mol/s,12.499999999831608,9.99999999985448,,,最终单元实际消耗与产出的流股求和
+物料收支,recycle-mixer,流出减流入,mol/s,0,0,,,最终单元实际消耗与产出的流股求和
+物料收支,recycle-mixer,component-a 流出减流入,mol/s,8.881784197001252e-16,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,recycle-mixer,component-b 流出减流入,mol/s,1.7763568394002505e-15,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,heater,流入,mol/s,12.499999999831608,9.99999999985448,,,最终单元实际消耗与产出的流股求和
+物料收支,heater,流出,mol/s,12.499999999831608,9.99999999985448,,,最终单元实际消耗与产出的流股求和
+物料收支,heater,流出减流入,mol/s,0,0,,,最终单元实际消耗与产出的流股求和
+物料收支,heater,component-a 流出减流入,mol/s,0,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,heater,component-b 流出减流入,mol/s,0,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,split,流入,mol/s,12.499999999831608,9.99999999985448,,,最终单元实际消耗与产出的流股求和
+物料收支,split,流出,mol/s,12.499999999831608,9.99999999985448,,,最终单元实际消耗与产出的流股求和
+物料收支,split,流出减流入,mol/s,0,0,,,最终单元实际消耗与产出的流股求和
+物料收支,split,component-a 流出减流入,mol/s,0,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,split,component-b 流出减流入,mol/s,0,0,,,单元实际流量乘组分摩尔分数，按边界求差
+物料收支,flowsheet,新鲜进料,mol/s,5,5,,,两股新鲜进料与外送产品，内部回流不计入边界
+物料收支,flowsheet,外送产品,mol/s,4.999999999932644,4.99999999992724,,,两股新鲜进料与外送产品，内部回流不计入边界
+物料收支,flowsheet,外送减进料,mol/s,-6.73558986363787e-11,-7.275957614183426e-11,,,两股新鲜进料与外送产品，内部回流不计入边界
+物料收支,flowsheet,component-a 外送减进料,mol/s,-2.694244827239345e-11,-2.9103830456733704e-11,,,流股实算组分流量，按工程外边界求差
+物料收支,flowsheet,component-b 外送减进料,mol/s,-4.04130062747754e-11,-4.3655745685100555e-11,,,流股实算组分流量，按工程外边界求差
+显热收支,mixer,流入焓流,W,9388.500000000005,9388.500000000005,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,mixer,流出焓流,W,9388.500000000011,9388.500000000011,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,mixer,输入热负荷,W,0,0,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,mixer,能量残差,W,5.4569682106375694e-12,5.4569682106375694e-12,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,mixer,残差尺度,W,18777.000000000015,18777.000000000015,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,mixer,缩放能量残差,1,2.906198120380021e-16,2.906198120380021e-16,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,recycle-mixer,流入焓流,W,35171.24999942113,26576.999999499763,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,recycle-mixer,流出焓流,W,35171.24999942115,26576.999999499774,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,recycle-mixer,输入热负荷,W,0,0,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,recycle-mixer,能量残差,W,1.4551915228366852e-11,1.0913936421275139e-11,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,recycle-mixer,残差尺度,W,70342.49999884228,53153.99999899954,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,recycle-mixer,缩放能量残差,1,2.0687230662268688e-16,2.0532671899538248e-16,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,heater,流入焓流,W,35171.24999942115,26576.999999499774,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,heater,流出焓流,W,42971.24999942113,34376.999999499756,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,heater,输入热负荷,W,7799.999999999987,7799.999999999986,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,heater,能量残差,W,-1.8189894035458565e-12,-4.547473508864641e-12,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,heater,残差尺度,W,85942.49999884226,68753.99999899951,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,heater,缩放能量残差,1,-2.1165190721358584e-17,-6.614122100431705e-17,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,split,流入焓流,W,42971.24999942113,34376.999999499756,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,split,流出焓流,W,42971.249999421125,34376.999999499756,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,split,输入热负荷,W,0,0,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,split,能量残差,W,-7.275957614183426e-12,0,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,split,残差尺度,W,85942.49999884225,68753.99999899951,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,split,缩放能量残差,1,-8.466076288543436e-17,0,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,flowsheet,流入焓流,W,9388.500000000005,9388.500000000005,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,flowsheet,流出焓流,W,17188.499999768454,17188.499999749878,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,flowsheet,输入热负荷,W,7799.999999999987,7799.999999999986,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,flowsheet,能量残差,W,-2.3153916117735207e-7,-2.501137714716606e-7,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,flowsheet,残差尺度,W,34376.99999976844,34376.99999974987,,,Studio TXT 与 CLI · 最终显热衡算
+显热收支,flowsheet,缩放能量残差,1,-6.735292817258972e-12,-7.275613679887147e-12,,,Studio TXT 与 CLI · 最终显热衡算
+撕裂复核,recycle,独立复核序号,次,1,1,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,最大组分绝对残差,mol/s,4.04147826316148e-11,4.3655745685100555e-11,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,组分残差尺度,mol/s,5,5,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,最大缩放组分残差,1,8.08295652632296e-12,8.73114913702011e-12,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,返回减试值的焓流残差,W,2.3155371309258044e-7,2.5012559490278363e-7,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,焓流残差尺度,W,9388.500000000011,9388.500000000011,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,缩放焓流残差,1,2.4663547221875716e-11,2.6641699409147716e-11,,,Studio TXT 与 CLI · 最终独立复核
+撕裂复核,recycle,试值总摩尔流量,mol/s,7.499999999831608,4.999999999854481,,,CLI · tear.assumed
+撕裂复核,recycle,试值焓流,W,25782.74999942112,17188.499999499752,,,CLI · tear.assumed
+撕裂复核,recycle,返回值总摩尔流量,mol/s,7.499999999898964,4.99999999992724,,,CLI · tear.returned
+撕裂复核,recycle,返回值焓流,W,25782.749999652675,17188.499999749878,,,CLI · tear.returned
+撕裂复核,recycle,迭代评价数,次,48,35,,,CLI · residual_trace，独立复核另计

@@ -46,6 +46,83 @@ fn equation_app() -> ReadyAppState {
     configure(&mut app, options(true));
     app
 }
+
+#[test]
+fn cancel_button_preserves_current() {
+    let mut app = equation_app();
+    app.locale = StudioShellLocale::ZhCn;
+    super::cancellation::verify_cancel_button(&mut app);
+}
+
+#[test]
+fn resume_keeps_hold_until_the_applied_equation_plan_is_ready() {
+    let mut app = equation_app();
+    let mut incomplete = options(true);
+    incomplete.target = None;
+    configure(&mut app, incomplete);
+    let before = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .solve_session
+        .clone();
+    assert_eq!(before.mode, SimulationMode::Hold);
+    assert_eq!(
+        before.pending_reason,
+        Some(rf_ui::SolvePendingReason::PlanChanged)
+    );
+
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::SHIFT);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.solve_session, before);
+    let notice = workspace.run_panel.notice.as_ref().expect("plan refusal");
+    assert_eq!(notice.title, "Flow plan is not ready");
+    assert_eq!(
+        notice.message,
+        workspace
+            .flow_plan
+            .current()
+            .validate_for(&workspace.document.flowsheet)
+            .unwrap_err()
+            .to_string()
+    );
+    assert!(workspace.pending_flow_run().is_none());
+    assert!(workspace.snapshot_history.is_empty());
+    assert!(
+        app.background_runs
+            .as_ref()
+            .unwrap()
+            .borrow()
+            .history()
+            .is_empty()
+    );
+    assert!(!app.background_busy());
+
+    configure(&mut app, options(true));
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::SHIFT);
+    assert!(app.background_busy());
+    drain(&mut app, &egui::Context::default());
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.solve_session.mode, SimulationMode::Active);
+    let FlowResultView::Current {
+        snapshot: rf_ui::FlowResultRecord::EquationOriented(snapshot),
+        ..
+    } = workspace.flow_result()
+    else {
+        panic!("expected a current equation-oriented result");
+    };
+    assert!((snapshot.result.streams[&"s-pa".into()].total_molar_flow_mol_s - 1.5).abs() < 1e-10);
+    assert_eq!(
+        app.background_runs
+            .as_ref()
+            .unwrap()
+            .borrow()
+            .history()
+            .len(),
+        1
+    );
+}
+
 fn key(app: &mut ReadyAppState, ctx: &egui::Context, key: egui::Key) {
     output(
         app,

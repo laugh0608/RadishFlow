@@ -1,6 +1,6 @@
 # 项目生命周期与存储
 
-更新时间：2026-11-17
+更新时间：2026-12-06
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -83,11 +83,23 @@
 
 2026-11-11 在途工程另存面板与真实回流线程同时被采样捕获；取消面板后再次另存成功，两次 picker 调用配对返回，副本完整 JSON 与原工程相等。AF3 在途退出和脏改关闭取消也补了代表证据，等待收尾时返回编辑未捕获有效原生时机。仅补上述子场景，AF1 未定因 / 修复，原 CSV / JSON 连续交错和其他平台不因此核销，见 [W46](../devlogs/2026-11/2026-W46.md#2026-11-11af3-关闭与原生另存补验)。
 
-2026-11-14 的 AF3-V10 受控实窗补齐同一会话中退出等待返回、草稿保留和旧成功载荷拒收。原版自然时序、AF1 根因及选择器剩余组合各自保留。 [AF3 验收记录](runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24)
+AF3-V10 的退出等待返回与旧成功载荷拒收，分别有 2026-11-22 原版和 11-14 受控实窗证据。2026-12-03 原版继续补验暂停时取消／确认新建，确认旧任务回收、空白工程无快照及同窗口重开后显式运行。AF1 根因与选择器剩余组合继续跟踪。 [AF3 验收记录](runtime-messages/scenarios-and-acceptance.md#af3c-实施覆盖2026-10-24) · [暂停时新建](../devlogs/2026-11/2026-W49.md#2026-12-03-af3-v10-暂停时新建与重开)
 
 2026-11-22 AF1 的快速切换、双进程窗口归属和历史／当前构建四步同序对照均未复现面板不可见。正常可见的保存面板也会阻塞在 AppKit 模态栈；双进程面板重叠时，WindowServer 可同时报告两窗在屏。历史源码重建与当前原版各三轮均在原应用打开 JSON 面板并获焦。原故障二进制与采样目录未找回，根因保留待定。 [快速切换](../devlogs/2026-11/2026-W47.md#2026-11-22-af1-原生导出快速切换对照) · [窗口归属](../devlogs/2026-11/2026-W47.md#2026-11-22-af1-双进程窗口归属与焦点对照) · [历史／当前同序](../devlogs/2026-11/2026-W47.md#2026-11-22-af1-历史源码重建与当前原版同序对照)
 
+2026-12-02 将历史四步顺序纳入 Studio 离屏回归。同一 V-202 工作区依次保存 CSV、保存 JSON、取消 CSV、再保存 JSON，核对窗口焦点返回、选择器格式、文件落盘和 Current 资格。测试在选择器调用边界注入返回值，AppKit 面板不可见仍待原生证据定因。 [四步回归](../devlogs/2026-11/2026-W49.md#2026-12-02-af1-v-202-连续导出的离屏回归)
+
 再次出现面板不可见时，先保留现场。同步比对调用 `started`／`returned`、前台与模态所有者 PID、WindowServer 窗口编号与层叠顺序、辅助功能焦点和主线程栈，据此判断命令分派、窗口呈现或回收阶段，再评审修复。
+
+## 未命名工程覆盖保存并关闭
+
+在未命名工程中选择「保存并关闭」并选中已有工程时，macOS 先提示替换，随后 Studio 在当前弹窗显示目标路径。初始焦点在「取消另存为」。按 Enter 或 Escape 取消覆盖，返回关闭确认，目标工程与布局保留原字节。再次选择「保存并关闭」会重新选择并确认目标。
+
+确认覆盖后，首次保存把已提交的输入写入工程，把单元位置和手动视口写入目标布局。两者写入成功且没有未提交输入时才关闭。仍有草稿时可返回编辑。如果仅布局写入失败，可在原窗口补写布局。[macOS 实窗与键盘回归](../devlogs/2026-11/2026-W49.md#2026-12-06-未命名工程覆盖保存并关闭)
+
+## 接下来的事项
+
+AF1 继续等待原生面板不可见时的现场证据。I5 其余原生组合与真实权限故障按[既定节点](units/requirements-traceability.md#i5-受控延期与-u3-开工安排)补验，Windows / Linux 保存与重开按平台安排验证。
 
 ## B0 保存与重开复核（2026-09-13）
 
@@ -113,13 +125,15 @@
 - 已验证可用：macOS 实窗首次保存、另存为、原生打开与取消打开；中文含空格路径、无扩展名自动补 `.rfproj.json`、显式扩展名不重复。普通空白 Feed–Heater–Flash 的删除版 / Undo 恢复版分别保存重开，恢复版 rerun 收敛。
 - 已验证可用：保存同步当前单元位置，首次保存和另存为均写入目标 sidecar；不保存已删除单元位置，会话中仍可 Undo 恢复。统一 shell 保存命令与文件菜单路径，避免命令面板保存漏写布局。
 - 自动化已验证：真实临时文件上的删除 / Undo 保存重开、参数与外侧绑定、布局失败警告及重试；布局失败明确“项目已保存，布局保存失败”，不声称工程数据写入失败。既有生命周期测试继续覆盖覆盖取消、输入写入失败与保存状态。
-- 待验证：Windows / Linux 新增路径、macOS 原生覆盖对话框的逐按钮组合和真实权限故障；本轮不把未测项登记为缺陷。Linux 项目选择器仍未实现；macOS 结果导出原生选择器不在此修复范围。
+- B1 当轮待验证项包括 Windows / Linux 新增路径、macOS 原生覆盖组合及真实权限故障。后续保存证据见下文离开保护。B1 完成时 Linux 项目选择器仍待实现，macOS 原生结果导出另有验收。
 
 B0 表中的 macOS 项目 picker 缺失已由本节覆盖，B0 当时观察保留为历史证据。操作流水见 [W37 B1](../devlogs/2026-09/2026-W37.md#2026-09-13-b1-1-单元删除与-macos-保存闭环)。
 
 ## Windows staged write 失败恢复
 
 2026-09-14 B2-1 将 staged write 从 JSON 模块提取到同域存储模块，JSON 与文本导出共用安全写入和恢复序列；工程格式及保存调用语义不变。
+
+工程保存和 Studio 导出均向最终选定的完整路径写入。共享写入器为较长的目标名生成名称摘要，给同目录暂存文件和 Windows 恢复备份的后缀留出空间。Studio 复核覆盖确认时仍比较目标文件的内容。 [长文件名与权限故障验收](../devlogs/2026-11/2026-W48.md#2026-11-28-导出写入失败与长文件名)
 
 Windows 保存已有文件继续先移出备份，再提交 staged 文件。2026-09-12 将替换与恢复序列收口到 [staged_replace](../../crates/rf-store/src/staged_file/staged_replace.rs)，补齐双重失败的信息：
 
@@ -139,6 +153,10 @@ Windows 保存已有文件继续先移出备份，再提交 staged 文件。2026
 新建 / 打开 / 关闭统一列出受影响的未提交输入；工程内容、稳态计划、显示设置、工程区和关注清单各有保存基线。离开确认绑定工程身份 / revision、输入及草稿、计划、呈现、工程区、清单内容和代次、保存基线与路径。等待期间发生变化须重验，取消或打开失败保留当前工程。设置候选仍打开时须先应用或取消。 [关注清单保存](variable-browser/watch-list.md#操作与保存生命周期)
 
 保存仅写入已提交内容和已应用项目配置，不应用或放弃字段草稿；有草稿时“保存并关闭”仍保持窗口，用户可返回处理或明确舍弃。关闭弹窗初始焦点为取消，Escape 取消关闭。保存快捷键复用菜单 / 命令面板的壳层流程，v1 升级确认不会被绕过；确认弹窗期间命令面板与全局快捷键保持隔离。代码 / 事务边界见 [统一离开确认](units/input-drafts-and-interactions.md#i4-统一离开确认与失败保护)，macOS 多对象、保存 / 打开 / 关闭增量证据见 [I5 原生组合](units/input-drafts-and-interactions.md#i5-多对象草稿与离开保护原生验证)；迟到确认与失败事务已有自动回归及部分原生证据，剩余原生组合按 [I5 延期节点](units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 补验。
+
+2026-11-30 macOS 原版补验流程暂停时保存失败。创建暂存文件失败后保留关闭确认、保存基线和暂停任务，取消关闭并重试保存后可继续原运行。 [AF3-V10 实窗](../devlogs/2026-11/2026-W49.md#2026-11-30-af3-v10-暂停时保存并关闭失败)
+
+「保存并关闭」写入工程正文后，若布局保存失败，窗口保留关闭确认并显示布局路径与原因。工程没有新的已提交更改时，重试只写布局。仍有字段草稿时，补写成功后继续保留关闭确认。[macOS 实窗与关闭回归](../devlogs/2026-11/2026-W49.md#2026-12-05-保存并关闭时重试画布布局)
 
 ## 用户路径
 
@@ -182,13 +200,14 @@ Windows 保存已有文件继续先移出备份，再提交 staged 文件。2026
 - 项目修改通过语义化 document command 更新 revision。
 - 运行控制和文档生命周期不进入 undo history；文档历史只在当前会话保留，重开不恢复 Undo / Redo 栈。
 - 保存写入已提交项目输入及已应用呈现配置，不自动应用 Inspector 草稿；单元显示名称随项目保存，单元位置按稳定 ID 写入 sidecar。
-- 项目保存成功后再同步当前单元位置；布局写入失败单独警告并允许重试，不回退已经保存的工程文档。
+- 项目保存成功后再同步当前单元位置。首次保存和另存为同时写入最近的手动视口。覆盖已有工程时，目标沿用源工程的手动视口或自动居中方式，并保留自己的窗口设置。布局写入失败后，工程已保存，修复布局文件并再次保存即可补写。[保存与重开验收](../devlogs/2026-11/2026-W49.md#2026-12-05-首次保存与另存时的画布视口)
 
 ### UI 与交互
 
 - Home 可以显示当前工作区和最近项目，但不把未保存项目伪装成已持久化路径。
 - 关闭确认必须覆盖窗口关闭和 `Cmd+Q`。
-- 另存为覆盖已有文件必须显式确认。
+- 另存为覆盖已有文件必须显式确认。Studio 在确认时复核当前工程、未提交输入、目标文件指纹与格式兼容性。还需确认升级时，两步共用最初的工程状态与目标指纹。期间任一项变化或目标无法核对，就撤销此次确认，保留当前工程与目标文件。
+- 另存为失败后，「重试另存为」按当前工程输入和目标文件重新准备保存。显热回流等 v4 计划在准备阶段读取目标失败、或提交时发现目标已变化，均保留这个入口。重试时若目标已存在，须再次确认覆盖。[macOS 实窗与回归](../devlogs/2026-11/2026-W49.md#2026-12-05-v4-工程另存为失败后重试)
 
 ## 分阶段切片
 
@@ -201,10 +220,11 @@ Windows 保存已有文件继续先移出备份，再提交 staged 文件。2026
 ## 验收标准
 
 - 保存不会半写入污染项目文件。
-- 另存为目标存在时必须确认。
+- Studio 导出流程结果或设备表时，在补全扩展名后和实际写入前核对目标。与当前工程或其画布布局路径冲突时，提示选择其他文件名。布局文件首次保存前也保留其路径。[macOS 验收](../devlogs/2026-11/2026-W49.md#2026-12-05-导出目标与当前工程文件重名)
+- 另存为目标被外部修改或删除后，旧确认不得覆盖或重建文件，也不得更新保存基线、最近项目或目标 sidecar。重新选择目标并确认后可保存。 [W48 验收](../devlogs/2026-11/2026-W48.md#2026-11-28-另存为覆盖确认)
 - 脏改关闭和 `Cmd+Q` 走同一确认路径。
 - 重开后项目语义不依赖 UI 私有缓存。
-- sidecar 不污染项目语义。
+- sidecar 不污染项目语义。画布视口随实际打开的工程保存到布局 sidecar。打开其他工程失败后继续平移，只更新原工程布局。未命名工程在输入候选路径时平移，候选路径旁也不应生成布局文件。[视口归属验收](../devlogs/2026-11/2026-W49.md#2026-12-05-打开工程失败后的画布视口归属)
 
 ## 验证计划
 
@@ -216,7 +236,7 @@ Windows 保存已有文件继续先移出备份，再提交 staged 文件。2026
 
 - 当前状态：Active
 - 2026-11-15 复核 V-202 原生导出。CSV 取消后焦点回到原主窗，随后 JSON 模态面板归属同一应用并获焦。六次选择器调用配对返回，本轮未复现旧异常，AF1 仍待定因。另存、重开和主线程采样见 W45，快捷键、模态隔离与失败重试见 [W41](../devlogs/2026-10/2026-W41.md)。 [W46 焦点复核](../devlogs/2026-11/2026-W46.md#2026-11-15-af1-原生导出面板焦点复核)
-- 下一步：先按 AF1 定位并修复已观察到的原生问题；I5 其余原生组合、真实权限故障及 Windows / Linux 继续按已确认节点补验，Linux 项目选择器实现另行定范围。
+- 近期 macOS 验收见[未命名工程覆盖保存并关闭](#未命名工程覆盖保存并关闭)。原生补验见[接下来的事项](#接下来的事项)，Linux 项目选择器实现另行定范围。
 
 ## G0/S1 工程内容保存方案（2026-10-11，已认可）
 
@@ -232,56 +252,7 @@ v3 字段 / 缺省 / 必填 / 未知字段规则和迁移样本已冻结，覆�
 
 ### v3 字段与兼容契约（2026-10-11）
 
-以下为已认可 GE-D04 内的存储契约。旧 `StoredProjectFile` 常量仍为 2；Studio 通过独立 v3 DTO 分派，不扩大旧 CLI 能力。采用 UTF-8 JSON、camelCase，保持扩展名及 `kind=radishflow.project-file`；外层 `schemaVersion=3`，`document.metadata.schemaVersion=1`。先按外层版本分派，再交相应 DTO 验证，不能先把 v3 强行读进 v2 严格结构。读取始终不写盘。
-
-| 位置 | 必需字段 / 规则 |
-| --- | --- |
-| 外层 | `kind`、`schemaVersion`、`document`、`presentation` 必需；`engineering` 可缺省，缺省表示空工程区；显式 null 拒绝。所有外层未知 / 重复键拒绝 |
-| `document` | 原 v2 语义和字段保持；无设备专用虚构 unit / stream，不改变流程 revision 或 metadata 版本 |
-| `presentation` | 只含 `displayUnits`，每项 `quantityId/unitId`；完整 15 类，各恰一次，写出按固定目录顺序。v2 始终只有原 7 类，详见 [单位契约](units/catalog-and-conversion.md#g0s1-量与单位契约2026-10-11) |
-| `engineering` | 出现时必须包含 `basisEntries`、`sources`、`tasks` 三个数组，可为空；已知结构严格拒绝未知字段，不再增加同义版本号 |
-| `basisEntries[]` | `id`、`revision`、`name`、`quantityId`、`valueSi`、`sourceId` 必需；量种来自统一目录，valueSi 有限；来源与适用条件从 source 引用 |
-| `sources[]` | `id`、`revision`、`kind`、`title`、`reference`、`locator`、`publicationVersion`、`accessedOn`、`adoptionNote`、`review`、`applicability`、`observations` 必需；未取得的文本可为空，不能当作依据充分 |
-| `tasks[]` | `id`、`revision`、`tag`、`name`、`kind`、`method`、`case`、`inputs`、可选 `axialSections`；S1 的 kind 为 `verticalGasLiquidSeparatorSizing`，不含流程 unitId |
-| `method` | `id=radishflow.separator.vertical-sb-working-volume`、`version=1`；ID 和版本共同标识全部输入语义、公式及适用域，不按名称猜版本 |
-| `case` | `id`、`name`、`purpose`、`fluidSystem`、`applicabilitySourceIds`、`applicability` 必需；文本可空，适用性声明按下表逐项保存 |
-| `inputs` | 仅接受本节列明的十个字段键；字段缺省表示未填写，可保存但计算阻挡；存在时必须是完整绑定，不接受 null 或数字字符串 |
-| `axialSections` | 可缺省；出现时是下列区段键到 length 绑定的映射，允许不完整且总高度未确定；不保存派生 h_work 或 H_TT |
-
-全部实体 ID 非空、大小写敏感、项目内按记录种类唯一；case ID 在项目任务间唯一，数组顺序不构成身份。revision 为非负整数，保存记录版本而非执行凭据，变更单调推进。task/tag 唯一性按 G0；重复键、重复 ID、悬空引用、绑定量种不兼容或引用环拒绝装载，不丢掉坏项后打开。错误提供 JSON 路径及原因。有限但不符合设备方法范围的值可作为有问题的正式输入保留并定位，禁止产生候选；NaN/Inf、非法 JSON 和不完整绑定是格式错误。
-
-十个输入键固定为 `operatingTemperature`、`operatingPressure`、`gasActualVolumeFlow`、`liquidActualVolumeFlow`、`gasMassDensity`、`liquidMassDensity`、`effectiveK`、`gasUtilization`、`workingDuration`、`maximumWorkingLiquidHeight`，映射见单位契约。六个可选轴向区段为 `bottomTangentToLLL`、`nllToHLL`、`hllToInletCenter`、`inletCenterToInternalsBottom`、`internalsThickness`、`internalsTopToTopTangent`，按 S0 定义解释，不按字段顺序重复加工作液层。具体内件和有效面积适用性说明必须由 case 的依据及 K 来源承载，不能只凭一个总括标签放行。
-
-`case.applicability` 的六项枚举字段均必需；显式 `null` 表示未确认，缺字段是格式错误。已声明但不支持的值必须原样保存，不退化为“已确认 / 未确认”：
-
-| 字段 | 允许的非 null 值 |
-| --- | --- |
-| `orientation` | `vertical`、`horizontal` |
-| `gasDirection` | `upward`、`other` |
-| `service` | `cleanNonFoamingTwoPhase`、`singlePhase`、`foaming`、`solids`、`slugging`、`threePhase` |
-| `geometry` | `fullEqualDiameterCylinder`、`reducedEffectiveArea`、`nonCylindrical` |
-| `kBasis` | `effectiveWholeVesselForDeclaredInternals`、`mistEliminatorOnly`、`unmatchedInternals` |
-| `flowBasis` | `actualAtOperatingConditions`、`standardConditions` |
-
-另有必需字符串 `internalsDescription`，可空。10 月 11 日设计草案中的 `twoPhasesDeclared` / `configuration` 不能表达完整领域声明，未作为设备产品写出；检测到旧 `case.configuration` 结构时整份只读，不推断或自动迁移。方法 ID / 版本和数值算法保持不变。
-
-字段绑定采用带标签的联合，字段集合严格如下；quantityId 在 Direct/Override 值处必需，不从单位猜量种：
-
-```json
-[
-  {"kind":"direct","quantityId":"duration","valueSi":120.0,"sourceId":"src-assumption"},
-  {"kind":"basisRef","basisEntryId":"basis-working-time"},
-  {"kind":"override","basisEntryId":"basis-working-time","quantityId":"duration","valueSi":180.0,"sourceId":"src-override","reason":"独立工况明确覆盖"}
-]
-```
-
-上述仅演示三种编码，不是可计算工程样本。BasisRef 只指基础条目，不能指其他绑定；Override 必须保留同量种的原基础引用、本地来源和非空理由，不改原基础值。来源日期 accessedOn 为空或 ISO 8601 日期（YYYY-MM-DD），publicationVersion 保留来源发布日期或版本原文；review 变更须推进源 revision。来源 kind 枚举 `measured/vendor/literature/estimated/assumed/unknown`；review 枚举 `unreviewed/adopted/reviewed`。分类与 review 不自动证明可信度；unknown 可保存但不允许计算。
-
-`applicability` 包含必需 `fluidSystem`、`phase`、`operatingConditions`、`scope`，phase 为 `gas/liquid/both/notApplicable`；operatingConditions 为空对象表示未记录，或者含 `temperatureK` 与 `pressurePa` 两个有限正数，必须成对出现，不从 task 自动复制证明匹配。流量 / 密度要求同一物系与工况；准则用 scope 记录适用范围、内件与折减，无法机器确认的条件必须保留审阅说明。
-
-`observations` 是原始量记录数组，每项含 `id`、`quantityId`、`originalValue`（有限数）、`originalUnit`（来源原文）、`canonicalValue`（有限 SI）、`conversionNote` 及 `dependsOn`。dependsOn 为 `{sourceId, observationId}` 引用数组，支持有限的可追溯派生链，禁止环；不是可执行公式或第二套自动换算引擎。originalUnit 可保留不支持的外部单位，但只有统一目录可换算的值或注明外部方法并显式采用的 canonicalValue 才能使用，不从文本执行表达式。缺 observation 不等于缺 source：假设可仅以 adoptionNote 说明，分类始终为 assumed。引用绑定以 sourceId 关联当前来源，计算时捕获具体源 revision 与观察记录，不把捕获写回成输入。
-
-不保存计算 / 检查结果、候选、输入草稿、session ID、计算代次或执行 token。任务 / 来源持久 revision 不充当跨会话执行资格；重开建立新会话和运行时代次，设备候选 missing，显式重算。保存脏标记比较正式 document、presentation、engineering 各自已保存基线；仅设备变更不增加流程 revision。
+工程区、来源、任务及显示单位的必填项和解码规则见 [v3 字段参考](../reference/project-v3-engineering.md#v3-字段与兼容契约2026-10-11)。
 
 ### v3 基础存储实施范围（2026-10-11）
 
@@ -304,36 +275,7 @@ v3 字段 / 缺省 / 必填 / 未知字段规则和迁移样本已冻结，覆�
 
 ### v3 结构样本与版本行为
 
-以下是可直接放入 v3 外层的 **engineering 子树**，示范可保存的不完整独立任务；没有 T/P、流量、密度或 K，必须返回缺项而不能计算。它不属于 S0-B04，也不替代有来源的工程方法验证。构造完整文件时复制任一合法旧样本的 document，外层版本改为 3，presentation 保留原 7 类再添加单位契约中 8 类的 SI 项；这是测试构造说明，不授权改写现有用户工程。
-
-```json
-{
-  "basisEntries": [],
-  "sources": [],
-  "tasks": [{
-    "id": "equipment-1",
-    "revision": 0,
-    "tag": "V-101",
-    "name": "待补依据的独立任务",
-    "kind": "verticalGasLiquidSeparatorSizing",
-    "method": {"id":"radishflow.separator.vertical-sb-working-volume","version":1},
-    "case": {
-      "id":"case-1", "name":"工况一", "purpose":"初步尺寸",
-      "fluidSystem":"", "applicabilitySourceIds":[],
-      "applicability": {
-        "orientation":null, "gasDirection":null, "service":null,
-        "geometry":null, "kBasis":null, "flowBasis":null,
-        "internalsDescription":""
-      }
-    },
-    "inputs": {}
-  }]
-}
-```
-
-未知外层版本拒绝打开且不写盘。已知 v3 内未知 task kind / method ID / method version 不按版本 1 解码其 payload：保留原始任务数据，提供只读检查并禁止计算。首批对此文件采用整个工程只读模式，避免不知道依赖关系却更改其基础 / 来源；原文件始终不覆写，不提供剥离未知任务的“兼容保存”。这属于未知能力保护，不能显示已恢复可编辑任务。已知方法的未知字段则为格式错误，防止拼写错误被当作扩展吞掉。
-
-旧 CLI v1/v2 对所有 v3 文件在建模、求解或写入前返回不支持项目版本 / 能力，沿用其结构化错误通道；即使工程区缺省或为空也不降格消费。新设备协议另行审定。无工程区且新增 8 类均为 SI 的旧文件保持原 v1/v2 保存资格；首次有工程内容或新增非 SI 呈现时，显式确认 v3 升级 / 另存为 / 取消。已有 v3 即使清空任务也不自动降级。
+[不完整设备任务的 JSON 样本](../reference/project-v3-engineering.md#v3-结构样本与版本行为)给出工程区编码及兼容行为。以下矩阵记录存储与生命周期验收。
 
 | 样本编号 / 构造 | 契约预期（实现覆盖见上节） |
 | --- | --- |
@@ -396,7 +338,7 @@ H3 使用 v3／v4 共有工程区，沿用外层版本、项目呈现与单位�
 
 带 `case.flowAssociation` 的工况要求 v4、无回路计划、`objectIdentities` 和 `radishflow.equipment.concentric-tube-flow-association` v1。关联由 `EquipmentSupport::ConcentricTubeFlowAssociation` 显式启用。读写验证能力声明与内容一致，冷热引用须指向两个不同的本工程流股，并匹配已保存的创建身份。已知格式拒绝缺项、显式 `null`、未知键，以及关联与数值入口混用。v3 继续保存独立 H3 输入。 [H3 关联契约](equipment/heat-exchanger-design-and-rating.md#h3-流程关联保存与重开)
 
-沿用 v4 暂存写入和目标指纹。新路径按显式关联保存动作写入，覆盖首次加入关联能力的目标须确认。旧读者走整份原文只读，旧 writer 拒绝另存与覆盖。支持关联的 writer 也拒绝隐式移除目标已保存的关联。冻结 `ac91d1c3` 验证了两档工程的原文和写保护。CLI v13 与 Studio 原有独立复核仍走原能力门禁。 [重开验收](../devlogs/2026-11/2026-W47.md#2026-11-21-h3-流程关联保存与重开)
+沿用 v4 暂存写入和目标指纹。新路径按显式关联保存动作写入，覆盖首次加入关联能力的目标须确认。旧读者走整份原文只读，旧 writer 拒绝另存与覆盖。常规 writer 拒绝隐式移除关联。Studio 显式解除时，专用准备操作从指纹匹配的源工程构造目标，仅固定已核对工况的六个入口值。另存独占新路径，写回只针对该源文件。冻结 `ac91d1c3` 验证了两档工程的原文和写保护。CLI v13 遇到仍含关联的工程时整份只读。Studio 可在同一工程中分别复核独立工况与剩余关联工况。 [解除关联与混合工程重开](equipment/heat-exchanger-design-and-rating.md#h3-解除关联转为独立工况) · [重开验收](../devlogs/2026-11/2026-W47.md#2026-11-21-h3-流程关联保存与重开)
 
 Studio 的关联编辑事务准备和提交时均复核旧配对、目标工况及其修订、新流股创建身份、已接收快照、源文件原字节和目标指纹。更换关联沿用相同 `flowAssociation` wire。相同配对不推进修订；首次建立或更换成功推进文档、任务和工况修订，保留几何修订。另存只接受新路径；打开保存结果时创建新会话。 [Studio 关联编辑](equipment/heat-exchanger-design-and-rating.md#h3-studio-流程关联编辑与保存)
 

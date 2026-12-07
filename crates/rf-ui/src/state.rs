@@ -1358,17 +1358,15 @@ pub fn latest_snapshot(workspace: &WorkspaceState) -> Option<&crate::FlowResultR
 }
 
 pub fn stale_snapshot(workspace: &WorkspaceState) -> Option<&crate::FlowResultRecord> {
-    if workspace.solve_session.latest_snapshot.is_some()
-        || workspace.solve_session.pending_reason
-            != Some(SolvePendingReason::DocumentRevisionAdvanced)
-            && workspace.solve_session.pending_reason != Some(SolvePendingReason::PlanChanged)
-            && workspace.solve_session.pending_reason != Some(SolvePendingReason::CandidateAdopted)
-    {
+    // A rerun changes the scheduling reason even while the last result remains
+    // stale. A published success or failure already has its own result state.
+    let session = &workspace.solve_session;
+    if session.latest_snapshot.is_some() || session.latest_diagnostic.is_some() {
         return None;
     }
 
     workspace.snapshot_history.iter().rev().find(|snapshot| {
-        snapshot.document_revision != workspace.solve_session.observed_revision
+        snapshot.document_revision != session.observed_revision
             || snapshot
                 .origin
                 .as_ref()

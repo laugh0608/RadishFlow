@@ -153,6 +153,7 @@ impl H3FlowReview {
             project_v4::VERSION,
             &mut project.engineering,
             contents,
+            path,
         )
         .ok_or_else(|| rejected("case_missing", "no saved concentric-tube rating case"))?;
         let flow = app_state_from_v4(project, path)?;

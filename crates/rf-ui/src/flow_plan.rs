@@ -100,6 +100,14 @@ impl FlowPlanState {
             draft: None,
         }
     }
+    /// Sequential and fixed-T/P partitioned plans can use the applied configuration
+    /// while editing. A pending draft involving any other method blocks run and output.
+    pub fn draft_blocks_run_and_output(&self) -> bool {
+        self.has_pending_modular_draft()
+            || self.has_pending_equation_draft()
+            || self.has_pending_mixed_draft()
+            || self.has_pending_single_phase_draft()
+    }
     pub fn has_pending_mixed_draft(&self) -> bool {
         self.draft.as_ref().is_some_and(|d| {
             d.is_pending(&self.current)

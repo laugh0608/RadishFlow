@@ -86,10 +86,13 @@ pub fn read_studio_project_with_support(
     read_studio_project_for_consumer(project_path, support, EquipmentSupport::SeparatorOnly)
 }
 
+const STUDIO_REVIEW_FLOW_SUPPORT: rf_store::project_v4::FlowPlanSupport =
+    rf_store::project_v4::FlowPlanSupport::MixedSerialRecycle;
+
 pub fn read_studio_project_for_review(project_path: &Path) -> RfResult<StudioProjectOpen> {
     read_studio_project_for_consumer(
         project_path,
-        rf_store::project_v4::FlowPlanSupport::MixedSerialRecycle,
+        STUDIO_REVIEW_FLOW_SUPPORT,
         EquipmentSupport::ConcentricTubeFlowAssociation,
     )
 }
@@ -185,6 +188,7 @@ fn parse_studio_project_for_consumer(
                 3,
                 &mut project.engineering,
                 contents,
+                project_path,
             ) {
                 return Ok(review);
             }

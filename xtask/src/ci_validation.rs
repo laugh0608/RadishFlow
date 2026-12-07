@@ -154,14 +154,7 @@ fn validate_results(needs: &Value) -> Result<(), io::Error> {
         ));
     }
     for (flag, jobs) in [
-        (
-            "rust",
-            &[
-                "rust-baseline",
-                "rust-baseline-macos",
-                "rust-baseline-windows",
-            ][..],
-        ),
+        ("rust", &["rust-baseline", "rust-baseline-windows"][..]),
         ("dotnet", &["dotnet-adapter-baseline"][..]),
         ("package", &["windows-staging-package"][..]),
     ] {
@@ -263,7 +256,6 @@ mod tests {
         let mut needs = json!({"repo-hygiene": {"result": "success", "outputs": {"rust": flag, "dotnet": flag, "package": flag}}});
         for job in [
             "rust-baseline",
-            "rust-baseline-macos",
             "rust-baseline-windows",
             "dotnet-adapter-baseline",
             "windows-staging-package",

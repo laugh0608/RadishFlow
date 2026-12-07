@@ -630,6 +630,8 @@ fn failure_query_is_qualified_and_late_failure_cannot_replace_new_evidence() {
     let guard = review.guard.as_ref().unwrap();
     assert!(guard.is_current(&app.workspace));
     let rows = crate::flow_origin_lines(review.origin.as_ref());
+    assert!(rows.contains(&("solver_implementation".into(), "not-invoked".into())));
+    assert!(rows.contains(&("solver_method".into(), "radishflow.acyclic-sm/1".into())));
     assert!(
         rows.iter()
             .any(|(key, value)| key == "package" && value == "not loaded during preparation")

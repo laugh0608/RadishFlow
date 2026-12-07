@@ -35,8 +35,12 @@ mod canvas_navigation;
 mod canvas_stream_layer;
 mod choice_selector;
 mod chrome;
+mod command_dispatch;
+mod command_palette_rows;
+mod csv;
 mod equipment;
 mod failure_recovery;
+mod file_target;
 mod flow_diagnostics;
 mod flow_path;
 mod flow_plan;
@@ -57,11 +61,13 @@ mod project_layout_save;
 mod project_picker;
 mod project_read_only;
 mod project_save;
+mod recycle_material;
 mod result_export;
 mod result_review;
 mod result_table;
 mod state_presentation;
 mod stream_reconnect;
+mod temperature_watch;
 mod unit_deletion;
 mod unit_settings;
 mod utils;
@@ -73,8 +79,10 @@ mod tests;
 #[cfg(test)]
 mod timer_tests;
 
+use self::command_palette_rows::CommandPaletteRows;
 use self::locale::{ShellText, StudioShellLocale};
-use self::project_picker::{NativeProjectFilePicker, ProjectFilePicker};
+use self::project_layout_save::ManualCanvasViewport;
+use self::project_picker::{NativeProjectFilePicker, ProjectFilePicker, ResultExportFormat};
 use self::state_presentation::{render_project_notice, render_project_save_state};
 use self::utils::*;
 
@@ -139,12 +147,17 @@ enum AppState {
 }
 
 mod background_run;
+mod execution_trace;
+use background_run::RunLogOrigin;
 
 struct ReadyAppState {
     background_runs: Option<radishflow_studio::SharedStudioRunOwner>,
     h3_flow_run: radishflow_studio::WorkspaceRunOwner,
     pending_run_exit: Option<background_run::PendingRunExit>,
-    background_run_details_open: bool,
+    run_log_origin: Option<RunLogOrigin>,
+    run_log_return_button: Option<egui::Id>,
+    activity_log_return_focus: Option<u64>,
+    execution_trace: execution_trace::ExecutionTraceView,
     platform_host: StudioGuiPlatformHost,
     platform_timer_executor: EguiPlatformTimerExecutor,
     command_palette: CommandPaletteState,
@@ -166,6 +179,7 @@ struct ReadyAppState {
     equipment: equipment::EquipmentPageState,
     material: material_balance::MaterialPanelState,
     flow_plan: flow_plan::FlowPlanPanelState,
+    temperature_watch: temperature_watch::TemperatureWatchDraft,
     left_sidebar_tab: StudioShellLeftSidebarTab,
     reconnect_picker: Option<stream_reconnect::ReconnectPicker>,
     right_sidebar_tab: StudioShellRightSidebarTab,
@@ -179,6 +193,7 @@ struct ReadyAppState {
     canvas_stream_layer: canvas_stream_layer::CanvasStreamLayer,
     canvas_viewport_navigation: CanvasViewportNavigationState,
     canvas_initial_viewport_fit: CanvasInitialViewportFitState,
+    manual_canvas_viewport: ManualCanvasViewport,
     canvas_viewport_fit_to_content_requested: bool,
     canvas_viewport_drag: Option<CanvasViewportDragState>,
     canvas_unit_drag: Option<CanvasUnitDragState>,
@@ -230,7 +245,7 @@ struct DropPreviewOverlayAnchor {
     priority: u8,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct CommandPaletteState {
     background_target_captured: bool,
     background_target: Option<radishflow_studio::StudioRunActivity>,
@@ -238,6 +253,7 @@ struct CommandPaletteState {
     query: String,
     selected_index: usize,
     focus_query_input: bool,
+    rows: CommandPaletteRows,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -249,8 +265,8 @@ struct ProjectOpenState {
     pending_confirmation: Option<ProjectOpenRequest>,
     pending_blank_project_confirmation: bool,
     pending_authoring_blank_project: Option<AuthoringCaseKind>,
-    pending_save_as_overwrite: Option<PathBuf>,
-    pending_close_window_confirmation: Option<StudioWindowHostId>,
+    pending_save_as_overwrite: Option<project_save::PendingSaveAs>,
+    pending_close_window_confirmation: Option<project_close::PendingWindowClose>,
     departure_checkpoint: Option<input_departure::ProjectDepartureCheckpoint>,
 }
 
@@ -308,7 +324,7 @@ enum StudioShellRightSidebarTab {
 enum StudioShellBottomDrawerTab {
     #[default]
     Messages,
-    RunLog,
+    ExecutionTrace,
     Convergence,
     Suggestions,
     Diagnostics,
@@ -356,6 +372,7 @@ impl CanvasInitialViewportFitState {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct CanvasViewportDragState {
     start_offset: egui::Vec2,
+    pointer_origin: egui::Pos2,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -440,21 +457,6 @@ fn studio_shell_blank_runtime_config() -> StudioRuntimeConfig {
     }
 }
 
-fn canvas_initial_viewport_fit_from_config(
-    config: &StudioRuntimeConfig,
-) -> CanvasInitialViewportFitState {
-    if config.untitled_blank_project.is_some() {
-        return CanvasInitialViewportFitState::default();
-    }
-
-    match load_persisted_canvas_viewport(&config.project_path) {
-        Ok(Some(offset)) => {
-            CanvasInitialViewportFitState::restore(egui::vec2(offset.x as f32, offset.y as f32))
-        }
-        Ok(None) | Err(_) => CanvasInitialViewportFitState::default(),
-    }
-}
-
 impl ReadyAppState {
     fn from_config(config: &StudioRuntimeConfig, preferences_path: PathBuf) -> RfResult<Self> {
         Self::from_config_with_project_file_picker(
@@ -504,13 +506,24 @@ impl ReadyAppState {
         };
         let modeling_problems =
             modeling_problems::ModelingProblemsState::new(platform_host.document());
+        let manual_canvas_viewport = ManualCanvasViewport::load(
+            platform_host
+                .modeling_inputs()
+                .workspace
+                .document_path
+                .as_deref(),
+        )?;
         let mut ready = ReadyAppState {
             background_runs: None,
             h3_flow_run: radishflow_studio::WorkspaceRunOwner::new(),
             pending_run_exit: None,
-            background_run_details_open: false,
+            run_log_origin: None,
+            run_log_return_button: None,
+            activity_log_return_focus: None,
+            execution_trace: execution_trace::ExecutionTraceView::default(),
             material: material_balance::MaterialPanelState::default(),
             flow_plan: flow_plan::FlowPlanPanelState::default(),
+            temperature_watch: Default::default(),
             platform_host,
             platform_timer_executor: EguiPlatformTimerExecutor::default(),
             command_palette: CommandPaletteState::default(),
@@ -545,7 +558,8 @@ impl ReadyAppState {
             flow_path: flow_path::FlowPathState::default(),
             canvas_stream_layer: canvas_stream_layer::CanvasStreamLayer::default(),
             canvas_viewport_navigation: CanvasViewportNavigationState::default(),
-            canvas_initial_viewport_fit: canvas_initial_viewport_fit_from_config(config),
+            canvas_initial_viewport_fit: manual_canvas_viewport.initial_fit(),
+            manual_canvas_viewport,
             canvas_viewport_fit_to_content_requested: false,
             canvas_viewport_drag: None,
             canvas_unit_drag: None,
@@ -796,6 +810,7 @@ impl CommandPaletteState {
         self.query.clear();
         self.selected_index = 0;
         self.focus_query_input = true;
+        self.rows = CommandPaletteRows::default();
     }
 
     fn close(&mut self) {
@@ -805,14 +820,24 @@ impl CommandPaletteState {
         self.query.clear();
         self.selected_index = 0;
         self.focus_query_input = false;
+        self.rows = CommandPaletteRows::default();
     }
 
     fn sync_selection<T: PaletteSelectable>(&mut self, commands: &[T]) {
-        self.selected_index = normalized_palette_selection(commands, self.selected_index);
+        let selected = normalized_palette_selection(commands, self.selected_index);
+        self.select_with_keyboard(selected);
     }
 
     fn move_selection<T: PaletteSelectable>(&mut self, delta: isize, commands: &[T]) {
-        self.selected_index = moved_palette_selection(commands, self.selected_index, delta);
+        let selected = moved_palette_selection(commands, self.selected_index, delta);
+        self.select_with_keyboard(selected);
+    }
+
+    fn select_with_keyboard(&mut self, selected: usize) {
+        if selected != self.selected_index {
+            self.selected_index = selected;
+            self.rows.reveal_selection();
+        }
     }
 }
 
@@ -843,7 +868,7 @@ impl ProjectOpenState {
         }
     }
 
-    fn current_path(&self) -> Option<PathBuf> {
+    fn entered_path(&self) -> Option<PathBuf> {
         let trimmed = self.path_input.trim();
         if trimmed.is_empty() {
             None

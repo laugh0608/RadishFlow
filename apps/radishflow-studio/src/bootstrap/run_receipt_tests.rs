@@ -95,3 +95,57 @@ fn runtime_keeps_domain_rejection_typed_and_inline_reports_terminal() {
         matches!(result, StudioEquipmentDispatch::Run(StudioRunReply::Completed(completed)) if completed.applied)
     );
 }
+
+#[test]
+fn automatic_preparation_failure_is_reported_once_per_activation() {
+    use crate::run_actions::StudioRunStartFailure;
+    use rf_ui::RunPanelActionId::{RunManual, SetActive, SetHold};
+
+    let mut session = BootstrapSession::new(&StudioBootstrapConfig::default()).unwrap();
+    session
+        .run_trigger(&StudioBootstrapTrigger::WidgetAction(RunManual))
+        .unwrap();
+    let snapshots = &mut session.app_state.workspace.snapshot_history;
+    snapshots.back_mut().unwrap().sequence = u64::MAX;
+    let previous = snapshots.clone();
+    let owner = Rc::new(RefCell::new(StudioRunOwner::default()));
+    session
+        .background_run_action(StudioBackgroundRunAction::Install(owner.clone()))
+        .unwrap();
+
+    let poll = |session: &mut BootstrapSession| {
+        session
+            .background_run_action(StudioBackgroundRunAction::Poll { attached: true })
+            .unwrap()
+    };
+    for _ in 0..2 {
+        session
+            .run_trigger(&StudioBootstrapTrigger::WidgetAction(SetActive))
+            .unwrap();
+        assert!(matches!(
+            poll(&mut session).submission,
+            Some(StudioRunReply::StartFailed { id: None, error: StudioRunStartFailure::Infrastructure(error) })
+                if error.context().diagnostic_code() == Some("workspace.run.snapshot_sequence_exhausted")
+        ));
+        assert_eq!(
+            session.app_state.workspace.solve_session.mode,
+            rf_ui::SimulationMode::Active
+        );
+        for _ in 0..3 {
+            let reply = poll(&mut session);
+            assert!(
+                reply.submission.is_none(),
+                "duplicate automatic receipt: {:?}",
+                reply.submission
+            );
+            assert!(!reply.changed);
+        }
+        assert_eq!(session.app_state.workspace.snapshot_history, previous);
+        assert!(session.app_state.workspace.pending_flow_run().is_none());
+        assert!(owner.borrow().is_idle());
+        assert!(owner.borrow().history().is_empty());
+        session
+            .run_trigger(&StudioBootstrapTrigger::WidgetAction(SetHold))
+            .unwrap();
+    }
+}

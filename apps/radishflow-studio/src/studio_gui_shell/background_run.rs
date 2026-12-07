@@ -1,5 +1,17 @@
 use super::*;
-use radishflow_studio::{StudioBackgroundRunAction as Action, StudioRunId, WorkspaceRunPhase};
+use radishflow_studio::run_actions::StudioRunReply;
+use radishflow_studio::{
+    StudioBackgroundRunAction as Action, StudioRunActivity, StudioRunId, WorkspaceRunPhase,
+};
+use std::borrow::Cow;
+mod unit_controls;
+pub(super) use unit_controls::START_PAUSED;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RunLogOrigin {
+    Activity(u64),
+    ExecutionTrace,
+}
 
 pub(super) struct PendingRunExit {
     window_id: StudioWindowHostId,
@@ -8,6 +20,24 @@ pub(super) struct PendingRunExit {
 }
 
 impl ReadyAppState {
+    pub(super) fn background_activity_status(
+        &self,
+        activity: &StudioRunActivity,
+    ) -> Cow<'static, str> {
+        if let Some(status) = self.unit_control_status(activity) {
+            return Cow::Owned(status);
+        }
+        Cow::Borrowed(match activity.phase {
+            WorkspaceRunPhase::Preparing => locale::tr(self.locale, "准备中", "Preparing"),
+            WorkspaceRunPhase::Running => locale::tr(self.locale, "运行中", "Running"),
+            WorkspaceRunPhase::CancelRequested => locale::tr(
+                self.locale,
+                "正在取消 · 等待当前计算结束",
+                "Cancelling · waiting for the current calculation",
+            ),
+        })
+    }
+
     pub(super) fn enable_background_runs(&mut self) {
         if self.background_runs.is_some() {
             return;
@@ -19,12 +49,23 @@ impl ReadyAppState {
         self.background_runs = Some(owner);
     }
     pub(super) fn background_action(&mut self, action: Action) {
+        let polling = matches!(action, Action::Poll { .. });
         match self.platform_host.background_run_action(action) {
             Ok(reply) => {
                 if let Some(submission) = reply.submission {
-                    self.record_run_reply(&submission);
+                    if polling {
+                        self.log_run_reply(&submission);
+                    } else {
+                        self.present_run_command_reply(&submission);
+                    }
                 }
                 let zh = self.locale == StudioShellLocale::ZhCn;
+                if let Some(message) = reply
+                    .unit_control
+                    .and_then(|r| unit_controls::control_feedback(r, zh))
+                {
+                    self.platform_host.record_activity_line(message);
+                }
                 let message = match reply.cancellation {
                     Some(radishflow_studio::WorkspaceRunCancelReply::AlreadyFinished) => {
                         Some(if zh {
@@ -49,24 +90,32 @@ impl ReadyAppState {
                 .record_activity_line(format!("Background calculation: {error}")),
         }
     }
-    pub(super) fn record_run_reply(
-        &mut self,
-        reply: &radishflow_studio::run_actions::StudioRunReply,
-    ) {
+    pub(super) fn present_run_command_reply(&mut self, reply: &StudioRunReply) {
+        match reply {
+            StudioRunReply::Accepted(StudioRunId::Flow(_)) => {
+                self.execution_trace.follow_latest();
+                self.open_execution_trace();
+            }
+            StudioRunReply::AlreadyRunning(StudioRunId::Flow(_)) => {
+                self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
+            }
+            _ => {}
+        }
+        self.log_run_reply(reply);
+    }
+
+    fn log_run_reply(&mut self, reply: &StudioRunReply) {
         use radishflow_studio::run_actions::{
             StudioRunRejection as Rejection, StudioRunReply as Reply,
         };
         let zh = self.locale == StudioShellLocale::ZhCn;
         let message: String = match reply {
-            Reply::Accepted(_) => {
-                self.bottom_drawer_tab = StudioShellBottomDrawerTab::RunLog;
-                if zh {
-                    "计算已受理。"
-                } else {
-                    "Calculation accepted."
-                }
-                .into()
+            Reply::Accepted(_) => if zh {
+                "计算已受理。"
+            } else {
+                "Calculation accepted."
             }
+            .into(),
             Reply::AlreadyRunning(_) => if zh {
                 "本次输入已有计算正在运行。"
             } else {
@@ -204,6 +253,7 @@ impl ReadyAppState {
         }
     }
     pub(super) fn render_background_activity(&mut self, ctx: &egui::Context) {
+        let return_focus = self.activity_log_return_focus.take();
         let activity = self
             .background_runs
             .as_ref()
@@ -236,52 +286,46 @@ impl ReadyAppState {
                 }
             }
         };
-        let phase = match activity.phase {
-            WorkspaceRunPhase::Preparing => {
-                if zh {
-                    "准备中"
-                } else {
-                    "Preparing"
-                }
-            }
-            WorkspaceRunPhase::Running => {
-                if zh {
-                    "运行中"
-                } else {
-                    "Running"
-                }
-            }
-            WorkspaceRunPhase::CancelRequested => {
-                if zh {
-                    "正在取消 · 等待当前计算结束"
-                } else {
-                    "Cancelling · waiting for the current calculation"
-                }
-            }
-        };
+        let phase = self.background_activity_status(&activity);
+        let paused = matches!(&activity.unit_control, Some(c) if matches!(c.phase, radishflow_studio::UnitRunPhase::Paused { .. }))
+            && !cancelling;
         egui::TopBottomPanel::top("background-run-activity").show(ctx, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.spinner();
-                ui.label(format!("{kind} #{} · {} · {phase}", activity.number, activity.target));
+            let status = ui.push_id(("activity-status", activity.number), |ui| {
+                ui.add(egui::Label::new(format!("{kind} #{} · {} · {phase}", activity.number, activity.target))
+                    .wrap()
+                    .sense(egui::Sense::focusable_noninteractive()))
+            }).inner;
+            if let Some(watch) = activity.unit_control.as_ref().and_then(|c| c.observation.as_ref()) {
+                ui.small(temperature_watch::observation_text(watch, false, zh));
+            }
+            let position = activity.unit_control.as_ref().map(|c| c.last_released);
+            ui.push_id(("activity-actions", activity.number, position, paused), |ui| ui.horizontal_wrapped(|ui| {
+                if !paused {
+                    ui.spinner();
+                }
+                self.render_unit_control_buttons(ui, &activity, &status);
                 if ui.add_enabled(!cancelling, egui::Button::new(if zh { "取消本次运行" } else { "Cancel this run" })).clicked() {
                     self.background_action(Action::Cancel(activity.id.clone()));
                 }
-                if ui.button(if zh { "运行日志" } else { "Run log" }).clicked() {
-                    self.show_background_run_details();
+                let log = ui.button(if zh { "运行日志" } else { "Run log" });
+                if return_focus == Some(activity.number) {
+                    log.request_focus();
                 }
-            });
-            if let Some(owner) = &self.background_runs
-                && let Some(progress) = owner.borrow().flow_progress() {
+                if log.clicked() {
+                    self.run_log_origin.get_or_insert(RunLogOrigin::Activity(activity.number));
+                }
+            }));
+            if !paused && let Some(owner) = &self.background_runs
+                && let Some(progress) = owner.borrow().flow_progress()
+                && matches!(&activity.id, StudioRunId::Flow(id) if id == &progress.run_id) {
                 match progress.progress {
                     radishflow_studio::WorkspaceSolveProgress::Solving(progress) => {
                         if let Some(unit) = progress.current_unit { ui.label(if zh { format!("当前单元：{unit}") } else { format!("Current unit: {unit}") }); }
                         if let Some(total) = progress.total_units { ui.label(if zh { format!("已完成 {} / {total} 个单元",progress.completed_units) } else { format!("{} / {total} units completed",progress.completed_units) }); }
                     }
                     radishflow_studio::WorkspaceSolveProgress::Partitioned(progress) => {
-                        if let Some(block) = progress.block { ui.label(format!("{} {}",if zh {"依赖块"} else {"Block"},block+1)); }
-                        if let Some(unit) = progress.unit { ui.label(format!("{}: {unit}",if zh {"当前单元"} else {"Current unit"})); }
-                        if let Some(evaluation) = progress.evaluation { ui.label(format!("{} #{evaluation}",match progress.phase {Some(rf_solver::partitioned::EvaluationPhase::Verification)=>if zh {"独立复核"} else {"Independent verification"},_=>if zh {"迭代求值"} else {"Iteration evaluation"}})); }
-                        if let Some(sample) = progress.residual { ui.label(format!("{}: {:.3e} mol/s · scaled {:.3e}",if zh {"最近完成残差"} else {"Last completed residual"},sample.max_absolute_mol_s,sample.max_scaled)); }
+                        let unit = self.platform_host.modeling_inputs().workspace.project_presentation.display_units().unit_for(rf_types::units::QuantityKind::MolarFlow);
+                        ui.label(flow_plan::partitioned_residuals::progress_text(&progress,unit,zh));
                     }
                     radishflow_studio::WorkspaceSolveProgress::Mixed(progress)=>{ui.label(flow_plan::mixed_results::progress_text(&progress,zh));}
                     radishflow_studio::WorkspaceSolveProgress::EquationOriented(progress)=>{ui.label(flow_plan::equation_results::progress_text(&progress,zh));}
@@ -290,6 +334,11 @@ impl ReadyAppState {
                     }
                     _ => {}
                 }
+            }
+            if matches!(activity.id, StudioRunId::Material(_))
+                && let Some(owner) = &self.background_runs
+            {
+                material_balance::render_progress(ui, activity.phase, owner.borrow().material_progress(), zh);
             }
             if let Ok(elapsed) = activity.submitted_at.elapsed() {
                 ui.small(if zh { format!("已用时 {} 秒", elapsed.as_secs()) } else { format!("Elapsed {} s", elapsed.as_secs()) });
@@ -300,9 +349,33 @@ impl ReadyAppState {
             }
         });
     }
-    pub(super) fn show_background_run_details(&mut self) {
-        self.background_run_details_open = true;
-        self.bottom_drawer_tab = StudioShellBottomDrawerTab::RunLog;
+    pub(super) fn render_run_log_return(&mut self, ui: &mut egui::Ui) {
+        let back_to_trace = self.run_log_origin == Some(RunLogOrigin::ExecutionTrace)
+            && self.bottom_drawer_tab == StudioShellBottomDrawerTab::ExecutionTrace
+            && self.read_only_project.is_none()
+            && !self.browser_expanded()
+            && matches!(
+                self.screen,
+                StudioShellScreen::Workbench | StudioShellScreen::Run | StudioShellScreen::Results
+            );
+        let back = ui.button(match (back_to_trace, self.locale) {
+            (true, StudioShellLocale::ZhCn) => "返回计算过程",
+            (true, StudioShellLocale::En) => "Back to execution trace",
+            (false, StudioShellLocale::ZhCn) => "关闭运行日志",
+            (false, StudioShellLocale::En) => "Close run log",
+        });
+        self.run_log_return_button = Some(back.id);
+        if back.clicked() || escape_on(ui, &back) {
+            match self.run_log_origin.take() {
+                Some(RunLogOrigin::Activity(number)) => {
+                    self.activity_log_return_focus = Some(number)
+                }
+                Some(RunLogOrigin::ExecutionTrace) if back_to_trace => {
+                    self.execution_trace.restore_log_button()
+                }
+                _ => {}
+            }
+        }
     }
     pub(super) fn equipment_target_busy(
         &self,
@@ -327,10 +400,10 @@ impl ReadyAppState {
             rf_ui::RunPanelActionId::RunManual | rf_ui::RunPanelActionId::Resume
         ) || self.can_start_background_flow()
     }
-    fn can_start_background_flow(&self) -> bool {
+    pub(super) fn can_start_background_flow(&self) -> bool {
         self.read_only_project.is_none()
             && !self.background_busy()
-            && !self.modular_plan_draft_pending()
+            && !self.flow_plan_draft_blocks_run_and_output()
     }
     pub(super) fn background_command_label<'a>(&self, command: &str, fallback: &'a str) -> &'a str {
         let fallback = self.recommendation_command_label(command, fallback);
@@ -349,6 +422,28 @@ impl ReadyAppState {
         };
         let current = matches!(&activity.id, StudioRunId::Flow(id)
             if self.platform_host.modeling_inputs().workspace.pending_flow_run() == Some(id));
+        if current
+            && let Some(control) = &activity.unit_control
+            && activity.phase != WorkspaceRunPhase::CancelRequested
+        {
+            let zh = self.locale == StudioShellLocale::ZhCn;
+            match control.phase {
+                radishflow_studio::UnitRunPhase::Paused { .. } => {
+                    return if zh { "已暂停" } else { "Paused" };
+                }
+                radishflow_studio::UnitRunPhase::PauseRequested => {
+                    return if zh {
+                        "正在暂停"
+                    } else {
+                        "Pause requested"
+                    };
+                }
+                radishflow_studio::UnitRunPhase::Stepping => {
+                    return if zh { "单步执行中" } else { "Stepping" };
+                }
+                _ => {}
+            }
+        }
         match (self.locale, current, activity.phase) {
             (StudioShellLocale::ZhCn, _, WorkspaceRunPhase::CancelRequested) => "等待计算结束",
             (StudioShellLocale::En, _, WorkspaceRunPhase::CancelRequested) => {
@@ -416,6 +511,7 @@ impl ReadyAppState {
         let Some(target) = &self.command_palette.background_target else {
             return;
         };
+        self.append_unit_commands(items, target, query);
         let zh = self.locale == StudioShellLocale::ZhCn;
         let label = if zh {
             format!("取消运行 #{} · {}", target.number, target.target)
@@ -467,14 +563,14 @@ impl ReadyAppState {
         }
         true
     }
-    pub(super) fn render_background_history(&self, ui: &mut egui::Ui) {
+    pub(super) fn render_background_history(&self, ui: &mut egui::Ui) -> bool {
         use radishflow_studio::StudioRunOutcome;
         let Some(owner) = &self.background_runs else {
-            return;
+            return false;
         };
         let owner = owner.borrow();
         if owner.history().is_empty() {
-            return;
+            return false;
         }
         let zh = self.locale == StudioShellLocale::ZhCn;
         ui.label(if zh { "最近运行" } else { "Recent runs" });
@@ -492,6 +588,18 @@ impl ReadyAppState {
                         "计算失败"
                     } else {
                         "Calculation failed"
+                    }
+                }
+                StudioRunOutcome::Cancelled
+                    if summary.cancellation
+                        == Some(
+                            radishflow_studio::WorkspaceRunCancelReason::ObservationUnavailable,
+                        ) =>
+                {
+                    if zh {
+                        "运行已终止"
+                    } else {
+                        "Run terminated"
                     }
                 }
                 StudioRunOutcome::Cancelled => {
@@ -524,31 +632,7 @@ impl ReadyAppState {
                 ),
             );
             if let Some(reason) = summary.cancellation {
-                use radishflow_studio::{
-                    RunAuthorizationRefusal, WorkspaceRunCancelReason as Reason,
-                };
-                ui.small(match (zh, reason) {
-                    (true, Reason::UserRequested) => "用户取消",
-                    (false, Reason::UserRequested) => "Cancelled by user",
-                    (true, Reason::QualificationChanged) => "输入或结果资格已变化",
-                    (false, Reason::QualificationChanged) => "Inputs or result eligibility changed",
-                    (true, Reason::Detached) => "已离开原工作区",
-                    (false, Reason::Detached) => "Original workspace detached",
-                    (true, Reason::Closing) => "关闭工作区",
-                    (false, Reason::Closing) => "Workspace closing",
-                    (true, Reason::Authorization(RunAuthorizationRefusal::Expired)) => {
-                        "开始前授权已过期"
-                    }
-                    (false, Reason::Authorization(RunAuthorizationRefusal::Expired)) => {
-                        "Authorization expired before start"
-                    }
-                    (true, Reason::Authorization(RunAuthorizationRefusal::Changed)) => {
-                        "运行授权已变化"
-                    }
-                    (false, Reason::Authorization(RunAuthorizationRefusal::Changed)) => {
-                        "Run authorization changed"
-                    }
-                });
+                ui.small(cancellation_text(self.locale, reason));
             }
             if let Ok(duration) = summary
                 .finished_at
@@ -649,7 +733,7 @@ impl ReadyAppState {
                 ui.small(code);
             }
         }
-        ui.separator();
+        true
     }
     pub(super) fn begin_background_exit(&mut self, window_id: StudioWindowHostId) {
         if self.pending_run_exit.is_some() {
@@ -706,5 +790,33 @@ impl ReadyAppState {
             self.return_from_background_exit();
         }
         true
+    }
+}
+
+pub(super) fn cancellation_text(
+    locale: StudioShellLocale,
+    reason: radishflow_studio::WorkspaceRunCancelReason,
+) -> &'static str {
+    use radishflow_studio::{RunAuthorizationRefusal, WorkspaceRunCancelReason as Reason};
+    let zh = locale == StudioShellLocale::ZhCn;
+    match (zh, reason) {
+        (true, Reason::ObservationUnavailable) => "运行已终止 · 监视值不可用",
+        (false, Reason::ObservationUnavailable) => "Run terminated · monitored value unavailable",
+        (true, Reason::UserRequested) => "用户取消",
+        (false, Reason::UserRequested) => "Cancelled by user",
+        (true, Reason::QualificationChanged) => "输入或结果资格已变化",
+        (false, Reason::QualificationChanged) => "Inputs or result eligibility changed",
+        (true, Reason::Detached) => "已离开原工作区",
+        (false, Reason::Detached) => "Original workspace detached",
+        (true, Reason::Closing) => "关闭工作区",
+        (false, Reason::Closing) => "Workspace closing",
+        (true, Reason::Authorization(RunAuthorizationRefusal::Expired)) => "开始前授权已过期",
+        (false, Reason::Authorization(RunAuthorizationRefusal::Expired)) => {
+            "Authorization expired before start"
+        }
+        (true, Reason::Authorization(RunAuthorizationRefusal::Changed)) => "运行授权已变化",
+        (false, Reason::Authorization(RunAuthorizationRefusal::Changed)) => {
+            "Run authorization changed"
+        }
     }
 }

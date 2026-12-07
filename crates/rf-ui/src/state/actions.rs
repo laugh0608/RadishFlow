@@ -673,59 +673,49 @@ pub(super) fn next_available_placeholder_stream_id(
     StreamId::new(candidate)
 }
 
-pub(super) fn rebuild_ports_from_canonical_spec(
+fn rebuild_ports_from_canonical_spec(
     existing_ports: &[UnitPort],
     spec: &UnitOperationSpec,
 ) -> Vec<UnitPort> {
-    let mut remaining_ports = existing_ports.to_vec();
     let mut rebuilt = Vec::with_capacity(spec.ports.len());
-
+    let mut missing = Vec::new();
     for expected in spec.ports {
-        let stream_id =
-            take_matching_stream_id(&mut remaining_ports, |port| port.name == expected.name)
-                .or_else(|| {
-                    take_unique_matching_stream_id(&mut remaining_ports, |port| {
-                        port.direction == expected.direction && port.kind == expected.kind
-                    })
-                });
-        rebuilt.push(UnitPort::new(
-            expected.name,
-            expected.direction,
-            expected.kind,
-            stream_id,
-        ));
+        let mut restored = UnitPort::new(expected.name, expected.direction, expected.kind, None);
+        let mut named = existing_ports
+            .iter()
+            .filter(|port| port.name == expected.name);
+        if let Some(first) = named.next() {
+            // A named port claims its slot even if it is unbound or its copies disagree.
+            if named.all(|port| port.stream_id == first.stream_id) {
+                restored.stream_id.clone_from(&first.stream_id);
+            }
+        } else {
+            missing.push(rebuilt.len());
+        }
+        rebuilt.push(restored);
     }
 
-    rebuilt
-}
-
-pub(super) fn take_matching_stream_id<F>(
-    remaining_ports: &mut Vec<UnitPort>,
-    predicate: F,
-) -> Option<StreamId>
-where
-    F: Fn(&UnitPort) -> bool,
-{
-    let index = remaining_ports.iter().position(predicate)?;
-    Some(remaining_ports.remove(index).stream_id).flatten()
-}
-
-pub(super) fn take_unique_matching_stream_id<F>(
-    remaining_ports: &mut Vec<UnitPort>,
-    predicate: F,
-) -> Option<StreamId>
-where
-    F: Fn(&UnitPort) -> bool,
-{
-    let mut matches = remaining_ports
+    // A legacy name identifies a binding only when both sides of the match are unique.
+    let legacy_ports = existing_ports
         .iter()
-        .enumerate()
-        .filter_map(|(index, port)| predicate(port).then_some(index));
-    let index = matches.next()?;
-    if matches.next().is_some() {
-        return None;
+        .filter(|port| !spec.ports.iter().any(|expected| port.name == expected.name));
+    for &index in &missing {
+        let expected = spec.ports[index];
+        if missing.iter().any(|&other| {
+            other != index
+                && spec.ports[other].direction == expected.direction
+                && spec.ports[other].kind == expected.kind
+        }) {
+            continue;
+        }
+        let mut compatible = legacy_ports
+            .clone()
+            .filter(|port| port.direction == expected.direction && port.kind == expected.kind);
+        if let (Some(port), None) = (compatible.next(), compatible.next()) {
+            rebuilt[index].stream_id.clone_from(&port.stream_id);
+        }
     }
-    Some(remaining_ports.remove(index).stream_id).flatten()
+    rebuilt
 }
 
 pub(super) fn format_canvas_suggestion_accept_message(suggestion: &CanvasSuggestion) -> String {
@@ -752,5 +742,95 @@ impl CanvasEditIntent {
                 "canvas place unit intent uses unsupported unit kind `{unit_kind}`"
             ))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn canonical_port_repair_keeps_named_mixer_and_splitter_branches() {
+        for (kind, name, direction) in [
+            (BuiltinUnitKind::Mixer, "inlet_b", PortDirection::Inlet),
+            (BuiltinUnitKind::Splitter, "outlet_b", PortDirection::Outlet),
+        ] {
+            let spec = rf_unitops::builtin_unit_spec(kind);
+            let branch =
+                UnitPort::new(name, direction, PortKind::Material, Some("branch-b".into()));
+            let rebuilt = rebuild_ports_from_canonical_spec(std::slice::from_ref(&branch), spec);
+            let bound: Vec<_> = rebuilt
+                .iter()
+                .filter(|port| port.stream_id.is_some())
+                .collect();
+            assert_eq!(bound, [&branch]);
+            assert_eq!(rebuild_ports_from_canonical_spec(&rebuilt, spec), rebuilt);
+        }
+    }
+
+    #[test]
+    fn canonical_flash_outlets_only_inherit_unambiguous_bindings() {
+        let spec = rf_unitops::builtin_unit_spec(BuiltinUnitKind::FlashDrum);
+        let outlet = |name: &str, stream: Option<&str>| {
+            UnitPort::new(
+                name,
+                PortDirection::Outlet,
+                PortKind::Material,
+                stream.map(StreamId::from),
+            )
+        };
+        for (mut old, liquid, vapor) in [
+            (vec![outlet("vapor", Some("gas"))], None, Some("gas")),
+            (vec![outlet("unknown", Some("product"))], None, None),
+            (
+                vec![outlet("liquid", None), outlet("vapor", Some("gas"))],
+                None,
+                Some("gas"),
+            ),
+            (
+                vec![outlet("liquid", None), outlet("unnamed", Some("gas"))],
+                None,
+                Some("gas"),
+            ),
+            (
+                vec![
+                    outlet("vapor", Some("gas")),
+                    outlet("x", Some("a")),
+                    outlet("y", Some("b")),
+                ],
+                None,
+                Some("gas"),
+            ),
+            (
+                vec![outlet("vapor", Some("a")), outlet("vapor", Some("b"))],
+                None,
+                None,
+            ),
+            (
+                vec![outlet("vapor", Some("gas")), outlet("vapor", Some("gas"))],
+                None,
+                Some("gas"),
+            ),
+            (
+                vec![
+                    outlet("vapor", Some("gas")),
+                    UnitPort::new(
+                        "heat",
+                        PortDirection::Outlet,
+                        PortKind::Energy,
+                        Some("q".into()),
+                    ),
+                ],
+                None,
+                Some("gas"),
+            ),
+        ] {
+            let expected = [outlet("liquid", liquid), outlet("vapor", vapor)];
+            for _ in 0..2 {
+                let restored = rebuild_ports_from_canonical_spec(&old, spec);
+                assert_eq!(restored[1..], expected, "original ports: {old:?}");
+                old.reverse();
+            }
+        }
     }
 }

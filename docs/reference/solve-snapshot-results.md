@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-11-23
+更新时间：2026-12-05
 
 ## 目的
 
@@ -86,11 +86,23 @@ M3 的复核报告按实际 A→B 运行顺序记录各区入口、尺度、候�
 
 `FlowResultRecord` 的数值不可变，但能否作为当前结果由 `WorkspaceState::flow_result()` 决定；文档 ID、revision、snapshot ID 或 sequence 相等都不能单独证明同属一次会话。`FlowResultView` 区分 Current、Stale、Missing、Failed，输入或计划 A→B→A、重开及重算都不能仅凭相同内容恢复旧资格；仅 Current 提供正式数值；Failed 携带该次诊断及来源，不能回退到上次成功值。未记录资格的旧快照明确视为不可用。
 
-共同 `origin` 保留冻结的 `FlowResultOrigin`：输入与计划的会话 / revision / generation，以及可用的执行身份、solver、实际物性包与指纹。当前配置或包标签不得回填旧结果；准备失败可以没有实际包。应用层 `FlowResultReview` 是这一查询的拥有数据投影，不复制领域有效性规则。
+启动重算、请求取消和回收任务时，上一次已接收结果的资格仍取决于正式输入和计划。显热回流在独立复核入口取消后，日志将取消回执归入该次运行。输入与计划未变时仍可导出原快照；改过分流比后旧快照保持 Stale，须显式重跑成功才能导出新表。[三次运行的日志与快照对照](../devlogs/2026-11/2026-W49.md#2026-12-05-af3-显热回流独立复核实窗取消)
+
+`FlowResultOrigin` 按本次运行保存输入和计划的资格。Studio 和 CLI 从同一回执读取来源，`plan.method` 对应提交时冻结的方法。对于有执行身份的回执，可按 `solver_implementation` 复核运行停在哪里。
+
+| 回执值 | 含义 |
+| --- | --- |
+| 带版本的求解器名 | 已调用该实现。求解器返回失败时仍可核对方法和诊断。 |
+| `not-invoked` | 已知运行在调用求解器前停止。如果物性包已加载且有记录，仍能查看其版本与指纹。 |
+| `unrecorded` | 工作线程的终态载荷缺失或与冻结计划不符。回执保留运行身份、计划和诊断，求解器与包来源均无法核实。 |
+
+没有执行记录时，CLI 的 `origin.execution` 为 `null`。例如同步缓存完整性检查失败，由应用命令记录启动诊断。Studio 的来源详情也会提示未记录。
 
 跨帧结果动作和待写输出携带 `FlowResultGuard`，激活 / 写入时重新查询当前工作区；定位还检查目标存在。设备使用独立 `EquipmentResultGuard` 和原计算 / 矩阵输出捕获机制，按相关工况资格重验，不用流程 revision 作为设备全局锁。RunId / CalculationId 不透明且不持久化，技术详情 / 文本只说明身份已记录、会话内使用，不输出内存地址或可恢复令牌。
 
-H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复核结果及其守卫归应用层会话。保存的流股引用在新会话中从 `Missing` 起步，须重新取得流程结果及校核。 [H3 关联契约](../topics/equipment/heat-exchanger-design-and-rating.md#h3-流程关联保存与重开)
+固定温压分块求解因物料衡算被拒绝时，已接收的 `Failed` 回执保留单元、回流区或整图在判定处的实测读数。Studio 显示该次失败的诊断，CLI v16 经 `diagnostic_evidence.material_balance` 返回同一证据。 [字段与结果资格](headless-cli.md#v16-分块物料衡算失败回执)
+
+H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复核结果及其守卫归应用层会话。保存的流股引用在新会话中从 `Missing` 起步，须重新取得流程结果及校核。显式解除并保存后，独立工况从文件读取六个 SI 入口值，原快照来源只在解除确认页展示。 [H3 解除关联](../topics/equipment/heat-exchanger-design-and-rating.md#h3-解除关联转为独立工况)
 
 ## `StreamStateSnapshot` 的稳定语义
 
@@ -292,10 +304,12 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 
 - `Streams`：来自当前载荷 common.streams 的流股摘要
 - `Review`：按 source / intermediate / terminal streams、latest unit results 和 diagnostics count 汇总同一份快照
-- `Units`：按单元列出真实执行位置、状态、summary、输入流股和输出流股；原 step 列在非顺序方法中表示块 / EO verification，不能按整数步骤解析
+- `Units` 按单元列出真实执行位置、状态、摘要及实际输入输出流股。非顺序方法的 step 列可为块号、`EO verification` 或 `Recycle verification`。显热回流的每一行取自与结果检查器共用的最终复核记录。
 - `Steps`：仅 Acyclic 来自 StepSnapshot；其他方法不造步骤，另附分块 / 联立 / EO 的真实证据
+- `Sensible energy balances (SI)` 逐行输出快照已记录的单元进出口焓流、热负荷、残差及尺度（W）和无量纲缩放残差。显热回流额外输出整图衡算，取自 `overall_energy_balance`。
+- `Final tear verification (SI)` 取显热回流的 `verification.residual` 与该次冻结的尺度。组分残差取最大绝对值，焓流残差保留返回值减试值的符号。两段方法证据使用固定 SI，残差使用科学计数法。
 - `Diagnostics`：来自当前快照的诊断条目
-- `Execution origin`：冻结的执行来源、实际包 / 方法 / 指纹；未记录明确说明，保持文本审阅用途，不建立机器协议
+- `Execution origin` 展示冻结的执行来源。使用物性包的运行记录实际包、方法和指纹。无回路和回流的单气相显热求解记录工程气相热容来源。准备失败前未取得包与旧快照未记录执行来源各有独立提示。
 
 稳定边界：
 
@@ -304,6 +318,10 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 - 不写项目文件或 layout sidecar
 - 不进入 `CommandHistory`
 - 不承担完整结果报表、模板、批量导出或跨快照历史职责
+
+### 显热回流工程表（CSV）
+
+Studio 把当前显热回流快照与对应的已应用计划整理成一张固定 SI 的表。整图按外部进料与产品核算，各单元取最终复核的实际进出量，Feed 单列供给。输出使用同一快照守卫，阻止运行与输出的计划草稿也会阻止导出。选路和写入时检查目标路径，保护当前工程及其布局文件。[字段、单位与使用示例](../guides/review-solve-results.md#导出显热回流工程表)
 
 ## `H`、`phase_region` 和 `bubble_dew_window`
 

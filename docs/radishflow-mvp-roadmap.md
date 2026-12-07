@@ -1,6 +1,6 @@
 # RadishFlow 开发路线图
 
-更新时间：2026-11-24
+更新时间：2026-12-06
 
 ## 用途
 
@@ -84,6 +84,7 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 ### 与数值研究和 C2 的关系
 
+- [自适应闪蒸](thermo/mvp-model.md#自适应闪蒸规划)纳入 P3 规划。首个候选实验在现有 TP 模型上比较近 1 的 K 值下的汽相分率误差，用二元解析解和既有 Flash Drum 回归验收。真实物系先取得模型参数与独立相平衡数据，再评审稳定性判别和多相分配。多组分约简或 PCA 初值须有全维基线和留出工况后方可评价收益。
 - C2-A 液体方法对比、技术审阅及已批准的统一广义 Pcm 独立候选数值验证已完成；优先研究 COSTALD、保留 Rackett＋Tait 对照，结果与物理资格待审，后续补合法留出点。实施顺序服从基础主线。参数依据、原失败及 VLE / 气相缺口归 [热力学专题](thermo/mvp-model.md#接下来事项)，不作为 AF1—AF6 的统一前置。
 - **C2-B / C3 暂不实施。** AF2 只整理现有模型装配；AF3 / AF5 的任务身份与来源契约不包含新 PR 内核、相密度 / 流量产品链或流程到设备的物理关联。共享基础不能用于变相开工这些切片。
 - 物性、单元、数值策略和时间相关模型在基础接口内逐步充实；每个能力保留独立适用域、守恒、精度和鲁棒性门禁。方法欠缺不阻塞无关编辑 / 存储功能，也不允许用假数据让工程计算看似通过。
@@ -129,7 +130,7 @@ U3 首批已接入项目显示单位。A1 / A2 与设备模型可按各自切片
 
 ### 运行、消息与诊断的配套切片
 
-2026-09-23 确认 [运行与诊断大专题](topics/runtime-messages-and-diagnostics.md)，由七个子专题及 [需求追踪表](topics/runtime-messages/requirements-traceability.md) 承接细节、待决策和验收；N1 的 A1 / A2 当前问题与推荐子集已实现，完整 N1 和 N2—N5 未完成；现有恢复与 current 快照门禁继续维护。
+[运行与诊断大专题](topics/runtime-messages-and-diagnostics.md)覆盖 N0—N5。N1 已接入 A1 / A2 的当前问题与推荐。Studio 的无回路稳态切片已通过步骤审阅、单元暂停与单步、单出口温度监视的代表验收。固定温压回流已完成 D-03 报告对照，S-09 首批残差审阅已在 macOS 验收。各项实施与验证范围见[需求追踪表](topics/runtime-messages/requirements-traceability.md)。
 
 | 切片 | 进入时机 | 核心退出依据 |
 | --- | --- | --- |
@@ -167,14 +168,16 @@ V0 已接通首批数值字段。Studio 已接入 V1 和 V2 的摩尔流量、�
 | 工程设计基础与来源 | [G0—G1](topics/engineering-basis-and-cases.md) | 随单位 / 规格设计细化；公共条件引用、局部覆盖与来源可追溯，旧工程兼容 |
 | 多工况矩阵 | [G2](topics/engineering-basis-and-cases.md) / 设备 E2—E3 | 随可信稳态与设备任务；同几何逐工况校核，各约束控制工况及失败行完整；不阻塞首个单工况模型 |
 | 设计规格求解 | [DS0—DS2](topics/flowsheet-modeling-and-solve.md#设计规格求解规划尚未实现) | P3 从真实单目标反算起步；目标 / 可调量独立，候选采纳和失败语义清楚；优化另验 |
-| 分层工程检查 | [Q1](topics/results-review-diagnostics.md#工程检查与交付规划尚未实现) / 辅助 A | 先呈现已有检查和未支持范围；守恒、物性适用域及设备约束随模型建立，不用总绿灯代替 |
+| 分层工程检查 | [Q1](topics/results-review-diagnostics.md#分层检查面板) / 辅助 A | 先呈现已有检查和未支持范围；守恒、物性适用域及设备约束随模型建立，不用总绿灯代替 |
 | 压力、公用工程与候选权衡 | [设备 E3](topics/equipment-design-and-rating.md) / S / H | 按压降、能量、供给及设备模型依赖推进；候选同条件可比、边界清楚，无数据不造成本或供需结论 |
-| 工程交付与复现 | [Q2—Q3](topics/results-review-diagnostics.md#工程检查与交付规划尚未实现) / G3 | 先轻量计算表、来源 / 假设、位号和版本；完整报告、资产保存与历史比较逐项验收 |
+| 工程交付与复现 | [Q2 首表](topics/results-review-diagnostics.md#单次显热回流工程表) / [Q3](topics/results-review-diagnostics.md#工程差异摘要规划) / G3 | 已能导出单次显热回流工程表。完整报告、资产保存与历史比较逐项验收 |
 | 最小可分发验证案例 | [物性验证](thermo/mvp-model.md#工程基准与数据可信度规划) / 各设备专题 | 首个可信模型同步建立；区分算法、实验、供应商和现场依据，记录许可、误差与复现条件 |
 
 G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 和目标反算须有正常 / 失败 / 未支持状态。近期做来源和适用范围提示，后续再评估不确定度传播、数据协调与现场标定，不把这些高级能力变成基础编辑的前置门禁。
 
-2026-11-14 将工程变更影响和工程差异摘要并入既有切片。Q1 补规则覆盖与独立错误样本，分离器 C3 在 C2 物理资格通过并获准实施后验证关联失效，G3／Q3 承接持久记录和交付资料复核。换热器 H3 已在 v4 Rust 应用层独立验证关联失效及保存重开，后续消费者接入见换热器专题。全局优先级仍由当前状态维护。 [工程变更影响](topics/engineering-basis-and-cases.md#工程变更影响与证据复核) · [工程差异摘要](topics/results-review-diagnostics.md#工程差异摘要规划) · [H3 接下来事项](topics/equipment/heat-exchanger-design-and-rating.md#接下来事项)
+2026-11-14 将工程变更影响和工程差异摘要并入既有切片。Q1 补规则覆盖与独立错误样本，分离器 C3 在 C2 物理资格通过并获准实施后验证关联失效，G3／Q3 承接持久记录和交付资料复核。换热器 H3 已在 Studio 验证关联失效、解除后独立复算和混合工程重开，CLI v13／v14 各按其支持的工况复核。全局优先级仍由当前状态维护。 [工程变更影响](topics/engineering-basis-and-cases.md#工程变更影响与证据复核) · [工程差异摘要](topics/results-review-diagnostics.md#工程差异摘要规划) · [H3 接下来事项](topics/equipment/heat-exchanger-design-and-rating.md#接下来事项)
+
+2026-12-03 将 [MetCal 的工程工作流参考](architecture/simulation-platform.md#metcal-工程工作流参考) 纳入既有切片。DS0—DS2 明确给定关系、反算目标、校核限值与优化目标。QS 继续从现有回流计划和诊断提供衡算依据。Q2 已交付首张[单次显热回流工程表](guides/review-solve-results.md#导出显热回流工程表)，持久基准记录与差异留待 Q3／G3 评审。专业模型按真实需求、数据和独立验证进入各自切片，现场联动沿下文 DT0—DT4 演进。具体实现与排期以各专题评审和当前状态为准。
 
 ### 装置工程与数字孪生的演进切片
 
@@ -224,6 +227,8 @@ QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也�
 工程可信度继续归 P3：按选定工况补焓参考态 / 潜热、PH 等所需 Flash 和单元能量衡算，以独立基准验证。现有 Mixer、Valve、Heater / Cooler 的简化行为见 [热力学模型](thermo/mvp-model.md#单元近似与能量解释)；这些改进不等待完整插件系统，目录 / COM 成功也不替代物理证据。循环块、EO 与动态仍按各自模型能力和退出标准推进。
 
 ### 插件与公共 API 的实施切片
+
+[公共底座与商业扩展方案](architecture/commercial-boundary.md)建议先沿 MC2 用同一公开模型验证独立参数包与公开 Help，再按客户模型的实际需要进入 MC3。本地商业仓及其隔离已建立，公共底座沿用根许可证，运行时扩展接口待对应切片评审。模块归属、依赖与阶段见[架构进度图](architecture/architecture-map.html)。
 
 2026-11-13 归档 [COBIA 分阶段接入计划](topics/capeopen-pmc-adapter.md#cobia-分阶段接入计划)：Mac 为主开发，Windows x64 做真实 PME 验收；后续按接入条件、独立验证、有限 PMC 和产品化推进，当前暂不接入或安装 SDK。该计划不替换既有 COM 层，不是核心开发前置；第三方宿主仍归 MC3。
 

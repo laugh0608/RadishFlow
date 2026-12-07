@@ -4,6 +4,12 @@ use super::app::{
 };
 use super::*;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct PendingWindowClose {
+    window_id: StudioWindowHostId,
+    retry_layout: bool,
+}
+
 impl ReadyAppState {
     pub(super) fn sync_viewport_close(&mut self, ctx: &egui::Context) -> bool {
         if !ctx.input(|input| input.viewport().close_requested()) {
@@ -18,6 +24,13 @@ impl ReadyAppState {
     }
 
     pub(super) fn close_current_window_for_viewport_request(&mut self) -> bool {
+        if self
+            .project_open
+            .pending_close_window_confirmation
+            .is_some()
+        {
+            return false;
+        }
         if self
             .platform_host
             .modeling_inputs()
@@ -56,7 +69,10 @@ impl ReadyAppState {
         self.project_open.pending_blank_project_confirmation = false;
         self.project_open.pending_authoring_blank_project = None;
         self.project_open.pending_save_as_overwrite = None;
-        self.project_open.pending_close_window_confirmation = Some(window_id);
+        self.project_open.pending_close_window_confirmation = Some(PendingWindowClose {
+            window_id,
+            retry_layout: false,
+        });
         self.project_open.notice = None;
         self.platform_host
             .record_activity_line("close blocked by unsaved workspace changes".to_string());
@@ -91,32 +107,43 @@ impl ReadyAppState {
         {
             return;
         }
-        if self
-            .project_open
-            .pending_close_window_confirmation
-            .is_none()
-        {
+        let Some(pending) = self.project_open.pending_close_window_confirmation else {
+            return;
+        };
+        if let Some(review) = &self.project_open.pending_save_as_overwrite {
+            self.render_close_save_target(
+                ctx,
+                review.button_label(),
+                review.path.display().to_string(),
+            );
             return;
         }
+        let state = self
+            .platform_host
+            .snapshot()
+            .runtime
+            .workspace_document
+            .save_state;
+        let layout_only = pending.retry_layout && !state.needs_close_confirmation();
 
         let response = egui::Modal::new(egui::Id::new("close-project-confirmation"))
             .show(ctx, |ui| {
                 ui.set_width((ctx.screen_rect().width() - 32.0).clamp(240.0, 520.0));
-                ui.heading(unsaved_changes_notice_title(self.locale));
+                if layout_only {
+                    ui.heading(locale::tr(self.locale, "画布布局尚未保存", "Canvas layout not saved"));
+                } else {
+                    ui.heading(unsaved_changes_notice_title(self.locale));
+                }
                 egui::ScrollArea::vertical()
                     .max_height((ctx.screen_rect().height() - 160.0).max(120.0))
                     .show(ui, |ui| {
-                        render_wrapped_label(ui, close_workspace_discard_notice_detail(self.locale));
+                        if !layout_only {
+                            render_wrapped_label(ui, close_workspace_discard_notice_detail(self.locale));
+                        }
                         self.render_project_departure_inputs(ui);
                         if let Some(notice) = &self.project_open.notice {
-                            ui.label(&notice.detail);
+                            render_wrapped_label(ui, &notice.detail);
                         }
-                        let state = self
-                            .platform_host
-                            .snapshot()
-                            .runtime
-                            .workspace_document
-                            .save_state;
                         render_project_save_state(ui, &state, self.locale);
                         if state.pending_input_count > 0 {
                             ui.label(match self.locale {
@@ -132,11 +159,19 @@ impl ReadyAppState {
                     });
                 ui.add_space(8.0);
                 ui.horizontal_wrapped(|ui| {
-                    let save = ui.button(self.locale.text(ShellText::SaveAndCloseProject));
+                    let save = ui.button(if layout_only {
+                        locale::tr(self.locale, "重试保存布局并关闭", "Retry layout save and close")
+                    } else {
+                        self.locale.text(ShellText::SaveAndCloseProject)
+                    });
                     if save.clicked() && self.save_pending_close_window() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
-                    let discard = ui.button(self.locale.text(ShellText::DiscardAndCloseProject));
+                    let discard = ui.button(if layout_only {
+                        locale::tr(self.locale, "放弃布局更改并关闭", "Discard layout changes and close")
+                    } else {
+                        self.locale.text(ShellText::DiscardAndCloseProject)
+                    });
                     if discard.clicked() && self.confirm_pending_close_window() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
@@ -155,41 +190,91 @@ impl ReadyAppState {
         }
     }
 
+    fn render_close_save_target(&mut self, ctx: &egui::Context, action: ShellText, path: String) {
+        let response = egui::Modal::new(egui::Id::new((
+            "close-save-target",
+            self.locale.text(action),
+        )))
+        .show(ctx, |ui| {
+            ui.set_width((ctx.screen_rect().width() - 32.0).clamp(240.0, 520.0));
+            ui.heading(self.locale.text(action));
+            if action == ShellText::ConfirmSaveAsOverwrite {
+                ui.label(locale::tr(
+                    self.locale,
+                    "将用当前工程替换以下文件。",
+                    "Replace this file with the current project.",
+                ));
+                render_wrapped_label(ui, &path);
+            } else if let Some(notice) = &self.project_open.notice {
+                render_wrapped_label(ui, &notice.detail);
+            }
+            ui.horizontal_wrapped(|ui| {
+                let cancel = ui.button(self.locale.text(ShellText::CancelSaveAsOverwrite));
+                let confirm = ui.button(self.locale.text(action));
+                if !cancel.has_focus() && !confirm.has_focus() && !confirm.lost_focus() {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() {
+                    self.cancel_pending_save_as_overwrite();
+                }
+                if confirm.clicked()
+                    && self.confirm_pending_save_as_overwrite()
+                    && self.finish_saved_close()
+                {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            });
+        });
+        if response.should_close() {
+            self.cancel_pending_save_as_overwrite();
+        }
+    }
+
     pub(super) fn save_pending_close_window(&mut self) -> bool {
-        if self
-            .project_open
-            .pending_close_window_confirmation
-            .is_none()
-        {
+        let Some(pending) = self.project_open.pending_close_window_confirmation else {
             return false;
+        };
+        if pending.retry_layout {
+            if !self.validate_project_departure() {
+                return false;
+            }
+            if !self
+                .platform_host
+                .snapshot()
+                .runtime
+                .workspace_document
+                .has_unsaved_changes
+            {
+                self.project_open.notice = None;
+                self.persist_saved_canvas_layout(false);
+                return self.finish_saved_close();
+            }
         }
+        self.save_project() && self.finish_saved_close()
+    }
 
-        self.save_project();
-        if self.pending_format_upgrade.is_some() {
-            return false;
+    pub(super) fn record_close_layout_result(&mut self, saved: bool) {
+        if let Some(close) = self.project_open.pending_close_window_confirmation.as_mut() {
+            close.retry_layout = !saved;
+            if !saved {
+                // The project save advanced its baseline before the layout write failed.
+                self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
+            }
         }
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
-        {
-            return false;
-        }
-
-        self.finish_saved_close()
     }
 
     pub(super) fn finish_saved_close(&mut self) -> bool {
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
+        let Some(pending) = self.project_open.pending_close_window_confirmation else {
+            return false;
+        };
+        if pending.retry_layout
+            || self
+                .platform_host
+                .snapshot()
+                .runtime
+                .workspace_document
+                .save_state
+                .needs_close_confirmation()
         {
             return false;
         }
@@ -206,10 +291,10 @@ impl ReadyAppState {
         {
             return false;
         }
-        let Some(window_id) = self.project_open.pending_close_window_confirmation.take() else {
+        let Some(pending) = self.project_open.pending_close_window_confirmation.take() else {
             return false;
         };
-        self.close_window_without_confirmation(window_id)
+        self.close_window_without_confirmation(pending.window_id)
     }
 
     pub(super) fn cancel_pending_close_window(&mut self) {

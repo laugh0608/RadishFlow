@@ -212,6 +212,7 @@ fn comparison_keeps_enthalpy_row_when_both_values_are_absent_or_one_is_zero() {
 fn conversion_errors_are_explicit_and_prevent_any_successful_text_export() {
     let mut raw = raw_snapshot();
     raw.streams[0].temperature_k = f64::NAN;
+    raw.streams[1].temperature_k = f64::NAN;
     raw.streams[1].total_molar_flow_mol_s = f64::MAX;
     let model = solve_snapshot_model_from_ui(&raw.clone().into(), &DisplayUnitSet::engineering());
     assert_eq!(model.status_label, "Converged");
@@ -220,12 +221,15 @@ fn conversion_errors_are_explicit_and_prevent_any_successful_text_export() {
             .temperature_text
             .starts_with("Conversion failed:")
     );
-    assert!(
+    assert_eq!(
         model
             .presentation_errors
             .iter()
-            .any(|error| error.quantity == Q::AbsoluteTemperature
+            .filter(|error| error.quantity == Q::AbsoluteTemperature
                 && error.cause == ConversionError::NonFiniteValue)
+            .map(|error| error.stream_id.as_str())
+            .collect::<Vec<_>>(),
+        ["base", "compared"],
     );
     assert!(model.presentation_errors.iter().any(|error| error.quantity == Q::MolarFlow && error.cause == ConversionError::Overflow));
     assert!(model.light_text_export().is_err());

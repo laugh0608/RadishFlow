@@ -2,7 +2,7 @@ use std::time::SystemTime;
 
 use rf_flash::{PlaceholderTpFlashSolver, TpFlashSolver};
 use rf_store::{
-    StoredPropertyPackageManifest, StoredPropertyPackagePayload, property_package_payload_integrity,
+    StoredPropertyPackageManifest, StoredPropertyPackagePayload, StoredPropertyPackageRecord,
 };
 use rf_thermo::{PlaceholderThermoProvider, ThermoProvider, ThermoSystem};
 use rf_types::RfError;
@@ -31,18 +31,32 @@ impl LoadedPropertyPackage {
         origin: PackageDataOrigin,
         at: SystemTime,
     ) -> PackageResult<Self> {
+        Self::from_stored_with_record(manifest, payload, origin, at, None)
+    }
+
+    pub(crate) fn from_stored_with_record(
+        manifest: StoredPropertyPackageManifest,
+        payload: StoredPropertyPackagePayload,
+        origin: PackageDataOrigin,
+        at: SystemTime,
+        record: Option<&StoredPropertyPackageRecord>,
+    ) -> PackageResult<Self> {
         let id = manifest.package_id.as_str();
-        payload
-            .validate_against_manifest_detailed(&manifest)
+        let integrity = payload
+            .verified_integrity_against_manifest(&manifest)
             .map_err(|error| PackageLoadError::stored(id, error))?;
+        if let Some(record) = record {
+            integrity
+                .validate_expected(&record.hash, record.size_bytes)
+                .map_err(|error| {
+                    PackageLoadError::new(PackageFailureKind::IntegrityMismatch, Some(id), error)
+                })?;
+        }
         let runtime_manifest =
             property_package_manifest_from_stored(manifest.clone()).map_err(|error| {
                 PackageLoadError::new(PackageFailureKind::InvalidData, Some(id), error)
             })?;
         check_local_availability(&runtime_manifest, at)?;
-        let integrity = property_package_payload_integrity(&payload).map_err(|error| {
-            PackageLoadError::new(PackageFailureKind::InvalidData, Some(id), error)
-        })?;
         let provenance = PackageProvenance {
             origin,
             manifest_schema_version: manifest.schema_version,

@@ -1,5 +1,9 @@
 use super::*;
 use rf_types::units::{ConversionError, DisplayUnitSet, MeasurementUnit, QuantityKind};
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+const FORMATTED_VALUE_SLOTS: usize = 256;
+type FormattedValueKey = (QuantityKind, MeasurementUnit, u64);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StudioGuiQuantityPresentationError {
@@ -34,6 +38,7 @@ pub(super) struct ResultValuePresentation<'a> {
     units: &'a DisplayUnitSet,
     pub(super) guard: Option<crate::FlowResultGuard>,
     errors: Vec<StudioGuiQuantityPresentationError>,
+    formatted_values: Box<[Option<(FormattedValueKey, String)>]>,
 }
 
 impl<'a> ResultValuePresentation<'a> {
@@ -42,13 +47,27 @@ impl<'a> ResultValuePresentation<'a> {
             units,
             guard: None,
             errors: Vec::new(),
+            formatted_values: vec![None; FORMATTED_VALUE_SLOTS].into_boxed_slice(),
         }
     }
 
     fn quantity(&mut self, stream_id: &str, quantity: QuantityKind, si: f64) -> String {
         let unit = self.units.unit_for(quantity);
+        let key = (quantity, unit, si.to_bits());
+        let mut hasher = DefaultHasher::new();
+        key.hash(&mut hasher);
+        let slot = &mut self.formatted_values[hasher.finish() as usize % FORMATTED_VALUE_SLOTS];
+        if let Some((stored_key, text)) = slot
+            && *stored_key == key
+        {
+            return text.clone();
+        }
+
         match rf_ui::format_quantity(si, quantity, unit) {
-            Ok(text) => text,
+            Ok(text) => {
+                *slot = Some((key, text.clone()));
+                text
+            }
             Err(cause) => {
                 let error = StudioGuiQuantityPresentationError {
                     stream_id: stream_id.into(),
@@ -553,6 +572,7 @@ pub(super) fn solve_snapshot_model_from_ui(
         }
     }
     StudioGuiWindowSolveSnapshotModel {
+        sensible_energy: super::snapshot_export::SensibleEnergyEvidence::from_snapshot(snapshot),
         stream_ports: Default::default(),
         mixed,
         equation_oriented,
@@ -575,5 +595,31 @@ pub(super) fn solve_snapshot_model_from_ui(
         streams,
         steps,
         diagnostics,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quantity_text_matches_the_formatter_across_slot_replacements() {
+        use QuantityKind as Q;
+
+        for units in [DisplayUnitSet::si(), DisplayUnitSet::engineering()] {
+            let mut presentation = ResultValuePresentation::new(&units);
+            // The first pass necessarily replaces slots. The reverse pass mixes hits and misses.
+            for value in (1..=300).chain((1..=300).rev()) {
+                let si = f64::from(value);
+                for quantity in [Q::AbsoluteTemperature, Q::AbsolutePressure, Q::MolarFlow] {
+                    let expected = rf_ui::format_quantity(si, quantity, units.unit_for(quantity));
+                    assert_eq!(
+                        presentation.quantity("stream", quantity, si),
+                        expected.unwrap()
+                    );
+                }
+            }
+            assert!(presentation.errors.is_empty());
+        }
     }
 }

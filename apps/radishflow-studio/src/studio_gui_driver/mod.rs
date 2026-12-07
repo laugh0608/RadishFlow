@@ -262,8 +262,30 @@ impl StudioGuiDriver {
     }
 
     pub fn dispatch_event(&mut self, event: StudioGuiEvent) -> RfResult<StudioGuiDriverDispatch> {
+        let outcome = self.dispatch_event_outcome(&event)?;
+        let snapshot = self.snapshot();
+        let window = self
+            .host
+            .window_model_from_snapshot(&snapshot, layout_scope_window_id(&outcome));
+        let (ui_commands, canvas) = self.commands_and_canvas(&outcome, &snapshot);
+        Ok(StudioGuiDriverDispatch {
+            event,
+            outcome: *outcome,
+            state: snapshot.app_host_state.clone(),
+            command_registry: snapshot.command_registry.clone(),
+            snapshot,
+            window,
+            ui_commands,
+            canvas,
+        })
+    }
+
+    pub(crate) fn dispatch_event_outcome(
+        &mut self,
+        event: &StudioGuiEvent,
+    ) -> RfResult<Box<StudioGuiDriverOutcome>> {
         let command_registry = self.host.command_registry();
-        let outcome = match route_driver_event(&event, &command_registry) {
+        let outcome = match route_driver_event(event, &command_registry) {
             DriverRoute::HostCommand(command) => {
                 StudioGuiDriverOutcome::HostCommand(self.host.execute_command(command)?)
             }
@@ -314,22 +336,19 @@ impl StudioGuiDriver {
             }
         };
         self.apply_native_timer_effects_from_outcome(&outcome);
-        let ui_commands = surfaced_ui_commands(&outcome).unwrap_or_else(|| self.host.ui_commands());
-        let canvas = surfaced_canvas_state(&outcome).unwrap_or_else(|| self.host.canvas_state());
-        let snapshot = self.host.snapshot();
-        let window = self
-            .host
-            .window_model_for_window(layout_scope_window_id(&outcome));
-        Ok(StudioGuiDriverDispatch {
-            event,
-            outcome,
-            snapshot,
-            window,
-            state: self.host.state().clone(),
-            ui_commands,
-            command_registry: self.host.command_registry(),
-            canvas,
-        })
+        // Carry the large outcome between dispatch and projection without another stack copy.
+        Ok(Box::new(outcome))
+    }
+
+    pub(crate) fn commands_and_canvas(
+        &self,
+        outcome: &StudioGuiDriverOutcome,
+        snapshot: &StudioGuiSnapshot,
+    ) -> (StudioAppHostUiCommandModel, StudioGuiCanvasState) {
+        let ui_commands =
+            surfaced_ui_commands(outcome).unwrap_or_else(|| snapshot.ui_commands.clone());
+        let canvas = surfaced_canvas_state(outcome).unwrap_or_else(|| self.host.canvas_state());
+        (ui_commands, canvas)
     }
 
     fn apply_native_timer_effects_from_outcome(&mut self, outcome: &StudioGuiDriverOutcome) {
@@ -397,7 +416,9 @@ impl StudioGuiDriver {
     }
 }
 
-fn layout_scope_window_id(outcome: &StudioGuiDriverOutcome) -> Option<StudioWindowHostId> {
+pub(crate) fn layout_scope_window_id(
+    outcome: &StudioGuiDriverOutcome,
+) -> Option<StudioWindowHostId> {
     match outcome {
         StudioGuiDriverOutcome::HostCommand(StudioGuiHostCommandOutcome::WindowOpened(opened)) => {
             Some(opened.registration.window_id)

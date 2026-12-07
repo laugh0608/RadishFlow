@@ -115,7 +115,7 @@ impl ProjectFilePicker for UnsupportedResultPicker {
     fn pick_save_project_file(&mut self) -> Option<PathBuf> {
         unreachable!()
     }
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
         panic!("unsupported picker must not open")
     }
 }
@@ -126,11 +126,11 @@ fn result_export_distinguishes_cancel_unsupported_and_write_failure() {
     let snapshot = current_snapshot(&app);
     let before = app.platform_host.snapshot().runtime.workspace_document;
     app.project_file_picker = Box::new(TestProjectFilePicker::new(None));
-    app.export_solve_snapshot_from_picker(&snapshot);
+    app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
     let canceled = app.project_open.notice.as_ref().unwrap().clone();
     assert_eq!(canceled.level, ProjectOpenNoticeLevel::Info);
     app.project_file_picker = Box::new(UnsupportedResultPicker);
-    app.export_solve_snapshot_from_picker(&snapshot);
+    app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
     let unsupported = app.project_open.notice.as_ref().unwrap();
     assert_eq!(unsupported.level, ProjectOpenNoticeLevel::Warning);
     assert_ne!(unsupported.title, canceled.title);
@@ -151,20 +151,72 @@ fn result_export_distinguishes_cancel_unsupported_and_write_failure() {
 }
 
 #[test]
+fn result_export_rechecks_the_project_path_after_save_as() {
+    let mut app = solved_app();
+    app.locale = StudioShellLocale::En;
+    let snapshot = current_snapshot(&app);
+    let target = test_preferences_path("result-project-path").with_file_name("case.txt");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    let original = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .document_path
+        .as_ref()
+        .unwrap();
+    fs::copy(original, &target).unwrap();
+
+    app.export_solve_snapshot_to_path(&snapshot, target.clone());
+    assert!(app.pending_result_export.is_some());
+    app.request_save_project_as(target.clone(), true);
+    app.confirm_pending_save_as_overwrite();
+    assert!(app.confirm_format_upgrade());
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .document_path
+            .as_ref(),
+        Some(&target)
+    );
+    let project_bytes = fs::read(&target).unwrap();
+
+    app.confirm_result_export();
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Warning);
+    assert!(notice.detail.contains("open project file"), "{notice:?}");
+    assert_eq!(fs::read(&target).unwrap(), project_bytes);
+
+    app.export_solve_snapshot_to_path(&snapshot, target.with_extension(""));
+    assert!(app.pending_result_export.is_none());
+    assert_eq!(fs::read(&target).unwrap(), project_bytes);
+    let result = target.with_file_name("result.txt");
+    app.export_solve_snapshot_to_path(&snapshot, result.clone());
+    assert_eq!(
+        fs::read_to_string(result).unwrap(),
+        snapshot.light_text_export().unwrap()
+    );
+    fs::remove_dir_all(target.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn result_export_normalizes_extension_before_overwrite_confirmation() {
     let mut app = solved_app();
     let snapshot = current_snapshot(&app);
     let path = output_path("中文 空格");
     fs::write(&path, "original").unwrap();
     app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.with_extension(""))));
-    app.export_solve_snapshot_from_picker(&snapshot);
+    app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
     assert!(app.pending_result_export.is_some());
     assert_eq!(fs::read_to_string(&path).unwrap(), "original");
     app.cancel_result_export();
     fs::remove_file(path).unwrap();
     for name in ["结果.TXT", "result.txt"] {
         assert_eq!(
-            project_picker::ensure_text_file_extension(PathBuf::from(name)),
+            project_picker::ensure_result_extension(
+                PathBuf::from(name),
+                ResultExportFormat::SnapshotText
+            ),
             PathBuf::from(name)
         );
     }
@@ -181,6 +233,29 @@ fn result_export_uses_fresh_payload_and_records_revision_without_changing_projec
     app.export_solve_snapshot_to_path(&rendered, path.clone());
     let text = fs::read_to_string(&path).unwrap();
     assert_eq!(text, current.light_text_export().unwrap());
+    let package = current
+        .origin
+        .as_ref()
+        .unwrap()
+        .execution()
+        .unwrap()
+        .package
+        .as_ref()
+        .unwrap();
+    let origin = text.split_once("\nExecution origin\n").unwrap().1;
+    assert!(
+        origin
+            .lines()
+            .any(|s| s == format!("package_id: {}", package.package_id))
+    );
+    assert!(
+        origin
+            .lines()
+            .any(|s| s == format!("payload_fingerprint: {}", package.payload_fingerprint))
+    );
+    assert!(!origin.contains("project vapor heat capacities"));
+    assert!(!text.contains("Sensible energy balances (SI)"));
+    assert!(!text.contains("Final tear verification (SI)"));
     assert!(text.contains(&format!("document_revision: {}", before.revision)));
     for unit in [" K", " Pa", " mol/s", " J/mol"] {
         assert!(text.contains(unit), "missing {unit}");
@@ -286,12 +361,12 @@ fn conversion_failure_preserves_file_and_clipboard_without_invalidating_si_resul
         fn pick_save_project_file(&mut self) -> Option<PathBuf> {
             unreachable!()
         }
-        fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+        fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
             panic!("conversion must precede picker")
         }
     }
     app.project_file_picker = Box::new(MustNotOpenPicker);
-    app.export_solve_snapshot_from_picker(&si);
+    app.export_solve_snapshot_from_picker(&si, ResultExportFormat::SnapshotText);
     let ctx = egui::Context::default();
     let output = ctx.run(egui::RawInput::default(), |ctx| {
         app.copy_solve_snapshot_to_clipboard(ctx, &si);
@@ -366,4 +441,20 @@ fn result_review_rejects_identical_ids_from_another_session_and_preserves_drafts
     assert!(!missing.result_is_current(&second.platform_host.modeling_inputs().workspace));
     first.dispatch_ui_command("run_panel.run_manual");
     assert!(!old_action.result_is_current(&first.platform_host.modeling_inputs().workspace));
+}
+
+#[test]
+fn overwrite_confirmation_tracks_export_target() {
+    let mut app = solved_app();
+    let snapshot = current_snapshot(&app);
+    super::export_overwrite::check_target_changes(
+        &mut app,
+        &output_path("target-change"),
+        |app, path| {
+            app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.to_owned())));
+            app.export_solve_snapshot_from_picker(&snapshot, ResultExportFormat::SnapshotText);
+        },
+        ReadyAppState::confirm_result_export,
+        ReadyAppState::cancel_result_export,
+    );
 }

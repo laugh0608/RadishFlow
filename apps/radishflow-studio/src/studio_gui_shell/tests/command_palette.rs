@@ -9,6 +9,7 @@ fn command_palette_state_open_close_and_selection_reset_cleanly() {
         query: "recover".to_string(),
         selected_index: 3,
         focus_query_input: false,
+        ..Default::default()
     };
 
     state.open();
@@ -40,6 +41,7 @@ fn command_palette_state_moves_selection_within_bounds() {
         query: String::new(),
         selected_index: 0,
         focus_query_input: false,
+        ..Default::default()
     };
 
     state.move_selection(1, &commands);
@@ -71,6 +73,7 @@ fn command_palette_state_syncs_disabled_selection_to_nearest_enabled_command() {
         query: String::new(),
         selected_index: 1,
         focus_query_input: false,
+        ..Default::default()
     };
 
     state.sync_selection(&commands);
@@ -223,6 +226,7 @@ fn command_palette_enter_executes_selected_command_and_closes_palette() {
     let commands = app.platform_host.snapshot().window_model().commands;
     run_with_key_press(egui::Key::Enter, egui::Modifiers::NONE, |ctx| {
         assert!(app.handle_command_palette_keyboard(ctx, &commands));
+        assert!(!ctx.input(|input| input.key_pressed(egui::Key::Enter)));
     });
 
     assert!(!app.command_palette.open);

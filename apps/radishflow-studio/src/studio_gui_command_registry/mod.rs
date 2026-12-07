@@ -2,7 +2,8 @@ use std::collections::BTreeSet;
 
 use crate::{
     StudioAppHostUiCommandGroup, StudioAppHostUiCommandModel, StudioGuiCanvasActionId,
-    StudioGuiCanvasObjectListItemViewModel, StudioGuiCanvasState, StudioWindowHostId,
+    StudioGuiCanvasObjectListItemViewModel, StudioGuiCanvasState, StudioGuiCanvasWidgetModel,
+    StudioWindowHostId,
 };
 
 mod shortcuts;
@@ -169,6 +170,22 @@ impl StudioGuiCommandRegistry {
         latest_solve_snapshot: Option<&rf_ui::FlowResultRecord>,
         platform: StudioGuiShortcutPlatform,
     ) -> Self {
+        Self::from_canvas_widget_for_platform(
+            model,
+            &canvas.widget(),
+            canvas_target_window_id,
+            latest_solve_snapshot,
+            platform,
+        )
+    }
+
+    pub(crate) fn from_canvas_widget_for_platform(
+        model: &StudioAppHostUiCommandModel,
+        widget: &StudioGuiCanvasWidgetModel,
+        canvas_target_window_id: Option<StudioWindowHostId>,
+        latest_solve_snapshot: Option<&rf_ui::FlowResultRecord>,
+        platform: StudioGuiShortcutPlatform,
+    ) -> Self {
         let mut run_panel = Vec::new();
         let mut file = Vec::new();
         let mut edit = Vec::new();
@@ -208,7 +225,7 @@ impl StudioGuiCommandRegistry {
             }
         }
 
-        let widget = canvas.widget();
+        let canvas = widget.view();
         for action in &widget.actions {
             let is_place_unit = matches!(action.id, StudioGuiCanvasActionId::BeginPlaceUnit(_));
             let is_unit_edit = matches!(
@@ -256,7 +273,7 @@ impl StudioGuiCommandRegistry {
             }
         }
         if canvas_target_window_id.is_some() {
-            canvas_commands.extend(widget.view().object_list.items.iter().enumerate().map(
+            canvas_commands.extend(canvas.object_list.items.iter().enumerate().map(
                 |(index, item)| {
                     canvas_object_navigation_command_entry(item, index, canvas_target_window_id)
                 },

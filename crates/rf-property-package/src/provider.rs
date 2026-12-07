@@ -216,7 +216,13 @@ impl PropertyPackageProvider for CachedPropertyPackageProvider {
         })?;
         let payload = read_property_package_payload_detailed(path)
             .map_err(|error| PackageLoadError::stored(package_id, error))?;
-        LoadedPropertyPackage::from_stored(manifest, payload, PackageDataOrigin::Cache, at)
+        LoadedPropertyPackage::from_stored_with_record(
+            manifest,
+            payload,
+            PackageDataOrigin::Cache,
+            at,
+            Some(record),
+        )
     }
 }
 

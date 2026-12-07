@@ -13,8 +13,9 @@ use super::helpers::{
 };
 use super::*;
 use crate::{
-    StudioGuiDiagnosticStreamSnapshot, StudioGuiFailureDiagnosticContextSnapshot,
-    StudioGuiFailureDiagnosticPortSnapshot, WorkspaceControlState,
+    StudioGuiCanvasWidgetModel, StudioGuiDiagnosticStreamSnapshot,
+    StudioGuiFailureDiagnosticContextSnapshot, StudioGuiFailureDiagnosticPortSnapshot,
+    StudioGuiShortcutPlatform, WorkspaceControlState,
     studio_stream_reconnect_presentation::stream_reconnect_availability,
 };
 
@@ -171,19 +172,21 @@ impl StudioGuiHost {
     }
 
     pub fn command_registry(&self) -> StudioGuiCommandRegistry {
-        self.command_registry_for_canvas(&self.canvas_state())
+        self.command_registry_for_canvas(&self.ui_commands(), &self.canvas_state().widget())
     }
 
     fn command_registry_for_canvas(
         &self,
-        canvas: &StudioGuiCanvasState,
+        ui_commands: &StudioAppHostUiCommandModel,
+        canvas: &StudioGuiCanvasWidgetModel,
     ) -> StudioGuiCommandRegistry {
         let latest_solve_snapshot = self.controller.latest_solve_snapshot();
-        StudioGuiCommandRegistry::from_surfaces_with_results(
-            &self.ui_commands(),
+        StudioGuiCommandRegistry::from_canvas_widget_for_platform(
+            ui_commands,
             canvas,
             self.preferred_target_window_id(),
             latest_solve_snapshot.as_ref(),
+            StudioGuiShortcutPlatform::current(),
         )
     }
 
@@ -210,12 +213,14 @@ impl StudioGuiHost {
         let active_inspector_detail = active_inspector_detail_from_controller(&self.controller);
         let entitlement_host = self.controller.entitlement_host_output();
         let log_entries = self.controller.log_entries();
-        let canvas = self.canvas_state();
+        let ui_commands = self.ui_commands();
+        let canvas = self.canvas_state().widget();
+        let command_registry = self.command_registry_for_canvas(&ui_commands, &canvas);
         let mut snapshot = StudioGuiSnapshot::new(
             self.state().clone(),
-            self.ui_commands(),
-            self.command_registry_for_canvas(&canvas),
-            canvas.widget(),
+            ui_commands,
+            command_registry,
+            canvas,
             StudioGuiRuntimeSnapshot {
                 result_review,
                 workspace_document,
@@ -245,9 +250,16 @@ impl StudioGuiHost {
         &self,
         window_id: Option<StudioWindowHostId>,
     ) -> StudioGuiWindowModel {
-        let snapshot = self.snapshot();
+        self.window_model_from_snapshot(&self.snapshot(), window_id)
+    }
+
+    pub(crate) fn window_model_from_snapshot(
+        &self,
+        snapshot: &StudioGuiSnapshot,
+        window_id: Option<StudioWindowHostId>,
+    ) -> StudioGuiWindowModel {
         let mut window = snapshot.window_model_for_window(window_id);
-        window.layout_state = self.layout_state_for_window_from_snapshot(&snapshot, window_id);
+        window.layout_state = self.layout_state_for_window_from_snapshot(snapshot, window_id);
         window
     }
 

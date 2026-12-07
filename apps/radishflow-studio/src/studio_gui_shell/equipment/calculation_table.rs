@@ -1,5 +1,6 @@
 //! Read-only equipment calculation table. Both encodings consume the same rows.
 use super::*;
+use crate::studio_gui_shell::csv::csv_cell;
 use rf_model::engineering::{InputBinding, SourceKind, SourcePhase, SourceReview};
 use rf_model::equipment::{SeparatorAxialSection, SeparatorInput, SeparatorSizingTask};
 use rf_types::units::ConversionError;
@@ -218,21 +219,6 @@ impl CalculationTable {
             }
         }
     }
-}
-fn csv_cell(value: &str, text_cell: bool) -> String {
-    // Quoting alone does not prevent spreadsheet formula interpretation. Escape
-    // leading apostrophes too, making this text-only prefix reversible.
-    let prefix = text_cell
-        && (value.starts_with('\'')
-            || value
-                .trim_start_matches([' ', '\t', '\r', '\n', '\u{feff}'])
-                .starts_with(['=', '+', '-', '@'])
-            || value.starts_with(['\t', '\r', '\n']));
-    format!(
-        "\"{}{}\"",
-        if prefix { "'" } else { "" },
-        value.replace('"', "\"\"")
-    )
 }
 
 pub(super) fn encode(

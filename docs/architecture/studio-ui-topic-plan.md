@@ -1,6 +1,6 @@
 # Studio UI 专题计划
 
-更新时间：2026-11-23
+更新时间：2026-11-29
 
 ## 用途与决策状态
 
@@ -28,7 +28,7 @@
 | 保留主稿 | 旧 brief 记录 Home / Property / Flowsheet / Module 四个主 frame，反映原范围 | 保留历史评审范围；新功能分区待重评，不表述为新稿已完成 |
 | 新版信息架构 | [R0 决策](designs/studio-client-main-brief.md#studio-r0-首轮信息架构评审2026-11-15)已确认采用 A、流程入口命名、返回和跨页规则。工程基础沿用设备任务及来源入口 | [R1 两条局部路径](designs/reviews/2026-11-15-studio-r1/README.md)已复核并获所有者认可 |
 | 新版视觉与代码 | U2 / V0 和本轮 R1 画板获认可。[R2](designs/reviews/2026-11-15-studio-r1/README.md#r2-产品接线范围)两片已接通，macOS 代表路径通过 | Windows／Linux 原生复验待补 |
-| 流程画布 | [V1 二维流向与路径](designs/reviews/2026-11-15-studio-v1-flow-path/README.md#验收结果)、V2 [摩尔流量](designs/reviews/2026-11-16-studio-v2-molar-flow/README.md#产品验收)、[流股温度](designs/reviews/2026-11-16-studio-v2-temperature/README.md#产品验收)和[流股绝对压力](designs/reviews/2026-11-16-studio-v2-pressure/README.md#产品接线)已接入。macOS 代表实窗及 V2 中英文 400 点／20 px 窄区通过 | [气相摩尔分率 R0 待评审](../topics/results-review-diagnostics.md#可视化接下来事项)，Windows／Linux 实窗与实际读屏待验证 |
+| 流程画布 | [V1 二维流向与路径](designs/reviews/2026-11-15-studio-v1-flow-path/README.md#验收结果)、V2 [摩尔流量](designs/reviews/2026-11-16-studio-v2-molar-flow/README.md#产品验收)、[流股温度](designs/reviews/2026-11-16-studio-v2-temperature/README.md#产品验收)和[流股绝对压力](designs/reviews/2026-11-16-studio-v2-pressure/README.md#产品接线)已接入。macOS 代表实窗及 V2 中英文 400 点／20 px 窄区通过 | [气相摩尔分率 R0 待评审](../topics/results-review-diagnostics.md#可视化接下来事项)，Windows／Linux 实窗待验证 |
 
 ## 产品任务与功能分区候选
 
@@ -79,7 +79,7 @@
 
 2026-09-23 [运行与诊断 N0](../topics/runtime-messages-and-diagnostics.md) 纳入当前 R0 / R1：候选底部工作台采用左侧“当前问题”、右侧“计算过程”，支持调宽 / 最大化和窄屏标签切换；全局、画布与模块为同源摘要入口。R0 评审现有多个底部标签的整合，不直接再叠加一套日志面板。
 
-代表路径：缺项→定位字段→修正→重检→运行→问题 / 步骤联动→结果；覆盖指定值带错误、已求解带工程警告、已恢复历史、过期与应用导出失败。N3 / N4 画板后续再评审模块前后暂停、条件监视、请求中 / 已生效、现场检查和继续 / 取消，不画成当前可用功能。
+代表路径：缺项→定位字段→修正→重检→运行→问题 / 步骤联动→结果；覆盖指定值带错误、已求解带工程警告、已恢复历史、过期与应用导出失败。N3 已接通无回路稳态首步与相邻单元停点。N4 首批出口温度监视已在 macOS 双进料 Mixer 流程核对。
 
 新消息不得夺焦点或清草稿；浏览历史时停止自动跟随但不停止求解，显示新事件提示。筛选不改变全局事实，右键操作须有可见及键盘入口；简明问题与技术详情逐层展开。运行状态、结果资格与问题计数由统一来源提供。
 
@@ -91,7 +91,7 @@
 | 规格、自由度与建议 | 领域检查结果，带范围、方法、规则身份、修订和目标；未分析不画成“0” |
 | 求解与任务 | GUI 后台流程 / 设备、取消与退出等待已接通；AF3c 六图已认可，图内旧状态保留出图历史 |
 | 流程结果 | 当前修订的 SolveSnapshot；stale / missing 不伪装为当前成功值 |
-| 设备结果 | 独立设备任务已有工况、方法、捕获证据及 Current / Failed / Stale / Missing 资格；C1 采纳、固定证据与输出已接通；H3 已支持关联复核与保存。 [H3](../topics/equipment/heat-exchanger-design-and-rating.md#h3-studio-流程关联编辑与保存) |
+| 设备结果 | 独立设备任务已有工况、方法、捕获证据及 Current / Failed / Stale / Missing 资格；C1 采纳、固定证据与输出已接通；H3 可复核、编辑与解除流股关联，混合工程按工况类型复核。v4 独立工况可编辑冷侧入口流量，保存后显式复算。 [H3](../topics/equipment/heat-exchanger-design-and-rating.md#h3-独立工况冷侧入口编辑) |
 | 输出与报告 | 引用结果、单位集、工况 / 方法版本和来源；显示分层检查、控制工况及未完成项，不重算或伪造总绿灯 |
 | 显示偏好 | 独立呈现配置，不因显示切换使计算过期；保存需求与物理输入修订分别管理 |
 | 颜色、动画与三维 | 统一语义映射；来源 / 时效 / 诊断分别呈现。图层消费当前结果，三维消费设备几何，回放消费有身份的时间序列；相机与播放不改变工程输入 |
@@ -128,6 +128,20 @@ R0 与后续基础规划衔接；B3-5、纯单位转换和规则逻辑不等待�
 3. **从仓库档案恢复。** 评审版本首次归档或源稿变更后，在本机 Penpot 的项目菜单中选择「导入 Penpot 文件」，将归档的 `.penpot` 导入为独立副本。打开副本，核对画板数量、代表画板的尺寸、文案、字体、布局和素材。带交互的原型应点通代表路径；使用组件库时同时核对组件引用。在同包 brief 记录导出与导入的 Penpot 版本、源文件名及 SHA-256、验证范围、结果和差异。导入失败或内容缺失时记录原因与处理结果，恢复成功后再标记验证通过。
 
 首片已实施，设计归档与验收入口见 [VB2 批量草稿核对](designs/reviews/2026-11-14-vb2-penpot/README.md)。
+
+N2 [计算过程局部评审稿](designs/reviews/2026-11-25-studio-n2-execution-trace/README.md) 已认可并接线。覆盖无回路稳态运行后查看、失败定位、结果资格与窄区导航。
+
+N3 [无回路运行控制局部设计](designs/reviews/2026-11-25-studio-n3-run-control/README.md)已认可并接入 Studio。macOS 实窗已核对首步前暂停、逐个单元放行、终态与结果归属。
+
+N4 [出口温度条件局部交互稿](designs/reviews/2026-11-25-studio-n4-outlet-temperature/README.md)已认可并接入 Studio。覆盖单次运行规则、阈值附近的精确读数、等待与已确认停点，以及缺值终止后检查条件。
+
+S-09 [固定温压回流残差局部交互稿](designs/reviews/2026-11-26-studio-s09-recycle-residuals/README.md)已获认可。运行条、成功块和失败诊断已接入 Studio，两份工程的回执、精确组分值及流股往返已在 macOS 窗口核对。
+
+Q7 [串联双回流块终态交互稿](designs/reviews/2026-11-26-studio-q7-serial-recycle/README.md)的整图资格、逐块复核状态和流股往返已获认可，并已接入 Studio。两份工程的 [macOS 实窗验收](../devlogs/2026-11/2026-W48.md#2026-11-26-q7-串联回流-studio-实窗验收)通过。
+
+Q9 计划编辑器已接入两处获认可的呈现。就绪提示标明已应用计划的修订，块外撕裂在运行前即列出流股和源汇端口。已在同一串联工程验证两种方向的草稿、恢复及重跑。[交互稿与 macOS 实窗验收](designs/reviews/2026-11-27-studio-q9-plan-readiness/README.md#studio-实窗验收)
+
+Q10 下游单元物料衡算失败时，Studio 首行显示整图无正式结果，次行显示终止块、单元 ID 与局部原因。两块复核的诊断归属、定位返回和恢复重跑均已通过 macOS 实窗验收。[已认可的局部稿与实窗](designs/reviews/2026-11-27-studio-q10-downstream-failure/README.md#studio-实窗验收)
 
 ## 持续有效的视觉原则
 

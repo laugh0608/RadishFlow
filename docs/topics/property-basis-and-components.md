@@ -1,6 +1,6 @@
 # 物性系统：架构、工程配置与组分
 
-更新时间：2026-11-24
+更新时间：2026-12-06
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -23,7 +23,7 @@
 | [组分目录与工程选择](property/component-catalog-and-selection.md) | 目录提供身份、名称与分子式，工程持有选中的 ID 和流股组成，Studio 通过工程命令修改 | 已验查询、引用保护及序贯计划的进料组分核对，以逐股修正、保存重开和显式求解验收；扩充组分库前须确定身份、条目来源和复用许可 |
 | [物性数据与参数来源](../thermo/mvp-model.md#工程基准与数据可信度规划) | 纯组分与组分对数据应能说明方法、单位、参考态、温压适用域和来源版本。包装载已能报告本次运行的包身份与来源 | C2-A 独立数据冻结后评估参数试查，以命中、缺失和超域可区分为验收条件 |
 | [热力学性质与模型](../thermo/mvp-model.md#职责与实际实现) | `rf-thermo` 拥有性质求值和数值输入约定；现有演示关联式和限定单相显热路径的能力分别记录 | 新方法先定目标性质、相态、基准、适用域及误差判据，再决定是否接入。设备需要的密度、输运性质按各自数据资格推进 |
-| [相平衡与闪蒸](../thermo/mvp-model.md#已实现公式与输入约定) | `rf-flash` 使用热力学服务处理 TP 闪蒸；单元与求解器消费相态、组成和焓 | 新规格由实际消费者提出。验收覆盖单相、两相、相边界、衡算及失败状态；PH / PS 和导数需求单独审定 |
+| [相平衡与闪蒸](../thermo/mvp-model.md#自适应闪蒸规划) | `rf-flash` 使用已选物性服务处理 TP 闪蒸，单元与求解器消费相态、组成和焓 | 先复核两相相分率误差。新规格由实际消费者提出，多相求解须有模型能力、稳定性判据与独立数据。手动选法与自动选法共用验收条件 |
 | [工程配置与运行装配](#物性配置与运行上下文规划) | 工程保存选包和组分；`rf-property-package` 装载并校验数据，运行入口冻结上下文。GUI、CLI 与 FFI 消费同源的服务 | 多包绑定须先有真实工段场景，并核对跨包组分映射、相标签、焓参考态和物料／能量衡算 |
 | [物理验证与工程资格](../thermo/mvp-model.md#验证证据与缺口) | 软件回归检查实现的一致性，独立数据验证特定方法在指定体系与域内的误差，证据归对应验证包 | 以冻结输入、独立留出点、预定容差和失败记录作采纳评审；当前 C2-A 液体方法仍待补证，C2-B 与 C3 依原门槛推进 |
 
@@ -133,7 +133,7 @@ fn prepare_local_context(package: LoadedPropertyPackage)
 - `LoadedPropertyPackage`：字段私有，拥有已校验的 manifest、`ThermoSystem`、描述及来源证据；不持有路径读取回调或活动文档引用。由缓存、本地文件和内存来源共用校验 / 转换创建，不能通过公开字段绕过身份一致性。manifest 组分与 system 组分必须同序，重复 ID 拒绝。
 - `PropertyPackageDescriptor`：包身份、数据版本、来源、计算方法、按 payload 顺序的组分 ID / 名称、能力及数据缺口。分子式、适用域、准确性等级等未提供信息保持未知；现有 methane / ethane 展示分子式可由应用已有标签映射补充，不假称来自 payload。
 - `LocalThermoContext`：拥有当前 `PlaceholderThermoProvider` 和 `PlaceholderTpFlashSolver`，以及只读描述 / 来源证据；通过 `thermo()`、`tp_flash()` 的借用访问提供给既有 `SolverServices`。不自借用、不公开可变数据，不引入通用服务容器或插件工厂 trait。
-- 来源证据记录实际 package ID / version、schema、规范化 payload 指纹及当前实现标识；已有非空声明摘要继续校验，空摘要 / 零 size 的旧包仍可接受，但不能称为已验证发行者来源。内存来源采用同一规范化数据投影生成指纹，注明来源；不把计算得到的摘要伪造成 manifest 的声明值。实现标识采用当前实现名称与 crate 版本，明确其不保证区分同版本开发构建。
+- 来源证据记录实际 package ID / version、schema、规范化 payload 指纹及当前实现标识。缓存装配逐项核对索引和 manifest 声明的摘要及长度，任一方提供的值都须与同一次规范化测量一致。旧包允许空摘要和零长度；两处均省略时仍记录实测值，保留原清单字段。内存来源采用相同的规范化数据投影。内容指纹用于辨认数据，发行者认证另行处理。实现标识使用实现名称与 crate 版本，同版本开发构建可能共用标识。
 
 每次运行重新装载或从明确的不可变注册快照取值，再创建独立上下文。冻结之后删除 / 替换缓存文件或修改注册项不影响这次计算；下一次运行重新检查资源和资格。首批不加跨运行可变缓存、`Arc<Mutex<_>>` 或全局注册；未来 AF3 再确定 `Send / Sync`、队列等待期间的资格复查、取消及结果身份。
 
@@ -149,7 +149,7 @@ fn prepare_local_context(package: LoadedPropertyPackage)
 - 目录发现与工厂构造不试算物性。能力描述不为现有求解新增“必须提供全部性质”的总门禁；缺少 Antoine / 热容及工况数值失败仍由实际调用路径明确拒绝，保持旧 `solver.step.*` 诊断。未来新增能力请求接口时再依据明确请求做预检。
 - `PackageLoadError` 至少区分 Missing、Expired、UnsupportedSource、MetadataMismatch、IntegrityMismatch、ResourceUnavailable、InvalidData；统一领域投影使用 `property_package.*` 诊断码。未支持的存储 schema 仍由 store 拒绝，归 InvalidData 并保留原错误；完整性与元数据错误不可按缺包 fallback。分类在校验点形成，不从 store 消息猜测错误类型。
 - store 已增加有类型的校验阶段出口（身份 / 组分、完整性、schema / 数据），包层复用该结果。旧 `validate_* -> RfResult` 入口保留为兼容投影，原文本不变；不在新 crate 再复制一套存储校验，也不靠重复尝试来推断失败原因。
-- Studio 保留既有 `workspace.run.*` 投影及恢复动作：缓存损坏仍归本地缓存不可用，到期 / 仅远端包沿用旧“物性包不可用”外层语义，内部保留具体包原因。FFI 文件缺失等已有 `ffi.property_package.*` 文本和代码保持；新增拒绝场景才新增对应码。现有回归保持旧映射，不通过字符串解析新原因。
+- Studio 按包层的失败类别生成工作区诊断。缓存损坏归本地缓存不可用。已选包到期或要求远端求值时，运行面板和 CLI 沿用 `workspace.run.property_package_missing`，诊断正文直接带出装配层给出的具体原因，面板沿用既有恢复动作。包记录缺席则在显式选包时阻止提交。FFI 文件缺失等已有 `ffi.property_package.*` 文本和代码保持，新增拒绝场景才新增对应码。 [跨入口回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs)
 
 ### 兼容要求与显式行为变化
 

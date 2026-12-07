@@ -204,6 +204,112 @@ fn presentation_only_edits_protect_close_and_undo_survives_save() {
 }
 
 #[test]
+fn changing_project_display_units_preserves_a_paused_flow_and_its_si_result() {
+    use super::background_run::{drain, start_flow, wait_for_unit};
+    use crate::studio_gui_shell::background_run::START_PAUSED;
+    use radishflow_studio::{StudioBackgroundRunAction, StudioRunOutcome, UnitRunCommand};
+    use rf_types::units::DisplayUnitSet;
+    use rf_ui::ProjectPresentationCommand;
+
+    let path = test_preferences_path("paused-flow-display-units").with_extension("rfproj.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let original = include_bytes!(
+        "../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
+    );
+    fs::write(&path, original).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.screen = StudioShellScreen::Run;
+    app.enable_background_runs();
+    start_flow(&mut app);
+    drain(&mut app);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    let qualification = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_execution_qualification();
+    app.apply_presentation_command(ProjectPresentationCommand::Apply(
+        DisplayUnitSet::engineering(),
+    ))
+    .unwrap();
+    let snapshot = app.platform_host.snapshot();
+    assert!(
+        snapshot
+            .runtime
+            .workspace_document
+            .save_state
+            .presentation_dirty
+    );
+    assert!(
+        !snapshot
+            .runtime
+            .workspace_document
+            .save_state
+            .document_dirty
+    );
+    assert_eq!(
+        snapshot.runtime.latest_solve_snapshot,
+        Some(baseline.clone())
+    );
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_execution_qualification(),
+        qualification
+    );
+    let presented = snapshot
+        .window_model()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    assert_eq!(presented.display_units, DisplayUnitSet::engineering());
+    let feed = presented
+        .streams
+        .iter()
+        .find(|stream| stream.stream_id == "stream-feed-a")
+        .unwrap();
+    assert_eq!(feed.temperature_text, "26.85 °C");
+    assert_eq!(feed.pressure_text, "6.5 bar");
+    assert_eq!(feed.molar_flow_text, "7.2 kmol/h");
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+
+    app.background_action(StudioBackgroundRunAction::ControlUnits {
+        id: paused.id.clone(),
+        command: UnitRunCommand::Continue { step: 1 },
+    });
+    drain(&mut app);
+    let owner = app.background_runs.as_ref().unwrap().borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(receipt.activity.id, paused.id);
+    assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+    assert!(receipt.applied);
+    assert_eq!(owner.history().len(), 2);
+    let current = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    assert_eq!(current.document_revision, baseline.document_revision);
+    assert_eq!(current.sequence, baseline.sequence + 1);
+    assert_eq!(current.streams, baseline.streams);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    fs::remove_dir_all(path.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn legacy_upgrade_cancel_and_failure_preserve_source_and_configuration() {
     use rf_types::units::DisplayUnitSet;
     use rf_ui::ProjectPresentationCommand;

@@ -44,7 +44,7 @@ struct FlowPathVisit {
     inspector: StudioShellRightSidebarTab,
     inspector_target: Option<rf_ui::InspectorTarget>,
     runtime_details: bool,
-    background_details: bool,
+    run_log_origin: Option<RunLogOrigin>,
     focus_result_row: bool,
 }
 
@@ -179,7 +179,7 @@ impl FlowPathState {
         self.stream.as_ref()
     }
 
-    fn select(&mut self, window: Option<StudioWindowHostId>, stream: StreamId) {
+    pub(super) fn select(&mut self, window: Option<StudioWindowHostId>, stream: StreamId) {
         if self.stream.as_ref() != Some(&stream) {
             self.playing = None;
             self.return_focus = None;
@@ -568,7 +568,7 @@ impl ReadyAppState {
                 .runtime
                 .active_inspector_target,
             runtime_details: self.modeling_problems.runtime_details(),
-            background_details: self.background_run_details_open,
+            run_log_origin: self.run_log_origin,
             focus_result_row: action == FlowPathAction::Results,
         });
         match action {
@@ -582,7 +582,7 @@ impl ReadyAppState {
                 }
                 self.screen = StudioShellScreen::Results;
                 self.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
-                self.background_run_details_open = false;
+                self.run_log_origin = None;
             }
         }
     }
@@ -683,7 +683,7 @@ impl ReadyAppState {
         self.right_sidebar_tab = visit.inspector;
         self.modeling_problems
             .set_runtime_details(visit.runtime_details);
-        self.background_run_details_open = visit.background_details;
+        self.run_log_origin = visit.run_log_origin;
         self.canvas_initial_viewport_fit = visit.viewport;
         self.canvas_viewport_navigation = visit.navigation;
         self.canvas_command_result = visit.command_result;

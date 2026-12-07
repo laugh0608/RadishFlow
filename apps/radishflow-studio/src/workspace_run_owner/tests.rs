@@ -158,6 +158,19 @@ fn real_cached_background_matches_sync_without_executing_on_the_submitter() {
     let expected_execution = expected_origin.execution().unwrap();
     assert_ne!(actual_execution.run_id, expected_execution.run_id);
     assert_eq!(actual_execution.package, expected_execution.package);
+    let WorkspaceTraceRecord::Recorded(trace) = &result.trace else {
+        panic!("sequential trace")
+    };
+    assert_eq!(trace.package.as_ref().unwrap().id, PACKAGE);
+    assert_eq!(trace.planned_steps, Some(3));
+    assert_eq!(trace.steps.len(), 3);
+    assert!(
+        trace
+            .steps
+            .iter()
+            .all(|step| step.completed_sequence > Some(step.started_sequence))
+    );
+    assert_eq!(trace.terminal_sequence + 1, trace.receipt_sequence);
     assert_eq!(
         actual_execution.solver_implementation,
         expected_execution.solver_implementation
@@ -170,6 +183,59 @@ fn real_cached_background_matches_sync_without_executing_on_the_submitter() {
     expected.origin = None;
     assert_eq!(actual, expected);
     assert!(owner.try_close().is_ok());
+}
+
+fn mixer_flow() -> rf_model::Flowsheet {
+    let project = rf_store::parse_project_file_json(include_str!(
+        "../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
+    ))
+    .unwrap();
+    let mut flow = project.document.flowsheet;
+    flow.units.remove(&"flash-1".into());
+    flow.streams.remove(&"stream-liquid".into());
+    flow.streams.remove(&"stream-vapor".into());
+    flow
+}
+
+#[test]
+fn failed_second_feed_retains_actual_steps_and_composition_target() {
+    let mut flow = mixer_flow();
+    flow.streams
+        .get_mut(&"stream-feed-b".into())
+        .unwrap()
+        .overall_mole_fractions
+        .remove(&"ethane".into());
+    let mut app = AppState::new(FlowsheetDocument::new(
+        flow,
+        DocumentMetadata::new("mixer", "Mixer", UNIX_EPOCH),
+    ));
+    let mut owner = WorkspaceRunOwner::new();
+    spawn(&mut owner, &mut app, load(), &ThreadSpawner);
+    let result = drain(&mut owner, &mut app);
+    assert_eq!(result.outcome, WorkspaceExecutionOutcome::Failed);
+    assert_eq!(result.disposition, FlowRunDisposition::Applied);
+    assert!(app.workspace.snapshot_history.is_empty());
+    let WorkspaceTraceRecord::Recorded(trace) = &result.trace else {
+        panic!("sequential trace")
+    };
+    assert_eq!(trace.planned_steps, Some(3));
+    assert_eq!(trace.last_started, 2);
+    assert_eq!(
+        trace.steps[0].streams.as_ref().unwrap().produced,
+        ["stream-feed-a".into()]
+    );
+    assert!(trace.steps[1].completed_sequence.is_none());
+    let failure = trace.stop.as_ref().unwrap();
+    assert_eq!(failure.number, 2);
+    assert_eq!(failure.unit.as_ref().unwrap().as_str(), "feed-b");
+    assert!(failure.failed_sequence > Some(failure.started_sequence));
+    assert_eq!(trace.plan_prefix[2].as_ref().unwrap().as_str(), "mixer-1");
+    let diagnostic = failure.diagnostic.as_ref().unwrap();
+    assert_eq!(diagnostic.code.as_deref(), Some("solver.step.execution"));
+    assert_eq!(
+        diagnostic.compositions.as_deref(),
+        Some(["stream-feed-b".into()].as_slice())
+    );
 }
 
 #[test]
@@ -307,6 +373,12 @@ impl WorkerSpawner for GatedSpawner {
 fn finished_payload_cancel_race_keeps_execution_success_and_discards_publication() {
     let mut app = app();
     let mut owner = WorkspaceRunOwner::new();
+    let prior_run = spawn(&mut owner, &mut app, load(), &ThreadSpawner);
+    assert_eq!(
+        drain(&mut owner, &mut app).disposition,
+        FlowRunDisposition::Applied
+    );
+    let prior_snapshots = app.workspace.snapshot_history.clone();
     let (entered_tx, entered) = mpsc::sync_channel(1);
     let (release, released) = mpsc::sync_channel(1);
     let spawner = GatedSpawner {
@@ -324,7 +396,7 @@ fn finished_payload_cancel_race_keeps_execution_success_and_discards_publication
         owner.poll(&mut app, now()).is_none(),
         "terminal payload alone must not free worker slot"
     );
-    assert!(app.workspace.snapshot_history.is_empty());
+    assert_eq!(app.workspace.snapshot_history, prior_snapshots);
     owner.cancel(&mut app, &id);
     release.send(()).unwrap();
     let summary = drain(&mut owner, &mut app);
@@ -337,7 +409,22 @@ fn finished_payload_cancel_race_keeps_execution_success_and_discards_publication
         summary.cancellation,
         Some(WorkspaceRunCancelReason::UserRequested)
     );
-    assert!(app.workspace.snapshot_history.is_empty());
+    assert_eq!(app.workspace.snapshot_history, prior_snapshots);
+    let WorkspaceTraceRecord::Recorded(trace) = summary.trace else {
+        panic!("discarded run trace")
+    };
+    assert_eq!(trace.steps.len(), 3);
+    assert!(
+        trace
+            .steps
+            .iter()
+            .all(|step| step.completed_sequence.is_some())
+    );
+    let rf_ui::result_query::FlowResultView::Current { origin, .. } = app.workspace.flow_result()
+    else {
+        panic!("prior result remains current")
+    };
+    assert_eq!(origin.execution().unwrap().run_id, prior_run);
 }
 
 #[test]
@@ -452,6 +539,14 @@ fn detached_old_worker_holds_slot_and_cannot_change_reopened_document() {
 }
 
 struct FailingSpawner;
+impl WorkspaceRunOwner {
+    pub(crate) fn with_failing_spawner() -> Self {
+        Self {
+            spawner: &FailingSpawner,
+            ..Self::new()
+        }
+    }
+}
 impl WorkerSpawner for FailingSpawner {
     fn spawn(&self, _: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>> {
         Err(std::io::Error::other("injected spawn failure"))
@@ -489,6 +584,14 @@ fn spawn_panic_and_disconnected_terminal_are_distinct_failures_and_release_quali
         owner.history().back().unwrap().diagnostic_code.as_deref(),
         Some("workspace.run.spawn_failed")
     );
+    let rf_ui::result_query::FlowResultView::Failed { origin, .. } = app.workspace.flow_result()
+    else {
+        panic!("expected worker launch failure")
+    };
+    assert_eq!(
+        origin.execution().unwrap().solver_implementation,
+        "not-invoked"
+    );
     spawn(
         &mut owner,
         &mut app,
@@ -504,14 +607,52 @@ fn spawn_panic_and_disconnected_terminal_are_distinct_failures_and_release_quali
         panic.diagnostic_code.as_deref(),
         Some("workspace.run.worker_panicked")
     );
+    let WorkspaceTraceRecord::Recorded(trace) = panic.trace else {
+        panic!("worker trace")
+    };
+    assert_eq!(
+        trace.phases.last().unwrap().1,
+        WorkspaceTracePhase::Preparing
+    );
+    assert!(trace.planned_steps.is_none());
     spawn(&mut owner, &mut app, load(), &SilentSpawner);
     let disconnected = drain(&mut owner, &mut app);
     assert_eq!(
         disconnected.diagnostic_code.as_deref(),
         Some("workspace.run.completion_disconnected")
     );
+    assert_eq!(disconnected.trace, WorkspaceTraceRecord::Unavailable);
     assert!(app.workspace.pending_flow_run().is_none());
     assert_eq!(app.workspace.solve_session.status, RunStatus::Error);
+}
+
+#[test]
+fn losing_the_worker_result_after_start_keeps_the_diagnostic_without_attributing_execution() {
+    let mut app = app();
+    let mut owner = WorkspaceRunOwner::new();
+    spawn(&mut owner, &mut app, load(), &ThreadSpawner);
+    let (_, disconnected) = mpsc::sync_channel(1);
+    owner.active.as_mut().unwrap().channels.result = disconnected;
+    let summary = drain(&mut owner, &mut app);
+    assert!(summary.started_at.is_some());
+    assert_eq!(summary.disposition, FlowRunDisposition::Applied);
+    let rf_ui::result_query::FlowResultView::Failed { origin, diagnostic } =
+        app.workspace.flow_result()
+    else {
+        panic!("expected lost worker result")
+    };
+    assert_eq!(
+        diagnostic.primary_code.as_deref(),
+        Some("workspace.run.completion_disconnected")
+    );
+    let execution = origin.execution().unwrap();
+    assert_eq!(execution.solver_implementation, "unrecorded");
+    assert_eq!(execution.run_id, summary.run_id);
+    assert!(execution.package.is_none());
+    assert!(
+        crate::flow_origin_lines(Some(origin)).contains(&("package".into(), "unrecorded".into()))
+    );
+    assert!(app.workspace.snapshot_history.is_empty());
 }
 
 #[test]
@@ -592,27 +733,97 @@ fn shutdown_is_nonblocking_and_cancel_exit_never_uncancels_the_worker() {
 }
 
 #[test]
-fn summary_history_is_bounded_across_one_hundred_real_background_runs() {
+fn one_hundred_background_runs_keep_bounded_history_and_release_worker_resources() {
+    let (root, index) = cache();
+    let cache_path = root.path().to_owned();
+    let command = WorkspaceRunCommand::manual(PACKAGE);
     let mut app = app();
     let mut owner = WorkspaceRunOwner::new();
-    let mut first = None;
-    for i in 0..100 {
-        let id = spawn(&mut owner, &mut app, load(), &ThreadSpawner);
-        if i == 0 {
-            first = Some(id);
-        } else {
-            assert_ne!(Some(&id), first.as_ref());
+    let mut submitted_ids = Vec::new();
+    let mut expected_sequence = 0;
+    for round in 0..100 {
+        let WorkspaceRunSubmission::Accepted(id) = owner
+            .submit_cached(&mut app, root.clone(), &index, &command, now())
+            .unwrap()
+        else {
+            panic!("run {round} must be accepted after the previous worker was joined");
+        };
+        assert!(!submitted_ids.contains(&id));
+        let channels = &owner.active.as_ref().unwrap().channels;
+        let cancel_flag = Arc::downgrade(&channels.cancel);
+        let progress_slot = Arc::downgrade(&channels.progress);
+        let unit_gate = Arc::downgrade(channels.units.as_ref().unwrap());
+
+        let cancelled = round % 2 == 1;
+        if cancelled {
+            assert_eq!(
+                owner.control_units(
+                    &mut app,
+                    &id,
+                    UnitRunCommand::Pause { last_released: 0 },
+                    now(),
+                ),
+                UnitControlReply::Accepted
+            );
+            until(|| {
+                assert!(owner.poll(&mut app, now()).is_none());
+                owner.state().unwrap().unit_control.is_some_and(|control| {
+                    matches!(control.phase, UnitRunPhase::Paused { step: 1, .. })
+                })
+            });
+            assert_eq!(
+                owner.cancel(&mut app, &id),
+                WorkspaceRunCancelReply::Requested
+            );
         }
-        assert_eq!(
-            drain(&mut owner, &mut app).outcome,
-            WorkspaceExecutionOutcome::Succeeded
+
+        let summary = drain(&mut owner, &mut app);
+        assert_eq!(summary.run_id, id);
+        assert!(summary.started_at.is_some());
+        if cancelled {
+            assert_eq!(summary.outcome, WorkspaceExecutionOutcome::Cancelled);
+            assert_eq!(
+                summary.disposition,
+                FlowRunDisposition::Discarded(FlowRunDiscardReason::AcceptanceRevoked)
+            );
+            assert_eq!(
+                summary.cancellation,
+                Some(WorkspaceRunCancelReason::UserRequested)
+            );
+        } else {
+            assert_eq!(summary.outcome, WorkspaceExecutionOutcome::Succeeded);
+            assert_eq!(summary.disposition, FlowRunDisposition::Applied);
+            expected_sequence += 1;
+        }
+
+        let rf_ui::result_query::FlowResultView::Current { snapshot, .. } =
+            app.workspace.flow_result()
+        else {
+            panic!("run {round} must leave a current result");
+        };
+        assert_eq!(snapshot.sequence, expected_sequence);
+        assert!(cancel_flag.upgrade().is_none());
+        assert!(progress_slot.upgrade().is_none());
+        assert!(unit_gate.upgrade().is_none());
+        submitted_ids.push(id);
+        let first_retained = submitted_ids.len().saturating_sub(HISTORY_LIMIT);
+        assert!(
+            owner
+                .history()
+                .iter()
+                .map(|run| &run.run_id)
+                .eq(&submitted_ids[first_retained..])
         );
-        assert!(owner.history().len() <= HISTORY_LIMIT);
     }
     assert_eq!(owner.history().len(), HISTORY_LIMIT);
     assert_eq!(
-        owner.cancel(&mut app, first.as_ref().unwrap()),
+        owner.cancel(&mut app, &submitted_ids[0]),
         WorkspaceRunCancelReply::UnknownRun
+    );
+    drop(root);
+    assert!(
+        !cache_path.exists(),
+        "a drained run retained the cache lease"
     );
     assert!(owner.try_close().is_ok());
 }
@@ -781,7 +992,7 @@ fn ten_thousand_progress_updates_coalesce_without_blocking_terminal_delivery() {
     use rf_solver::{SolveProgress, SolveStage, SolverControl};
     let mut app = app();
     let id = app.prepare_flow_run().receipt().run_id().clone();
-    let (channels, mut control, terminal) = WorkerChannels::new(id.clone());
+    let (channels, mut control, terminal) = WorkerChannels::new(id.clone(), false, false);
     for completed_units in 0..10_000 {
         assert!(
             control
@@ -797,9 +1008,16 @@ fn ten_thousand_progress_updates_coalesce_without_blocking_terminal_delivery() {
     let latest = channels.progress.lock().unwrap().clone().unwrap();
     assert_eq!(latest.run_id, id);
     assert_eq!(latest.sequence, 10_000);
-    terminal.send(WorkerResult::Panicked).unwrap();
+    assert!(
+        terminal
+            .send(WorkerTerminal {
+                result: WorkerResult::Panicked,
+                trace: None
+            })
+            .is_ok()
+    );
     assert!(matches!(
-        channels.result.try_recv().unwrap(),
+        channels.result.try_recv().unwrap().result,
         WorkerResult::Panicked
     ));
     assert_eq!(channels.progress.lock().unwrap().take(), Some(latest));
@@ -1004,6 +1222,14 @@ fn disconnected_ready_and_start_handshakes_are_infrastructure_failures() {
             WorkspaceExecutionOutcome::InfrastructureFailed
         );
         assert_eq!(summary.started_at, None);
+        let rf_ui::result_query::FlowResultView::Failed { origin, .. } =
+            app.workspace.flow_result()
+        else {
+            panic!("expected failure at Ready")
+        };
+        let execution = origin.execution().unwrap();
+        assert_eq!(execution.solver_implementation, "not-invoked");
+        assert_eq!(execution.package.as_ref().unwrap().package_id, PACKAGE);
         assert_eq!(
             summary.diagnostic_code.as_deref(),
             Some(if disconnect_ready {
@@ -1043,8 +1269,18 @@ fn explicit_cancel_after_automatic_invalidation_also_holds_future_runs() {
         WorkspaceRunCancelReply::AlreadyRequested
     );
     assert_eq!(app.workspace.solve_session.mode, SimulationMode::Hold);
+    app.set_simulation_mode(SimulationMode::Active);
+    assert_eq!(
+        owner.cancel(&mut app, &id),
+        WorkspaceRunCancelReply::AlreadyRequested
+    );
+    assert_eq!(app.workspace.solve_session.mode, SimulationMode::Active);
     release.send(()).unwrap();
-    drain(&mut owner, &mut app);
+    let terminal = drain(&mut owner, &mut app);
+    assert_eq!(
+        terminal.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
 }
 
 #[test]
@@ -1079,6 +1315,10 @@ fn current_cache_preparation_failure_is_published_and_clears_its_pending_attempt
 mod partitioned;
 
 mod equation_oriented;
+mod method_checkpoints;
 mod mixed_recycle;
 mod serial_recycle;
 mod simultaneous;
+
+mod outlet_temperature;
+mod unit_control;

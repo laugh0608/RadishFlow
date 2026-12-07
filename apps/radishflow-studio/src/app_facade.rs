@@ -1,3 +1,4 @@
+use std::ops::ControlFlow;
 use std::path::Path;
 
 use rf_solver::SolveFailureContext;
@@ -20,6 +21,7 @@ use crate::{
         WORKSPACE_RUN_DIAGNOSTIC_EXPLICIT_PACKAGE_SELECTION_REQUIRED,
         WORKSPACE_RUN_DIAGNOSTIC_INVALID_SELECTION,
     },
+    workspace_run_owner::FlowSubmissionError,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +124,17 @@ pub struct StudioWorkspaceRunDispatch {
     pub run_status: RunStatus,
     pub log_entry_count: usize,
     pub latest_log_entry: Option<AppLogEntry>,
+}
+
+impl StudioWorkspaceRunDispatch {
+    fn with_formal_receipt(mut self, app: &AppState, previous: Option<crate::StudioRunId>) -> Self {
+        self.formal_receipt = Some(Box::new(crate::run_actions::normalize_flow_dispatch(
+            app,
+            previous,
+            self.clone(),
+        )));
+        self
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,87 +317,51 @@ impl StudioAppFacade {
         context: &StudioAppAuthCacheContext<'_>,
         command: &WorkspaceRunCommand,
     ) -> RfResult<StudioWorkspaceRunDispatch> {
-        let previous = crate::run_actions::flow_execution_id(app_state);
-        let mut dispatch = self.run_workspace_legacy(app_state, context, command)?;
-        dispatch.formal_receipt = Some(Box::new(crate::run_actions::normalize_flow_dispatch(
-            app_state,
-            previous,
-            dispatch.clone(),
-        )));
-        Ok(dispatch)
-    }
-
-    fn run_workspace_legacy(
-        &self,
-        app_state: &mut AppState,
-        context: &StudioAppAuthCacheContext<'_>,
-        command: &WorkspaceRunCommand,
-    ) -> RfResult<StudioWorkspaceRunDispatch> {
         if let Some(background) = &self.background {
-            let submission = background.owner.borrow_mut().submit_flow(
+            let submission = background.owner.borrow_mut().submit_flow_typed(
                 app_state,
                 background.root.clone(),
                 context.auth_cache_index,
                 command,
                 std::time::SystemTime::now(),
-            )?;
-            let outcome = match submission {
-                crate::StudioRunSubmission::Flow(crate::WorkspaceRunSubmission::Blocked(
-                    crate::WorkspaceRunBlock::Preflight(blocked),
-                )) => StudioWorkspaceRunOutcome::Blocked(blocked),
-                crate::StudioRunSubmission::Flow(crate::WorkspaceRunSubmission::Skipped(
-                    reason,
-                )) => StudioWorkspaceRunOutcome::Skipped(reason),
-                submission => StudioWorkspaceRunOutcome::Background(submission),
-            };
-            record_workspace_run_outcome(app_state, &outcome);
-            return Ok(map_workspace_run_dispatch(app_state, None, outcome));
+            );
+            return background_run_dispatch(app_state, None, submission);
         }
+        let previous = crate::run_actions::flow_execution_id(app_state);
+        let dispatch = self.run_workspace_inline(app_state, context, command);
+        Ok(dispatch.with_formal_receipt(app_state, previous))
+    }
+
+    fn run_workspace_inline(
+        &self,
+        app_state: &mut AppState,
+        context: &StudioAppAuthCacheContext<'_>,
+        command: &WorkspaceRunCommand,
+    ) -> StudioWorkspaceRunDispatch {
         let package_id =
-            match preflight_workspace_run(app_state, Some(context.auth_cache_index), command) {
-                WorkspaceRunPreflight::Ready(package_id) => package_id,
-                WorkspaceRunPreflight::Skipped(reason) => {
-                    let outcome = StudioWorkspaceRunOutcome::Skipped(reason);
-                    record_workspace_run_outcome(app_state, &outcome);
-                    return Ok(map_workspace_run_dispatch(app_state, None, outcome));
-                }
-                WorkspaceRunPreflight::Blocked {
-                    package_id,
-                    blocked,
-                } => {
-                    let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-                    record_workspace_run_outcome(app_state, &outcome);
-                    return Ok(map_workspace_run_dispatch(app_state, package_id, outcome));
-                }
+            match preflight_workspace_run(app_state, Some(context.auth_cache_index), command)
+                .for_dispatch(app_state)
+            {
+                ControlFlow::Continue(id) => id,
+                ControlFlow::Break(dispatch) => return dispatch,
             };
 
-        match self.solve_service.dispatch_from_auth_cache(
+        let outcome = match self.solve_service.dispatch_from_auth_cache(
             app_state,
             context.cache_root,
             context.auth_cache_index,
             package_id.clone(),
             command.trigger,
         ) {
-            Ok(dispatch) => {
-                let outcome = map_workspace_solve_dispatch(dispatch);
-                record_workspace_run_outcome(app_state, &outcome);
-                Ok(map_workspace_run_dispatch(
-                    app_state,
-                    Some(package_id),
-                    outcome,
-                ))
-            }
-            Err(error) => {
-                let failed = map_workspace_run_failed(app_state, &package_id, &error);
-                let outcome = StudioWorkspaceRunOutcome::Failed(failed);
-                record_workspace_run_outcome(app_state, &outcome);
-                Ok(map_workspace_run_dispatch(
-                    app_state,
-                    Some(package_id),
-                    outcome,
-                ))
-            }
-        }
+            Ok(dispatch) => map_workspace_solve_dispatch(dispatch),
+            Err(error) => StudioWorkspaceRunOutcome::Failed(map_workspace_run_failed(
+                app_state,
+                &package_id,
+                &error,
+            )),
+        };
+        record_workspace_run_outcome(app_state, &outcome);
+        map_workspace_run_dispatch(app_state, Some(package_id), outcome)
     }
 
     pub(crate) fn run_workspace_project_model(
@@ -431,51 +408,32 @@ impl StudioAppFacade {
         context: &StudioAppAuthCacheContext<'_>,
         selection: &WorkspaceRunPackageSelection,
     ) -> RfResult<StudioWorkspaceRunDispatch> {
-        if let Some(blocked) = workspace_pending_flow_draft_block(app_state)
-            .or_else(|| workspace_pending_inspector_draft_block(app_state))
-        {
-            let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-            record_workspace_run_outcome(app_state, &outcome);
-            return Ok(map_workspace_run_dispatch(app_state, None, outcome));
-        }
+        // Check this explicit request while still on Hold. The actual submission
+        // below uses Automatic, including its method-specific run policy.
+        let check = WorkspaceRunCommand::new(WorkspaceSolveTrigger::Manual, selection.clone());
+        let package_id =
+            match preflight_workspace_run(app_state, Some(context.auth_cache_index), &check)
+                .for_dispatch(app_state)
+            {
+                ControlFlow::Continue(id) => id,
+                ControlFlow::Break(dispatch) => {
+                    return Ok(dispatch.with_formal_receipt(app_state, None));
+                }
+            };
 
-        let package_id = match resolve_workspace_run_package_id(
-            app_state,
-            context.auth_cache_index,
-            selection,
-        ) {
-            Ok(package_id) => package_id,
-            Err(error) => {
-                let blocked = map_workspace_run_blocked(&error);
-                let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-                record_workspace_run_outcome(app_state, &outcome);
-                return Ok(map_workspace_run_dispatch(app_state, None, outcome));
-            }
-        };
-
-        if let Some(blocked) = workspace_modeling_readiness_block(app_state) {
-            let outcome = StudioWorkspaceRunOutcome::Blocked(blocked);
-            record_workspace_run_outcome(app_state, &outcome);
-            return Ok(map_workspace_run_dispatch(
+        if let Some(background) = &self.background {
+            let submission = background.owner.borrow_mut().resume_flow(
                 app_state,
-                Some(package_id),
-                outcome,
-            ));
+                background.root.clone(),
+                context.auth_cache_index,
+                &package_id,
+                std::time::SystemTime::now(),
+            );
+            let busy_package =
+                matches!(submission, Ok(crate::StudioRunSubmission::Busy(_))).then_some(package_id);
+            return background_run_dispatch(app_state, busy_package, submission);
         }
-
-        if let Some(background) = &self.background
-            && let Some(activity) = background.owner.borrow().activity()
-        {
-            return Ok(map_workspace_run_dispatch(
-                app_state,
-                Some(package_id),
-                StudioWorkspaceRunOutcome::Background(crate::StudioRunSubmission::Busy(
-                    activity.id,
-                )),
-            ));
-        }
-        app_state.set_simulation_mode(SimulationMode::Active);
-        app_state.push_log(AppLogLevel::Info, "Activated workspace simulation mode");
+        activate_for_resume(app_state);
 
         self.run_workspace_from_auth_cache(
             app_state,
@@ -489,6 +447,12 @@ impl StudioAppFacade {
         app_state: &mut AppState,
         mode: SimulationMode,
     ) -> StudioWorkspaceModeDispatch {
+        if app_state.workspace.solve_session.mode == SimulationMode::Hold
+            && mode == SimulationMode::Active
+            && let Some(background) = &self.background
+        {
+            background.owner.borrow_mut().workspace_reactivated();
+        }
         app_state.set_simulation_mode(mode);
         app_state.push_log(
             AppLogLevel::Info,
@@ -508,6 +472,21 @@ pub(crate) enum WorkspaceRunPreflight {
         package_id: Option<String>,
         blocked: StudioWorkspaceRunBlocked,
     },
+}
+
+impl WorkspaceRunPreflight {
+    fn for_dispatch(self, app: &mut AppState) -> ControlFlow<StudioWorkspaceRunDispatch, String> {
+        let (package_id, outcome) = match self {
+            Self::Ready(id) => return ControlFlow::Continue(id),
+            Self::Skipped(reason) => (None, StudioWorkspaceRunOutcome::Skipped(reason)),
+            Self::Blocked {
+                package_id,
+                blocked,
+            } => (package_id, StudioWorkspaceRunOutcome::Blocked(blocked)),
+        };
+        record_workspace_run_outcome(app, &outcome);
+        ControlFlow::Break(map_workspace_run_dispatch(app, package_id, outcome))
+    }
 }
 
 /// Shared read-only gates for synchronous and background submission. Logging
@@ -576,6 +555,48 @@ pub(crate) fn preflight_workspace_run(
         };
     }
     WorkspaceRunPreflight::Ready(package_id)
+}
+
+pub(crate) fn activate_for_resume(app: &mut AppState) {
+    app.set_simulation_mode(SimulationMode::Active);
+    app.push_log(AppLogLevel::Info, "Activated workspace simulation mode");
+}
+
+fn background_run_dispatch(
+    app: &mut AppState,
+    package_id: Option<String>,
+    submission: Result<crate::StudioRunSubmission, FlowSubmissionError>,
+) -> RfResult<StudioWorkspaceRunDispatch> {
+    use crate::run_actions::{StudioRunReply, StudioRunStartFailure};
+    use crate::{StudioRunSubmission, WorkspaceRunBlock, WorkspaceRunSubmission};
+    let submission = match submission {
+        Ok(submission) => submission,
+        Err(FlowSubmissionError::Preparation(error)) => return Err(error),
+        Err(FlowSubmissionError::WorkerStart { id, error, .. }) => {
+            // The owner has already settled this receipt and recorded its diagnostic.
+            let outcome = StudioWorkspaceRunOutcome::Failed(StudioWorkspaceRunFailed {
+                reason: StudioWorkspaceRunFailedReason::SolveFailed,
+                message: error.message().to_owned(),
+            });
+            let mut dispatch = map_workspace_run_dispatch(app, package_id, outcome);
+            dispatch.formal_receipt = Some(Box::new(StudioRunReply::StartFailed {
+                id: Some(crate::StudioRunId::Flow(id)),
+                error: StudioRunStartFailure::Infrastructure(error),
+            }));
+            return Ok(dispatch);
+        }
+    };
+    let outcome = match submission {
+        StudioRunSubmission::Flow(WorkspaceRunSubmission::Blocked(
+            WorkspaceRunBlock::Preflight(blocked),
+        )) => StudioWorkspaceRunOutcome::Blocked(blocked),
+        StudioRunSubmission::Flow(WorkspaceRunSubmission::Skipped(reason)) => {
+            StudioWorkspaceRunOutcome::Skipped(reason)
+        }
+        submission => StudioWorkspaceRunOutcome::Background(submission),
+    };
+    record_workspace_run_outcome(app, &outcome);
+    Ok(map_workspace_run_dispatch(app, package_id, outcome).with_formal_receipt(app, None))
 }
 
 fn record_workspace_run_outcome(app_state: &mut AppState, outcome: &StudioWorkspaceRunOutcome) {
@@ -648,13 +669,15 @@ fn map_workspace_solve_dispatch(dispatch: WorkspaceSolveDispatch) -> StudioWorks
 pub(crate) fn workspace_pending_inspector_draft_block(
     app_state: &AppState,
 ) -> Option<StudioWorkspaceRunBlocked> {
-    let invalid_draft_count = app_state
-        .workspace
-        .drafts
-        .fields
-        .values()
-        .filter(|draft| draft_validation(draft) == rf_ui::DraftValidationState::Invalid)
-        .count();
+    let mut invalid_draft_count = 0;
+    let mut dirty_draft_count = 0;
+    for validation in blocking_inspector_drafts(app_state) {
+        if validation == rf_ui::DraftValidationState::Invalid {
+            invalid_draft_count += 1;
+        } else {
+            dirty_draft_count += 1;
+        }
+    }
     if invalid_draft_count > 0 {
         return Some(StudioWorkspaceRunBlocked {
             reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
@@ -665,13 +688,6 @@ pub(crate) fn workspace_pending_inspector_draft_block(
         });
     }
 
-    let dirty_draft_count = app_state
-        .workspace
-        .drafts
-        .fields
-        .values()
-        .filter(|draft| draft_is_dirty(draft))
-        .count();
     if dirty_draft_count > 0 {
         return Some(StudioWorkspaceRunBlocked {
             reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
@@ -683,6 +699,19 @@ pub(crate) fn workspace_pending_inspector_draft_block(
     }
 
     None
+}
+
+fn blocking_inspector_drafts(app: &AppState) -> impl Iterator<Item = rf_ui::DraftValidationState> {
+    app.workspace.drafts.fields.values().filter_map(|draft| {
+        let validation = draft_validation(draft);
+        (validation == rf_ui::DraftValidationState::Invalid || draft_is_dirty(draft))
+            .then_some(validation)
+    })
+}
+
+pub(crate) fn workspace_flow_drafts_block_run(app: &AppState) -> bool {
+    app.workspace.flow_plan.draft_blocks_run_and_output()
+        || blocking_inspector_drafts(app).next().is_some()
 }
 
 fn workspace_modeling_readiness_block(app_state: &AppState) -> Option<StudioWorkspaceRunBlocked> {
@@ -856,8 +885,11 @@ fn describe_simulation_mode(mode: SimulationMode) -> &'static str {
 mod tests;
 
 fn workspace_pending_flow_draft_block(app: &AppState) -> Option<StudioWorkspaceRunBlocked> {
-    (app.workspace.flow_plan.has_pending_modular_draft() || app.workspace.flow_plan.has_pending_equation_draft() || app.workspace.flow_plan.has_pending_mixed_draft() || app.workspace.flow_plan.has_pending_single_phase_draft()).then(|| StudioWorkspaceRunBlocked {
-        reason: StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts,
-        message: "Apply or discard the modular plan draft before running; only the applied plan can execute.".into(),
-    })
+    app.workspace
+        .flow_plan
+        .draft_blocks_run_and_output()
+        .then(|| StudioWorkspaceRunBlocked {
+            reason: StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts,
+            message: "Apply or discard the steady-state plan draft before running.".into(),
+        })
 }

@@ -1,6 +1,51 @@
 use super::*;
 
 #[test]
+fn f5_submits_after_one_modeling_readiness_check() {
+    use radishflow_studio::modeling_recommendations::ModelingRecommendationSession;
+
+    let mut app = ready_app_state(&synced_workspace_config());
+    app.screen = StudioShellScreen::Run;
+    app.enable_background_runs();
+    let mut expected =
+        ModelingRecommendationSession::from_checks(app.modeling_problems.checks().clone());
+    expected.recheck(app.platform_host.modeling_inputs());
+
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+
+    assert!(app.background_busy());
+    assert_eq!(app.modeling_problems.checks(), expected.checks());
+    super::background_run::drain(&mut app);
+    assert!(matches!(
+        app.platform_host.modeling_inputs().workspace.flow_result(),
+        rf_ui::result_query::FlowResultView::Current { .. }
+    ));
+}
+
+#[test]
+fn shortcut_readiness_is_rechecked_after_the_workspace_changes() {
+    let mut app = ready_app_state(&synced_workspace_config());
+    let shortcut = StudioGuiShortcut {
+        modifiers: vec![],
+        key: StudioGuiShortcutKey::F5,
+    };
+    let std::ops::ControlFlow::Continue(Some(readiness)) =
+        app.check_modeling_readiness_shortcut(&shortcut)
+    else {
+        panic!("expected ready flow");
+    };
+
+    app.create_blank_project();
+    app.enable_background_runs();
+    app.dispatch_ui_command_with_readiness("run_panel.run_manual".into(), Some(readiness));
+
+    assert!(!app.background_busy());
+    let notice = app.project_open.notice.as_ref().expect("readiness notice");
+    assert_eq!(notice.title, "模型输入未完成");
+    assert!(notice.detail.contains("至少一个单元"));
+}
+
+#[test]
 fn command_surface_interactions_converge_to_same_window_state_for_activate_workspace() {
     let mut apps = ready_command_surface_apps(&lease_expiring_config());
     let initial_window = shared_command_surface_initial_window(&apps);

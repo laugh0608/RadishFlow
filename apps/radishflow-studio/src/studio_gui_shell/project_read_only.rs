@@ -3,16 +3,31 @@ use super::*;
 use radishflow_studio::{StudioH3AssociationEditor, StudioProjectOpen, StudioReadOnlyProject};
 use rf_ui::engineering::EquipmentCaseKey;
 mod association_editor;
+mod detachment;
 mod h3;
 mod h3_flow;
+mod inlet_editor;
 
 use association_editor::{AssociationEditorView, EditorAction};
+
+fn independent_inputs(
+    project: &StudioReadOnlyProject,
+) -> Option<&radishflow_studio::StudioH3Review> {
+    match project {
+        StudioReadOnlyProject::H3(inputs) => Some(inputs),
+        StudioReadOnlyProject::H3Flow(flow) => Some(flow.saved_inputs()),
+        _ => None,
+    }
+}
 
 struct ReviewControls {
     escape: bool,
     edit_available: bool,
+    inlet_available: bool,
+    edit_inlet: Option<inlet_editor::ColdInletEditor>,
     focus_edit: bool,
     edit: Option<EquipmentCaseKey>,
+    unlink: Option<EquipmentCaseKey>,
 }
 
 impl ReviewControls {
@@ -39,6 +54,11 @@ impl ReviewControls {
             if button.clicked() {
                 self.edit = Some(member.clone());
             }
+            if linked
+                && h3::button(ui, tr(locale, "解除流股关联", "Detach stream association")).clicked()
+            {
+                self.unlink = Some(member.clone());
+            }
         }
     }
 }
@@ -50,6 +70,9 @@ pub(super) struct ReadOnlyProjectView {
     pub(super) project: Box<radishflow_studio::StudioReadOnlyProject>,
     h3: h3::ReviewState,
     h3_flow: h3_flow::ReviewState,
+    independent_tab: bool,
+    detachment: Option<detachment::DetachmentView>,
+    inlet_editor: Option<inlet_editor::ColdInletEditor>,
     association_editable: bool,
     editor: Option<AssociationEditorView>,
     focus_edit: bool,
@@ -70,6 +93,9 @@ impl ReadOnlyProjectView {
             project,
             h3: h3::ReviewState::default(),
             h3_flow: h3_flow::ReviewState::default(),
+            independent_tab: false,
+            detachment: None,
+            inlet_editor: None,
             association_editable,
             editor: None,
             focus_edit: false,
@@ -110,7 +136,7 @@ impl ReadyAppState {
     pub(super) fn render_read_only_project(&mut self, ctx: &egui::Context) -> bool {
         if self.read_only_project.is_some() {
             self.render_background_activity(ctx);
-            if self.background_run_details_open {
+            if self.run_log_origin.is_some() {
                 let window = self.platform_host.snapshot().window_model();
                 self.render_bottom_drawer(ctx, &window);
             }
@@ -121,6 +147,22 @@ impl ReadyAppState {
             .is_some_and(ReadOnlyProjectView::has_association_editor)
         {
             self.render_h3_association_editor(ctx);
+            return true;
+        }
+        if self
+            .read_only_project
+            .as_ref()
+            .is_some_and(|v| v.detachment.is_some())
+        {
+            self.render_h3_detachment(ctx);
+            return true;
+        }
+        if self
+            .read_only_project
+            .as_ref()
+            .is_some_and(|v| v.inlet_editor.is_some())
+        {
+            self.render_h3_inlet_editor(ctx);
             return true;
         }
         let Some(view) = &mut self.read_only_project else {
@@ -134,9 +176,19 @@ impl ReadyAppState {
         let escape = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut controls = ReviewControls {
             escape,
+            edit_inlet: None,
+            inlet_available: self.h3_flow_run.is_idle()
+                && self
+                    .platform_host
+                    .modeling_inputs()
+                    .workspace
+                    .document_path
+                    .as_deref()
+                    .is_none_or(|path| !paths_match(path, &view.path)),
             edit_available: view.association_editable && self.h3_flow_run.is_idle(),
             focus_edit: std::mem::take(&mut view.focus_edit),
             edit: None,
+            unlink: None,
         };
         if let Some(notice) = &view.association_notice {
             egui::TopBottomPanel::bottom("h3-association-open-notice").show(ctx, |ui| {
@@ -144,17 +196,52 @@ impl ReadyAppState {
             });
         }
         if let StudioReadOnlyProject::H3Flow(project) = view.project.as_mut() {
+            let idle = project.activity(&self.h3_flow_run).is_none();
+            controls.edit_available &= idle;
+            controls.inlet_available &= idle;
+            if project.saved_inputs().independent_cases().next().is_some() {
+                egui::TopBottomPanel::top("h3-case-kinds").show(ctx, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(
+                            &mut view.independent_tab,
+                            false,
+                            tr(self.locale, "关联工况", "Linked cases"),
+                        );
+                        ui.selectable_value(
+                            &mut view.independent_tab,
+                            true,
+                            tr(self.locale, "独立工况", "Independent cases"),
+                        );
+                    });
+                });
+            }
             let close = close_requested
-                || view.h3_flow.render(
-                    ctx,
-                    project,
-                    &mut self.h3_flow_run,
-                    &view.path,
-                    self.locale,
-                    &mut controls,
-                );
+                || if view.independent_tab {
+                    view.h3.render(
+                        ctx,
+                        project.saved_inputs(),
+                        &view.path,
+                        self.locale,
+                        &mut controls,
+                    )
+                } else {
+                    view.h3_flow.render(
+                        ctx,
+                        project,
+                        &mut self.h3_flow_run,
+                        &view.path,
+                        self.locale,
+                        &mut controls,
+                    )
+                };
             if close {
                 self.close_read_only_project();
+                ctx.request_repaint();
+            } else if let Some(member) = controls.unlink {
+                view.detachment = Some(detachment::DetachmentView::new(member));
+                ctx.request_repaint();
+            } else if let Some(editor) = controls.edit_inlet {
+                view.inlet_editor = Some(editor);
                 ctx.request_repaint();
             } else if let Some(member) = controls.edit {
                 view.enter_association_editor(member);
@@ -174,6 +261,9 @@ impl ReadyAppState {
                 .render(ctx, project, &view.path, self.locale, &mut controls);
             if close || close_requested {
                 self.close_read_only_project();
+            } else if let Some(editor) = controls.edit_inlet {
+                view.inlet_editor = Some(editor);
+                ctx.request_repaint();
             } else if let Some(member) = controls.edit {
                 view.enter_association_editor(member);
                 ctx.request_repaint();
@@ -262,7 +352,7 @@ impl ReadyAppState {
                 editor.detach(&mut self.h3_flow_run);
                 view.editor = None;
                 view.focus_edit = true;
-                self.refresh_h3_review_on_return();
+                self.refresh_h3_review_on_return(false);
             }
             EditorAction::OpenSaved(path, member) => match read_studio_gui_project(&path) {
                 Ok(StudioProjectOpen::ReadOnly(project)) => {
@@ -286,21 +376,33 @@ impl ReadyAppState {
         ctx.request_repaint();
     }
 
-    fn refresh_h3_review_on_return(&mut self) {
+    fn refresh_h3_review_on_return(&mut self, force_reload: bool) {
         let view = self
             .read_only_project
             .as_ref()
-            .expect("returning from association editor");
+            .expect("returning to H3 review");
         let path = view.path.clone();
-        if std::fs::read_to_string(&path)
-            .is_ok_and(|contents| contents == view.project.original_json())
+        if !force_reload
+            && std::fs::read_to_string(&path)
+                .is_ok_and(|contents| contents == view.project.original_json())
         {
             return;
         }
         match read_studio_gui_project(&path) {
             Ok(StudioProjectOpen::ReadOnly(project)) => {
+                let mut next = ReadOnlyProjectView::new(path, project);
+                if (view.independent_tab || matches!(*view.project, StudioReadOnlyProject::H3(_)))
+                    && view.project.metadata().document_id == next.project.metadata().document_id
+                    && let Some(member) = view.h3.selected_member()
+                    && independent_inputs(&next.project)
+                        .and_then(|inputs| inputs.case(member))
+                        .is_some_and(|task| task.case.flow_association.is_none())
+                {
+                    next.h3.select_saved_case(member.clone());
+                    next.independent_tab = true;
+                }
                 self.close_read_only_project();
-                self.read_only_project = Some(ReadOnlyProjectView::new(path, project));
+                self.read_only_project = Some(next);
             }
             result => {
                 self.close_read_only_project();

@@ -1,13 +1,10 @@
 use super::*;
 
+mod distant_port;
+mod sensible_recycle;
+
 fn failed_fixture(name: &str) -> (ReadyAppState, PathBuf) {
-    let path = std::env::temp_dir().join(format!(
-        "rf-b22-{name}-{}.rfproj.json",
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
+    let path = shell_test_project_path(name);
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!(
         "../../examples/flowsheets/failures/{name}.rfproj.json"
     ));
@@ -114,6 +111,80 @@ fn failure_recovery_mutation_navigates_once_and_disabled_retry_does_not_mutate()
 }
 
 #[test]
+fn pending_outlet_repair_preserves_drafts_when_the_same_failure_is_published_again() {
+    let (mut app, path) = failed_fixture("unbound-outlet-port");
+    let original = app.platform_host.snapshot().runtime;
+    let key = "unit:feed-1:name";
+    app.enable_background_runs();
+    app.dispatch_ui_command("inspector.focus_unit:feed-1");
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(key),
+        "Unsubmitted name",
+    );
+    app.dispatch_ui_command("run_panel.recover_failure");
+    // Retain the first confirmation across a real rerun and an identical text edit.
+    // The input checkpoint matches again, but the diagnostic belongs to another run.
+    let pending = app.pending_input_action.take().unwrap();
+    let checkpoint = app.input_checkpoint();
+    app.dispatch_inspector_field_draft_discard(
+        radishflow_studio::inspector_draft_discard_command_id(key),
+    );
+    app.dispatch_ui_command("run_panel.run_manual");
+    assert!(app.background_busy());
+    super::background_run::drain(&mut app);
+    let rerun = app.platform_host.snapshot().runtime;
+    assert_eq!(
+        rerun.run_panel.recovery_action(),
+        original.run_panel.recovery_action()
+    );
+    assert_ne!(rerun.result_review.guard, original.result_review.guard);
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(key),
+        "Unsubmitted name",
+    );
+    assert_eq!(app.input_checkpoint(), checkpoint);
+    let before = app.platform_host.snapshot().runtime.workspace_document;
+    let delayed_request = radishflow_studio::StudioConfirmedInputAction {
+        checkpoint,
+        action: radishflow_studio::StudioInputAction::Repair {
+            action: original.run_panel.recovery_action().unwrap().clone(),
+            failure: original.result_review.guard.unwrap(),
+        },
+    };
+    assert!(!app.execute_confirmed_input_action(delayed_request));
+    assert_eq!(
+        app.platform_host.snapshot().runtime.workspace_document,
+        before
+    );
+
+    app.pending_input_action = Some(pending);
+    app.screen = StudioShellScreen::Run;
+    app.locale = StudioShellLocale::ZhCn;
+    app.confirm_input_action();
+    assert_eq!(
+        app.platform_host.snapshot().runtime.workspace_document,
+        before
+    );
+    assert!(app.pending_input_action.is_none());
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let tree = diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
+    assert!(tree.nodes.iter().any(|(_, node)| {
+        node.value()
+            .is_some_and(|v| v.contains("草稿已保留。请从当前运行诊断重新发起修复。"))
+    }));
+
+    app.dispatch_ui_command("run_panel.recover_failure");
+    assert!(app.pending_input_action.is_some());
+    app.confirm_input_action();
+    let repaired = app.platform_host.snapshot().runtime.workspace_document;
+    assert_eq!(repaired.revision, before.revision + 1);
+    assert_eq!(repaired.stream_count, before.stream_count + 1);
+    assert_eq!(repaired.save_state.pending_input_count, 0);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn failure_recovery_deleted_target_clears_navigation_without_missing_anchor_warning() {
     let (mut app, path) = failed_fixture("orphan-stream");
     app.dispatch_ui_command("inspector.focus_stream:stream-orphan");
@@ -205,7 +276,19 @@ fn diagnostic_frame(
     width: f32,
     events: Vec<egui::Event>,
 ) -> egui::accesskit::TreeUpdate {
-    let output = ctx.run(
+    diagnostic_output(app, ctx, width, events)
+        .platform_output
+        .accesskit_update
+        .unwrap()
+}
+
+fn diagnostic_output(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    width: f32,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run(
         egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(
                 egui::Pos2::ZERO,
@@ -226,8 +309,7 @@ fn diagnostic_frame(
                 app.render_bottom_drawer(ctx, &window);
             }
         },
-    );
-    output.platform_output.accesskit_update.unwrap()
+    )
 }
 
 fn diagnostic_button(

@@ -1,6 +1,6 @@
 # RadishFlow Docs
 
-更新时间：2026-11-23
+更新时间：2026-11-29
 
 ## 先读什么
 
@@ -11,6 +11,8 @@
 3. `topics/README.md`
 4. `guides/studio-quick-start.md`
 5. `architecture/overview.md`
+
+[打开单文件架构与进度图](architecture/architecture-map.html)，可按模块展开、按状态筛选并追踪上下游，按[同步约定](development/agent-collaboration.md#架构进度图同步)随切片及每周复核；商业扩展的仓库划分与接入步骤见[公私边界方案](architecture/commercial-boundary.md)。
 
 阅读原则：
 
@@ -71,7 +73,7 @@ Topics 按“整体规划 → 大专题（一级轨道）→ 子专题（二级�
 | --- | --- |
 | `development/agent-collaboration.md` | Agent 任务推进、操作授权、环境边界、验证选择和文档归位规则 |
 | `development/code-style.md` | 跨语言代码风格、命名、抽象和 review 判断标准 |
-| `development/private-research-resources.md` | 独立私有资料库、索引与公开提交 / 打包隔离 |
+| `development/private-research-resources.md` | 本地资料仓与商业实现仓、资料索引、主仓提交与打包隔离 |
 
 ## Guides
 
@@ -91,7 +93,8 @@ Reference 文档回答“字段、单位、结果、格式分别是什么”，�
 
 | 文档 | 说明 |
 | --- | --- |
-| `reference/headless-cli.md` | 本地无界面查询、建模与参数化运行的命令、JSON 与错误语义 |
+| [本地 CLI](reference/headless-cli.md) | 查询、建模、运行命令与错误语义。固定温压求解计划见 [CLI v4–v6](reference/headless-cli-v4-v6.md) |
+| [项目 v3 工程区](reference/project-v3-engineering.md) | G0/S1 字段、来源与设备输入绑定、结构样本和读写兼容规则 |
 | `reference/units-and-conventions.md` | 当前稳定的单位、相标签、组成与字段后缀约定 |
 | [设备计算表](reference/equipment-calculation-tables.md) | Sizing / Rating / Matrix CSV、JSON 字段、来源版本与输出资格 |
 | `reference/solve-snapshot-results.md` | `SolveSnapshot`、step 输入/输出与结果 DTO 的稳定语义 |

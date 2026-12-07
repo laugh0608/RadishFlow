@@ -416,7 +416,7 @@ impl ProjectFilePicker for EquipmentPicker {
     fn pick_save_project_file(&mut self) -> Option<PathBuf> {
         unreachable!()
     }
-    fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+    fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
         unreachable!()
     }
 }
@@ -668,7 +668,7 @@ fn equipment_export_conversion_failure_precedes_picker_and_preserves_result() {
         fn pick_save_project_file(&mut self) -> Option<PathBuf> {
             unreachable!()
         }
-        fn pick_result_export_file(&mut self) -> Option<PathBuf> {
+        fn pick_result_export_file(&mut self, _: ResultExportFormat) -> Option<PathBuf> {
             unreachable!()
         }
     }
@@ -808,4 +808,15 @@ fn equipment_export_full_frame_renders_confirmation_safe_focus_and_notice() {
             fs::remove_dir_all(file.parent().unwrap()).unwrap();
         }
     }
+}
+
+#[test]
+fn overwrite_confirmation_tracks_export_target() {
+    let (mut app, task, _) = complete_case();
+    calculate(&mut app, &task);
+    let base = path("sizing-target-change", "csv");
+    super::export_overwrite::check_equipment_formats(&mut app, &base, |app, format, path| {
+        export(app, &task, format, path)
+    });
+    fs::remove_dir_all(base.parent().unwrap()).unwrap();
 }

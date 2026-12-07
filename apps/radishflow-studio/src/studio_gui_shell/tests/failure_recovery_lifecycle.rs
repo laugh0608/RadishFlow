@@ -823,6 +823,175 @@ fn invalid_port_signature_recovery_saves_reopens_and_reruns_official_case() {
 }
 
 #[test]
+fn canonical_flash_port_repair_preserves_both_products_through_history_and_reopen() {
+    let path = shell_test_project_path("flash-port-repair");
+    let mut project = feed_heater_flash_binary_hydrocarbon_project();
+    let original = project.document.flowsheet.clone();
+    let flash = project
+        .document
+        .flowsheet
+        .units
+        .get_mut(&"flash-1".into())
+        .unwrap();
+    flash
+        .ports
+        .iter_mut()
+        .find(|p| p.name == "liquid")
+        .unwrap()
+        .name = "legacy-product".into();
+    flash.ports.reverse();
+    write_project_file(&path, &project).unwrap();
+    let mut app = ready_app_state(&project_config(path.clone()));
+    run_and_assert_failure(
+        &mut app,
+        ExpectedFailure {
+            title: "Invalid port signature",
+            primary_code: "solver.connection_validation.invalid_port_signature",
+            recovery_title: Some("Restore canonical ports"),
+            recovery_target: Some(("Unit", "flash-1")),
+        },
+    );
+    app.dispatch_ui_command("run_panel.recover_failure");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    assert_eq!(
+        app.platform_host.document().revision,
+        project.document.revision + 1
+    );
+    app.dispatch_ui_command("edit.undo");
+    assert_eq!(
+        app.platform_host.document().flowsheet,
+        project.document.flowsheet
+    );
+    app.dispatch_ui_command("edit.redo");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    save_project_with_upgrade_consent(&mut app);
+    reopen_and_assert_clean(&mut app, &path);
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    run_and_assert_converged(&mut app);
+    assert_latest_snapshot_has_stream(&app, "stream-vapor");
+    assert_latest_snapshot_has_stream(&app, "stream-liquid");
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
+fn canonical_mixer_port_repair_reconnects_both_feeds_and_reruns_saved_project() {
+    use super::reconnect_picker::{click, frame, node};
+
+    let path = shell_test_project_path("mixer-port-repair");
+    let mut project = rf_store::parse_project_file_json(include_str!(
+        "../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
+    ))
+    .expect("expected double-feed Mixer project fixture");
+    let config = project_config(path.clone());
+    let original = project.document.flowsheet.clone();
+    let initial_revision = project.document.revision;
+    write_project_file(&path, &project).unwrap();
+    let baseline_streams = {
+        let mut healthy = ready_app_state(&config);
+        run_and_assert_converged(&mut healthy);
+        healthy
+            .platform_host
+            .snapshot()
+            .runtime
+            .latest_solve_snapshot
+            .expect("expected healthy Mixer results")
+            .streams
+            .clone()
+    };
+    assert_eq!(baseline_streams.len(), original.streams.len());
+
+    let mixer_id = UnitId::new("mixer-1");
+    let mixer = project.document.flowsheet.units.get_mut(&mixer_id).unwrap();
+    for port in &mut mixer.ports {
+        if matches!(port.name.as_str(), "inlet_a" | "inlet_b") {
+            port.name = format!("legacy-{}", port.name);
+        }
+    }
+    mixer.ports.reverse();
+    write_project_file(&path, &project).unwrap();
+
+    let mut app = ready_app_state(&config);
+    app.locale = StudioShellLocale::En;
+    run_and_assert_failure(
+        &mut app,
+        ExpectedFailure {
+            title: "Invalid port signature",
+            primary_code: "solver.connection_validation.invalid_port_signature",
+            recovery_title: Some("Restore canonical ports"),
+            recovery_target: Some(("Unit", "mixer-1")),
+        },
+    );
+    app.dispatch_ui_command("run_panel.recover_failure");
+    assert_dirty_after_recovery(&app);
+    let mut restored = original.clone();
+    let restored_mixer = restored.units.get_mut(&mixer_id).unwrap();
+    for port in &mut restored_mixer.ports {
+        if matches!(port.name.as_str(), "inlet_a" | "inlet_b") {
+            port.stream_id = None;
+        }
+    }
+    assert_eq!(app.platform_host.document().flowsheet, restored);
+    assert_eq!(app.platform_host.document().revision, initial_revision + 1);
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let press = |app: &mut ReadyAppState, label| {
+        let tree = frame(app, &ctx, None);
+        frame(app, &ctx, Some(click(node(&tree, label))));
+    };
+    app.select_canvas_stream("inspector.focus_stream:stream-feed-a");
+    let before_preview = app.platform_host.modeling_inputs().clone();
+    press(&mut app, "Choose sink port…");
+    press(&mut app, "Mixer · mixer-1:inlet_b");
+    press(&mut app, "Cancel");
+    assert_eq!(app.platform_host.modeling_inputs(), &before_preview);
+
+    press(&mut app, "Choose sink port…");
+    press(&mut app, "Mixer · mixer-1:inlet_a");
+    press(&mut app, "Confirm reconnection");
+    assert_eq!(app.platform_host.document().revision, initial_revision + 2);
+    app.select_canvas_stream("inspector.focus_stream:stream-feed-b");
+    app.dispatch_ui_command("canvas.reconnect_selected_stream");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    assert_eq!(app.platform_host.document().revision, initial_revision + 3);
+
+    app.dispatch_ui_command("edit.undo");
+    app.dispatch_ui_command("edit.undo");
+    assert_eq!(app.platform_host.document().flowsheet, restored);
+    app.dispatch_ui_command("edit.redo");
+    app.dispatch_ui_command("edit.redo");
+    assert_eq!(app.platform_host.document().flowsheet, original);
+    save_project_with_upgrade_consent(&mut app);
+
+    let mut reopened = ready_app_state(&config);
+    assert_eq!(reopened.platform_host.document().flowsheet, original);
+    assert_eq!(
+        reopened.platform_host.document().revision,
+        initial_revision + 7
+    );
+    assert!(
+        reopened
+            .platform_host
+            .snapshot()
+            .runtime
+            .latest_solve_snapshot
+            .is_none()
+    );
+    run_and_assert_converged(&mut reopened);
+    let snapshot = reopened
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("expected recomputed Mixer results");
+    assert_eq!(snapshot.document_revision, initial_revision + 7);
+    assert_eq!(snapshot.streams, baseline_streams);
+
+    fs::remove_file(&path).unwrap();
+    let _ = fs::remove_file(studio_layout_path_for_project(&path));
+}
+
+#[test]
 fn self_loop_recovery_saves_reopens_and_exposes_unbound_inlet_path() {
     let project_path = temporary_failure_project_path("self-loop-recovery");
     write_fixture_project(

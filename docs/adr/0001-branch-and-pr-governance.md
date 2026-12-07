@@ -81,10 +81,10 @@ Accepted
   - `.github/ISSUE_TEMPLATE/config.yml` 开放普通 Issue 用于产品问题与功能建议，并把安全问题单独引导到 GitHub Private Vulnerability Reporting
 - GitHub Actions PR 检查工作流
   - `PR Checks` 在目标分支为 `dev`、`master` 或 `main` 的 Pull Request 上自动触发；目标为 `dev` 的 PR 提供合并前反馈，默认分支 PR 用于阶段稳定化合并，普通 `dev` push 不触发
-  - 当前拆分为 `Repo Hygiene`、三平台 `Rust Baseline`、`.NET Adapter Baseline` 与 `Windows Staging Package` 六个组件，并由 `Candidate Quality` 聚合收口
-  - `Candidate Quality` 使用 `if: always()` 汇总六个组件；治理必须成功，只有计划明确不适用的组件允许 skipped，缺失、失败、取消及应执行却跳过均失败；`master` / `main` ruleset 只绑定该稳定 context
+  - 当前拆分为 `Repo Hygiene`、Linux amd64 与 Windows 的 `Rust Baseline`、`.NET Adapter Baseline` 与 `Windows Staging Package` 五个组件，并由 `Candidate Quality` 聚合收口
+  - `Candidate Quality` 使用 `if: always()` 汇总五个组件；治理必须成功，只有计划明确不适用的组件允许 skipped，缺失、失败、取消及应执行却跳过均失败；`master` / `main` ruleset 只绑定该稳定 context
   - 规范 tag push 暂不自动触发 CI/CD；`Release Checks` 仅保留 `workflow_dispatch` 手动 staging 入口，避免普通内部 staging 或历史 tag 造成误发布信号
-  - 正式 workflow 使用仓库固定 Rust 基线；独立的 `Rust Compatibility` 仅手动检查三平台浮动 `stable`，不加入 `Candidate Quality`，不改变稳定主线完整门禁或触发发布。工具链维护规则见 [Agent 协作指南](../development/agent-collaboration.md#rust-工具链与锁定依赖)
+  - 正式 workflow 使用仓库固定 Rust 基线；独立的 `Rust Compatibility` 仅在 Linux amd64 与 Windows 上手动检查浮动 `stable`，不加入 `Candidate Quality`，不改变稳定主线完整门禁或触发发布。工具链维护规则见 [Agent 协作指南](../development/agent-collaboration.md#rust-工具链与锁定依赖)
 - 文本编码与文件格式检查脚本
   - 正式实现源收口到 Rust `xtask`，`.ps1` 与 `.sh` 仅作为平台包装层
 - 仓库治理检查
@@ -102,16 +102,16 @@ Accepted
 
 | 目标与改动 | 必需的附加检查 |
 | --- | --- |
-| `master` / `main` PR；手动 Release | 三平台 Rust、Windows .NET、Windows Release 打包全部保留 |
+| `master` / `main` PR；手动 Release | Linux amd64 与 Windows Rust、Windows .NET、Windows Release 打包 |
 | `dev`：仅 `docs/**/*.md` 或已列举的根协作文档 | 无；治理与格式仍必需 |
-| `dev`：Studio、`rf-ui`、`rf-canvas` | 三平台 Rust、Windows Release 打包 |
-| `dev`：`tests/rust-integration` | 三平台 Rust |
+| `dev`：Studio、`rf-ui`、`rf-canvas` | Linux amd64 与 Windows Rust、Windows Release 打包 |
+| `dev`：`tests/rust-integration` | Linux amd64 与 Windows Rust |
 | `dev`：`.NET` 适配层 | Windows .NET（含 native build、contract 与 smoke） |
 | 核心 crate、工具链、依赖、验证工具 / 配置及未知路径 | 全部检查 |
 
 混合改动取并集。精确路径列表由 `xtask/src/ci_validation.rs` 维护；不推测未知路径或新依赖的影响。若将 Studio / UI 变为适配层依赖，应同时收紧路由。稳定主线要求、ruleset context、分支角色与回灌规则不变。
 
-PR 中适用的 Rust、.NET 和打包 job 在治理通过后并行；聚合等待全部结果。治理与格式只执行一次，各平台 Clippy / 测试分别保留。手动 Release 保留完整组成与打包前置关系。部分组件结果不冒充全仓或发布验收。
+PR 中适用的 Rust、.NET 和打包 job 在治理通过后并行，聚合等待全部结果。治理与格式只执行一次，Linux amd64 与 Windows 分别执行 Clippy 和测试。手动 Release 在治理、两项 Rust 基线和 .NET 基线通过后打包。macOS 原生验证按 [当前验证基线](../status/current.md#当前验证基线) 在本机留证。
 
 ## 影响
 
@@ -136,3 +136,9 @@ PR 中适用的 Rust、.NET 和打包 job 在治理通过后并行；聚合等�
 - 若后续调整分支角色、PR 目标分支、required checks、回灌策略或稳定主线保护规则，应同步更新本 ADR、根协作入口、贡献指南、PR 模板和 ruleset 说明
 - 稳定主线 PR 未完成回灌时，不把该批次视为拓扑收口完成；发现遗漏应先补回灌，再继续下一批开发
 - 新增同类治理规则时，继续采用“仓库文件声明 + 自动契约检查 + GitHub 设置落地 + ADR 固化”的方式，避免只靠口头约定
+
+## 二进制资产门禁
+
+本仓采用 [Radish 系列资产规则 v1](https://github.com/RadishIntelligence/.github/tree/main/asset-policy/v1)。单个二进制超过 5 MiB 时须登记例外，新增二进制合计超过 10 MiB 时提示复核。本仓的输出路径和例外以 [policy.tsv](../../.radish-assets/policy.tsv) 为准。
+
+新克隆在仓库根目录运行 `git config --local core.hooksPath .githooks` 启用本地钩子。PR 检查会核对新增提交中的资产。可用 `bash .radish-assets/check.sh --staged` 检查暂存区。

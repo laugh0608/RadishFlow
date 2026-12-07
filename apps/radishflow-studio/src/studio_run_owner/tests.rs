@@ -326,6 +326,54 @@ fn automatic_latest_input_eligible_once_but_clear_results_and_detach_do_not_rest
 }
 
 #[test]
+fn automatic_run_waits_for_both_plan_and_inspector_drafts_and_respects_hold() {
+    use rf_solver::equation_oriented::{EquationOptions, FixedBoundary};
+    use rf_ui::flow_plan::{FlowPlanConfiguration, FlowPlanDraft};
+    use rf_ui::{InspectorTarget, StreamInspectorDraftField};
+
+    let mut app = app();
+    let mut owner = StudioRunOwner::default();
+    app.set_simulation_mode(SimulationMode::Active);
+    let stream = rf_types::StreamId::new("stream-feed");
+    app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
+    app.update_stream_inspector_draft(&stream, StreamInspectorDraftField::Name, "pending")
+        .unwrap();
+    let draft = FlowPlanDraft::new(
+        &app.workspace,
+        FlowPlanConfiguration::EquationOriented(EquationOptions::new(FixedBoundary {
+            temperature_k: 300.0,
+            pressure_pa: 650000.0,
+        })),
+    );
+    app.workspace.flow_plan.set_draft(draft);
+    let (root, index) = cache();
+    let submit = owner
+        .submit_flow(
+            &mut app,
+            root,
+            &index,
+            &WorkspaceRunCommand::automatic_preferred(),
+            SystemTime::now(),
+        )
+        .unwrap();
+    assert!(
+        matches!(submit, StudioRunSubmission::Flow(WorkspaceRunSubmission::Blocked(
+        crate::WorkspaceRunBlock::Preflight(ref blocked))) if blocked.reason == crate::StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts)
+    );
+    assert!(!owner.should_attempt_automatic(&app));
+    app.workspace.flow_plan.discard_draft();
+    assert!(!owner.should_attempt_automatic(&app));
+    app.set_simulation_mode(SimulationMode::Hold);
+    app.discard_stream_inspector_draft(&stream, StreamInspectorDraftField::Name)
+        .unwrap();
+    assert!(!owner.should_attempt_automatic(&app));
+    app.set_simulation_mode(SimulationMode::Active);
+    assert!(owner.should_attempt_automatic(&app));
+    owner.detach(&mut app);
+    assert!(!owner.should_attempt_automatic(&app));
+}
+
+#[test]
 fn bounded_history_under_repeated_real_calculations() {
     let mut app = app();
     let mut owner = StudioRunOwner::default();
@@ -336,6 +384,70 @@ fn bounded_history_under_repeated_real_calculations() {
     assert_eq!(owner.history.len(), 8);
     assert_eq!(owner.history.back().unwrap().activity.number, 32);
     assert!(owner.try_close().is_ok());
+}
+
+#[test]
+fn equipment_history_evicts_flow_trace_and_old_controls_but_preserves_current_result() {
+    use crate::{UnitControlReply, UnitRunCommand, WorkspaceRunCancelReply, WorkspaceTraceRecord};
+    use rf_ui::result_query::FlowResultView;
+
+    let mut app = app();
+    let mut owner = StudioRunOwner::default();
+    let (root, index) = cache();
+    let submission = owner
+        .submit_flow(
+            &mut app,
+            root,
+            &index,
+            &WorkspaceRunCommand::manual(PACKAGE),
+            SystemTime::now(),
+        )
+        .unwrap();
+    let StudioRunSubmission::Flow(WorkspaceRunSubmission::Accepted(flow_id)) = submission else {
+        panic!("expected accepted flowsheet run");
+    };
+    drain(&mut owner, &mut app);
+    let id = StudioRunId::Flow(flow_id.clone());
+    let WorkspaceTraceRecord::Recorded(trace) = &owner.flow_run_summary(&flow_id).unwrap().trace
+    else {
+        panic!("expected an execution trace for the finished flow");
+    };
+    let trace = std::sync::Arc::downgrade(trace);
+    for _ in 0..7 {
+        equipment(&mut owner, &mut app);
+        drain(&mut owner, &mut app);
+    }
+    assert_eq!(owner.history().front().unwrap().activity.id, id);
+    assert_eq!(
+        owner.cancel(&mut app, &id),
+        WorkspaceRunCancelReply::AlreadyFinished
+    );
+
+    let last_device = equipment(&mut owner, &mut app);
+    assert!(owner.flow_run_summary(&flow_id).is_some());
+    drain(&mut owner, &mut app);
+    assert_eq!(owner.history().len(), 8);
+    assert_eq!(owner.history().back().unwrap().activity.id, last_device);
+    assert!(owner.history().iter().all(|run| run.activity.id != id));
+    assert_eq!(
+        owner.cancel(&mut app, &id),
+        WorkspaceRunCancelReply::UnknownRun
+    );
+    assert_eq!(
+        owner.control_units(
+            &mut app,
+            &id,
+            UnitRunCommand::Continue { step: 1 },
+            SystemTime::now()
+        ),
+        UnitControlReply::UnknownRun
+    );
+    assert!(owner.flow_run_summary(&flow_id).is_none());
+    assert!(trace.upgrade().is_none());
+    let FlowResultView::Current { origin, .. } = app.workspace.flow_result() else {
+        panic!("expected the accepted flowsheet result to remain current");
+    };
+    assert_eq!(origin.execution().unwrap().run_id, flow_id);
 }
 
 fn gated_device(
@@ -354,11 +466,11 @@ fn gated_device(
         .unwrap();
     let id = StudioRunId::Equipment(request.qualification().id().clone());
     owner.equipment = Some(EquipmentRun::spawn_with(request, execute).unwrap());
-    owner.set_activity(
+    owner.activity = Some(owner.next_activity(
         id.clone(),
         "rating-1 / rating-case-1".into(),
         SystemTime::now(),
-    );
+    ));
     id
 }
 

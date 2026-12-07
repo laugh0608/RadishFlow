@@ -42,6 +42,7 @@ pub use result_review::{
     EquipmentResultGuard, FlowResultGuard, FlowResultReview, equipment_origin_lines,
     flow_origin_lines,
 };
+pub mod outlet_temperature;
 mod run_panel_driver;
 mod solver_bridge;
 mod studio_app_host;
@@ -282,8 +283,8 @@ pub use studio_gui_host::{
     StudioGuiHostWindowOpened,
 };
 pub use studio_gui_layout_store::{
-    load_persisted_canvas_viewport, save_persisted_canvas_unit_positions,
-    save_persisted_canvas_viewport,
+    load_persisted_canvas_viewport, save_persisted_canvas_layout,
+    save_persisted_canvas_unit_positions, save_persisted_canvas_viewport,
 };
 pub use studio_gui_platform_host::{
     StudioGuiPlatformAsyncRound, StudioGuiPlatformAsyncRoundAction,
@@ -469,9 +470,12 @@ pub use workspace_solve_service::{
 pub use property_package_cache_root::PropertyPackageCacheRoot;
 
 pub use workspace_run_owner::{
-    RunAuthorizationRefusal, WorkspaceRunBlock, WorkspaceRunCancelReason, WorkspaceRunCancelReply,
+    RunAuthorizationRefusal, UnitControlReply, UnitRunCommand, UnitRunControl, UnitRunPhase,
+    WorkspaceExecutionTrace, WorkspaceRunBlock, WorkspaceRunCancelReason, WorkspaceRunCancelReply,
     WorkspaceRunOwner, WorkspaceRunPhase, WorkspaceRunProgress, WorkspaceRunState,
-    WorkspaceRunSubmission, WorkspaceRunSummary,
+    WorkspaceRunSubmission, WorkspaceRunSummary, WorkspaceTraceCoverage, WorkspaceTraceDiagnostic,
+    WorkspaceTracePackage, WorkspaceTracePhase, WorkspaceTraceRecord, WorkspaceTraceStep,
+    WorkspaceTraceStop, WorkspaceTraceStreams,
 };
 
 #[cfg(test)]

@@ -100,7 +100,7 @@ impl ReadyAppState {
         self.reconcile_home_case_selection(window);
         self.render_home_app_bar(ctx, window);
         self.render_background_activity(ctx);
-        if self.background_run_details_open {
+        if self.run_log_origin.is_some() {
             self.render_bottom_drawer(ctx, window);
         } else {
             self.render_home_messages(ctx, window);
@@ -768,13 +768,13 @@ impl ReadyAppState {
     }
 
     fn render_home_project_operation_actions(&mut self, ui: &mut egui::Ui) {
-        if self.project_open.pending_confirmation.is_none()
-            && !self.project_open.pending_blank_project_confirmation
-            && self.project_open.pending_save_as_overwrite.is_none()
-            && self
-                .project_open
-                .pending_close_window_confirmation
-                .is_none()
+        if self
+            .project_open
+            .pending_close_window_confirmation
+            .is_some()
+            || (self.project_open.pending_confirmation.is_none()
+                && !self.project_open.pending_blank_project_confirmation
+                && self.project_open.pending_save_as_overwrite.is_none())
         {
             return;
         }
@@ -808,35 +808,9 @@ impl ReadyAppState {
                     self.cancel_pending_blank_project();
                 }
             }
-            if self
-                .project_open
-                .pending_close_window_confirmation
-                .is_some()
-            {
+            if let Some(pending) = &self.project_open.pending_save_as_overwrite {
                 if ui
-                    .button(self.locale.text(ShellText::SaveAndCloseProject))
-                    .clicked()
-                    && self.save_pending_close_window()
-                {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-                if ui
-                    .button(self.locale.text(ShellText::DiscardAndCloseProject))
-                    .clicked()
-                    && self.confirm_pending_close_window()
-                {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-                if ui
-                    .button(self.locale.text(ShellText::CancelCloseProject))
-                    .clicked()
-                {
-                    self.cancel_pending_close_window();
-                }
-            }
-            if self.project_open.pending_save_as_overwrite.is_some() {
-                if ui
-                    .button(self.locale.text(ShellText::ConfirmSaveAsOverwrite))
+                    .button(self.locale.text(pending.button_label()))
                     .clicked()
                 {
                     self.confirm_pending_save_as_overwrite();

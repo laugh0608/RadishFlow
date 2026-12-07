@@ -1,6 +1,6 @@
 # CAPE-OPEN Boundary
 
-更新时间：2026-11-13
+更新时间：2026-11-26
 
 > 本文定义接口边界并保留历史验证说明。具体迭代与验证安排见 [当前状态](../status/current.md)。native 句柄生命周期契约见 [适配层专题](../topics/capeopen-pmc-adapter.md#native-engine-生命周期)。
 
@@ -27,6 +27,17 @@ CAPE-OPEN 定义组件互操作契约，不要求模拟器内部照搬 COM 对�
 “物流对象不实现物性算法”是职责分离，不等于不能提供物性或闪蒸调用入口。Material Object 可将请求交给热力学服务；内部仍可保持“状态数据 + 显式服务”。算法独立于流程拓扑，也不意味着配置不可变或所有任务共享一个可变全局实例。依据为 [Thermo 1.1 规范第 5 节](https://www.colan.org/wp-content/uploads/2015/05/CO_Thermo_1.1_Specification_311.pdf)；实现时同时核对 [官方勘误入口](https://www.colan.org/specifications/thermodynamics-and-physical-properties-interface-specification-v1-1/)。
 
 将物性与单元分开也符合通用模拟架构；例如 [IDAES](https://idaes-pse.readthedocs.io/en/stable/explanations/components/property_package/index.html) 将共享物性参数和各处状态子模型分开组织。这是职责参考，不要求采用其具体类结构。
+
+## CAPE-OPEN 规范参考原件
+
+两套完整说明资料保存在项目所有者的本地资料仓库 `private-resources`。维护者可按下表核对本地 ZIP，公开读者可从固定提交查看原始目录。互操作代码用于校准 IID 和异常契约的示例源码继续放在 `adapters/reference/`。
+
+| 原目录版本 | 文件数 | 本地 ZIP 的 SHA-256 | 原始目录 |
+| --- | ---: | --- | --- |
+| `1.0_Y17-07` | 31 | `1bf1217d084785b77210a7af91cc1b71abc1ab1de0d76db8f5249bbd40705cfc` | [固定版本原件](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/CO_Documentation_set_1.0_Y17-07) |
+| `1.1_Y23-12` | 581 | `3c60dba4dcb99e2ef7581d570c50578f23cf6bf1dcb9072f302e7359ea5781d8` | [固定版本原件](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/CO_Documentation_set_1.1_Y23-12) |
+
+两套 C# 示例附带的 CHM 各有三份。三份不同内容的原件已归入本地资料仓 `RFR-0035`，逐文件清单记录六条原始路径。需要离线查看时按清单取回原件。[CapeOpenMixerExample_CSharp 原始目录](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/CapeOpenMixerExample_CSharp) · [MyCO-CSharp 原始目录](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/MyCO-CSharp)
 
 ## 互操作方向与符合性证据
 
@@ -182,6 +193,7 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - `flowsheet_solve` 按显式 `package_id` 选包，以无回路计划调用 [共享执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。求解成功替换快照。
 - `flowsheet_get_snapshot_json` 与 `stream_get_snapshot_json` 分别导出已加载工程最近成功的整份快照与单股结果。后续求解失败时，该快照仍可读取。本次求解是否成功以 `flowsheet_solve` 返回状态为准。
 - 返回状态码当前分为两层：FFI 前置错误（如空指针、非法 UTF-8、未加载 flowsheet / 未生成 snapshot）与 `rf_types::ErrorCode` 映射的内核错误；结构化错误 JSON 当前会额外带出 `ffiStatus`、`code`、`diagnosticCode`、`relatedUnitIds`、`relatedStreamIds` 与 `relatedPortTargets`
+- 无回路求解的组分校验错误携带出错流股身份。求解步骤合并被消费与明确关联的流股并去重，Feed 无入口时仍在 `relatedStreamIds` 返回出错的出口流股。托管契约验证该流股、单元 ID 和诊断码经异常映射进入 `UnitOperationCalculationFailure`。 [托管回归](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests/ContractTests.NativeExecution.cs)
 - 物性包文件加载验证 manifest / payload 的注册资格。求解所需热力学数据缺失时，`flowsheet_solve` 返回对应内核状态，例如 `RfFfiStatus::Thermo` 与 `ffiStatus=thermo`。
 
 当前这版运行时仍是最小实现，额外明确以下暂时约束：

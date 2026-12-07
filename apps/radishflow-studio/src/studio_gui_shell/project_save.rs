@@ -1,14 +1,51 @@
+use super::file_target::save_target_fingerprint;
 use super::locale::tr;
 use super::*;
 use radishflow_studio::{
     PreparedFlowPlanSave, ProjectSaveCompatibility, StudioDocumentLifecycleCommand,
 };
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SaveTargetReview {
+    workspace: input_departure::ProjectDepartureCheckpoint,
+    target_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct PendingSaveAs {
+    pub(super) path: PathBuf,
+    action: SaveAsAction,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum SaveAsAction {
+    Overwrite {
+        review: Box<SaveTargetReview>,
+        compatibility: Option<ProjectSaveCompatibility>,
+    },
+    Retry,
+}
+
+impl PendingSaveAs {
+    pub(super) fn retry(path: PathBuf) -> Self {
+        Self {
+            path,
+            action: SaveAsAction::Retry,
+        }
+    }
+
+    pub(super) fn button_label(&self) -> ShellText {
+        match self.action {
+            SaveAsAction::Overwrite { .. } => ShellText::ConfirmSaveAsOverwrite,
+            SaveAsAction::Retry => ShellText::RetrySaveAs,
+        }
+    }
+}
+
 pub(super) enum PendingFormatUpgrade {
     Legacy {
-        checkpoint: Box<input_departure::ProjectDepartureCheckpoint>,
+        review: Box<SaveTargetReview>,
         compatibility: ProjectSaveCompatibility,
-        target_contents: Option<Vec<u8>>,
         path: PathBuf,
     },
     FlowPlan {
@@ -18,97 +55,111 @@ pub(super) enum PendingFormatUpgrade {
 }
 
 impl ReadyAppState {
-    pub(super) fn save_project(&mut self) {
+    pub(super) fn save_project(&mut self) -> bool {
         let snapshot = self.platform_host.snapshot();
         let Some(path) = snapshot.runtime.workspace_document.project_path.as_ref() else {
-            self.save_project_as_from_picker();
-            return;
+            return self.save_project_as_from_picker();
         };
-        self.request_save_project_as(PathBuf::from(path), false);
+        self.request_save_project_as(PathBuf::from(path), false)
     }
 
-    pub(super) fn save_project_as_from_picker(&mut self) {
+    pub(super) fn save_project_as_from_picker(&mut self) -> bool {
         if !self.project_dialogs_available() {
-            return;
+            return false;
         }
         let Some(path) = self.project_file_picker.pick_save_project_file() else {
             self.cancel_project_save("Save As canceled", "Current workspace remains open.");
-            return;
+            return false;
         };
-        self.request_save_project_as(path, true);
+        self.request_save_project_as(path, true)
     }
 
-    pub(super) fn request_save_project_as(&mut self, path: PathBuf, confirm_overwrite: bool) {
+    pub(super) fn request_save_project_as(
+        &mut self,
+        path: PathBuf,
+        confirm_overwrite: bool,
+    ) -> bool {
+        self.project_open.pending_save_as_overwrite = None;
+        self.pending_format_upgrade = None;
         if self.read_only_project.is_some() {
-            return;
+            return false;
         }
         let prepared = match self.platform_host.prepare_flow_plan_save(&path) {
             Ok(value) => value.map(Box::new),
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                self.project_open.pending_save_as_overwrite = None;
-                return;
+                return false;
             }
         };
         if let Some(prepared) = prepared {
             let overwrite = prepared.replaces_file() && !self.is_current_project_path(&path);
-            self.project_open.pending_save_as_overwrite = None;
             if overwrite || prepared.compatibility().is_some() {
                 self.pending_format_upgrade = Some(PendingFormatUpgrade::FlowPlan {
                     prepared,
                     overwrite,
                 });
-            } else {
-                self.dispatch_project_save(
-                    path,
-                    StudioDocumentLifecycleCommand::SavePreparedFlowPlan {
-                        prepared,
-                        capability_confirmed: false,
-                    },
-                );
+                return false;
             }
-            return;
-        }
-        if confirm_overwrite && self.save_as_requires_overwrite_confirmation(&path) {
-            self.project_open.pending_save_as_overwrite = Some(path.clone());
-            self.project_open.notice = Some(ProjectOpenNotice {
-                level: ProjectOpenNoticeLevel::Warning,
-                title: "Confirm overwrite".into(),
-                detail: format!(
-                    "Save As target already exists and will be replaced: {}",
-                    path.display()
-                ),
-            });
-            return;
+            return self.dispatch_project_save(
+                path,
+                StudioDocumentLifecycleCommand::SavePreparedFlowPlan {
+                    prepared,
+                    capability_confirmed: false,
+                },
+            );
         }
         let compatibility = match self.platform_host.project_save_compatibility(&path) {
             Ok(value) => value,
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                return;
+                return false;
             }
         };
-        if let Some(compatibility) = compatibility {
-            let target_contents = match read_save_target(&path) {
+        let check_overwrite = confirm_overwrite && !self.is_current_project_path(&path);
+        if check_overwrite || compatibility.is_some() {
+            let target_sha256 = match save_target_fingerprint(&path) {
                 Ok(value) => value,
                 Err(error) => {
-                    self.record_project_save_failure(
-                        path,
-                        &rf_types::RfError::invalid_input(format!("inspect save target: {error}")),
-                    );
-                    return;
+                    self.record_project_save_failure(path, &error);
+                    return false;
                 }
             };
-            self.pending_format_upgrade = Some(PendingFormatUpgrade::Legacy {
-                checkpoint: Box::new(self.project_departure_checkpoint()),
-                compatibility,
-                target_contents,
-                path,
-            });
-            self.project_open.pending_save_as_overwrite = None;
-            return;
+            let overwrite = check_overwrite && target_sha256.is_some();
+            let capture_review = || {
+                Box::new(SaveTargetReview {
+                    workspace: self.project_departure_checkpoint(),
+                    target_sha256,
+                })
+            };
+            if overwrite {
+                let review = capture_review();
+                self.project_open.notice = Some(ProjectOpenNotice {
+                    level: ProjectOpenNoticeLevel::Warning,
+                    title: "Confirm overwrite".into(),
+                    detail: format!(
+                        "Save As target already exists and will be replaced: {}",
+                        path.display()
+                    ),
+                });
+                self.project_open.pending_save_as_overwrite = Some(PendingSaveAs {
+                    path,
+                    action: SaveAsAction::Overwrite {
+                        review,
+                        compatibility,
+                    },
+                });
+                return false;
+            }
+            if let Some(compatibility) = compatibility {
+                self.pending_format_upgrade = Some(PendingFormatUpgrade::Legacy {
+                    path,
+                    review: capture_review(),
+                    compatibility,
+                });
+                return false;
+            }
         }
-        self.execute_project_save(path, false);
+        self.execute_project_save(path, false)
     }
 
     pub(super) fn confirm_format_upgrade(&mut self) -> bool {
@@ -116,9 +167,8 @@ impl ReadyAppState {
             return false;
         };
         let PendingFormatUpgrade::Legacy {
-            checkpoint,
+            review,
             compatibility,
-            target_contents,
             path,
         } = pending
         else {
@@ -133,25 +183,42 @@ impl ReadyAppState {
                 },
             );
         };
-        if self.project_departure_checkpoint() != *checkpoint
-            || self.platform_host.project_save_compatibility(&path).ok()
-                != Some(Some(compatibility))
-            || read_save_target(&path).ok().as_ref() != Some(&target_contents)
-        {
-            self.cancel_project_save("保存目标已失效", "工程或输入已变化，请重新检查后保存。");
-            return false;
-        }
-        self.execute_project_save(path, true)
+        self.validate_save_review(&path, &review, Some(&compatibility))
+            && self.execute_project_save(path, true)
     }
 
-    fn is_current_project_path(&self, path: &std::path::Path) -> bool {
+    fn validate_save_review(
+        &mut self,
+        path: &std::path::Path,
+        review: &SaveTargetReview,
+        compatibility: Option<&ProjectSaveCompatibility>,
+    ) -> bool {
+        if self.project_departure_checkpoint() == review.workspace
+            && save_target_fingerprint(path).is_ok_and(|digest| digest == review.target_sha256)
+            && self
+                .platform_host
+                .project_save_compatibility(path)
+                .is_ok_and(|current| current.as_ref() == compatibility)
+        {
+            return true;
+        }
+        let title = tr(self.locale, "保存目标已失效", "Save confirmation expired");
+        let detail = tr(
+            self.locale,
+            "工程、输入或目标文件已变化或无法核对，请重新检查后保存。",
+            "The workspace or target file changed or could not be verified. Review it before saving again.",
+        );
+        self.cancel_project_save(title, detail);
+        false
+    }
+
+    pub(super) fn is_current_project_path(&self, path: &std::path::Path) -> bool {
         self.platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .project_path
+            .modeling_inputs()
+            .workspace
+            .document_path
             .as_deref()
-            .is_some_and(|current| paths_match(std::path::Path::new(current), path))
+            .is_some_and(|current| paths_match(current, path))
     }
 
     fn execute_project_save(&mut self, path: PathBuf, upgrade: bool) -> bool {
@@ -174,10 +241,6 @@ impl ReadyAppState {
             return false;
         };
         let save_as = !self.is_current_project_path(&path);
-        let prepared_plan = matches!(
-            command,
-            StudioDocumentLifecycleCommand::SavePreparedFlowPlan { .. }
-        );
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::DocumentLifecycle(command),
@@ -199,31 +262,21 @@ impl ReadyAppState {
                     title: if save_as { "Project saved as" } else { "Project saved" }.into(),
                     detail: format!("Saved revision {revision} to {}. 未提交输入 {pending} 项；草稿未写入文件。", path.display()),
                 }));
-                self.persist_saved_canvas_layout();
+                self.persist_saved_canvas_layout(save_as);
                 true
             }
             Err(error) => {
                 self.record_project_save_failure(path, &error);
-                if prepared_plan {
-                    self.project_open.pending_save_as_overwrite = None;
-                }
                 false
             }
         }
     }
 
     fn record_project_save_failure(&mut self, path: PathBuf, error: &rf_types::RfError) {
-        let save_as = self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .project_path
-            .as_deref()
-            .is_none_or(|current| !paths_match(std::path::Path::new(current), &path));
+        let save_as = !self.is_current_project_path(&path);
         self.pending_format_upgrade = None;
         if save_as {
-            self.project_open.pending_save_as_overwrite = Some(path.clone());
+            self.project_open.pending_save_as_overwrite = Some(PendingSaveAs::retry(path.clone()));
         }
         self.platform_host.record_activity_line(format!(
             "{} failed: {error}",
@@ -246,9 +299,32 @@ impl ReadyAppState {
         });
     }
 
-    pub(super) fn confirm_pending_save_as_overwrite(&mut self) {
-        if let Some(path) = self.project_open.pending_save_as_overwrite.take() {
-            self.request_save_project_as(path, false);
+    pub(super) fn confirm_pending_save_as_overwrite(&mut self) -> bool {
+        let Some(PendingSaveAs { path, action }) =
+            self.project_open.pending_save_as_overwrite.take()
+        else {
+            return false;
+        };
+        match action {
+            SaveAsAction::Retry => self.request_save_project_as(path, true),
+            SaveAsAction::Overwrite {
+                review,
+                compatibility,
+            } => {
+                if !self.validate_save_review(&path, &review, compatibility.as_ref()) {
+                    return false;
+                }
+                if let Some(compatibility) = compatibility {
+                    self.pending_format_upgrade = Some(PendingFormatUpgrade::Legacy {
+                        path,
+                        review,
+                        compatibility,
+                    });
+                    false
+                } else {
+                    self.execute_project_save(path, false)
+                }
+            }
         }
     }
 
@@ -267,19 +343,6 @@ impl ReadyAppState {
             title: title.into(),
             detail: detail.into(),
         });
-    }
-
-    fn save_as_requires_overwrite_confirmation(&self, path: &std::path::Path) -> bool {
-        path.exists()
-            && self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .project_path
-                .as_deref()
-                .map(std::path::Path::new)
-                .is_none_or(|current| !paths_match(current, path))
     }
 
     pub(super) fn render_format_upgrade(&mut self, ctx: &egui::Context) -> bool {
@@ -380,7 +443,9 @@ impl ReadyAppState {
                 }
                 if save_as.clicked() {
                     self.pending_format_upgrade = None;
-                    self.save_project_as_from_picker();
+                    if self.save_project_as_from_picker() && self.finish_saved_close() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 }
                 if cancel.clicked() {
                     self.cancel_project_save("已取消升级", "文件、保存基线和草稿保持不变。");
@@ -394,20 +459,7 @@ impl ReadyAppState {
     }
 
     fn confirm_save_and_maybe_close(&mut self, ctx: &egui::Context) {
-        if self.confirm_format_upgrade()
-            && !self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .save_state
-                .needs_close_confirmation()
-            && self
-                .project_open
-                .pending_close_window_confirmation
-                .is_some()
-            && self.finish_saved_close()
-        {
+        if self.confirm_format_upgrade() && self.finish_saved_close() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
@@ -506,7 +558,9 @@ impl ReadyAppState {
                 }
                 if save_as.clicked() {
                     self.pending_format_upgrade = None;
-                    self.save_project_as_from_picker();
+                    if self.save_project_as_from_picker() && self.finish_saved_close() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
                 }
                 if confirm.clicked() {
                     self.confirm_save_and_maybe_close(ctx);
@@ -516,13 +570,5 @@ impl ReadyAppState {
         if response.should_close() && self.pending_format_upgrade.is_some() {
             self.cancel_project_save("Save canceled", "Project file and save baseline preserved.");
         }
-    }
-}
-
-fn read_save_target(path: &std::path::Path) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
     }
 }

@@ -20,7 +20,7 @@ pub(in crate::studio_gui_shell) fn click(id: NodeId) -> egui::Event {
 pub(in crate::studio_gui_shell) fn paint_frame(
     app: &mut ReadyAppState,
     ctx: &egui::Context,
-    event: Option<egui::Event>,
+    events: impl IntoIterator<Item = egui::Event>,
 ) -> egui::FullOutput {
     let window = app.platform_host.snapshot().window_model();
     let output = ctx.run(
@@ -30,7 +30,7 @@ pub(in crate::studio_gui_shell) fn paint_frame(
                 egui::vec2(1440.0, 1200.0),
             )),
             focused: true,
-            events: event.into_iter().collect(),
+            events: events.into_iter().collect(),
             ..Default::default()
         },
         |ctx| {

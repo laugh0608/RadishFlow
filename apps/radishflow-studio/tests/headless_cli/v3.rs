@@ -96,6 +96,106 @@ fn find_step<'a>(request: &'a mut Value, id: &str) -> &'a mut Value {
 }
 
 #[test]
+fn v3_bundled_package_reports_load_rejections_and_replays_after_restoration() {
+    let f = Fixture::empty();
+    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let request = "automation/bundled-tp-flash.request.json";
+    let index = "automation/bundled-tp-flash.index.json";
+    let project = "flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json";
+    for relative in [
+        request,
+        index,
+        project,
+        "sample-components/property-packages/binary-hydrocarbon-lite-v1/manifest.json",
+        "sample-components/property-packages/binary-hydrocarbon-lite-v1/payload.rfpkg",
+    ] {
+        let dest = f.root.join(relative);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(examples.join(relative), dest).unwrap();
+    }
+    let execute = || {
+        let before = inventory(&f.root);
+        let reply = f.command("execute", &f.root.join(request));
+        assert_eq!(inventory(&f.root), before);
+        reply
+    };
+    let (code, baseline) = execute();
+    assert_eq!(code, 0, "{baseline}");
+    let current = &baseline["queries"][0]["value"];
+    assert_eq!(current["status"], "current");
+    assert_eq!(
+        current["origin"]["execution"]["solver_implementation"],
+        concat!(
+            "rf-solver::SequentialModularSolver@",
+            env!("CARGO_PKG_VERSION")
+        )
+    );
+    assert_eq!(
+        current["origin"]["execution"]["package"]["id"],
+        "binary-hydrocarbon-lite-v1"
+    );
+    assert!(!current["fields"].as_array().unwrap().is_empty());
+
+    let index = f.root.join(index);
+    let original = fs::read(&index).unwrap();
+    let mut cache = rf_store::read_auth_cache_index(&index).unwrap();
+    let record = cache.property_packages.pop().unwrap();
+    write_auth_cache_index(&index, &cache).unwrap();
+    let (code, missing) = execute();
+    assert_eq!(code, 3, "{missing}");
+    assert_eq!(
+        missing["error"]["details"]["reason"],
+        "cached_package_missing"
+    );
+    assert_eq!(missing["queries"][0]["value"]["status"], "missing");
+    assert!(missing["queries"][0]["value"].get("origin").is_none());
+
+    let mut expired = record.clone();
+    expired.downloaded_at = UNIX_EPOCH;
+    expired.expires_at = Some(UNIX_EPOCH);
+    let mut remote_only = record;
+    remote_only.source = rf_store::StoredPropertyPackageSource::RemoteEvaluationService;
+    remote_only.payload_relative_path = None;
+    for (record, reason) in [
+        (expired, "has expired"),
+        (remote_only, "requires remote evaluation"),
+    ] {
+        cache.property_packages = vec![record];
+        write_auth_cache_index(&index, &cache).unwrap();
+        let (code, reply) = execute();
+        assert_eq!(code, 4, "{reply}");
+        let step = &reply["steps"][0];
+        let result = &reply["queries"][0]["value"];
+        assert_eq!(step["terminal"], "failed");
+        assert_eq!(step["reception"], "applied");
+        assert_eq!(result["status"], "failed");
+        assert!(result.get("fields").is_none());
+        assert_eq!(
+            result["origin"]["execution"]["solver_implementation"],
+            "not-invoked"
+        );
+        assert!(result["origin"]["execution"]["package"].is_null());
+        assert_eq!(step["diagnostic"], result["diagnostic"]);
+        let diagnostic = &result["diagnostic"];
+        assert_eq!(diagnostic["code"], "workspace.run.property_package_missing");
+        assert!(
+            diagnostic["message"].as_str().unwrap().contains(reason),
+            "{diagnostic}"
+        );
+    }
+
+    fs::write(index, original).unwrap();
+    let query = f.query_v3(
+        project,
+        json!([{"id":"flow","query":{"kind":"results","scope":"flow"}}]),
+    );
+    assert_eq!(query["queries"][0]["value"]["status"], "missing");
+    let (code, replay) = execute();
+    assert_eq!(code, 0, "{replay}");
+    assert_eq!(replay["queries"][0]["value"], *current);
+}
+
+#[test]
 fn v3_process_public_flow_example_builds_runs_and_preserves_all_input_assets() {
     let f = Fixture::new();
     fs::write(
@@ -312,3 +412,4 @@ mod v12;
 mod v13;
 mod v14;
 mod v15;
+mod v16;

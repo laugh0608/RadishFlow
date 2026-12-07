@@ -1,6 +1,6 @@
 # 私有工程资料管理
 
-更新时间：2026-10-23
+更新时间：2026-11-29
 
 用途：规定非公开标准、图书、物性数据、参考模拟与工程依据的本地管理，以及公开仓库的提交和打包边界。
 
@@ -11,6 +11,7 @@
 ## 仓库与访问边界
 
 - 独立资料仓库命名为 `RadishFlowResearch`，本地根目录为 `<RadishFlow>/private-resources/`，拥有自己的 `.git`；不采用 Git 子模块，主仓库不记录 gitlink 或远端地址。
+- 商业实现仓库为 `RadishFlowCommercial`，位于 `<RadishFlow>/private-commercial/`，同样独立初始化于 `dev`、无远端并由本地 pre-push 拒绝推送。商业实现、获准派生参数与客户交付范围见[公私边界方案](../architecture/commercial-boundary.md)。
 - 当前仅限本地管理，不配置远端、不上传资料，也不配置 LFS、云同步或自动下载。今后共享、托管和备份方案按实际使用权限另行审定。
 - 主项目源码许可证不适用于第三方资料。持有文件、能够阅读或存于私有目录，都不表示获得再分发许可；使用权限和技术审阅状态分别登记。
 - 公开构建、基础测试、文档链接检查不得依赖该目录存在。私有验证缺资料时必须明确标为未执行，不能把缺失验证记为 B04 或其他验收通过。
@@ -31,10 +32,10 @@
 
 ## 防误提交
 
-- 主仓库 `.gitignore` 忽略整个 `/private-resources/`；`.gitattributes` 对该目录设置 `export-ignore`，作为 Git 源码归档的额外防线。
+- 主仓库 `.gitignore` 忽略 `/private-resources/` 和 `/private-commercial/`；`.gitattributes` 对两个目录及其内容设置 `export-ignore`，作为 Git 源码归档的额外防线。
 - `cargo run --locked --quiet -p xtask -- check-private-resources` 检查主仓库索引：拒绝私有路径、gitlink，以及指向私有目录的已暂存符号链接；同时确认忽略规则生效。检查在读取文件正文前停止，不打印私有文件名或内容。
 - 正式 `check-repository-governance` / `check-repo` 自动执行该检查，公开 CI 不需要访问私有仓库。
-- 当前维护工作区的 `.git/hooks/pre-commit` 调用版本化的 `scripts/hooks/pre-commit`。其他克隆需自行安装；若已有 hook，应合并调用，不覆盖原有规则。hook 使用离线锁定依赖的 xtask，缺少工具或缓存时提交失败，不自动下载。
+- 当前维护工作区通过 `core.hooksPath=.githooks` 使用版本化 hook。pre-commit 先调用 `scripts/hooks/pre-commit` 检查私有路径，再运行公共资产检查。pre-push 和 PR 的资产差异检查也拒绝两个私仓根条目及其内容。其他克隆启用前先核对本地已有 hook。hook 使用离线锁定依赖的 xtask，缺少工具或缓存时提交失败，不自动下载。
 - 私有仓库当前安装本地 `pre-push` 拒绝推送，并保持没有远端。该 hook 不随克隆自动安装；今后获准上传时应重新审定共享范围和许可。
 
 这些措施防止常见误操作，不是加密或不可绕过的访问控制。`--no-verify`、改名后复制资料、手工压缩、硬链接或外部同步不由 Git 忽略规则自动防护；发布内容仍须审阅。不要把原始资料、提取数据或敏感结果复制到公开源码、测试、日志、PR 或报告中。
@@ -45,7 +46,7 @@
 
 - 打包前执行私有资料边界检查；与正式构建一致使用 `--locked`，允许缓存不全的公开 CI 下载锁定依赖。只有依赖缓存齐全时才适合额外指定离线模式，本地提交 hook 的强制离线约束独立保留。
 - 文档和示例只复制主仓库已跟踪文件；忽略示例目录里的未跟踪临时文件。
-- 输入、输出及其祖先路径不能包含 `private-resources`，也不能通过符号链接或 junction 绕转。
+- 输入、输出及其祖先路径不能包含 `private-resources` 或 `private-commercial`，也不能通过符号链接或 junction 绕转。
 - 拒绝复用已有 staging 目录；必须选择新输出位置，或显式传入原有 `-Clean` 参数清理，避免旧文件混入归档。
 - Studio 二进制与脚本生成的清单仍为明确列出的构建产物；本规则不声称能够识别任意文件内容中的商业数据。
 

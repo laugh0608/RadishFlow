@@ -80,7 +80,9 @@ impl ReadyAppState {
             }
             self.render_run_diagnostic_return_notice(ui, RunDiagnosticSurface::Toolbar);
             self.render_run_diagnostic_return(ui);
+            self.render_execution_trace_return(ui);
             self.render_flow_path_return(ui);
+            self.render_recycle_return(ui);
             self.render_project_operation_strip(ui);
             if self.screen != StudioShellScreen::Equipment
                 && !window.commands.menu_tree.is_empty()
@@ -197,8 +199,8 @@ impl ReadyAppState {
                 StudioGuiWindowContextToolbarItemTarget::FlowsheetModeling => {
                     self.enter_flowsheet_modeling_from_property();
                 }
-                StudioGuiWindowContextToolbarItemTarget::RunLog => {
-                    self.focus_run_bottom_drawer_tab(StudioShellBottomDrawerTab::RunLog);
+                StudioGuiWindowContextToolbarItemTarget::ExecutionTrace => {
+                    self.open_execution_trace();
                 }
                 StudioGuiWindowContextToolbarItemTarget::Convergence => {
                     self.focus_run_bottom_drawer_tab(StudioShellBottomDrawerTab::Convergence);
@@ -553,23 +555,19 @@ impl ReadyAppState {
         ctx: &egui::Context,
         window: &StudioGuiWindowModel,
     ) {
-        let height = workbench_bottom_drawer_height(self.bottom_drawer_tab, window);
+        let height = if self.run_log_origin.is_some() {
+            230.0
+        } else {
+            workbench_bottom_drawer_height(self.bottom_drawer_tab, window)
+        };
         egui::TopBottomPanel::bottom("studio.bottom_drawer")
             .exact_height(height)
             .resizable(false)
             .show(ctx, |ui| {
-                if self.background_run_details_open {
+                if self.run_log_origin.is_some() {
                     ui.horizontal_wrapped(|ui| {
                         ui.strong(self.locale.text(ShellText::RuntimeLog));
-                        if ui
-                            .button(match self.locale {
-                                StudioShellLocale::ZhCn => "收起运行详情",
-                                StudioShellLocale::En => "Close run details",
-                            })
-                            .clicked()
-                        {
-                            self.background_run_details_open = false;
-                        }
+                        self.render_run_log_return(ui);
                     });
                     ui.separator();
                     egui::ScrollArea::vertical()
@@ -965,6 +963,9 @@ impl ReadyAppState {
                     .frame(false),
             )
             .on_hover_text(self.locale.runtime_label(&item.detail).as_ref());
+        if item.kind_label == "Stream" {
+            self.focus_recycle_stream_row(StudioShellScreen::Workbench, &item.target_id, &response);
+        }
         if response.clicked() {
             self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
             self.select_canvas_stream(&item.command_id);
@@ -1214,13 +1215,13 @@ impl ReadyAppState {
     }
 
     fn render_project_operation_strip(&mut self, ui: &mut egui::Ui) {
-        if self.project_open.pending_confirmation.is_none()
-            && !self.project_open.pending_blank_project_confirmation
-            && self.project_open.pending_save_as_overwrite.is_none()
-            && self
-                .project_open
-                .pending_close_window_confirmation
-                .is_none()
+        if self
+            .project_open
+            .pending_close_window_confirmation
+            .is_some()
+            || (self.project_open.pending_confirmation.is_none()
+                && !self.project_open.pending_blank_project_confirmation
+                && self.project_open.pending_save_as_overwrite.is_none())
         {
             return;
         }
@@ -1273,35 +1274,9 @@ impl ReadyAppState {
                     self.cancel_pending_blank_project();
                 }
             }
-            if self
-                .project_open
-                .pending_close_window_confirmation
-                .is_some()
-            {
+            if let Some(pending) = &self.project_open.pending_save_as_overwrite {
                 if ui
-                    .button(self.locale.text(ShellText::SaveAndCloseProject))
-                    .clicked()
-                    && self.save_pending_close_window()
-                {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-                if ui
-                    .button(self.locale.text(ShellText::DiscardAndCloseProject))
-                    .clicked()
-                    && self.confirm_pending_close_window()
-                {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                }
-                if ui
-                    .button(self.locale.text(ShellText::CancelCloseProject))
-                    .clicked()
-                {
-                    self.cancel_pending_close_window();
-                }
-            }
-            if self.project_open.pending_save_as_overwrite.is_some() {
-                if ui
-                    .button(self.locale.text(ShellText::ConfirmSaveAsOverwrite))
+                    .button(self.locale.text(pending.button_label()))
                     .clicked()
                 {
                     self.confirm_pending_save_as_overwrite();
@@ -1318,7 +1293,10 @@ impl ReadyAppState {
 
     fn render_bottom_workbench(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
         let available_width = ui.available_width();
-        if self.bottom_drawer_tab == StudioShellBottomDrawerTab::Diagnostics {
+        if matches!(
+            self.bottom_drawer_tab,
+            StudioShellBottomDrawerTab::Diagnostics | StudioShellBottomDrawerTab::ExecutionTrace
+        ) {
             self.render_bottom_run_information(ui, window);
             return;
         }
@@ -1353,8 +1331,8 @@ impl ReadyAppState {
             );
             ui.selectable_value(
                 &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::RunLog,
-                self.locale.text(ShellText::RuntimeLog),
+                StudioShellBottomDrawerTab::ExecutionTrace,
+                self.locale.runtime_label("Execution trace").as_ref(),
             );
             ui.selectable_value(
                 &mut self.bottom_drawer_tab,
@@ -1391,7 +1369,7 @@ impl ReadyAppState {
             .show(ui, |ui| {
                 match self.bottom_drawer_tab {
                     StudioShellBottomDrawerTab::Messages => self.render_bottom_messages(ui, window),
-                    StudioShellBottomDrawerTab::RunLog => self.render_bottom_run_log(ui, window),
+                    StudioShellBottomDrawerTab::ExecutionTrace => self.render_execution_trace(ui),
                     StudioShellBottomDrawerTab::Convergence => {
                         self.render_bottom_convergence(ui, window)
                     }
@@ -1513,10 +1491,15 @@ impl ReadyAppState {
     }
 
     fn render_bottom_run_log(&self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
-        self.render_background_history(ui);
+        let has_history = self.render_background_history(ui);
         if window.runtime.log_entries.is_empty() {
-            ui.small(self.locale.text(ShellText::NoRuntimeLog));
+            if !has_history {
+                ui.small(self.locale.text(ShellText::NoRuntimeLog));
+            }
             return;
+        }
+        if has_history {
+            ui.separator();
         }
         for entry in window.runtime.log_entries.iter().rev().take(12) {
             render_wrapped_small(
@@ -1684,6 +1667,11 @@ impl ReadyAppState {
                     .id_salt("material-balance-page")
                     .show(ui, |ui| {
                         self.render_flow_plan(ui);
+                        self.render_sensible_failure_targets(ui, window);
+                        self.render_run_diagnostic_return_notice(
+                            ui,
+                            RunDiagnosticSurface::FlowPlan,
+                        );
                         ui.separator();
                         ui.collapsing(
                             if self.locale == StudioShellLocale::ZhCn {
@@ -2042,7 +2030,7 @@ fn workbench_bottom_drawer_height(
 ) -> f32 {
     match tab {
         StudioShellBottomDrawerTab::Messages => 156.0,
-        StudioShellBottomDrawerTab::RunLog => 170.0,
+        StudioShellBottomDrawerTab::ExecutionTrace => 350.0,
         StudioShellBottomDrawerTab::Convergence => 230.0,
         StudioShellBottomDrawerTab::ResultsTable => 250.0,
         StudioShellBottomDrawerTab::Suggestions => 190.0,

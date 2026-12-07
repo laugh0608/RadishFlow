@@ -3,7 +3,7 @@ use std::{
     ops::ControlFlow,
     panic::{AssertUnwindSafe, catch_unwind},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
     },
@@ -18,14 +18,14 @@ pub(super) enum NumericWorkerOutcome<T> {
 }
 pub(super) struct NumericWorkerControl<P> {
     cancelled: Arc<AtomicBool>,
-    progress: SyncSender<P>,
+    progress: Arc<Mutex<Option<P>>>,
 }
 impl<P> NumericWorkerControl<P> {
     pub fn checkpoint(&mut self, progress: P) -> ControlFlow<()> {
         if self.cancelled.load(Ordering::Acquire) {
             return ControlFlow::Break(());
         }
-        let _ = self.progress.try_send(progress);
+        *self.progress.lock().expect("progress slot poisoned") = Some(progress);
         ControlFlow::Continue(())
     }
 }
@@ -33,7 +33,7 @@ pub(super) struct NumericWorker<T, P> {
     cancelled: Arc<AtomicBool>,
     start: SyncSender<bool>,
     result: Receiver<NumericWorkerOutcome<T>>,
-    progress: Receiver<P>,
+    progress: Arc<Mutex<Option<P>>>,
     handle: JoinHandle<()>,
     pub started: bool,
 }
@@ -46,13 +46,14 @@ impl<T: Send + 'static, P: Send + 'static> NumericWorker<T, P> {
         let flag = cancelled.clone();
         let (start, start_rx) = mpsc::sync_channel(1);
         let (result_tx, result) = mpsc::sync_channel(1);
-        let (progress_tx, progress) = mpsc::sync_channel(1);
+        let progress = Arc::new(Mutex::new(None));
+        let worker_progress = Arc::clone(&progress);
         let handle = thread::Builder::new().name(name.into()).spawn(move || {
             let terminal = catch_unwind(AssertUnwindSafe(|| {
                 if start_rx.recv().unwrap_or(false) && !flag.load(Ordering::Acquire) {
                     NumericWorkerOutcome::Completed(execute(&mut NumericWorkerControl {
                         cancelled: flag,
-                        progress: progress_tx,
+                        progress: worker_progress,
                     }))
                 } else {
                     NumericWorkerOutcome::Cancelled
@@ -80,7 +81,7 @@ impl<T: Send + 'static, P: Send + 'static> NumericWorker<T, P> {
         }
     }
     pub fn progress(&self) -> Option<P> {
-        self.progress.try_iter().last()
+        self.progress.lock().expect("progress slot poisoned").take()
     }
     pub fn is_finished(&self) -> bool {
         self.handle.is_finished()

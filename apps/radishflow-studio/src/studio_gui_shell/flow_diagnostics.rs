@@ -7,6 +7,7 @@ use radishflow_studio::modeling_specifications::SpecificationTarget;
 pub(super) enum RunDiagnosticSurface {
     Toolbar,
     Drawer,
+    FlowPlan,
     Runtime(StudioGuiWindowAreaId),
 }
 
@@ -15,8 +16,9 @@ pub(super) struct RunDiagnosticNavigation {
     window: Option<StudioWindowHostId>,
     drawer: StudioShellBottomDrawerTab,
     inspector: StudioShellRightSidebarTab,
+    variable_browser_open: bool,
     runtime_details: bool,
-    background_details: bool,
+    run_log_origin: Option<RunLogOrigin>,
     surface: RunDiagnosticSurface,
     button: egui::Id,
     action: StudioGuiWindowCommandActionModel,
@@ -55,6 +57,13 @@ impl ReadyAppState {
         ui.horizontal_wrapped(|ui| {
             ui.strong(self.locale.text(title));
             render_wrapped_label(ui, &window.runtime.workspace_document.flowsheet_name);
+            if self.screen == StudioShellScreen::Results
+                && ui
+                    .button(text(self.locale, "计算过程", "Execution trace"))
+                    .clicked()
+            {
+                self.open_execution_trace();
+            }
             if ui
                 .button(text(self.locale, "运行诊断", "Run diagnostics"))
                 .clicked()
@@ -66,7 +75,7 @@ impl ReadyAppState {
 
     pub(super) fn open_flow_diagnostics(&mut self) {
         self.bottom_drawer_tab = StudioShellBottomDrawerTab::Diagnostics;
-        self.background_run_details_open = false;
+        self.run_log_origin = None;
         self.modeling_problems.set_runtime_details(true);
     }
 
@@ -74,6 +83,20 @@ impl ReadyAppState {
         self.run_diagnostic_navigation
             .as_ref()
             .is_some_and(|navigation| navigation.phase == ReturnPhase::AtTarget)
+    }
+
+    pub(super) fn current_run_diagnostic_port(&self, unit_id: &str) -> Option<&str> {
+        let origin = self.run_diagnostic_navigation.as_ref()?;
+        let SpecificationTarget::Port(port) = &origin.target else {
+            return None;
+        };
+        (origin.phase == ReturnPhase::AtTarget
+            && port.unit_id.as_str() == unit_id
+            && origin.window == self.current_window_id()
+            && origin
+                .action
+                .result_is_current(&self.platform_host.modeling_inputs().workspace))
+        .then_some(port.port_name.as_str())
     }
 
     pub(super) fn render_run_diagnostic_return(&mut self, ui: &mut egui::Ui) {
@@ -109,7 +132,8 @@ impl ReadyAppState {
         self.screen = navigation.screen;
         self.bottom_drawer_tab = navigation.drawer;
         self.right_sidebar_tab = navigation.inspector;
-        self.background_run_details_open = navigation.background_details;
+        self.variable_browser.open = navigation.variable_browser_open;
+        self.run_log_origin = navigation.run_log_origin;
         self.modeling_problems
             .set_runtime_details(navigation.runtime_details);
         let workspace = &self.platform_host.modeling_inputs().workspace;
@@ -165,8 +189,9 @@ impl ReadyAppState {
             window: self.current_window_id(),
             drawer: self.bottom_drawer_tab,
             inspector: self.right_sidebar_tab,
+            variable_browser_open: self.variable_browser.open,
             runtime_details: self.modeling_problems.runtime_details(),
-            background_details: self.background_run_details_open,
+            run_log_origin: self.run_log_origin,
             surface,
             button,
             action: action.clone(),
@@ -175,13 +200,17 @@ impl ReadyAppState {
         };
         self.dispatch_result_action(action);
         self.screen = StudioShellScreen::Workbench;
+        if let SpecificationTarget::Stream(id) = &target {
+            self.flow_path.select(self.current_window_id(), id.clone());
+        }
         self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+        self.variable_browser.open = false;
         if let Some(view) = origin.window.map(rf_ui::DisplayUnitViewId) {
             self.unit_settings.closed_inspectors.remove(&view);
         }
         if matches!(target, SpecificationTarget::Port(_)) {
             self.bottom_drawer_tab = StudioShellBottomDrawerTab::Diagnostics;
-            self.background_run_details_open = false;
+            self.run_log_origin = None;
             self.modeling_problems.set_runtime_details(false);
         }
         self.modeling_problems.show_destination(target);
@@ -200,7 +229,7 @@ impl ReadyAppState {
                         || (navigation.drawer == self.bottom_drawer_tab
                             && navigation.runtime_details
                                 == self.modeling_problems.runtime_details()
-                            && navigation.background_details == self.background_run_details_open))
+                            && navigation.run_log_origin == self.run_log_origin))
             })
     }
 

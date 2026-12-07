@@ -11,21 +11,33 @@ use rf_solver::single_phase_recycle::SinglePhaseTearBinding;
 use rf_types::units::{ALL_UNITS, MeasurementUnit, from_canonical};
 use rf_types::{DiagnosticPortTarget, PortDirection, PortKind, StreamId};
 use rf_ui::flow_plan::*;
+mod balance_failure;
 mod connection;
 mod equation_oriented;
 pub(super) mod equation_results;
 mod mixed;
 mod mixed_recycle;
 pub(super) mod mixed_results;
+pub(super) mod partitioned_residuals;
+mod partitioned_results;
+mod readiness;
+mod recycle_review;
 mod results;
+mod sensible_energy;
+mod sensible_tear;
+mod sensible_unit_balance;
 mod simultaneous;
 mod single_phase;
+mod tear_bindings;
 use simultaneous::PlanMethod;
 pub(super) mod modular_results;
 
 #[derive(Default)]
 pub(super) struct FlowPlanPanelState {
+    recycle: recycle_review::RecycleReview,
+    applied_readiness: readiness::AppliedPlanReadiness,
     notice: Option<String>,
+    restore_apply_focus: bool,
     pub(super) adoption: Option<radishflow_studio::equation_actions::EquationAdoptionPreview>,
     adoption_focus_first: bool,
     stream: String,
@@ -36,6 +48,14 @@ fn tr(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
     if zh { cn } else { en }
 }
 impl ReadyAppState {
+    pub(super) fn flow_plan_draft_blocks_run_and_output(&self) -> bool {
+        self.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_plan
+            .draft_blocks_run_and_output()
+    }
+
     fn plan_action(&mut self, action: Action) -> bool {
         match self.platform_host.background_run_action(action) {
             Ok(_) => {
@@ -99,6 +119,7 @@ impl ReadyAppState {
             if run.clicked() {
                 self.dispatch_ui_command("run_panel.run_manual");
             }
+            self.start_paused_button(ui);
             ui.label(format!(
                 "{}: {}",
                 tr(zh, "已应用", "Applied"),
@@ -132,6 +153,9 @@ impl ReadyAppState {
                 },
             );
         });
+        if editable && self.background_runs.is_some() && current == FlowPlanConfiguration::Acyclic {
+            self.render_temperature_watch(ui);
+        }
         self.render_feed_package_problem_entry(ui);
         if applied_recycle {
             ui.small(tr(
@@ -216,39 +240,7 @@ impl ReadyAppState {
             .workspace
             .document
             .flowsheet;
-        let bindings: Vec<_> = flow
-            .streams
-            .keys()
-            .filter_map(|stream| {
-                let ports: Vec<_> = flow
-                    .units
-                    .values()
-                    .flat_map(|u| {
-                        u.ports
-                            .iter()
-                            .filter(|p| {
-                                p.kind == PortKind::Material && p.stream_id.as_ref() == Some(stream)
-                            })
-                            .map(move |p| (u.id.clone(), p.name.clone(), p.direction))
-                    })
-                    .collect();
-                let sources: Vec<_> = ports
-                    .iter()
-                    .filter(|p| p.2 == PortDirection::Outlet)
-                    .collect();
-                let sinks: Vec<_> = ports
-                    .iter()
-                    .filter(|p| p.2 == PortDirection::Inlet)
-                    .collect();
-                (sources.len() == 1 && sinks.len() == 1).then(|| TearSpecification {
-                    stream_id: stream.clone(),
-                    source: DiagnosticPortTarget::new(sources[0].0.clone(), sources[0].1.clone()),
-                    sink: DiagnosticPortTarget::new(sinks[0].0.clone(), sinks[0].1.clone()),
-                    initial_component_flows_mol_s: None,
-                    component_scales_mol_s: None,
-                })
-            })
-            .collect();
+        let bindings = tear_bindings::candidates(flow);
         let mut apply_requested = false;
         let sensible_tears: Vec<_> = bindings
             .iter()
@@ -370,23 +362,13 @@ impl ReadyAppState {
         draft.replace_candidate(candidate);
         let configuration = draft.configuration();
         let pending = draft.is_pending(&current);
-        if pending
-            && (matches!(
-                draft.candidate(),
-                FlowPlanConfiguration::Simultaneous(_)
-                    | FlowPlanConfiguration::EquationOriented(_)
-                    | FlowPlanConfiguration::Mixed(_)
-                    | FlowPlanConfiguration::SinglePhase(_)
-                    | FlowPlanConfiguration::SinglePhaseRecycle(_)
-            ) || matches!(
-                current,
-                FlowPlanConfiguration::Simultaneous(_)
-                    | FlowPlanConfiguration::EquationOriented(_)
-                    | FlowPlanConfiguration::Mixed(_)
-                    | FlowPlanConfiguration::SinglePhase(_)
-                    | FlowPlanConfiguration::SinglePhaseRecycle(_)
-            ))
-        {
+        if draft != original {
+            self.plan_action(Action::FlowPlanDraft {
+                access,
+                draft: Some(draft.clone()),
+            });
+        }
+        if pending && self.flow_plan_draft_blocks_run_and_output() {
             ui.label(tr(zh, "先应用或放弃草稿，才可 Run / F5 或输出当前结果；保存仅写正式配置。", "Apply or discard the draft before Run / F5 or current output. Save writes only formal configuration."));
         } else if pending {
             ui.label(tr(zh,"草稿未应用；Run/F5 使用已应用计划。保存保留草稿，只写正式配置。","Draft is not applied. Run/F5 uses the applied plan. Save writes formal configuration and preserves drafts."));
@@ -394,29 +376,43 @@ impl ReadyAppState {
         if let Err(error) = &configuration {
             ui.colored_label(egui::Color32::DARK_RED, error.to_string());
         }
-        if draft != original {
-            self.plan_action(Action::FlowPlanDraft {
-                access,
-                draft: Some(draft.clone()),
-            });
-        }
         ui.horizontal_wrapped(|ui| {
             let can_apply = editable && pending && configuration.is_ok();
-            let apply = ui.add_enabled(
-                can_apply,
-                egui::Button::new(tr(zh, "应用计划", "Apply plan")),
-            );
+            let restore_focus = std::mem::take(&mut self.flow_plan.restore_apply_focus);
+            let title = tr(zh, "应用计划", "Apply plan");
+            let apply = if editable
+                && !pending
+                && (restore_focus || ui.memory(|m| m.has_focus(ui.next_auto_id())))
+            {
+                // Keep the just-used button in the tab sequence until focus moves on.
+                let response = ui.add(
+                    egui::Button::new(egui::RichText::new(title).weak())
+                        .sense(egui::Sense::focusable_noninteractive()),
+                );
+                ui.ctx()
+                    .accesskit_node_builder(response.id, |node| node.set_disabled());
+                if restore_focus {
+                    response.request_focus();
+                }
+                response
+            } else {
+                ui.add_enabled(can_apply, egui::Button::new(title))
+            };
             reveal_plan_focus(&apply);
             let rejected = if can_apply
                 && (apply.clicked() || apply_requested || equation_submission.is_some())
             {
-                !self.plan_action(Action::ConfigureFlowPlan {
+                let applied = self.plan_action(Action::ConfigureFlowPlan {
                     expected: draft.context().clone(),
                     access,
                     command: FlowPlanCommand::Apply(
                         configuration.clone().expect("enabled valid draft"),
                     ),
-                })
+                });
+                if applied && apply.clicked() && apply.has_focus() {
+                    self.flow_plan.restore_apply_focus = true;
+                }
+                !applied
             } else {
                 configuration.is_err()
             };
@@ -474,18 +470,7 @@ impl ReadyAppState {
             }
         });
         let workspace = &self.platform_host.modeling_inputs().workspace;
-        match workspace
-            .flow_plan
-            .current()
-            .validate_for(&workspace.document.flowsheet)
-        {
-            Ok(()) => {
-                ui.label(tr(zh,"计划拓扑与绑定已就绪；运行时继续检查输入与物性。","Plan topology and bindings ready; runtime also checks physical inputs and property package."));
-            }
-            Err(error) => {
-                ui.label(format!("{}: {error}", tr(zh, "尚未就绪", "Not ready")));
-            }
-        }
+        readiness::render_applied_plan(ui, workspace, &mut self.flow_plan.applied_readiness, zh);
         self.render_exact_connection(ui, access);
         self.render_flow_results(ui);
         self.render_equation_adoption(ui.ctx());

@@ -1,3 +1,5 @@
+use std::ops::ControlFlow;
+
 use super::*;
 use radishflow_studio::{
     StudioModelingFocusTarget as ModelingFocusTarget,
@@ -5,6 +7,19 @@ use radishflow_studio::{
     studio_modeling_run_blocked_detail_en, studio_modeling_run_blocked_detail_zh,
     studio_modeling_run_blocked_title_en, studio_modeling_run_blocked_title_zh,
 };
+
+/// A successful check carried only through the same shortcut dispatch.
+pub(super) struct CheckedModelingReadiness {
+    command_id: &'static str,
+    qualification: rf_ui::FlowExecutionQualification,
+}
+
+impl CheckedModelingReadiness {
+    pub(super) fn applies_to(&self, command_id: &str, workspace: &rf_ui::WorkspaceState) -> bool {
+        self.command_id == command_id
+            && self.qualification == workspace.flow_execution_qualification()
+    }
+}
 
 impl ReadyAppState {
     pub(super) fn refresh_active_modeling_readiness_notice(&mut self) {
@@ -39,20 +54,38 @@ impl ReadyAppState {
         })
     }
 
-    pub(super) fn intercept_modeling_readiness_shortcut_if_needed(
+    pub(super) fn check_modeling_readiness_shortcut(
         &mut self,
         shortcut: &StudioGuiShortcut,
-    ) -> bool {
+    ) -> ControlFlow<(), Option<CheckedModelingReadiness>> {
         let Some(command_id) = modeling_readiness_run_command_from_shortcut(shortcut) else {
-            return false;
+            return ControlFlow::Continue(None);
         };
-        self.intercept_modeling_readiness_run_if_needed(command_id)
+        if self.intercept_modeling_readiness_run_if_needed(command_id) {
+            return ControlFlow::Break(());
+        }
+        let checked =
+            self.modeling_problems
+                .checks()
+                .current_report()
+                .map(|_| CheckedModelingReadiness {
+                    command_id,
+                    qualification: self
+                        .platform_host
+                        .modeling_inputs()
+                        .workspace
+                        .flow_execution_qualification(),
+                });
+        ControlFlow::Continue(checked)
     }
 
     pub(super) fn intercept_modeling_readiness_run_if_needed(&mut self, command_id: &str) -> bool {
         if !matches!(
             command_id,
-            "run_panel.run_manual" | "run_panel.resume_workspace"
+            "run_panel.run_manual"
+                | background_run::START_PAUSED
+                | temperature_watch::START
+                | "run_panel.resume_workspace"
         ) {
             return false;
         }

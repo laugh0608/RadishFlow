@@ -3,6 +3,7 @@
 mod equipment;
 mod material;
 mod numeric_worker;
+use crate::workspace_run_owner::FlowSubmissionError;
 use crate::{
     PropertyPackageCacheRoot, WorkspaceExecutionOutcome, WorkspaceRunCommand, WorkspaceRunOwner,
     WorkspaceRunPhase, WorkspaceRunSubmission,
@@ -40,6 +41,7 @@ pub enum StudioRunOutcome {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StudioRunActivity {
+    pub unit_control: Option<crate::UnitRunControl>,
     pub id: StudioRunId,
     pub number: u64,
     pub target: String,
@@ -76,6 +78,7 @@ pub struct StudioRunOwner {
     next_number: u64,
     accepting: bool,
     last_auto_attempt: Option<(FlowRunQualification, Option<rf_ui::SolvePendingReason>)>,
+    waiting_for_flow_drafts: bool,
 }
 impl std::fmt::Debug for StudioRunOwner {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -95,6 +98,7 @@ impl Default for StudioRunOwner {
             next_number: 0,
             accepting: true,
             last_auto_attempt: None,
+            waiting_for_flow_drafts: false,
         }
     }
 }
@@ -121,25 +125,54 @@ impl StudioRunOwner {
                 WorkspaceRunPhase::Preparing
             }
         } else {
-            self.flow.state()?.phase
+            let run = self.flow.state()?;
+            activity.unit_control = run.unit_control;
+            run.phase
         };
         Some(activity)
     }
     pub fn history(&self) -> &VecDeque<StudioRunSummary> {
         &self.history
     }
-    fn set_activity(&mut self, id: StudioRunId, target: String, now: SystemTime) {
+    pub fn flow_run_summary(&self, id: &FlowRunId) -> Option<&crate::WorkspaceRunSummary> {
+        self.flow
+            .history()
+            .iter()
+            .find(|summary| &summary.run_id == id)
+    }
+    fn next_activity(
+        &mut self,
+        id: StudioRunId,
+        target: String,
+        now: SystemTime,
+    ) -> StudioRunActivity {
         self.next_number = self
             .next_number
             .checked_add(1)
             .expect("run display counter exhausted");
-        self.activity = Some(StudioRunActivity {
+        StudioRunActivity {
+            unit_control: None,
             id,
             number: self.next_number,
             target,
             phase: WorkspaceRunPhase::Preparing,
             submitted_at: now,
             cancel_requested_at: None,
+        }
+    }
+    fn record_start_failure(
+        &mut self,
+        activity: StudioRunActivity,
+        applied: bool,
+        diagnostic_code: Option<String>,
+    ) {
+        self.record_terminal(StudioRunSummary {
+            finished_at: activity.submitted_at,
+            activity,
+            outcome: StudioRunOutcome::InfrastructureFailed,
+            applied,
+            cancellation: None,
+            diagnostic_code,
         });
     }
     pub fn submit_flow(
@@ -150,6 +183,18 @@ impl StudioRunOwner {
         command: &WorkspaceRunCommand,
         now: SystemTime,
     ) -> RfResult<StudioRunSubmission> {
+        self.submit_flow_typed(app, root, index, command, now)
+            .map_err(FlowSubmissionError::into_error)
+    }
+
+    pub(crate) fn submit_flow_typed(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        command: &WorkspaceRunCommand,
+        now: SystemTime,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
         if !self.accepting {
             return Ok(StudioRunSubmission::Closing);
         }
@@ -171,19 +216,90 @@ impl StudioRunOwner {
                 self.activity.as_ref().expect("occupied slot").id.clone(),
             ));
         }
-        let submission = self.flow.submit_cached(app, root, index, command, now)?;
-        if let WorkspaceRunSubmission::Accepted(id) = &submission {
-            self.set_activity(
+        let submission = self.track_flow_submission(app, now, |flow, app| {
+            flow.submit_cached_typed(app, root, index, command, now)
+        });
+        // Preparation can fail before a run ID exists, leaving the same input pending.
+        if command.trigger == crate::WorkspaceSolveTrigger::Automatic && submission.is_err() {
+            self.record_automatic_attempt(app);
+        }
+        submission
+    }
+
+    pub(crate) fn resume_flow(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        package_id: &str,
+        now: SystemTime,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
+        if !self.accepting {
+            return Ok(StudioRunSubmission::Closing);
+        }
+        if let Some(activity) = &self.activity {
+            return Ok(StudioRunSubmission::Busy(activity.id.clone()));
+        }
+        self.track_flow_submission(app, now, |flow, app| {
+            flow.submit_selected_cached(
+                app,
+                root,
+                index,
+                package_id.to_owned(),
+                crate::workspace_run_owner::CachedFlowStart::Resume,
+                now,
+            )
+        })
+    }
+
+    fn track_flow_submission(
+        &mut self,
+        app: &mut AppState,
+        now: SystemTime,
+        submit: impl FnOnce(
+            &mut WorkspaceRunOwner,
+            &mut AppState,
+        ) -> Result<WorkspaceRunSubmission, FlowSubmissionError>,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
+        let result = submit(&mut self.flow, app);
+        if let Err(FlowSubmissionError::WorkerStart {
+            id,
+            disposition,
+            error,
+        }) = &result
+        {
+            let activity = self.next_activity(
                 StudioRunId::Flow(id.clone()),
                 app.workspace.document.metadata.title.clone(),
                 now,
             );
+            self.record_start_failure(
+                activity,
+                *disposition == rf_ui::FlowRunDisposition::Applied,
+                error.context().diagnostic_code().map(str::to_owned),
+            );
         }
-        if !matches!(submission, WorkspaceRunSubmission::Busy(_)) {
-            self.last_auto_attempt = Some((
-                app.flow_run_qualification(),
-                app.workspace.solve_session.pending_reason,
+        let submission = result?;
+        if let WorkspaceRunSubmission::Accepted(id) = &submission {
+            self.activity = Some(self.next_activity(
+                StudioRunId::Flow(id.clone()),
+                app.workspace.document.metadata.title.clone(),
+                now,
             ));
+        }
+        match &submission {
+            WorkspaceRunSubmission::Busy(_) => {}
+            WorkspaceRunSubmission::Blocked(crate::WorkspaceRunBlock::Preflight(blocked))
+                if matches!(
+                    blocked.reason,
+                    crate::StudioWorkspaceRunBlockedReason::PendingInspectorDrafts
+                        | crate::StudioWorkspaceRunBlockedReason::PendingFlowPlanDrafts
+                ) =>
+            {
+                // Discarding a draft can reopen preflight without changing the input revision.
+                self.waiting_for_flow_drafts = true;
+            }
+            _ => self.record_automatic_attempt(app),
         }
         Ok(StudioRunSubmission::Flow(submission))
     }
@@ -272,22 +388,49 @@ impl StudioRunOwner {
             qualification.member().task_id.as_str(),
             qualification.member().case_id.as_str()
         );
+        let activity = self.next_activity(id.clone(), target, now);
         match spawn(request) {
             Ok(run) => {
                 self.equipment = Some(run);
-                self.set_activity(id.clone(), target, now);
+                self.activity = Some(activity);
             }
             Err(error) => {
                 workspace.engineering.revoke_calculation(&qualification);
-                return Err(EquipmentRunError::StartFailed {
-                    id,
-                    error: RfError::invalid_input(format!(
-                        "Could not start equipment worker: {error}"
-                    )),
-                });
+                let error =
+                    RfError::invalid_input(format!("Could not start equipment worker: {error}"))
+                        .with_diagnostic_code("equipment.worker_start_failed");
+                self.record_start_failure(
+                    activity,
+                    false,
+                    error.context().diagnostic_code().map(str::to_owned),
+                );
+                return Err(EquipmentRunError::StartFailed { id, error });
             }
         }
         Ok(StudioRunSubmission::Accepted(id))
+    }
+    pub(crate) fn arm_new_temperature_condition(
+        &self,
+        id: &StudioRunId,
+        condition: crate::outlet_temperature::TemperatureCondition,
+    ) {
+        let StudioRunId::Flow(id) = id else {
+            unreachable!("accepted manual flow")
+        };
+        self.flow.arm_new_temperature_condition(id, condition);
+    }
+
+    pub(crate) fn control_units(
+        &mut self,
+        app: &mut AppState,
+        id: &StudioRunId,
+        command: crate::UnitRunCommand,
+        now: SystemTime,
+    ) -> crate::UnitControlReply {
+        match id {
+            StudioRunId::Flow(id) => self.flow.control_units(app, id, command, now),
+            _ => crate::UnitControlReply::Unsupported,
+        }
     }
     pub fn cancel(
         &mut self,
@@ -352,10 +495,7 @@ impl StudioRunOwner {
         if let Some(run) = &mut self.equipment {
             run.cancel(Some(app), crate::WorkspaceRunCancelReason::Detached);
         }
-        self.last_auto_attempt = Some((
-            app.flow_run_qualification(),
-            app.workspace.solve_session.pending_reason,
-        ));
+        self.record_automatic_attempt(app);
         if let Some(activity) = &mut self.activity {
             activity
                 .cancel_requested_at
@@ -364,10 +504,7 @@ impl StudioRunOwner {
     }
     pub fn begin_shutdown(&mut self, app: &mut AppState) {
         self.accepting = false;
-        self.last_auto_attempt = Some((
-            app.flow_run_qualification(),
-            app.workspace.solve_session.pending_reason,
-        ));
+        self.record_automatic_attempt(app);
         if let Some(activity) = &mut self.activity {
             activity
                 .cancel_requested_at
@@ -461,7 +598,7 @@ impl StudioRunOwner {
                     format!("Equipment {}: {outcome:?}", activity.target),
                 );
             }
-            self.history.push_back(StudioRunSummary {
+            self.record_terminal(StudioRunSummary {
                 activity,
                 outcome,
                 applied,
@@ -469,14 +606,33 @@ impl StudioRunOwner {
                 cancellation,
                 diagnostic_code,
             });
-            while self.history.len() > 8 {
-                self.history.pop_front();
-            }
             true
         } else {
             false
         }
     }
+    fn record_terminal(&mut self, summary: StudioRunSummary) {
+        if self.history.len() == crate::workspace_run_owner::HISTORY_LIMIT {
+            let evicted = self.history.pop_front().expect("full run history");
+            if let StudioRunId::Flow(id) = evicted.activity.id {
+                self.flow.forget_summary(&id);
+            }
+        }
+        self.history.push_back(summary);
+    }
+    pub(crate) fn workspace_reactivated(&mut self) {
+        // An explicit Hold -> Active transition requests a check even at the same revision.
+        self.last_auto_attempt = None;
+    }
+
+    fn record_automatic_attempt(&mut self, app: &AppState) {
+        self.waiting_for_flow_drafts = false;
+        self.last_auto_attempt = Some((
+            app.flow_run_qualification(),
+            app.workspace.solve_session.pending_reason,
+        ));
+    }
+
     pub fn should_attempt_automatic(&self, app: &AppState) -> bool {
         self.accepting
             && self.is_idle()
@@ -495,6 +651,8 @@ impl StudioRunOwner {
                     app.flow_run_qualification(),
                     app.workspace.solve_session.pending_reason,
                 ))
+            && (!self.waiting_for_flow_drafts
+                || !crate::app_facade::workspace_flow_drafts_block_run(app))
     }
     pub fn equipment_target_busy(
         &self,
@@ -591,6 +749,19 @@ pub enum StudioBackgroundRunAction {
     Poll {
         attached: bool,
     },
+    StartWithTemperatureCondition {
+        expected: crate::flow_actions::FlowEditContext,
+        access: crate::run_actions::StudioRunAccess,
+        condition: crate::outlet_temperature::TemperatureCondition,
+    },
+    StartAtFirstUnit {
+        expected: crate::flow_actions::FlowEditContext,
+        access: crate::run_actions::StudioRunAccess,
+    },
+    ControlUnits {
+        id: StudioRunId,
+        command: crate::UnitRunCommand,
+    },
     Cancel(StudioRunId),
     Detach,
     BeginShutdown,
@@ -603,6 +774,7 @@ mod tests;
 /// State refresh and a control receipt travel independently through host adapters.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct StudioBackgroundRunReply {
+    pub unit_control: Option<crate::UnitControlReply>,
     pub changed: bool,
     pub cancellation: Option<crate::WorkspaceRunCancelReply>,
     pub submission: Option<crate::run_actions::StudioRunReply>,

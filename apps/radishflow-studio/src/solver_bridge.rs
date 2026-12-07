@@ -16,7 +16,7 @@ use rf_property_package::{
 };
 use rf_solver::SolveFailureContext;
 use rf_store::StoredAuthCacheIndex;
-use rf_types::{RfError, RfResult};
+use rf_types::{ErrorCode, RfError, RfResult};
 use rf_ui::{AppLogLevel, AppState, DiagnosticSeverity, DiagnosticSummary, RunStatus};
 use std::time::SystemTime;
 
@@ -113,11 +113,9 @@ fn workspace_property_package_load_error(error: PackageLoadError) -> RfError {
             .source
             .with_diagnostic_code(WORKSPACE_RUN_DIAGNOSTIC_PROPERTY_PACKAGE_MISSING),
         PackageFailureKind::Expired | PackageFailureKind::UnsupportedSource => {
-            RfError::missing_entity(
-                "property package",
-                error.package_id.as_deref().unwrap_or_default(),
-            )
-            .with_diagnostic_code(WORKSPACE_RUN_DIAGNOSTIC_PROPERTY_PACKAGE_MISSING)
+            // Keep the workspace recovery category and show why this package is unavailable.
+            RfError::new(ErrorCode::MissingEntity, error.source.message())
+                .with_diagnostic_code(WORKSPACE_RUN_DIAGNOSTIC_PROPERTY_PACKAGE_MISSING)
         }
         _ => error
             .source

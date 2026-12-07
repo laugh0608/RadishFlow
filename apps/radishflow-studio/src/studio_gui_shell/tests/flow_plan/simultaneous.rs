@@ -1,3 +1,4 @@
+use super::super::runtime::assert_horizontal_fit;
 use super::*;
 use rf_solver::simultaneous::*;
 use rf_types::units::MeasurementUnit;
@@ -199,8 +200,14 @@ fn modular_gui_unfinished_scale_draft_blocks_run_output_preserves_units_and_miss
     }
     assert!(!app.background_command_enabled("run_panel.run_manual"));
     let before = model.snapshot_id.clone();
-    app.dispatch_ui_command("run_panel.run_manual");
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
     assert!(!app.background_busy());
+    assert!(
+        app.platform_host
+            .gui_activity_lines()
+            .iter()
+            .any(|line| line.contains("请到「流程运行」应用或放弃稳态运行计划草稿。"))
+    );
     assert_eq!(
         app.platform_host
             .snapshot()
@@ -303,25 +310,6 @@ fn modular_gui_same_v4_save_as_capability_prompt_cancel_and_confirm() {
     fs::remove_file(path).unwrap();
 }
 
-fn write_fraction(app: &mut ReadyAppState, unit: &str, value: f64) {
-    use rf_ui::variable_browser::*;
-    let w = &app.platform_host.modeling_inputs().workspace;
-    app.background_action(Action::EditFlow {
-        access: FlowEditAccess::Editable,
-        request: radishflow_studio::flow_actions::FlowActionRequest {
-            expected: radishflow_studio::flow_actions::FlowEditContext::capture(w),
-            action: radishflow_studio::flow_actions::FlowAction::Write {
-                variable: VariableId {
-                    document: w.document.metadata.document_id.clone(),
-                    object: ObjectId::Unit(unit.into()),
-                    section: VariableSection::Inputs,
-                    field: VariableField::OutletASplitFraction,
-                },
-                value: VariableValue::Number(value),
-            },
-        },
-    });
-}
 #[test]
 fn modular_gui_failed_result_keeps_diagnostics_out_of_current_fields() {
     let mut app = modular_app();
@@ -386,24 +374,6 @@ fn modular_unknown_capability_stays_entirely_read_only_and_recent_metadata_is_sa
     fs::remove_file(path).unwrap();
 }
 
-fn assert_horizontal_fit(shape: &egui::Shape, clip: egui::Rect, case: &str) {
-    match shape {
-        egui::Shape::Text(t) => {
-            let r = t.galley.rect.translate(t.pos.to_vec2());
-            assert!(
-                r.left() >= clip.left() - 1.0 && r.right() <= clip.right() + 1.0,
-                "{case}: {:?} outside {clip:?}: {r:?}",
-                t.galley.text()
-            );
-        }
-        egui::Shape::Vec(v) => {
-            for s in v {
-                assert_horizontal_fit(s, clip, case);
-            }
-        }
-        _ => {}
-    }
-}
 #[test]
 fn modular_400px_bilingual_large_font_layouts_keep_text_within_horizontal_bounds() {
     for locale in [StudioShellLocale::ZhCn, StudioShellLocale::En] {

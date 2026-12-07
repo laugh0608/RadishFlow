@@ -1074,121 +1074,6 @@ impl StudioGuiPlatformHost {
             next_native_timer_schedule: self.current_schedule.clone(),
         })
     }
-
-    pub fn dispatch_event(&mut self, event: StudioGuiEvent) -> RfResult<StudioGuiPlatformDispatch> {
-        let previous_schedule = self.current_schedule.clone();
-        let dispatch = self.driver.dispatch_event(event)?;
-        let next_schedule = self.driver.native_timer_runtime().next_schedule();
-        self.current_schedule = next_schedule.clone();
-        let dispatch = platform_dispatch_from_driver(
-            self,
-            dispatch,
-            plan_platform_timer_request(previous_schedule, next_schedule),
-        );
-        if should_record_dispatch_activity(&dispatch) {
-            self.record_dispatch_activity(&dispatch);
-        }
-        Ok(dispatch)
-    }
-
-    pub fn dispatch_event_and_execute_platform_timer(
-        &mut self,
-        event: StudioGuiEvent,
-        executor: &mut impl StudioGuiPlatformTimerExecutor,
-    ) -> RfResult<StudioGuiPlatformExecutedDispatch> {
-        let dispatch = self.dispatch_event(event)?;
-        self.execute_platform_dispatch(dispatch, executor)
-    }
-
-    pub fn dispatch_native_timer_elapsed(
-        &mut self,
-        window_id: Option<StudioWindowHostId>,
-        handle_id: crate::StudioWindowNativeTimerHandleId,
-    ) -> RfResult<StudioGuiPlatformDispatch> {
-        self.dispatch_event(StudioGuiEvent::NativeTimerElapsed {
-            window_id,
-            handle_id,
-        })
-    }
-
-    pub fn dispatch_due_native_timer_events(
-        &mut self,
-        now: SystemTime,
-    ) -> RfResult<Vec<StudioGuiPlatformDispatch>> {
-        Ok(self.dispatch_due_native_timer_events_batch(now)?.dispatches)
-    }
-
-    pub fn dispatch_due_native_timer_events_batch(
-        &mut self,
-        now: SystemTime,
-    ) -> RfResult<StudioGuiPlatformDueTimerDrain> {
-        let due_dispatches = self.driver.drain_due_native_timer_events(now)?;
-        let mut platform_dispatches = Vec::with_capacity(due_dispatches.len());
-        for dispatch in due_dispatches {
-            let previous_schedule = self.current_schedule.clone();
-            let next_schedule = self.driver.native_timer_runtime().next_schedule();
-            self.current_schedule = next_schedule.clone();
-            platform_dispatches.push(platform_dispatch_from_driver(
-                self,
-                dispatch,
-                plan_platform_timer_request(previous_schedule, next_schedule),
-            ));
-        }
-        Ok(StudioGuiPlatformDueTimerDrain {
-            now,
-            dispatches: platform_dispatches,
-            snapshot: self.snapshot(),
-            next_native_timer_schedule: self.current_schedule.clone(),
-        })
-    }
-
-    pub fn dispatch_due_native_timer_events_and_execute_platform_timers(
-        &mut self,
-        now: SystemTime,
-        executor: &mut impl StudioGuiPlatformTimerExecutor,
-    ) -> RfResult<Vec<StudioGuiPlatformExecutedDispatch>> {
-        Ok(self
-            .drain_due_native_timer_events_and_execute_platform_timers(now, executor)?
-            .dispatches)
-    }
-
-    pub fn drain_due_native_timer_events_and_execute_platform_timers(
-        &mut self,
-        now: SystemTime,
-        executor: &mut impl StudioGuiPlatformTimerExecutor,
-    ) -> RfResult<StudioGuiPlatformExecutedDueTimerDrain> {
-        let due_dispatches = self.dispatch_due_native_timer_events(now)?;
-        let mut executed_dispatches = Vec::with_capacity(due_dispatches.len());
-        for dispatch in due_dispatches {
-            executed_dispatches.push(self.execute_platform_dispatch(dispatch, executor)?);
-        }
-        Ok(StudioGuiPlatformExecutedDueTimerDrain {
-            now,
-            dispatches: executed_dispatches,
-            snapshot: self.snapshot(),
-            next_native_timer_schedule: self.current_schedule.clone(),
-        })
-    }
-}
-
-fn platform_dispatch_from_driver(
-    host: &StudioGuiPlatformHost,
-    dispatch: StudioGuiDriverDispatch,
-    native_timer_request: Option<StudioGuiPlatformTimerRequest>,
-) -> StudioGuiPlatformDispatch {
-    let snapshot = host.enrich_snapshot(dispatch.snapshot);
-    let window = host.enrich_window(dispatch.window);
-    StudioGuiPlatformDispatch {
-        event: dispatch.event,
-        outcome: dispatch.outcome,
-        snapshot,
-        window,
-        state: dispatch.state,
-        ui_commands: dispatch.ui_commands,
-        command_registry: dispatch.command_registry,
-        canvas: dispatch.canvas,
-        native_timer_request,
-    }
 }
 
 impl StudioGuiPlatformHost {
@@ -1243,11 +1128,6 @@ impl StudioGuiPlatformHost {
         }
     }
 
-    fn record_dispatch_activity(&mut self, dispatch: &StudioGuiPlatformDispatch) {
-        self.push_activity_line(format_platform_dispatch_activity(dispatch));
-        self.record_latest_app_log_activity(dispatch);
-    }
-
     fn record_timer_execution_activity(
         &mut self,
         execution: &StudioGuiPlatformTimerExecutionOutcome,
@@ -1276,35 +1156,6 @@ impl StudioGuiPlatformHost {
             }
         }
     }
-
-    fn record_latest_app_log_activity(&mut self, dispatch: &StudioGuiPlatformDispatch) {
-        let Some(entry) = dispatch.window.runtime.latest_log_entry.as_ref() else {
-            return;
-        };
-        if self
-            .last_console_app_log
-            .as_ref()
-            .map(|last| last == entry)
-            .unwrap_or(false)
-        {
-            return;
-        }
-
-        self.last_console_app_log = Some(entry.clone());
-        self.push_activity_line(format!(
-            "app log {}: {}",
-            format_app_log_level(entry.level),
-            entry.message.as_str()
-        ));
-    }
-}
-
-fn format_app_log_level(level: AppLogLevel) -> &'static str {
-    match level {
-        AppLogLevel::Info => "info",
-        AppLogLevel::Warning => "warn",
-        AppLogLevel::Error => "error",
-    }
 }
 
 fn write_console_audit_line(line: &str) {
@@ -1322,155 +1173,6 @@ fn write_console_audit_line(line: &str) {
 
     #[cfg(test)]
     let _ = line;
-}
-
-fn format_platform_dispatch_activity(dispatch: &StudioGuiPlatformDispatch) -> String {
-    let summary = match &dispatch.outcome {
-        StudioGuiDriverOutcome::HostCommand(crate::StudioGuiHostCommandOutcome::WindowOpened(
-            opened,
-        )) => format!(
-            "window opened #{}/{}-{}",
-            opened.registration.window_id,
-            match opened.registration.role {
-                crate::StudioWindowHostRole::EntitlementTimerOwner => "owner",
-                crate::StudioWindowHostRole::Observer => "observer",
-            },
-            opened.registration.layout_slot
-        ),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::WindowDispatched(dispatch),
-        ) => format!("window dispatch #{}", dispatch.target_window_id),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::LifecycleDispatched(lifecycle),
-        ) => format!("lifecycle {:?}", lifecycle.event),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::UiCommandDispatched(result),
-        ) => match result {
-            crate::StudioGuiHostUiCommandDispatchResult::Executed(dispatch) => {
-                format!("command dispatch #{}", dispatch.target_window_id)
-            }
-            crate::StudioGuiHostUiCommandDispatchResult::ExecutedCanvasInteraction {
-                command_id,
-                target_window_id,
-                ..
-            }
-            | crate::StudioGuiHostUiCommandDispatchResult::ExecutedCanvasUnitLayoutMove {
-                command_id,
-                target_window_id,
-                ..
-            } => match target_window_id {
-                Some(window_id) => format!("command {command_id} -> #{window_id}"),
-                None => format!("command {command_id}"),
-            },
-            crate::StudioGuiHostUiCommandDispatchResult::IgnoredDisabled {
-                command_id,
-                detail,
-                ..
-            } => format!("command disabled {command_id}: {detail}"),
-            crate::StudioGuiHostUiCommandDispatchResult::IgnoredMissing { command_id, .. } => {
-                format!("command missing {command_id}")
-            }
-        },
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorDraftUpdated(dispatch),
-        ) => format!("inspector draft update #{}", dispatch.target_window_id),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorDraftCommitted(dispatch),
-        ) => format!("inspector draft commit #{}", dispatch.target_window_id),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorDraftDiscarded(dispatch),
-        ) => format!("inspector draft discard #{}", dispatch.target_window_id),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorDraftBatchCommitted(dispatch),
-        ) => format!(
-            "inspector draft batch commit #{}",
-            dispatch.target_window_id
-        ),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorDraftBatchDiscarded(dispatch),
-        ) => format!(
-            "inspector draft batch discard #{}",
-            dispatch.target_window_id
-        ),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorCompositionNormalized(dispatch),
-        ) => format!(
-            "inspector composition normalize #{}",
-            dispatch.target_window_id
-        ),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorCompositionComponentAdded(dispatch),
-        ) => format!(
-            "inspector composition component add #{}",
-            dispatch.target_window_id
-        ),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::InspectorCompositionComponentRemoved(dispatch),
-        ) => format!(
-            "inspector composition component remove #{}",
-            dispatch.target_window_id
-        ),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::WindowDropTargetQueried(result),
-        ) => format!("drop query {:?}", result.query),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::WindowDropTargetApplied(result),
-        ) => format!("drop apply {:?}", result.query),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::CanvasInteracted(result),
-        ) => format!("canvas {}", format!("{:?}", result.action).to_lowercase()),
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::CanvasUnitLayoutMoved(result),
-        ) => format!(
-            "canvas layout move {} -> ({:.1}, {:.1})",
-            result.unit_id.as_str(),
-            result.position.x,
-            result.position.y
-        ),
-        StudioGuiDriverOutcome::HostCommand(crate::StudioGuiHostCommandOutcome::WindowClosed(
-            result,
-        )) => match result.close.as_ref() {
-            Some(close) => format!("window closed #{}", close.window_id),
-            None => "window close ignored".to_string(),
-        },
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::WindowDropTargetPreviewUpdated(_),
-        )
-        | StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::WindowDropTargetPreviewCleared(_),
-        ) => "drop preview".to_string(),
-        StudioGuiDriverOutcome::CanvasInteraction(result) => {
-            format!("canvas {}", format!("{:?}", result.action).to_lowercase())
-        }
-        StudioGuiDriverOutcome::WindowLayoutUpdated(result) => {
-            format!("layout {:?}", result.mutation)
-        }
-        StudioGuiDriverOutcome::IgnoredNativeTimerElapsed { handle_id, .. } => {
-            format!("timer ignored handle={handle_id}")
-        }
-        StudioGuiDriverOutcome::IgnoredShortcut { shortcut, reason } => {
-            format!("shortcut ignored {:?} {:?}", shortcut, reason)
-        }
-    };
-
-    match dispatch.native_timer_request.as_ref() {
-        Some(request) => format!(
-            "{summary} | request {}",
-            format_platform_timer_request(request)
-        ),
-        None => summary,
-    }
-}
-
-fn should_record_dispatch_activity(dispatch: &StudioGuiPlatformDispatch) -> bool {
-    !matches!(
-        &dispatch.outcome,
-        StudioGuiDriverOutcome::HostCommand(
-            crate::StudioGuiHostCommandOutcome::UiCommandDispatched(
-                crate::StudioGuiHostUiCommandDispatchResult::IgnoredDisabled { .. }
-            )
-        )
-    )
 }
 
 fn format_native_timer_schedule(schedule: &StudioGuiNativeTimerSchedule) -> String {
@@ -1613,6 +1315,8 @@ fn plan_platform_timer_request(
         (Some(_), Some(_)) | (None, None) => None,
     }
 }
+
+mod event_dispatch;
 
 #[cfg(test)]
 mod tests;

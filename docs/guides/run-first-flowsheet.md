@@ -1,6 +1,6 @@
 # Run First Flowsheet
 
-更新时间：2026-11-15
+更新时间：2026-12-06
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -59,7 +59,7 @@ cargo run -p radishflow-studio
 进入工作台后，仍可通过顶部 `文件` 菜单打开项目：
 
 - `打开示例`：内置示例入口
-- `打开项目...`：Windows 原生文件选择器
+- `打开项目...` 在 macOS 和 Windows 上使用原生文件选择器
 - `工具` / 命令面板中的打开项目相关命令
 
 如果当前工作区有未保存变更，打开示例、打开项目或新建项目都会先进入确认流程。选择继续后才丢弃当前未保存内容；取消则留在原项目。
@@ -102,12 +102,16 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 
 `运行当前流程` 会派发正式 `run_panel.run_manual` 命令。若按钮不可用，先看 hover 说明、顶部 `流程运行` screen、底部 `诊断` 和运行日志，而不是反复点击。需要从完整命令面执行时，可通过 `工具` 打开命令面板后查找运行命令。
 
+若要逐个检查无回路稳态流程，在 `流程运行` 选择「运行并在首步前暂停」。活动栏出现「已暂停」后可看到已完成数和下一单元。选「单步（一个单元）」执行该单元，或选「继续本次运行」算到结束。在普通运行中点「暂停」会等到下一个单元入口。结果表始终标出结果所属的运行。暂停时可查看输入或编辑草稿，正式应用新输入后需重新运行。
+
+若只想在某个出口过热时停下，在「流程运行」选已连接的物料出口，填入 K 或 °C 阈值，点「按此条件运行」。建模工程尚无快照时也能选择出口。以双进料 Mixer 为例，填入 38.85 °C，只有本步实际出口温度超过 312 K 才会在 Flash 前暂停。末步命中会直接完成。打开「计算过程」可按运行编号查看冻结阈值、实测值和判断。出现「监视值不可用」时，点「检查条件」回到出口选择器，也可用 F5 单独发起普通运行。
+
 成功时，当前工作流应从“项目已打开”推进到“已有一份最新 `SolveSnapshot`”。  
 失败时，也应至少得到结构化诊断，而不是只有无上下文报错文本。
 
 ## 4. 查看结果
 
-运行成功后，右侧切到 `模块结果`，底部切到 `结果表`，顶部停留在当前页面。点击顶部 `流程结果` 可完整审阅，优先看这四个位置：
+手动运行受理后，底部「计算过程」跟随本次运行。当本次运行产生当前结果时，点「查看结果」进入结果表。也可从顶部「流程结果」进入，再按下面四处核对。
 
 1. `流程结果` 页或结果审阅区的流股结果选择区
 2. 右侧 `模块结果` 中的单元结果，以及结果审阅区的流股对比区
@@ -141,6 +145,30 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 
 - `docs/guides/review-solve-results.md`
 
+### 离线核对 Antoine 包与 TP Flash 结果
+
+在仓库根目录执行下面两条命令即可重算公开的 Feed–Heater–Flash 示例。请求指定随库提供的二元烃包和本地示例索引。索引中的账户是夹具标识，运行只读取本地文件。 [请求](../../examples/automation/bundled-tp-flash.request.json) · [示例索引](../../examples/automation/bundled-tp-flash.index.json)
+
+```sh
+cargo build --locked -p radishflow-studio
+target/debug/radishflow-studio --headless execute examples/automation/bundled-tp-flash.request.json
+```
+
+本例在 345 K、95000 Pa 下闪蒸 5 mol/s 进料。Antoine 关系为 `ln(P_sat / kPa) = A − B / (T[K] + C)`，A 对应该单位约定下的自然对数，B、C 以 K 计。将饱和压换算为 Pa 后，用 `K_i = P_sat,i / P` 求理想相平衡。两相时求使 `Σ z_i(K_i−1)/(1+β(K_i−1)) = 0` 的气相分率 β，得到 `x_i = z_i/(1+β(K_i−1))`、`y_i = K_i x_i`。单相时按相区端点取值。公开演示包在此工况给出气相出口 5 mol/s、液相出口 0 mol/s。此处的超临界纯组分饱和压外推仅供演示。 [模型和适用范围](../thermo/mvp-model.md#已实现公式与输入约定)
+
+在 `queries[0].value` 核对 `status = current`。其中 `origin.execution.package` 给出实际 ID、版本、来源类型、规范化 payload 指纹和热力学／闪蒸实现。出口读数在 `fields[].variable`，按流股 ID 和字段查找。对任何包都应先核对来源，再比较数值和各组分进出衡算。工程按包 ID 选包，历史重放还需同一工程字节、实现和相同版本的内容指纹。
+
+如果这份请求运行失败，可按回执确认所需资源。
+
+| CLI v3 回执 | 如何恢复 |
+| --- | --- |
+| 退出码 3，`error.details.reason = cached_package_missing` | 显式选择的 ID 在索引中缺席。核对工程所需包，恢复匹配版本的本地记录和文件。 |
+| 退出码 4，`steps[0].diagnostic.message` 含 `has expired` | 包已登记，但资源已到期。取得有效且匹配的包。复现历史结果时还需核对上次回执里的版本与内容指纹。 |
+| 同为退出码 4，正文含 `requires remote evaluation` | 所选包要求远端求值。运行这个离线示例需使用支持本地装配的包。 |
+| 退出码 4，`error.details.reason = local_cache_unavailable`，正文指出摘要或长度不符 | 核对索引、清单和参数文件是否来自同一份包，再恢复匹配的一套。即使旧清单留空，索引声明的值仍须匹配。长度和 SHA-256 都按规范化的 payload JSON 计算。 |
+
+包到期或要求远端求值时，查看 `queries[0].value.origin.execution`。其中 `solver_implementation` 为 `not-invoked`，`package` 为 `null`。若同步缓存完整性检查失败，步骤为 `start_failed`，整个 `origin.execution` 为 `null`。这三种失败均可读取诊断。恢复资源后重新执行同一条命令，核对求解器名、包指纹和出口流量。 [CLI 结果资格与来源](../reference/headless-cli.md#新版-v3查询)
+
 ## 5. 保存并重新打开
 
 如果只是验证运行链路，建议再顺手做一次保存与重开：
@@ -149,7 +177,11 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 - 或通过命令面板执行 `file.save`
 - 或从顶部 `文件` 菜单点击 `另存为...` 到新的 `*.rfproj.json` 路径
 
-如果当前是 `新建空白` 创建的未命名空白项目，首次点击 `保存` 会进入和 `另存为...` 相同的 Windows 保存选择器；它不应阻断后续 `新建空白 / 打开项目... / 打开示例`。
+未命名工程首次点击 `保存` 会进入与 `另存为...` 相同的保存选择器。选择已有工程后，在 Studio 中核对目标路径再确认覆盖。若还需升级工程格式或能力，请一并核对升级提示。
+
+在 macOS 上按 `Cmd+Q` 并选「保存并关闭」时，选择已有工程会先出现系统替换提示，再由 Studio 显示要覆盖的路径。默认焦点在「取消另存为」。按 Escape 可回到关闭确认，重新选择文件。核对路径后可按 Tab 选中「覆盖保存」，再按 Enter 保存。若仍有未提交的字段，窗口会列出草稿，选择「取消关闭」即可返回编辑。
+
+等待确认时，如果工程输入变化，或目标文件被外部改写、删除，原覆盖确认会失效。看到「保存目标已失效」时，可重新选择路径。显热回流工程若提示另存为失败，可检查目标后点击「重试另存为」。Studio 会按当前工程和目标文件重新准备保存。目标已存在时，还需再次确认覆盖。 [保存验收](../topics/project-lifecycle-storage.md#验收标准)
 
 当前项目保存涉及两类文件：
 
@@ -162,6 +194,12 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 - `*.rfstudio-layout.json` 保存 Canvas placement 等 shell / layout 相关状态
 
 如果当前项目已有 Canvas placement 或 viewport offset，保存并重开后应能恢复这份 sidecar 状态。单元拖动、空白画布平移和 `Fit to content` 只更新这份 sidecar，不改变项目流程语义。
+
+在未命名工程中平移画布或点击「适应内容」，首次保存后再打开，画布会回到上次手动调整的位置。用「另存为」创建副本也会带上这个位置。如果一直使用自动居中，副本重开时会按窗口大小居中。
+
+点击「适应内容」后，画布会显示新偏移和保存结果。如果提示布局保存失败，调整后的位置仍保留在画布上。修复提示中的布局文件后，可再次保存工程，或点击「适应内容」重新计算并保存偏移。
+
+使用「保存并关闭」时，如果窗口提示「画布布局尚未保存」，工程正文已写入。修复提示中的布局文件后，点击「重试保存布局并关闭」即可补写画布布局。也可以选择「放弃布局更改并关闭」，或点击「取消关闭」返回工程。
 
 ## 6. 从空白项目建模
 
@@ -176,7 +214,7 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 7. 从左侧 `项目` 的 `对象树` 或 Canvas 画布实体选择 stream / unit，右侧 `检查器` 会显示当前对象。
 8. 流股检查器当前可编辑 `name / temperature_k / pressure_pa / total_molar_flow_mol_s` 和已有 flowsheet component catalog 中的组成条目；组成修改需要显式提交、归一化或丢弃。若流股缺少项目组分，可先通过检查器中的受控 add component 动作添加，再编辑对应摩尔分率。
 9. 单元检查器当前已暴露首批高频参数：Feed 的 source temperature / pressure、Heater / Cooler 的 outlet temperature / outlet pressure、Mixer / Valve 的 outlet pressure 与 Flash Drum 的 flash temperature / flash pressure；字段使用 SI 单位并显示约束提示，Mixer outlet pressure 不能高于两股已连接 inlet pressure 的较低值，Heater / Cooler / Valve outlet pressure 若高于已连接 inlet pressure 会停留在无效草稿态。其余内容仍以端口、关联步骤、关联诊断和最新 `SolveSnapshot` 中的单元结果为主，不等同于完整单元参数表。若字段显示的是 outlet stream 模板值或内置默认值，但单元参数尚未显式提交，仍应点提交；即使输入值与显示值相同，也会写入正式单元参数。通过 Inspector 提交上游 Feed / 流股压力后，保留的下游压力草稿会按新入口上限重新校验，不必重输；有效草稿仍需显式应用。字段来源与 readiness 关系见 `docs/reference/units-and-conventions.md`。
-10. 在 `流程图` 或 `流程运行` 上下文工具栏点击 `运行当前流程`。若 Feed source stream 的 `T / P / F / z`、项目组分引用、composition 归一或必要单元参数尚未就绪，Studio 会先显示“模型输入未完成”并聚焦到对应 stream / unit；输入补齐并运行成功后，右侧切至 `模块结果`、底部切至 `结果表`；需要复制或导出时再点击顶部 `流程结果`。正式物性包解析失败、结构性连接错误、拓扑错误和求解阶段参数失败仍由 Run Panel 诊断 / recovery 承载。
+10. 在「流程图」或「流程运行」点击「运行当前流程」。若进料的 `T / P / F / z`、组分引用、组成归一或必要单元参数尚未就绪，Studio 会显示「模型输入未完成」并定位流股或单元。补齐后再次运行，按「计算过程」中的运行编号核对结果。需要复制或导出时进入「流程结果」。物性包解析、连接、拓扑和求解阶段的参数错误由运行面板给出诊断和恢复入口。
 
 如果误接或漏接了流股，可以选中对应 material stream 后使用右侧检查器或 Canvas 操作区中的受控恢复动作：
 

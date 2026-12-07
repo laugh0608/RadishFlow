@@ -6,6 +6,7 @@ use rf_types::{ComponentId, RfError, RfResult};
 use serde::{Deserialize, Serialize};
 
 use crate::auth_cache::{StoredPropertyPackageRecord, StoredPropertyPackageSource};
+use crate::integrity::{StoredPropertyPackagePayloadIntegrity, property_package_payload_integrity};
 
 /// Failure stage retained independently of human-readable validation messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -391,6 +392,15 @@ impl StoredPropertyPackagePayload {
         &self,
         manifest: &StoredPropertyPackageManifest,
     ) -> Result<(), StoredPackageError> {
+        self.verified_integrity_against_manifest(manifest)
+            .map(|_| ())
+    }
+
+    /// Return the same canonical measurement used to verify the manifest declarations.
+    pub fn verified_integrity_against_manifest(
+        &self,
+        manifest: &StoredPropertyPackageManifest,
+    ) -> Result<StoredPropertyPackagePayloadIntegrity, StoredPackageError> {
         self.validate().map_err(|error| {
             StoredPackageError::new(StoredPackageFailureStage::InvalidData, error)
         })?;
@@ -399,12 +409,13 @@ impl StoredPropertyPackagePayload {
         })?;
         self.validate_manifest_metadata(manifest)
             .map_err(|error| StoredPackageError::new(StoredPackageFailureStage::Metadata, error))?;
-        crate::integrity::validate_property_package_payload_integrity(
-            self,
-            &manifest.hash,
-            manifest.size_bytes,
-        )
-        .map_err(|error| StoredPackageError::new(StoredPackageFailureStage::Integrity, error))
+        let integrity_error =
+            |error| StoredPackageError::new(StoredPackageFailureStage::Integrity, error);
+        let integrity = property_package_payload_integrity(self).map_err(integrity_error)?;
+        integrity
+            .validate_expected(&manifest.hash, manifest.size_bytes)
+            .map_err(integrity_error)?;
+        Ok(integrity)
     }
 
     fn validate_manifest_metadata(&self, manifest: &StoredPropertyPackageManifest) -> RfResult<()> {

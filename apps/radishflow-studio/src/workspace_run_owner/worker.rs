@@ -10,10 +10,12 @@ use std::{
 };
 
 use rf_property_package::LocalThermoContext;
-use rf_solver::{SolveProgress, SolverControl};
+use rf_solver::{SequentialExecutionEvent, SolveProgress, SolverControl};
 use rf_types::{RfError, RfResult};
 use rf_ui::FlowRunId;
 
+use super::trace::{TraceRecorder, WorkspaceTracePhase};
+use super::unit_control::UnitControlGate;
 use crate::{
     WorkspaceSolveProgress,
     solver_bridge::execution::{
@@ -37,8 +39,21 @@ pub(super) enum WorkerResult {
     Panicked,
 }
 
+pub(super) struct WorkerTerminal {
+    pub result: WorkerResult,
+    pub trace: Option<Box<TraceRecorder>>,
+}
+
+#[cfg(test)]
+pub(super) type CheckpointObserver = Box<dyn FnMut(&WorkspaceSolveProgress) + Send>;
+
 pub(super) trait WorkerSpawner {
     fn spawn(&self, job: Box<dyn FnOnce() + Send>) -> std::io::Result<JoinHandle<()>>;
+
+    #[cfg(test)]
+    fn checkpoint_observer(&self) -> Option<CheckpointObserver> {
+        None
+    }
 }
 
 pub(super) struct ThreadSpawner;
@@ -51,31 +66,43 @@ impl WorkerSpawner for ThreadSpawner {
 }
 
 pub(super) struct WorkerChannels {
+    pub units: Option<Arc<UnitControlGate>>,
     pub cancel: Arc<AtomicBool>,
     pub progress: Arc<Mutex<Option<WorkspaceRunProgress>>>,
     pub ready: Receiver<()>,
     pub start: SyncSender<bool>,
-    pub result: Receiver<WorkerResult>,
+    pub result: Receiver<WorkerTerminal>,
 }
 
 pub(super) struct WorkerControl {
+    units: Option<Arc<UnitControlGate>>,
     id: FlowRunId,
+    watching_temperature: bool,
     cancel: Arc<AtomicBool>,
     progress: Arc<Mutex<Option<WorkspaceRunProgress>>>,
     sequence: u64,
     ready: SyncSender<()>,
     start: Receiver<bool>,
+    trace: Option<Box<TraceRecorder>>,
+    #[cfg(test)]
+    checkpoint_observer: Option<CheckpointObserver>,
 }
 
 impl WorkerChannels {
-    pub fn new(id: FlowRunId) -> (Self, WorkerControl, SyncSender<WorkerResult>) {
+    pub fn new(
+        id: FlowRunId,
+        record_trace: bool,
+        unit_control: bool,
+    ) -> (Self, WorkerControl, SyncSender<WorkerTerminal>) {
         let cancel = Arc::new(AtomicBool::new(false));
         let progress = Arc::new(Mutex::new(None));
         let (ready_tx, ready) = mpsc::sync_channel(1);
         let (start, start_rx) = mpsc::sync_channel(1);
         let (result_tx, result) = mpsc::sync_channel(1);
+        let units = unit_control.then(|| Arc::new(UnitControlGate::new()));
         (
             Self {
+                units: units.clone(),
                 cancel: cancel.clone(),
                 progress: progress.clone(),
                 ready,
@@ -83,12 +110,17 @@ impl WorkerChannels {
                 result,
             },
             WorkerControl {
+                units,
                 id,
                 cancel,
                 progress,
                 sequence: 0,
+                watching_temperature: false,
                 ready: ready_tx,
                 start: start_rx,
+                trace: record_trace.then(|| Box::new(TraceRecorder::new())),
+                #[cfg(test)]
+                checkpoint_observer: None,
             },
             result_tx,
         )
@@ -96,13 +128,28 @@ impl WorkerChannels {
 
     pub fn request_cancel(&self) {
         self.cancel.store(true, Ordering::Release);
+        if let Some(units) = &self.units {
+            units.cancel();
+        }
         // Wakes a worker waiting at Ready, including a grant/cancel race.
         let _ = self.start.try_send(false);
     }
 }
 
+impl Drop for WorkerChannels {
+    fn drop(&mut self) {
+        // A disappearing owner cannot leave a suspended worker waiting for a command.
+        self.request_cancel();
+    }
+}
+
 impl WorkerControl {
     fn emit(&mut self, progress: WorkspaceSolveProgress) -> ControlFlow<()> {
+        // Tests can hold an entered checkpoint before it reads the cancellation flag.
+        #[cfg(test)]
+        if let Some(observer) = &mut self.checkpoint_observer {
+            observer(&progress);
+        }
         if self.cancel.load(Ordering::Acquire) {
             return ControlFlow::Break(());
         }
@@ -121,7 +168,37 @@ impl WorkerControl {
 
 impl SolverControl for WorkerControl {
     fn checkpoint(&mut self, progress: SolveProgress) -> ControlFlow<()> {
+        if progress.stage == rf_solver::SolveStage::UnitStarted
+            && let Some(gate) = &self.units
+        {
+            gate.before_unit(
+                progress.completed_units + 1,
+                progress.total_units.expect("unit entry has a plan"),
+                progress
+                    .current_unit
+                    .as_ref()
+                    .expect("unit entry has a target"),
+            )?;
+        }
+        if self.watching_temperature
+            && progress.stage == rf_solver::SolveStage::Completing
+            && let Some(gate) = &self.units
+        {
+            gate.completing()?;
+        }
         self.emit(WorkspaceSolveProgress::Solving(progress))
+    }
+
+    fn observe_sequential(&mut self, event: SequentialExecutionEvent<'_>) {
+        if self.watching_temperature
+            && let Some(gate) = &self.units
+            && gate.observe(&event)
+        {
+            self.cancel.store(true, Ordering::Release);
+        }
+        if let Some(trace) = &mut self.trace {
+            trace.observe(event);
+        }
     }
 }
 
@@ -151,7 +228,19 @@ impl rf_solver::equation_oriented::EquationControl for WorkerControl {
 }
 impl WorkspaceSolveControl for WorkerControl {
     fn before_load(&mut self) -> ControlFlow<()> {
-        self.emit(WorkspaceSolveProgress::Preparing)
+        let state = self.emit(WorkspaceSolveProgress::Preparing);
+        if state.is_continue()
+            && let Some(trace) = &mut self.trace
+        {
+            trace.phase(WorkspaceTracePhase::Preparing);
+        }
+        state
+    }
+
+    fn package_loaded(&mut self, id: &str, fingerprint: &str) {
+        if let Some(trace) = &mut self.trace {
+            trace.package(id, fingerprint);
+        }
     }
 
     fn ready(&mut self) -> RfResult<ControlFlow<()>> {
@@ -165,6 +254,13 @@ impl WorkspaceSolveControl for WorkerControl {
             infrastructure_error("start_disconnected", "run owner disconnected during Ready")
         })?;
         Ok(if allowed && !self.cancel.load(Ordering::Acquire) {
+            self.watching_temperature = self
+                .units
+                .as_ref()
+                .is_some_and(|gate| gate.snapshot().observation.is_some());
+            if let Some(trace) = &mut self.trace {
+                trace.phase(WorkspaceTracePhase::Started);
+            }
             ControlFlow::Continue(())
         } else {
             ControlFlow::Break(())
@@ -173,21 +269,31 @@ impl WorkspaceSolveControl for WorkerControl {
 }
 
 pub(super) fn spawn_worker(
-    spawner: &impl WorkerSpawner,
+    spawner: &dyn WorkerSpawner,
     job: WorkspaceSolveJob,
     load: PackageLoader,
     cached: bool,
     mut control: WorkerControl,
-    result: SyncSender<WorkerResult>,
+    result: SyncSender<WorkerTerminal>,
 ) -> std::io::Result<JoinHandle<()>> {
+    #[cfg(test)]
+    {
+        control.checkpoint_observer = spawner.checkpoint_observer();
+    }
     spawner.spawn(Box::new(move || {
         let outcome =
             match catch_unwind(AssertUnwindSafe(|| job.execute(load, cached, &mut control))) {
                 Ok(output) => WorkerResult::Completed(Box::new(output)),
                 Err(_) => WorkerResult::Panicked,
             };
+        if let Some(units) = &control.units {
+            units.finish();
+        }
         // Exactly one terminal payload; progress uses a separate replaceable slot.
-        let _ = result.send(outcome);
+        let _ = result.send(WorkerTerminal {
+            result: outcome,
+            trace: control.trace,
+        });
     }))
 }
 

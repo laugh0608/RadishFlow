@@ -4,13 +4,18 @@
 mod authorization;
 #[cfg(test)]
 mod tests;
+mod trace;
+mod unit_control;
+pub use unit_control::{UnitControlReply, UnitRunCommand, UnitRunControl, UnitRunPhase};
 mod worker;
 
 use std::{collections::VecDeque, sync::mpsc::TryRecvError, thread::JoinHandle, time::SystemTime};
 
 use rf_property_package::PropertyPackageProvider;
 use rf_store::StoredAuthCacheIndex;
-use rf_types::RfResult;
+use rf_types::{RfError, RfResult};
+use rf_ui::FlowExecutionQualification;
+use rf_ui::flow_plan::FlowPlanConfiguration;
 use rf_ui::{
     AppState, FlowRunDiscardReason, FlowRunDisposition, FlowRunId, FlowRunReceipt, SimulationMode,
 };
@@ -22,18 +27,52 @@ use crate::{
     app_facade::{WorkspaceRunPreflight, preflight_workspace_run},
     build_workspace_solve_request, prepare_workspace_solve,
     solver_bridge::execution::{
-        complete_background_workspace_solve, load_cached_context, load_local_context,
+        WorkerFailureEvidence, complete_background_workspace_solve, load_cached_context,
+        load_local_context,
     },
 };
 use authorization::RunAuthorization;
 pub use authorization::RunAuthorizationRefusal;
+use trace::TraceRecorder;
+pub use trace::{
+    WorkspaceExecutionTrace, WorkspaceTraceCoverage, WorkspaceTraceDiagnostic,
+    WorkspaceTracePackage, WorkspaceTracePhase, WorkspaceTraceRecord, WorkspaceTraceStep,
+    WorkspaceTraceStop, WorkspaceTraceStreams,
+};
 pub use worker::WorkspaceRunProgress;
 use worker::{
-    PackageLoader, ThreadSpawner, WorkerChannels, WorkerResult, WorkerSpawner,
+    PackageLoader, ThreadSpawner, WorkerChannels, WorkerResult, WorkerSpawner, WorkerTerminal,
     infrastructure_error, spawn_worker,
 };
 
-const HISTORY_LIMIT: usize = 8;
+pub(crate) const HISTORY_LIMIT: usize = 8;
+
+pub(crate) enum CachedFlowStart {
+    Run(WorkspaceSolveTrigger),
+    Resume,
+}
+
+#[derive(Debug)]
+pub(crate) enum FlowSubmissionError {
+    Preparation(RfError),
+    WorkerStart {
+        id: FlowRunId,
+        disposition: FlowRunDisposition,
+        error: RfError,
+    },
+}
+impl From<RfError> for FlowSubmissionError {
+    fn from(error: RfError) -> Self {
+        Self::Preparation(error)
+    }
+}
+impl FlowSubmissionError {
+    pub(crate) fn into_error(self) -> RfError {
+        match self {
+            Self::Preparation(error) | Self::WorkerStart { error, .. } => error,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkspaceRunBlock {
@@ -60,6 +99,7 @@ pub enum WorkspaceRunPhase {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkspaceRunCancelReason {
+    ObservationUnavailable,
     UserRequested,
     QualificationChanged,
     Authorization(RunAuthorizationRefusal),
@@ -77,6 +117,7 @@ pub enum WorkspaceRunCancelReply {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkspaceRunState {
+    pub unit_control: Option<UnitRunControl>,
     pub run_id: FlowRunId,
     pub phase: WorkspaceRunPhase,
     pub submitted_at: SystemTime,
@@ -86,7 +127,11 @@ pub struct WorkspaceRunState {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkspaceRunSummary {
+    pub observation: Option<crate::outlet_temperature::TemperatureObservation>,
     pub run_id: FlowRunId,
+    pub qualification: FlowExecutionQualification,
+    pub trace: WorkspaceTraceRecord,
+    pub object_identities_enabled: bool,
     pub submitted_at: SystemTime,
     pub started_at: Option<SystemTime>,
     pub finished_at: SystemTime,
@@ -105,14 +150,43 @@ struct ActiveRun {
     receipt: FlowRunReceipt,
     request: StudioSolveRequest,
     authorization: RunAuthorization,
+    object_identities_enabled: bool,
     submitted_at: SystemTime,
     started_at: Option<SystemTime>,
     cancel_reason: Option<WorkspaceRunCancelReason>,
+    // An internal stop can precede the user's first explicit cancellation.
+    held_for_user_cancel: bool,
     channels: WorkerChannels,
     handle: JoinHandle<()>,
-    received: Option<WorkerResult>,
+    received: Option<WorkerTerminal>,
     progress: Option<WorkspaceRunProgress>,
     progress_sequence: u64,
+}
+
+impl ActiveRun {
+    fn invalidation(
+        &self,
+        app: Option<&AppState>,
+        now: SystemTime,
+    ) -> Option<WorkspaceRunCancelReason> {
+        match app {
+            None => Some(WorkspaceRunCancelReason::Detached),
+            Some(app)
+                if self.receipt.execution_qualification()
+                    != app.workspace.flow_execution_qualification()
+                    || app.workspace.pending_flow_run() != Some(self.receipt.run_id()) =>
+            {
+                Some(WorkspaceRunCancelReason::QualificationChanged)
+            }
+            Some(app) => (if self.started_at.is_none() {
+                self.authorization.allow_start(app, now)
+            } else {
+                self.authorization.check_revocation(app)
+            })
+            .err()
+            .map(WorkspaceRunCancelReason::Authorization),
+        }
+    }
 }
 
 /// Owns at most one worker and no queue. `begin_shutdown` rejects new work;
@@ -120,6 +194,7 @@ struct ActiveRun {
 /// There is deliberately no blocking Drop or forced thread termination.
 #[must_use = "keep the run owner alive and drain it before closing its application"]
 pub struct WorkspaceRunOwner {
+    spawner: &'static (dyn WorkerSpawner + Sync),
     active: Option<Box<ActiveRun>>,
     history: VecDeque<WorkspaceRunSummary>,
     accepting: bool,
@@ -134,6 +209,7 @@ impl Default for WorkspaceRunOwner {
 impl WorkspaceRunOwner {
     pub fn new() -> Self {
         Self {
+            spawner: &ThreadSpawner,
             active: None,
             history: VecDeque::new(),
             accepting: true,
@@ -145,6 +221,9 @@ impl WorkspaceRunOwner {
     }
     pub fn history(&self) -> &VecDeque<WorkspaceRunSummary> {
         &self.history
+    }
+    pub(crate) fn forget_summary(&mut self, id: &FlowRunId) {
+        self.history.retain(|summary| &summary.run_id != id);
     }
 
     #[cfg(test)]
@@ -159,6 +238,7 @@ impl WorkspaceRunOwner {
 
     pub fn state(&self) -> Option<WorkspaceRunState> {
         self.active.as_ref().map(|active| WorkspaceRunState {
+            unit_control: active.channels.units.as_ref().map(|gate| gate.snapshot()),
             run_id: active.receipt.run_id().clone(),
             phase: if active.cancel_reason.is_some() {
                 WorkspaceRunPhase::CancelRequested
@@ -183,6 +263,18 @@ impl WorkspaceRunOwner {
         command: &WorkspaceRunCommand,
         now: SystemTime,
     ) -> RfResult<WorkspaceRunSubmission> {
+        self.submit_cached_typed(app, root, index, command, now)
+            .map_err(FlowSubmissionError::into_error)
+    }
+
+    pub(crate) fn submit_cached_typed(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        command: &WorkspaceRunCommand,
+        now: SystemTime,
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
         if !self.accepting {
             return Ok(WorkspaceRunSubmission::Blocked(WorkspaceRunBlock::Closing));
         }
@@ -197,6 +289,34 @@ impl WorkspaceRunOwner {
                 ));
             }
         };
+        self.submit_selected_cached(
+            app,
+            root,
+            index,
+            package_id,
+            CachedFlowStart::Run(command.trigger),
+            now,
+        )
+    }
+
+    pub(crate) fn submit_selected_cached(
+        &mut self,
+        app: &mut AppState,
+        root: PropertyPackageCacheRoot,
+        index: &StoredAuthCacheIndex,
+        package_id: String,
+        start: CachedFlowStart,
+        now: SystemTime,
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
+        // A manual-only plan can change mode without starting a package-backed calculation.
+        if matches!(start, CachedFlowStart::Resume)
+            && crate::workspace_solve_service::plan_requires_manual_run(app)
+        {
+            crate::app_facade::activate_for_resume(app);
+            return Ok(WorkspaceRunSubmission::Skipped(
+                WorkspaceSolveSkipReason::ExplicitRunRequired,
+            ));
+        }
         let authorization = match RunAuthorization::capture(app, &package_id, now) {
             Ok(authorization) => authorization,
             Err(reason) => {
@@ -209,16 +329,19 @@ impl WorkspaceRunOwner {
             return Ok(reply);
         }
         let request = build_workspace_solve_request(app, package_id)?;
+        if matches!(start, CachedFlowStart::Resume) {
+            crate::app_facade::activate_for_resume(app);
+        }
         let index = index.clone();
         let load: PackageLoader = Box::new(move |id| {
             // Consuming this closure releases the root lease immediately after
             // loading, before Ready or a potentially long numeric calculation.
             load_cached_context(root.path(), &index, id)
         });
-        if command.trigger == WorkspaceSolveTrigger::Manual {
+        if matches!(start, CachedFlowStart::Run(WorkspaceSolveTrigger::Manual)) {
             app.request_manual_run();
         }
-        self.spawn(app, request, authorization, load, true, now, &ThreadSpawner)
+        self.spawn(app, request, authorization, load, true, now, self.spawner)
     }
 
     pub(crate) fn submit_local(
@@ -244,15 +367,8 @@ impl WorkspaceRunOwner {
         }
         let load: PackageLoader = Box::new(move |id| load_local_context(&provider, id));
         app.request_manual_run();
-        self.spawn(
-            app,
-            request,
-            authorization,
-            load,
-            false,
-            now,
-            &ThreadSpawner,
-        )
+        self.spawn(app, request, authorization, load, false, now, self.spawner)
+            .map_err(FlowSubmissionError::into_error)
     }
 
     fn existing_submission(&self, app: &AppState, package: &str) -> Option<WorkspaceRunSubmission> {
@@ -280,13 +396,16 @@ impl WorkspaceRunOwner {
         load: PackageLoader,
         cached: bool,
         now: SystemTime,
-        spawner: &impl WorkerSpawner,
-    ) -> RfResult<WorkspaceRunSubmission> {
+        spawner: &dyn WorkerSpawner,
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
+        let object_identities_enabled = app.workspace.object_identities_enabled();
         let prepared = prepare_workspace_solve(app, &request)?;
         let plan = prepared.plan().clone();
         let (receipt, job) = prepared.into_job();
         let id = receipt.run_id().clone();
-        let (channels, control, result) = WorkerChannels::new(id.clone());
+        let collect_trace = plan == FlowPlanConfiguration::Acyclic;
+        let (channels, control, result) =
+            WorkerChannels::new(id.clone(), collect_trace, cached && collect_trace);
         let handle = match spawn_worker(spawner, job, load, cached, control, result) {
             Ok(handle) => handle,
             Err(error) => {
@@ -294,15 +413,27 @@ impl WorkspaceRunOwner {
                     "spawn_failed",
                     &format!("failed to start solve worker: {error}"),
                 );
+                let qualification = receipt.execution_qualification();
                 let mut completion = CompletedWorkspaceSolve::infrastructure_failure(
                     receipt,
                     request,
                     plan.clone(),
+                    WorkerFailureEvidence::BeforeSolverDispatch,
                     error.clone(),
                 );
                 let disposition = complete_background_workspace_solve(app, &mut completion);
                 self.record_summary(WorkspaceRunSummary {
-                    run_id: id,
+                    observation: None,
+                    run_id: id.clone(),
+                    qualification,
+                    object_identities_enabled,
+                    trace: if collect_trace {
+                        WorkspaceTraceRecord::Recorded(
+                            TraceRecorder::new().finish(Some(&error)).into(),
+                        )
+                    } else {
+                        WorkspaceTraceRecord::NotCollected
+                    },
                     submitted_at: now,
                     started_at: None,
                     finished_at: now,
@@ -314,7 +445,11 @@ impl WorkspaceRunOwner {
                     equation_diagnostic: None,
                     simultaneous_diagnostic: None,
                 });
-                return Err(error);
+                return Err(FlowSubmissionError::WorkerStart {
+                    id,
+                    disposition,
+                    error,
+                });
             }
         };
         self.active = Some(Box::new(ActiveRun {
@@ -322,9 +457,11 @@ impl WorkspaceRunOwner {
             request,
             plan,
             authorization,
+            object_identities_enabled,
             submitted_at: now,
             started_at: None,
             cancel_reason: None,
+            held_for_user_cancel: false,
             channels,
             handle,
             received: None,
@@ -332,6 +469,55 @@ impl WorkspaceRunOwner {
             progress_sequence: 0,
         }));
         Ok(WorkspaceRunSubmission::Accepted(id))
+    }
+
+    pub(crate) fn arm_new_temperature_condition(
+        &self,
+        id: &FlowRunId,
+        condition: crate::outlet_temperature::TemperatureCondition,
+    ) {
+        let active = self.active.as_ref().expect("newly accepted flow");
+        assert_eq!(active.receipt.run_id(), id);
+        assert!(
+            active.started_at.is_none(),
+            "condition must be frozen before Ready grant"
+        );
+        active
+            .channels
+            .units
+            .as_ref()
+            .expect("acyclic Studio run")
+            .arm(condition);
+    }
+
+    pub fn control_units(
+        &mut self,
+        app: &mut AppState,
+        id: &FlowRunId,
+        command: UnitRunCommand,
+        now: SystemTime,
+    ) -> UnitControlReply {
+        let Some(active) = self.active.as_mut().filter(|a| a.receipt.run_id() == id) else {
+            return if self.history.iter().any(|run| &run.run_id == id) {
+                UnitControlReply::Finished
+            } else {
+                UnitControlReply::UnknownRun
+            };
+        };
+        let Some(gate) = active.channels.units.as_ref() else {
+            return UnitControlReply::Unsupported;
+        };
+        if active.cancel_reason.is_some() {
+            return UnitControlReply::Cancelling;
+        }
+        if let Some(reason) = active.invalidation(Some(app), now) {
+            Self::cancel_active(active, Some(app), reason);
+            return UnitControlReply::Cancelling;
+        }
+        if active.handle.is_finished() || active.received.is_some() {
+            return UnitControlReply::Finished;
+        }
+        gate.request(command)
     }
 
     pub fn cancel(&mut self, app: &mut AppState, id: &FlowRunId) -> WorkspaceRunCancelReply {
@@ -346,12 +532,14 @@ impl WorkspaceRunOwner {
                 WorkspaceRunCancelReply::UnknownRun
             };
         };
-        if active
-            .receipt
-            .qualification()
-            .same_session(&app.flow_run_qualification())
+        if !active.held_for_user_cancel
+            && active
+                .receipt
+                .qualification()
+                .same_session(&app.flow_run_qualification())
         {
             app.set_simulation_mode(SimulationMode::Hold);
+            active.held_for_user_cancel = true;
         }
         if active.cancel_reason.is_some() {
             return WorkspaceRunCancelReply::AlreadyRequested;
@@ -422,23 +610,7 @@ impl WorkspaceRunOwner {
     ) -> Option<WorkspaceRunSummary> {
         let active = self.active.as_mut()?;
         if active.cancel_reason.is_none() {
-            let reason = match app.as_deref() {
-                None => Some(WorkspaceRunCancelReason::Detached),
-                Some(app)
-                    if active.receipt.execution_qualification()
-                        != app.workspace.flow_execution_qualification()
-                        || app.workspace.pending_flow_run() != Some(active.receipt.run_id()) =>
-                {
-                    Some(WorkspaceRunCancelReason::QualificationChanged)
-                }
-                Some(app) => (if active.started_at.is_none() {
-                    active.authorization.allow_start(app, now)
-                } else {
-                    active.authorization.check_revocation(app)
-                })
-                .err()
-                .map(WorkspaceRunCancelReason::Authorization),
-            };
+            let reason = active.invalidation(app.as_deref(), now);
             if let Some(reason) = reason {
                 Self::cancel_active(active, app.as_deref_mut(), reason);
             }
@@ -490,7 +662,12 @@ impl WorkspaceRunOwner {
         if active.received.is_none() {
             active.received = active.channels.result.try_recv().ok();
         }
-        let mut completion = match (joined, active.received) {
+        let qualification = active.receipt.execution_qualification();
+        let collect_trace = active.plan == FlowPlanConfiguration::Acyclic;
+        let (result, trace) = active.received.map_or((None, None), |terminal| {
+            (Some(terminal.result), terminal.trace)
+        });
+        let mut completion = match (joined, result) {
             (Ok(()), Some(WorkerResult::Completed(output))) => {
                 CompletedWorkspaceSolve::from_output(active.receipt, *output)
             }
@@ -499,6 +676,7 @@ impl WorkspaceRunOwner {
                     active.receipt,
                     active.request,
                     active.plan,
+                    WorkerFailureEvidence::UnverifiedExecution,
                     infrastructure_error("worker_panicked", "solve worker panicked"),
                 )
             }
@@ -506,28 +684,66 @@ impl WorkspaceRunOwner {
                 active.receipt,
                 active.request,
                 active.plan,
+                WorkerFailureEvidence::UnverifiedExecution,
                 infrastructure_error(
                     "completion_disconnected",
                     "solve worker exited without a terminal payload",
                 ),
             ),
         };
+        let observation = active
+            .channels
+            .units
+            .as_ref()
+            .and_then(|gate| gate.snapshot().observation);
+        // The gate cannot sample after cancellation. A stored failure therefore
+        // precedes any user cancellation received while its terminal was in transit.
+        if matches!(
+            active.cancel_reason,
+            None | Some(WorkspaceRunCancelReason::UserRequested)
+        ) && observation.as_ref().is_some_and(|watch| {
+            matches!(
+                watch.reading,
+                crate::outlet_temperature::TemperatureReading::Unavailable { .. }
+            )
+        }) {
+            active.cancel_reason = Some(WorkspaceRunCancelReason::ObservationUnavailable);
+            if let Some(app) = app.as_deref_mut() {
+                app.workspace.revoke_flow_run(completion.run_id());
+            }
+        }
         let disposition = match app {
             Some(app) => complete_background_workspace_solve(app, &mut completion),
             None => FlowRunDisposition::Discarded(FlowRunDiscardReason::DifferentSession),
         };
         let summary = WorkspaceRunSummary {
+            observation,
             run_id: completion.run_id().clone(),
+            qualification,
+            object_identities_enabled: active.object_identities_enabled,
+            trace: match trace {
+                Some(trace) => {
+                    WorkspaceTraceRecord::Recorded(trace.finish(completion.failure_error()).into())
+                }
+                None if collect_trace => WorkspaceTraceRecord::Unavailable,
+                None => WorkspaceTraceRecord::NotCollected,
+            },
             submitted_at: active.submitted_at,
             started_at: active.started_at,
             finished_at: now,
             outcome: completion.execution_outcome(),
             disposition,
             cancellation: active.cancel_reason,
-            diagnostic_code: completion
-                .completion_result()
-                .err()
-                .and_then(|error| error.context().diagnostic_code().map(str::to_owned)),
+            diagnostic_code: if active.cancel_reason
+                == Some(WorkspaceRunCancelReason::ObservationUnavailable)
+            {
+                Some("workspace.run.observation_unavailable".into())
+            } else {
+                completion
+                    .completion_result()
+                    .err()
+                    .and_then(|error| error.context().diagnostic_code().map(str::to_owned))
+            },
             mixed_diagnostic: completion
                 .mixed_failure_evidence()
                 .cloned()

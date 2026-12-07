@@ -101,14 +101,6 @@ impl PlanMethod {
 }
 
 impl ReadyAppState {
-    pub(in crate::studio_gui_shell) fn modular_plan_draft_pending(&self) -> bool {
-        let plan = &self.platform_host.modeling_inputs().workspace.flow_plan;
-        plan.has_pending_modular_draft()
-            || plan.has_pending_equation_draft()
-            || plan.has_pending_mixed_draft()
-            || plan.has_pending_single_phase_draft()
-    }
-
     pub(super) fn render_simultaneous_plan(
         &mut self,
         ui: &mut egui::Ui,

@@ -17,6 +17,26 @@ fn zero_split_keeps_structural_cycle_and_explicit_zero_flow_composition_rule() {
     );
     assert_flows(&result, "s-product", 2.2, 2.8, 1e-9);
 }
+
+#[test]
+fn positive_recycle_survives_when_the_product_fraction_rounds_to_one() {
+    let fraction = 2.0_f64.powi(-54);
+    assert_eq!(1.0 - fraction, 1.0);
+    let (flow, options) = case(fraction);
+    let result = solve(&flow, &options).unwrap();
+
+    // The analytical return is fresh * fraction / (1 - fraction). At this
+    // fraction the correction is smaller than one ulp of either component.
+    let tolerance = 5.0 * fraction * f64::EPSILON;
+    assert_flows(
+        &result,
+        "s-recycle",
+        2.2 * fraction,
+        2.8 * fraction,
+        tolerance,
+    );
+}
+
 #[test]
 fn one_zero_feed_and_registered_absent_component_preserve_dimension() {
     let (mut flow, mut options) = case(0.6);
@@ -212,9 +232,30 @@ fn total_flow_acceptance_propagates_component_tolerances_instead_of_using_a_perc
         for z in output.overall_mole_fractions.values_mut() {
             *z *= 5.0 / output.total_molar_flow_mol_s;
         }
-        assert_eq!(
-            checks::balance(&plan, std::slice::from_ref(&input), &[output], &scales).is_ok(),
-            accepted
+        let result = checks::balance(
+            &plan,
+            std::slice::from_ref(&input),
+            std::slice::from_ref(&output),
+            &scales,
         );
+        if accepted {
+            result.unwrap();
+        } else {
+            let Err(crate::fixed_tp_material::BalanceCheckError::Exceeded(readings)) = result
+            else {
+                panic!("expected only the total flow to exceed tolerance")
+            };
+            assert!(readings.exceeded_components.is_empty());
+            assert!(readings.total_exceeded);
+            assert_eq!(readings.total.input_mol_s, input.total_molar_flow_mol_s);
+            assert_eq!(readings.total.output_mol_s, output.total_molar_flow_mol_s);
+            assert_eq!(
+                readings.total.difference_mol_s,
+                output.total_molar_flow_mol_s - input.total_molar_flow_mol_s
+            );
+            assert!(
+                readings.total.difference_mol_s > readings.tolerances.total_absolute_flow_mol_s
+            );
+        }
     }
 }

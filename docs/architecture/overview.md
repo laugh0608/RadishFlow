@@ -1,6 +1,6 @@
 # Architecture Overview
 
-更新时间：2026-11-23
+更新时间：2026-12-06
 
 ## 用途
 
@@ -38,9 +38,10 @@ flowchart TD
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
-    Unit --> Flash[相平衡 rf-flash]
+    Unit --> Flash[rf-flash · TP 汽液分配]
     Unit --> Thermo[物性 rf-thermo]
     Flash --> Thermo
+    Flash -.-> Study[规划 · 相分率误差控制与相稳定性]
     Solver --> Results[结果快照与诊断]
     Results --> UI
     PME[外部 PME] --> Bridge[.NET CAPE-OPEN 适配]
@@ -48,7 +49,9 @@ flowchart TD
     FFI --> Solver
 ```
 
-图为主要职责 / 数据关系，不是完整依赖图。当前命令和查询分布于 `rf-ui` 与 Studio，尚非独立应用服务包；现有 FFI 求解入口也不代表全部 Studio 编辑动作已对外开放。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
+实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+
+当前命令和查询分布于 `rf-ui` 与 Studio，尚非独立应用服务包；现有 FFI 求解入口也不代表全部 Studio 编辑动作已对外开放。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
 

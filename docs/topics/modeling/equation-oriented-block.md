@@ -21,7 +21,7 @@
 - 复用单 worker、Ready 双资格、取消 / join；结构未就绪在预检 Blocked，worker 独立复验。成功 / 失败 / 取消证据分开，实际包与核心来源不伪造。
 - 正式采纳从 Current 结果取得候选，预览 / 提交复验输入、计划、执行及访问资格；单次输入事务、计划保留、Stale、不自动运行、no-op 和 Undo 后旧资格不恢复均有自动验证。
 - GUI 已接通规格、结构、尺度、诊断、真实结果及显式采纳；自动帧覆盖中英 400 px / 20 px 字体、未完成草稿、默认取消焦点、失败无 Current 数值、保存升级与重开。macOS 实窗覆盖反算 Run、采纳、保存、重开 Missing 及显式 rerun。
-- CLI v6 公开查询 / 运行 / 建图 / 采纳后切正向重算模板已加入；真实进程验证整个临时目录、资源和工程字节不变，旧协议及外部执行引用拒绝。接口和运行方式见 [CLI 参考](../../reference/headless-cli.md#qs3-cli-v62026-10-31已实现)。
+- CLI v6 公开查询 / 运行 / 建图 / 采纳后切正向重算模板已加入；真实进程验证整个临时目录、资源和工程字节不变，旧协议及外部执行引用拒绝。接口和运行方式见 [CLI 参考](../../reference/headless-cli-v4-v6.md#qs3-cli-v62026-10-31已实现)。
 - 阶段验证与未覆盖原生平台记录见 [W44](../../devlogs/2026-10/2026-W44.md)。
 
 ## 实施起点与职责分配
@@ -105,7 +105,7 @@ E2 的 `dq/dalpha=-C*(1-beta)/(1-alpha*beta)^2`；解处为 `-361/132 mol/s`，�
 
 ### 产品组成反算 CLI v10
 
-`schema_version: 10` 使用 `query` 和 `execute`。EO 方法仍为 `radishflow.fixed-tp-material-eo/1`。组成目标及其显式尺度行使用 `kind: product_mole_fraction`。两者均以 `stream`、生产者 `source` 和 `component_id` 定位，目标另有 `value_mol_mol`（有限的 [0, 1]）。对应的方程与验收契约均为 2，既有正向及总量反算使用 1。配置语法沿用 [CLI v6](../../reference/headless-cli.md#qs3-cli-v62026-10-31已实现) 的 IdentityRef 与 `scale_si`。
+`schema_version: 10` 使用 `query` 和 `execute`。EO 方法仍为 `radishflow.fixed-tp-material-eo/1`。组成目标及其显式尺度行使用 `kind: product_mole_fraction`。两者均以 `stream`、生产者 `source` 和 `component_id` 定位，目标另有 `value_mol_mol`（有限的 [0, 1]）。对应的方程与验收契约均为 2，既有正向及总量反算使用 1。配置语法沿用 [CLI v6](../../reference/headless-cli-v4-v6.md#qs3-cli-v62026-10-31已实现) 的 IdentityRef 与 `scale_si`。
 
 `results(flow_plan)` 返回所需能力、就绪状态、规范配置和 `configuration_sha256`。`run_flow` 的 `result` 与 `results(flow)` 复用共享回执。组成证据位于 `evidence.verified_target` 与 `evidence.conditional_evaluations`，使用 `mol/s` 的物料残差和 `mol/mol` 的组成残差。 [共享结果契约](#组成规格的共享运行与结果)
 
@@ -344,5 +344,8 @@ Feed 的负流量先按输入非法拒绝，不通过从总量求和中排除它
 - [x] macOS 单比例反算实窗补验通过。取消的运行未接收，原 Current 保留，手动重跑收敛并产生新快照。窗口进程采到 EO 矩阵计算，重跑结束后采样无求解线程；共享 owner 在 join 后释放名额。见 [W46 实窗记录](../../devlogs/2026-11/2026-W46.md#2026-11-14qs3qs4-与-af3-macos-实窗补验)。
 - [x] macOS 中文 400 px / 20 px 窄区实窗通过。产品目标与二分预算 Enter 校验失败后恢复各自焦点，Tab 往返、草稿保留及修正重跑均通过。 [W46 修复与复验](../../devlogs/2026-11/2026-W46.md#2026-11-15-qs3-校验失败焦点修复与实窗复验)
 - [x] macOS 英文 400 px / 20 px 窄区复验通过。顶部与底部状态项整组换行，目标、预算、单位选择器与 Apply plan 可用键盘移入视野。Enter 拒绝后的回焦、草稿保留、键盘应用与 F5 重跑通过。 [W46 英文修复与复验](../../devlogs/2026-11/2026-W46.md#2026-11-15-qs3-英文窄区布局与键盘焦点复验)
-- [ ] EO 其他数值安全点的原生交互、OS 倍率、Windows / Linux、I5 和 PME 仍待对应验收。AF1 独立跟踪。
+- [x] Studio 后台工作线程已在单比例反算的 11 个 EO 安全点验证取消、旧 Current 保留和重跑。 [后台取消矩阵](../../devlogs/2026-11/2026-W49.md#2026-12-02-af3-eo-与-mixed-安全点取消)
+- [x] macOS 受控实窗已覆盖同一单比例反算的 11 个安全点。等待中再次按 F5 保持任务占用和原 Current，回收后可展开诊断并显式重跑。 [实窗取消矩阵](../../devlogs/2026-11/2026-W49.md#2026-12-03-af3-qs3-eo-安全点实窗取消)
+- [x] 单比例反算完成前的取消、诊断展开与重跑已通过 macOS 1×／2× 代表实窗对照。 [显示倍率对照](../../devlogs/2026-11/2026-W49.md#2026-12-03-af3-macos-显示倍率对照)
+- [ ] 其余 OS 倍率组合、Windows / Linux、I5 和 PME 仍待对应验收。AF1 独立跟踪。
 - [x] [QS4 首片 A—D](mixed-partition-execution.md)已按批准的 D01—D05 与认可局部画板完成本机实现 / 验证。热 / 相平衡、多释放量、通用 Newton、动态与插件仍另审。

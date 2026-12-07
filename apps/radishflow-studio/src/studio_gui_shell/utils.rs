@@ -99,6 +99,12 @@ pub(super) fn drain_due_platform_timer_callbacks(
         .map(Some)
 }
 
+pub(super) fn escape_on(ui: &egui::Ui, response: &egui::Response) -> bool {
+    // egui can release keyboard focus before the focused widget receives Escape.
+    (response.has_focus() || response.lost_focus())
+        && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+}
+
 pub(super) fn collect_shortcuts(input: &egui::InputState) -> Vec<StudioGuiShortcut> {
     let mut shortcuts = Vec::new();
     for event in &input.events {

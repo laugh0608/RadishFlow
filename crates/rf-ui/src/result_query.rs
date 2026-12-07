@@ -70,14 +70,19 @@ pub struct FlowExecutionEvidence {
     pub plan: Option<ExecutedFlowPlan>,
     pub run_id: FlowRunId,
     pub solver_implementation: &'static str,
-    /// None when preparation failed before a validated package was obtained.
+    /// Present only when this attempt supplied trustworthy evidence of a loaded package.
     pub package: Option<ExecutedPropertyPackage>,
+}
+impl FlowExecutionEvidence {
+    /// The attempt is known, but its terminal payload is missing or inconsistent.
+    pub const UNRECORDED_IMPLEMENTATION: &'static str = "unrecorded";
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowResultOrigin {
     qualification: FlowRunQualification,
     plan_generation: crate::flow_plan::FlowPlanGeneration,
     execution: Option<FlowExecutionEvidence>,
+    used_project_heat_capacities: bool,
 }
 impl FlowResultOrigin {
     pub fn document_id(&self) -> &DocumentId {
@@ -95,11 +100,15 @@ impl FlowResultOrigin {
     pub fn execution(&self) -> Option<&FlowExecutionEvidence> {
         self.execution.as_ref()
     }
+    pub fn used_project_heat_capacities(&self) -> bool {
+        self.used_project_heat_capacities
+    }
     pub(crate) fn local(workspace: &WorkspaceState) -> Self {
         Self {
             qualification: workspace.flow_run_qualification(),
             plan_generation: workspace.flow_plan.generation().clone(),
             execution: None,
+            used_project_heat_capacities: false,
         }
     }
     pub(crate) fn same_plan(&self, workspace: &WorkspaceState) -> bool {
@@ -116,6 +125,16 @@ impl FlowResultOrigin {
     }
 }
 impl FlowRunReceipt {
+    pub fn project_heat_capacity_origin(
+        &self,
+        solver_implementation: &'static str,
+    ) -> FlowResultOrigin {
+        FlowResultOrigin {
+            used_project_heat_capacities: true,
+            ..self.result_origin(solver_implementation, None)
+        }
+    }
+
     pub fn result_origin(
         &self,
         solver_implementation: &'static str,
@@ -130,11 +149,13 @@ impl FlowRunReceipt {
                 solver_implementation,
                 package,
             }),
+            used_project_heat_capacities: false,
         }
     }
 }
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FlowFailureEvidence {
+    SinglePhaseRecycle(std::sync::Arc<rf_solver::single_phase_recycle::SinglePhaseRecycleFailure>),
     Partitioned(std::sync::Arc<rf_solver::partitioned::PartitionedSolveFailure>),
     Simultaneous(std::sync::Arc<rf_solver::simultaneous::ModularFailure>),
     EquationOriented(std::sync::Arc<rf_solver::equation_oriented::EquationFailure>),
@@ -256,18 +277,39 @@ impl crate::AppState {
 }
 
 impl WorkspaceState {
+    fn current_failure_evidence(&self) -> Option<&FlowFailureEvidence> {
+        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
+            return None;
+        }
+        self.flow_failure.as_ref()?.evidence.as_ref()
+    }
+
+    pub fn single_phase_recycle_failure_evidence(
+        &self,
+    ) -> Option<&rf_solver::single_phase_recycle::SinglePhaseRecycleFailure> {
+        match self.current_failure_evidence()? {
+            FlowFailureEvidence::SinglePhaseRecycle(failure) => Some(failure),
+            _ => None,
+        }
+    }
+
+    pub fn attach_single_phase_recycle_failure(
+        &mut self,
+        failure: rf_solver::single_phase_recycle::SinglePhaseRecycleFailure,
+    ) {
+        if let Some(record) = &mut self.flow_failure {
+            record.evidence = Some(FlowFailureEvidence::SinglePhaseRecycle(
+                std::sync::Arc::new(failure),
+            ));
+        }
+    }
+
     pub fn partitioned_failure_evidence(
         &self,
     ) -> Option<&rf_solver::partitioned::PartitionedSolveFailure> {
-        if matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            match self.flow_failure.as_ref()?.evidence.as_ref()? {
-                FlowFailureEvidence::Partitioned(f) => Some(f.as_ref()),
-                FlowFailureEvidence::Simultaneous(_)
-                | FlowFailureEvidence::EquationOriented(_)
-                | FlowFailureEvidence::Mixed(_) => None,
-            }
-        } else {
-            None
+        match self.current_failure_evidence()? {
+            FlowFailureEvidence::Partitioned(f) => Some(f),
+            _ => None,
         }
     }
     pub fn attach_partitioned_failure(
@@ -283,14 +325,9 @@ impl WorkspaceState {
     pub fn simultaneous_failure_evidence(
         &self,
     ) -> Option<&rf_solver::simultaneous::ModularFailure> {
-        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            return None;
-        }
-        match self.flow_failure.as_ref()?.evidence.as_ref()? {
-            FlowFailureEvidence::Simultaneous(f) => Some(f.as_ref()),
-            FlowFailureEvidence::Partitioned(_)
-            | FlowFailureEvidence::EquationOriented(_)
-            | FlowFailureEvidence::Mixed(_) => None,
+        match self.current_failure_evidence()? {
+            FlowFailureEvidence::Simultaneous(f) => Some(f),
+            _ => None,
         }
     }
     pub fn attach_simultaneous_failure(
@@ -309,10 +346,7 @@ impl WorkspaceState {
     pub fn equation_failure_evidence(
         &self,
     ) -> Option<&rf_solver::equation_oriented::EquationFailure> {
-        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            return None;
-        }
-        match self.flow_failure.as_ref()?.evidence.as_ref()? {
+        match self.current_failure_evidence()? {
             FlowFailureEvidence::EquationOriented(f) => Some(f.as_ref()),
             _ => None,
         }
@@ -331,10 +365,7 @@ impl WorkspaceState {
 
 impl WorkspaceState {
     pub fn mixed_failure_evidence(&self) -> Option<&rf_solver::mixed::MixedFailure> {
-        if !matches!(self.flow_result(), FlowResultView::Failed { .. }) {
-            return None;
-        }
-        match self.flow_failure.as_ref()?.evidence.as_ref()? {
+        match self.current_failure_evidence()? {
             FlowFailureEvidence::Mixed(f) => Some(f),
             _ => None,
         }

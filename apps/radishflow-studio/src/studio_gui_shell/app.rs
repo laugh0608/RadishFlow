@@ -12,7 +12,7 @@ impl ReadyAppState {
     }
 
     pub(super) fn open_project_from_input(&mut self) {
-        let Some(project_path) = self.project_open.current_path() else {
+        let Some(project_path) = self.project_open.entered_path() else {
             self.project_open.notice = Some(ProjectOpenNotice {
                 level: ProjectOpenNoticeLevel::Error,
                 title: "Project path is empty".to_string(),
@@ -186,6 +186,7 @@ impl ReadyAppState {
                 self.last_viewport_focused = None;
                 self.canvas_viewport_navigation = CanvasViewportNavigationState::default();
                 self.canvas_initial_viewport_fit.reset();
+                self.manual_canvas_viewport = ManualCanvasViewport::default();
                 self.canvas_viewport_fit_to_content_requested = false;
                 self.canvas_viewport_drag = None;
                 self.canvas_unit_drag = None;
@@ -357,8 +358,11 @@ impl ReadyAppState {
         };
         let config = studio_shell_runtime_config(Some(project_path.clone()));
 
-        match StudioGuiPlatformHost::from_project_app(&config, project_app) {
-            Ok(platform_host) => {
+        match StudioGuiPlatformHost::from_project_app(&config, project_app).and_then(|host| {
+            let manual = ManualCanvasViewport::load(Some(&project_path))?;
+            Ok((host, manual))
+        }) {
+            Ok((platform_host, manual_viewport)) => {
                 self.replace_background_host(platform_host);
                 self.close_read_only_project();
                 self.modeling_problems
@@ -380,7 +384,8 @@ impl ReadyAppState {
                 self.drop_preview_overlay_anchor = None;
                 self.last_viewport_focused = None;
                 self.canvas_viewport_navigation = CanvasViewportNavigationState::default();
-                self.canvas_initial_viewport_fit = canvas_initial_viewport_fit_from_config(&config);
+                self.canvas_initial_viewport_fit = manual_viewport.initial_fit();
+                self.manual_canvas_viewport = manual_viewport;
                 self.canvas_viewport_fit_to_content_requested = false;
                 self.canvas_viewport_drag = None;
                 self.canvas_unit_drag = None;
@@ -492,6 +497,15 @@ impl ReadyAppState {
         ctx.with_accessibility_parent(workspace, || self.update_window_contents(ctx, workspace));
     }
 
+    fn project_confirmation_owns_input(&self) -> bool {
+        self.pending_unit_deletion.is_some()
+            || self.pending_format_upgrade.is_some()
+            || self
+                .project_open
+                .pending_close_window_confirmation
+                .is_some()
+    }
+
     fn update_window_contents(&mut self, ctx: &egui::Context, workspace: egui::Id) {
         self.reconcile_reconnect_picker();
         self.reconcile_browser_session();
@@ -504,8 +518,7 @@ impl ReadyAppState {
         if self.render_read_only_project(ctx) {
             return;
         }
-        let confirming =
-            self.pending_unit_deletion.is_some() || self.pending_format_upgrade.is_some();
+        let confirming = self.project_confirmation_owns_input();
         let actions = if confirming {
             ctx.accesskit_node_builder(workspace, |node| node.set_hidden());
             // AccessKit clicks in egui 0.31 target IDs even below a modal backdrop.
@@ -521,9 +534,7 @@ impl ReadyAppState {
             Vec::new()
         };
         self.update_workspace(ctx, actions);
-        if confirming
-            != (self.pending_unit_deletion.is_some() || self.pending_format_upgrade.is_some())
-        {
+        if confirming != self.project_confirmation_owns_input() {
             ctx.request_repaint();
         }
     }
@@ -579,6 +590,9 @@ impl ReadyAppState {
         self.render_background_activity(ctx);
         if self.browser_expanded() {
             self.render_bottom_status_bar(ctx, &window);
+            if self.run_log_origin.is_some() {
+                self.render_bottom_drawer(ctx, &window);
+            }
             self.render_variable_browser(ctx);
             self.render_command_palette(ctx, &window.commands);
             self.render_project_confirmations(ctx, modal_actions);
@@ -587,7 +601,7 @@ impl ReadyAppState {
             self.render_browser_navigation_dialog(ctx);
             return;
         }
-        if self.background_run_details_open
+        if self.run_log_origin.is_some()
             && matches!(
                 self.screen,
                 StudioShellScreen::Equipment | StudioShellScreen::Property
@@ -656,7 +670,7 @@ impl ReadyAppState {
             &mut hovered_drop_target,
         );
         self.render_background_activity(ctx);
-        if self.background_run_details_open
+        if self.run_log_origin.is_some()
             && matches!(
                 self.screen,
                 StudioShellScreen::Equipment | StudioShellScreen::Property
@@ -691,113 +705,6 @@ impl ReadyAppState {
         self.render_project_confirmations(ctx, modal_actions);
         self.render_input_action_dialog(ctx);
         self.render_export_dialogs(ctx);
-    }
-
-    pub(super) fn dispatch_run_panel_widget(&mut self, event: RunPanelWidgetEvent) {
-        match event {
-            RunPanelWidgetEvent::Dispatched { intent, .. } => match intent {
-                RunPanelIntent::RunManual(_) => self.dispatch_ui_command("run_panel.run_manual"),
-                RunPanelIntent::Resume(_) => self.dispatch_ui_command("run_panel.resume_workspace"),
-                RunPanelIntent::SetMode(SimulationMode::Hold) => {
-                    self.dispatch_ui_command("run_panel.set_hold")
-                }
-                RunPanelIntent::SetMode(SimulationMode::Active) => {
-                    self.dispatch_ui_command("run_panel.set_active")
-                }
-            },
-            RunPanelWidgetEvent::Disabled { .. } | RunPanelWidgetEvent::Missing { .. } => {}
-        }
-    }
-
-    pub(super) fn dispatch_menu_command(&mut self, command: &StudioGuiCommandMenuCommandModel) {
-        self.dispatch_ui_command(&command.command_id);
-    }
-
-    pub(super) fn dispatch_ui_command(&mut self, command_id: impl Into<String>) {
-        let command_id = command_id.into();
-        if command_id == "view.variable_browser" {
-            self.open_variable_browser();
-            return;
-        }
-        if self.dispatch_background_cancel_command(&command_id) {
-            return;
-        }
-        if self.intercept_recommendation_command(&command_id) {
-            return;
-        }
-        if command_id == radishflow_studio::FILE_SAVE_COMMAND_ID {
-            self.save_project();
-            return;
-        }
-        if command_id == "canvas.delete_selected_unit" {
-            self.request_unit_deletion();
-            return;
-        }
-        if self.screen == StudioShellScreen::Equipment
-            && let Some(history) = radishflow_studio::document_history_command_from_id(&command_id)
-        {
-            self.equipment_command(
-                rf_ui::engineering::editor::EquipmentEditorCommand::History {
-                    redo: matches!(
-                        history,
-                        radishflow_studio::StudioDocumentHistoryCommand::Redo
-                    ),
-                },
-            );
-            return;
-        }
-        if self.intercept_input_action(&command_id) {
-            return;
-        }
-        self.dispatch_confirmed_ui_command(command_id);
-    }
-
-    pub(super) fn dispatch_confirmed_ui_command(&mut self, command_id: String) {
-        if matches!(
-            command_id.as_str(),
-            "run_panel.run_manual" | "run_panel.resume_workspace" | "run_panel.set_active"
-        ) && self.modular_plan_draft_pending()
-        {
-            self.screen = StudioShellScreen::Run;
-            self.platform_host.record_activity_line("请先应用或放弃联立计划草稿 / Apply or discard the modular plan draft before running.");
-            return;
-        }
-        if self.intercept_recommendation_command(&command_id) {
-            return;
-        }
-        if self.intercept_modeling_readiness_run_if_needed(&command_id) {
-            return;
-        }
-
-        let canvas_navigation = self.canvas_object_navigation_request(&command_id);
-        match self.dispatch_event_result(StudioGuiEvent::UiCommandRequested {
-            command_id: command_id.clone(),
-        }) {
-            Ok(dispatch) => {
-                let viewport_requested = self.record_canvas_viewport_navigation_for_command(
-                    &command_id,
-                    canvas_navigation.as_ref(),
-                );
-                self.record_canvas_object_navigation_feedback(
-                    canvas_navigation.as_ref(),
-                    viewport_requested,
-                    None,
-                );
-                self.record_canvas_unit_layout_move_feedback(&dispatch);
-                self.record_ui_command_ignored_feedback(&dispatch.dispatch.outcome);
-                self.refresh_active_modeling_readiness_notice();
-            }
-            Err(error) => {
-                let message = format!("[{}] {}", error.code().as_str(), error.message());
-                self.platform_host
-                    .record_activity_line(format!("event failed: {message}"));
-                self.record_canvas_object_navigation_feedback(
-                    canvas_navigation.as_ref(),
-                    false,
-                    Some(message.as_str()),
-                );
-            }
-        }
     }
 
     pub(super) fn focus_result_table_stream(
@@ -938,25 +845,6 @@ impl ReadyAppState {
         });
         self.canvas_command_result = None;
         self.canvas_viewport_navigation.active_anchor = None;
-    }
-
-    pub(super) fn update_canvas_viewport_offset(&mut self, offset: egui::Vec2) {
-        self.canvas_initial_viewport_fit.set_offset(offset);
-        let Some(project_path) = self.project_open.current_path() else {
-            return;
-        };
-
-        if let Err(error) = save_persisted_canvas_viewport(
-            &project_path,
-            rf_ui::CanvasPoint::new(offset.x as f64, offset.y as f64),
-        ) {
-            self.platform_host.record_activity_line(format!(
-                "save canvas viewport failed [{}]: {} ({})",
-                error.code().as_str(),
-                error.message(),
-                project_path.display()
-            ));
-        }
     }
 
     pub(super) fn request_canvas_viewport_fit_to_content(&mut self) {

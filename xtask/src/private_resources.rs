@@ -1,10 +1,11 @@
-//! Guard the public Git index without opening research documents.
+//! Guard the public Git index without opening private repository files.
 use std::{fs, io, path::Path, process::Command};
 
-const PRIVATE_DIRECTORY: &str = "private-resources";
+const PRIVATE_DIRECTORIES: [&str; 2] = ["private-resources", "private-commercial"];
 
 pub(crate) fn check_private_resources(repo_root: &Path) -> io::Result<()> {
-    let canonical_private = fs::canonicalize(repo_root)?.join(PRIVATE_DIRECTORY);
+    let root = fs::canonicalize(repo_root)?;
+    let private_roots = PRIVATE_DIRECTORIES.map(|directory| root.join(directory));
     let tracked = git(repo_root, &["ls-files", "--stage", "-z"])?;
     for record in tracked.split(|byte| *byte == 0).filter(|v| !v.is_empty()) {
         let record = std::str::from_utf8(record)
@@ -14,7 +15,7 @@ pub(crate) fn check_private_resources(repo_root: &Path) -> io::Result<()> {
             .ok_or_else(|| io::Error::other("invalid Git index record"))?;
         if contains_private_component(path) {
             return Err(io::Error::other(
-                "private-resources must not be tracked in the public repository (including gitlinks)",
+                "private repository paths must not be tracked in the public repository (including gitlinks)",
             ));
         }
         if metadata.starts_with("120000 ") {
@@ -27,38 +28,40 @@ pub(crate) fn check_private_resources(repo_root: &Path) -> io::Result<()> {
                 .map_err(|_| io::Error::other("non-UTF-8 symlink target"))?;
             let resolved = repo_root.join(path).parent().unwrap().join(target);
             if contains_private_component(target)
-                || fs::canonicalize(&resolved).is_ok_and(|p| p.starts_with(&canonical_private))
+                || fs::canonicalize(&resolved)
+                    .is_ok_and(|p| private_roots.iter().any(|root| p.starts_with(root)))
             {
                 return Err(io::Error::other(
-                    "public index contains a symlink into private resources",
+                    "public index contains a symlink into a private repository",
                 ));
             }
         }
     }
 
-    // A nonexistent probe also works in a public clone with no research checkout.
-    let ignored = Command::new("git")
-        .arg("-C")
-        .arg(repo_root)
-        .args([
-            "check-ignore",
-            "--quiet",
-            "--no-index",
-            "private-resources/catalog/privacy-probe",
-        ])
-        .status()?;
-    if !ignored.success() {
-        return Err(io::Error::other(
-            "private-resources must be ignored by the public repository",
-        ));
+    // The check also runs in public clones without either private checkout.
+    for directory in PRIVATE_DIRECTORIES {
+        let ignored = Command::new("git")
+            .arg("-C")
+            .arg(repo_root)
+            .args(["check-ignore", "--quiet", "--no-index"])
+            .arg(format!("{directory}/privacy-probe"))
+            .status()?;
+        if !ignored.success() {
+            return Err(io::Error::other(format!(
+                "{directory} must be ignored by the public repository"
+            )));
+        }
     }
-    println!("Private resource boundary checks passed.");
+    println!("Private repository boundary checks passed.");
     Ok(())
 }
 
 fn contains_private_component(path: &str) -> bool {
-    path.split(['/', '\\'])
-        .any(|part| part.eq_ignore_ascii_case(PRIVATE_DIRECTORY))
+    path.split(['/', '\\']).any(|part| {
+        PRIVATE_DIRECTORIES
+            .iter()
+            .any(|dir| part.eq_ignore_ascii_case(dir))
+    })
 }
 
 fn git(repo_root: &Path, args: &[&str]) -> io::Result<Vec<u8>> {
@@ -93,7 +96,7 @@ mod tests {
             ));
             fs::create_dir(&path).unwrap();
             git(&path, &["init", "--quiet"]).unwrap();
-            fs::write(path.join(".gitignore"), "/private-resources/\n").unwrap();
+            fs::write(path.join(".gitignore"), include_str!("../../.gitignore")).unwrap();
             git(&path, &["add", ".gitignore"]).unwrap();
             Self(path)
         }
@@ -109,50 +112,39 @@ mod tests {
     fn allows_public_clone_and_ignored_nested_repository() {
         let repo = Repository::new();
         check_private_resources(&repo.0).unwrap();
-        let private = repo.0.join(PRIVATE_DIRECTORY);
-        fs::create_dir(&private).unwrap();
-        git(&private, &["init", "--quiet"]).unwrap();
-        fs::write(private.join("source.pdf"), b"private fixture").unwrap();
+        for dir in PRIVATE_DIRECTORIES {
+            let private = repo.0.join(dir);
+            fs::create_dir(&private).unwrap();
+            git(&private, &["init", "--quiet"]).unwrap();
+            fs::write(private.join("fixture.txt"), b"private fixture").unwrap();
+        }
         check_private_resources(&repo.0).unwrap();
     }
 
     #[test]
     fn rejects_forced_private_file_and_gitlink_even_without_worktree_file() {
-        let repo = Repository::new();
-        let private = repo.0.join(PRIVATE_DIRECTORY);
-        fs::create_dir(&private).unwrap();
-        let file = private.join("source.pdf");
-        fs::write(&file, b"private fixture").unwrap();
-        git(&repo.0, &["add", "-f", "private-resources/source.pdf"]).unwrap();
-        fs::remove_file(file).unwrap();
-        assert!(check_private_resources(&repo.0).is_err());
-        git(
-            &repo.0,
-            &[
-                "update-index",
-                "--force-remove",
-                "private-resources/source.pdf",
-            ],
-        )
-        .unwrap();
-        git(
-            &repo.0,
-            &[
-                "update-index",
-                "--add",
-                "--cacheinfo",
-                "160000,1111111111111111111111111111111111111111,private-resources",
-            ],
-        )
-        .unwrap();
-        assert!(check_private_resources(&repo.0).is_err());
+        for dir in PRIVATE_DIRECTORIES {
+            let repo = Repository::new();
+            let path = format!("{dir}/fixture.txt");
+            fs::create_dir(repo.0.join(dir)).unwrap();
+            fs::write(repo.0.join(&path), b"private fixture").unwrap();
+            git(&repo.0, &["add", "-f", &path]).unwrap();
+            fs::remove_file(repo.0.join(&path)).unwrap();
+            assert!(check_private_resources(&repo.0).is_err());
+            git(&repo.0, &["update-index", "--force-remove", &path]).unwrap();
+            let gitlink = format!("160000,1111111111111111111111111111111111111111,{dir}");
+            git(&repo.0, &["update-index", "--add", "--cacheinfo", &gitlink]).unwrap();
+            assert!(check_private_resources(&repo.0).is_err());
+        }
     }
 
     #[test]
-    fn rejects_missing_ignore_rule() {
+    fn requires_both_ignore_rules() {
         let repo = Repository::new();
-        fs::write(repo.0.join(".gitignore"), "").unwrap();
-        assert!(check_private_resources(&repo.0).is_err());
+        for dir in PRIVATE_DIRECTORIES {
+            fs::write(repo.0.join(".gitignore"), format!("/{dir}/\n")).unwrap();
+            assert!(check_private_resources(&repo.0).is_err());
+        }
     }
 
     #[test]
@@ -164,31 +156,34 @@ mod tests {
         )
         .unwrap();
         fs::write(repo.0.join("README.md"), "PUBLIC_ARCHIVE_SENTINEL").unwrap();
-        fs::create_dir(repo.0.join(PRIVATE_DIRECTORY)).unwrap();
-        fs::write(
-            repo.0.join("private-resources/source.pdf"),
-            "PRIVATE_ARCHIVE_SENTINEL",
-        )
-        .unwrap();
         git(&repo.0, &["add", ".gitattributes", "README.md"]).unwrap();
-        git(&repo.0, &["add", "-f", "private-resources/source.pdf"]).unwrap();
+        for dir in PRIVATE_DIRECTORIES {
+            let path = format!("{dir}/fixture.txt");
+            fs::create_dir(repo.0.join(dir)).unwrap();
+            fs::write(repo.0.join(&path), "PRIVATE_ARCHIVE_SENTINEL").unwrap();
+            git(&repo.0, &["add", "-f", &path]).unwrap();
+        }
         let tree = git(&repo.0, &["write-tree"]).unwrap();
         let tree = std::str::from_utf8(&tree).unwrap().trim();
         let archive = git(&repo.0, &["archive", "--format=tar", tree]).unwrap();
         let archive = String::from_utf8_lossy(&archive);
         assert!(archive.contains("PUBLIC_ARCHIVE_SENTINEL"));
         assert!(!archive.contains("PRIVATE_ARCHIVE_SENTINEL"));
-        assert!(!archive.contains("private-resources/source.pdf"));
+        for dir in PRIVATE_DIRECTORIES {
+            assert!(!archive.contains(&format!("{dir}/fixture.txt")));
+        }
     }
 
     #[cfg(unix)]
     #[test]
     fn rejects_staged_symlink_to_private_file() {
-        let repo = Repository::new();
-        std::os::unix::fs::symlink("private-resources/source.pdf", repo.0.join("public.pdf"))
-            .unwrap();
-        git(&repo.0, &["add", "public.pdf"]).unwrap();
-        fs::remove_file(repo.0.join("public.pdf")).unwrap();
-        assert!(check_private_resources(&repo.0).is_err());
+        for dir in PRIVATE_DIRECTORIES {
+            let repo = Repository::new();
+            let link = repo.0.join("public.txt");
+            std::os::unix::fs::symlink(format!("{dir}/fixture.txt"), &link).unwrap();
+            git(&repo.0, &["add", "public.txt"]).unwrap();
+            fs::remove_file(link).unwrap();
+            assert!(check_private_resources(&repo.0).is_err());
+        }
     }
 }

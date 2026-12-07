@@ -1,6 +1,6 @@
 # Agent 协作与执行规则
 
-更新时间：2026-11-24
+更新时间：2026-11-29
 
 用途：承接 `AGENTS.md` / `CLAUDE.md` 不适合在每次任务启动时全量加载的协作细则。
 
@@ -41,6 +41,12 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 - current、路线图和主专题只保留有来源的范围摘要，不复制完整任务清单。验收说明源码 / 版本、环境、输入、实际结果和未验证面；大专题按目标版本和跨专题主路径判断，不按文档数或勾选数推算完成度。
 - 新增、调整或完成子专题时，同批核对索引、阶段对应、状态 / 验收映射、current 和证据。范围扩展新增切片或明确修订，保留旧完成事实及替代关系；文档整理不改变产品排期、既有授权或未通过门槛。
 
+### 架构进度图同步
+
+[单文件架构进度图](../architecture/architecture-map.html)汇总正式专题的快照。模块归属、上下游、实施阶段、验证状态或门禁有变化时，负责该切片的人先更新专题与证据，在同批改动中同步图中的节点、上游 ID、适用范围及依据链接。节点 ID 应保持稳定，下游由上游关系反查。
+
+每周收工整理周志时，对照本周变更、当前状态与活跃专题复核涉及的分支，补齐漏项，检查节点跳转和本地依据链接，在周志记录复核范围。图中标明实际复核日期；未验的平台和工况继续保留各自状态。
+
 ### 判断顺序
 
 1. 先遵循项目所有者在当前任务中的明确要求。
@@ -77,7 +83,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 
 ## 操作授权与环境边界
 
-非公开工程资料按 [私有资料管理](private-research-resources.md) 处理。`private-resources/` 是独立本地仓库，不是公开源码或子模块；读取授权不包含上传、公开摘录或运行宏。资料清单和派生数据留在私有目录，主仓库只记录允许公开的结论。
+非公开工程资料按 [私有资料管理](private-research-resources.md) 处理。`private-resources/` 是独立本地仓库，不是公开源码或子模块；读取授权不包含上传、公开摘录或运行宏。原件和资料清单留在研究仓。获准派生参数和客户模块归独立的本地商业仓 `private-commercial/`，主仓库只记录允许公开的结论。
 
 ### 直接执行范围
 
@@ -167,7 +173,8 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 - `Cargo.toml` 的 workspace `rust-version` 声明仓库选择支持的最低 Rust 版本；它不是对“理论上最老能编译的版本”的探测结果。未在候选低版本运行完整验证前，不下调声明或承诺兼容。
 - `rust-toolchain.toml` 固定日常验证工具链到具体补丁版本；`PR Checks` 与 `Release Checks` 中所有 Rust setup 使用同一版本。当前数值和验证证据见 [当前状态](../status/current.md)。本机可用 `rustup show active-toolchain` 排查环境变量或目录 override，不能只凭配置文件判断实际运行版本。
 - 正式 Rust 构建、测试、clippy 和 CI 的 `xtask` 入口使用 `--locked`，锁文件需要变化时直接失败；该选项允许下载已有锁定版本，不等于离线。依赖缓存齐全时可设置 `CARGO_NET_OFFLINE=true` 复验。
-- `.github/workflows/rust-compatibility.yml` 仅由 `workflow_dispatch` 手动触发，在 Linux、macOS、Windows 上运行浮动 `stable` 的 `check-repo`；job 显式设置 `RUSTUP_TOOLCHAIN=stable`，让子命令也使用待评估工具链。它不进入 `Candidate Quality`，不自动更新基线、依赖或产物。
+- `.github/workflows/rust-compatibility.yml` 仅由 `workflow_dispatch` 手动触发，在 Linux amd64 和 Windows 上运行浮动 `stable` 的 `check-repo`；job 显式设置 `RUSTUP_TOOLCHAIN=stable`，让子命令也使用待评估工具链。它不进入 `Candidate Quality`，不自动更新基线、依赖或产物。
+- 日常 PR 和发行前 Rust 检查使用 Linux amd64 与 Windows runner，另保留 Windows COM 与安装包作业。涉及 macOS 原生文件选择器、窗口接线或系统动态效果偏好时，在本机 macOS 复跑 `cargo test --locked --offline -p radishflow-studio studio_gui_shell::tests`。其他原生路径按相应专题补验，PR 记录宿主、提交和结果。需要核对 macOS 浮动 `stable` 时，在已安装该工具链的机器执行 `RUSTUP_TOOLCHAIN=stable ./scripts/check-repo.sh`。
 - 维护工具链时，先用 `cargo metadata --locked --format-version 1` 核对锁定依赖及 `rust_version`，再在选定版本执行正式检查。依赖声明的最高版本只是下界线索；缺失声明、目标平台、features 和源码使用的语言特性都可能影响实际兼容性。
 - 更新固定版本时，同步工具链文件、两个正式 workflow 和必要的最低版本声明；先通过本机正式基线，再通过对应 CI 验证其他平台。记录未执行的平台和运行态检查，不用 macOS 成功替代 Windows / Linux 或 `.NET` / COM 验证。
 - 固定 Rust 和 `Cargo.lock` 用于复现编译器与 Rust 依赖组合；CI runner 镜像、系统库、Actions 引用和 `.NET` SDK 未全部固定，因此不承诺逐字节一致的构建产物。

@@ -12,6 +12,7 @@
 - QS3 固定温压物料 EO：[`fixed-tp-material-eo-binary-hydrocarbon.rfproj.json`](fixed-tp-material-eo-binary-hydrocarbon.rfproj.json)，两股新鲜进料 / 交叉回流、释放一个分流比例、产品目标 1.5 mol/s。工程 v4 新能力；[CLI v6 查询](../automation/query-material-eo-v6.request.json)与[采纳后改正向重算](../automation/adopt-material-eo-v6.request.template.json)复用正式动作，运行方式见 CLI 参考。
 - [QS3 终端产品组成反算](fixed-tp-product-composition-binary-hydrocarbon.rfproj.json) 是上述双进料交叉回流工程另存的 v4 工况。目标为产品 B 中甲烷 0.35 mol/mol，A 侧已保存的分流比例为 0.6。使用支持 EO 能力版本 2 的工程读取入口重开，结果为 Missing。
 - [单相显热双进料](two-feed-single-vapor-sensible.rfproj.json) 使用 v4 和工程自带的合成气相热容。绝热混合后加热到 380 K，带符号热负荷为 +7800 W。可用 Studio 或 CLI v11 运行并审阅能量残差。
+- [双进料显热回流](two-feed-single-vapor-recycle.rfproj.json)的 [Q2 工程表示例](two-feed-single-vapor-recycle-q2.csv)并列 60% 和 50% 回流时的流股、端口、物料与显热收支及撕裂残差。[字段来源与失败工况](../../docs/topics/results-review-diagnostics.md#回流混配轻量工程表候选)
 - H3 同心套管算例在各自 v4 工程中保存冷热侧纯水流股关联。冷侧 [40 mol/s](h3-linked-water-40.rfproj.json) 三项通过，[50 mol/s](h3-linked-water-50.rfproj.json) 仅环隙压降超限。两档均可用 CLI v14 或 Studio 复核。 [请求与基准](../../docs/topics/equipment/heat-exchanger-design-and-rating.md#h3-流程关联-cli-v14)
 - PME 验证示例：`feed-heater-flash-water-ethanol.rfproj.json`
 

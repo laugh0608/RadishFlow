@@ -539,6 +539,304 @@ fn matrix_selection_f5_reorder_delete_and_undo_follow_case_identity() {
     );
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn undoing_case_deletion_does_not_restore_inflight_rating_qualification() {
+    use super::background_run::drain;
+    use radishflow_studio::WorkspaceRunCancelReason;
+
+    let (mut app, project) = matrix("matrix-inflight-delete-undo");
+    let first = member();
+    let other = second();
+    rate(&mut app, first.clone());
+    rate(&mut app, other.clone());
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    let prior_generation = session.case_generation(&first).unwrap();
+    let prior_result = session.case_calculation_id(&first).unwrap().clone();
+    let other_result = session.case_calculation_id(&other).unwrap().clone();
+
+    app.enable_background_runs();
+    rate(&mut app, first.clone());
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let old_run = owner.borrow().activity().unwrap().id;
+    app.equipment_command(EquipmentEditorCommand::Delete(
+        EquipmentEditorTarget::RatingCase(first.clone()),
+    ));
+    let editor = &app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor;
+    let pending = editor.confirmation().expect("expected delete confirmation");
+    assert_eq!(pending.deleted_rating_case(), Some(&first));
+    app.equipment_command(EquipmentEditorCommand::Confirm(pending.key()));
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert!(session.case_generation(&first).is_none());
+    assert_eq!(session.case_calculation_id(&other), Some(&other_result));
+
+    app.equipment_command(EquipmentEditorCommand::History { redo: false });
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert!(session.case_generation(&first).unwrap().input > prior_generation.input);
+    assert!(!session.case_calculation_pending(&first));
+    assert_eq!(
+        session.case_result_status(&first),
+        EquipmentResultStatus::Stale
+    );
+    assert_eq!(owner.borrow().activity().unwrap().id, old_run);
+
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, old_run);
+    assert_eq!(
+        receipt.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
+    assert!(!receipt.applied);
+    let out = project.with_file_name("after-undo.json");
+    encoded(&mut app, Format::Json, &out);
+    let table = read(&out);
+    let first_id = first.case_id.as_str();
+    let other_id = other.case_id.as_str();
+    assert_eq!(
+        row(&table, Some(first_id), "member", first_id, "resultStatus")["text"],
+        "stale"
+    );
+    assert_eq!(
+        row(&table, Some(other_id), "member", other_id, "resultStatus")["text"],
+        "current"
+    );
+    assert!(
+        !table["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| { row["caseId"] == first_id && row["section"] == "result" })
+    );
+
+    rate(&mut app, first.clone());
+    drain(&mut app);
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        session.case_result_status(&first),
+        EquipmentResultStatus::Current
+    );
+    assert_ne!(session.case_calculation_id(&first), Some(&prior_result));
+    assert_eq!(session.case_calculation_id(&other), Some(&other_result));
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn confirming_shared_source_locator_rejects_old_rating_without_changing_inputs() {
+    use super::background_run::drain;
+    use radishflow_studio::WorkspaceRunCancelReason;
+
+    let (mut app, project) = matrix("matrix-inflight-source");
+    let first = member();
+    let other = second();
+    rate(&mut app, first.clone());
+    rate(&mut app, other.clone());
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    let first_generation = session.case_generation(&first).unwrap();
+    let other_generation = session.case_generation(&other).unwrap();
+    let old_performance = session
+        .current_rating(&first)
+        .unwrap()
+        .performance()
+        .clone();
+    let baseline_path = project.with_file_name("before-source-edit.json");
+    encoded(&mut app, Format::Json, &baseline_path);
+
+    app.enable_background_runs();
+    rate(&mut app, first.clone());
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let old_run = owner.borrow().activity().unwrap().id;
+    let source = EquipmentEditorTarget::Source("source-test".into());
+    app.equipment_command(EquipmentEditorCommand::Select(source.clone()));
+    change(&mut app, &source, |draft| {
+        let EquipmentDraft::Source(draft) = draft else {
+            panic!("expected an editable source");
+        };
+        draft.locator = "Fixture locator updated".into();
+    });
+    app.equipment_command(EquipmentEditorCommand::Apply(source));
+    let editor = &app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor;
+    let confirmation = editor
+        .confirmation()
+        .expect("expected source evidence confirmation");
+    for case in [&first, &other] {
+        let impact = confirmation
+            .impacts()
+            .iter()
+            .find(|impact| impact.case_id == case.case_id)
+            .expect("expected an impact for each affected case");
+        assert!(impact.evidence_changed);
+        assert!(!impact.input_changed);
+    }
+    app.equipment_command(EquipmentEditorCommand::Confirm(confirmation.key()));
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, old_run);
+    assert_eq!(
+        receipt.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
+    assert!(!receipt.applied);
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    for (case, old) in [(&first, first_generation), (&other, other_generation)] {
+        let generation = session.case_generation(case).unwrap();
+        assert_eq!(generation.input, old.input);
+        assert_eq!(generation.evidence, old.evidence + 1);
+        assert_eq!(
+            session.case_result_status(case),
+            EquipmentResultStatus::Stale
+        );
+    }
+
+    rate(&mut app, first.clone());
+    drain(&mut app);
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(
+        session.current_rating(&first).unwrap().performance(),
+        &old_performance
+    );
+    assert_eq!(
+        session.case_result_status(&other),
+        EquipmentResultStatus::Stale
+    );
+    let output = project.with_file_name("after-source-edit.json");
+    encoded(&mut app, Format::Json, &output);
+    let first_id = first.case_id.as_str();
+    let baseline = read(&baseline_path);
+    let updated = read(&output);
+    let baseline_revision = row(
+        &baseline,
+        Some(first_id),
+        "executionOrigin",
+        first_id,
+        "sourceRevision.source-test",
+    )["text"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    let updated_revision = row(
+        &updated,
+        Some(first_id),
+        "executionOrigin",
+        first_id,
+        "sourceRevision.source-test",
+    )["text"]
+        .as_str()
+        .unwrap()
+        .parse::<u64>()
+        .unwrap();
+    assert_eq!(updated_revision, baseline_revision + 1);
+    assert_eq!(
+        row(&updated, Some(first_id), "source", "source-test", "locator")["text"],
+        "Fixture locator updated"
+    );
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn rating_rerun_updates_its_original_row_after_selecting_another_case() {
+    use super::background_run::drain;
+    use radishflow_studio::StudioRunOutcome;
+
+    let (mut app, project) = matrix("matrix-rerun-after-selection");
+    let first = member();
+    let other = second();
+    rate(&mut app, first.clone());
+    rate(&mut app, other.clone());
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    let first_calculation = session.case_calculation_id(&first).unwrap().clone();
+    let other_calculation = session.case_calculation_id(&other).unwrap().clone();
+    let other_performance = session
+        .current_rating(&other)
+        .unwrap()
+        .performance()
+        .clone();
+
+    let target = EquipmentEditorTarget::RatingCase(first.clone());
+    app.equipment_command(EquipmentEditorCommand::Select(target.clone()));
+    change(&mut app, &target, |draft| {
+        let EquipmentDraft::RatingCase(draft) = draft else {
+            panic!("expected an editable case");
+        };
+        draft
+            .inputs
+            .get_mut(&SeparatorRatingInput::GasVolumeFlow)
+            .unwrap()
+            .value
+            .set_text("2160".into());
+    });
+    apply(&mut app, &target);
+
+    app.enable_background_runs();
+    app.calculate_active_equipment();
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let rerun = owner
+        .borrow()
+        .activity()
+        .expect("expected the first case to run");
+    app.equipment_command(EquipmentEditorCommand::Select(
+        EquipmentEditorTarget::RatingCase(other.clone()),
+    ));
+    assert_eq!(
+        app.equipment.rating_selection[&first.task_id],
+        other.case_id
+    );
+    assert!(app.capture_rating_output(&first, Format::Json).is_none());
+    assert!(app.capture_rating_output(&other, Format::Json).is_some());
+    assert!(
+        app.capture_matrix_output(&first.task_id, Format::Json)
+            .is_some()
+    );
+
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, rerun.id);
+    assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+    assert!(receipt.applied);
+    assert_eq!(
+        app.equipment.rating_selection[&first.task_id],
+        other.case_id
+    );
+    let session = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_ne!(
+        session.case_calculation_id(&first).unwrap(),
+        &first_calculation
+    );
+    assert_eq!(
+        session.case_calculation_id(&other),
+        Some(&other_calculation)
+    );
+    assert_eq!(
+        session.current_rating(&other).unwrap().performance(),
+        &other_performance
+    );
+
+    let output = project.with_file_name("after-rerun.json");
+    encoded(&mut app, Format::Json, &output);
+    let table = read(&output);
+    for (case, expected) in [(&first, 0.375), (&other, 0.5)] {
+        let id = case.case_id.as_str();
+        assert_eq!(
+            row(&table, Some(id), "member", id, "resultStatus")["text"],
+            "current"
+        );
+        let load = row(&table, Some(id), "result", id, "gasLoadFraction")["valueSi"]
+            .as_f64()
+            .unwrap();
+        assert!((load - expected).abs() < 1e-14, "{id}: {load}");
+    }
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
 #[test]
 fn matrix_and_detail_layouts_fit_both_languages_narrow_and_doubled_text() {
     for locale in [StudioShellLocale::ZhCn, StudioShellLocale::En] {
@@ -804,4 +1102,48 @@ fn matrix_upgrade_and_delete_confirmation_are_localized_readable_and_cancel_pres
         );
         fs::remove_dir_all(project.parent().unwrap()).unwrap();
     }
+}
+
+#[test]
+fn overwrite_confirmation_tracks_export_target() {
+    let (mut app, project) = matrix("matrix-target-change");
+    rate(&mut app, member());
+    super::export_overwrite::check_equipment_formats(
+        &mut app,
+        &project.with_file_name("matrix"),
+        encoded,
+    );
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn selecting_project_for_matrix_csv_confirms_and_rechecks_the_calculation_table() {
+    let (mut app, project) = matrix("matrix-csv-project-suffix");
+    rate(&mut app, member());
+    let project_bytes = fs::read(&project).unwrap();
+    let table = project.with_added_extension("calculation.csv");
+    super::export_overwrite::check_target_changes(
+        &mut app,
+        &table,
+        |app, expected_path| {
+            encoded(app, Format::Csv, &project);
+            assert_eq!(fs::read(&project).unwrap(), project_bytes);
+            if app.equipment.pending_export.is_some() {
+                let tree = super::unit_accessibility::accessibility_frame(|ctx| {
+                    app.render_equipment_export_dialog(ctx);
+                });
+                let path = expected_path.display().to_string();
+                assert!(
+                    tree.nodes.iter().any(|(_, node)| {
+                        [node.label(), node.value()].contains(&Some(path.as_str()))
+                    }),
+                    "missing overwrite path {path}"
+                );
+            }
+        },
+        ReadyAppState::confirm_equipment_export,
+        ReadyAppState::cancel_equipment_export,
+    );
+    assert_eq!(fs::read(&project).unwrap(), project_bytes);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }

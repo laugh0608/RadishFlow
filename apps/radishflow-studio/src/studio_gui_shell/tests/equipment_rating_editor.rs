@@ -35,6 +35,109 @@ fn rating_creation_is_explicit_and_has_no_synthetic_inputs() {
 }
 
 #[test]
+fn confirming_shared_geometry_revokes_running_rating_and_requires_explicit_rerun() {
+    use super::background_run::drain;
+    use radishflow_studio::WorkspaceRunCancelReason;
+    use rf_ui::engineering::EquipmentCaseKey;
+
+    let (mut app, project) = fixture("rating-inflight-geometry", |data| {
+        let task = &mut data["engineering"]["tasks"][0];
+        task["method"]["version"] = serde_json::json!(2);
+        let mut second = task["cases"][0].clone();
+        second["id"] = serde_json::json!("second");
+        task["cases"].as_array_mut().unwrap().push(second);
+    });
+    let first = member();
+    let second = EquipmentCaseKey {
+        task_id: first.task_id.clone(),
+        case_id: "second".into(),
+    };
+    calculate(&mut app);
+    app.equipment_command(EquipmentEditorCommand::CalculateRating(second.clone()));
+    app.enable_background_runs();
+    app.equipment_command(EquipmentEditorCommand::CalculateRating(first.clone()));
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let started = owner.borrow().activity().unwrap();
+
+    let geometry = EquipmentEditorTarget::RatingGeometry(first.task_id.clone());
+    app.equipment_command(EquipmentEditorCommand::Select(geometry.clone()));
+    change(&mut app, &geometry, |draft| {
+        let EquipmentDraft::RatingGeometry(draft) = draft else {
+            panic!("expected a rating geometry draft");
+        };
+        let height = RatingGeometryField::Input(SeparatorGeometryInput::WorkingLiquidHeight);
+        draft
+            .fields
+            .get_mut(&height)
+            .unwrap()
+            .value
+            .set_text("700".into());
+    });
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let original = workspace.engineering.inputs().clone();
+    let second_id = workspace
+        .engineering
+        .case_calculation_id(&second)
+        .unwrap()
+        .clone();
+    app.equipment_command(EquipmentEditorCommand::Apply(geometry.clone()));
+    let editor = &app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .equipment_editor;
+    let impacts = editor.confirmation().unwrap().impacts();
+    assert_eq!(impacts.len(), 2);
+    for case in [&first, &second] {
+        assert!(
+            impacts
+                .iter()
+                .any(|impact| impact.case_id == case.case_id && impact.input_changed)
+        );
+    }
+    app.equipment_command(EquipmentEditorCommand::CancelConfirmation);
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    assert_eq!(engineering.inputs(), &original);
+    assert_eq!(engineering.case_calculation_id(&second), Some(&second_id));
+    assert_eq!(owner.borrow().activity(), Some(started.clone()));
+
+    apply(&mut app, &geometry);
+    drain(&mut app);
+    let receipt = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(receipt.activity.id, started.id);
+    assert_eq!(
+        receipt.cancellation,
+        Some(WorkspaceRunCancelReason::QualificationChanged)
+    );
+    assert!(!receipt.applied);
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    for case in [&first, &second] {
+        assert_eq!(
+            engineering.case_result_status(case),
+            EquipmentResultStatus::Stale
+        );
+    }
+
+    app.equipment_command(EquipmentEditorCommand::CalculateRating(first.clone()));
+    drain(&mut app);
+    let engineering = &app.platform_host.modeling_inputs().workspace.engineering;
+    let volume = engineering
+        .current_rating(&first)
+        .unwrap()
+        .performance()
+        .available_working_volume_m3;
+    assert!(
+        (volume - 0.7).abs() < 1e-12,
+        "expected updated working volume, got {volume}"
+    );
+    assert_eq!(
+        engineering.case_result_status(&second),
+        EquipmentResultStatus::Stale
+    );
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn rating_check_calculate_labels_and_geometry_confirmation_follow_application_state() {
     let (mut app, project) = fixture("rating-editor-transaction", |_| {});
     let key = member();

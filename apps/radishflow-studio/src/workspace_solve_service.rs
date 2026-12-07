@@ -165,10 +165,7 @@ fn should_skip_workspace_solve(
         return None;
     }
 
-    if matches!(
-        app_state.workspace.flow_plan.current(),
-        rf_ui::flow_plan::FlowPlanConfiguration::Mixed(options) if options.recycle.is_some()
-    ) {
+    if plan_requires_manual_run(app_state) {
         return Some(WorkspaceSolveSkipReason::ExplicitRunRequired);
     }
 
@@ -184,6 +181,13 @@ fn should_skip_workspace_solve(
     }
 
     None
+}
+
+pub(crate) fn plan_requires_manual_run(app: &AppState) -> bool {
+    matches!(
+        app.workspace.flow_plan.current(),
+        rf_ui::flow_plan::FlowPlanConfiguration::Mixed(options) if options.recycle.is_some()
+    )
 }
 
 #[cfg(test)]

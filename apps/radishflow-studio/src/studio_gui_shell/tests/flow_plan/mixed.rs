@@ -11,6 +11,12 @@ fn mixed_app() -> ReadyAppState {
     app.enable_background_runs();
     app
 }
+
+#[test]
+fn cancel_button_preserves_current() {
+    super::cancellation::verify_cancel_button(&mut mixed_app());
+}
+
 #[test]
 fn mixed_gui_run_block_evidence_plan_stale_save_reopen_and_rerun() {
     let mut app = mixed_app();

@@ -1,6 +1,6 @@
 # 单位输出与跨端一致性
 
-更新时间：2026-10-20
+更新时间：2026-12-01
 
 ## 用途与状态
 
@@ -84,4 +84,6 @@ U1 基础与 U3 首批已有下节代码和验证证据；后续切片仍需贯�
 - [输出入口](../../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs) 在剪贴板 / 选择器之前捕获项目单位与完整转换文本；覆盖等待保留捕获结果，写入前重验工程与快照身份。转换失败拒绝整体输出，字段保留明确错误，结果资格和 SI 原值不变。
 - 独立数值与缺失 / 错误回归见 [结果测试](../../../apps/radishflow-studio/src/studio_gui_window_model/tests/result_units.rs)；捕获、修订 / rerun / 工程切换、原文件及剪贴板保护见 [输出测试](../../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export.rs)。变量来源 / 有效性、实际表格绘制与 Inspector 作用域另有应用回归。
 - macOS 隔离工程完成运行、结果表、Inspector MPa 覆盖、项目 bar 复制 / 原生文件导出、变量浏览、保存重开重跑；文件读回确认 SI 流程图与修订不变。自动回归包括转换溢出不打开选择器、不写文件或剪贴板、stale / missing 拒绝及旧 CLI SI 契约。细节与验证数量见 [W41](../../devlogs/2026-10/2026-W41.md#2026-10-07-u3-首批结果与输出贯通)。
-- 首批交付不等于 I5 完整验收、全平台通过或发布放行。实际读屏、精确 OS 缩放、迟到删除目标条件及 Windows / Linux 节点保持 [延期安排](requirements-traceability.md#i5-受控延期与-u3-开工安排)；未来协议 / 回放 / N4 未实现。
+- I5 与平台补验按 [延期安排](requirements-traceability.md#i5-受控延期与-u3-开工安排)执行。外部协议、回放和 N4 阈值由所属专题验收。
+
+Studio 的单次结果投影按量、显示单位与 SI 原值位模式复用成功转换文本。每次失败仍按原流股归属，整份输出继续拒绝转换错误。五份工程在 SI 与工程单位下的轻量文本导出逐字节对照一致。 [接入与验证](../../devlogs/2026-11/2026-W49.md#2026-12-01-studio-结果显示值复用接入)

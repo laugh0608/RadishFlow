@@ -48,6 +48,53 @@ fn output(app: &mut ReadyAppState, format: Format, path: &std::path::Path) {
 }
 
 #[test]
+fn rating_export_protects_the_open_project_and_its_layout_after_adding_json() {
+    let (mut app, fixture) = fixture("rating-protected-targets", |_| {});
+    let project = fixture.with_file_name("case.json");
+    fs::copy(&fixture, &project).unwrap();
+    app.open_project(project.clone(), "test");
+    calculate(&mut app);
+    app.locale = StudioShellLocale::ZhCn;
+    let project_bytes = fs::read(&project).unwrap();
+    let layout = rf_store::studio_layout_path_for_project(&project);
+    let reports = project.with_file_name("reports");
+    fs::create_dir(&reports).unwrap();
+
+    let reject = |app: &mut ReadyAppState, target: &std::path::Path, reason: &str| {
+        app.project_file_picker = Box::new(super::equipment_export::EquipmentPicker {
+            path: Some(target.with_extension("")),
+            supported: true,
+        });
+        app.export_equipment_from_picker(&member().task_id, Format::Json);
+        assert!(
+            app.equipment.pending_export.is_none(),
+            "{}",
+            target.display()
+        );
+        let notice = app.project_open.notice.as_ref().unwrap();
+        assert_eq!(notice.level, ProjectOpenNoticeLevel::Warning);
+        assert!(notice.detail.contains(&target.display().to_string()));
+        assert!(notice.detail.contains(reason), "{notice:?}");
+    };
+    reject(&mut app, &project, "当前工程文件");
+    assert!(!layout.try_exists().unwrap());
+    let case_variant = reports.join("..").join("CASE.JSON.RFSTUDIO-LAYOUT.json");
+    reject(&mut app, &case_variant, "画布布局");
+    assert!(!case_variant.try_exists().unwrap());
+    rf_store::write_studio_layout_file(&layout, &rf_store::StoredStudioLayoutFile::new(vec![]))
+        .unwrap();
+    let layout_bytes = fs::read(&layout).unwrap();
+    reject(&mut app, &layout, "画布布局");
+    assert_eq!(fs::read(&layout).unwrap(), layout_bytes);
+    let table = reports.join("case.json");
+    output(&mut app, Format::Json, &table);
+    let value: Value = serde_json::from_slice(&fs::read(table).unwrap()).unwrap();
+    assert_eq!(value["format"], "radishflow.separator-rating-table");
+    assert_eq!(fs::read(&project).unwrap(), project_bytes);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
 fn rating_export_preserves_signed_precision_geometry_evidence_units_and_csv_json_parity() {
     let (mut app, project) = fixture("rating-table-evidence", |v| {
         v["engineering"]["tasks"][0]["geometry"]["axialSections"] = serde_json::json!({});
@@ -322,5 +369,17 @@ fn rating_export_cancel_io_failure_and_success_leave_engineering_unchanged() {
         ProjectOpenNoticeLevel::Error
     );
     assert_eq!(app.platform_host.modeling_inputs().workspace, before);
+    fs::remove_dir_all(project.parent().unwrap()).unwrap();
+}
+
+#[test]
+fn overwrite_confirmation_tracks_export_target() {
+    let (mut app, project) = fixture("rating-target-change", |_| {});
+    calculate(&mut app);
+    super::export_overwrite::check_equipment_formats(
+        &mut app,
+        &project.with_file_name("rating"),
+        output,
+    );
     fs::remove_dir_all(project.parent().unwrap()).unwrap();
 }

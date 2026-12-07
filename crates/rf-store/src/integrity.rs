@@ -10,6 +10,25 @@ pub struct StoredPropertyPackagePayloadIntegrity {
     pub size_bytes: u64,
 }
 
+impl StoredPropertyPackagePayloadIntegrity {
+    /// Check the optional declarations against this canonical payload measurement.
+    pub fn validate_expected(&self, expected_hash: &str, expected_size_bytes: u64) -> RfResult<()> {
+        if !expected_hash.trim().is_empty() && self.hash != expected_hash {
+            return Err(RfError::invalid_input(format!(
+                "stored property package payload hash `{}` does not match expected hash `{expected_hash}`",
+                self.hash
+            )));
+        }
+        if expected_size_bytes != 0 && self.size_bytes != expected_size_bytes {
+            return Err(RfError::invalid_input(format!(
+                "stored property package payload size `{}` does not match expected size `{expected_size_bytes}`",
+                self.size_bytes
+            )));
+        }
+        Ok(())
+    }
+}
+
 pub fn property_package_payload_integrity(
     payload: &StoredPropertyPackagePayload,
 ) -> RfResult<StoredPropertyPackagePayloadIntegrity> {
@@ -29,23 +48,8 @@ pub fn validate_property_package_payload_integrity(
     expected_hash: &str,
     expected_size_bytes: u64,
 ) -> RfResult<()> {
-    let actual = property_package_payload_integrity(payload)?;
-
-    if !expected_hash.trim().is_empty() && actual.hash != expected_hash {
-        return Err(RfError::invalid_input(format!(
-            "stored property package payload hash `{}` does not match expected hash `{expected_hash}`",
-            actual.hash
-        )));
-    }
-
-    if expected_size_bytes != 0 && actual.size_bytes != expected_size_bytes {
-        return Err(RfError::invalid_input(format!(
-            "stored property package payload size `{}` does not match expected size `{expected_size_bytes}`",
-            actual.size_bytes
-        )));
-    }
-
-    Ok(())
+    property_package_payload_integrity(payload)?
+        .validate_expected(expected_hash, expected_size_bytes)
 }
 
 /// SHA-256 of exactly these bytes, in lowercase hexadecimal. Callers own the

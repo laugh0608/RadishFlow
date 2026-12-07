@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-11-22
+更新时间：2026-12-06
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -54,7 +54,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 - 将 `rf-ui`、`rf-canvas`、`rf-store`、`rf-solver` 能力组装成桌面应用
 - 负责 `AuthSessionState` / `EntitlementState` 与 `StoredAuthCacheIndex` 之间的桥接与同步
 - 负责控制面 `entitlement` / `manifest` / `lease` / `offline refresh` 的协议映射、下载租约与本地缓存落盘编排
-- [AF3](../topics/runtime-messages/run-control-and-watch-conditions.md)已接 GUI 流程 / 设备后台、精确取消、守卫接收与退出收尾；兼容入口仍同步。
+- 桌面流程、设备校核和独立物料衡算共享一个后台计算名额。任务所有者按运行身份处理取消、接收和退出收尾。同步兼容入口沿用原调用方式。[AF3 运行契约](../topics/runtime-messages/run-control-and-watch-conditions.md)
 - AF4a / AF5a 的 `rf-ui::project_query` 只读发现工程对象；流程 / 设备分别检查结果资格，执行来源随结果保留，见[查询契约](../topics/variable-and-object-browser.md#af4a-工程发现与上下文契约2026-10-24)。
 - 负责把 Studio shell 入口组织为可复现的 MVP α / β 工作流：默认显示 Home，普通空白项目先进入独立 `物性` 页，小案例作者入口可从空白项目直接进入左侧 `模块` 清单，进入 case 后暴露主路径命令
 - 负责让 `流程图` / `流程运行` 上下文工具栏、Run Panel `Resume`、`F5 / Shift+F5`、AppHost、StudioGuiDriver、StudioGuiHost command registry 等正式运行入口复用同一层建模输入 readiness；shell 只负责 notice、focus 和用户反馈，不在各入口复制另一套输入判断
@@ -83,7 +83,8 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、运行审阅、诊断和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树，项目级输入在独立 `物性` 页编辑；两处使用同源物性包标签。
 - 变量浏览器的展开与侧区共用工作区选择、查询及定位。壳层持有视图状态，工程持有有序关注引用；显示值由当前工程及结果资格派生。 [变量浏览器](../topics/variable-and-object-browser.md)
 - `模块设置` 只消费 `StudioGuiWindowModuleSettingsModel`，从 active unit Inspector detail 派生参数摘要、字段、端口、连接动作和诊断动作；参数摘要不得混入 latest-result。`模块结果` 只消费 `StudioGuiWindowModuleResultsModel`，从 Current `FlowResultRecord` 派生选中单元结果、consumed / produced stream、related steps、diagnostics 和 diagnostic actions。
-- 运行派发后，shell 成功时切至右侧 `模块结果` / 底部 `结果表`，失败时切至 `检查器` / `消息`；此反馈不切换顶部 screen。结果面只读消费工作区认定为 Current 的 `FlowResultRecord`；stale snapshot 只显示过期提示，不继续驱动 Result Inspector、结果表、Results commands、复制 / 导出或 `review_summary`。
+- 桌面手动提交流程获受理后，Shell 打开「计算过程」并跟随本次运行。自动重算、设备校核、独立物料衡算和后台占用回执保留当前审阅位置。从活动栏打开日志保留原底部标签，关闭时若原任务仍在途，焦点回到该任务的日志按钮。
+- 结果面只读消费工作区认定为 Current 的 `FlowResultRecord`。在「计算过程」中，仅当前结果所属的运行提供「查看结果」。结果过期时显示提示，结果表、复制与导出均按当前资格检查。
 - 底部 `结果表` 的 stream / unit 行必须派发正式 `inspector.focus_stream:*` / `inspector.focus_unit:*`，分别定位到右侧 `检查器` / `模块结果`，底部仍停留在 `结果表`。底部状态汇总只消费 `StudioGuiWindowStatusSummaryModel`，snapshot 一致性等低高度信息可以放在标题行，不另建 shell 私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。
 
@@ -636,7 +637,7 @@ pub struct StepSnapshot {
 
 ### 运行前 readiness
 
-Studio 的用户可触达运行入口在调用正式 Run Panel 求解命令前，会先做一层通用建模输入检查。当前包括 `流程图` / `流程运行` 上下文工具栏中的 `运行当前流程`、Run Panel `Resume`、`F5 / Shift+F5`、命令面板、AppHost、StudioGuiDriver 与 StudioGuiHost command registry 等正式入口。它的职责是阻止明显未完成的建模输入进入求解器，让用户先回到具体 stream / unit 补齐输入。
+工具栏、Run Panel、快捷键、命令面板和正式宿主入口在求解前检查建模输入，并定位缺项。F5 与 Shift+F5 在同次分派内按命令、会话、输入和计划资格复用已通过的检查，正式分派仍核对计划草稿。
 
 当前检查范围：
 
@@ -708,7 +709,7 @@ Studio 的用户可触达运行入口在调用正式 Run Panel 求解命令前�
 - `WorkspaceRunCommand` 承接触发类型与 package 选择；Automatic 命中 `HoldMode` / `NoPendingRequest` 时先 skip，再决定是否解析 package，避免无运行意图时多包解析失败
 - 默认包选择当前采取保守策略：无 entitlement 时仅在本地缓存中唯一包可选时自动选中；有 entitlement 时仅在“本地缓存 ∩ entitlement manifests”唯一时自动选中，多包场景必须显式指定 package
 - `WorkspaceSolveService` 生成默认 `snapshot_id` / `sequence`；应用层以 `Manual / Automatic`、`SimulationMode` 和 `pending_reason` 门控运行
-- `ResumeWorkspace` 先做 package / readiness preflight；未就绪保持 `Hold` / pending 并返回 modeling notice，通过后才切到 `Active` 按 Automatic 运行
+- `ResumeWorkspace` 先检查草稿、已应用计划、物性包和建模输入。桌面后台确认运行名额可用，并在恢复将启动计算时检查当前授权，通过后才切到 `Active`。拒绝时保留 `Hold` 与原待处理原因，运行面板显示具体原因。要求手动运行的方法可以恢复模式，按 F5 提交时再检查启动授权
 - `rf-property-package` 装载已选包，`prepare_local_context` 冻结服务。`rf-solver::execution::execute_flow` 分派捕获的计划并返回类型化结果。后台与同步准备失败的处理见 [AF3 契约](../topics/runtime-messages/run-control-and-watch-conditions.md#af3b-已实现契约2026-10-24)。
 - 完成先经输入 / 计划资格及载荷检查，再把成功结果映射为对应 `FlowResultRecord` 并 `store_snapshot`；失败沿既有诊断 / 日志路径处理，迟到结果不得发布。`SolveSnapshot` 仅指无回路载荷，详见[结果参考](../reference/solve-snapshot-results.md)
 - Automatic 的上述 skip 也写入 `AppLogFeed`；运行回执 `StudioWorkspaceRunDispatch` 提供模式、pending、最新快照和日志摘要，`StudioWorkspaceModeDispatch` 独立承接模式切换
@@ -719,12 +720,12 @@ Studio 的用户可触达运行入口在调用正式 Run Panel 求解命令前�
 
 - GUI 的 `运行当前流程` / F5 经 command registry 与 Facade 提交给 AF3 后台拥有者；控制模型描述可用性，拥有者负责取消、接收和自动最新输入，兼容调用保留同步返回。
 - Studio app-host GUI 动作入口统一为 `StudioAppHostController::dispatch_ui_command(command_id)`。run panel command registry 首批稳定命令为 `run_panel.run_manual`、`run_panel.resume_workspace`、`run_panel.set_hold`、`run_panel.set_active` 与 `run_panel.recover_failure`；菜单、快捷键、命令面板、palette 和 runtime 小型 action button 都应复用这条派发链。
-- Canvas 编辑复用 command surface；移动只写 sidecar，连接 / 删除进入工程历史。删除、历史和修复的显式放弃经 `StudioConfirmedInputAction` / `InputEditCheckpoint` 重验，事务成功才发布，对象删除保留范围外草稿，见 [离开保护](../topics/units/input-drafts-and-interactions.md#i4-统一离开确认与失败保护)。公开变量写入门禁不变。
+- Canvas 编辑复用命令入口。移动只写 sidecar，连接与删除进入工程历史。放弃草稿经 `StudioConfirmedInputAction` 与 `InputEditCheckpoint` 重验，事务成功才发布。删除保留范围外草稿。诊断修复还用 `FlowResultGuard` 核对原失败运行，旧确认保留草稿。公开变量写入沿用原门禁。 [离开保护](../topics/units/input-drafts-and-interactions.md#i4-统一离开确认与失败保护)
 - 结果审阅、错误定位和诊断目标都必须复用 `StudioGuiWindowDiagnosticTargetActionModel`、`inspector.focus_stream:*`、`inspector.focus_unit:*` 或既有 focus action。`selected_stream / comparison_stream / selected_unit` 只是 shell-local selector state，不缓存第二份结果；comparison 复位不代表结果语义变化。
 - `StudioGuiCommandRegistry` 从 Current `FlowResultRecord` 派生 `Results` command section；result stream / unit navigation 只暴露为正式 focus command。顶部 `流程结果` 工具栏只扫读结果入口和状态，不承担所有对象定位按钮。
 - shell 输出重验当前快照，落盘复用 staged write；运行 / 恢复反馈按正式 dispatch 和 applied target 同步面板与画布，见 [结果与恢复专题](../topics/results-review-diagnostics.md)。
 - Module Settings、Module Results、case-level `review_summary` 和 `stale_solve_snapshot` 的边界见本文上方 `Studio Shell UI 规范化边界` 与 `docs/reference/solve-snapshot-results.md`。它们都服务当前 revision 的结果审阅和轻量导出，不成为第二套结果缓存或报表模型。
-- 失败详情只消费 `latest_diagnostic`，显示 primary code、revision、severity、count 与相关 target；GUI 不从 message 文本反解析或私造端口级 command。Run Panel recovery action 必须区分聚焦与修复，用户主动选中流股后的恢复动作走对应 `canvas.*selected_stream*` 命令，不复用 failure-only recovery command。
+- 失败详情从 `latest_diagnostic` 读取诊断码、修订、严重度、数量与目标。显热回流另从本次失败记录读取阶段与最后一次完整评价的残差，初始化失败可无完整评价。运行栏按诊断目标定位或修复，用户主动选择流股后走 `canvas.*selected_stream*` 命令。 [结果与诊断](../reference/solve-snapshot-results.md)
 - `StudioAppHostController` 对 `DispatchCanvasInteraction` 不应无条件 `refresh_local_canvas_suggestions()`；local-rules refresh 只应发生在真正改写文档或显式要求重算 suggestion 的路径上，避免破坏 GUI 命令面的连续交互语义。
 - `studio_gui_shell` 已通过 shell 级等价回归锁定 run panel、canvas suggestion、layout nudge、选中流股恢复和 disabled gate 在菜单、工具栏、命令面板、Canvas / Inspector 入口之间的共享派发语义；后续提示应停留在 presentation 层，不越过 disabled gate 改状态。
 - 数值焦点消费会话历史，其他文本沿用控件历史，非文本走工程历史；菜单 / IME 优先，确认状态阻断工程快捷键，见 [U2](../topics/units/input-drafts-and-interactions.md)。按键使用事件自身修饰键；`Primary` 与物理 `Ctrl` 分开，绑定及标签同源，平台键位和历史证据见 [B1-4](../topics/flowsheet-modeling-and-solve.md#b1-4平台快捷键展示与文档重做)。
@@ -841,22 +842,25 @@ App 不应直接操作底层求解细节，而应通过稳定的数据结构与�
 
 ## 维护性与执行边界
 
-桌面流程 / 设备 / QS0 共用 `StudioRunOwner` 单 worker；切工程保留拥有者，最后窗口待回收才关闭；未安装后台会话的调用者保持同步。
+流程、设备和 QS0 共用单 worker。切工程保留 `StudioRunOwner`，末窗回收后关闭。无后台会话时同步执行。
 
-左右非拖动侧栏按当前布局宽度渲染。 [VB-D04 补验](../topics/variable-browser/single-value-editing.md#400-px-原生补验2026-11-14)
+固定侧栏按布局宽度渲染。 [VB-D04 补验](../topics/variable-browser/single-value-editing.md#400-px-原生补验2026-11-14)
 
-画布展示排序用反向邻接及按 ID 排序的就绪集合；回路及其阻塞下游仍按 ID 追加，不承担求解拓扑校验。`StudioGuiHost::snapshot` 内只构造一份 canvas state，供注册表与 widget 共用；独立注册表查询仍实时构造。
+画布用反向邻接和 ID 有序就绪集合，回路及受阻下游按 ID 追加。拓扑校验归求解层。命令注册表借用 `StudioGuiHost::snapshot` 的 widget，独立查询实时构造。
 
-Shell 用 `modeling_inputs()` 借用草稿、单位与焦点；窗口选择共用 `StudioGuiWindowLayoutScope::from_app_host_state`。单位命令后重读、确认重验；无到期事件跳过 batch，保留重绘及公开空批次契约。主帧与命令后画布实时取快照，无跨帧缓存或结果所有权变化。
+Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读、确认重验。无到期事件跳过 batch，保留重绘和公开空批次。定位命令先解析目标，再核对画布对象和锚点。同步分派复用工作区快照，处理定时器请求后投影窗口。
+
+[命令面板](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-命令面板可见行接入)按视口布局变高行。Shell 在打开期间保存行高和锚点，搜索与分派使用完整候选。
+
+[结果显示](../devlogs/2026-11/2026-W49.md#2026-12-01-studio-结果显示值复用接入)单次投影以 256 槽按量、单位和 SI 位模式复用成功文本。
 
 ### 接下来事项
 
-1. 大图两片及首页限幅已验证，见 [W45](../devlogs/2026-11/2026-W45.md#2026-11-05日终提交回顾与文档核对)。后续若有性能问题，先量测投影、结果 clone / drop、undo 与首页文件读取，再确认切片；本轮不授权缓存或所有权改造。
-2. 保持输入 / 计划双资格。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法特定及平台补验独立跟踪，原生代表通过不核销残项。
+[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 
 ## 其他待细化事项
 
-优先级归 AF 与当前状态；以下契约在对应实施切片细化：
+优先级归 AF 与当前状态，各切片维护以下契约。
 
 - 保存失败恢复、跨平台文件选择与偏好范围见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
 - Inspector 与关注清单进料批量共用 U2 草稿和正式输入事务。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。

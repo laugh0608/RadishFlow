@@ -76,6 +76,21 @@ fn run_id(app: &ReadyAppState) -> rf_ui::FlowRunId {
 }
 
 #[test]
+fn cancel_button_preserves_current() {
+    let (_temp, _path, mut app) = setup();
+    let plan = make_recycle(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_plan
+            .current(),
+    );
+    apply(&mut app, plan);
+    app.locale = StudioShellLocale::ZhCn;
+    super::cancellation::verify_cancel_button(&mut app);
+}
+
+#[test]
 fn mixed_recycle_native_shell_saves_reviews_and_reopens_before_explicit_rerun() {
     let (temp, source, mut app) = setup();
     let ctx = egui::Context::default();
