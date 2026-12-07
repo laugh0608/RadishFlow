@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-06
+更新时间：2026-12-07
 
 ## 用途
 
@@ -35,11 +35,11 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 保持可靠性、固定工具链及跨平台回归，按专题执行 I5 和发布前 GUI / PME 门禁。
 
-### 最近进展（截至 2026-12-06）
+### 最近进展（截至 2026-12-07）
 
 - macOS 已验 [Mixer 双入口恢复、重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
-- PR #20 已合入 `master` 并回灌 `dev`（`a26de5b2`）。
+- PR #21 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`b674899d`）。
 - macOS Mixer 已验收 N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
@@ -49,13 +49,14 @@
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
+- P3 已复验近 1 的 TP 算例对 [Flash Drum 出口](../thermo/mvp-model.md#两相相分率的首个实验) 的影响。
 
 ### 下一步
 
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
-- [ ] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) 优先补 macOS 实窗中命令面板、日志和变量浏览器的键盘返回。
+- [x] [AF3-V14](../topics/runtime-messages/requirements-traceability.md#接下来的事项) 已验 macOS 实窗中命令面板、日志和变量浏览器的键盘返回。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
 - [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
@@ -114,8 +115,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 下的外部参考资料保留上游编码、BOM 和换行格式，不为通过仓库文本门禁而批量改写。
 - 重要验证若出现明显的沙盒权限、受限 restore、project reference 解析或 native 装载差异，先按 Agent 协作规则告知用户，再申请最小范围真实环境复验。
 
-- macOS 全仓至 `af17eab4` 通过 2,477 项、跳过 1 项，后续为定向回归。[12 月 6 日日终复核](../devlogs/2026-11/2026-W49.md#2026-12-06-日终复核)
-- 2026-11-22：PR #19 七项 CI 门禁全通过。跨平台原生、I5、PME 与发布验收见各专题。
+- macOS 全仓至 `804c9aef` 通过 2,493 项、跳过 1 项。跨平台原生、I5、PME 与发布验收见各专题。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
@@ -140,7 +140,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
 - 代码风格、命名和抽象判断：`docs/development/code-style.md`
 - 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W49](../devlogs/2026-11/2026-W49.md)。
+- 最新周志：[W50](../devlogs/2026-12/2026-W50.md)。
 
 ## 更新规则
 
