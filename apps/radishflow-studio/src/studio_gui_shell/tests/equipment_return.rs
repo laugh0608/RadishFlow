@@ -3,6 +3,7 @@ use super::equipment_export::EquipmentPicker;
 use super::*;
 use egui::accesskit::{Action, ActionRequest, NodeId, TreeUpdate};
 use equipment::CalculationTableFormat as Format;
+use radishflow_studio::{StudioRunId, StudioRunOutcome};
 use rf_model::equipment::SeparatorRatingInput;
 use rf_ui::engineering::{
     EquipmentCaseKey, EquipmentResultStatus,
@@ -368,9 +369,22 @@ fn rating_export_csv_cancel_allows_the_next_json_export_in_the_same_workspace() 
         .unwrap()
     };
     frame(&mut app, true, keys(egui::Key::F5));
-    assert!(app.background_busy());
     super::background_run::drain(&mut app);
     let before = app.platform_host.modeling_inputs().workspace.clone();
+    {
+        let owner = app.background_runs.as_ref().unwrap().borrow();
+        assert_eq!(owner.history().len(), 1);
+        let receipt = owner.history().back().unwrap();
+        let StudioRunId::Equipment(calculation_id) = &receipt.activity.id else {
+            panic!("expected an equipment calculation receipt after F5");
+        };
+        assert_eq!(receipt.outcome, StudioRunOutcome::Succeeded);
+        assert!(receipt.applied);
+        assert_eq!(
+            before.engineering.case_calculation_id(&member),
+            Some(calculation_id)
+        );
+    }
     assert_eq!(
         before.engineering.case_result_status(&member),
         EquipmentResultStatus::Current
