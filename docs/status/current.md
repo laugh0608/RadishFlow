@@ -49,7 +49,7 @@
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
-- P3 已完成 [TP 相分率停止条件对照](../thermo/mvp-model.md#两相相分率的首个实验)，候选与退化诊断待评审。
+- P3 已复验 [TP 退化与精确相界兼容性](../thermo/mvp-model.md#退化与精确相界的返回语义评审)，产品诊断待审。
 
 ### 下一步
 
