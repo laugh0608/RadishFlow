@@ -506,8 +506,15 @@ fn studio_cli_and_c_abi_preserve_feed_composition_failure_stream() {
     assert_eq!(fs::read(path).unwrap(), project_bytes);
 }
 
-// The near-dew fixture depends on the saturation-pressure exp rounding verified on Apple silicon.
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+// Enable only on targets verified to reproduce the near-dew saturation-pressure rounding.
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    )
+))]
 #[test]
 fn cli_v3_and_c_abi_preserve_uncertain_phase_fraction_diagnostics_and_recover() {
     use rf_store::StoredAntoineCoefficients;

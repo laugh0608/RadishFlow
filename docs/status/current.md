@@ -35,7 +35,7 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 保持可靠性、固定工具链及跨平台回归，按专题执行 I5 和发布前 GUI / PME 门禁。
 
-### 最近进展（截至 2026-12-07）
+### 最近进展（截至 2026-12-08）
 
 - macOS 已验 [Mixer 双入口恢复、重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
@@ -49,7 +49,7 @@
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
-- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-求解与返回约定)已验 Studio 微相与恢复、macOS arm64 CLI v3／C ABI 数值不确定回归。
+- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-接下来事项)已验 Studio 微相恢复，CLI v3／C ABI 已补 Linux GNU。
 
 ### 下一步
 
