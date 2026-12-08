@@ -301,27 +301,32 @@ impl ReadyAppState {
     }
 
     fn render_top_screen_navigation(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
+        let focus_screen = match self.activity_log_return_focus {
+            Some(ActivityLogFocus::ScreenTab(screen)) => {
+                self.activity_log_return_focus = None;
+                Some(screen)
+            }
+            _ => None,
+        };
         ui.selectable_value(
             &mut self.screen,
             StudioShellScreen::Home,
             self.locale.text(ShellText::Home),
         );
-        ui.selectable_value(
+        let property = ui.selectable_value(
             &mut self.screen,
             StudioShellScreen::Property,
             self.locale.text(ShellText::Property),
         );
-        if ui
-            .selectable_label(
-                self.screen == StudioShellScreen::Equipment,
-                if self.locale == StudioShellLocale::ZhCn {
-                    "设备"
-                } else {
-                    "Equipment"
-                },
-            )
-            .clicked()
-        {
+        let equipment = ui.selectable_label(
+            self.screen == StudioShellScreen::Equipment,
+            if self.locale == StudioShellLocale::ZhCn {
+                "设备"
+            } else {
+                "Equipment"
+            },
+        );
+        if equipment.clicked() {
             self.enter_equipment();
         }
         let flowsheet_response = ui
@@ -350,6 +355,11 @@ impl ReadyAppState {
             StudioShellScreen::Results,
             self.locale.text(ShellText::FlowsheetResults),
         );
+        match focus_screen.filter(|screen| *screen == self.screen) {
+            Some(StudioShellScreen::Property) => property.request_focus(),
+            Some(StudioShellScreen::Equipment) => equipment.request_focus(),
+            _ => {}
+        }
     }
 
     fn render_tools_top_menu(

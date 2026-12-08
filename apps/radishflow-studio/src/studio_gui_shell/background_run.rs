@@ -19,6 +19,7 @@ pub(super) enum ActivityLogFocus {
     DrawerTab,
     VariableBrowser,
     HomeWorkspace,
+    ScreenTab(StudioShellScreen),
 }
 
 pub(super) struct PendingRunExit {
@@ -260,27 +261,47 @@ impl ReadyAppState {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
+    pub(super) fn resolve_activity_log_return_focus(&mut self) {
+        let Some(ActivityLogFocus::Activity(number)) = self.activity_log_return_focus.take() else {
+            return;
+        };
+        let original_activity_present = self.background_runs.as_ref().is_some_and(|owner| {
+            owner
+                .borrow()
+                .activity()
+                .is_some_and(|run| run.number == number)
+        });
+        self.activity_log_return_focus = if original_activity_present {
+            Some(ActivityLogFocus::Activity(number))
+        } else if self.read_only_project.is_some() {
+            None
+        } else if self.browser_expanded() {
+            Some(ActivityLogFocus::VariableBrowser)
+        } else {
+            Some(match self.screen {
+                StudioShellScreen::Home => ActivityLogFocus::HomeWorkspace,
+                StudioShellScreen::Property | StudioShellScreen::Equipment => {
+                    ActivityLogFocus::ScreenTab(self.screen)
+                }
+                StudioShellScreen::Workbench
+                | StudioShellScreen::Run
+                | StudioShellScreen::Results => ActivityLogFocus::DrawerTab,
+            })
+        };
+    }
+
     pub(super) fn render_background_activity(&mut self, ctx: &egui::Context) {
         let activity = self
             .background_runs
             .as_ref()
             .and_then(|owner| owner.borrow().activity());
-        let mut focus_activity = false;
-        if let Some(ActivityLogFocus::Activity(number)) = self.activity_log_return_focus.take() {
-            focus_activity = activity.as_ref().is_some_and(|run| run.number == number);
-            if !focus_activity {
-                self.activity_log_return_focus = if self.browser_expanded() {
-                    Some(ActivityLogFocus::VariableBrowser)
-                } else if self.workbench_drawer_available() {
-                    Some(ActivityLogFocus::DrawerTab)
-                } else if self.screen == StudioShellScreen::Home && self.read_only_project.is_none()
-                {
-                    Some(ActivityLogFocus::HomeWorkspace)
-                } else {
-                    None
-                };
-            }
-        }
+        let focus_activity =
+            if let Some(ActivityLogFocus::Activity(number)) = self.activity_log_return_focus {
+                self.activity_log_return_focus = None;
+                activity.as_ref().is_some_and(|run| run.number == number)
+            } else {
+                false
+            };
         let Some(activity) = activity else {
             return;
         };

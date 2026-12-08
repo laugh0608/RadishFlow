@@ -255,6 +255,50 @@ fn closing_the_log_of_a_finished_run_focuses_the_preserved_results_tab() {
 }
 
 #[test]
+fn closing_a_finished_run_log_keeps_focus_on_the_property_or_equipment_page() {
+    use super::super::reconnect_picker::node;
+
+    for (screen, label) in [
+        (StudioShellScreen::Property, "Property"),
+        (StudioShellScreen::Equipment, "Equipment"),
+    ] {
+        let (mut app, ctx, baseline) = workbench_with_current_result();
+        app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+        let paused = wait_for_unit(&mut app, 1);
+        click_workbench_text(&mut app, &ctx, label);
+        assert_eq!(app.screen, screen);
+        click_workbench_text(&mut app, &ctx, "Run log");
+        assert_eq!(
+            app.run_log_origin,
+            Some(RunLogOrigin::Activity(paused.number))
+        );
+
+        app.background_action(Action::Cancel(paused.id));
+        drain(&mut app);
+        let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+        focus_button(&mut app, &ctx, close);
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+
+        let restored = accessibility_tree(&mut app, &ctx);
+        assert!(app.run_log_origin.is_none());
+        assert_eq!(app.screen, screen);
+        assert!(
+            restored.nodes.iter().any(|(id, tab)| {
+                *id == restored.focus
+                    && tab.label() == Some(label)
+                    && tab.toggled() == Some(egui::accesskit::Toggled::True)
+            }),
+            "the selected {label} page should regain focus"
+        );
+        assert_eq!(current_sequence(&app), baseline);
+    }
+}
+
+#[test]
 fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_log() {
     use super::super::reconnect_picker::node;
 
