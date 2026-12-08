@@ -204,6 +204,11 @@ impl ReadyAppState {
     }
 
     fn render_home_start_actions(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
+        let focus_workspace =
+            self.activity_log_return_focus == Some(ActivityLogFocus::HomeWorkspace);
+        if focus_workspace {
+            self.activity_log_return_focus = None;
+        }
         ui.heading(home_text(self.locale, HomeText::Start));
         if ui
             .add(
@@ -222,14 +227,15 @@ impl ReadyAppState {
         ui.add_space(8.0);
 
         if self.home_return_workspace_action_is_available() {
-            if ui
-                .add(
-                    egui::Button::new(home_text(self.locale, HomeText::ReturnWorkspace))
-                        .fill(egui::Color32::from_rgb(226, 244, 236))
-                        .min_size(egui::vec2(ui.available_width(), 42.0)),
-                )
-                .clicked()
-            {
+            let workspace = ui.add(
+                egui::Button::new(home_text(self.locale, HomeText::ReturnWorkspace))
+                    .fill(egui::Color32::from_rgb(226, 244, 236))
+                    .min_size(egui::vec2(ui.available_width(), 42.0)),
+            );
+            if focus_workspace {
+                workspace.request_focus();
+            }
+            if workspace.clicked() {
                 self.open_current_workspace_from_home();
             }
             render_wrapped_small(ui, home_text(self.locale, HomeText::ReturnWorkspaceDetail));

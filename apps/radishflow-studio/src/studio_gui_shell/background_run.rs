@@ -18,6 +18,7 @@ pub(super) enum ActivityLogFocus {
     Activity(u64),
     DrawerTab,
     VariableBrowser,
+    HomeWorkspace,
 }
 
 pub(super) struct PendingRunExit {
@@ -272,6 +273,9 @@ impl ReadyAppState {
                     Some(ActivityLogFocus::VariableBrowser)
                 } else if self.workbench_drawer_available() {
                     Some(ActivityLogFocus::DrawerTab)
+                } else if self.screen == StudioShellScreen::Home && self.read_only_project.is_none()
+                {
+                    Some(ActivityLogFocus::HomeWorkspace)
                 } else {
                     None
                 };
