@@ -274,6 +274,8 @@ adopt_geometry.target 为 `{kind:"new", tag, name, copy_case}` 或 `{kind:"exist
 
 固定 K 的 TP 相分率在 `run_flow` 步骤失败时，`execute` 退出 4，流程查询返回 `failed`。步骤 `diagnostic.code` 使用 `flash.phase_fraction_indeterminate` 或 `flash.phase_fraction_uncertain`，`unit_ids` 和 `stream_ids` 提供实际失败对象。回放已验证失败可先发生于 Feed 或 Flash Drum。[诊断语义](solve-snapshot-results.md#diagnostic-target--focus-action)
 
+三单元及以上回路触发通用 `solver.topological_ordering` 时，CLI v3 退出 4。流程结果查询的 `status` 为 `failed`，省略 `fields`。`diagnostic.code` 保留原码，`unit_ids` 包含受阻单元，`stream_ids` 与 `ports` 提供回路内流股及其入口。[跨入口回归](../devlogs/2026-12/2026-W50.md#2026-12-08-af4-af5-多单元回路诊断)
+
 result 为 Current / Stale / Missing / Failed 的小写标记，仅 current 含数值和规范 SI 单位。设备结果 origin 包含任务 / case / geometry 版本、输入及证据 generation、方法和 basis / source 版本；流程 origin 包含真实 solver、package、payload 指纹及数据来源。所有运行引用只属于本次请求；重新启动不会恢复结果。显式 rate 算法成功但 conclusion 为 exceeded 是有效校核结果，退出 0 不表示满足工程准则或验证了物理精度。
 
 ### v3 有限物料计算扩展（2026-10-31，已确认）

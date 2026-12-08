@@ -289,6 +289,7 @@ case-level `review_summary` 是 Studio window-model 从同一份 Current `FlowRe
 
 当前稳定诊断口径：
 
+- 三单元及以上回路触发通用 `solver.topological_ordering` 时，相关单元包含受阻的下游单元，相关流股及入口只引用回路内部连接。Studio 使用端口身份生成只定位的动作。[定位契约与待验路径](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
 - `solver.step.stream_input` 表示下游单元消费的输入流股缺少可用 stream specification，例如已连接 stream 没有至少一项 overall mole fraction。target 应优先携带相关 stream 与 inlet port，让 Run Panel recovery / focus 进入可编辑的 stream 输入，而不是把问题误归因为下游单元故障。
 - `solver.step.parameter` 表示已进入项目文档的单元参数不满足当前单元约束，例如 pressure / temperature 不是正有限值，或 outlet pressure 高于已连接 inlet pressure。target 应携带 unit / port / stream context，修复入口是 Unit Inspector 的参数字段。
 - `flash.phase_fraction_indeterminate` 表示所有正含量组分的 K 恰为 1，相分率无唯一解。`flash.phase_fraction_uncertain` 表示数值计算无法认证端点符号或将可信括区缩至目标精度。序贯运行保留原诊断码，附上实际失败单元与相关流股。Studio 的计算过程显示失败诊断，当前结果资格按本次运行与输入修订判定。[Studio 实窗回执](../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-的-studio-结果与诊断)

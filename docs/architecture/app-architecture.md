@@ -83,7 +83,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、运行审阅、诊断和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树，项目级输入在独立 `物性` 页编辑；两处使用同源物性包标签。
 - 变量浏览器的展开与侧区共用工作区选择、查询及定位。壳层持有视图状态，工程持有有序关注引用；显示值由当前工程及结果资格派生。 [变量浏览器](../topics/variable-and-object-browser.md)
 - `模块设置` 只消费 `StudioGuiWindowModuleSettingsModel`，从 active unit Inspector detail 派生参数摘要、字段、端口、连接动作和诊断动作；参数摘要不得混入 latest-result。`模块结果` 只消费 `StudioGuiWindowModuleResultsModel`，从 Current `FlowResultRecord` 派生选中单元结果、consumed / produced stream、related steps、diagnostics 和 diagnostic actions。
-- 手动提交流程获受理后，Shell 打开「计算过程」并跟随本次运行。自动重算、设备校核、独立物料衡算和后台占用回执保留审阅位置。关闭活动栏日志时，原任务仍在途则聚焦其日志按钮。任务已回收时，工作台聚焦原底部标签，物性与设备页聚焦本页导航。设备来源页与日志并存时，Esc 按焦点关闭对应视图并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
+- 手动提交流程获受理后打开「计算过程」并跟随本次运行。自动重算、设备校核、独立物料衡算和后台占用回执保留审阅位置。Shell 轮询任务后确定日志返回焦点。在途时回到原任务的按钮，回收后由工作台、展开的变量浏览器、首页或物性／设备页接收。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
 - 结果面只读消费工作区认定为 Current 的 `FlowResultRecord`。在「计算过程」中，仅当前结果所属的运行提供「查看结果」。结果过期时显示提示，结果表、复制与导出均按当前资格检查。
 - 底部 `结果表` 的 stream / unit 行必须派发正式 `inspector.focus_stream:*` / `inspector.focus_unit:*`，分别定位到右侧 `检查器` / `模块结果`，底部仍停留在 `结果表`。底部状态汇总只消费 `StudioGuiWindowStatusSummaryModel`，snapshot 一致性等低高度信息可以放在标题行，不另建 shell 私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。

@@ -193,6 +193,7 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - `flowsheet_solve` 按显式 `package_id` 选包，以无回路计划调用 [共享执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。求解成功替换快照。
 - `flowsheet_get_snapshot_json` 与 `stream_get_snapshot_json` 分别导出已加载工程最近成功的整份快照与单股结果。后续求解失败时，该快照仍可读取。本次求解是否成功以 `flowsheet_solve` 返回状态为准。
 - 返回状态码当前分为两层：FFI 前置错误（如空指针、非法 UTF-8、未加载 flowsheet / 未生成 snapshot）与 `rf_types::ErrorCode` 映射的内核错误；结构化错误 JSON 当前会额外带出 `ffiStatus`、`code`、`diagnosticCode`、`relatedUnitIds`、`relatedStreamIds` 与 `relatedPortTargets`
+- 三单元及以上回路触发通用 `solver.topological_ordering` 时，`flowsheet_solve` 返回 `RfFfiStatus::InvalidInput`（100）。`engine_last_error_json` 保留诊断码，`relatedUnitIds` 包含受阻单元，`relatedStreamIds` 和 `relatedPortTargets` 携带回路流股及入口。[Rust C ABI 回归](../devlogs/2026-12/2026-W50.md#2026-12-08-af4-af5-多单元回路诊断)
 - 无回路求解的组分校验错误携带出错流股身份。求解步骤合并被消费与明确关联的流股并去重，Feed 无入口时仍在 `relatedStreamIds` 返回出错的出口流股。托管契约验证该流股、单元 ID 和诊断码经异常映射进入 `UnitOperationCalculationFailure`。 [托管回归](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests/ContractTests.NativeExecution.cs)
 - 固定 K TP 的相分率不唯一或数值不确定均由 `flowsheet_solve` 返回 `RfFfiStatus::Flash`（105）。`engine_last_error_json` 保留对应 `diagnosticCode`、实际失败单元 `relatedUnitIds` 和相关流股 `relatedStreamIds`。按最近成功快照规则处理失败回执。此证据覆盖 Rust C ABI。[实测记录](../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-正式接入)
 - 物性包文件加载验证 manifest / payload 的注册资格。求解所需热力学数据缺失时，`flowsheet_solve` 返回对应内核状态，例如 `RfFfiStatus::Thermo` 与 `ffiStatus=thermo`。
