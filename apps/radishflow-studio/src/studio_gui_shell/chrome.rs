@@ -1323,40 +1323,44 @@ impl ReadyAppState {
     }
 
     fn render_bottom_run_information(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
+        let focus_tab = (self.activity_log_return_focus.take()
+            == Some(ActivityLogFocus::DrawerTab))
+        .then_some(self.bottom_drawer_tab);
+        let execution_trace = self.locale.runtime_label("Execution trace");
+        let convergence = self.locale.runtime_label("Convergence");
+        let current_problems = match self.locale {
+            StudioShellLocale::ZhCn => "当前问题",
+            StudioShellLocale::En => "Current problems",
+        };
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(
-                &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::Messages,
-                self.locale.text(ShellText::Messages),
-            );
-            ui.selectable_value(
-                &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::ExecutionTrace,
-                self.locale.runtime_label("Execution trace").as_ref(),
-            );
-            ui.selectable_value(
-                &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::Convergence,
-                self.locale.runtime_label("Convergence").as_ref(),
-            );
-            ui.selectable_value(
-                &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::Suggestions,
-                self.locale.text(ShellText::Suggestions),
-            );
-            ui.selectable_value(
-                &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::Diagnostics,
-                match self.locale {
-                    StudioShellLocale::ZhCn => "当前问题",
-                    StudioShellLocale::En => "Current problems",
-                },
-            );
-            ui.selectable_value(
-                &mut self.bottom_drawer_tab,
-                StudioShellBottomDrawerTab::ResultsTable,
-                self.locale.text(ShellText::ResultsTable),
-            );
+            for (tab, label) in [
+                (
+                    StudioShellBottomDrawerTab::Messages,
+                    self.locale.text(ShellText::Messages),
+                ),
+                (
+                    StudioShellBottomDrawerTab::ExecutionTrace,
+                    execution_trace.as_ref(),
+                ),
+                (
+                    StudioShellBottomDrawerTab::Convergence,
+                    convergence.as_ref(),
+                ),
+                (
+                    StudioShellBottomDrawerTab::Suggestions,
+                    self.locale.text(ShellText::Suggestions),
+                ),
+                (StudioShellBottomDrawerTab::Diagnostics, current_problems),
+                (
+                    StudioShellBottomDrawerTab::ResultsTable,
+                    self.locale.text(ShellText::ResultsTable),
+                ),
+            ] {
+                let response = ui.selectable_value(&mut self.bottom_drawer_tab, tab, label);
+                if focus_tab == Some(tab) {
+                    response.request_focus();
+                }
+            }
         });
         ui.separator();
         egui::ScrollArea::vertical()
