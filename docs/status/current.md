@@ -57,7 +57,7 @@
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
-- [x] [AF3-V14](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 已验命令面板、日志、变量浏览器与设备来源页的实窗键盘返回。
+- [x] [AF3-V14](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 已验多入口键盘返回与自动重算保留审阅位置。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 已定位 53 条 OCR 线索，留出矩阵待 Parrish 原页和复用依据。
 - [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
