@@ -322,17 +322,66 @@ fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_lo
         text.starts_with(&format!("#{} ·", paused.number))
             && text.contains("Cancelled · Result not accepted")
     }));
-    click_workbench_text(&mut app, &ctx, "Close run log");
-    let browser = frame(&mut app, &ctx, vec![]);
+    let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+    focus_button(&mut app, &ctx, close);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    let browser = accessibility_tree(&mut app, &ctx);
+    assert!(app.run_log_origin.is_none());
     assert!(app.browser_expanded());
     assert!(
-        rendered_text_rects(&browser)
-            .iter()
-            .any(|(text, _)| text == search)
+        browser.nodes.iter().any(|(id, field)| {
+            *id == browser.focus
+                && field.role() == egui::accesskit::Role::TextInput
+                && field.value() == Some(search)
+        }),
+        "the search field should retain its query and regain focus"
     );
     assert_eq!(
         app.bottom_drawer_tab,
         StudioShellBottomDrawerTab::ResultsTable
+    );
+    assert_eq!(current_sequence(&app), baseline);
+}
+
+#[test]
+fn closing_a_finished_run_log_from_the_watch_list_focuses_its_tab() {
+    use super::super::reconnect_picker::node;
+
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    app.dispatch_ui_command("view.variable_browser");
+    click_workbench_text(&mut app, &ctx, "Watch list · 0");
+    click_workbench_text(&mut app, &ctx, "Run log");
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number))
+    );
+
+    app.background_action(Action::Cancel(paused.id));
+    drain(&mut app);
+    let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+    focus_button(&mut app, &ctx, close);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+
+    let browser = accessibility_tree(&mut app, &ctx);
+    assert!(app.run_log_origin.is_none());
+    assert!(app.browser_expanded());
+    assert!(
+        browser.nodes.iter().any(|(id, tab)| {
+            *id == browser.focus
+                && tab.label() == Some("Watch list · 0")
+                && tab.toggled() == Some(egui::accesskit::Toggled::True)
+        }),
+        "the watch-list tab should remain selected and regain focus"
     );
     assert_eq!(current_sequence(&app), baseline);
 }

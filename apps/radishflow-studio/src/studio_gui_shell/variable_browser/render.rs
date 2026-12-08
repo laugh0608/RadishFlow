@@ -10,6 +10,11 @@ pub(super) fn browser(
     app: &mut ReadyAppState,
     locale: StudioShellLocale,
 ) -> Option<BrowserIntent> {
+    let focus_browser = state.mode == BrowserMode::Expanded
+        && app.activity_log_return_focus == Some(ActivityLogFocus::VariableBrowser);
+    if focus_browser {
+        app.activity_log_return_focus = None;
+    }
     let workspace = &app.platform_host.modeling_inputs().workspace;
     let mut intent = None;
     ui.horizontal_wrapped(|ui| {
@@ -70,7 +75,7 @@ pub(super) fn browser(
             DirectoryView::Variables,
             tr(locale, "变量树", "Variable tree"),
         );
-        ui.selectable_value(
+        let watch_tab = ui.selectable_value(
             &mut state.directory,
             DirectoryView::WatchList,
             format!(
@@ -79,6 +84,9 @@ pub(super) fn browser(
                 workspace.variable_watch_list.entries().len()
             ),
         );
+        if focus_browser && state.directory == DirectoryView::WatchList {
+            watch_tab.request_focus();
+        }
     });
     if state.directory == DirectoryView::WatchList {
         if state.watch.batch.open {
@@ -108,6 +116,9 @@ pub(super) fn browser(
                 "Search objects / fields / units",
             )),
     );
+    if focus_browser {
+        search.request_focus();
+    }
     if search.changed() {
         state.detail_page = false;
     }

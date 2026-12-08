@@ -17,6 +17,7 @@ pub(super) enum RunLogOrigin {
 pub(super) enum ActivityLogFocus {
     Activity(u64),
     DrawerTab,
+    VariableBrowser,
 }
 
 pub(super) struct PendingRunExit {
@@ -266,8 +267,14 @@ impl ReadyAppState {
         let mut focus_activity = false;
         if let Some(ActivityLogFocus::Activity(number)) = self.activity_log_return_focus.take() {
             focus_activity = activity.as_ref().is_some_and(|run| run.number == number);
-            if !focus_activity && self.workbench_drawer_available() {
-                self.activity_log_return_focus = Some(ActivityLogFocus::DrawerTab);
+            if !focus_activity {
+                self.activity_log_return_focus = if self.browser_expanded() {
+                    Some(ActivityLogFocus::VariableBrowser)
+                } else if self.workbench_drawer_available() {
+                    Some(ActivityLogFocus::DrawerTab)
+                } else {
+                    None
+                };
             }
         }
         let Some(activity) = activity else {
