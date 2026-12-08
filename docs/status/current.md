@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-07
+更新时间：2026-12-08
 
 ## 用途
 
@@ -10,7 +10,7 @@
 
 - 2026-09-12 恢复正常开发。外部贡献沿用贡献流程。
 - MVP 第一阶段 M1-M5、MVP α / β 与通用小流程建模 v1 已阶段性收口，后续迭代以现有能力与验证证据为起点。
-- 基础架构优先贯通工程生命周期、模型装配、运行任务、应用命令与结果链路。物性、单元和算法按工况独立验收。
+- 先贯通工程、装配、任务、命令与结果。物性、单元和算法按工况验收。
 - 长期覆盖稳态、动态、瞬态、间歇 / 半间歇，以及递归分块、序贯模块、联立模块和联立方程；统一 API 明确采用变量 / 动作浏览树，支持 COM 自动化和操作录制 / 回放。领域与术语边界见 [模拟平台长期规划](../architecture/simulation-platform.md)；目标不表示已实现或同时排期。
 - 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已有实现，进展见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
@@ -49,11 +49,11 @@
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
-- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-求解与返回约定)已接入可信括区，Studio 已验微相、失败与恢复。
+- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-求解与返回约定)已验 Studio 微相与恢复、macOS arm64 CLI v3／C ABI 数值不确定回归。
 
 ### 下一步
 
-- [ ] 优先复测 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) 的 128 块回流提交与取消回执。
+- [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 重建样本回执达标。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
