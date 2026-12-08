@@ -654,13 +654,34 @@ pub fn sequential_execution_order(flowsheet: &Flowsheet) -> RfResult<Vec<UnitId>
             .map(|unit_id| unit_id.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(solver_stage_invalid_input_with_related_units(
+        let cycle_by_unit: BTreeMap<_, _> =
+            dependency_graph::strongly_connected_components(&downstream_units)
+                .into_iter()
+                .enumerate()
+                .filter(|(_, members)| members.len() > 1)
+                .flat_map(|(component, members)| members.into_iter().map(move |id| (id, component)))
+                .collect();
+        let mut cycle_stream_ids = Vec::new();
+        let mut cycle_inlets = Vec::new();
+        for connection in processed_connections {
+            if let Some(sink) = connection.sink
+                && let Some(component) = cycle_by_unit.get(&connection.source.unit_id)
+                && cycle_by_unit.get(&sink.unit_id) == Some(component)
+            {
+                cycle_stream_ids.push(connection.stream_id);
+                cycle_inlets.push(DiagnosticPortTarget::new(sink.unit_id, sink.port_name));
+            }
+        }
+        return Err(solver_stage_invalid_input_with_context(
             SolverDiagnosticCode::TopologicalOrdering,
+            SolverDiagnosticCode::TopologicalOrdering.as_str(),
             format!(
                 "flowsheet contains a cycle or unresolved dependency involving [{}]; only acyclic sequential flowsheets are supported in the current solver",
                 unresolved_units
             ),
             unresolved_unit_ids,
+            cycle_stream_ids,
+            cycle_inlets,
         ));
     }
 

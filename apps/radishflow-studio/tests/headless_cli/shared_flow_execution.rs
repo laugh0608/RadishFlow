@@ -432,6 +432,153 @@ fn studio_cli_and_c_abi_preserve_connection_failure_targets() {
 }
 
 #[test]
+fn studio_cli_and_c_abi_locate_long_cycle_inlets_without_downstream_targets() {
+    use rf_model::{UnitNode, UnitPort};
+    use rf_types::{DiagnosticPortTarget, PortDirection, PortKind};
+
+    let f = Fixture::new();
+    let mut project = rf_store::parse_project_file_json(include_str!(
+        "../../../../examples/flowsheets/failures/self-loop-cycle.rfproj.json"
+    ))
+    .unwrap();
+    let flow = &mut project.document.flowsheet;
+    let loop_template = flow.streams[&"stream-loop".into()].clone();
+    for id in ["stream-heater", "stream-valve", "stream-branch-out"] {
+        let mut stream = loop_template.clone();
+        stream.id = id.into();
+        stream.name = id.into();
+        flow.insert_stream(stream).unwrap();
+    }
+    let flash = flow.units.get_mut(&"flash-1".into()).unwrap();
+    flash
+        .ports
+        .iter_mut()
+        .find(|port| port.name == "inlet")
+        .unwrap()
+        .stream_id = Some("stream-valve".into());
+    for (id, kind, inlet, outlet) in [
+        ("heater-1", "heater", "stream-loop", "stream-heater"),
+        ("valve-1", "valve", "stream-heater", "stream-valve"),
+        ("cooler-1", "cooler", "stream-vapor", "stream-branch-out"),
+    ] {
+        flow.insert_unit(UnitNode::new(
+            id,
+            id,
+            kind,
+            vec![
+                UnitPort::new(
+                    "inlet",
+                    PortDirection::Inlet,
+                    PortKind::Material,
+                    Some(inlet.into()),
+                ),
+                UnitPort::new(
+                    "outlet",
+                    PortDirection::Outlet,
+                    PortKind::Material,
+                    Some(outlet.into()),
+                ),
+            ],
+        ))
+        .unwrap();
+    }
+    let path = f.root.join(PROJECT);
+    rf_store::write_project_file(&path, &project).unwrap();
+    let project_bytes = fs::read(&path).unwrap();
+    let expected_code = "solver.topological_ordering";
+    let expected_units = json!(["cooler-1", "flash-1", "heater-1", "valve-1"]);
+    let expected_streams = json!(["stream-heater", "stream-loop", "stream-valve"]);
+    let expected_ports = [
+        DiagnosticPortTarget::new("valve-1", "inlet"),
+        DiagnosticPortTarget::new("heater-1", "inlet"),
+        DiagnosticPortTarget::new("flash-1", "inlet"),
+    ];
+
+    let native = NativeEngine::new();
+    let (manifest, payload, _) = package_paths(&f);
+    assert_eq!(
+        native.register_package(&manifest, &payload),
+        RfFfiStatus::Ok
+    );
+    native.load(&project_bytes);
+    assert_eq!(native.solve(PACKAGE), RfFfiStatus::InvalidInput);
+    let native_error = native.error();
+    assert_eq!(native_error["diagnosticCode"], expected_code);
+    assert_eq!(native_error["relatedUnitIds"], expected_units);
+    assert_eq!(native_error["relatedStreamIds"], expected_streams);
+    assert_eq!(
+        native_error["relatedPortTargets"],
+        json!(
+            expected_ports
+                .iter()
+                .map(|port| json!({"unitId": port.unit_id, "portName": port.port_name}))
+                .collect::<Vec<_>>()
+        )
+    );
+
+    let studio = run_studio(&f);
+    assert!(latest_snapshot(&studio.workspace).is_none());
+    let diagnostic = studio.workspace.solve_session.latest_diagnostic.unwrap();
+    assert_eq!(diagnostic.primary_code.as_deref(), Some(expected_code));
+    assert_eq!(json!(diagnostic.related_unit_ids), expected_units);
+    assert_eq!(json!(diagnostic.related_stream_ids), expected_streams);
+    assert_eq!(diagnostic.related_port_targets, expected_ports);
+    let notice = rf_ui::run_panel_failure_notice(
+        diagnostic.primary_message,
+        diagnostic.primary_code.as_deref(),
+        diagnostic.related_unit_ids.first(),
+        diagnostic.related_stream_ids.first(),
+        &diagnostic.related_port_targets,
+    );
+    let action = notice.recovery_action.expect("cycle inspector navigation");
+    assert_eq!(
+        action.target_unit_id.as_ref(),
+        Some(&expected_ports[0].unit_id)
+    );
+    assert_eq!(action.target_port_name.as_deref(), Some("inlet"));
+    assert!(action.mutation.is_none());
+
+    let request = json!({
+        "schema_version": 3,
+        "project": PROJECT,
+        "expected_project": {
+            "document_id": project.document.metadata.document_id,
+            "file_sha256": rf_store::sha256_hex(&project_bytes),
+        },
+        "flow_resources": {
+            "cache_root": "cache",
+            "auth_cache_index": "index.json",
+            "package": {"kind": "explicit", "package_id": PACKAGE},
+        },
+        "steps": [{"id": "solve", "action": {
+            "kind": "run_flow", "expected_revision": project.document.revision,
+        }}],
+        "queries": [{"id": "results", "query": {"kind": "results", "scope": "flow"}}],
+    });
+    let request_path = f.root.join("cycle diagnostics v3.json");
+    fs::write(&request_path, serde_json::to_vec(&request).unwrap()).unwrap();
+    let (code, cli) = f.command("execute", &request_path);
+    assert_eq!(code, 4, "{cli}");
+    let result = &cli["queries"][0]["value"];
+    assert_eq!(result["status"], "failed");
+    assert!(result.get("fields").is_none());
+    let cli_diagnostic = &result["diagnostic"];
+    assert_eq!(cli_diagnostic["code"], expected_code);
+    assert_eq!(cli_diagnostic["unit_ids"], expected_units);
+    assert_eq!(cli_diagnostic["stream_ids"], expected_streams);
+    assert_eq!(
+        cli_diagnostic["ports"],
+        json!(
+            expected_ports
+                .iter()
+                .map(|port| json!({"unit_id": port.unit_id, "port": port.port_name}))
+                .collect::<Vec<_>>()
+        )
+    );
+    assert_eq!(fs::read(path).unwrap(), project_bytes);
+}
+
+#[test]
 fn studio_cli_and_c_abi_preserve_feed_composition_failure_stream() {
     let f = Fixture::new();
     let mut project = rf_store::parse_project_file_json(include_str!(
