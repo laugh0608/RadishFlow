@@ -163,8 +163,8 @@ Rust 离线候选取直接残差和重排残差的舍入包络交集。露点难
 
 ##### 固定 K TP 接下来事项
 
-- [x] macOS arm64、Linux GNU arm64／amd64 与 Windows MSVC arm64 已将合成近露点工况的 CLI v3 和 C ABI 数值不确定回放纳入定向回归。覆盖 Feed 和 Flash Drum 的失败定位、CLI 的 `failed` 资格、C ABI 的最近成功快照及恢复后重算。[macOS 基线](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-数值不确定的跨入口回归) · [Linux 补验](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-linux-无界面补验) · [Windows 补验](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-windows-arm64-无界面补验)
-- [ ] Windows MSVC amd64 与 Linux musl 待复核饱和压力舍入及诊断后再启用该回放。
+- [x] macOS arm64、Linux GNU arm64／amd64 与 Windows MSVC arm64／x64 已将合成近露点工况的 CLI v3 和 C ABI 数值不确定回放纳入定向回归。覆盖 Feed 和 Flash Drum 的失败定位、CLI 的 `failed` 资格、C ABI 的最近成功快照及恢复后重算。Windows x64 已在 ARM64 来宾中仿真复验，原生 x64 CI 待复核。[macOS 基线](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-数值不确定的跨入口回归) · [Linux GNU](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-linux-无界面补验) · [Windows ARM64](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-windows-arm64-无界面补验) · [Windows x64](../devlogs/2026-12/2026-W50.md#2026-12-08-固定-k-tp-windows-x64-无界面补验)
+- [ ] Linux musl 待复核饱和压力舍入及诊断后再启用该回放。
 
 ### 相稳定性与多相求解
 

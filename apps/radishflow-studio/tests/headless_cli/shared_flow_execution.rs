@@ -509,7 +509,11 @@ fn studio_cli_and_c_abi_preserve_feed_composition_failure_stream() {
 // Enable only on targets verified to reproduce the near-dew saturation-pressure rounding.
 #[cfg(any(
     all(target_os = "macos", target_arch = "aarch64"),
-    all(target_os = "windows", target_env = "msvc", target_arch = "aarch64"),
+    all(
+        target_os = "windows",
+        target_env = "msvc",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
     all(
         target_os = "linux",
         target_env = "gnu",
