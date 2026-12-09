@@ -97,6 +97,51 @@ fn execution_trace_marks_the_cycle_inlet_and_retires_it_on_return() {
 }
 
 #[test]
+fn returning_from_the_canvas_after_trace_eviction_focuses_the_run_selector() {
+    use crate::studio_gui_shell::tests::background_run::{drain, start_flow};
+
+    let (mut app, path) = failed_fixture("multi-unit-cycle");
+    app.locale = StudioShellLocale::En;
+    app.enable_background_runs();
+    start_flow(&mut app);
+    drain(&mut app);
+    app.screen = StudioShellScreen::Run;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let locate = diagnostic_button(
+        &diagnostic_frame(&mut app, &ctx, WIDTH, vec![]),
+        "Locate port · valve-1:inlet",
+        false,
+    );
+    activate_diagnostic_button(&mut app, &ctx, WIDTH, locate);
+    assert!(app.at_execution_trace_target());
+
+    for number in 2..=9 {
+        assert_eq!(start_flow(&mut app).number, number);
+        drain(&mut app);
+    }
+    let at_target = diagnostic_frame(&mut app, &ctx, WIDTH, vec![]);
+    let back = diagnostic_button(&at_target, "← Back to execution step", false);
+    activate_diagnostic_button(&mut app, &ctx, WIDTH, back);
+    let returned = diagnostic_frame(&mut app, &ctx, WIDTH, vec![]);
+    assert!(!app.at_execution_trace_target());
+    let (selector, node) = returned
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Review run"))
+        .unwrap();
+    assert_eq!(node.value(), Some("Selected run no longer in history"));
+    assert_eq!(returned.focus, *selector);
+    assert!(
+        !returned
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Locate port · valve-1:inlet"))
+    );
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn run_diagnostic_reveals_the_exact_distant_mixer_port_and_retires_its_marker() {
     let temp =
         radishflow_studio::PropertyPackageCacheRoot::temporary("distant-diagnostic-port").unwrap();

@@ -231,6 +231,7 @@ impl ReadyAppState {
         self.background_action(Action::Detach);
         self.platform_host = host;
         self.run_diagnostic_navigation = None;
+        self.execution_trace = Default::default();
         self.flow_path = Default::default();
         self.canvas_stream_layer = Default::default();
         if let Some(owner) = self.background_runs.clone() {

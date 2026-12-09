@@ -24,6 +24,7 @@ enum TraceFocus {
     Step,
     Detail,
     Locate,
+    ReviewRun,
     Log,
 }
 
@@ -53,10 +54,14 @@ impl ExecutionTraceView {
         self.focus = Some(TraceFocus::Log);
     }
 
-    fn run_index<'a>(&self, mut newest_first: impl Iterator<Item = &'a FlowRunId>) -> usize {
-        newest_first
-            .position(|id| self.selected_run.as_ref() == Some(id))
-            .unwrap_or(0)
+    fn run_index<'a>(
+        &self,
+        mut newest_first: impl Iterator<Item = &'a FlowRunId>,
+    ) -> Option<usize> {
+        match self.selected_run.as_ref() {
+            Some(selected) => newest_first.position(|id| id == selected),
+            None => newest_first.next().map(|_| 0),
+        }
     }
 
     fn display_run(&mut self, id: &FlowRunId) {
@@ -273,6 +278,20 @@ impl ReadyAppState {
         let mut active_selection = self
             .execution_trace
             .run_index(runs.iter().map(|(_, run)| &run.run_id));
+        let unavailable_run = tr(
+            locale,
+            "所选运行已移出近期记录",
+            "Selected run no longer in history",
+        );
+        if active_selection.is_none() && self.execution_trace.selected_run.is_some() {
+            self.execution_trace.return_target = None;
+            if matches!(
+                self.execution_trace.focus,
+                Some(TraceFocus::Step | TraceFocus::Detail | TraceFocus::Locate)
+            ) {
+                self.execution_trace.focus = Some(TraceFocus::ReviewRun);
+            }
+        }
         ui.horizontal_wrapped(|ui| {
             if !runs.is_empty() {
                 let label = tr(locale, "查看运行", "Review run");
@@ -282,8 +301,13 @@ impl ReadyAppState {
                     .collect::<Vec<_>>();
                 let choices = options
                     .iter()
-                    .map(String::as_str)
                     .enumerate()
+                    .map(|(index, text)| (Some(index), text.as_str()))
+                    .chain(
+                        active_selection
+                            .is_none()
+                            .then_some((None, unavailable_run)),
+                    )
                     .collect::<Vec<_>>();
                 ui.label(label);
                 let selection = super::choice_selector::choice_selector(
@@ -293,8 +317,10 @@ impl ReadyAppState {
                     active_selection,
                     &choices,
                 );
-                if let Some(selected) = selection.inner {
-                    active_selection = selected;
+                self.execution_trace
+                    .restore_focus(TraceFocus::ReviewRun, &selection.response);
+                if let Some(Some(selected)) = selection.inner {
+                    active_selection = Some(selected);
                     self.execution_trace.selected_run = Some(runs[selected].1.run_id.clone());
                 }
             }
@@ -312,8 +338,8 @@ impl ReadyAppState {
                     "Current result is in the result table",
                 ));
             }
-            if runs
-                .get(active_selection)
+            if active_selection
+                .and_then(|selected| runs.get(selected))
                 .is_some_and(|(_, run)| Some(&run.run_id) == current_run.as_ref())
                 && ui.button(tr(locale, "查看结果", "View results")).clicked()
             {
@@ -321,6 +347,10 @@ impl ReadyAppState {
                 self.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
             }
             let log = ui.button(tr(locale, "查看运行日志", "View run log"));
+            if runs.is_empty() {
+                self.execution_trace
+                    .restore_focus(TraceFocus::ReviewRun, &log);
+            }
             self.execution_trace.restore_focus(TraceFocus::Log, &log);
             if log.clicked() {
                 self.run_log_origin = Some(RunLogOrigin::ExecutionTrace);
@@ -352,8 +382,10 @@ impl ReadyAppState {
                 ));
             }
         }
-        let Some((display_number, run)) = runs.get(active_selection) else {
-            if active.is_none() {
+        let Some((display_number, run)) = active_selection.and_then(|index| runs.get(index)) else {
+            if runs.is_empty() && self.execution_trace.selected_run.is_some() {
+                ui.label(unavailable_run);
+            } else if runs.is_empty() && active.is_none() {
                 ui.label(tr(
                     locale,
                     "暂无本会话的近期流程运行记录。",
@@ -876,13 +908,14 @@ mod tests {
         let mut view = ExecutionTraceView::default();
         view.display_run(&old);
         view.selected_step = Some(3);
-        assert_eq!(view.run_index([&new, &old].into_iter()), 0);
+        assert_eq!(view.run_index([&new, &old].into_iter()), Some(0));
         view.display_run(&new);
         assert_eq!(view.selected_step, None);
 
         view.selected_run = Some(old.clone());
-        assert_eq!(view.run_index([&new, &old].into_iter()), 1);
+        assert_eq!(view.run_index([&new, &old].into_iter()), Some(1));
+        assert_eq!(view.run_index([&new].into_iter()), None);
         view.follow_latest();
-        assert_eq!(view.run_index([&new, &old].into_iter()), 0);
+        assert_eq!(view.run_index([&new, &old].into_iter()), Some(0));
     }
 }

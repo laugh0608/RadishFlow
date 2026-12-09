@@ -195,6 +195,68 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
 }
 
 #[test]
+fn automatic_runs_require_a_new_selection_after_the_reviewed_run_is_evicted() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    for _ in 0..2 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+    click_workbench_text(&mut app, &ctx, "#2 · Completed");
+    for keypress in [egui::Key::End, egui::Key::Enter] {
+        frame(&mut app, &ctx, vec![key(keypress, egui::Modifiers::NONE)]);
+    }
+    click_workbench_text(&mut app, &ctx, "2  Completed  ·  Heater");
+
+    for expected in 3..=10 {
+        app.dispatch_ui_command("run_panel.set_hold");
+        app.dispatch_ui_command("run_panel.set_active");
+        drain(&mut app);
+        assert_eq!(current_sequence(&app), expected);
+        let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+        let has = |expected: &str| labels.iter().any(|(label, _)| label == expected);
+        assert!(has(&format!("Current result #{expected}")));
+        if expected <= 8 {
+            assert!(has("#1 · Completed"));
+            assert!(has("Step 2 · Completed"));
+        } else {
+            assert!(has("Selected run no longer in history"), "{labels:?}");
+            assert!(!has("Execution steps · 3"));
+            assert!(!has("View results"));
+        }
+    }
+
+    click_workbench_text(&mut app, &ctx, "Selected run no longer in history");
+    for keypress in [egui::Key::Home, egui::Key::Enter] {
+        frame(&mut app, &ctx, vec![key(keypress, egui::Modifiers::NONE)]);
+    }
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    for expected in ["#10 · Completed", "Execution steps · 3", "View results"] {
+        assert!(
+            labels.iter().any(|(label, _)| label == expected),
+            "{labels:?}"
+        );
+    }
+
+    let project = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .document_path
+        .clone()
+        .unwrap();
+    app.open_project(project, "same project");
+    app.open_execution_trace();
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|(label, _)| label == "No recent flow runs for this session.")
+    );
+}
+
+#[test]
 fn activity_log_returns_to_the_results_table_and_its_opening_button() {
     use super::super::reconnect_picker::node;
 
