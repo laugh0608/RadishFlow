@@ -138,6 +138,60 @@ fn gui_buttons_apply_settings_submit_real_worker_and_render_qualified_material_r
             .is_empty()
     );
 }
+
+#[test]
+fn independent_material_run_keeps_the_current_flowsheet_result_on_the_results_tab() {
+    use super::background_run::start_flow;
+    use radishflow_studio::StudioRunId;
+    use rf_ui::result_query::FlowResultView;
+
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let flow_run = start_flow(&mut app);
+    drain(&mut app, &ctx);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("flowsheet calculation supplies a snapshot");
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
+
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let material_run = owner.borrow().activity().expect("accepted material run");
+    assert!(matches!(material_run.id, StudioRunId::Material(_)));
+    assert_eq!(material_run.number, flow_run.number + 1);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+
+    drain(&mut app, &ctx);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+    assert_eq!(
+        app.platform_host.snapshot().runtime.latest_solve_snapshot,
+        Some(baseline)
+    );
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert!(matches!(
+        workspace.flow_result(),
+        FlowResultView::Current { .. }
+    ));
+    assert!(matches!(
+        workspace.material_balance_result(),
+        MaterialBalanceResultView::Current { .. }
+    ));
+    let owner = owner.borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(receipt.activity.id, material_run.id);
+    assert!(receipt.applied);
+}
+
 #[test]
 fn material_activity_shows_row_counts_and_waits_for_result_acceptance() {
     use crate::studio_gui_shell::material_balance::render_progress;
