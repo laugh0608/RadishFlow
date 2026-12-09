@@ -38,7 +38,7 @@
 ### 最近进展（截至 2026-12-09）
 
 - [PR #22](https://github.com/laugh0608/RadishFlow/pull/22) 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`96849765`）。
-- AF4／AF5 已验 macOS 回路定位、复算、导出资格和实际运行编号。
+- AF4／AF5 已验 macOS 回路定位、复算、输出与运行号，以及独立物料诊断返回和复制资格。
 - macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [x] [AF4／AF5](../topics/results-review-diagnostics.md#接下来的事项) 已验回路端口、路径摘要与 V2 运行号、独立物料诊断返回及复制资格。
+- [ ] 优先补验 [AF5 独立物料诊断失效后的 macOS 返回](../topics/results-review-diagnostics.md#接下来的事项)。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。

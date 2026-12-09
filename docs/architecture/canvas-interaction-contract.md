@@ -1,6 +1,6 @@
 # Canvas Interaction Contract
 
-更新时间：2026-12-06
+更新时间：2026-12-09
 
 ## 文档目的
 
@@ -125,7 +125,7 @@
 - 选中单元后，Canvas 可允许在空白处点击，把该单元定位到点击对应的 world 坐标；也可直接拖动单元块，释放后把最终 world 坐标写入 layout sidecar。该行为只更新 layout sidecar，不写 `FlowsheetDocument`，不进入 `CommandHistory`，也不代表完整拖拽布局编辑器。
 - Canvas 空白区域可允许拖拽平移 viewport，并把 offset 保存到同一个 `<project>.rfstudio-layout.json` sidecar；Canvas 也可提供 `Fit to content` 把当前内容重新居中并覆盖该 offset。该状态只影响 shell 初始呈现，不写 `FlowsheetDocument`，不进入 `CommandHistory`，也不代表完整视图持久化系统。
 - 点击已绑定端口或选择对象可聚焦对应流股或单元的检查器。运行后的审阅入口由 Shell 根据提交回执决定。恢复定位读取实际应用目标，修复动作删除目标时清理旧导航反馈。[Studio Shell 的运行与结果入口](app-architecture.md#studio-shell-ui-规范化边界)
-- 从运行诊断进入流程图时，若诊断明确指定设备及端口，画布在该端口加圆环，并在设备标注中显示端口名，与端口表的箭头对应。标记按本次运行及工程修订核对。返回原诊断、修改连接或替换运行后撤下旧标记。重连预览优先显示其候选端口。 [运行失败诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
+- 从工作台运行诊断、「计算过程」或独立物料失败定位到确切端口时，画布在该端口加圆环，并在设备标注中显示端口名，与端口表的箭头对应。标记随原诊断资格核对。返回原诊断、目标移除或来源资格失效时撤下旧标记。重连预览优先显示其候选端口。 [运行失败诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
 - 选中物料流股后，Canvas / Inspector 可暴露受控恢复动作：`Disconnect stream` 仅在流股仍有材料端口绑定时解除全部绑定并保留流股规格，`Disconnect source` / `Disconnect sink` 仅解除唯一 source 或 sink 端点绑定，`Delete stream` 先解除材料端口绑定再删除该流股；这些动作都通过正式 `DocumentCommand` 写回并进入 undo history。
 - 物料流股恰有一个绑定端时，画布与检查器共用工程拓扑筛选空闲、方向匹配的端口，排除同一设备与会形成依赖回路的连接。零候选可悬停查看原因。唯一候选点击「重连流股」即提交。多个候选从「选择源端口…」或「选择目标端口…」进入该流股的检查器，按单元 ID、端口名排序，初始无选中项。用户核对源端到目标端的预览后确认。命令面板的一键动作仅在候选唯一时可执行。[建模专题](../topics/flowsheet-modeling-and-solve.md#缺一端的流股选择重连端口2026-11-24)
 - 画布用菱形标出固定端，用空心圆标出候选。悬停或键盘聚焦检查器候选行只高亮对应端口。选中后显示从源端到目标端的虚线，切换候选即更新预览。[重连候选与画布端口联动](../topics/flowsheet-modeling-and-solve.md#重连候选与画布端口联动)

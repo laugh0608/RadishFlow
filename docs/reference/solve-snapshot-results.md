@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-05
+更新时间：2026-12-09
 
 ## 目的
 
@@ -51,6 +51,8 @@
 ## 方法载荷与共同入口
 
 `FlowResultRecord` 包含 Acyclic(SolveSnapshot)、Partitioned(PartitionedFlowSnapshot)、Simultaneous(SimultaneousFlowSnapshot)、EquationOriented(EquationFlowSnapshot)、Mixed(MixedFlowSnapshot) 和 SinglePhaseRecycle(SinglePhaseRecycleSnapshot)。共同 `FlowSnapshotHeader` 保存来源、ID、输入 revision、sequence、状态、诊断和生产者流股。`unit_result()` 返回真实消费／产出。无回路方法从 `StepSnapshot` 提取单元结果，有回路或分区方法按各自的最终单元复核提供结果。
+
+TXT 头部的 `sequence` 是已接收快照的序号。Studio 的运行号来自工程会话的运行记录，路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找它。若对应运行记录不可用，路径摘要显示输入修订，流股图例明确显示快照序号和修订。回路实窗中失败运行 #2 未产生已接收快照，随后成功的 #3 对应 TXT 序号 2。 [回路结果复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
 
 固定压力单气相显热回流使用 `SinglePhaseRecycleSnapshot`。正式流股取闭合后实际生产值，单元复核提供实际消费与产出，`result` 保留撕裂试值和返回值、残差轨迹及能量证据。CLI v12 与 Studio 走同一结果资格链。 [显热回流契约](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流)
 
