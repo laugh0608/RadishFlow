@@ -663,7 +663,7 @@ fn studio_cli_and_c_abi_preserve_feed_composition_failure_stream() {
     ),
     all(
         target_os = "linux",
-        target_env = "gnu",
+        any(target_env = "gnu", target_env = "musl"),
         any(target_arch = "aarch64", target_arch = "x86_64")
     )
 ))]
