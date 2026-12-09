@@ -869,8 +869,8 @@ fn narrow_canvas_scrolls_the_flow_legend_and_selected_stream_into_view() {
         assert!(
             visible_text(localized(
                 locale,
-                "当前快照 · 运行 #1 · r0",
-                "Current snapshot · Run #1 · r0",
+                "当前快照 #1 · r0",
+                "Current snapshot #1 · r0",
             )),
             "snapshot identity was clipped in {locale:?}"
         );

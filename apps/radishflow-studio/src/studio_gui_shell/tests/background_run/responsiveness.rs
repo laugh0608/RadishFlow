@@ -1,11 +1,12 @@
 use super::*;
+use crate::studio_gui_shell::canvas_stream_layer::CanvasStreamLayer;
 use rf_ui::result_query::FlowResultView;
 
 const FEED_PRESSURE: &str = "stream:stream-feed:pressure_pa";
 const EDITED_PRESSURE: &str = "110000 Pa";
 
 #[test]
-fn flow_path_uses_the_current_attempt_number_after_a_failed_run() {
+fn flow_path_and_stream_layers_use_the_current_attempt_number_after_a_failed_run() {
     let mut app = flow_app();
     app.locale = StudioShellLocale::En;
     start_flow(&mut app);
@@ -34,6 +35,21 @@ fn flow_path_uses_the_current_attempt_number_after_a_failed_run() {
         }),
         "path summary should use the same run number as the trace: {labels:?}"
     );
+    for layer in [
+        CanvasStreamLayer::MolarFlow,
+        CanvasStreamLayer::Temperature,
+        CanvasStreamLayer::AbsolutePressure,
+    ] {
+        app.canvas_stream_layer = layer;
+        let output = frame(&mut app, &ctx, vec![]);
+        let labels = rendered_text_rects(&output);
+        assert!(
+            labels
+                .iter()
+                .any(|(label, _)| label == "Current snapshot · Run #3 · r2"),
+            "legend {layer:?} should use the same run number as the trace: {labels:?}"
+        );
+    }
 }
 
 #[test]
