@@ -471,23 +471,25 @@ impl ReadyAppState {
             });
             return;
         }
-        let selected = self
+        let reveal_stop = self.execution_trace.selected_step.is_none() && trace.stop.is_some();
+        let selected_number = *self
             .execution_trace
             .selected_step
             .get_or_insert_with(|| trace.stop.as_ref().map_or(1, |stop| stop.number));
-        let selected_number = *selected;
+        let reveal_step = (reveal_stop || self.execution_trace.focus == Some(TraceFocus::Step))
+            .then_some(selected_number);
         let narrow = ui.available_width() < SPLIT_WIDTH;
         ui.push_id(("execution-trace", display_number), |ui| {
             if narrow && self.execution_trace.narrow_details {
                 self.render_trace_step(ui, run, trace, selected_number, true);
             } else if narrow {
-                self.render_trace_steps(ui, run, trace, planned, true);
+                self.render_trace_steps(ui, run, trace, planned, true, reveal_step);
             } else {
                 let width = ui.available_width();
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(width * 0.38);
-                        self.render_trace_steps(ui, run, trace, planned, false);
+                        self.render_trace_steps(ui, run, trace, planned, false, reveal_step);
                     });
                     ui.separator();
                     ui.vertical(|ui| {
@@ -505,6 +507,7 @@ impl ReadyAppState {
         trace: &WorkspaceExecutionTrace,
         planned: usize,
         narrow: bool,
+        reveal_step: Option<usize>,
     ) {
         ui.strong(format!(
             "{} · {planned}",
@@ -516,19 +519,21 @@ impl ReadyAppState {
             .as_ref()
             .map(|stop| stop.number)
             .filter(|number| *number > prefix);
-        egui::ScrollArea::vertical()
+        let row_height = ui.text_style_height(&egui::TextStyle::Body) + 5.0;
+        let mut steps = egui::ScrollArea::vertical()
             .id_salt("execution-steps")
-            .max_height(202.0)
-            .show_rows(
-                ui,
-                ui.text_style_height(&egui::TextStyle::Body) + 5.0,
-                prefix,
-                |ui, range| {
-                    for index in range {
-                        self.render_trace_step_row(ui, run, trace, index + 1, narrow);
-                    }
-                },
+            .max_height(202.0);
+        if let Some(number) = reveal_step.filter(|number| *number <= prefix) {
+            // The selected row must enter the virtual list before its button can restore focus.
+            steps = steps.vertical_scroll_offset(
+                number.saturating_sub(2) as f32 * (row_height + ui.spacing().item_spacing.y),
             );
+        }
+        steps.show_rows(ui, row_height, prefix, |ui, range| {
+            for index in range {
+                self.render_trace_step_row(ui, run, trace, index + 1, narrow);
+            }
+        });
         if prefix < planned {
             let end = tail.map_or(planned, |number| number - 1);
             if end > prefix {
@@ -540,7 +545,10 @@ impl ReadyAppState {
                 ));
             }
             if let Some(number) = tail {
-                self.render_trace_step_row(ui, run, trace, number, narrow);
+                let row = self.render_trace_step_row(ui, run, trace, number, narrow);
+                if reveal_step == Some(number) {
+                    row.scroll_to_me(None);
+                }
                 if number < planned {
                     ui.small(format!(
                         "{}–{} · {}",
@@ -560,7 +568,7 @@ impl ReadyAppState {
         trace: &WorkspaceExecutionTrace,
         number: usize,
         narrow: bool,
-    ) {
+    ) -> egui::Response {
         let unit = step_unit(trace, number);
         let name = unit.and_then(|id| {
             let workspace = &self.platform_host.modeling_inputs().workspace;
@@ -591,6 +599,7 @@ impl ReadyAppState {
             self.execution_trace.narrow_details = narrow;
             self.execution_trace.focus = narrow.then_some(TraceFocus::Detail);
         }
+        response
     }
 
     fn render_trace_step(
