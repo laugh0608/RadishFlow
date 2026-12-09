@@ -515,6 +515,7 @@ impl ReadyAppState {
             return;
         }
 
+        self.resolve_activity_log_return_focus();
         if self.render_read_only_project(ctx) {
             return;
         }

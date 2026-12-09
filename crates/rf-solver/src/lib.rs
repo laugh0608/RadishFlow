@@ -26,7 +26,9 @@ use rf_flash::TpFlashSolver;
 use rf_flowsheet::dependencies::material_dependencies;
 use rf_model::{Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_thermo::{SensibleEnthalpyModel, ThermoProvider};
-use rf_types::{DiagnosticPortTarget, PortDirection, RfError, RfResult, StreamId, UnitId};
+use rf_types::{
+    DiagnosticPortTarget, ErrorCode, PortDirection, RfError, RfResult, StreamId, UnitId,
+};
 use rf_unitops::{
     BuiltinUnitKind, UnitOperation, UnitOperationInputs, UnitOperationServices, validate_unit_node,
 };
@@ -652,13 +654,34 @@ pub fn sequential_execution_order(flowsheet: &Flowsheet) -> RfResult<Vec<UnitId>
             .map(|unit_id| unit_id.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(solver_stage_invalid_input_with_related_units(
+        let cycle_by_unit: BTreeMap<_, _> =
+            dependency_graph::strongly_connected_components(&downstream_units)
+                .into_iter()
+                .enumerate()
+                .filter(|(_, members)| members.len() > 1)
+                .flat_map(|(component, members)| members.into_iter().map(move |id| (id, component)))
+                .collect();
+        let mut cycle_stream_ids = Vec::new();
+        let mut cycle_inlets = Vec::new();
+        for connection in processed_connections {
+            if let Some(sink) = connection.sink
+                && let Some(component) = cycle_by_unit.get(&connection.source.unit_id)
+                && cycle_by_unit.get(&sink.unit_id) == Some(component)
+            {
+                cycle_stream_ids.push(connection.stream_id);
+                cycle_inlets.push(DiagnosticPortTarget::new(sink.unit_id, sink.port_name));
+            }
+        }
+        return Err(solver_stage_invalid_input_with_context(
             SolverDiagnosticCode::TopologicalOrdering,
+            SolverDiagnosticCode::TopologicalOrdering.as_str(),
             format!(
                 "flowsheet contains a cycle or unresolved dependency involving [{}]; only acyclic sequential flowsheets are supported in the current solver",
                 unresolved_units
             ),
             unresolved_unit_ids,
+            cycle_stream_ids,
+            cycle_inlets,
         ));
     }
 
@@ -917,6 +940,12 @@ fn solver_step_execution_error(
     error: RfError,
 ) -> RfError {
     let context = error.context();
+    let step_code = SolverDiagnosticCode::StepExecution;
+    let diagnostic_code = match error.code() {
+        ErrorCode::Flash => context.diagnostic_code(),
+        _ => None,
+    }
+    .unwrap_or(step_code.as_str());
     let related_stream_ids = consumed_stream_ids
         .iter()
         .chain(context.related_stream_ids())
@@ -926,15 +955,15 @@ fn solver_step_execution_error(
         error.code(),
         format!(
             "{}: solver step {} {} failed for {} after consuming [{}]: {}",
-            SolverDiagnosticCode::StepExecution.as_str(),
+            diagnostic_code,
             step_number,
-            SolverDiagnosticCode::StepExecution.stage_label(),
+            step_code.stage_label(),
             unit_context(unit),
             format_stream_ids(consumed_stream_ids),
             error.message()
         ),
     )
-    .with_diagnostic_code(SolverDiagnosticCode::StepExecution.as_str())
+    .with_diagnostic_code(diagnostic_code)
     .with_related_unit_id(unit.id.clone())
     .with_related_stream_ids(related_stream_ids)
     .with_related_port_targets(context.related_port_targets().to_vec());

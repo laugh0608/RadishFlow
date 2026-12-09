@@ -148,6 +148,8 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
 
 #[test]
 fn activity_log_returns_to_the_results_table_and_its_opening_button() {
+    use super::super::reconnect_picker::node;
+
     let (mut app, ctx, baseline) = workbench_with_current_result();
     app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
     let paused = wait_for_unit(&mut app, 1);
@@ -178,20 +180,122 @@ fn activity_log_returns_to_the_results_table_and_its_opening_button() {
         Some(RunLogOrigin::Activity(paused.number)),
         "Enter should reopen the activity log"
     );
+    app.home_workspace_return_available = true;
     app.screen = StudioShellScreen::Home;
     app.locale = StudioShellLocale::ZhCn;
     app.background_action(Action::Cancel(paused.id));
     drain(&mut app);
-    click_workbench_text(&mut app, &ctx, "关闭运行日志");
-    frame(&mut app, &ctx, vec![]);
+    let close = node(&accessibility_tree(&mut app, &ctx), "关闭运行日志");
+    focus_button(&mut app, &ctx, close);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    let home = accessibility_tree(&mut app, &ctx);
     assert!(app.run_log_origin.is_none());
     assert!(app.activity_log_return_focus.is_none());
     assert_eq!(app.screen, StudioShellScreen::Home);
+    assert_eq!(home.focus, node(&home, "返回工作区"));
     assert_eq!(
         app.bottom_drawer_tab,
         StudioShellBottomDrawerTab::ResultsTable
     );
     assert_eq!(current_sequence(&app), baseline);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    assert_eq!(app.screen, StudioShellScreen::Workbench);
+    assert_eq!(current_sequence(&app), baseline);
+}
+
+#[test]
+fn closing_the_log_of_a_finished_run_focuses_the_preserved_results_tab() {
+    use super::super::reconnect_picker::node;
+
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    click_workbench_text(&mut app, &ctx, "Results Table");
+    click_workbench_text(&mut app, &ctx, "Run log");
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number))
+    );
+
+    app.background_action(Action::Cancel(paused.id));
+    drain(&mut app);
+    assert!(!app.background_busy());
+    let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+    focus_button(&mut app, &ctx, close);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+
+    let restored = accessibility_tree(&mut app, &ctx);
+    assert!(app.run_log_origin.is_none());
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+    let (results_tab, _) = restored
+        .nodes
+        .iter()
+        .find(|(_, node)| {
+            node.label() == Some("Results Table")
+                && node.toggled() == Some(egui::accesskit::Toggled::True)
+        })
+        .expect("selected bottom results tab");
+    assert_eq!(restored.focus, *results_tab);
+    assert_eq!(current_sequence(&app), baseline);
+}
+
+#[test]
+fn closing_a_finished_run_log_keeps_focus_on_the_property_or_equipment_page() {
+    use super::super::reconnect_picker::node;
+
+    for (screen, label) in [
+        (StudioShellScreen::Property, "Property"),
+        (StudioShellScreen::Equipment, "Equipment"),
+    ] {
+        let (mut app, ctx, baseline) = workbench_with_current_result();
+        app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+        let paused = wait_for_unit(&mut app, 1);
+        click_workbench_text(&mut app, &ctx, label);
+        assert_eq!(app.screen, screen);
+        click_workbench_text(&mut app, &ctx, "Run log");
+        assert_eq!(
+            app.run_log_origin,
+            Some(RunLogOrigin::Activity(paused.number))
+        );
+
+        app.background_action(Action::Cancel(paused.id));
+        drain(&mut app);
+        let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+        focus_button(&mut app, &ctx, close);
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+        );
+
+        let restored = accessibility_tree(&mut app, &ctx);
+        assert!(app.run_log_origin.is_none());
+        assert_eq!(app.screen, screen);
+        assert!(
+            restored.nodes.iter().any(|(id, tab)| {
+                *id == restored.focus
+                    && tab.label() == Some(label)
+                    && tab.toggled() == Some(egui::accesskit::Toggled::True)
+            }),
+            "the selected {label} page should regain focus"
+        );
+        assert_eq!(current_sequence(&app), baseline);
+    }
 }
 
 #[test]
@@ -279,17 +383,66 @@ fn expanded_browser_keeps_its_search_while_reviewing_and_closing_the_activity_lo
         text.starts_with(&format!("#{} ·", paused.number))
             && text.contains("Cancelled · Result not accepted")
     }));
-    click_workbench_text(&mut app, &ctx, "Close run log");
-    let browser = frame(&mut app, &ctx, vec![]);
+    let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+    focus_button(&mut app, &ctx, close);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    let browser = accessibility_tree(&mut app, &ctx);
+    assert!(app.run_log_origin.is_none());
     assert!(app.browser_expanded());
     assert!(
-        rendered_text_rects(&browser)
-            .iter()
-            .any(|(text, _)| text == search)
+        browser.nodes.iter().any(|(id, field)| {
+            *id == browser.focus
+                && field.role() == egui::accesskit::Role::TextInput
+                && field.value() == Some(search)
+        }),
+        "the search field should retain its query and regain focus"
     );
     assert_eq!(
         app.bottom_drawer_tab,
         StudioShellBottomDrawerTab::ResultsTable
+    );
+    assert_eq!(current_sequence(&app), baseline);
+}
+
+#[test]
+fn closing_a_finished_run_log_from_the_watch_list_focuses_its_tab() {
+    use super::super::reconnect_picker::node;
+
+    let (mut app, ctx, baseline) = workbench_with_current_result();
+    app.dispatch_ui_command(crate::studio_gui_shell::background_run::START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    app.dispatch_ui_command("view.variable_browser");
+    click_workbench_text(&mut app, &ctx, "Watch list · 0");
+    click_workbench_text(&mut app, &ctx, "Run log");
+    assert_eq!(
+        app.run_log_origin,
+        Some(RunLogOrigin::Activity(paused.number))
+    );
+
+    app.background_action(Action::Cancel(paused.id));
+    drain(&mut app);
+    let close = node(&accessibility_tree(&mut app, &ctx), "Close run log");
+    focus_button(&mut app, &ctx, close);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+
+    let browser = accessibility_tree(&mut app, &ctx);
+    assert!(app.run_log_origin.is_none());
+    assert!(app.browser_expanded());
+    assert!(
+        browser.nodes.iter().any(|(id, tab)| {
+            *id == browser.focus
+                && tab.label() == Some("Watch list · 0")
+                && tab.toggled() == Some(egui::accesskit::Toggled::True)
+        }),
+        "the watch-list tab should remain selected and regain focus"
     );
     assert_eq!(current_sequence(&app), baseline);
 }

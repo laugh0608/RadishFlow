@@ -1,6 +1,6 @@
 # Flash Drum 闪蒸罐专题
 
-更新时间：2026-12-06
+更新时间：2026-12-07
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -24,7 +24,7 @@
 
 ## 规划衔接（尚未实现）
 
-现有双出口是[自适应闪蒸首个实验](../../thermo/mvp-model.md#两相相分率的首个实验)的单元验收路径。给定同一 T、P、进料组成和总流量，比较汽相分率及两股出口的逐组分流量。相界两侧沿用既有缺席相语义。若以后允许汽液液分相，需先确定两个液相的身份、端口如何绑定、相消失后的流股语义，以及旧工程重开与下游衡算的验收条件。现有单液出口无法无歧义地交付两份液相结果。
+汽液液分相待评审。进入实现前需确定两个液相的身份、端口绑定、相消失后的流股语义，以及旧工程重开与下游衡算的验收条件。现有单液出口只能交付一份液相结果。
 
 2026-09-16 已将 [气液分离器尺寸与能力校核](../equipment/separator-sizing-and-rating.md) 纳入设备工程规划。本篇继续负责当前 TP Flash 单元；下文尺寸、液位等排除项仅限定现有实现，不是长期非目标。新的独立 / 流程关联计算、准则、几何采纳与动态复用由设备子专题管理，当前相分配回归不构成选型准确性证明。
 
@@ -36,7 +36,7 @@
 - Unit Inspector 覆盖 `outlet_temperature_k` 和 `outlet_pressure_pa`，语义为 flash T/P。
 - 参数提交同步 liquid / vapor outlet 模板。
 - `TP Flash` 结果包含 overall / liquid / vapor 相态和 enthalpy。
-- 单相 Flash 缺席语义已纳入通用小流程建模 v1 收口。
+- 双出口已验证固定 K TP 的精确泡露点与正微相。即使窗口为 `two_phase`，缺席侧仍交付零流量、空相列表和无泡露点窗口。存在的相按 TP 相状态物化，保留正微量出口流量。相分率失败诊断定位到实际执行 TP 的单元和关联流股。[正式接入](../../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-正式接入) · [结果契约](../../reference/solve-snapshot-results.md#3-flash-outlet)
 
 已知缺口：
 
@@ -67,12 +67,13 @@
 - flash T/P 必须进入 `UnitOperationParameters`。
 - liquid / vapor outlet 结果来自当前 `SolveSnapshot`，不由 UI 自行推断。
 - 单相对侧 outlet 可缺席或零流量，但必须在结果审阅语义上可解释。
+- 分相出口以对应相状态的摩尔分率乘总摩尔流量。主相分率可舍入到 `1.0`，微相仍按独立求得的分率生成出口。[TP 相分率约定](../../thermo/mvp-model.md#固定-k-tp-求解与返回约定)
 
 ### 命令与接口
 
 - 参数提交走正式 unit parameter command。
 - 结果定位走 stream / unit focus command。
-- flash 失败诊断走 Run Panel / solver diagnostic，不在 UI 层吞掉错误。
+- flash 失败诊断走 Run Panel / solver diagnostic。有效组分的 K 都精确为 1 时报告 `flash.phase_fraction_indeterminate`，无法认证相分率精度时报告 `flash.phase_fraction_uncertain`。诊断定位到首次触及该 TP 状态的单元和流股。[TP 退化约定](../../thermo/mvp-model.md#退化与精确相界的返回语义评审)
 
 ### UI 与交互
 
@@ -104,4 +105,5 @@
 
 - 当前状态：Active
 - 2026-11-23，双出口 Flash Drum 通过 macOS 删除、撤销、重做和保存重开验收。恢复版在原位置恢复同一单元，复算后液、气两股的流量、组成和相态与删除前逐股一致。 [验收记录](../../devlogs/2026-11/2026-W48.md#2026-11-23-flash-drum-删除与恢复)
+- 2026-12-07，已在 `Feed → Flash Drum` 复验合成二元近单位 K 工况。记录两相出口流量、逐组分收支和独立解析对照。 [出口复验](../../devlogs/2026-12/2026-W50.md#2026-12-07-p3-近单位-k-值的-flash-drum-出口复验)
 - 下一步：按目标体系完善 TP Flash 的适用范围与独立数值基准，并验证结果审阅路径。

@@ -130,6 +130,25 @@ fn package_paths(f: &Fixture) -> (PathBuf, PathBuf, String) {
     (record.manifest_path_under(root), payload, fingerprint)
 }
 
+fn write_cached_payload(
+    f: &Fixture,
+    manifest_path: &Path,
+    payload_path: &Path,
+    payload: &rf_store::StoredPropertyPackagePayload,
+) {
+    let integrity = rf_store::property_package_payload_integrity(payload).unwrap();
+    rf_store::write_property_package_payload(payload_path, payload).unwrap();
+    let mut manifest = rf_store::read_property_package_manifest(manifest_path).unwrap();
+    manifest.hash = integrity.hash.clone();
+    manifest.size_bytes = integrity.size_bytes;
+    rf_store::write_property_package_manifest(manifest_path, &manifest).unwrap();
+    let index_path = f.root.join("index.json");
+    let mut index = rf_store::read_auth_cache_index(&index_path).unwrap();
+    index.property_packages[0].hash = integrity.hash;
+    index.property_packages[0].size_bytes = integrity.size_bytes;
+    write_auth_cache_index(index_path, &index).unwrap();
+}
+
 fn result_target(stream: &MaterialStreamState, field: Value) -> Value {
     json!({"object":{"stream":stream.id},"section":"results","field":field})
 }
@@ -413,6 +432,153 @@ fn studio_cli_and_c_abi_preserve_connection_failure_targets() {
 }
 
 #[test]
+fn studio_cli_and_c_abi_locate_long_cycle_inlets_without_downstream_targets() {
+    use rf_model::{UnitNode, UnitPort};
+    use rf_types::{DiagnosticPortTarget, PortDirection, PortKind};
+
+    let f = Fixture::new();
+    let mut project = rf_store::parse_project_file_json(include_str!(
+        "../../../../examples/flowsheets/failures/self-loop-cycle.rfproj.json"
+    ))
+    .unwrap();
+    let flow = &mut project.document.flowsheet;
+    let loop_template = flow.streams[&"stream-loop".into()].clone();
+    for id in ["stream-heater", "stream-valve", "stream-branch-out"] {
+        let mut stream = loop_template.clone();
+        stream.id = id.into();
+        stream.name = id.into();
+        flow.insert_stream(stream).unwrap();
+    }
+    let flash = flow.units.get_mut(&"flash-1".into()).unwrap();
+    flash
+        .ports
+        .iter_mut()
+        .find(|port| port.name == "inlet")
+        .unwrap()
+        .stream_id = Some("stream-valve".into());
+    for (id, kind, inlet, outlet) in [
+        ("heater-1", "heater", "stream-loop", "stream-heater"),
+        ("valve-1", "valve", "stream-heater", "stream-valve"),
+        ("cooler-1", "cooler", "stream-vapor", "stream-branch-out"),
+    ] {
+        flow.insert_unit(UnitNode::new(
+            id,
+            id,
+            kind,
+            vec![
+                UnitPort::new(
+                    "inlet",
+                    PortDirection::Inlet,
+                    PortKind::Material,
+                    Some(inlet.into()),
+                ),
+                UnitPort::new(
+                    "outlet",
+                    PortDirection::Outlet,
+                    PortKind::Material,
+                    Some(outlet.into()),
+                ),
+            ],
+        ))
+        .unwrap();
+    }
+    let path = f.root.join(PROJECT);
+    rf_store::write_project_file(&path, &project).unwrap();
+    let project_bytes = fs::read(&path).unwrap();
+    let expected_code = "solver.topological_ordering";
+    let expected_units = json!(["cooler-1", "flash-1", "heater-1", "valve-1"]);
+    let expected_streams = json!(["stream-heater", "stream-loop", "stream-valve"]);
+    let expected_ports = [
+        DiagnosticPortTarget::new("valve-1", "inlet"),
+        DiagnosticPortTarget::new("heater-1", "inlet"),
+        DiagnosticPortTarget::new("flash-1", "inlet"),
+    ];
+
+    let native = NativeEngine::new();
+    let (manifest, payload, _) = package_paths(&f);
+    assert_eq!(
+        native.register_package(&manifest, &payload),
+        RfFfiStatus::Ok
+    );
+    native.load(&project_bytes);
+    assert_eq!(native.solve(PACKAGE), RfFfiStatus::InvalidInput);
+    let native_error = native.error();
+    assert_eq!(native_error["diagnosticCode"], expected_code);
+    assert_eq!(native_error["relatedUnitIds"], expected_units);
+    assert_eq!(native_error["relatedStreamIds"], expected_streams);
+    assert_eq!(
+        native_error["relatedPortTargets"],
+        json!(
+            expected_ports
+                .iter()
+                .map(|port| json!({"unitId": port.unit_id, "portName": port.port_name}))
+                .collect::<Vec<_>>()
+        )
+    );
+
+    let studio = run_studio(&f);
+    assert!(latest_snapshot(&studio.workspace).is_none());
+    let diagnostic = studio.workspace.solve_session.latest_diagnostic.unwrap();
+    assert_eq!(diagnostic.primary_code.as_deref(), Some(expected_code));
+    assert_eq!(json!(diagnostic.related_unit_ids), expected_units);
+    assert_eq!(json!(diagnostic.related_stream_ids), expected_streams);
+    assert_eq!(diagnostic.related_port_targets, expected_ports);
+    let notice = rf_ui::run_panel_failure_notice(
+        diagnostic.primary_message,
+        diagnostic.primary_code.as_deref(),
+        diagnostic.related_unit_ids.first(),
+        diagnostic.related_stream_ids.first(),
+        &diagnostic.related_port_targets,
+    );
+    let action = notice.recovery_action.expect("cycle inspector navigation");
+    assert_eq!(
+        action.target_unit_id.as_ref(),
+        Some(&expected_ports[0].unit_id)
+    );
+    assert_eq!(action.target_port_name.as_deref(), Some("inlet"));
+    assert!(action.mutation.is_none());
+
+    let request = json!({
+        "schema_version": 3,
+        "project": PROJECT,
+        "expected_project": {
+            "document_id": project.document.metadata.document_id,
+            "file_sha256": rf_store::sha256_hex(&project_bytes),
+        },
+        "flow_resources": {
+            "cache_root": "cache",
+            "auth_cache_index": "index.json",
+            "package": {"kind": "explicit", "package_id": PACKAGE},
+        },
+        "steps": [{"id": "solve", "action": {
+            "kind": "run_flow", "expected_revision": project.document.revision,
+        }}],
+        "queries": [{"id": "results", "query": {"kind": "results", "scope": "flow"}}],
+    });
+    let request_path = f.root.join("cycle diagnostics v3.json");
+    fs::write(&request_path, serde_json::to_vec(&request).unwrap()).unwrap();
+    let (code, cli) = f.command("execute", &request_path);
+    assert_eq!(code, 4, "{cli}");
+    let result = &cli["queries"][0]["value"];
+    assert_eq!(result["status"], "failed");
+    assert!(result.get("fields").is_none());
+    let cli_diagnostic = &result["diagnostic"];
+    assert_eq!(cli_diagnostic["code"], expected_code);
+    assert_eq!(cli_diagnostic["unit_ids"], expected_units);
+    assert_eq!(cli_diagnostic["stream_ids"], expected_streams);
+    assert_eq!(
+        cli_diagnostic["ports"],
+        json!(
+            expected_ports
+                .iter()
+                .map(|port| json!({"unit_id": port.unit_id, "port": port.port_name}))
+                .collect::<Vec<_>>()
+        )
+    );
+    assert_eq!(fs::read(path).unwrap(), project_bytes);
+}
+
+#[test]
 fn studio_cli_and_c_abi_preserve_feed_composition_failure_stream() {
     let f = Fixture::new();
     let mut project = rf_store::parse_project_file_json(include_str!(
@@ -487,6 +653,139 @@ fn studio_cli_and_c_abi_preserve_feed_composition_failure_stream() {
     assert_eq!(fs::read(path).unwrap(), project_bytes);
 }
 
+// Enable only on targets verified to reproduce the near-dew saturation-pressure rounding.
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(
+        target_os = "windows",
+        target_env = "msvc",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    ),
+    all(
+        target_os = "linux",
+        target_env = "gnu",
+        any(target_arch = "aarch64", target_arch = "x86_64")
+    )
+))]
+#[test]
+fn cli_v3_and_c_abi_preserve_uncertain_phase_fraction_diagnostics_and_recover() {
+    use rf_store::StoredAntoineCoefficients;
+
+    for (feed_pressure_pa, failed_unit) in [(1_000.0, "feed-1"), (1_100.0, "flash-1")] {
+        let f = Fixture::new();
+        let project_path = f.root.join(PROJECT);
+        let mut project = rf_store::read_project_file(&project_path).unwrap();
+        let flow = &mut project.document.flowsheet;
+        flow.units.remove(&"heater-1".into()).unwrap();
+        flow.streams.remove(&"stream-heated".into()).unwrap();
+        let feed = flow.streams.get_mut(&"stream-feed".into()).unwrap();
+        feed.temperature_k = 300.0;
+        feed.pressure_pa = feed_pressure_pa;
+        feed.total_molar_flow_mol_s = 10.0;
+        feed.overall_mole_fractions = [("methane".into(), 0.5), ("ethane".into(), 0.5)].into();
+        let flash = flow.units.get_mut(&"flash-1".into()).unwrap();
+        flash
+            .ports
+            .iter_mut()
+            .find(|port| port.name == "inlet")
+            .unwrap()
+            .stream_id = Some("stream-feed".into());
+        flash.parameters.outlet_temperature_k = Some(300.0);
+        flash.parameters.outlet_pressure_pa = Some(1_000.0);
+        rf_store::write_project_file(&project_path, &project).unwrap();
+        let project_bytes = fs::read(&project_path).unwrap();
+
+        let (manifest, payload_path, _) = package_paths(&f);
+        let mut control = rf_store::read_property_package_payload(&payload_path).unwrap();
+        let mut uncertain = control.clone();
+        for (id, control_a, uncertain_b) in [
+            ("methane", 3.7388384414414975, 65.86046756755061),
+            ("ethane", 2.640186152773388, 273.80462173553434),
+        ] {
+            control
+                .components
+                .iter_mut()
+                .find(|component| component.id.as_str() == id)
+                .unwrap()
+                .antoine = Some(StoredAntoineCoefficients::new(control_a, 1_000.0, 0.0));
+            uncertain
+                .components
+                .iter_mut()
+                .find(|component| component.id.as_str() == id)
+                .unwrap()
+                .antoine = Some(StoredAntoineCoefficients::new(0.625, uncertain_b, 0.0));
+        }
+
+        let request = json!({
+            "schema_version": 3,
+            "project": PROJECT,
+            "expected_project": {
+                "document_id": project.document.metadata.document_id,
+                "file_sha256": rf_store::sha256_hex(&project_bytes),
+            },
+            "flow_resources": {
+                "cache_root": "cache",
+                "auth_cache_index": "index.json",
+                "package": {"kind": "explicit", "package_id": PACKAGE},
+            },
+            "steps": [{"id": "solve", "action": {
+                "kind": "run_flow", "expected_revision": project.document.revision,
+            }}],
+            "queries": [{"id": "results", "query": {"kind": "results", "scope": "flow"}}],
+        });
+        let request_path = f.root.join("phase fraction v3.json");
+        fs::write(&request_path, serde_json::to_vec(&request).unwrap()).unwrap();
+        let native = NativeEngine::new();
+        native.load(&project_bytes);
+
+        write_cached_payload(&f, &manifest, &payload_path, &control);
+        assert_eq!(
+            native.register_package(&manifest, &payload_path),
+            RfFfiStatus::Ok
+        );
+        assert_eq!(native.solve(PACKAGE), RfFfiStatus::Ok);
+        let accepted = native.snapshot();
+
+        write_cached_payload(&f, &manifest, &payload_path, &uncertain);
+        assert_eq!(
+            native.register_package(&manifest, &payload_path),
+            RfFfiStatus::Ok
+        );
+        assert_eq!(native.solve(PACKAGE), RfFfiStatus::Flash);
+        let error = native.error();
+        assert_eq!(error["diagnosticCode"], "flash.phase_fraction_uncertain");
+        assert_eq!(error["relatedUnitIds"], json!([failed_unit]));
+        assert_eq!(error["relatedStreamIds"], json!(["stream-feed"]));
+        assert_eq!(native.snapshot(), accepted);
+
+        let (code, cli) = f.command("execute", &request_path);
+        assert_eq!(code, 4, "{cli}");
+        assert_eq!(cli["status"], "failed");
+        let result = &cli["queries"][0]["value"];
+        assert_eq!(result["status"], "failed");
+        assert!(result.get("fields").is_none());
+        assert_eq!(result["diagnostic"]["code"], error["diagnosticCode"]);
+        assert_eq!(result["diagnostic"]["unit_ids"], error["relatedUnitIds"]);
+        assert_eq!(
+            result["diagnostic"]["stream_ids"],
+            error["relatedStreamIds"]
+        );
+
+        write_cached_payload(&f, &manifest, &payload_path, &control);
+        assert_eq!(
+            native.register_package(&manifest, &payload_path),
+            RfFfiStatus::Ok
+        );
+        assert_eq!(native.solve(PACKAGE), RfFfiStatus::Ok);
+        assert!(native.error().is_null());
+        assert_eq!(native.snapshot(), accepted);
+        let (code, cli) = f.command("execute", &request_path);
+        assert_eq!(code, 0, "{cli}");
+        assert_eq!(cli["queries"][0]["value"]["status"], "current");
+        assert_eq!(fs::read(&project_path).unwrap(), project_bytes);
+    }
+}
+
 #[test]
 fn studio_cli_and_c_abi_keep_missing_thermal_data_at_solve_time() {
     let f = Fixture::new();
@@ -495,17 +794,7 @@ fn studio_cli_and_c_abi_keep_missing_thermal_data_at_solve_time() {
     for component in &mut payload.components {
         component.vapor_heat_capacity_j_per_mol_k = None;
     }
-    let integrity = rf_store::property_package_payload_integrity(&payload).unwrap();
-    rf_store::write_property_package_payload(payload_path.as_path(), &payload).unwrap();
-    let mut manifest = rf_store::read_property_package_manifest(&manifest_path).unwrap();
-    manifest.hash = integrity.hash.clone();
-    manifest.size_bytes = integrity.size_bytes;
-    rf_store::write_property_package_manifest(&manifest_path, &manifest).unwrap();
-    let index_path = f.root.join("index.json");
-    let mut index = rf_store::read_auth_cache_index(&index_path).unwrap();
-    index.property_packages[0].hash = integrity.hash;
-    index.property_packages[0].size_bytes = integrity.size_bytes;
-    write_auth_cache_index(index_path, &index).unwrap();
+    write_cached_payload(&f, &manifest_path, &payload_path, &payload);
 
     let native = NativeEngine::new();
     assert_eq!(

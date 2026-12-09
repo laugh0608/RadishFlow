@@ -40,16 +40,16 @@
   "expectedDewPressurePa": 649994.2122419368,
   "expectedBubbleTemperatureK": 299.9796507687297,
   "expectedDewTemperatureK": 300.9138867482865,
-  "expectedVaporFraction": 0.9987594543490559,
-  "expectedOverallMolarEnthalpyJPerMol": 164.19470280602073,
+  "expectedVaporFraction": 0.9987594543859771,
+  "expectedOverallMolarEnthalpyJPerMol": 164.19470280715737,
   "expectedLiquidMoleFractions": [
-    0.16147217696789445,
-    0.8385278230321056
+    0.16147217696682536,
+    0.8385278230331746
   ],
-  "expectedLiquidMolarEnthalpyJPerMol": 136.0859121655523,
+  "expectedLiquidMolarEnthalpyJPerMol": 136.08591216560248,
   "expectedVaporMoleFractions": [
-    0.19504164445689798,
-    0.804958355543102
+    0.19504164445565836,
+    0.8049583555443417
   ],
-  "expectedVaporMolarEnthalpyJPerMol": 164.22961635585546
+  "expectedVaporMolarEnthalpyJPerMol": 164.22961635595308
 }

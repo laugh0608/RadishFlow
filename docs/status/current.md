@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-06
+更新时间：2026-12-08
 
 ## 用途
 
@@ -10,7 +10,7 @@
 
 - 2026-09-12 恢复正常开发。外部贡献沿用贡献流程。
 - MVP 第一阶段 M1-M5、MVP α / β 与通用小流程建模 v1 已阶段性收口，后续迭代以现有能力与验证证据为起点。
-- 基础架构优先贯通工程生命周期、模型装配、运行任务、应用命令与结果链路。物性、单元和算法按工况独立验收。
+- 先贯通工程、装配、任务、命令与结果。物性、单元和算法按工况验收。
 - 长期覆盖稳态、动态、瞬态、间歇 / 半间歇，以及递归分块、序贯模块、联立模块和联立方程；统一 API 明确采用变量 / 动作浏览树，支持 COM 自动化和操作录制 / 回放。领域与术语边界见 [模拟平台长期规划](../architecture/simulation-platform.md)；目标不表示已实现或同时排期。
 - 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已有实现，进展见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
@@ -23,41 +23,43 @@
 ### 正常推进范围
 
 - 按专题设计、实现和验证模拟功能、物性模型、单元模块及 Studio 用户路径。
-- 修复项目保存恢复、原生句柄生命周期、跨平台兼容与结果诊断等已知问题。
+- 修复保存恢复、句柄生命周期与结果诊断问题。
 - 按需求评审账户、控制面、发布与安装能力；进入实现前明确依赖、接口、兼容性和验收标准。
 - 持续维护文档、CI、仓库治理、安全基线和固定工具链，为产品迭代提供验证基础。
 
 ### 当前优先级
 
-1. 按 [AF0—AF6](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 推进。AF0 已完成，AF2a / b 已接通，AF1 未定因并独立跟踪。AF4 / AF5 已补齐进料组成错误的 C ABI 结构化流股 ID。
+1. 按 [AF0—AF6](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 推进。AF0 已完成，AF2a / b 已接通，AF1 未定因并独立跟踪。AF4 / AF5 已补齐跨入口的进料组成与多单元回路诊断。
 2. QS0—QS4 批准范围已完成本机接入与阶段验证；[QS3](../topics/modeling/equation-oriented-block.md)数值补验已完成，原生和平台残项保持。后续算法另审，发布门禁不变。
 3. C2-A 统一广义 Pcm 候选技术审阅已完成，独立留出矩阵待冻结；结果采纳与物理资格待审。原失败及来源 / VLE / 气相缺口保持，C2-B / C3 不实施。
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
-5. 保持可靠性、固定工具链及跨平台回归，按专题执行 I5 和发布前 GUI / PME 门禁。
+5. 用固定工具链在本机 macOS 验证核心与 Studio。CAPE-OPEN 互操作按需用真实 PME。
 
-### 最近进展（截至 2026-12-06）
+### 最近进展（截至 2026-12-08）
 
 - macOS 已验 [Mixer 双入口恢复、重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
-- PR #20 已合入 `master` 并回灌 `dev`（`a26de5b2`）。
+- PR #21 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`b674899d`）。
 - macOS Mixer 已验收 N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及 [AF3 运行交接与设备资格](../topics/runtime-messages/requirements-traceability.md#macos-代表验收增量2026-11-30)。
+- macOS 已验六类单元编辑和流股重连。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
+- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-接下来事项)已验 Studio 微相显示与失败恢复，以及 Linux GNU、Windows MSVC 无界面回归。
 
 ### 下一步
 
+- [ ] 优先在 macOS 实窗验收 [AF4／AF5 回路定位、修正与复算](../topics/results-review-diagnostics.md#接下来的事项)。
+- [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验多入口键盘返回及自动重算保留审阅位置。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
-- [ ] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) 优先补 macOS 实窗中命令面板、日志和变量浏览器的键盘返回。
 - [x] VB2 进料批量与 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md#接下来事项)已接通。Q1 暂缓。
-- [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 待取得 Parrish 原页和公开复用依据，再冻结二元留出矩阵。
+- [ ] [C2-A](../thermo/mvp-model.md#接下来事项) 已定位 53 条 OCR 线索，留出矩阵待 Parrish 原页和复用依据。
 - [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
 - [x] G0 / S1、S2-A、G2-B 与 [C1](../architecture/designs/studio-equipment-adoption-brief.md#接下来事项)已通过代表验证，分离器关联另审。
@@ -76,7 +78,7 @@
 
 ### 后续事项
 
-- [ ] 按 2026-09-15 约定，Windows / Linux 原生键盘、保存与输出在后续节点集中验证。macOS 已验远距定位、流股点选与平移、出口修复及 Flash 端口恢复。
+- [ ] 功能完善、准备正式发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、出口修复及 Flash 端口恢复。
 - VoiceOver 留到最后阶段。实窗先告知。UTM 同时最多运行一台。
 - 插件运行时、具体许可政策、公共 API 与完整报告继续按独立规划推进。
 
@@ -114,8 +116,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 下的外部参考资料保留上游编码、BOM 和换行格式，不为通过仓库文本门禁而批量改写。
 - 重要验证若出现明显的沙盒权限、受限 restore、project reference 解析或 native 装载差异，先按 Agent 协作规则告知用户，再申请最小范围真实环境复验。
 
-- macOS 全仓至 `af17eab4` 通过 2,477 项、跳过 1 项，后续为定向回归。[12 月 6 日日终复核](../devlogs/2026-11/2026-W49.md#2026-12-06-日终复核)
-- 2026-11-22：PR #19 七项 CI 门禁全通过。跨平台原生、I5、PME 与发布验收见各专题。
+- macOS 全仓在 12 月 8 日多单元回路诊断后通过 2,505 项、跳过 1 项。跨平台原生、I5、PME 与发布验收见各专题。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
@@ -140,7 +141,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
 - 代码风格、命名和抽象判断：`docs/development/code-style.md`
 - 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W49](../devlogs/2026-11/2026-W49.md)。
+- 最新周志：[W50](../devlogs/2026-12/2026-W50.md)。
 
 ## 更新规则
 

@@ -13,6 +13,15 @@ pub(super) enum RunLogOrigin {
     ExecutionTrace,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ActivityLogFocus {
+    Activity(u64),
+    DrawerTab,
+    VariableBrowser,
+    HomeWorkspace,
+    ScreenTab(StudioShellScreen),
+}
+
 pub(super) struct PendingRunExit {
     window_id: StudioWindowHostId,
     requested_at: std::time::Instant,
@@ -252,12 +261,47 @@ impl ReadyAppState {
             ctx.request_repaint_after(std::time::Duration::from_millis(50));
         }
     }
+    pub(super) fn resolve_activity_log_return_focus(&mut self) {
+        let Some(ActivityLogFocus::Activity(number)) = self.activity_log_return_focus.take() else {
+            return;
+        };
+        let original_activity_present = self.background_runs.as_ref().is_some_and(|owner| {
+            owner
+                .borrow()
+                .activity()
+                .is_some_and(|run| run.number == number)
+        });
+        self.activity_log_return_focus = if original_activity_present {
+            Some(ActivityLogFocus::Activity(number))
+        } else if self.read_only_project.is_some() {
+            None
+        } else if self.browser_expanded() {
+            Some(ActivityLogFocus::VariableBrowser)
+        } else {
+            Some(match self.screen {
+                StudioShellScreen::Home => ActivityLogFocus::HomeWorkspace,
+                StudioShellScreen::Property | StudioShellScreen::Equipment => {
+                    ActivityLogFocus::ScreenTab(self.screen)
+                }
+                StudioShellScreen::Workbench
+                | StudioShellScreen::Run
+                | StudioShellScreen::Results => ActivityLogFocus::DrawerTab,
+            })
+        };
+    }
+
     pub(super) fn render_background_activity(&mut self, ctx: &egui::Context) {
-        let return_focus = self.activity_log_return_focus.take();
         let activity = self
             .background_runs
             .as_ref()
             .and_then(|owner| owner.borrow().activity());
+        let focus_activity =
+            if let Some(ActivityLogFocus::Activity(number)) = self.activity_log_return_focus {
+                self.activity_log_return_focus = None;
+                activity.as_ref().is_some_and(|run| run.number == number)
+            } else {
+                false
+            };
         let Some(activity) = activity else {
             return;
         };
@@ -308,7 +352,7 @@ impl ReadyAppState {
                     self.background_action(Action::Cancel(activity.id.clone()));
                 }
                 let log = ui.button(if zh { "运行日志" } else { "Run log" });
-                if return_focus == Some(activity.number) {
+                if focus_activity {
                     log.request_focus();
                 }
                 if log.clicked() {
@@ -349,15 +393,20 @@ impl ReadyAppState {
             }
         });
     }
-    pub(super) fn render_run_log_return(&mut self, ui: &mut egui::Ui) {
-        let back_to_trace = self.run_log_origin == Some(RunLogOrigin::ExecutionTrace)
-            && self.bottom_drawer_tab == StudioShellBottomDrawerTab::ExecutionTrace
-            && self.read_only_project.is_none()
+
+    fn workbench_drawer_available(&self) -> bool {
+        self.read_only_project.is_none()
             && !self.browser_expanded()
             && matches!(
                 self.screen,
                 StudioShellScreen::Workbench | StudioShellScreen::Run | StudioShellScreen::Results
-            );
+            )
+    }
+
+    pub(super) fn render_run_log_return(&mut self, ui: &mut egui::Ui) {
+        let back_to_trace = self.run_log_origin == Some(RunLogOrigin::ExecutionTrace)
+            && self.bottom_drawer_tab == StudioShellBottomDrawerTab::ExecutionTrace
+            && self.workbench_drawer_available();
         let back = ui.button(match (back_to_trace, self.locale) {
             (true, StudioShellLocale::ZhCn) => "返回计算过程",
             (true, StudioShellLocale::En) => "Back to execution trace",
@@ -368,7 +417,8 @@ impl ReadyAppState {
         if back.clicked() || escape_on(ui, &back) {
             match self.run_log_origin.take() {
                 Some(RunLogOrigin::Activity(number)) => {
-                    self.activity_log_return_focus = Some(number)
+                    self.activity_log_return_focus = Some(ActivityLogFocus::Activity(number));
+                    ui.ctx().request_repaint();
                 }
                 Some(RunLogOrigin::ExecutionTrace) if back_to_trace => {
                     self.execution_trace.restore_log_button()
