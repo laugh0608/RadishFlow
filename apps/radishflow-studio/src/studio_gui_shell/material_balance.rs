@@ -17,6 +17,28 @@ use rf_ui::material_balance::{
 pub(super) struct MaterialPanelState {
     pub draft: Option<MaterialBalanceDraft>,
     notice: Option<String>,
+    result_table: Option<MaterialBalanceTable>,
+    result_table_generation: u64,
+}
+
+impl MaterialPanelState {
+    fn refresh_result_table(
+        &mut self,
+        workspace: &rf_ui::WorkspaceState,
+    ) -> Result<(), rf_types::units::ConversionError> {
+        if self
+            .result_table
+            .as_ref()
+            .is_some_and(|table| table.is_current(workspace))
+        {
+            return Ok(());
+        }
+        self.result_table = MaterialBalanceTable::capture(workspace)?;
+        if self.result_table.is_some() {
+            self.result_table_generation = self.result_table_generation.wrapping_add(1);
+        }
+        Ok(())
+    }
 }
 fn label(zh: bool, cn: &'static str, en: &'static str) -> &'static str {
     if zh { cn } else { en }
@@ -84,7 +106,9 @@ impl ReadyAppState {
             .as_ref()
             .is_some_and(|d| !d.belongs_to(workspace))
         {
-            self.material = MaterialPanelState::default();
+            self.material.draft = None;
+            self.material.notice = None;
+            self.material.result_table = None;
         }
         let targets: Vec<_> = workspace
             .document
@@ -315,15 +339,13 @@ impl ReadyAppState {
             .as_ref()
             .is_some_and(|d| d.is_applied(workspace))
         {
+            self.material.result_table = None;
             return;
         }
-        let table = match MaterialBalanceTable::capture(workspace) {
-            Ok(table) => table,
-            Err(error) => {
-                ui.label(error.to_string());
-                return;
-            }
-        };
+        if let Err(error) = self.material.refresh_result_table(workspace) {
+            ui.label(error.to_string());
+            return;
+        }
         match workspace.material_balance_result() {
             MaterialBalanceResultView::Missing => {
                 ui.label(label(
@@ -394,7 +416,7 @@ impl ReadyAppState {
                     label(zh, "输入修订", "Input revision"),
                     origin.qualification().input().revision()
                 ));
-                let table = table.expect("current table");
+                let table = self.material.result_table.as_ref().expect("current table");
                 if ui.available_width() < 600.0 {
                     for row in &table.rows {
                         ui.separator();
@@ -424,13 +446,20 @@ impl ReadyAppState {
                     label(zh, "出口总流量", "Total outlet flow"),
                     table.total_flow
                 ));
-                if ui
-                    .button(label(
-                        zh,
-                        "复制当前计算表",
-                        "Copy current calculation table",
-                    ))
-                    .clicked()
+                // Mouse release can only activate the button for the same displayed table.
+                let copy = ui
+                    .push_id(
+                        ("copy-material-table", self.material.result_table_generation),
+                        |ui| {
+                            ui.button(label(
+                                zh,
+                                "复制当前计算表",
+                                "Copy current calculation table",
+                            ))
+                        },
+                    )
+                    .inner;
+                if copy.clicked()
                     && let Some(text) = table.tsv(&self.platform_host.modeling_inputs().workspace)
                 {
                     ui.ctx().copy_text(text);
