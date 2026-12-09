@@ -1,5 +1,6 @@
 //! Local run-page presentation. Formal inputs and qualified results stay in the app.
 use super::*;
+use radishflow_studio::modeling_specifications::SpecificationTarget;
 use radishflow_studio::{
     StudioBackgroundRunAction, WorkspaceRunPhase, flow_actions::FlowEditContext,
     run_actions::StudioRunAccess,
@@ -338,27 +339,52 @@ impl ReadyAppState {
                     "Result is stale. Calculate again.",
                 ));
             }
-            MaterialBalanceResultView::Failed { failure, .. } => {
+            MaterialBalanceResultView::Failed { failure, origin } => {
                 ui.strong(label(zh, "本次物料计算失败", "Material calculation failed"));
                 ui.label(failure.to_string());
+                let qualification = origin.qualification().clone();
                 let error = failure.diagnostic();
-                let units = error.context().related_unit_ids().to_vec();
-                let streams = error.context().related_stream_ids().to_vec();
-                for id in units {
-                    if ui
-                        .button(format!("{} {}", label(zh, "定位单元", "Locate unit"), id))
-                        .clicked()
-                    {
-                        self.dispatch_ui_command(format!("inspector.focus_unit:{id}"));
-                    }
+                let context = error.context();
+                let ports: Vec<_> = context
+                    .related_port_targets()
+                    .iter()
+                    .filter_map(|port| {
+                        let target = SpecificationTarget::Port(port.clone());
+                        target.exists(&workspace.document).then_some((port, target))
+                    })
+                    .collect();
+                for (port, target) in &ports {
+                    self.render_material_diagnostic_target(
+                        ui,
+                        &qualification,
+                        target.clone(),
+                        format!(
+                            "{} · {}:{}",
+                            label(zh, "定位端口", "Locate port"),
+                            port.unit_id,
+                            port.port_name
+                        ),
+                    );
                 }
-                for id in streams {
-                    if ui
-                        .button(format!("{} {}", label(zh, "定位流股", "Locate stream"), id))
-                        .clicked()
-                    {
-                        self.dispatch_ui_command(format!("inspector.focus_stream:{id}"));
-                    }
+                for id in context
+                    .related_unit_ids()
+                    .iter()
+                    .filter(|id| !ports.iter().any(|(port, _)| &port.unit_id == *id))
+                {
+                    self.render_material_diagnostic_target(
+                        ui,
+                        &qualification,
+                        SpecificationTarget::Unit(id.clone()),
+                        format!("{} {id}", label(zh, "定位单元", "Locate unit")),
+                    );
+                }
+                for id in context.related_stream_ids() {
+                    self.render_material_diagnostic_target(
+                        ui,
+                        &qualification,
+                        SpecificationTarget::Stream(id.clone()),
+                        format!("{} {id}", label(zh, "定位流股", "Locate stream")),
+                    );
                 }
             }
             MaterialBalanceResultView::Current { solution, origin } => {

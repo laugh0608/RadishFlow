@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [x] [AF4／AF5](../topics/results-review-diagnostics.md#接下来的事项) 已实窗复验计算过程端口标记、路径摘要与 V2 图例运行号。
+- [x] [AF4／AF5](../topics/results-review-diagnostics.md#接下来的事项) 已实窗复验回路端口标记、路径摘要与 V2 图例运行号、独立物料诊断返回。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。

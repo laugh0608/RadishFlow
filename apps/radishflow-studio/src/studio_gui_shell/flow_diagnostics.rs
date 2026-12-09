@@ -2,13 +2,33 @@
 use super::*;
 use radishflow_studio::StudioGuiWindowCommandActionModel;
 use radishflow_studio::modeling_specifications::SpecificationTarget;
+use rf_ui::material_balance::{MaterialBalanceQualification, MaterialBalanceResultView};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RunDiagnosticSurface {
     Toolbar,
     Drawer,
     FlowPlan,
+    MaterialBalance,
     Runtime(StudioGuiWindowAreaId),
+}
+
+enum RunDiagnosticSource {
+    Flow(StudioGuiWindowCommandActionModel),
+    Material(MaterialBalanceQualification),
+}
+
+impl RunDiagnosticSource {
+    fn is_current(&self, workspace: &rf_ui::WorkspaceState) -> bool {
+        match self {
+            Self::Flow(action) => action.result_is_current(workspace),
+            Self::Material(qualification) => matches!(
+                workspace.material_balance_result(),
+                MaterialBalanceResultView::Failed { origin, .. }
+                    if origin.qualification() == qualification
+            ),
+        }
+    }
 }
 
 pub(super) struct RunDiagnosticNavigation {
@@ -21,7 +41,7 @@ pub(super) struct RunDiagnosticNavigation {
     run_log_origin: Option<RunLogOrigin>,
     surface: RunDiagnosticSurface,
     button: egui::Id,
-    action: StudioGuiWindowCommandActionModel,
+    source: RunDiagnosticSource,
     target: SpecificationTarget,
     phase: ReturnPhase,
 }
@@ -94,8 +114,8 @@ impl ReadyAppState {
             && port.unit_id.as_str() == unit_id
             && origin.window == self.current_window_id()
             && origin
-                .action
-                .result_is_current(&self.platform_host.modeling_inputs().workspace))
+                .source
+                .is_current(&self.platform_host.modeling_inputs().workspace))
         .then_some(port.port_name.as_str())
     }
 
@@ -142,7 +162,7 @@ impl ReadyAppState {
                 reason: ReturnNotice::TargetRemoved,
                 focus_pending: true,
             }
-        } else if !navigation.action.result_is_current(workspace) {
+        } else if !navigation.source.is_current(workspace) {
             ReturnPhase::ShowNotice {
                 reason: ReturnNotice::ResultChanged,
                 focus_pending: true,
@@ -184,7 +204,57 @@ impl ReadyAppState {
             self.dispatch_result_action(action);
             return;
         };
-        let origin = RunDiagnosticNavigation {
+        let origin = self.capture_run_diagnostic_navigation(
+            surface,
+            button,
+            RunDiagnosticSource::Flow(action.clone()),
+            target,
+        );
+        self.dispatch_result_action(action);
+        self.show_run_diagnostic_target(origin);
+    }
+
+    pub(super) fn render_material_diagnostic_target(
+        &mut self,
+        ui: &mut egui::Ui,
+        qualification: &MaterialBalanceQualification,
+        target: SpecificationTarget,
+        label: String,
+    ) {
+        let surface = RunDiagnosticSurface::MaterialBalance;
+        let button = ui.button(label);
+        self.restore_diagnostic_button(surface, &button, |source| {
+            matches!(source, RunDiagnosticSource::Material(original) if original == qualification)
+        });
+        if !button.clicked() {
+            return;
+        }
+        let source = RunDiagnosticSource::Material(qualification.clone());
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        if !source.is_current(workspace) || !target.exists(&workspace.document) {
+            return;
+        }
+        let inspector = match &target {
+            SpecificationTarget::Unit(id)
+            | SpecificationTarget::Port(rf_types::DiagnosticPortTarget { unit_id: id, .. }) => {
+                rf_ui::InspectorTarget::Unit(id.clone())
+            }
+            SpecificationTarget::Stream(id) => rf_ui::InspectorTarget::Stream(id.clone()),
+            _ => return,
+        };
+        let origin = self.capture_run_diagnostic_navigation(surface, button.id, source, target);
+        self.dispatch_ui_command(radishflow_studio::inspector_target_command_id(&inspector));
+        self.show_run_diagnostic_target(origin);
+    }
+
+    fn capture_run_diagnostic_navigation(
+        &self,
+        surface: RunDiagnosticSurface,
+        button: egui::Id,
+        source: RunDiagnosticSource,
+        target: SpecificationTarget,
+    ) -> RunDiagnosticNavigation {
+        RunDiagnosticNavigation {
             screen: self.screen,
             window: self.current_window_id(),
             drawer: self.bottom_drawer_tab,
@@ -194,13 +264,15 @@ impl ReadyAppState {
             run_log_origin: self.run_log_origin,
             surface,
             button,
-            action: action.clone(),
-            target: target.clone(),
+            source,
+            target,
             phase: ReturnPhase::AtTarget,
-        };
-        self.dispatch_result_action(action);
+        }
+    }
+
+    fn show_run_diagnostic_target(&mut self, origin: RunDiagnosticNavigation) {
         self.screen = StudioShellScreen::Workbench;
-        if let SpecificationTarget::Stream(id) = &target {
+        if let SpecificationTarget::Stream(id) = &origin.target {
             self.flow_path.select(self.current_window_id(), id.clone());
         }
         self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
@@ -208,12 +280,13 @@ impl ReadyAppState {
         if let Some(view) = origin.window.map(rf_ui::DisplayUnitViewId) {
             self.unit_settings.closed_inspectors.remove(&view);
         }
-        if matches!(target, SpecificationTarget::Port(_)) {
+        if matches!(origin.target, SpecificationTarget::Port(_)) {
             self.bottom_drawer_tab = StudioShellBottomDrawerTab::Diagnostics;
             self.run_log_origin = None;
             self.modeling_problems.set_runtime_details(false);
         }
-        self.modeling_problems.show_destination(target);
+        self.modeling_problems
+            .show_destination(origin.target.clone());
         self.run_diagnostic_navigation = Some(origin);
     }
 
@@ -239,6 +312,19 @@ impl ReadyAppState {
         action: &StudioGuiWindowCommandActionModel,
         response: &egui::Response,
     ) {
+        self.restore_diagnostic_button(
+            surface,
+            response,
+            |source| matches!(source, RunDiagnosticSource::Flow(original) if original == action),
+        );
+    }
+
+    fn restore_diagnostic_button(
+        &mut self,
+        surface: RunDiagnosticSurface,
+        response: &egui::Response,
+        matches_source: impl FnOnce(&RunDiagnosticSource) -> bool,
+    ) {
         if self.returning_to_run_diagnostic(surface)
             && self
                 .run_diagnostic_navigation
@@ -246,7 +332,7 @@ impl ReadyAppState {
                 .is_some_and(|navigation| {
                     navigation.phase == ReturnPhase::RestoreButton
                         && navigation.button == response.id
-                        && &navigation.action == action
+                        && matches_source(&navigation.source)
                         && response.enabled()
                 })
         {

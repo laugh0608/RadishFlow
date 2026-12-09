@@ -1695,6 +1695,10 @@ impl ReadyAppState {
                             },
                             |ui| self.render_material_balance(ui),
                         );
+                        self.render_run_diagnostic_return_notice(
+                            ui,
+                            RunDiagnosticSurface::MaterialBalance,
+                        );
                     });
                 return;
             }
