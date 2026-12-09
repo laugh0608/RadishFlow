@@ -42,7 +42,7 @@ MSG 编号稳定且不复用；删除 / 替代要求保留去向，拆分保留�
 | MSG-17 | [动态、回放与检查点](run-control-and-watch-conditions.md) | N5 | S-17 | 待实现 / 待验证；— |
 | MSG-18 | [双区与多处联动](diagnostic-workbench-and-navigation.md) | N0 / N1 / N2 | S-18 | 部分实现 / 部分通过，计算过程可从失败步定位进料组成并返回原步骤，完整双区工作台待续。[N2 证据](#n2-评审进展2026-11-25) |
 | MSG-19 | [定位、修复与草稿](diagnostic-workbench-and-navigation.md) | N1 | S-19 | 部分实现 / 部分通过；字段 / 端口定位与草稿返回，见下方 A1 证据；A2-I1—I3 首批动作、预览 / 草稿保护与共享入口已接通，自动 / macOS 代表验收通过，完整 N1 与 I5 未核销 |
-| MSG-20 | [滚动、焦点与密集更新](diagnostic-workbench-and-navigation.md) | N1 / N2 | S-20 | 部分实现 / 部分通过，停点保留输入草稿，键盘单步后焦点回到状态控件。计算过程长列表可显露失败行并在详情返回后恢复焦点。实时密集事件跟随待验。[N3 验收](scenarios-and-acceptance.md#n3-无回路稳态首批验收) · [N2 长轨迹](../../devlogs/2026-12/2026-W50.md#2026-12-09-n2-长轨迹失败步骤与键盘返回) |
+| MSG-20 | [滚动、焦点与密集更新](diagnostic-workbench-and-navigation.md) | N1 / N2 | S-20 | 部分实现 / 部分通过，停点保留输入草稿，键盘单步后焦点回到状态控件。长轨迹可显露失败行并恢复焦点，运行菜单展开期间保留选择目标。实时密集事件跟随待验。[N3 验收](scenarios-and-acceptance.md#n3-无回路稳态首批验收) · [N2 长轨迹](../../devlogs/2026-12/2026-W50.md#2026-12-09-n2-长轨迹失败步骤与键盘返回) · [运行菜单](../../devlogs/2026-12/2026-W50.md#2026-12-09-n2-自动重算期间的运行菜单) |
 | MSG-21 | [可访问性与分层信息](diagnostic-workbench-and-navigation.md) | N0 / N1 | S-21 | 部分实现 / 部分通过；双语、键盘代表路径与组件大字体，见下方 A1 证据；I5 未验项保留 |
 | MSG-22 | [空状态与上下文](diagnostic-workbench-and-navigation.md) | N0 / N1 / N2 | S-22 | 部分实现 / 部分通过，A1 保留未检查、异常与部分覆盖状态。计算过程区分无历史、历史移除、未采集、记录缺失与未执行。[N2 证据](#n2-评审进展2026-11-25) · [历史移除](../../devlogs/2026-12/2026-W50.md#2026-12-09-n2-运行历史移除与显式重选) |
 | MSG-23 | [记录、规则与偏好所有权](records-storage-and-consumers.md) | N2 / N3 / N4 | S-23 | 部分实现 / 部分通过，步骤与求值记录随会话内历史回收，已受理运行保留冻结规则，跨会话保存待 D-08。[N4 验收](scenarios-and-acceptance.md#n4-出口温度监视首批验收) |

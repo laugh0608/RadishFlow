@@ -11,12 +11,24 @@ const SPLIT_WIDTH: f32 = 720.0;
 #[derive(Default)]
 pub(super) struct ExecutionTraceView {
     selected_run: Option<FlowRunId>,
+    review_menu: Option<(egui::Id, RunReviewMenu)>,
     displayed_run: Option<FlowRunId>,
     selected_step: Option<usize>,
     narrow_details: bool,
     focus: Option<TraceFocus>,
     return_target: Option<SpecificationTarget>,
     location: Option<TraceLocation>,
+}
+
+struct RunReviewMenu {
+    choices: Vec<(Option<FlowRunId>, String)>,
+    selected: usize,
+}
+
+impl RunReviewMenu {
+    fn selected_run(&self) -> Option<&FlowRunId> {
+        self.choices[self.selected].0.as_ref()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -43,6 +55,7 @@ struct TraceLocation {
 impl ExecutionTraceView {
     pub(super) fn follow_latest(&mut self) {
         self.selected_run = None;
+        self.review_menu = None;
         self.displayed_run = None;
         self.selected_step = None;
         self.narrow_details = false;
@@ -58,10 +71,14 @@ impl ExecutionTraceView {
         &self,
         mut newest_first: impl Iterator<Item = &'a FlowRunId>,
     ) -> Option<usize> {
-        match self.selected_run.as_ref() {
-            Some(selected) => newest_first.position(|id| id == selected),
-            None => newest_first.next().map(|_| 0),
-        }
+        let selected = match &self.review_menu {
+            Some((_, menu)) => menu.selected_run()?,
+            None => match self.selected_run.as_ref() {
+                Some(selected) => selected,
+                None => return newest_first.next().map(|_| 0),
+            },
+        };
+        newest_first.position(|id| id == selected)
     }
 
     fn display_run(&mut self, id: &FlowRunId) {
@@ -237,6 +254,11 @@ impl ReadyAppState {
     }
 
     pub(super) fn render_execution_trace(&mut self, ui: &mut egui::Ui) {
+        if let Some((id, _)) = &self.execution_trace.review_menu
+            && !egui::ComboBox::is_open(ui.ctx(), *id)
+        {
+            self.execution_trace.review_menu = None;
+        }
         let locale = self.locale;
         let (runs, active, current_run) = {
             let workspace = &self.platform_host.modeling_inputs().workspace;
@@ -283,7 +305,10 @@ impl ReadyAppState {
             "所选运行已移出近期记录",
             "Selected run no longer in history",
         );
-        if active_selection.is_none() && self.execution_trace.selected_run.is_some() {
+        if active_selection.is_none()
+            && (self.execution_trace.selected_run.is_some()
+                || self.execution_trace.review_menu.is_some())
+        {
             self.execution_trace.return_target = None;
             if matches!(
                 self.execution_trace.focus,
@@ -293,36 +318,11 @@ impl ReadyAppState {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            if !runs.is_empty() {
-                let label = tr(locale, "查看运行", "Review run");
-                let options = runs
-                    .iter()
-                    .map(|(number, run)| format!("#{number} · {}", outcome_label(locale, run)))
-                    .collect::<Vec<_>>();
-                let choices = options
-                    .iter()
-                    .enumerate()
-                    .map(|(index, text)| (Some(index), text.as_str()))
-                    .chain(
-                        active_selection
-                            .is_none()
-                            .then_some((None, unavailable_run)),
-                    )
-                    .collect::<Vec<_>>();
-                ui.label(label);
-                let selection = super::choice_selector::choice_selector(
-                    ui,
-                    "execution-trace-run",
-                    label,
-                    active_selection,
-                    &choices,
-                );
-                self.execution_trace
-                    .restore_focus(TraceFocus::ReviewRun, &selection.response);
-                if let Some(Some(selected)) = selection.inner {
-                    active_selection = Some(selected);
-                    self.execution_trace.selected_run = Some(runs[selected].1.run_id.clone());
-                }
+            if !runs.is_empty() || self.execution_trace.review_menu.is_some() {
+                self.render_run_review_menu(ui, &runs, active_selection, unavailable_run);
+                active_selection = self
+                    .execution_trace
+                    .run_index(runs.iter().map(|(_, run)| &run.run_id));
             }
             if let Some(number) = current_number {
                 ui.small(format!(
@@ -383,7 +383,14 @@ impl ReadyAppState {
             }
         }
         let Some((display_number, run)) = active_selection.and_then(|index| runs.get(index)) else {
-            if runs.is_empty() && self.execution_trace.selected_run.is_some() {
+            if self
+                .execution_trace
+                .review_menu
+                .as_ref()
+                .and_then(|(_, menu)| menu.selected_run())
+                .is_some()
+                || (runs.is_empty() && self.execution_trace.selected_run.is_some())
+            {
                 ui.label(unavailable_run);
             } else if runs.is_empty() && active.is_none() {
                 ui.label(tr(
@@ -530,6 +537,64 @@ impl ReadyAppState {
                 });
             }
         });
+    }
+
+    fn render_run_review_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        runs: &[(u64, WorkspaceRunSummary)],
+        selected: Option<usize>,
+        unavailable_run: &str,
+    ) {
+        let locale = self.locale;
+        // Keep the open menu's rows stable while the owner adds or evicts runs.
+        let menu = self
+            .execution_trace
+            .review_menu
+            .take()
+            .map(|(_, menu)| menu)
+            .unwrap_or_else(|| RunReviewMenu {
+                choices: runs
+                    .iter()
+                    .map(|(number, run)| {
+                        (
+                            Some(run.run_id.clone()),
+                            format!("#{number} · {}", outcome_label(locale, run)),
+                        )
+                    })
+                    .chain(
+                        selected
+                            .is_none()
+                            .then(|| (None, unavailable_run.to_owned())),
+                    )
+                    .collect(),
+                selected: selected.unwrap_or(runs.len()),
+            });
+        let choices = menu
+            .choices
+            .iter()
+            .enumerate()
+            .map(|(index, (_, text))| (index, text.as_str()))
+            .collect::<Vec<_>>();
+        let label = tr(locale, "查看运行", "Review run");
+        ui.label(label);
+        let selection = super::choice_selector::choice_selector(
+            ui,
+            "execution-trace-run",
+            label,
+            menu.selected,
+            &choices,
+        );
+        self.execution_trace
+            .restore_focus(TraceFocus::ReviewRun, &selection.response);
+        if let Some(index) = selection.inner
+            && let Some(run_id) = &menu.choices[index].0
+        {
+            self.execution_trace.selected_run = Some(run_id.clone());
+        }
+        if egui::ComboBox::is_open(ui.ctx(), selection.response.id) {
+            self.execution_trace.review_menu = Some((selection.response.id, menu));
+        }
     }
 
     fn render_trace_steps(

@@ -256,6 +256,111 @@ fn automatic_runs_require_a_new_selection_after_the_reviewed_run_is_evicted() {
     );
 }
 
+fn highlighted_review_run(tree: &egui::accesskit::TreeUpdate) -> &egui::accesskit::Node {
+    let active = tree
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.label() == Some("Review run"))
+                .then(|| node.active_descendant())
+                .flatten()
+        })
+        .expect("open run picker has a highlighted option");
+    &tree.nodes.iter().find(|(id, _)| *id == active).unwrap().1
+}
+
+#[test]
+fn open_run_picker_keeps_the_highlighted_run_when_a_new_run_completes() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for _ in 0..2 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+    click_workbench_text(&mut app, &ctx, "#2 · Completed");
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::End, egui::Modifiers::NONE)],
+    );
+    let before = accessibility_tree(&mut app, &ctx);
+    let highlighted = highlighted_review_run(&before);
+    assert_eq!(highlighted.label(), Some("#1 · Completed"));
+
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), 3);
+    let after = accessibility_tree(&mut app, &ctx);
+    let updated = highlighted_review_run(&after);
+    assert_eq!(updated.label(), highlighted.label());
+    assert_eq!(updated.bounds(), highlighted.bounds());
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    assert!(labels.iter().any(|(label, _)| label == "#1 · Completed"));
+    assert!(labels.iter().any(|(label, _)| label == "Current result #3"));
+
+    click_workbench_text(&mut app, &ctx, "#1 · Completed");
+    let reopened = accessibility_tree(&mut app, &ctx);
+    assert!(reopened.nodes.iter().any(|(_, node)| {
+        node.role() == egui::accesskit::Role::ListBoxOption
+            && node.label() == Some("#3 · Completed")
+    }));
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    let closed = accessibility_tree(&mut app, &ctx);
+    assert!(closed.nodes.iter().any(|(_, node)| {
+        node.label() == Some("Review run") && node.value() == Some("#1 · Completed")
+    }));
+}
+
+#[test]
+fn open_run_picker_does_not_reassign_a_highlighted_run_that_is_evicted() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for _ in 0..8 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+    click_workbench_text(&mut app, &ctx, "#8 · Completed");
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::End, egui::Modifiers::NONE)],
+    );
+    let before = accessibility_tree(&mut app, &ctx);
+    assert_eq!(
+        highlighted_review_run(&before).label(),
+        Some("#1 · Completed")
+    );
+
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), 9);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|(label, _)| label == "Selected run no longer in history")
+    );
+    assert!(labels.iter().any(|(label, _)| label == "Current result #9"));
+}
+
 #[test]
 fn activity_log_returns_to_the_results_table_and_its_opening_button() {
     use super::super::reconnect_picker::node;
