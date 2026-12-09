@@ -214,6 +214,18 @@ fn target_is_exact(
 }
 
 impl ReadyAppState {
+    pub(super) fn recorded_flow_run_number(&self, run_id: &FlowRunId) -> Option<u64> {
+        self.background_runs
+            .as_ref()?
+            .borrow()
+            .history()
+            .iter()
+            .find_map(|summary| match &summary.activity.id {
+                StudioRunId::Flow(id) if id == run_id => Some(summary.activity.number),
+                _ => None,
+            })
+    }
+
     pub(super) fn open_execution_trace(&mut self) {
         self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
         self.run_log_origin = None;
@@ -255,9 +267,9 @@ impl ReadyAppState {
                 });
             (runs, active, current_result_run(workspace).cloned())
         };
-        let current_number = runs.iter().find_map(|(number, summary)| {
-            (Some(&summary.run_id) == current_run.as_ref()).then_some(*number)
-        });
+        let current_number = current_run
+            .as_ref()
+            .and_then(|run_id| self.recorded_flow_run_number(run_id));
         let mut active_selection = self
             .execution_trace
             .run_index(runs.iter().map(|(_, run)| &run.run_id));
@@ -793,6 +805,21 @@ impl ReadyAppState {
                                 .flow_run_qualification(),
                         )
                 })
+    }
+
+    pub(super) fn execution_trace_diagnostic_port(&self, unit_id: &str) -> Option<&str> {
+        let origin = self.execution_trace.location.as_ref()?;
+        let SpecificationTarget::Port(port) = &origin.target else {
+            return None;
+        };
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        (port.unit_id.as_str() == unit_id
+            && origin.window == self.current_window_id()
+            && self.modeling_problems.is_destination(&origin.target)
+            && origin
+                .session
+                .same_input(&workspace.flow_run_qualification()))
+        .then_some(port.port_name.as_str())
     }
 
     pub(super) fn render_execution_trace_return(&mut self, ui: &mut egui::Ui) {

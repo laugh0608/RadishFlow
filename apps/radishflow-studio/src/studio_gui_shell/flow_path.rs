@@ -6,7 +6,7 @@ use radishflow_studio::{
 };
 use rf_types::{StreamId, units::QuantityKind};
 use rf_ui::{
-    WorkspaceState,
+    FlowRunId, WorkspaceState,
     result_query::{FlowResultView, ResultStatus},
 };
 
@@ -80,7 +80,7 @@ enum FlowPathReading {
     Current {
         amount: f64,
         revision: u64,
-        sequence: u64,
+        run_id: Option<FlowRunId>,
     },
     Unavailable(ResultStatus),
     NoStreamFlow,
@@ -107,7 +107,7 @@ impl FlowPathReading {
         Self::Current {
             amount,
             revision: origin.revision(),
-            sequence: snapshot.sequence,
+            run_id: origin.execution().map(|execution| execution.run_id.clone()),
         }
     }
 
@@ -400,19 +400,23 @@ impl ReadyAppState {
         if let FlowPathReading::Current {
             amount,
             revision,
-            sequence,
+            run_id,
         } = reading
         {
             let displayed = rf_ui::format_quantity(amount, quantity, unit)
                 .unwrap_or_else(|error| error.to_string());
-            render_wrapped_small(
-                ui,
-                format!(
-                    "{} {displayed} · {} #{sequence} · r{revision}",
-                    text(locale, "当前结果 · 摩尔流量", "Current result · molar flow"),
+            let flow_label = text(locale, "当前结果 · 摩尔流量", "Current result · molar flow");
+            let caption = match run_id
+                .as_ref()
+                .and_then(|id| self.recorded_flow_run_number(id))
+            {
+                Some(number) => format!(
+                    "{flow_label} {displayed} · {} #{number} · r{revision}",
                     text(locale, "运行", "Run")
                 ),
-            );
+                None => format!("{flow_label} {displayed} · r{revision}"),
+            };
+            render_wrapped_small(ui, caption);
         }
         let actions = |ui: &mut egui::Ui| {
             let playing = self.flow_path.playing.is_some();

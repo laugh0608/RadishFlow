@@ -5,6 +5,38 @@ const FEED_PRESSURE: &str = "stream:stream-feed:pressure_pa";
 const EDITED_PRESSURE: &str = "110000 Pa";
 
 #[test]
+fn flow_path_uses_the_current_attempt_number_after_a_failed_run() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    start_flow(&mut app);
+    drain(&mut app);
+    app.select_canvas_stream("inspector.focus_stream:stream-heated");
+    app.dispatch_ui_command("canvas.disconnect_selected_stream_sink");
+    start_flow(&mut app);
+    drain(&mut app);
+    assert!(matches!(
+        app.platform_host.modeling_inputs().workspace.flow_result(),
+        FlowResultView::Failed { .. }
+    ));
+    app.dispatch_ui_command("edit.undo");
+    let recovered = start_flow(&mut app);
+    drain(&mut app);
+    assert_eq!(recovered.number, 3);
+    assert_eq!(current_sequence(&app), 2);
+
+    let ctx = egui::Context::default();
+    let output = frame(&mut app, &ctx, vec![]);
+    let labels = rendered_text_rects(&output);
+    assert!(labels.iter().any(|(label, _)| label == "Current result #3"));
+    assert!(
+        labels.iter().any(|(label, _)| {
+            label.starts_with("Current result · molar flow") && label.contains("· Run #3 · r2")
+        }),
+        "path summary should use the same run number as the trace: {labels:?}"
+    );
+}
+
+#[test]
 fn paused_flow_keeps_repainting_and_accepts_an_inspector_edit() {
     let (mut app, ctx, baseline) = workbench_with_current_result();
     let revision = app.platform_host.document().revision;

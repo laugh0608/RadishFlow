@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-08
+更新时间：2026-12-09
 
 ## 用途
 
@@ -35,12 +35,12 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 用固定工具链在本机 macOS 验证核心与 Studio。CAPE-OPEN 互操作按需用真实 PME。
 
-### 最近进展（截至 2026-12-08）
+### 最近进展（截至 2026-12-09）
 
-- macOS 已验 [Mixer 双入口恢复、重连、重开与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)。
+- [PR #22](https://github.com/laugh0608/RadishFlow/pull/22) 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`96849765`）。
+- AF4／AF5 已验 macOS 回路定位、复算、导出资格和实际运行编号。
+- macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
-- PR #21 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`b674899d`）。
-- macOS Mixer 已验收 N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
 - macOS 已验六类单元编辑和流股重连。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] 优先在 macOS 实窗验收 [AF4／AF5 回路定位、修正与复算](../topics/results-review-diagnostics.md#接下来的事项)。
+- [x] [AF4／AF5](../topics/results-review-diagnostics.md#接下来的事项) 已实窗复验计算过程端口标记与路径摘要运行号。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验多入口键盘返回及自动重算保留审阅位置。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
@@ -110,13 +110,13 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 
 ## 当前验证基线
 
-- 文档改动：运行 `xtask` 的 `check-repository-governance`、`check-text-files`，检查文档体量和 diff；仅验证工具 / 编排变化另跑 `cargo test --locked -p xtask`。
-- 阶段收口或跨模块治理变化：在 macOS / Linux / CI 执行 `./scripts/check-repo.sh`；Windows 使用 `pwsh ./scripts/check-repo.ps1`。
-- `check-repo` 统一执行治理、文本、格式、严格 Clippy 和测试并报告计时；CI 按 [ADR](../adr/0001-branch-and-pr-governance.md) 路由，稳定主线保持完整覆盖。
-- `adapters/reference/` 下的外部参考资料保留上游编码、BOM 和换行格式，不为通过仓库文本门禁而批量改写。
-- 重要验证若出现明显的沙盒权限、受限 restore、project reference 解析或 native 装载差异，先按 Agent 协作规则告知用户，再申请最小范围真实环境复验。
+- 文档改动执行 `xtask` 的 `check-repository-governance`、`check-text-files`，检查篇幅与 diff。验证工具或编排变化另跑 `cargo test --locked -p xtask`。
+- 阶段收口或跨模块治理在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
+- `check-repo` 检查治理、文本、格式、严格 Clippy 和测试并计时。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 的完整门禁。
+- `adapters/reference/` 保留上游编码、BOM 和换行格式。
+- 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS 全仓在 12 月 8 日多单元回路诊断后通过 2,505 项、跳过 1 项。跨平台原生、I5、PME 与发布验收见各专题。
+- macOS 12 月 8 日全仓 2,505 项通过、1 项跳过。跨平台原生、I5、PME 与发布验收见各专题。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

@@ -58,6 +58,10 @@ impl ModelingProblemsState {
         self.field_page = true;
     }
 
+    pub(super) fn is_destination(&self, target: &SpecificationTarget) -> bool {
+        self.destination.as_ref() == Some(target)
+    }
+
     pub(super) fn clear_destination(&mut self) {
         self.destination = None;
         self.pending_focus = false;

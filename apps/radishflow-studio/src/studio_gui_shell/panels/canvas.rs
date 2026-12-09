@@ -702,6 +702,7 @@ impl ReadyAppState {
             let diagnostic_port = if unit.is_active_inspector_target && reconnect_overlay.is_none()
             {
                 self.current_run_diagnostic_port(&unit.unit_id)
+                    .or_else(|| self.execution_trace_diagnostic_port(&unit.unit_id))
             } else {
                 None
             };
