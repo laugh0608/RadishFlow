@@ -46,7 +46,7 @@
 - macOS 已验六类单元编辑和流股重连。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
-- macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、导出覆盖与重试、窄窗长文件名及工程与布局路径保护。
+- macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
 - P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-接下来事项)已验 Studio 微相与失败恢复，以及 Linux GNU／musl、Windows MSVC 无界面回归。

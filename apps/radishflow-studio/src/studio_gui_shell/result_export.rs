@@ -344,31 +344,32 @@ impl ReadyAppState {
         let Some(pending) = self.pending_result_export.as_ref() else {
             return;
         };
-        let path = pending.target.path.clone();
+        let path = pending.target.path.display().to_string();
         let response = egui::Modal::new(egui::Id::new("result-export-overwrite")).show(ctx, |ui| {
-            ui.set_max_width(480.0);
+            ui.set_width((ctx.screen_rect().width() - 40.0).clamp(220.0, 480.0));
             ui.heading(result_output_text(
                 self.locale,
                 "Replace result file?",
                 "覆盖结果文件？",
             ));
-            ui.label(path.display().to_string());
+            render_wrapped_label(ui, &path);
             ui.label(result_output_text(
                 self.locale,
                 "This file already exists. Replace it with the current results?",
                 "此文件已存在，是否用当前结果替换？",
             ));
-            ui.horizontal(|ui| {
-                if ui
-                    .button(result_output_text(self.locale, "Cancel export", "取消导出"))
-                    .clicked()
-                {
+            ui.horizontal_wrapped(|ui| {
+                let cancel =
+                    ui.button(result_output_text(self.locale, "Cancel export", "取消导出"));
+                let replace =
+                    ui.button(result_output_text(self.locale, "Replace file", "确认覆盖"));
+                if !cancel.has_focus() && !replace.has_focus() && !replace.lost_focus() {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() {
                     self.cancel_result_export();
                 }
-                if ui
-                    .button(result_output_text(self.locale, "Replace file", "确认覆盖"))
-                    .clicked()
-                {
+                if replace.clicked() {
                     self.confirm_result_export();
                 }
             });
