@@ -2,6 +2,68 @@ use super::*;
 use equipment::CalculationTableFormat as Format;
 use std::path::Path;
 
+pub(super) fn check_accessible_overwrite(
+    app: &mut ReadyAppState,
+    path: &Path,
+    background_label: &str,
+    dialog_action: &str,
+    open: impl FnOnce(&mut ReadyAppState),
+    check_background: impl FnOnce(&ReadyAppState),
+) {
+    use super::reconnect_picker::{click, node};
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    app.locale = StudioShellLocale::En;
+    let frame = |app: &mut ReadyAppState, event: Option<egui::Event>| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 920.0),
+                )),
+                focused: true,
+                events: event.into_iter().collect(),
+                ..Default::default()
+            },
+            |ctx| app.update(ctx),
+        )
+        .platform_output
+        .accesskit_update
+        .unwrap()
+    };
+    frame(app, None);
+    let initial = frame(app, None);
+    let background = node(&initial, background_label);
+    let workspace = initial
+        .nodes
+        .iter()
+        .find(|(_, n)| n.children().contains(&background))
+        .unwrap()
+        .0;
+    fs::write(path, b"original").unwrap();
+    open(app);
+    frame(app, None);
+    let modal = frame(app, Some(click(background)));
+    check_background(app);
+    assert!(app.export_overwrite_pending());
+    assert_eq!(fs::read(path).unwrap(), b"original");
+    let (_, container) = modal.nodes.iter().find(|(id, _)| *id == workspace).unwrap();
+    assert!(container.is_hidden() && container.children().contains(&background));
+    let action = node(&modal, dialog_action);
+    let root = modal.tree.as_ref().unwrap().root;
+    let (_, root_node) = modal.nodes.iter().find(|(id, _)| *id == root).unwrap();
+    assert!(root_node.children().contains(&action));
+    assert_eq!(modal.focus, node(&modal, "Cancel export"));
+    frame(app, Some(click(action)));
+    assert!(!app.export_overwrite_pending());
+    let closed = frame(app, None);
+    assert!(
+        closed.nodes.iter().any(|(id, n)| *id == workspace
+            && !n.is_hidden()
+            && n.children().contains(&background))
+    );
+}
+
 pub(super) fn check_close_during_export(app: &mut ReadyAppState, path: &Path) {
     let ctx = egui::Context::default();
     let checkpoint = app.project_departure_checkpoint();

@@ -497,8 +497,9 @@ impl ReadyAppState {
         ctx.with_accessibility_parent(workspace, || self.update_window_contents(ctx, workspace));
     }
 
-    fn project_confirmation_owns_input(&self) -> bool {
-        self.pending_unit_deletion.is_some()
+    fn confirmation_owns_accesskit_input(&self) -> bool {
+        self.export_overwrite_pending()
+            || self.pending_unit_deletion.is_some()
             || self.pending_format_upgrade.is_some()
             || self
                 .project_open
@@ -519,7 +520,7 @@ impl ReadyAppState {
         if self.render_read_only_project(ctx) {
             return;
         }
-        let confirming = self.project_confirmation_owns_input();
+        let confirming = self.confirmation_owns_accesskit_input();
         let actions = if confirming {
             ctx.accesskit_node_builder(workspace, |node| node.set_hidden());
             // AccessKit clicks in egui 0.31 target IDs even below a modal backdrop.
@@ -535,8 +536,34 @@ impl ReadyAppState {
             Vec::new()
         };
         self.update_workspace(ctx, actions);
-        if confirming != self.project_confirmation_owns_input() {
+        if confirming != self.confirmation_owns_accesskit_input() {
             ctx.request_repaint();
+        }
+    }
+
+    fn render_workspace_dialogs(&mut self, ctx: &egui::Context, actions: Vec<egui::Event>) {
+        let confirming_export = self.export_overwrite_pending();
+        let scoped = !actions.is_empty();
+        if scoped {
+            ctx.input_mut(|input| input.events.extend(actions));
+        }
+        ctx.with_accessibility_parent(egui::accesskit_root_id(), || {
+            if confirming_export {
+                self.render_export_dialogs(ctx);
+            } else {
+                self.render_pending_close_window_dialog(ctx);
+                self.render_unit_deletion_dialog(ctx);
+            }
+        });
+        if scoped {
+            ctx.input_mut(|input| {
+                input
+                    .events
+                    .retain(|event| !matches!(event, egui::Event::AccessKitActionRequest(_)))
+            });
+        }
+        if !confirming_export {
+            self.render_input_action_dialog(ctx);
         }
     }
 
@@ -577,9 +604,7 @@ impl ReadyAppState {
             self.render_home_dashboard(ctx, &window);
             self.render_variable_browser(ctx);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             return;
         }
         self.render_top_bar(
@@ -596,9 +621,7 @@ impl ReadyAppState {
             }
             self.render_variable_browser(ctx);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             self.render_browser_navigation_dialog(ctx);
             return;
         }
@@ -613,9 +636,7 @@ impl ReadyAppState {
         if self.screen == StudioShellScreen::Equipment {
             self.render_equipment_page(ctx);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             return;
         }
         if self.screen == StudioShellScreen::Property {
@@ -623,9 +644,7 @@ impl ReadyAppState {
             self.render_property_page(ctx, &window);
             self.render_variable_browser(ctx);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             return;
         }
         self.render_left_sidebar(ctx, &window, &mut hovered_drop_target);
@@ -636,9 +655,7 @@ impl ReadyAppState {
         self.render_variable_browser(ctx);
         self.render_command_palette(ctx, &window.commands);
         self.render_floating_drop_preview_overlay(ctx, &window);
-        self.render_project_confirmations(ctx, modal_actions);
-        self.render_input_action_dialog(ctx);
-        self.render_export_dialogs(ctx);
+        self.render_workspace_dialogs(ctx, modal_actions);
         self.render_browser_navigation_dialog(ctx);
         self.finish_drop_preview_cycle(
             ctx,
@@ -658,9 +675,7 @@ impl ReadyAppState {
         if self.screen == StudioShellScreen::Home {
             self.render_home_dashboard(ctx, &window);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             return;
         }
 
@@ -682,18 +697,14 @@ impl ReadyAppState {
         if self.screen == StudioShellScreen::Equipment {
             self.render_equipment_page(ctx);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             return;
         }
         if self.screen == StudioShellScreen::Property {
             self.render_bottom_status_bar(ctx, &window);
             self.render_property_page(ctx, &window);
             self.render_command_palette(ctx, &window.commands);
-            self.render_project_confirmations(ctx, modal_actions);
-            self.render_input_action_dialog(ctx);
-            self.render_export_dialogs(ctx);
+            self.render_workspace_dialogs(ctx, modal_actions);
             return;
         }
         self.render_left_sidebar(ctx, &window, &mut hovered_drop_target);
@@ -703,9 +714,7 @@ impl ReadyAppState {
         self.render_center_stage(ctx, &window, &mut hovered_drop_target);
         self.render_command_palette(ctx, &window.commands);
         self.render_floating_drop_preview_overlay(ctx, &window);
-        self.render_project_confirmations(ctx, modal_actions);
-        self.render_input_action_dialog(ctx);
-        self.render_export_dialogs(ctx);
+        self.render_workspace_dialogs(ctx, modal_actions);
     }
 
     pub(super) fn focus_result_table_stream(

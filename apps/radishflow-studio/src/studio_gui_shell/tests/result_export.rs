@@ -75,6 +75,25 @@ fn result_export_rejects_stale_missing_and_replaced_snapshots() {
 }
 
 #[test]
+fn accessible_overwrite_blocks_a_background_run_and_allows_cancel() {
+    let dir =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("result-overwrite-click").unwrap();
+    let path = dir.path().join("results.txt");
+    let mut app = solved_app();
+    app.screen = StudioShellScreen::Run;
+    let snapshot = current_snapshot(&app);
+    super::export_overwrite::check_accessible_overwrite(
+        &mut app,
+        &path,
+        "Run F5",
+        "Cancel export",
+        |app| app.export_solve_snapshot_to_path(&snapshot, path.clone()),
+        |app| assert_eq!(current_snapshot(app).snapshot_id, snapshot.snapshot_id),
+    );
+    assert_eq!(fs::read(path).unwrap(), b"original");
+}
+
+#[test]
 fn close_during_export_preserves_the_clean_project_until_the_result_dialog_is_canceled() {
     let dir =
         radishflow_studio::PropertyPackageCacheRoot::temporary("result-export-close").unwrap();
