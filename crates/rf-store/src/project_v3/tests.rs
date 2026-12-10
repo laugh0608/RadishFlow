@@ -278,6 +278,39 @@ fn unsupported_equipment_tasks_are_opaque_read_only_with_exact_original_numeric_
 }
 
 #[test]
+fn legacy_project_writes_preserve_editable_and_read_only_v3_targets() {
+    let root = temp_dir();
+    let target = root.join("equipment.rfproj.json");
+    let copy = root.join("legacy.rfproj.json");
+    let known = include_str!("../../tests/fixtures/project-v3-rating.json");
+    let unknown = unsupported_text("future.method", 99);
+    assert!(matches!(parse(known).unwrap(), ProjectV3Read::Editable(_)));
+    assert!(matches!(
+        parse(&unknown).unwrap(),
+        ProjectV3Read::ReadOnly(_)
+    ));
+
+    for source in [
+        include_str!(
+            "../../../../examples/flowsheets/feed-heater-flash-synthetic-demo.rfproj.json"
+        ),
+        include_str!("../../tests/fixtures/project-v2-engineering.json"),
+    ] {
+        let legacy = crate::parse_project_file_json(source).unwrap();
+        for contents in [known, &unknown] {
+            fs::write(&target, contents).unwrap();
+            let error = crate::write_project_file(&target, &legacy).unwrap_err();
+            assert_eq!(error.code().as_str(), "invalid_input");
+            assert_eq!(fs::read(&target).unwrap(), contents.as_bytes());
+        }
+        crate::write_project_file(&copy, &legacy).unwrap();
+        assert_eq!(crate::read_project_file(&copy).unwrap(), legacy);
+    }
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn safe_write_round_trips_and_protects_original_unsupported_or_legacy_files() {
     let root = temp_dir();
     let path = root.join("project.rfproj.json");

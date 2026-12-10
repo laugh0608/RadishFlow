@@ -96,6 +96,46 @@ fn v2_save_as_and_reopen_preserve_presentation_without_physical_changes() {
 }
 
 #[test]
+fn legacy_save_preserves_an_externally_replaced_v3_project_and_can_save_a_copy() {
+    let f = Fixture::new();
+    let path = f.path("project.rfproj.json");
+    let copy = f.path("copy.rfproj.json");
+    fs::write(&path, V2).unwrap();
+    let mut app = load_project_app_state(&path).unwrap();
+    app.workspace
+        .project_presentation
+        .apply(rf_ui::ProjectPresentationCommand::Apply(
+            DisplayUnitSet::si(),
+        ));
+    assert!(app.workspace.project_save_state().presentation_dirty);
+    let edited = app.clone();
+    let replacement =
+        include_bytes!("../../../../crates/rf-store/tests/fixtures/project-v3-rating.json");
+    fs::write(&path, replacement).unwrap();
+    let error =
+        dispatch_document_lifecycle(&mut app, StudioDocumentLifecycleCommand::Save).unwrap_err();
+    assert_eq!(error.code().as_str(), "invalid_input");
+    assert!(error.message().contains("v3"), "{error}");
+    assert_eq!(fs::read(&path).unwrap(), replacement);
+    assert_eq!(app, edited);
+
+    let saved = dispatch_document_lifecycle(
+        &mut app,
+        StudioDocumentLifecycleCommand::SaveAs { path: copy.clone() },
+    )
+    .unwrap();
+    assert!(!saved.has_unsaved_changes);
+    let project = read_project_file(&copy).unwrap();
+    assert_eq!(project.schema_version, 2);
+    assert_eq!(project.presentation.display_units, DisplayUnitSet::si());
+    assert_eq!(
+        project.document,
+        rf_store::parse_project_file_json(V2).unwrap().document
+    );
+    assert_eq!(fs::read(&path).unwrap(), replacement);
+}
+
+#[test]
 fn v2_failed_save_preserves_loaded_configuration_and_saved_path() {
     let f = Fixture::new();
     let path = f.path("v2.rfproj.json");

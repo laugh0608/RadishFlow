@@ -484,14 +484,6 @@ pub fn dispatch_document_lifecycle(
         };
         write(&path, &project, rf_store::FileOverwritePolicy::Allow)?;
     } else {
-        // An older in-memory project must not strip a v3 target via Save As.
-        if let Ok(contents) = std::fs::read_to_string(&path)
-            && rf_store::project_v3::probe_version(&contents).is_ok_and(|v| v >= 3)
-        {
-            return Err(RfError::invalid_input(
-                "refusing to downgrade or strip an existing v3 project",
-            ));
-        }
         write_project_file(&path, &project_file)?;
     }
     Ok(publish_project_save(
