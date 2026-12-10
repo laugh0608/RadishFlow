@@ -76,18 +76,22 @@ fn sha256_digest(bytes: &[u8]) -> [u8; 32] {
         0x1f83_d9ab,
         0x5be0_cd19,
     ];
-    let mut padded = bytes.to_vec();
+    let (blocks, remainder) = bytes.as_chunks::<64>();
+    for block in blocks {
+        compress_sha256_block(&mut state, block);
+    }
+
+    let mut tail = [0u8; 64];
+    tail[..remainder.len()].copy_from_slice(remainder);
+    tail[remainder.len()] = 0x80;
+    // The last eight bytes of the final block encode the original length in bits.
+    if remainder.len() >= 56 {
+        compress_sha256_block(&mut state, &tail);
+        tail = [0; 64];
+    }
     let bit_length = (bytes.len() as u64).wrapping_mul(8);
-
-    padded.push(0x80);
-    while padded.len() % 64 != 56 {
-        padded.push(0);
-    }
-    padded.extend_from_slice(&bit_length.to_be_bytes());
-
-    for chunk in padded.chunks_exact(64) {
-        compress_sha256_block(&mut state, chunk);
-    }
+    tail[56..].copy_from_slice(&bit_length.to_be_bytes());
+    compress_sha256_block(&mut state, &tail);
 
     let mut digest = [0u8; 32];
     for (index, value) in state.into_iter().enumerate() {
@@ -97,7 +101,7 @@ fn sha256_digest(bytes: &[u8]) -> [u8; 32] {
     digest
 }
 
-fn compress_sha256_block(state: &mut [u32; 8], chunk: &[u8]) {
+fn compress_sha256_block(state: &mut [u32; 8], chunk: &[u8; 64]) {
     const ROUND_CONSTANTS: [u32; 64] = [
         0x428a_2f98,
         0x7137_4491,
@@ -241,6 +245,48 @@ mod tests {
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         );
+    }
+
+    #[test]
+    fn sha256_matches_independent_digests_at_padding_boundaries() {
+        let bytes: Vec<u8> = (0..128).collect();
+        // SHA-256 of the first N successive bytes starting at 0, from Python hashlib.
+        for (len, expected) in [
+            (
+                55,
+                "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59",
+            ),
+            (
+                56,
+                "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562",
+            ),
+            (
+                63,
+                "29af2686fd53374a36b0846694cc342177e428d1647515f078784d69cdb9e488",
+            ),
+            (
+                64,
+                "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+            ),
+            (
+                65,
+                "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781",
+            ),
+            (
+                119,
+                "da18797ed7c3a777f0847f429724a2d8cd5138e6ed2895c3fa1a6d39d18f7ec6",
+            ),
+            (
+                120,
+                "f52b23db1fbb6ded89ef42a23ce0c8922c45f25c50b568a93bf1c075420bbb7c",
+            ),
+            (
+                128,
+                "471fb943aa23c511f6f72f8d1652d9c880cfa392ad80503120547703e56a2be5",
+            ),
+        ] {
+            assert_eq!(sha256_hex(&bytes[..len]), expected, "{len} input bytes");
+        }
     }
 
     #[test]
