@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-09
+更新时间：2026-12-10
 
 ## 用途
 
@@ -35,7 +35,7 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 用固定工具链在本机 macOS 验证核心与 Studio。CAPE-OPEN 互操作按需用真实 PME。
 
-### 最近进展（截至 2026-12-09）
+### 最近进展（截至 2026-12-10）
 
 - [PR #22](https://github.com/laugh0608/RadishFlow/pull/22) 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`96849765`）。
 - AF4／AF5 已验 macOS 回路定位、复算、输出与运行号，以及独立物料诊断返回和复制资格。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] 优先补验 [AF5 独立物料诊断失效后的 macOS 返回](../topics/results-review-diagnostics.md#接下来的事项)。
+- [x] [AF5 独立物料诊断失效返回与复算复制](../topics/results-review-diagnostics.md#接下来的事项)已通过 macOS 实窗验收。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
