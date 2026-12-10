@@ -255,6 +255,74 @@ fn releasing_material_copy_cannot_switch_to_a_new_run_of_the_same_inputs() {
     assert!(copied.platform_output.commands.iter().any(|command| matches!(command, egui::OutputCommand::CopyText(text) if text.contains("Total outlet\t"))));
 }
 
+#[test]
+fn undoing_feed_edits_requires_a_new_material_run_before_copying() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    drain(&mut app, &ctx);
+    let original_run = current_material_run(&app);
+    let original_document = app.platform_host.document().clone();
+
+    let temperature = "unit:feed-a:outlet_temperature_k";
+    commit_unit_parameter(&mut app, "feed-a", temperature, "310");
+    commit_unit_parameter(&mut app, "feed-a", temperature, "300");
+    let feed = &app.platform_host.document().flowsheet.units[&UnitId::new("feed-a")];
+    assert_eq!(feed.parameters.outlet_temperature_k, Some(300.0));
+    click(&mut app, &ctx, "Calculate material balance");
+    assert!(!app.background_busy());
+
+    app.dispatch_ui_command("edit.undo");
+    app.dispatch_ui_command("edit.undo");
+    let restored = app.platform_host.document();
+    assert_eq!(restored.flowsheet, original_document.flowsheet);
+    assert_eq!(restored.revision, original_document.revision + 4);
+    let revision = restored.revision;
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let MaterialBalanceResultView::Stale { origin } = workspace.material_balance_result() else {
+        panic!("restoring the original inputs should leave the previous result stale");
+    };
+    assert_eq!(origin.qualification().run_id(), &original_run);
+    let labels = texts(&frame(&mut app, &ctx, 900.0, vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|s| s == "Result is stale. Calculate again.")
+    );
+    assert!(!labels.iter().any(|s| s == "Copy current calculation table"));
+
+    click(&mut app, &ctx, "Calculate material balance");
+    drain(&mut app, &ctx);
+    assert_ne!(current_material_run(&app), original_run);
+    let pressed = press(&mut app, &ctx, "Copy current calculation table");
+    let copied = release(&mut app, &ctx, pressed);
+    let tables: Vec<_> = copied
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            egui::OutputCommand::CopyText(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let [table] = tables.as_slice() else {
+        panic!("expected one copied material table");
+    };
+    let mut lines = table.lines();
+    let title = lines.next().expect("material table title");
+    assert!(title.starts_with(&format!("Material balance · revision {revision} · ")));
+    assert_eq!(
+        lines.collect::<Vec<_>>(),
+        [
+            "Component\tInlet A\tInlet B\tOutlet\tMole fraction",
+            "Ethane\t0.4 mol/s\t2.4 mol/s\t2.8 mol/s\t0.56 mol/mol",
+            "Methane\t1.6 mol/s\t0.6 mol/s\t2.2 mol/s\t0.44 mol/mol",
+            "Total outlet\t5 mol/s",
+        ]
+    );
+}
+
 fn current_material_run(app: &ReadyAppState) -> rf_ui::material_balance::MaterialBalanceRunId {
     let MaterialBalanceResultView::Current { origin, .. } = app
         .platform_host
