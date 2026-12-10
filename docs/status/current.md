@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [x] [AF5 独立物料诊断失效返回与复算复制](../topics/results-review-diagnostics.md#接下来的事项)已通过 macOS 实窗验收。
+- [ ] macOS 实窗补验[未保存设备工程导出 JSON 时的关闭与取消](../topics/project-lifecycle-storage.md#接下来的事项)。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
@@ -63,7 +63,7 @@
 - [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
 - [x] G0 / S1、S2-A、G2-B 与 [C1](../architecture/designs/studio-equipment-adoption-brief.md#接下来事项)已通过代表验证，分离器关联另审。
-- [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 已补四步离屏回归。两版各三轮原生未复现，原故障二进制缺失，根因待定。
+- [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 两版各三轮未复现面板不可见，待现场证据。
 - [x] AF2a/b 与 AF3—AF6 已接通批准范围。[流股检查器](../topics/modeling/material-stream.md)已通过 macOS 代表验收。
 - [x] Studio R2、V1 动效与 V2 三个流股图层通过 macOS 代表验证。 [UI 计划](../architecture/studio-ui-topic-plan.md)
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。

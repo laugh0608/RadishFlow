@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-09
+更新时间：2026-12-10
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -59,7 +59,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 - 负责把 Studio shell 入口组织为可复现的 MVP α / β 工作流：默认显示 Home，普通空白项目先进入独立 `物性` 页，小案例作者入口可从空白项目直接进入左侧 `模块` 清单，进入 case 后暴露主路径命令
 - 负责让 `流程图` / `流程运行` 上下文工具栏、Run Panel `Resume`、`F5 / Shift+F5`、AppHost、StudioGuiDriver、StudioGuiHost command registry 等正式运行入口复用同一层建模输入 readiness；shell 只负责 notice、focus 和用户反馈，不在各入口复制另一套输入判断
 - 负责在 GUI shell 层提供用户操作与求解审计输出；默认 stderr 日志只作为开发态 smoke 和诊断入口，不替代未来正式审计 / telemetry 设计
-- 负责遵守 `eframe` / `winit` 事件循环约束：Windows 事件循环在主线程创建；干净且无在途任务的最后窗口 close 不得被 `CancelClose` 拦截，关闭前清理逻辑窗口并停止当帧 fallback 布局；脏工作区 close 必须先确认保存 / 舍弃 / 取消
+- Windows 在主线程创建 `eframe` / `winit` 事件循环。等待确认导出覆盖时，窗口关闭与 `Cmd+Q` 均保留弹窗。其余关闭条件满足后，干净且空闲的最后一个窗口清理逻辑窗口并结束当帧布局，脏工作区须先确认。
 - 负责桌面窗口渲染后端选择：macOS 开发态使用 `eframe/wgpu` + Metal backend；裸二进制系统日志后续由 `.app` bundle / `Info.plist` / 签名打包流程治理
 
 不应承担：
@@ -77,7 +77,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - Home 是默认首页，不读取 `SolveSnapshot` 或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
 - `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`，不写 recent；命中当前路径的 recent 卡片沿用磁盘缓存并更新状态，点击直接返回 workspace。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
 - `StudioGuiWindowHomePreviewModel` 区分小图、计数与不可用。真实工程超过 6 单元不投影节点 / 边；独立当前卡片取快照计数。小图仅连通单向链画箭头，其余无箭头。预览最多两行，名称省略并保留完整提示 / 辅助功能文本，窄区改计数。示例沿用标题投影，未知物流数不补造；读取 / 缓存策略保持。
-- 新建 / 打开 / 关闭消费 `ProjectSaveState`；确认绑定当前状态，过期重验，取消 / 失败保留现场，见 [生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)。Home 返回只切页；保存不提交草稿，有草稿不自动关闭。
+- 新建、打开、关闭读取 `ProjectSaveState`。关闭流程中的保存、另存重试与格式升级都复核工程及草稿。取消或失败保留现场。保存只写入已提交输入，仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 - 进入 case 后，第一层只保留 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 主入口、当前项目摘要和必要状态。普通空白项目选齐 package 和至少一个项目组分前，`流程图` 入口不可用；禁用原因必须来自 Property page DTO 的同一 readiness。
 - `物性 / 流程图 / 流程运行 / 流程结果` screen 下方分别消费 `window.property_context_toolbar`、`window.flowsheet_context_toolbar`、`window.run_context_toolbar` 和 `window.result_context_toolbar`。工具栏只展示当前 screen 的主路径命令和状态，不展开调试命令全集；`流程运行` 工具栏不重复 Monitor 状态 chip，`流程结果` 工具栏不把所有 stream / unit focus command 展开成长按钮。
 - 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、运行审阅、诊断和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树，项目级输入在独立 `物性` 页编辑；两处使用同源物性包标签。

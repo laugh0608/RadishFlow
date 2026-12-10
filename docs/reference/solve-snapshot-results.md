@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-09
+更新时间：2026-12-10
 
 ## 目的
 
@@ -304,7 +304,9 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 
 结果 DTO 数值始终为 SI。常规数量按 U3 生成 6 位有效数字文本；方法证据保留各自科学计数法与精度，不能把文本当成无损 SI 协议；缺失和转换错误分开表示，温差不使用绝对温度偏移。`light_text_export()` 返回结构化错误或完整文本，转换失败不会生成带错误占位的成功产物。
 
-文本头包含 `snapshot_id`、`sequence`、`document_revision`、状态与摘要，以及 `display_units`、`number_format`。结果页和 Runtime 复用输出操作；发起时、剪贴板写入或文件选择器之前捕获工程身份、快照、项目单位和完整文本，不使用 Inspector 临时覆盖。等待期间显示单位变化不重写已捕获文本；文件写入前复验当前工作区、执行身份、快照及 revision；相同文档 ID / revision 的重开仍拒绝旧输出。平台选择器、覆盖和失败恢复契约见 [B2-1](../topics/results-review-diagnostics.md#b2-1轻量结果输出闭环)。
+文本头包含 `snapshot_id`、`sequence`、`document_revision`、状态与摘要，以及 `display_units`、`number_format`。结果页和 Runtime 共用输出操作。复制、TXT 和回流 CSV 按钮绑定界面上显示的 `FlowResultGuard`。按住期间收到新快照，或重开工程后遇到相同快照编号，旧点击均失效。 [快照更换回归与实窗验收](../devlogs/2026-12/2026-W50.md#2026-12-10-af5-流程快照更换期间的复制与导出)
+
+复制或选路前捕获工程身份、快照、项目单位及输出内容。TXT 采用发起时的项目单位，回流 CSV 使用 SI。检查器的临时单位覆盖及等待期间的单位变更均不改写已捕获文本。文件写入前再次核对当前工作区、执行身份、快照及修订。 [选择器、覆盖与失败恢复](../topics/results-review-diagnostics.md#b2-1轻量结果输出闭环)
 
 稳定 section 口径：
 
