@@ -79,7 +79,7 @@
 ### 后续事项
 
 - [ ] 功能完善、准备正式发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、出口修复及 Flash 端口恢复。
-- VoiceOver 留到最后阶段。实窗先告知。UTM 同时最多运行一台。
+- VoiceOver 后置，实窗先告知。本机无 Windows / Linux UTM。
 - 插件运行时、具体许可政策、公共 API 与完整报告继续按独立规划推进。
 
 ## 当前能力基线
@@ -129,7 +129,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 ## 按需阅读
 
 - 文档总索引与篇幅治理：`docs/README.md`
-- Agent 协作、授权与验证选择：`docs/development/agent-collaboration.md`
+- [协作与本机测试](../development/agent-collaboration.md#本机测试环境)
 - 开发专题与能力索引：`docs/topics/README.md`
 - 未排期账户与联合登录规划：`docs/topics/platform/account-and-federated-login.md`；实现前完成 M0 范围与架构决策。
 - 插件与许可边界：[插件系统](../architecture/simulation-platform.md#插件系统)、[授权分层](../architecture/auth-entitlement-architecture.md#软件许可产品授权与操作权限)；公共凭据、资源权限与计算限额见 [公共 API 专题](../topics/platform/public-api-and-access-control.md)。
