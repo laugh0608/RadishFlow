@@ -89,8 +89,12 @@ impl ReadyAppState {
     pub(super) fn report_stale_departure(&mut self) {
         self.project_open.notice = Some(ProjectOpenNotice {
             level: ProjectOpenNoticeLevel::Warning,
-            title: "操作尚未执行".into(),
-            detail: "工程、显示设置或未提交输入已变化；已保留编辑，请重新检查影响后确认。".into(),
+            title: locale::tr(self.locale, "操作尚未执行", "Confirmation expired").into(),
+            detail: locale::tr(
+                self.locale,
+                "工程、显示设置或未提交输入已变化。已保留编辑，请重新检查影响后确认。",
+                "The project, display settings or unsubmitted inputs changed. Review your edits and confirm again.",
+            ).into(),
         });
     }
 

@@ -64,7 +64,7 @@ impl ReadyAppState {
     }
 
     pub(super) fn save_project_as_from_picker(&mut self) -> bool {
-        if !self.project_dialogs_available() {
+        if !self.validate_save_during_close() || !self.project_dialogs_available() {
             return false;
         }
         let Some(path) = self.project_file_picker.pick_save_project_file() else {
@@ -166,6 +166,9 @@ impl ReadyAppState {
         let Some(pending) = self.pending_format_upgrade.take() else {
             return false;
         };
+        if !self.validate_save_during_close() {
+            return false;
+        }
         let PendingFormatUpgrade::Legacy {
             review,
             compatibility,
@@ -305,6 +308,9 @@ impl ReadyAppState {
         else {
             return false;
         };
+        if !self.validate_save_during_close() {
+            return false;
+        }
         match action {
             SaveAsAction::Retry => self.request_save_project_as(path, true),
             SaveAsAction::Overwrite {
