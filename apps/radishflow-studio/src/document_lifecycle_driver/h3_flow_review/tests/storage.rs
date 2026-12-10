@@ -286,19 +286,28 @@ fn h3_flow_storage_reopens_both_pure_water_loads_with_only_formal_references() {
 #[test]
 fn h3_flow_storage_rejects_changed_source_target_and_preview_without_writing() {
     let fixture = Fixture::new();
-    let original = fs::read(&fixture.path).unwrap();
+    let mut original = fs::read(&fixture.path).unwrap();
+    original.resize(original.len() + 32 * 1024, b' ');
+    fs::write(&fixture.path, &original).unwrap();
     let mut review = fixture.solved();
     let target = target(&fixture);
     fs::write(&target, &original).unwrap();
     let prepared = prepare(&review, &target);
     let mut changed = original.clone();
-    changed.push(b'\n');
+    *changed.last_mut().unwrap() = b'\n';
     fs::write(&fixture.path, &changed).unwrap();
     assert_code(
         review.save_association(&prepared, true).unwrap_err(),
         "source_changed",
     );
     assert_eq!(fs::read(&fixture.path).unwrap(), changed);
+    assert_eq!(fs::read(&target).unwrap(), original);
+
+    fs::remove_file(&fixture.path).unwrap();
+    assert_code(
+        review.save_association(&prepared, true).unwrap_err(),
+        "source_changed",
+    );
     assert_eq!(fs::read(&target).unwrap(), original);
 
     fs::write(&fixture.path, &original).unwrap();

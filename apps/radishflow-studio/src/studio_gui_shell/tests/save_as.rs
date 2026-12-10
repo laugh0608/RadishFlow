@@ -245,7 +245,9 @@ fn save_as_overwrite_rejects_workspace_edits_and_rechecks_after_upgrade_prompt()
     let source = equipment_storage::v3_file("save-as-workspace-review", false);
     let target = source.with_file_name("copy.rfproj.json");
     let original = fs::read(&source).unwrap();
-    fs::write(&target, &original).unwrap();
+    let mut target_bytes = original.clone();
+    target_bytes.resize(target_bytes.len() + 32 * 1024, b' ');
+    fs::write(&target, &target_bytes).unwrap();
     let mut app = ready_app_state(&StudioRuntimeConfig {
         project_path: source.clone(),
         ..synced_workspace_config()
@@ -266,15 +268,15 @@ fn save_as_overwrite_rejects_workspace_edits_and_rechecks_after_upgrade_prompt()
     app.confirm_pending_save_as_overwrite();
     assert!(app.pending_format_upgrade.is_none());
     assert_eq!(app.project_departure_checkpoint(), edited);
-    assert_eq!(fs::read(&target).unwrap(), original);
+    assert_eq!(fs::read(&target).unwrap(), target_bytes);
 
     app.equipment_command(rf_ui::engineering::editor::EquipmentEditorCommand::CreateRatingTask);
     let with_rating = app.project_departure_checkpoint();
     app.request_save_project_as(target.clone(), true);
     app.confirm_pending_save_as_overwrite();
     assert!(app.pending_format_upgrade.is_some());
-    let changed = [original.as_slice(), b"\n"].concat();
-    fs::write(&target, &changed).unwrap();
+    *target_bytes.last_mut().unwrap() = b'\n';
+    fs::write(&target, &target_bytes).unwrap();
     assert!(!app.confirm_format_upgrade());
     assert_eq!(app.project_departure_checkpoint(), with_rating);
     assert!(
@@ -286,7 +288,7 @@ fn save_as_overwrite_rejects_workspace_edits_and_rechecks_after_upgrade_prompt()
     );
     assert!(app.project_open.recent_projects.is_empty());
     assert!(!studio_layout_path_for_project(&target).exists());
-    assert_eq!(fs::read(&target).unwrap(), changed);
+    assert_eq!(fs::read(&target).unwrap(), target_bytes);
     assert_eq!(fs::read(&source).unwrap(), original);
     fs::remove_dir_all(source.parent().unwrap()).unwrap();
 }

@@ -142,8 +142,9 @@ pub(super) fn save_target_fingerprint(path: &Path) -> rf_types::RfResult<Option<
         rf_types::RfError::invalid_input(format!("inspect save target {}: {error}", path.display()))
     };
     match std::fs::metadata(path) {
-        Ok(metadata) if metadata.is_file() => std::fs::read(path)
-            .map(|bytes| Some(rf_store::sha256_hex(&bytes)))
+        Ok(metadata) if metadata.is_file() => std::fs::File::open(path)
+            .and_then(rf_store::sha256_reader_hex)
+            .map(Some)
             .map_err(inspect_error),
         Ok(_) => Err(rf_types::RfError::invalid_input(format!(
             "save target {} is not a regular file",

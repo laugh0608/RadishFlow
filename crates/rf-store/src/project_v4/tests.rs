@@ -264,8 +264,20 @@ fn unsupported_targets_and_new_target_races_are_protected() {
     let project = ProjectV4Read::Editable(Box::new(fixture()));
     let prepared = prepare_write(&path, &project, FileOverwritePolicy::Forbid).unwrap();
     fs::write(&path, "unrelated bytes").unwrap();
-    assert!(write_prepared(&prepared, true).is_err());
+    assert_eq!(
+        write_prepared(&prepared, true)
+            .unwrap_err()
+            .context()
+            .diagnostic_code(),
+        Some("store.project.save_target_changed")
+    );
     assert_eq!(fs::read_to_string(&path).unwrap(), "unrelated bytes");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let error = write_prepared(&prepared, true).unwrap_err();
+    assert!(error.to_string().contains("inspect project save target"));
+    assert!(error.context().diagnostic_code().is_none());
+    fs::remove_dir(&path).unwrap();
     let mut value: Value = serde_json::from_str(&json_project(fixture())).unwrap();
     value["simulation"]["steadyStatePlan"]["method"]["version"] = json!(99);
     let raw = value.to_string();

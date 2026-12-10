@@ -22,14 +22,13 @@ pub(super) fn check_target_changes(
         assert!(notice.detail.contains(&path.display().to_string()));
     };
 
-    // An external edit can preserve both the length and the first SHA-256 blocks.
-    let original = [b'a'; 185];
-    let mut external = original;
-    *external.last_mut().unwrap() = b'b';
-    fs::write(path, original).unwrap();
+    // Only the final byte in a later read buffer changes.
+    let mut external = vec![b'a'; 32 * 1024 + 57];
+    fs::write(path, &external).unwrap();
     select(app, path);
     assert!(pending(app));
-    fs::write(path, external).unwrap();
+    *external.last_mut().unwrap() = b'b';
+    fs::write(path, &external).unwrap();
     confirm(app);
     assert_eq!(fs::read(path).unwrap(), external);
     assert_expired(app);
