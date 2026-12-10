@@ -1,5 +1,7 @@
 use super::*;
 
+mod buttons;
+
 fn current_snapshot(app: &ReadyAppState) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {
     app.platform_host
         .snapshot()

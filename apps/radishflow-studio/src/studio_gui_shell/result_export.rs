@@ -15,6 +15,12 @@ pub(super) struct PendingResultExport {
     target: ExportTarget,
 }
 
+#[derive(Clone, Default)]
+struct SnapshotOutputButtons {
+    guard: Option<radishflow_studio::FlowResultGuard>,
+    generation: u64,
+}
+
 impl ReadyAppState {
     pub(super) fn copy_solve_snapshot_to_clipboard(
         &mut self,
@@ -241,8 +247,24 @@ impl ReadyAppState {
     ) {
         let snapshot = window.runtime.latest_solve_snapshot.as_ref();
         let draft_blocks_output = self.flow_plan_draft_blocks_run_and_output();
+        let guard = snapshot
+            .filter(|_| !draft_blocks_output)
+            .and_then(|s| s.result_guard.as_ref());
+        // A pointer press or keyboard focus belongs to the snapshot drawn at this entry point.
+        let state_id = ui.make_persistent_id("snapshot-output-buttons");
+        let generation = ui.data_mut(|data| {
+            let buttons = data.get_temp_mut_or_default::<SnapshotOutputButtons>(state_id);
+            if buttons.guard.as_ref() != guard {
+                buttons.guard = guard.cloned();
+                buttons.generation = buttons.generation.wrapping_add(1);
+            }
+            buttons.generation
+        });
         ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(snapshot.is_some() && !draft_blocks_output, |ui| {
+            ui.push_id(("snapshot-output", generation), |ui| {
+                if guard.is_none() {
+                    ui.disable();
+                }
                 if ui
                     .small_button(self.locale.text(ShellText::CopySnapshot))
                     .clicked()
