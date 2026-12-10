@@ -2,6 +2,38 @@ use super::*;
 use equipment::CalculationTableFormat as Format;
 use std::path::Path;
 
+pub(super) fn check_close_during_export(app: &mut ReadyAppState, path: &Path) {
+    let ctx = egui::Context::default();
+    let checkpoint = app.project_departure_checkpoint();
+    let original = fs::read(path).unwrap();
+    let quit = egui::RawInput {
+        events: vec![egui::Event::Key {
+            key: egui::Key::Q,
+            physical_key: Some(egui::Key::Q),
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        }],
+        focused: true,
+        ..Default::default()
+    };
+    let close = crate::studio_gui_shell::timer_tests::close_raw_input();
+    for input in [quit, close] {
+        let native_close = input.viewport().close_requested();
+        let output = ctx.run(input, |ctx| app.update(ctx));
+        let commands = &output.viewport_output[&egui::ViewportId::ROOT].commands;
+        assert_eq!(app.logical_window_count(), 1);
+        assert!(!commands.contains(&egui::ViewportCommand::Close));
+        if native_close {
+            assert!(commands.contains(&egui::ViewportCommand::CancelClose));
+        }
+        assert!(app.project_open.pending_close_window_confirmation.is_none());
+        assert!(app.pending_result_export.is_some() || app.equipment.pending_export.is_some());
+        assert_eq!(app.project_departure_checkpoint(), checkpoint);
+        assert_eq!(fs::read(path).unwrap(), original);
+    }
+}
+
 pub(super) fn check_target_changes(
     app: &mut ReadyAppState,
     path: &Path,

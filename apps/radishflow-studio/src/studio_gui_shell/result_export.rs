@@ -339,6 +339,10 @@ impl ReadyAppState {
         });
     }
 
+    pub(super) fn export_overwrite_pending(&self) -> bool {
+        self.pending_result_export.is_some() || self.equipment.pending_export.is_some()
+    }
+
     pub(super) fn render_export_dialogs(&mut self, ctx: &egui::Context) {
         self.render_equipment_export_dialog(ctx);
         let Some(pending) = self.pending_result_export.as_ref() else {

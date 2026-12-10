@@ -41,6 +41,7 @@ impl ReadyAppState {
             || self.unit_settings.is_open()
             || self.pending_format_upgrade.is_some()
             || self.pending_identity_initialization.is_some()
+            || self.export_overwrite_pending()
         {
             return false;
         }

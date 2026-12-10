@@ -216,8 +216,7 @@ impl ReadyAppState {
             || self.browser_navigation_pending()
             || self.pending_input_action.is_some()
             || self.pending_unit_deletion.is_some()
-            || self.pending_result_export.is_some()
-            || self.equipment.pending_export.is_some()
+            || self.export_overwrite_pending()
             || self.equipment.creating_task
             || self.equipment.adoption.is_some()
             || self.equipment.adoption_evidence.is_some()
