@@ -30,9 +30,13 @@ impl FeedMolarFlowBatchView {
         self.reset_check();
     }
 
-    pub(super) fn retain_watched(&mut self, workspace: &rf_ui::WorkspaceState) {
+    pub(super) fn reconcile_selection(&mut self, workspace: &rf_ui::WorkspaceState) {
         let count = self.selected.len();
         self.selected.retain(|reference| {
+            if !self.open {
+                return eligible(workspace, reference);
+            }
+            // Keep disconnected streams visible in an open review to explain the rejection.
             workspace.variable_watch_list.entries().contains(reference)
                 && reference
                     .parse::<StableVariableReference>()
@@ -82,7 +86,7 @@ pub(super) fn render(
 ) {
     let locale = app.locale;
     let workspace = &app.platform_host.modeling_inputs().workspace;
-    state.retain_watched(workspace);
+    state.reconcile_selection(workspace);
     let variables = state.variables(workspace);
     ui.horizontal_wrapped(|ui| {
         ui.heading(tr(locale, "核对批量草稿", "Review flow drafts"));

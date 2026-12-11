@@ -309,6 +309,71 @@ fn watch_batch_active_runs_once_on_committed_flows() {
 }
 
 #[test]
+fn returning_to_the_watch_list_requires_reselecting_a_disconnected_feed() {
+    let (mut app, _project, ids) = fixture();
+    app.locale = StudioShellLocale::En;
+    assert!(!app.save_project());
+    assert!(app.confirm_format_upgrade());
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    open_batch(&mut app, &ctx);
+    let watched = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .variable_watch_list
+        .clone();
+
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed-b");
+    app.dispatch_ui_command("canvas.disconnect_selected_stream_source");
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert!(!workspace.supports_feed_molar_flow_batch_item(&ids[1]));
+    let review = frame(&mut app, &ctx, vec![]);
+    assert!(
+        super::super::tests::text_rects(&review)
+            .iter()
+            .any(|(text, _)| text.contains("no longer eligible"))
+    );
+    activate(&mut app, &ctx, Role::Button, "Back to watch list");
+    let list = frame(&mut app, &ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    let edit = list
+        .nodes
+        .iter()
+        .find(|(_, node)| node.label() == Some("Edit selected flows"))
+        .unwrap();
+    assert!(
+        edit.1.is_disabled(),
+        "a disconnected feed must not count toward the two selected feeds"
+    );
+    assert!(
+        !list
+            .nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Select Feed B flow"))
+    );
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.variable_watch_list, watched);
+    assert_eq!(
+        app.variable_browser.watch.batch.variables(workspace),
+        ids[..1]
+    );
+
+    app.dispatch_ui_command("edit.undo");
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert!(workspace.supports_feed_molar_flow_batch_item(&ids[1]));
+    activate(&mut app, &ctx, Role::CheckBox, "Select Feed B flow");
+    activate(&mut app, &ctx, Role::Button, "Edit selected flows");
+    draft(&mut app, &ids[0], "36 kmol/h");
+    draft(&mut app, &ids[1], "5");
+    activate(&mut app, &ctx, Role::Button, "Check 2 drafts");
+    activate(&mut app, &ctx, Role::Button, "Apply 2 items");
+    assert_eq!(flow(&app), [10.0, 5.0]);
+}
+
+#[test]
 fn stale_watch_reference_cannot_select_a_recreated_stream() {
     let (app, _project, ids) = fixture();
     let mut workspace = app.platform_host.modeling_inputs().workspace.clone();
@@ -333,7 +398,7 @@ fn stale_watch_reference_cannot_select_a_recreated_stream() {
     let mut batch = FeedMolarFlowBatchView::default();
     batch.select(&old_reference, true);
     batch.select(&entries[1], true);
-    batch.retain_watched(&workspace);
+    batch.reconcile_selection(&workspace);
     assert!(matches!(
         batch.rejected,
         Some(FeedMolarFlowBatchError::StaleCheck)

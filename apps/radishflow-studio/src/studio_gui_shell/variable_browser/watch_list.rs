@@ -253,7 +253,7 @@ pub(super) fn render(
 ) {
     let entries = workspace.variable_watch_list.entries();
     let watch = &mut state.watch;
-    watch.batch.retain_watched(workspace);
+    watch.batch.reconcile_selection(workspace);
     let wide = state.mode == BrowserMode::Expanded
         && ui.available_width()
             >= 850.0 * (ui.text_style_height(&egui::TextStyle::Body) / 18.0).max(1.0);
