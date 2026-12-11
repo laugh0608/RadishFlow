@@ -18,6 +18,7 @@
 ## 协作原则
 
 - 开始任务前检查仓库状态，并按任务路由读取最少的相关文档。
+- 规划、设计、实现或验证涉及工程方法、物性数据、参考软件行为或验收案例时，先查本地研究仓 `private-resources/` 的目录和已有审阅。涉及商业参数包、客户模块或私有验收时，查商业仓 `private-commercial/` 的对应入口。判断资料缺口、向项目所有者索取资料或对外查找前，先说明本地查证结果。
 - 回答、解释、审查或诊断请求以只读工作为边界；用户明确要求修改时，再实施范围内的代码或文档变更。
 - 用户未明确要求直接修改时，编写代码前必须先说明方案并等待批准；需求不清或改动会影响架构、阶段边界、接口口径、依赖或验证基线时，也必须先确认。
 - 优先治理根因、长期维护性和系统一致性；不要把最小修复、临时兼容或层层兜底当作默认方案。
@@ -55,6 +56,7 @@
 | 仓库分层与 App 边界 | `docs/architecture/overview.md`、`docs/architecture/app-architecture.md` |
 | 命名、抽象和实现风格 | `docs/development/code-style.md` |
 | Agent 协作、操作授权、验证与文档归位 | `docs/development/agent-collaboration.md` |
+| 私有工程资料、参考软件与商业验收用例 | `docs/development/private-research-resources.md` |
 | CAPE-OPEN / COM 边界与验证 | `docs/capeopen/boundary.md`、`docs/capeopen/pme-validation.md` |
 | 分支、PR、合并与回灌治理 | `docs/adr/0001-branch-and-pr-governance.md` |
 | 文档分类、索引和篇幅 | `docs/README.md` |
