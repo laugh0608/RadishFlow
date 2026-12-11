@@ -292,6 +292,50 @@ fn mixed_recycle_save_reopens_formal_inputs_and_runs_only_on_explicit_request() 
 }
 
 #[test]
+fn mixed_recycle_upgrade_rechecks_plan_and_equipment_drafts_before_first_write() {
+    let dir = Directory::new();
+    let (mut app, source) = source(&dir);
+    let target = dir.0.join("copy.rfproj.json");
+    select(&mut app, selected_m2(500));
+    let assert_stale = |app: &mut AppState, review: PreparedMixedRecycleSave| {
+        let before = app.workspace.clone();
+        let error = review.commit(app, true).unwrap_err();
+        assert_eq!(
+            error.context().diagnostic_code(),
+            Some("workspace.project.save_source_changed")
+        );
+        assert_eq!(app.workspace, before);
+        assert!(!target.exists());
+    };
+
+    let review = prepare_mixed_recycle_save(&app, &target).unwrap();
+    let draft = FlowPlanDraft::new(&app.workspace, selected_m2(20));
+    app.workspace.flow_plan.set_draft(draft);
+    app.workspace.flow_plan.discard_draft();
+    assert_stale(&mut app, review);
+
+    let review = prepare_mixed_recycle_save(&app, &target).unwrap();
+    let workspace = &mut app.workspace;
+    workspace
+        .equipment_editor
+        .dispatch(
+            &mut workspace.engineering,
+            workspace.project_presentation.display_units(),
+            rf_ui::engineering::editor::EquipmentEditorCommand::NewBasis,
+        )
+        .unwrap();
+    assert_eq!(workspace.equipment_editor.pending_count(), 1);
+    assert_stale(&mut app, review);
+    prepare_mixed_recycle_save(&app, &target)
+        .unwrap()
+        .commit(&mut app, true)
+        .unwrap();
+    assert_eq!(app.workspace.equipment_editor.pending_count(), 1);
+    assert!(target.is_file());
+    assert_eq!(fs::read_to_string(source).unwrap(), M1);
+}
+
+#[test]
 fn mixed_recycle_save_as_revalidates_source_and_target_and_can_retry_a_write_failure() {
     let dir = Directory::new();
     let (mut app, source) = source(&dir);

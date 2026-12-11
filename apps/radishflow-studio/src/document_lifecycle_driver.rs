@@ -33,6 +33,27 @@ pub const FILE_SAVE_COMMAND_ID: &str = "file.save";
 pub const FILE_SAVE_AS_COMMAND_ID: &str = "file.save_as";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct ProjectDraftCheckpoint {
+    inspector: rf_ui::InputEditCheckpoint,
+    plan: rf_ui::flow_plan::FlowPlanGeneration,
+    equipment: rf_ui::engineering::EngineeringCheckpoint,
+}
+
+impl ProjectDraftCheckpoint {
+    fn capture(workspace: &rf_ui::WorkspaceState) -> Self {
+        Self {
+            inspector: rf_ui::InputEditCheckpoint::capture(
+                workspace.document.metadata.document_id.as_str(),
+                workspace.document.revision,
+                &workspace.drafts.fields,
+            ),
+            plan: workspace.flow_plan.draft_generation().clone(),
+            equipment: workspace.equipment_editor.checkpoint(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StudioDocumentLifecycleCommand {
     Save,
     SaveAs {

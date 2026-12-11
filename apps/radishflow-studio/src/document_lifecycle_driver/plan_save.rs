@@ -25,6 +25,7 @@ pub struct PreparedFlowPlanSave {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSource {
     plan: FlowPlanEditContext,
+    drafts: ProjectDraftCheckpoint,
     path: Option<PathBuf>,
     file_version: Option<u32>,
     saved_revision: Option<u64>,
@@ -35,6 +36,7 @@ impl SaveSource {
     fn capture(workspace: &WorkspaceState) -> Self {
         Self {
             plan: FlowPlanEditContext::capture(workspace),
+            drafts: ProjectDraftCheckpoint::capture(workspace),
             path: workspace.document_path.clone(),
             file_version: workspace.project_presentation.source_file_version(),
             saved_revision: workspace.last_saved_revision,

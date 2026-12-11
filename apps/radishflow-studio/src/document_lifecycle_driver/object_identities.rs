@@ -5,9 +5,8 @@ use rf_store::{
 };
 use rf_types::FlowObjectIdentities;
 use rf_ui::{
-    InputEditCheckpoint, ProjectPresentationState, WorkspaceState,
-    engineering::EngineeringCheckpoint,
-    flow_plan::{FlowPlanEditContext, FlowPlanGeneration},
+    ProjectPresentationState, WorkspaceState,
+    flow_plan::FlowPlanEditContext,
     project_query::{ProjectInputContext, ProjectQuery},
 };
 
@@ -23,10 +22,8 @@ pub struct PreparedObjectIdentityInitialization {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct InitializationCheckpoint {
     input: ProjectInputContext,
-    drafts: InputEditCheckpoint,
+    drafts: ProjectDraftCheckpoint,
     plan: FlowPlanEditContext,
-    plan_draft: FlowPlanGeneration,
-    equipment_draft: EngineeringCheckpoint,
     presentation: ProjectPresentationState,
     source_path: Option<PathBuf>,
     saved_revision: Option<u64>,
@@ -37,14 +34,8 @@ impl InitializationCheckpoint {
     fn capture(workspace: &WorkspaceState) -> Self {
         Self {
             input: ProjectQuery::new(workspace).input_context(),
-            drafts: InputEditCheckpoint::capture(
-                workspace.document.metadata.document_id.as_str(),
-                workspace.document.revision,
-                &workspace.drafts.fields,
-            ),
+            drafts: ProjectDraftCheckpoint::capture(workspace),
             plan: FlowPlanEditContext::capture(workspace),
-            plan_draft: workspace.flow_plan.draft_generation().clone(),
-            equipment_draft: workspace.equipment_editor.checkpoint(),
             presentation: workspace.project_presentation.clone(),
             source_path: workspace.document_path.clone(),
             saved_revision: workspace.last_saved_revision,
