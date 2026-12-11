@@ -54,6 +54,14 @@ pub(super) enum PendingFormatUpgrade {
     },
 }
 
+fn watch_list_save_summary(locale: StudioShellLocale, count: usize) -> String {
+    match locale {
+        StudioShellLocale::ZhCn => format!("此次会写入 {count} 项关注引用及其顺序。"),
+        StudioShellLocale::En if count == 1 => "This saves 1 watched reference.".to_owned(),
+        StudioShellLocale::En => format!("This saves {count} watched references in list order."),
+    }
+}
+
 impl ReadyAppState {
     pub(super) fn save_project(&mut self) -> bool {
         let snapshot = self.platform_host.snapshot();
@@ -390,8 +398,8 @@ impl ReadyAppState {
             match compatibility {
                 ProjectSaveCompatibility::FlowCapabilities { required, replaces_target_object_identities, replaces_target_variable_watch_list, watch_list_entries, .. } => {
                     if let Some(count) = watch_list_entries {
-                        ui.label(if zh { format!("工程仍为 v4。此次会写入 {count} 项关注引用及其顺序。") } else { format!("The project remains v4. This saves {count} watched references in list order.") });
-                        ui.label(tr(self.locale, "不支持关注清单能力的旧版 Studio 将整份只读打开。可另存新副本以保留原件。", "Older Studio versions without watch list support open this project read-only. Use Save As to keep the original."));
+                        ui.label(watch_list_save_summary(self.locale, count));
+                        ui.label(tr(self.locale, "工程仍为 v4。不支持关注清单能力的旧版 Studio 将整份只读打开。可另存新副本以保留原件。", "The project remains v4. Older Studio versions without watch list support open this project read-only. Use Save As to keep the original."));
                     }
                     if replaces_target_variable_watch_list {
                         ui.strong(tr(self.locale, "目标工程已有的关注清单将被当前清单替换。", "The current watch list will replace the destination project's watch list."));
@@ -534,7 +542,10 @@ impl ReadyAppState {
                 }
                 if let Some(compatibility) = compatibility {
                     ui.label(tr(locale, "保存为 v4。不支持所需能力的旧版本将整份只读打开。", "Save as v4. Older versions without the required capabilities open the entire file read-only."));
-                    if let ProjectSaveCompatibility::FlowCapabilities { required, replaces_target_object_identities, replaces_target_variable_watch_list, .. } = compatibility {
+                    if let ProjectSaveCompatibility::FlowCapabilities { required, replaces_target_object_identities, replaces_target_variable_watch_list, watch_list_entries, .. } = compatibility {
+                        if let Some(count) = watch_list_entries {
+                            ui.label(watch_list_save_summary(locale, count));
+                        }
                         if replaces_target_object_identities {
                             ui.strong(tr(locale, "覆盖可能使目标工程的旧变量引用失效。", "Overwriting can invalidate old variable references."));
                         }

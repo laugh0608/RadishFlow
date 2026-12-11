@@ -26,6 +26,7 @@ pub struct PreparedFlowPlanSave {
 struct SaveSource {
     plan: FlowPlanEditContext,
     drafts: ProjectDraftCheckpoint,
+    watch_list_generation: u64,
     path: Option<PathBuf>,
     file_version: Option<u32>,
     saved_revision: Option<u64>,
@@ -37,6 +38,7 @@ impl SaveSource {
         Self {
             plan: FlowPlanEditContext::capture(workspace),
             drafts: ProjectDraftCheckpoint::capture(workspace),
+            watch_list_generation: workspace.variable_watch_list.generation(),
             path: workspace.document_path.clone(),
             file_version: workspace.project_presentation.source_file_version(),
             saved_revision: workspace.last_saved_revision,

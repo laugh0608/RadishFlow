@@ -180,6 +180,102 @@ fn browser_watch_list_renders_and_rechecks_save_review_and_location() {
 }
 
 #[test]
+fn recycle_watch_list_requires_review_after_its_order_is_changed_and_restored() {
+    use rf_ui::variable_browser::{VariableWatchCommand, VariableWatchDirection};
+    let temp =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("watch-recycle-save").unwrap();
+    let path = temp.path().join("recycle.rfproj.json");
+    std::fs::write(
+        &path,
+        include_bytes!(
+            "../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json"
+        ),
+    )
+    .unwrap();
+    let mut app = app();
+    app.open_project(path.clone(), "watch list source");
+    app.open_variable_browser();
+    synchronize(&mut app);
+    app.request_object_identity_initialization();
+    app.prepare_identity_destination(path.clone());
+    app.confirm_identity_initialization();
+    let original = std::fs::read(&path).unwrap();
+    let mut ordered = Vec::new();
+    for id in ["a-out", "b-out"] {
+        let row = flow_selection(
+            &app,
+            ObjectId::Stream(id.into()),
+            VariableSection::Results,
+            VariableField::Temperature,
+        );
+        ordered.push(app.copy_stable_reference(&row).unwrap());
+        app.edit_browser_watch_list(VariableWatchCommand::Add(
+            references::selected_variable(&row).unwrap(),
+        ));
+    }
+    assert!(!app.save_project());
+    assert!(app.pending_format_upgrade.is_some());
+    for direction in [VariableWatchDirection::Down, VariableWatchDirection::Up] {
+        app.edit_browser_watch_list(VariableWatchCommand::Move {
+            reference: ordered[0].clone(),
+            direction,
+        });
+    }
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .variable_watch_list
+            .entries(),
+        &ordered
+    );
+    assert!(!app.confirm_format_upgrade());
+    assert_eq!(std::fs::read(&path).unwrap(), original);
+    assert!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .variable_watch_list
+            .is_dirty()
+    );
+
+    assert!(!app.save_project());
+    for (locale, summary) in [
+        (StudioShellLocale::En, "2 watched references in list order"),
+        (StudioShellLocale::ZhCn, "2 项关注引用及其顺序"),
+    ] {
+        app.locale = locale;
+        let ctx = egui::Context::default();
+        let mut render = |ctx: &egui::Context| {
+            assert!(app.render_format_upgrade(ctx));
+        };
+        let _ = ctx.run(egui::RawInput::default(), &mut render);
+        let output = ctx.run(egui::RawInput::default(), render);
+        assert!(
+            text_rects(&output)
+                .iter()
+                .any(|(text, _)| text.contains(summary)),
+            "{summary}"
+        );
+    }
+    // Moving the first item up leaves the reviewed order intact.
+    app.edit_browser_watch_list(VariableWatchCommand::Move {
+        reference: ordered[0].clone(),
+        direction: VariableWatchDirection::Up,
+    });
+    assert!(app.confirm_format_upgrade());
+    let mut reopened = self::app();
+    reopened.open_project(path, "saved watch list");
+    let saved = &reopened
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .variable_watch_list;
+    assert_eq!(saved.entries(), &ordered);
+    assert!(!saved.is_dirty());
+}
+
+#[test]
 fn browser_enables_stable_references_on_editable_v4_flow_plans() {
     let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flowsheets");
     for (example, stream) in [
