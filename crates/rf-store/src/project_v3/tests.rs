@@ -3,6 +3,7 @@ use crate::FileOverwritePolicy;
 use rf_types::units::{MeasurementUnit, QuantityKind};
 use serde_json::{Value, json};
 use std::fs;
+use std::sync::atomic::{AtomicU64, Ordering};
 mod adoption;
 mod concentric_tube;
 mod rating;
@@ -49,13 +50,15 @@ fn rejected(value: Value, path: &str) {
     assert!(error.message().contains(path), "{}", error.message());
 }
 fn temp_dir() -> std::path::PathBuf {
+    static NEXT_DIRECTORY: AtomicU64 = AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!(
-        "rf-v3-foundation-{}-{}",
+        "rf-v3-foundation-{}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
-            .as_nanos()
+            .as_nanos(),
+        NEXT_DIRECTORY.fetch_add(1, Ordering::Relaxed)
     ));
     fs::create_dir(&path).unwrap();
     path
