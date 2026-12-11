@@ -180,6 +180,60 @@ fn browser_watch_list_renders_and_rechecks_save_review_and_location() {
 }
 
 #[test]
+fn browser_enables_stable_references_on_editable_v4_flow_plans() {
+    let examples = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/flowsheets");
+    for (example, stream) in [
+        ("two-feed-single-vapor-recycle", "a-out"),
+        ("two-feed-single-vapor-sensible", "b-out"),
+        ("fixed-tp-product-composition-binary-hydrocarbon", "s-fa"),
+        ("fixed-tp-mixed-serial-recycle", "s-ab"),
+    ] {
+        let temp =
+            radishflow_studio::PropertyPackageCacheRoot::temporary("identity-flow-plan").unwrap();
+        let source = temp.path().join("original.rfproj.json");
+        let copy = temp.path().join("copy.rfproj.json");
+        let original = std::fs::read(examples.join(format!("{example}.rfproj.json"))).unwrap();
+        std::fs::write(&source, &original).unwrap();
+        std::fs::write(&copy, &original).unwrap();
+        let mut app = app();
+        app.open_project(source.clone(), "reference source");
+        app.open_variable_browser();
+        synchronize(&mut app);
+        let selection = flow_selection(
+            &app,
+            ObjectId::Stream(stream.into()),
+            VariableSection::Results,
+            VariableField::Temperature,
+        );
+        let plan = app
+            .platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_plan
+            .current()
+            .clone();
+        assert!(app.copy_stable_reference(&selection).is_err());
+        app.request_object_identity_initialization();
+        app.prepare_identity_destination(copy.clone());
+        assert_eq!(std::fs::read(&copy).unwrap(), original);
+        app.confirm_identity_initialization();
+        let reference = app
+            .copy_stable_reference(&selection)
+            .unwrap_or_else(|error| panic!("{example}: {error}"));
+        app.open_project(copy.clone(), "initialized copy");
+        app.reconcile_browser_session();
+        app.open_variable_browser();
+        synchronize(&mut app);
+        app.open_stable_reference(&reference);
+        assert_eq!(app.variable_browser.selected.as_ref(), Some(&selection));
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        assert_eq!(workspace.document_path.as_ref(), Some(&copy));
+        assert_eq!(workspace.flow_plan.current(), &plan);
+        assert_eq!(std::fs::read(&source).unwrap(), original);
+    }
+}
+
+#[test]
 fn browser_stable_reference_enables_saves_reopens_and_locates_without_mutation() {
     let mut app = app();
     app.locale = StudioShellLocale::En;

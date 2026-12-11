@@ -292,6 +292,39 @@ fn mixed_recycle_save_reopens_formal_inputs_and_runs_only_on_explicit_request() 
 }
 
 #[test]
+fn mixed_recycle_identity_initialization_preserves_the_plan_and_refuses_an_m3_target() {
+    let dir = Directory::new();
+    let path = dir.0.join("m2.rfproj.json");
+    let mut app = recycle_case(500);
+    let plan = app.workspace.flow_plan.current().clone();
+    prepare_mixed_recycle_save(&app, &path)
+        .unwrap()
+        .commit(&mut app, true)
+        .unwrap();
+    let before = fs::read(&path).unwrap();
+    let other = dir.0.join("m3.rfproj.json");
+    let m3 = include_bytes!(
+        "../../../../../../examples/flowsheets/fixed-tp-mixed-serial-recycle.rfproj.json"
+    );
+    fs::write(&other, m3).unwrap();
+    assert!(prepare_object_identity_initialization(&app, &other).is_err());
+    assert_eq!(fs::read(&other).unwrap(), m3);
+    assert!(!app.workspace.object_identities_enabled());
+
+    let review = prepare_object_identity_initialization(&app, &path).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), before);
+    assert!(review.replaces_file());
+    review.commit(&mut app).unwrap();
+    let reopened = reopen(&path);
+    assert!(reopened.workspace.object_identities_enabled());
+    assert_eq!(reopened.workspace.flow_plan.current(), &plan);
+    assert!(matches!(
+        read_studio_project(&path).unwrap(),
+        StudioProjectOpen::ReadOnly(_)
+    ));
+}
+
+#[test]
 fn mixed_recycle_upgrade_rechecks_plan_and_equipment_drafts_before_first_write() {
     let dir = Directory::new();
     let (mut app, source) = source(&dir);

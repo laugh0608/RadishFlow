@@ -55,7 +55,9 @@ pub fn prepare_object_identity_initialization(
     }
     let workspace = &app.workspace;
     let allocated = workspace.prepare_object_identities()?;
-    let ProjectV4Read::Editable(mut project) = flow_plan::project(app)? else {
+    let support = plan_save::studio_save_support(workspace.flow_plan.current());
+    let ProjectV4Read::Editable(mut project) = flow_plan::project_with_support(app, support)?
+    else {
         unreachable!("the active workspace is editable")
     };
     project.object_identities = Some(WorkspaceState::project_object_identities(
@@ -63,10 +65,11 @@ pub fn prepare_object_identity_initialization(
         &project.document.flowsheet,
     ));
     let capabilities = project_v4::required_capabilities(&project);
-    let write = project_v4::prepare_write(
+    let write = project_v4::prepare_write_with_support(
         path,
         &ProjectV4Read::Editable(project),
         FileOverwritePolicy::Allow,
+        support,
     )?;
     if write.target_has_object_identities() {
         return Err(RfError::invalid_input(
