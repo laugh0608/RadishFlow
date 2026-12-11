@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-10
+更新时间：2026-12-11
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -77,11 +77,11 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - Home 是默认首页，不读取 `SolveSnapshot` 或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
 - `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`，不写 recent；命中当前路径的 recent 卡片沿用磁盘缓存并更新状态，点击直接返回 workspace。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
 - `StudioGuiWindowHomePreviewModel` 区分小图、计数与不可用。真实工程超过 6 单元不投影节点 / 边；独立当前卡片取快照计数。小图仅连通单向链画箭头，其余无箭头。预览最多两行，名称省略并保留完整提示 / 辅助功能文本，窄区改计数。示例沿用标题投影，未知物流数不补造；读取 / 缓存策略保持。
-- 新建、打开、关闭读取 `ProjectSaveState`。关闭流程中的保存、另存重试与格式升级都复核工程及草稿。取消或失败保留现场。保存只写入已提交输入，仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
+- 新建、打开、关闭读取 `ProjectSaveState`。保存、另存重试与升级确认复核工程及草稿。v4 流程计划还核对清单变更代次。建模输入按已提交值保存，取消、失败或仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 - 进入 case 后，第一层只保留 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 主入口、当前项目摘要和必要状态。普通空白项目选齐 package 和至少一个项目组分前，`流程图` 入口不可用；禁用原因必须来自 Property page DTO 的同一 readiness。
 - `物性 / 流程图 / 流程运行 / 流程结果` screen 下方分别消费 `window.property_context_toolbar`、`window.flowsheet_context_toolbar`、`window.run_context_toolbar` 和 `window.result_context_toolbar`。工具栏只展示当前 screen 的主路径命令和状态，不展开调试命令全集；`流程运行` 工具栏不重复 Monitor 状态 chip，`流程结果` 工具栏不把所有 stream / unit focus command 展开成长按钮。
 - 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、运行审阅、诊断和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树，项目级输入在独立 `物性` 页编辑；两处使用同源物性包标签。
-- 变量浏览器的展开与侧区共用工作区选择、查询及定位。壳层持有视图状态，工程持有有序关注引用；显示值由当前工程及结果资格派生。 [变量浏览器](../topics/variable-and-object-browser.md)
+- 浏览器展开与侧区共用工作区选择、查询和定位。壳层持有视图状态和批次勾选，返回清单按当前 Feed 出口连接复核。工程保存有序关注引用，显示值按当前输入与结果资格读取。 [变量浏览器](../topics/variable-and-object-browser.md)
 - `模块设置` 只消费 `StudioGuiWindowModuleSettingsModel`，从 active unit Inspector detail 派生参数摘要、字段、端口、连接动作和诊断动作；参数摘要不得混入 latest-result。`模块结果` 只消费 `StudioGuiWindowModuleResultsModel`，从 Current `FlowResultRecord` 派生选中单元结果、consumed / produced stream、related steps、diagnostics 和 diagnostic actions。
 - 手动流程受理后「计算过程」跟随本次运行。自动重算、设备校核、独立物料和占用回执保留审阅位置。关闭日志前先轮询任务，在途回原按钮，回收后焦点交给可见页面。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
 - 结果表、复制与导出只读消费 Current `FlowResultRecord`。过期时显示提示。「计算过程」保留所选运行的身份，历史移除后提示不可用。仅当前结果所属运行提供「查看结果」。

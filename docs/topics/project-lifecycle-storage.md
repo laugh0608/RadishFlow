@@ -101,7 +101,8 @@ F5 校核可在提交帧内完成。测试等后台回收后，对照已接收�
 
 ## 接下来的事项
 
-- [x] macOS 已验未保存的 [V-202](../../crates/rf-store/tests/fixtures/project-v3-rating-adoption.json) 工况 JSON 导出。覆盖弹窗拦住 `Cmd+Q` 和关闭按钮。取消保留原字节，确认写入当前工况及修改值，再关闭提示保存。[实窗与读回](../devlogs/2026-12/2026-W50.md#2026-12-11-v-202-未保存工程导出-json)
+- [ ] 在 macOS 实窗复核显热回流副本的首次清单保存与重开。[算例及验收步骤](variable-and-object-browser.md#接下来事项)
+- [x] 未保存的 V-202 工程已验 JSON 覆盖期间的退出、取消、写入和关闭提示。[实窗与读回](../devlogs/2026-12/2026-W50.md#2026-12-11-v-202-未保存工程导出-json)
 - AF1 原生面板不可见继续等现场证据。I5 真实权限及其他原生组合按[既定节点](units/requirements-traceability.md#i5-受控延期与-u3-开工安排)补验，Windows / Linux 保存与重开按平台排期。
 
 ## B0 保存与重开复核（2026-09-13）

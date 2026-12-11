@@ -53,12 +53,12 @@
 
 ### 下一步
 
+- [ ] 优先在 macOS 实窗复核[显热回流清单保存与进料重选](../topics/variable-and-object-browser.md#接下来事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
 - [x] macOS 已验双流股端口对照及[组分查询、引用保护、重开与进料组分核对](../topics/property/component-catalog-and-selection.md)。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
-- [x] 已验 v4 稳定引用与清单保存、VB2 进料批量及 [VB3 CLI 只读首片](../topics/variable-and-object-browser.md)。Q1 暂缓。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
 - [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
@@ -72,7 +72,7 @@
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 
-- [变量与对象浏览器 VB0—VB3](../topics/variable-and-object-browser.md) 后续跨端覆盖衔接 AF4。
+- 变量浏览器已验 v4 引用与清单保存、VB2 进料批量及 VB3 CLI 只读首片。后续跨端衔接 AF4，Q1 暂缓。
 
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景) 按 DT0—DT4 分期，未因本轮架构梳理启动实施。
 
@@ -116,7 +116,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS 12 月 11 日全仓 2,539 项通过、1 项跳过。跨平台原生、I5、PME 与发布验收见专题。
+- macOS 全仓至 `4b8f74cd` 通过 2,539 项、跳过 1 项。`49148f25` 通过 36 项定向测试。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
