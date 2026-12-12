@@ -1,6 +1,6 @@
 # Review Solve Results
 
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -197,7 +197,7 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 
 清单随工程保存与另存，重开可恢复顺序。结果缺失或过期时可定位字段，重新运行后再复制当前值。引用失效时仍保留该项，可查看原因并移除。 [关注清单规则](../topics/variable-browser/watch-list.md)
 
-要批量编辑进料，在清单中勾选至少两条连接到 Feed 出口的「输入／总摩尔流量」，再点「编辑所选流量」。已勾选的流股若断开来源端，核对页会提示原因。返回清单后该项仍在，但勾选已清除。恢复连接后重新勾选，检查草稿并显式应用。
+要批量编辑进料，在清单中勾选至少两条连接到 Feed 出口的「输入／总摩尔流量」，再点「编辑所选流量」。已勾选的流股若断开来源端，核对页会提示原因。返回清单后该项仍在，但勾选已清除。恢复连接后重新勾选，检查草稿并显式应用。保存工程，重开后按 F5 复算。[双进料实窗与 CLI v12 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-双进料显热回流实窗验收)
 
 ## 查看计算来源与结果资格
 
@@ -250,7 +250,9 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 
 ## 当前快照复制 / 导出
 
-顶部 `流程结果` 页提供 `复制当前结果` 与 `导出当前结果...`，与运行结果审阅区的输出入口共用当前工作区查询认定为 Current 的同一份有资格的流程结果。尚未运行、重开后未重跑或结果已过期时，两个入口禁用；重新运行后再输出。文本头包含快照 ID、sequence、`document_revision`、`display_units` 单位身份和 `number_format` 显示格式说明，内容覆盖：
+「流程结果」和运行审阅区只能复制或导出同一份 Current 快照。缺少结果或结果过期时先运行，求解失败时到「流程运行」查看诊断。若提示计划草稿阻止输出，先应用或放弃草稿。「上次复制」与「上次导出」显示当时的快照 ID，当前能否输出以本次结果状态为准。
+
+文本头包含快照 ID、`sequence`、`document_revision`、`display_units` 和 `number_format`。正文包含以下内容。
 
 - 流股摘要
 - Review 摘要：source / intermediate / terminal streams、latest unit results、diagnostics count

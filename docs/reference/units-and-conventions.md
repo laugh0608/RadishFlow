@@ -1,6 +1,6 @@
 # Units And Conventions
 
-更新时间：2026-10-07
+更新时间：2026-12-12
 
 ## 目的
 
@@ -62,7 +62,7 @@ let temperature_k = to_canonical(
 
 ## 当前 MVP 单元参数字段
 
-当前 Unit Inspector 只暴露首批高频单元参数，字段仍使用 SI 单位后缀：
+下表列出检查器中的常用参数。温压字段以 SI 单位为后缀，分流比例为无量纲量。
 
 | 单元 | 字段 | 单位 | 语义 |
 | --- | --- | --- | --- |
@@ -74,16 +74,17 @@ let temperature_k = to_canonical(
 | `Valve` | `outlet_pressure_pa` | `Pa` | 目标 outlet 绝压，不高于已连接 inlet pressure |
 | `Flash Drum` | `outlet_temperature_k` | `K` | flash temperature，同步 liquid / vapor outlet 模板 |
 | `Flash Drum` | `outlet_pressure_pa` | `Pa` | flash pressure，同步 liquid / vapor outlet 模板 |
+| `Splitter` | `outlet_a_split_fraction` | `1` | 分到 A 出口的比例，有限且在 `[0, 1]` 内 |
 
-这些字段属于项目 flowsheet 语义，会通过正式参数提交流写回项目模型。Studio 提交时会同步对应 outlet stream 模板，求解器优先读取单元参数；旧项目或外部项目未设置参数时，底层求解仍可按已有 outlet stream 模板兼容读取。Studio 运行前 readiness 不把这类兼容 fallback 视为用户已提交参数；若检查器字段显示的是模板 / fallback 值但 unit parameter 为空，同值提交仍应生成正式 `SetUnitParameter`。
+Studio 将参数写入工程模型，提交温压时同步对应的出口流股模板。Feed 的温压逐项取已提交的单元参数，未指定时才取流股值。单元参数存在但无效时直接报告问题。其他单元要求显式提交的参数见[运行前必填输入](#studio-运行前必填输入)。
 
 当前不引入完整单元参数表，也不把这些字段扩展成第二套单位系统。
 
 ### 检查器显示值与正式参数
 
-Unit Inspector 中的数值来源需要区分三层：
+检查器按下表区分参数来源。Feed 的有效温压另按上面的优先级检查。
 
-| 层级 | 来源 | 是否满足 readiness |
+| 层级 | 来源 | 是否已显式指定 |
 | --- | --- | --- |
 | 已提交单元参数 | `UnitOperationParameters` 中的字段，例如 `outlet_temperature_k` | 是 |
 | outlet stream 模板值 | 已连接 / 已创建 outlet stream 当前的 `temperature_k` 或 `pressure_pa` | 否，除非用户提交后写入单元参数 |
@@ -97,20 +98,21 @@ Unit Inspector 中的数值来源需要区分三层：
 
 ## Studio 运行前必填输入
 
-Studio 用户可触达的正式运行入口在调用求解前会先检查当前 `Flowsheet` 的通用建模输入。下表描述的是 Studio readiness 的最低要求，不等同于 solver 内部所有数值约束，也不替代结构性连接 / 拓扑诊断：
+Studio 依据当前流程图和已应用计划检查建模输入。拓扑无效时暂不检查依赖连接的进料字段，仍检查项目组分和流股组成。撕裂绑定另由分块计划检查。
 
 | 对象 | 必填输入 | 约束 |
 | --- | --- | --- |
 | Project | `Flowsheet.components` | 至少选择项目组分；composition 引用的 component 必须在项目组分列表中 |
-| Feed source stream | `temperature_k` | 正有限 K |
-| Feed source stream | `pressure_pa` | 正有限 Pa |
-| Feed source stream | `total_molar_flow_mol_s` | 正有限 mol/s |
-| Feed source stream | `overall_mole_fractions` | 非空；所有分率有限且在 `[0, 1]`；总和归一到 `1`；组分必须来自项目组分 |
-| `Heater` / `Cooler` | `outlet_temperature_k`、`outlet_pressure_pa` | 必须通过 Unit Inspector 或项目文件显式进入 `UnitOperationParameters` |
+| Feed 有效温度 | 单元 `outlet_temperature_k` 或流股 `temperature_k` | 有限且大于 0 K，单元值优先 |
+| Feed 有效压力 | 单元 `outlet_pressure_pa` 或流股 `pressure_pa` | 有限且大于 0 Pa，单元值优先 |
+| Feed 出口流股 | `total_molar_flow_mol_s` | 单位 mol/s。固定温压分块、物料 EO 和 Mixed 计划允许有限非负值，其余计划要求逐股有限且大于零 |
+| Feed 出口流股 | `overall_mole_fractions` | 零流量也须有组成。分率须为 `[0, 1]` 内的有限值，总和归一到 `1`，引用已选项目组分 |
+| `Heater` / `Cooler` | `outlet_temperature_k`、`outlet_pressure_pa` | 通常显式提交。单相显热计划可继承压力，指定热负荷时由求解确定出口温度，两种热规格互斥 |
 | `Flash Drum` | `outlet_temperature_k`、`outlet_pressure_pa` | 分别表示 flash temperature / pressure，必须进入 `UnitOperationParameters` |
-| `Mixer` / `Valve` | `outlet_pressure_pa` | 必须进入 `UnitOperationParameters` |
+| `Mixer` / `Valve` | `outlet_pressure_pa` | 显式提交。单相显热计划的 Mixer 可继承压力 |
+| `Splitter` | `outlet_a_split_fraction` | 固定温压分块须显式提交。物料 EO 反算中由计划释放的比例由求解确定 |
 
-Property package 不在这层 readiness 中解析。缺失、缓存不可用或多包歧义继续由正式 run package resolution 和 Run Panel 诊断处理。Material port 绑定缺失、坏 stream reference、重复 source / sink、orphan stream、cycle 等结构性连接 / 拓扑问题也不归入“模型输入未完成”，继续由正式 Run Panel 诊断 / recovery 处理。
+固定温压分块按本次新鲜进料总量检查供料，初始化时要求总量有限且大于零。输入通过后仍须检查方法适用范围。物性包、缓存和授权由运行入口处理。[进料规则与适用范围](../topics/modeling-assistance-and-specifications.md#六类单元的真实契约) · [零流案例](../guides/author-small-cases.md#核对零回流与零进料)
 
 ## 流股组成约定
 

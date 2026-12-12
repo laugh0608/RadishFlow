@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-10
+更新时间：2026-12-12
 
 ## 目的
 
@@ -56,7 +56,11 @@ TXT 头部的 `sequence` 是已接收快照的序号。Studio 的运行号来自
 
 固定压力单气相显热回流使用 `SinglePhaseRecycleSnapshot`。正式流股取闭合后实际生产值，单元复核提供实际消费与产出，`result` 保留撕裂试值和返回值、残差轨迹及能量证据。CLI v12 与 Studio 走同一结果资格链。 [显热回流契约](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流)
 
-QS1 记录撕裂 / 迭代与最终复核；QS2 记录响应、耦合、LU / 条件 / 后向误差；QS3 记录变量 / 方程、规格 / 区间轨迹、条件系统与完整 Jacobian、原值 / 求得比例及实际 I/O。部分失败证据不能作为正式流股发布。方法边界分别见 [QS1-C](../topics/modeling/recycle-project-and-consumers.md)、[QS2-C](../topics/modeling/simultaneous-project-and-consumers.md)、[QS3](../topics/modeling/equation-oriented-block.md)。QS0 独立物料任务与设备结果不属于 FlowResultRecord。
+QS1 的 `PartitionedFlowSnapshot` 按块保留撕裂绑定、初值策略、实际尺度及各次残差。界面从本次报告读取初值，按项目单位显示。零组分流量初值与显式初值分别标注。末次试值总流量为零时，显示本次求得的新鲜进料 ID 及试值组成。修改草稿不会重写这些读数。[初值与实际运行](../guides/author-small-cases.md#对照回流初值草稿与实际运行)
+
+每完成一次迭代或独立复核，求解器在该块的同一条轨迹追加一个样本，更新末次完整求值的试值、返回值和逐组分残差。下一次求值中断时，已有样本保留在诊断中。最后一次预算内迭代达标仍须另做一次独立复核。只有整图成功才发布生产者流股。[执行与中断回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
+
+QS2 记录响应、耦合、LU / 条件 / 后向误差；QS3 记录变量 / 方程、规格 / 区间轨迹、条件系统与完整 Jacobian、原值 / 求得比例及实际 I/O。部分失败证据不能作为正式流股发布。方法边界分别见 [QS1-C](../topics/modeling/recycle-project-and-consumers.md)、[QS2-C](../topics/modeling/simultaneous-project-and-consumers.md)、[QS3](../topics/modeling/equation-oriented-block.md)。QS0 独立物料任务与设备结果不属于 FlowResultRecord。
 
 QS4 的 M1、M2、M3 均使用 `MixedFlowSnapshot`，保留 Local / EO 分块、原身份的跨块边界、实际单元复核和全局分量衡算。M2 另带实际撕裂尺度、候选与独立复核的残差轨迹，以及最后一轮汇端消费的假设值和源端的实际返回值。闭合和全局分量衡算通过后，正式流股取复核轮的实际生产值。 [QS4 验收契约](../topics/modeling/mixed-partition-execution.md#m2首个跨块回流算例与验收)
 

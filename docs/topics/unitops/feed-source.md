@@ -1,6 +1,6 @@
 # Feed / 进料源专题
 
-更新时间：2026-11-23
+更新时间：2026-12-12
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -22,16 +22,16 @@
 - 用户能在普通空白项目中放置 Feed、补齐 source stream 状态、连接下游单元并运行。
 - Feed 不承担完整物料数据库、边界条件调度或动态扰动。
 
-## 规划衔接（尚未实现）
+## 输入与检查依据
 
-2026-09-16：Feed 的温压流量输入未来复用 [单位系统](../units-and-quantity-system.md)，核心 SI / 摩尔基准不变；缺参数和来源区分接入 [规格与辅助](../modeling-assistance-and-specifications.md)，不把模板默认值视为已提交规格。
+项目用 SI 存储温压和流量，输入与回显遵循[单位系统](../units-and-quantity-system.md)。[规格检查](../modeling-assistance-and-specifications.md#六类单元的真实契约)优先使用已提交的单元温压，未覆盖项取出口流股。总摩尔流量与组成取自出口流股。
 
 ## 当前实现快照
 
 已完成：
 
 - `Feed(outlet)` canonical material port。
-- Feed source stream 的 temperature、pressure、total molar flow 和 overall composition 进入 readiness。
+- 运行前按[已应用计划](../../reference/units-and-conventions.md#studio-运行前必填输入)检查每股进料。固定温压分块回流允许单股停供，仍须提供有效温压与归一组成。两股都停供时，在初始化阶段报告 `solver.partitioned.nonpositive_fresh_flow`。
 - Stream Inspector 可编辑基础 SI 字段和组成条目。
 - 缺 source stream 或 composition 时 readiness 能定位到具体 stream / unit。
 - Rust Core 已支持显式单相显热 Feed，复用有效温压与物料输入。缺热容可定位到组分与流股，温压越界时拒绝执行。既有 Feed 继续使用原序贯与物性入口。 [模型与适用域](../../thermo/mvp-model.md#单相稳态显热模型rust-core)
@@ -61,7 +61,7 @@
 
 ### 数据与状态
 
-- Feed 输入写入项目文档中的 stream state，不由 UI 私有缓存保存。
+- 项目文档保存 Feed 单元显式温压和出口流股状态。运行按上述优先级取值，界面草稿须先提交。
 - 单位继续使用 SI：K、Pa、mol/s、mole fraction。
 - 组成表达以当前项目组分为边界，不从 Feed 自行扩展组分数据库。
 
@@ -90,6 +90,7 @@
 - Feed 能从空白项目放置并生成 outlet stream。
 - 缺少 source stream 状态时不能被误判为可运行。
 - 保存 / 重开后 Feed 输入不丢失。
+- [双进料固定温压回流](../../guides/author-small-cases.md#核对零回流与零进料)分别核对 A、B 单独供料与全部停供。恢复供料并成功复算后才可输出新结果。
 - Feed result 与 downstream consumed stream 数值一致。
 
 ## 验证计划

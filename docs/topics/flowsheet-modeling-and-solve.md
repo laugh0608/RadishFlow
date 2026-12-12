@@ -4,7 +4,7 @@
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
-2026-09-13 起，以 [Studio 基础功能切片](studio-main-workflow.md#基础功能完善切片) 复核和完善编辑 / 连接闭环。下文受控端口与无回路限制描述现有基线；扩展端口选择或连接规则前在本专题定义相应范围和验收。长期动态、瞬态和多求解策略见 [模拟平台规划](../architecture/simulation-platform.md)，不属于本次基础编辑实现。
+[基础编辑](studio-main-workflow.md#基础功能完善切片)的普通重连只提供无环候选。显式连接允许人工闭环，执行能力由已应用计划判断。动态与瞬态见[模拟平台规划](../architecture/simulation-platform.md)。
 
 执行计划按真实依赖分块，已支持[限定范围的回流块](modeling/recycle-and-block-execution.md)。变量浏览树与画布分组不直接决定求解树。通用[递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)和塔模型仍属后续规划。
 
@@ -37,11 +37,11 @@
 
 后续涉及具体单元行为、参数、端口、结果或诊断时，应优先更新对应子专题；本文件只保留跨单元的建模 / 求解边界。
 
-## 规划衔接（尚未实现）
+## 规划衔接与实施范围
 
-2026-09-29 确认 [QS0—QS4](modeling/solver-strategies-and-assembly.md#分阶段切片)，细化 P3 的分块 SM / 循环和 P4 的联立模块、EO 与混合分区。工程模型保持同源，计算任务明确固定量、未知量和规格，运行装配拥有方程映射与数值工作区；切换策略重验能力和规格。与下述 DS 设计规格求解共用残差及诊断语义，但不把完整 EO 作为单目标反算前置。
+2026-09-29 确认的 [QS0—QS4](modeling/solver-strategies-and-assembly.md#分阶段切片) 已按限定范围接入。工程模型保持同源，计算任务声明固定量、未知量和规格，运行装配拥有方程映射与数值工作区。切换策略重新检查能力和规格。下述 DS 设计规格求解可复用残差和诊断语义。
 
-2026-09-29 明确模型定义、工程实例和运行实例的分离，以及内建目录 / 工厂先行、外部加载后续的 [MC0—MC3](modeling/model-catalog-and-runtime.md#分阶段切片)。AF2a 已将六类单元的专属构造与参数解释归入 `rf-unitops::catalog`，UI 与 solver 共用目录，原 kind 保持；求解器负责拓扑、执行计划及结果汇总，循环收敛仍待实现。目录发现不等于设备已实例化，设备创建也不等于具备所选求解策略能力；此规划不改变当前连接、项目格式或 U2 优先级。
+按 [MC0—MC3](modeling/model-catalog-and-runtime.md#分阶段切片) 分离模型定义、工程实例与运行实例。AF2a 已让 UI 和求解器共用 `rf-unitops::catalog`。创建单元后仍须检查计划能力。求解器负责拓扑、分块、迭代与结果汇总，固定温压回流支持每块一条显式撕裂边及多块串联。
 
 2026-09-16 确认后续 [规格分析与建模辅助](modeling-assistance-and-specifications.md) 复用本专题的 readiness、连接诊断与正式命令。就绪、规格完整性、结构自由度和数值诊断分层，未分析不返回伪零自由度。[设备工程](equipment-design-and-rating.md) 只读引用与实际回写流程分别处理；影响出口 / 压降的采纳经正式重算，不能把一次单向回填视为收敛。
 
@@ -96,6 +96,7 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 - 支持 `Feed -> Flash Drum`。
 - 支持 `Feed -> Heater/Cooler/Valve -> Flash Drum`。
 - 支持 `Feed + Feed -> Mixer -> Flash Drum`。
+- 可[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)，保存为 v4，重开后显式复算。
 - Feed source stream T/P/F/z、composition 归一和必要单元参数进入 readiness。
 - Canvas suggestion 可显式接受连接或创建 outlet stream。
 - Unit Inspector 参数与单元显示名称提交走正式文档命令，并支持保存 / 重开 / rerun。
@@ -105,7 +106,7 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 
 - 受控连接恢复已满足当前 MVP，但不是自由连线编辑器。
 - Cooler / Valve 有 focused 覆盖，但不新增同构 Home 作者入口。
-- 完整回路、塔器、动态模拟和复杂单元均未进入当前阶段。
+- 通用多撕裂回路、塔器、动态模拟和复杂单元仍待后续评审。
 
 ## 用户路径
 
@@ -141,13 +142,13 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 - `rf-model` 承载对象模型，不承载求解策略或 COM 语义。
 - `rf-flowsheet` 承载 graph / port / connection 校验。
 - `rf-unitops` 围绕 `MaterialStreamState` 和单元参数。
-- `rf-solver` 承载顺序模块法执行。
+- `rf-solver` 按已应用计划装配和执行相应的稳态求解方法。
 - Studio 只通过 document command 和 presentation 消费这些能力。
 
 ### 命令与接口
 
 - 实际建模修改必须进入 `DocumentCommand` / command history；GUI 与统一变量写入共享输入事务，相同有效输入不新增历史或修订。
-- 应用内创建 / 连接 / 运行复用既有路径；连接执行重建本地候选并校验端点，不把候选生成当作完整拓扑验证。调用前置条件见 [B3-3](studio-main-workflow.md#b3-3受控创建连接与运行调用)；CLI 当前仅接入已有项目参数写入与运行，尚不接受创建 / 连接请求。
+- 普通连接重建候选并校验端点，见 [B3-3](studio-main-workflow.md#b3-3受控创建连接与运行调用)。Studio 与 [CLI v4](../reference/headless-cli-v4-v6.md#qs1-c-cli-v42026-10-31已实现) 的显式连接允许闭环，拒绝覆盖占用端口。能提交连接不保证能求解。
 - Canvas pending edit 在提交前不写项目语义。
 - 连接 suggestion 的接受动作必须明确是连接流股还是创建流股。
 - readiness 不扩成第二套 solver。
@@ -371,14 +372,12 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS [Q3](modeling/recycle-and-block-execution.md#验证矩阵) 核对同股重复绑定时拒绝打开，保留当前工程与结果。
+- [ ] macOS [Q3](modeling/recycle-and-block-execution.md#验证矩阵) 同一流股重复绑定时拒绝打开，保留原工程与结果。
+  1. 打开有效的固定温压回流工程，按 F5 取得 Current，记录工程路径、输入修订、已应用计划与快照 ID。
+  2. 尝试打开 `tears` 中含重复 `streamId` 的 v4 副本。核对格式错误、上述信息不变、原结果仍为 Current，两份文件均未改写。
+  3. 对照 `tears: []` 和同块不同流股，确认两者可打开、未就绪，纠正绑定后可复算。
 - [x] macOS 已验[撕裂后仍有环](../guides/author-small-cases.md#恢复串联回流)、[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。
-- [x] macOS 已验[回流初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)。[Q6 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流初值与尺度草稿保护)
-- [x] macOS 已验[高回流收敛与迭代预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)。[Q5 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
-- [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)。[Q2 重开复算](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流显式初值)
-- [x] macOS 已验[零回流与零进料](../guides/author-small-cases.md#核对零回流与零进料)。[Q4 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流零流边界)
-- [x] macOS 已验[全回流与高回流失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)。[Q5 / Q6 运行与输出](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压全回流与高回流失败恢复)
-- [x] macOS 已验[断开撕裂流股后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[保留绑定与输入](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂边复接)
+- [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)、[初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)、[零流](../guides/author-small-cases.md#核对零回流与零进料)、[高回流与预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)、[失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)及[断开后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[分项记录与 CLI v4 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
 - [x] macOS 已验[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)，覆盖[显式连接](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)、端口占用、创建产品与 v4 重开复算。[实窗与回归](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)
 - [x] 双进料 Mixer 已验[重连候选与画布端口联动](#重连候选与画布端口联动)。
 - [ ] Windows / Linux 原生验证节点补验单元重命名输入、撤销 / 重做、原生另存、重开及复算。

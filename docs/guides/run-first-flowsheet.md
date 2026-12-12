@@ -1,6 +1,6 @@
 # Run First Flowsheet
 
-更新时间：2026-12-06
+更新时间：2026-12-12
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -261,7 +261,8 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 - 文档态流股组成是否未归一到 1
 - 当前运行环境下是否出现多包可选且未显式指定 package
 - 项目是否被改成了不完整连接或不一致端口绑定
-- Feed source temperature / pressure / molar flow 是否为正有限 SI 值，Feed composition 是否引用已选择项目组分并归一；Flash Drum flash temperature / flash pressure、Heater / Cooler outlet temperature / pressure、Mixer / Valve outlet pressure 等必要参数是否已经提交
+- 本文的无环示例要求 Feed 有效温度、压力和总摩尔流量均为有限正值，组成引用已选组分并归一。另用固定温压分块回流时，参见[单股停供与全部停供](author-small-cases.md#核对零回流与零进料)。
+- Flash Drum、Heater 和 Cooler 是否已提交出口温压，Mixer 和 Valve 是否已提交出口压力。
 - Mixer / Heater / Cooler / Valve outlet pressure 是否高于已连接 inlet pressure 约束。若越界值已存在于项目文档，运行诊断会归类为 `solver.step.parameter`
 - 已连接到下游单元的 stream 是否已经写入至少一项 overall mole fraction；若缺少可消费组成，运行诊断会归类为 `solver.step.stream_input`，并应优先定位到相关 stream 和 inlet port
 - 上下文工具栏中的 `运行当前流程` 是否处于 disabled 状态，以及 hover 文案给出的原因
@@ -273,7 +274,7 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 - 不在运行前偷偷改写文档
 - 优先通过结构化诊断暴露问题
 - Run Panel recovery action 只执行明确的局部恢复；不能自动修复时，应聚焦到相关 unit / port / stream，帮助用户进入可编辑位置
-- 修正错连时先选中流股，只断开需要更换的一端，再从合法端口中重连
+- 普通重连只列无环候选。修正错连时，选中流股并断开需要更换的一端，再选空闲端口。复接回流时用「流程运行」中的[显式连接](author-small-cases.md#接回断开的撕裂流股)，核对原流股 ID 与源汇端口。
 - 开发态 stderr 只作为 smoke 和排查辅助，不替代顶部 `流程运行` screen、底部 `运行日志` 或底部 `诊断` 中的用户可见诊断
 
 连接类诊断当前应按下面理解：

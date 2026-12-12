@@ -1,6 +1,6 @@
 # Studio Quick Start
 
-更新时间：2026-12-10
+更新时间：2026-12-12
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -229,15 +229,17 @@ macOS 工程撤销 / 重做使用 `⌘Z / ⇧⌘Z`，保留 `⌘Y`；Windows / L
 
 ## 固定温压回流与物料方程
 
-在 `流程运行` 页检查计划并按 F5：QS1 为撕裂分块 SM，QS2 为仿射联立，QS3 为物料 EO 正向 / 单比例反算；热 / 相平衡不在这些方程范围。计划独立 Apply / Undo / Redo，保存为 v4，重开后须重算。QS0“物料衡算（独立任务）”不替换流程结果。
+在「流程运行」应用计划，再按 F5。QS1 为固定温压分块回流，QS2 为仿射联立，QS3 为物料 EO 正向或单比例反算。这三种物料计划均不求解热量和相平衡方程。计划可独立撤销和重做。保存为 v4 后，重开须重新运行。QS0「物料衡算（独立任务）」单独计算，保留原流程结果。
+
+[搭建固定温压回流](author-small-cases.md#从空白工程搭建固定温压回流)时，先确认源汇端口，再为每个循环块选择一股回流。若提示切开后仍有环，先核对[串联连接](author-small-cases.md#恢复串联回流)。
 
 [EO 示例](../../examples/flowsheets/fixed-tp-material-eo-binary-hydrocarbon.rfproj.json)目标 1.5 mol/s，求得比例约 0.526315789474。只有显式采纳才改原输入；随后 Stale、反算计划保留且不自动运行。正向重算须移除释放量和目标、应用后再 F5。更多示例与边界见 [QS3](../topics/modeling/equation-oriented-block.md)。
 
 ## 变量浏览与无界面运行
 
-在 `工具 → 变量浏览器` 按对象搜索输入、结果和动作说明，并定位检查器编辑。浏览器只读，不展示未提交草稿；缺结果明确标识，旧结果保留来源但隐藏数值，重跑后恢复当前结果。
+在「工具 → 变量浏览器」查找输入与结果。支持的输入可单独编辑，也可在[关注清单](review-solve-results.md#用关注清单复核关键变量)批量修改进料总摩尔流量。工程保存清单及顺序。断开来源端后，恢复连接须重新勾选。结果只读，旧结果保留来源并隐藏数值。
 
-`--headless inspect` / `run` 使用 v1／v2，`query` / `execute` 使用 v3—v7。v8 的 `query` 仅支持 JSON 查询 `stable_variable`，v8 的 `execute` 在读取工程前即拒绝。CLI 使用 SI，新版执行只改内存，运行和确认须显式请求。 [CLI 参考](../reference/headless-cli.md)
+`--headless inspect` / `run` 沿用 v1 / v2。`query` / `execute` 按任务选版本，例如 v4 固定温压回流、v12 显热回流。v8 只查询 `stable_variable`。CLI 使用 SI，修改只作用于请求内的工程副本。[各版能力与示例](../reference/headless-cli.md#版本与兼容边界)
 
 ## 单元参数与连接诊断
 
@@ -252,7 +254,7 @@ macOS 工程撤销 / 重做使用 `⌘Z / ⇧⌘Z`，保留 `⌘Y`；Windows / L
 
 `Mixer / Heater / Cooler / Valve` 的 outlet pressure 若高于有来源的 inlet pressure 约束，会在单元检查器草稿态直接标记为无效，保持草稿、不写回项目文档，也不会同步 outlet stream 模板。入口依据采用上游 Feed 有效压力或上游单元显式出口压力；缺少可靠依据时保留待检查，不用未运行的流股模板作上限。Flash Drum 的 flash temperature / flash pressure 当前只要求正有限 SI 值，不施加 inlet pressure 上限。若旧项目或外部编辑已经把越界参数写入文档，运行会产生 `solver.step.parameter` 诊断，并把 failure detail、端口 attention 和 recovery action 指向相关 unit / port / stream。
 
-运行前 readiness 不再使用 `Mixer-Flash` 或 `Heater-Flash` 小案例清单作为 gate。普通空白项目按当前 `Flowsheet` 判断：Feed 温度 / 压力优先采用已显式提交的单元参数，未覆盖项采用 source stream；各有效 `T / P / F` 必须正有限，composition 仍来自流股且必须引用已选择项目组分并归一；Heater / Cooler / Flash Drum 必须提交出口温度和压力，Mixer / Valve 必须提交出口压力。缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等结构性问题仍交给正式 Run Panel 诊断 / recovery；物性包缺失也继续交给正式运行命令的 package resolution 诊断。
+运行前按已应用计划检查输入。Feed 温压须为有限正值，单元显式值优先，未覆盖项读出口流股。无环计划要求逐股正流量，固定温压分块允许[单股零流量](author-small-cases.md#核对零回流与零进料)。组成须引用已选组分并归一。普通无环流程中，Heater、Cooler、Flash Drum 须提交出口温压，Mixer、Valve 须提交出口压力。固定温压回流还须指定 Splitter 的 A 出口分流比例。连接与物性包问题在「流程运行」查看。[必填字段](../reference/units-and-conventions.md#studio-运行前必填输入)
 
 连接类失败同样会尽量携带可修复目标：例如缺失 upstream source、未绑定 outlet port、cycle、自环、坏 stream 引用、重复 source / sink 或 orphan stream。Run Panel 中的 recovery action 可能只是聚焦相关 unit / port / stream，也可能执行明确的局部修复动作；按钮文案应区分这两类行为。
 

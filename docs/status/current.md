@@ -43,7 +43,7 @@
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂绑定纠错与残留环路诊断、零流、初值与尺度草稿、高回流收敛与失败恢复。
+- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂纠错、串联恢复、零流、初值与尺度草稿、高回流收敛与失败恢复。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] macOS [核对同股重复绑定与打开保护](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
+- [ ] macOS [验证同股重复绑定被拒后保留原工程与结果](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -72,7 +72,7 @@
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 
-- macOS 已验 v4 引用与清单保存、VB2 双进料重选与复算。VB3 CLI 只读首片已验，后续衔接 AF4，Q1 暂缓。
+- macOS 已验 v4 清单保存、VB2 双进料重选及 CLI v12 复算。VB3 CLI 只读首片已验，后续衔接 AF4，Q1 暂缓。
 
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景) 按 DT0—DT4 分期，未因本轮架构梳理启动实施。
 
@@ -116,7 +116,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 12 日](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂后仍有环与恢复)通过 2,595 项，跳过 1 项。
+- macOS [12 月 12 日](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)通过 2,595 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

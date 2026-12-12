@@ -1,12 +1,12 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-11-29
+更新时间：2026-12-12
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
 ## QS1-C CLI v4（2026-10-31，已实现）
 
-`query` / `execute` 根据请求 `schema_version` 显式分派 3 / 4；请求版本与工程版本独立。v4 读取已知工程 v1—v4，未知 v4 能力只给安全元数据与只读原因，不进入可编辑工作区。v3 在任何编辑 / 资源读取 / 求解前拒绝工程 v4；inspect / run v1/v2 和现有 FFI 保持原能力。v4 不增加保存、项目 JSON 导出、sidecar / 偏好或缓存写入；路径、expected_project 原始文件 SHA-256、请求局部步骤引用和退出码延续 v3。
+本节对照 `query` / `execute` 的请求版本 v3 与 v4；请求版本与工程版本独立。v4 读取已知工程 v1—v4，未知 v4 能力只给安全元数据与只读原因，不进入可编辑工作区。v3 在任何编辑 / 资源读取 / 求解前拒绝工程 v4；inspect / run v1/v2 和现有 FFI 保持原能力。v4 不增加保存、项目 JSON 导出、sidecar / 偏好或缓存写入；路径、expected_project 原始文件 SHA-256、请求局部步骤引用和退出码延续 v3。
 
 新增严格词汇：
 
@@ -54,7 +54,23 @@
 target/debug/radishflow-studio --headless query examples/automation/query-recycle-v4.request.json
 ```
 
-[运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。本机代表得到 48 次迭代 + 1 次复核、102 次局部调用；0.99 达预算失败和 1 无有限稳态的证据不发布为 Current。测试、实窗与未测平台边界见 [QS1-C](../topics/modeling/recycle-project-and-consumers.md)及 [W44](../devlogs/2026-10/2026-W44.md)。
+[运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。公开工程按默认比例 0.6 运行，迭代 48 次、独立复核 1 次，局部调用 102 次。[固定温压回流对照记录](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
+
+### 区分工程读取、计划配置与运行失败
+
+以下情形针对已知能力的工程 v4、固定温压分块计划和 CLI v4。查询 `results` 时用 `flow_plan` 查看已应用计划，用 `flow` 查看本次请求的结果资格。下表中的运行失败以资源可用且已启动求解为前提。
+
+| 输入或操作 | 退出码 | 如何读回 |
+| --- | ---: | --- |
+| 工程中 `simulation.steadyStatePlan.tears` 缺失、为 `null` 或含重复 `streamId` | 2 | `error.stage = project`，`invalid_project`。未执行步骤或查询 |
+| 循环块没有绑定，例如 `tears: []` | 查询 0，运行 4 | 工程可读。计划 `ready = false`，`not_ready.code` 为 `solver.partitioned.missing_tear`。运行后 `flow` 取得装配失败诊断 |
+| 同一循环块绑定两股不同流股 | 运行 4 | `solver.partitioned.multiple_tears` 指向按配置顺序遇到的第二股。两个串联循环块可各绑定一股 |
+| 切开所选流股后仍有环 | 运行 4 | `solver.partitioned.remaining_cycle` 的 `unit_ids` 为原块成员，`stream_ids` 标出所切流股，`ports` 为空。要核对端口须另看正式绑定和实际连接 |
+| `configure_flow_plan` 提交负组分初值或非正尺度 | 3 | 步骤被拒，`error.details.code` 为 `solver.partitioned.invalid_component_value`。已应用计划及原有 Current 结果保留，后续步骤不执行 |
+
+表中的绑定错误在装配时返回 `run_failed`。`flow` 的 `diagnostic` 提供代码和定位信息，`diagnostic_evidence.failure_kind` 为 `assembly`。未创建单元操作，局部调用与求值次数均为零。资源索引缺失导致的 `run_start_failed` 发生在求解前。两者都不能当作迭代超限。新鲜进料总量为零、正供料时全回流、迭代预算耗尽分别检查 `solver.partitioned.nonpositive_fresh_flow`、`solver.partitioned.no_finite_steady_state` 和 `solver.partitioned.iteration_limit`。最后一次迭代达标仍须另计一次独立复核。
+
+[可执行文件回归](../../apps/radishflow-studio/tests/headless_cli/v4.rs) · [计划绑定与实际端口](../topics/modeling/recycle-project-and-consumers.md#qs1-c05gui-局部交互方案)
 
 ## QS2-C CLI v5（2026-10-31，已实现）
 

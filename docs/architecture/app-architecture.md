@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -499,7 +499,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 ## 求解快照结构
 
-当前公共入口为 `FlowResultRecord`：Acyclic、Partitioned、Simultaneous、EquationOriented 分别保留原顺序步骤、分块回流、仿射联立及物料 EO 证据。下列无回路载荷通过 common 持有来源、快照 ID、输入 revision、sequence、状态、诊断和流股：
+各方法通过 [`FlowResultRecord`](../reference/solve-snapshot-results.md#方法载荷与共同入口) 保留对应载荷。共享头部记录来源、快照 ID、修订、序号、状态与诊断。以下为无回路载荷。
 
 ```rust
 pub struct SolveSnapshot {
@@ -638,22 +638,21 @@ pub struct StepSnapshot {
 
 ### 运行前 readiness
 
-工具栏、Run Panel、快捷键、命令面板和正式宿主入口在求解前检查建模输入，并定位缺项。F5 与 Shift+F5 在同次分派内按命令、会话、输入和计划资格复用已通过的检查，正式分派仍核对计划草稿。
+工具栏、运行面板、快捷键、命令面板与宿主按已应用计划检查输入。F5 与 Shift+F5 在同次分派内按命令、会话、输入和计划资格复用通过的检查。正式分派仍核对草稿。
 
 当前检查范围：
 
 - 至少存在一个 unit。
 - 项目必须至少选择一组 project components；stream composition 中引用的 component 必须已经进入项目组分列表。
-- Feed source stream 必须具备正有限 `temperature_k`、`pressure_pa`、`total_molar_flow_mol_s`，并具备非空、数值有效、归一到 1 的 `overall_mole_fractions`。
-- `Heater / Cooler / Flash Drum` 必须提交 `outlet_temperature_k` 和 `outlet_pressure_pa`。
-- `Mixer / Valve` 必须提交 `outlet_pressure_pa`。
+- Feed 有效温压须为有限正值，单元显式值优先。流股组成须有效且归一。流量约束按[已应用计划](../reference/units-and-conventions.md#studio-运行前必填输入)区分，固定温压分块允许单股零流量。
+- Heater、Cooler、Flash Drum 提交出口温压，Mixer、Valve 提交出口压力，Splitter 提交 A 出口分流比例。单相显热计划中 Heater、Cooler 和 Mixer 可继承压力，指定热负荷时由求解确定出口温度。物料 EO 可释放一个分流比例。
 
-明确不属于这层 readiness 的内容：
+固定温压分块的[就绪提示](../topics/modeling/recycle-project-and-consumers.md#qs1-c05gui-局部交互方案)按工程输入和已应用计划复用装配检查。操作提示会核对草稿，运行仍使用已应用计划。回流初值从本次运行记录读取。
 
-- 不解析或选择 property package。缺物性包、缓存缺失或多包歧义继续交给正式 run package resolution 和 Run Panel 诊断。
-- 不替代结构性连接 / 拓扑诊断。缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等问题继续走正式 Run Panel 诊断 / recovery。
-- 不消费 `Mixer-Flash` / `Heater-Flash` 作者清单状态。作者清单只作为导航提示，不作为普通空白项目的运行 gate。
-- 不隐式归一 composition，不隐式写入 unit 参数，不用 outlet stream template 代替用户提交的 `UnitOperationParameters`。求解器保留对旧项目的兼容 fallback，但 Studio 运行前检查以用户已提交的文档态建模输入为准。
+- 物性包选择、缓存或授权问题由运行入口处理。
+- 端口、引用、回路及绑定错误沿用装配诊断。
+- 作者清单仅作导航。
+- 不自动归一组成或填入单元参数。旧工程的求解兼容逻辑不改变 Studio 对已提交输入的要求。
 
 ## 求解模式与运行状态
 
