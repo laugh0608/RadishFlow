@@ -1,6 +1,6 @@
 # 流程图建模与求解闭环
 
-更新时间：2026-12-03
+更新时间：2026-12-12
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -371,6 +371,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
+- [ ] 优先在 macOS 从空白工程搭建[固定温压回流算例](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)，复核现有入口能否完成建模。示例仅作对照。配置二元物性和进料，放置两个 Feed、两个 Mixer、Splitter 与 Heater，按[显式连接约定](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)闭合回路。核对已占用端口拒绝替换、末端产品流股可创建、撕裂边可绑定。保存 v4 后重开应无快照，显式复算应得产品 5 mol/s、回流 7.5 mol/s。
+  - [共享动作算例](../../apps/radishflow-studio/src/qs1_test_support.rs)允许末端流股无汇端。[运行页显式连接](../../apps/radishflow-studio/src/studio_gui_shell/flow_plan/connection.rs)要求源端和汇端均已选。先核对现有画布创建出口的路径，若受阻记录具体条件。保持普通重连的无环限制。
 - [x] 在双进料 Mixer 上实现并验收[重连候选与画布端口联动](#重连候选与画布端口联动)。
 - [ ] 在既定 Windows / Linux 原生验证节点补验单元重命名，覆盖名称输入、撤销 / 重做、原生另存、重开及复算。macOS 逐类证据见 B1-3。
 

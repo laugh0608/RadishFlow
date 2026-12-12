@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] 优先实窗复核[双进料清单、重选与复算](../topics/variable-and-object-browser.md#接下来事项)。离屏衡算已过。
+- [ ] macOS [从空白工程搭建固定温压回流](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -72,7 +72,7 @@
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 
-- 变量浏览器已验 v4 引用与清单保存、VB2 进料批量及 VB3 CLI 只读首片。后续跨端衔接 AF4，Q1 暂缓。
+- macOS 已验 v4 引用与清单保存、VB2 双进料重选与复算。VB3 CLI 只读首片已验，后续衔接 AF4，Q1 暂缓。
 
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景) 按 DT0—DT4 分期，未因本轮架构梳理启动实施。
 

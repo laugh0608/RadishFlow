@@ -194,7 +194,7 @@ VB2 的单值完成不代表批量事务完成；VB3 按消费者逐项记录覆
 - 2026-09-28：专题方向与分阶段建议获项目所有者确认，完成文档化及开发规划衔接；具体接口、画板、代码与新增运行态验收未完成。
 - 2026-10-07：U3 首批接通现有只读浏览器的项目单位显示，来源 / 有效性与规范元数据保持；macOS 代表路径通过，完整 VB1 和跨平台运行态验收仍待推进。
 - 2026-10-24：AF4a / AF5a 与 AF4b 完成，随后接通下文的 AF4c 新版 CLI。
-
+- 2026-12-12：macOS 已验[双进料显热回流](../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)的稳定引用、清单首次保存及重开。断开 B 来源端后保留两条引用，仅 A 勾选，批量入口禁用。撤销后须重新勾选 B。批量应用后重开，Studio 与 CLI v12 对同一文件显式复算，均符合[独立衡算](../devlogs/2026-12/2026-W50.md#2026-12-12-双进料显热回流实窗验收)。
 
 ## VB1 只读工作区首片（2026-11-11）
 
@@ -286,11 +286,9 @@ GUI 调用入口根据当前只读视图拒绝编辑与运行事件，不能仅�
 
 ## 接下来事项
 
-1. **macOS 实窗复核[双进料显热回流](../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)。** 启用稳定引用并另存，依次关注 `a-out`、`b-out` 输入总摩尔流量。首次保存提示两项，重开核对顺序和回流计划。批次中断开 B 来源端，返回清单仍有两项，仅 A 勾选，批量入口禁用。撤销、重选 B，应用 36 kmol/h 和 5 mol/s。保存重开核对 10 和 5 mol/s，原件不变。
-   - 显式重算，CLI v12 对同一副本在同一请求中运行并查询。两边均须符合[离屏回归与手算](../devlogs/2026-12/2026-W50.md#2026-12-12-双进料显热回流重算)。通过即结束本例，仅按缺陷或真实需求扩展。
+1. VB2 组合约束和字段按工程另审，缩放、读屏与跨平台按原节点补验。[单值键盘](variable-browser/single-value-editing.md#实现与验收状态2026-11-13) · [批量验收](../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片验收)
 2. VB3 由实际调用方触发。[CLI v8 只读首片](variable-browser/stable-references.md#vb3-cli-只读查询首片)
-3. VB2 组合约束和字段按工程另审，缩放、读屏与跨平台按原节点补验。[单值键盘](variable-browser/single-value-editing.md#实现与验收状态2026-11-13) · [批量验收](../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片验收)
-4. 保留 D03 / D04 源稿与 PNG，暂停补主稿。[新交互评审](../architecture/studio-ui-topic-plan.md#设计工具与文档规则)
+3. 保留 D03 / D04 源稿与 PNG，暂停补主稿。[新交互评审](../architecture/studio-ui-topic-plan.md#设计工具与文档规则)
 
 ## AF4c 新版 CLI 契约（2026-10-26，已确认）
 
