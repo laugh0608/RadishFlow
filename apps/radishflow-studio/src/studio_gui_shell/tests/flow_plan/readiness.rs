@@ -1,18 +1,30 @@
 use super::*;
+use radishflow_studio::{
+    flow_actions::{FlowAction, FlowActionRequest, FlowEditContext},
+    modeling_actions::{MaterialConnectionTarget, MaterialPortTarget},
+};
 use rf_types::DiagnosticPortTarget;
 
 mod missing_tear;
 mod multiple_tears;
 mod outside_tear;
+mod remaining_cycle;
 mod tear_direction;
 
 const PICKER: &str = "Add a tear stream binding…";
 const FORWARD: &str = "s-circulation: mixer-2.outlet → splitter-1.inlet";
 const RETURN: &str = "s-recycle: splitter-1.outlet_a → mixer-2.inlet_b";
+const RETURN_2: &str = "s-recycle-2: splitter-2.outlet_a → mixer-3.inlet_b";
 
 fn select_tear(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
     click_text(app, ctx, PICKER, 0);
     click_text(app, ctx, label, 0);
+}
+
+fn replace_tear(app: &mut ReadyAppState, ctx: &egui::Context, index: usize, label: &str) {
+    click_text(app, ctx, "Remove binding", index);
+    select_tear(app, ctx, label);
+    click_text(app, ctx, "Apply plan", 0);
 }
 
 fn edit_budget(app: &mut ReadyAppState, budget: &str) {
@@ -34,43 +46,47 @@ fn edit_budget(app: &mut ReadyAppState, budget: &str) {
     });
 }
 
-fn route_return_via(app: &mut ReadyAppState, stream: &str, unit: &str, outlet: &str) {
-    use radishflow_studio::{
-        flow_actions::{FlowAction, FlowActionRequest, FlowEditContext},
-        modeling_actions::{MaterialConnectionTarget, MaterialPortTarget},
-    };
-
-    // Feed the heater from outlet_a and explicitly choose the stream returning to mixer-2.
-    let port = |unit: &str, name: &str| MaterialPortTarget {
+fn port(unit: &str, name: &str) -> MaterialPortTarget {
+    MaterialPortTarget {
         unit_id: unit.into(),
         port: name.into(),
-    };
-    for action in [
-        FlowAction::Disconnect(port("mixer-2", "inlet_b")),
-        FlowAction::Disconnect(port("heater-1", "inlet")),
-        FlowAction::ConnectExact(MaterialConnectionTarget {
-            stream_id: "s-recycle".into(),
-            source: port("splitter-1", "outlet_a"),
-            sink: Some(port("heater-1", "inlet")),
-        }),
+    }
+}
+
+fn edit_connection(app: &mut ReadyAppState, action: FlowAction) {
+    let expected = FlowEditContext::capture(&app.platform_host.modeling_inputs().workspace);
+    app.platform_host
+        .background_run_action(Action::EditFlow {
+            access: FlowEditAccess::Editable,
+            request: FlowActionRequest { expected, action },
+        })
+        .unwrap();
+}
+
+fn connect_exact(
+    app: &mut ReadyAppState,
+    stream: &str,
+    source: MaterialPortTarget,
+    sink: MaterialPortTarget,
+) {
+    edit_connection(
+        app,
         FlowAction::ConnectExact(MaterialConnectionTarget {
             stream_id: stream.into(),
-            source: port(unit, outlet),
-            sink: Some(port("mixer-2", "inlet_b")),
+            source,
+            sink: Some(sink),
         }),
-    ] {
-        app.platform_host
-            .background_run_action(Action::EditFlow {
-                access: FlowEditAccess::Editable,
-                request: FlowActionRequest {
-                    expected: FlowEditContext::capture(
-                        &app.platform_host.modeling_inputs().workspace,
-                    ),
-                    action,
-                },
-            })
-            .unwrap();
-    }
+    );
+}
+
+fn route_return_via(app: &mut ReadyAppState, stream: &str, unit: &str, outlet: &str) {
+    // Feed the heater from outlet_a and explicitly choose the stream returning to mixer-2.
+    let mixer = port("mixer-2", "inlet_b");
+    let heater = port("heater-1", "inlet");
+    edit_connection(app, FlowAction::Disconnect(mixer.clone()));
+    edit_connection(app, FlowAction::Disconnect(heater.clone()));
+    connect_exact(app, "s-recycle", port("splitter-1", "outlet_a"), heater);
+    connect_exact(app, stream, port(unit, outlet), mixer);
 }
 
 fn serial_app() -> ReadyAppState {
@@ -304,11 +320,7 @@ fn terminal_tear_keeps_the_original_reason_and_only_its_confirmed_port() {
 
 #[test]
 fn applied_readiness_rechecks_formal_connection_edits_and_reopened_inputs() {
-    use radishflow_studio::{
-        PropertyPackageCacheRoot,
-        flow_actions::{FlowAction, FlowActionRequest, FlowEditContext},
-        modeling_actions::MaterialPortTarget,
-    };
+    use radishflow_studio::PropertyPackageCacheRoot;
 
     let mut app = serial_app();
     let ctx = egui::Context::default();
@@ -328,16 +340,7 @@ fn applied_readiness_rechecks_formal_connection_edits_and_reopened_inputs() {
     };
     check_readiness(&mut app, true);
 
-    app.background_action(Action::EditFlow {
-        access: FlowEditAccess::Editable,
-        request: FlowActionRequest {
-            expected: FlowEditContext::capture(&app.platform_host.modeling_inputs().workspace),
-            action: FlowAction::Disconnect(MaterialPortTarget {
-                unit_id: "mixer-2".into(),
-                port: "inlet_b".into(),
-            }),
-        },
-    });
+    edit_connection(&mut app, FlowAction::Disconnect(port("mixer-2", "inlet_b")));
     check_readiness(&mut app, false);
     app.dispatch_ui_command("edit.undo");
     check_readiness(&mut app, true);

@@ -2,17 +2,10 @@ use super::*;
 
 const BLEED: &str = "s-bleed: splitter-1.outlet_b → heater-1.inlet";
 const HANDOFF: &str = "s-bleed: splitter-1.outlet_b → mixer-3.inlet_a";
-const RETURN_2: &str = "s-recycle-2: splitter-2.outlet_a → mixer-3.inlet_b";
 const FAILED: &str = "Failed · Tear stream outside a cyclic block (s-bleed)";
 const REMOVE: &str = "Select Remove binding for s-bleed";
 const SELECT: &str = "The draft needs a return stream for cyclic block";
 const APPLY: &str = "The draft removes the s-bleed binding.";
-
-fn replace_tear(app: &mut ReadyAppState, ctx: &egui::Context, index: usize, label: &str) {
-    click_text(app, ctx, "Remove binding", index);
-    select_tear(app, ctx, label);
-    click_text(app, ctx, "Apply plan", 0);
-}
 
 #[track_caller]
 fn assert_hint(app: &mut ReadyAppState, ctx: &egui::Context, hint: Option<&str>) -> String {

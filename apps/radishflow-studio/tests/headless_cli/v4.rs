@@ -71,7 +71,7 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     assert!(result.get("fields").is_none());
 }
 
-fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: [&str; 2]) -> &'a Value {
+fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]) -> &'a Value {
     assert_eq!(failed["error"]["code"], "run_failed");
     let plan = &failed["queries"][0]["value"];
     assert_eq!(plan["ready"], false);
@@ -163,7 +163,7 @@ fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
     let diagnostic = assert_assembly_failure(
         &failed,
         "solver.partitioned.missing_tear",
-        ["mixer-2", "splitter-1"],
+        &["mixer-2", "splitter-1"],
     );
     assert_eq!(diagnostic["stream_ids"], json!([]));
     assert_eq!(diagnostic["ports"], json!([]));
@@ -219,7 +219,7 @@ fn v4_outside_and_mismatched_tears_retain_the_configured_targets_and_allow_repai
             json!({"unit":{"id":source.0},"port":source.1})
         );
         assert_eq!(applied["sink"], json!({"unit":{"id":sink.0},"port":sink.1}));
-        let diagnostic = assert_assembly_failure(&failed, expected, [source.0, sink.0]);
+        let diagnostic = assert_assembly_failure(&failed, expected, &[source.0, sink.0]);
         assert_eq!(diagnostic["stream_ids"], json!([stream]));
         assert_eq!(
             diagnostic["ports"],
@@ -229,6 +229,91 @@ fn v4_outside_and_mismatched_tears_retain_the_configured_targets_and_allow_repai
             ])
         );
         assert_reopens_and_recovers(&f, request, &failed, &baseline);
+    }
+}
+
+#[test]
+fn v4_remaining_cycle_identifies_the_original_block_and_recovers_after_rewiring() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(include_bytes!(
+        "../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json"
+    ))
+    .unwrap();
+    let document_id = project["document"]["metadata"]["documentId"]
+        .as_str()
+        .unwrap();
+    request["expected_project"]["document_id"] = json!(document_id);
+    let (code, baseline) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let plan = &baseline["queries"][0]["value"]["configuration"];
+    let original = &baseline["queries"][1]["value"];
+    assert_eq!(original["streams"].as_array().unwrap().len(), 10);
+
+    // Four connection edits advance the input revision. The first published snapshot
+    // of the new session must carry that revision throughout the result.
+    let mut origin = original["origin"].clone();
+    origin["revision"] = json!(4);
+    let snapshot = format!("{document_id}-rev-4-seq-1");
+    let mut fields = original["fields"].as_array().unwrap().clone();
+    assert_eq!(fields.len(), 90);
+    for field in &mut fields {
+        let source = &mut field["variable"]["source"];
+        source["revision"] = json!(4);
+        source["snapshot"] = json!(snapshot);
+    }
+
+    // Sending the second splitter's product to the first recycle mixer merges both blocks.
+    for (unit, port, stream) in [
+        ("mixer-2", "inlet_a", "s-product-2"),
+        ("heater-1", "inlet", "s-fresh"),
+    ] {
+        let ports = project["document"]["flowsheet"]["units"][unit]["ports"]
+            .as_array_mut()
+            .unwrap();
+        let inlet = ports.iter_mut().find(|p| p["name"] == port).unwrap();
+        inlet["stream_id"] = json!(stream);
+    }
+    let tears = project["simulation"]["steadyStatePlan"]["tears"].take();
+    let tears = tears.as_array().unwrap();
+    assert_eq!(tears.len(), 2);
+    for tear in tears {
+        project["simulation"]["steadyStatePlan"]["tears"] = json!([tear]);
+        let mut request = request.clone();
+        let (code, failed) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 4, "{}", failed["error"]);
+        let diagnostic = assert_assembly_failure(
+            &failed,
+            "solver.partitioned.remaining_cycle",
+            &["mixer-2", "mixer-3", "splitter-1", "splitter-2"],
+        );
+        assert_eq!(diagnostic["stream_ids"], json!([tear["streamId"]]));
+        assert_eq!(diagnostic["ports"], json!([]));
+
+        request["steps"] = json!([
+            {"id":"unplug_fresh","action":{"kind":"disconnect_stream","expected_revision":0,"stream":{"id":"s-fresh"}}},
+            {"id":"unplug_product","action":{"kind":"disconnect_stream","expected_revision":1,"stream":{"id":"s-product-2"}}},
+            {"id":"fresh","action":{"kind":"connect_exact","expected_revision":2,"stream":{"id":"s-fresh"},
+                "source":{"unit":{"id":"mixer-1"},"port":"outlet"},
+                "sink":{"unit":{"id":"mixer-2"},"port":"inlet_a"}}},
+            {"id":"product","action":{"kind":"connect_exact","expected_revision":3,"stream":{"id":"s-product-2"},
+                "source":{"unit":{"id":"splitter-2"},"port":"outlet_b"},
+                "sink":{"unit":{"id":"heater-1"},"port":"inlet"}}},
+            {"id":"bind","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":plan}},
+            {"id":"solve","action":{"kind":"run_flow","expected_revision":4,"expected_plan_revision":{"step":"bind","output":"plan"}}}
+        ]);
+        let (code, recovered) = f.v3("execute", &request);
+        assert_eq!(code, 0, "{}", recovered["error"]);
+        let restored = &recovered["queries"][0]["value"];
+        assert_eq!(restored["configuration"], *plan);
+        assert_eq!(restored["plan_revision"], 1);
+        assert_eq!(restored["ready"], true);
+        let result = &recovered["queries"][1]["value"];
+        assert_eq!(result["status"], "current");
+        assert_eq!(result["origin"], origin);
+        assert_eq!(result["streams"], original["streams"]);
+        assert_eq!(result["blocks"], original["blocks"]);
+        assert_eq!(result["fields"].as_array().unwrap(), &fields);
     }
 }
 
@@ -266,7 +351,7 @@ fn v4_distinct_tears_in_one_block_report_the_second_binding_in_either_order() {
             assert_eq!(tears[i]["stream"]["id"], tear["streamId"]);
         }
         let diagnostic =
-            assert_assembly_failure(&failed, "solver.partitioned.multiple_tears", units);
+            assert_assembly_failure(&failed, "solver.partitioned.multiple_tears", &units);
         assert_eq!(diagnostic["stream_ids"], json!([order[1]["streamId"]]));
         assert_eq!(
             diagnostic["ports"],
@@ -325,7 +410,7 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
     let diagnostic = assert_assembly_failure(
         &failed,
         "solver.partitioned.unsupported_recycle",
-        ["mixer-2", "splitter-1"],
+        &["mixer-2", "splitter-1"],
     );
     assert_eq!(diagnostic["stream_ids"], json!(["s-circulation"]));
     assert_eq!(

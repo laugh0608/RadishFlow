@@ -17,18 +17,9 @@
 
 ## 任务清单如何理解
 
-任务清单是只读提示层。每个任务的完成状态来自当前 canvas view：
+任务清单只读，按当前画布上的单元类型、流股两端、物性包、项目组分、Feed 出口组成、已提交的单元参数和最新 `SolveSnapshot` 判断进度。未完成时按画布建议补连，在检查器提交输入，再运行核对。清单不会改写项目或阻止手动运行。
 
-- 当前已存在的 unit kind，例如 `feed`、`mixer`、`heater`、`flash_drum`
-- 当前 material stream 的 source / sink 端点绑定
-- 当前项目级物性包和项目组分是否已选择
-- 当前 Feed outlet composition 是否已经提交
-- 当前 Feed / Mixer / Heater / Flash Drum 的必要参数是否已经提交
-- 当前是否已有最新 `SolveSnapshot`
-
-清单不会成为真相源，也不会反向修正文档。如果清单显示未完成，应回到 Canvas suggestion、Inspector 参数或运行结果中完成正式操作。
-
-手动运行按钮不再由这个清单阻断。无论是否从 Home 小案例入口进入，运行前都会使用通用 `Flowsheet` readiness 处理建模输入缺失：缺项目组分、Feed source stream T/P/F/z 未就绪、composition 引用未选项目组分或未归一、必要单元参数未提交，都会显示“模型输入未完成”并聚焦到具体对象。缺 property package 仍交给正式 Run Panel package resolution 诊断；缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等结构性连接 / 拓扑问题继续由正式 Run Panel 诊断 / recovery 承载。
+各入口共用运行前检查。缺项目组分、Feed 出口 T/P/F/z 不全、组成引用未选组分或未归一、缺必要单元参数时，Studio 提示「模型输入未完成」并定位对象。物性包缺失、端口未接、流股引用失效、源汇重复、孤立流股及回路问题在「流程运行」查看诊断和恢复操作。
 
 ## 建模输入前置项
 
@@ -322,6 +313,14 @@ Official demo case 的结果核对路径：
 | 2 | 3 | 7.5 | 5 | 2.2 / 2.8 |
 
 两股都停供时，「流程运行」提示新鲜进料总流量必须为有限正值。展开「诊断依据」可见 `solver.partitioned.nonpositive_fresh_flow`。恢复任一股供料后重新运行，成功后才可复制或导出新结果。
+
+## 恢复串联回流
+
+若[串联工程](../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json)副本提示「切开 s-recycle 后仍有循环依赖」，先查连线。列出的是切开前的循环块成员。每块只支持一条绑定。
+
+1. 若 `s-fresh` 与 `s-product-2` 的去向接反，分别点「断开流股」。
+2. 在「建模：Splitter 与显式连接」用原 ID 复接 `mixer-1.outlet → s-fresh → mixer-2.inlet_a` 和 `splitter-2.outlet_b → s-product-2 → heater-1.inlet`。
+3. 保留 `s-recycle`。第二块提示缺少绑定时，点「添加撕裂流股绑定…」选 `s-recycle-2`，再点「应用计划」。按 F5 核对两段回流分别为 7.5 和约 1.667 mol/s，最终产品为 5 mol/s。
 
 ## 常见误解
 

@@ -138,6 +138,10 @@ fn render_tear_ports(
 pub(super) enum TearIssue<'a> {
     Missing(&'a [UnitId]),
     Outside(&'a TearSpecification),
+    RemainingCycle {
+        tear: &'a TearSpecification,
+        members: &'a [UnitId],
+    },
     UnsupportedDirection(&'a TearSpecification),
     Multiple(Option<OpposingTears<'a>>),
 }
@@ -155,14 +159,22 @@ impl<'a> TearIssue<'a> {
         match context.diagnostic_code()? {
             "solver.partitioned.missing_tear" => Some(Self::Missing(members)),
             "solver.partitioned.outside_tear" => {
-                confirmed_tear(workspace, context).map(Self::Outside)
+                tear_with_reported_ports(workspace, context).map(Self::Outside)
+            }
+            "solver.partitioned.remaining_cycle" => {
+                // The solver reports the cut and the original block, not a path through
+                // the remaining cycle. Its ports come from the applied, connected stream.
+                Some(Self::RemainingCycle {
+                    tear: bound_tear(workspace, context)?,
+                    members,
+                })
             }
             "solver.partitioned.multiple_tears" => Some(Self::Multiple(
                 OpposingTears::from_diagnostic(workspace, context, &options.tears),
             )),
             "solver.partitioned.unsupported_recycle" => {
                 // Other unsupported block shapes share this code. Confirm the actual forward edge.
-                let tear = confirmed_tear(workspace, context)?;
+                let tear = tear_with_reported_ports(workspace, context)?;
                 let units = &workspace.document.flowsheet.units;
                 (units.get(&tear.source.unit_id)?.kind == BuiltinUnitKind::Mixer.as_str()
                     && units.get(&tear.sink.unit_id)?.kind == BuiltinUnitKind::Splitter.as_str())
@@ -187,6 +199,13 @@ impl<'a> TearIssue<'a> {
                     format!("撕裂流股位于循环块外（{}）", tear.stream_id)
                 } else {
                     format!("Tear stream outside a cyclic block ({})", tear.stream_id)
+                }
+            }
+            Self::RemainingCycle { tear, .. } => {
+                if zh {
+                    format!("切开 {} 后仍有循环依赖", tear.stream_id)
+                } else {
+                    format!("A cycle remains after cutting {}", tear.stream_id)
                 }
             }
             Self::UnsupportedDirection(tear) => {
@@ -230,6 +249,14 @@ impl<'a> TearIssue<'a> {
                 ));
                 render_tear_location(ui, tear, Some(&tear.source), Some(&tear.sink), zh);
             }
+            Self::RemainingCycle { tear, members } => {
+                ui.label(format!(
+                    "{}  {}",
+                    tr(zh, "原循环块成员", "Original block members"),
+                    block_members(members, zh)
+                ));
+                render_tear_ports(ui, Some(&tear.source), Some(&tear.sink), zh);
+            }
             Self::UnsupportedDirection(tear) => {
                 ui.label(tr(
                     zh,
@@ -272,50 +299,56 @@ impl<'a> TearIssue<'a> {
             return;
         };
         let can_remove = !draft.is_some_and(|d| d.has_modified_numbers());
-        if let Self::Outside(tear) = self {
-            if !can_remove {
-                return;
+        let binding =
+            |tear: &TearSpecification| options.tears.iter().find(|t| t.stream_id == tear.stream_id);
+        match self {
+            Self::RemainingCycle { .. } => {
+                ui.label(tr(
+                    zh,
+                    "每个循环块只支持一条撕裂绑定。若要串联回流，先核对块间的单向连接，再检查各块的回流绑定。",
+                    "Each cyclic block supports one tear. For serial recycle, check the one-way flow between blocks, then review each block's return binding.",
+                ));
             }
-            if let Some(bound) = options.tears.iter().find(|t| t.stream_id == tear.stream_id) {
-                if bound.source == tear.source && bound.sink == tear.sink {
+            Self::Outside(tear) => {
+                if !can_remove {
+                    return;
+                }
+                if let Some(bound) = binding(tear) {
+                    if bound.source == tear.source && bound.sink == tear.sink {
+                        render_remove_binding(ui, tear, zh);
+                    }
+                } else {
+                    render_after_removal(ui, workspace, tear, after_removal, zh);
+                }
+            }
+            Self::Multiple(Some(pair)) => pair.render_hint(ui, &options.tears, can_remove, zh),
+            Self::Multiple(None) => {}
+            Self::UnsupportedDirection(tear) if binding(tear).is_some() => {
+                if can_remove {
                     render_remove_binding(ui, tear, zh);
                 }
-                return;
             }
-            render_after_removal(ui, workspace, tear, after_removal, zh);
-            return;
-        }
-        if let Self::Multiple(pair) = self {
-            if let Some(pair) = pair {
-                pair.render_hint(ui, &options.tears, can_remove, zh);
+            Self::Missing(_) | Self::UnsupportedDirection(_) => {
+                let has_binding = draft.is_some()
+                    && options.tears.iter().any(|tear| {
+                        members.contains(&tear.source.unit_id)
+                            && members.contains(&tear.sink.unit_id)
+                    });
+                ui.label(if has_binding {
+                    tr(
+                        zh,
+                        "草稿中已有该块的绑定。核对流股和端口后，点「应用计划」。",
+                        "The draft contains a binding in this block. Check the stream and ports, then select Apply plan.",
+                    )
+                } else {
+                    tr(
+                        zh,
+                        "在「添加撕裂流股绑定…」中选择该块的回流流股，再点「应用计划」。",
+                        "Use Add a tear stream binding… to select the return stream for this block, then select Apply plan.",
+                    )
+                });
             }
-            return;
         }
-        if let Self::UnsupportedDirection(tear) = self
-            && options.tears.iter().any(|t| t.stream_id == tear.stream_id)
-        {
-            if can_remove {
-                render_remove_binding(ui, tear, zh);
-            }
-            return;
-        }
-        if draft.is_some()
-            && options.tears.iter().any(|tear| {
-                members.contains(&tear.source.unit_id) && members.contains(&tear.sink.unit_id)
-            })
-        {
-            ui.label(tr(
-                zh,
-                "草稿中已有该块的绑定。核对流股和端口后，点「应用计划」。",
-                "The draft contains a binding in this block. Check the stream and ports, then select Apply plan.",
-            ));
-            return;
-        }
-        ui.label(tr(
-            zh,
-            "在「添加撕裂流股绑定…」中选择该块的回流流股，再点「应用计划」。",
-            "Use Add a tear stream binding… to select the return stream for this block, then select Apply plan.",
-        ));
     }
 }
 
@@ -390,7 +423,7 @@ impl<'a> OpposingTears<'a> {
     ) -> Option<Self> {
         // multiple_tears identifies the second binding encountered, which can be the return.
         // Its unit targets are just the two endpoints, not necessarily the entire cyclic block.
-        let reported = confirmed_tear(workspace, context)?;
+        let reported = tear_with_reported_ports(workspace, context)?;
         let members = context.related_unit_ids();
         let mut between = tears
             .iter()
@@ -474,17 +507,25 @@ fn render_remove_binding(ui: &mut egui::Ui, tear: &TearSpecification, zh: bool) 
     });
 }
 
-fn confirmed_tear<'a>(
+fn tear_with_reported_ports<'a>(
+    workspace: &'a WorkspaceState,
+    context: &RfErrorContext,
+) -> Option<&'a TearSpecification> {
+    let tear = bound_tear(workspace, context)?;
+    (context.related_unit_ids().len() == 2
+        && context.related_port_targets().contains(&tear.source)
+        && context.related_port_targets().contains(&tear.sink))
+    .then_some(tear)
+}
+
+fn bound_tear<'a>(
     workspace: &'a WorkspaceState,
     context: &RfErrorContext,
 ) -> Option<&'a TearSpecification> {
     let tear = diagnosed_tear(workspace.flow_plan.current(), context)?;
     let members = context.related_unit_ids();
-    (members.len() == 2
-        && members.contains(&tear.source.unit_id)
+    (members.contains(&tear.source.unit_id)
         && members.contains(&tear.sink.unit_id)
-        && context.related_port_targets().contains(&tear.source)
-        && context.related_port_targets().contains(&tear.sink)
         && recycle_review::tear_is_bound(workspace, tear))
     .then_some(tear)
 }

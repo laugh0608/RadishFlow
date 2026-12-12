@@ -371,8 +371,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS [Q3](modeling/recycle-and-block-execution.md#验证矩阵) 核对切开一条撕裂边后仍有环的诊断，恢复串联连接与绑定后复算。
-- [x] macOS 已验[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。[Q3 记录](modeling/recycle-and-block-execution.md#验证矩阵)
+- [ ] macOS [Q3](modeling/recycle-and-block-execution.md#验证矩阵) 核对同股重复绑定时拒绝打开，保留当前工程与结果。
+- [x] macOS 已验[撕裂后仍有环](../guides/author-small-cases.md#恢复串联回流)、[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。
 - [x] macOS 已验[回流初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)。[Q6 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流初值与尺度草稿保护)
 - [x] macOS 已验[高回流收敛与迭代预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)。[Q5 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
 - [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)。[Q2 重开复算](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流显式初值)
