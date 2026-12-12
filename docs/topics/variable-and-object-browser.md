@@ -1,6 +1,6 @@
 # 统一变量与对象浏览器
 
-更新时间：2026-12-11
+更新时间：2026-12-12
 
 ## 用途与状态
 
@@ -286,10 +286,11 @@ GUI 调用入口根据当前只读视图拒绝编辑与运行事件，不能仅�
 
 ## 接下来事项
 
-1. **下一次在 macOS 实窗验收显热回流清单。** 启用稳定引用并保存到副本，依次关注 `a-out`、`b-out` 的输入总摩尔流量。首次保存应提示两项，重开核对顺序及回流计划。进入批次后断开 B 的来源端，返回清单应保留两项、仅勾选 A，批量入口禁用。撤销断开并重选 B，应用 `36 kmol/h` 和 `5 mol/s`，保存重开核对 10 和 5 mol/s，原件字节应一致。 [双进料算例](../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)
-2. **按实际调用方评审 VB3 后续覆盖。** CLI v8 已接通本地只读标量复核，后续消费者按需启动。 [首片接口与验收](variable-browser/stable-references.md#vb3-cli-只读查询首片)
-3. **VB2 验收残项。** 单值编辑已有 400 px macOS 键盘证据，进料批量已有 VB-A06 定向与 macOS 代表验收。组合约束和更多字段按实际工程另审，系统缩放、读屏及跨平台实窗按既定节点补验。 [VB-D04](variable-browser/single-value-editing.md#实现与验收状态2026-11-13) · [VB2 验收](../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片验收)
-4. **按现有流程维护设计归档。** D03 / D04 保留已认可源稿与 PNG，主稿补入暂停。新交互按 UI 计划评审。 [UI 计划](../architecture/studio-ui-topic-plan.md#设计工具与文档规则)
+1. **macOS 实窗复核[双进料显热回流](../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)。** 启用稳定引用并另存，依次关注 `a-out`、`b-out` 输入总摩尔流量。首次保存提示两项，重开核对顺序和回流计划。批次中断开 B 来源端，返回清单仍有两项，仅 A 勾选，批量入口禁用。撤销、重选 B，应用 36 kmol/h 和 5 mol/s。保存重开核对 10 和 5 mol/s，原件不变。
+   - 显式重算，CLI v12 对同一副本在同一请求中运行并查询。两边均须符合[离屏回归与手算](../devlogs/2026-12/2026-W50.md#2026-12-12-双进料显热回流重算)。通过即结束本例，仅按缺陷或真实需求扩展。
+2. VB3 由实际调用方触发。[CLI v8 只读首片](variable-browser/stable-references.md#vb3-cli-只读查询首片)
+3. VB2 组合约束和字段按工程另审，缩放、读屏与跨平台按原节点补验。[单值键盘](variable-browser/single-value-editing.md#实现与验收状态2026-11-13) · [批量验收](../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片验收)
+4. 保留 D03 / D04 源稿与 PNG，暂停补主稿。[新交互评审](../architecture/studio-ui-topic-plan.md#设计工具与文档规则)
 
 ## AF4c 新版 CLI 契约（2026-10-26，已确认）
 

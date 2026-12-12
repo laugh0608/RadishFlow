@@ -480,3 +480,170 @@ fn batch_check_and_failure_controls_fit_400_pixels_in_both_languages() {
         }
     }
 }
+
+#[test]
+fn recycle_batch_reopens_and_matches_the_cli_and_independent_balances() {
+    use crate::studio_gui_shell::tests::{ready_app_state, synced_workspace_config};
+    use radishflow_studio::PropertyPackageCacheRoot;
+    use rf_ui::FlowResultRecord;
+    use serde_json::{Value, json};
+    use std::fs;
+
+    let temp = PropertyPackageCacheRoot::temporary("recycle-batch").unwrap();
+    let source = temp.path().join("input.rfproj.json");
+    let copy = temp.path().join("edited.rfproj.json");
+    let original = include_bytes!(
+        "../../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json"
+    );
+    fs::write(&source, original).unwrap();
+    let open = |path| {
+        let mut app = ready_app_state(&StudioRuntimeConfig {
+            project_path: path,
+            ..synced_workspace_config()
+        });
+        app.locale = StudioShellLocale::En;
+        app
+    };
+    let mut app = open(source.clone());
+    app.request_object_identity_initialization();
+    app.prepare_identity_destination(copy.clone());
+    app.confirm_identity_initialization();
+    let ids = ["a-out", "b-out"].map(|id| VariableId {
+        document: app.platform_host.document().metadata.document_id.clone(),
+        object: ObjectId::Stream(id.into()),
+        section: VariableSection::Inputs,
+        field: VariableField::MolarFlow,
+    });
+    app.open_variable_browser();
+    app.variable_browser
+        .synchronize(&app.platform_host.modeling_inputs().workspace, app.locale);
+    for id in &ids {
+        app.edit_browser_watch_list(VariableWatchCommand::Add(id.clone()));
+    }
+    let watched = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .variable_watch_list
+        .entries()
+        .to_vec();
+    assert_eq!(watched.len(), 2);
+    assert!(!app.save_project());
+    assert!(app.confirm_format_upgrade());
+    drop(app);
+
+    let mut app = open(copy.clone());
+    app.open_variable_browser();
+    app.variable_browser
+        .synchronize(&app.platform_host.modeling_inputs().workspace, app.locale);
+    app.variable_browser.directory = DirectoryView::WatchList;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    open_batch(&mut app, &ctx);
+    app.dispatch_ui_command("inspector.focus_stream:b-out");
+    app.dispatch_ui_command("canvas.disconnect_selected_stream_source");
+    assert!(
+        !app.platform_host
+            .modeling_inputs()
+            .workspace
+            .supports_feed_molar_flow_batch_item(&ids[1])
+    );
+    activate(&mut app, &ctx, Role::Button, "Back to watch list");
+    // Selection is reconciled when the watch list renders, after the batch closes.
+    let list = frame(&mut app, &ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    assert!(
+        list.nodes
+            .iter()
+            .any(|(_, node)| node.label() == Some("Edit selected flows") && node.is_disabled())
+    );
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.variable_watch_list.entries(), watched);
+    assert_eq!(
+        app.variable_browser.watch.batch.variables(workspace),
+        ids[..1]
+    );
+    app.dispatch_ui_command("edit.undo");
+    activate(&mut app, &ctx, Role::CheckBox, "Select Feed B flow");
+    activate(&mut app, &ctx, Role::Button, "Edit selected flows");
+    draft(&mut app, &ids[0], "36 kmol/h");
+    draft(&mut app, &ids[1], "5 mol/s");
+    activate(&mut app, &ctx, Role::Button, "Check 2 drafts");
+    activate(&mut app, &ctx, Role::Button, "Apply 2 items");
+    assert!(app.save_project());
+    drop(app);
+
+    let bytes = fs::read(&copy).unwrap();
+    let mut app = open(copy.clone());
+    assert!(matches!(
+        app.platform_host.modeling_inputs().workspace.flow_result(),
+        FlowResultView::Missing { .. }
+    ));
+    app.dispatch_ui_command("run_panel.run_manual");
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.variable_watch_list.entries(), watched);
+    let FlowResultView::Current {
+        snapshot: FlowResultRecord::SinglePhaseRecycle(snapshot),
+        ..
+    } = workspace.flow_result()
+    else {
+        panic!("reopened project must solve with its saved sensible recycle plan");
+    };
+    let studio = &snapshot.result;
+    let document = app.platform_host.document();
+    for (id, expected) in [("a-out", 10.0), ("b-out", 5.0)] {
+        assert_eq!(
+            document.flowsheet.streams[&StreamId::new(id)].total_molar_flow_mol_s,
+            expected
+        );
+    }
+
+    // The CLI must solve the exact same bytes without relying on a Studio result.
+    let request = json!({
+        "schema_version":12, "project":"edited.rfproj.json",
+        "expected_project":{"document_id":document.metadata.document_id.as_str(),"file_sha256":rf_store::sha256_hex(&bytes)},
+        "steps":[{"id":"solve","action":{"kind":"run_flow","expected_revision":document.revision,"expected_plan_revision":workspace.flow_plan.revision()}}],
+        "queries":[{"id":"result","query":{"kind":"results","scope":"flow"}}]
+    });
+    let path = temp.path().join("request.json");
+    fs::write(&path, serde_json::to_vec(&request).unwrap()).unwrap();
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = radishflow_studio::headless::run_cli(
+        &["execute".into(), path.into_os_string()],
+        &mut stdout,
+        &mut stderr,
+    );
+    assert_eq!(code, 0, "{}", String::from_utf8_lossy(&stdout));
+    assert!(stderr.is_empty());
+    let response: Value = serde_json::from_slice(&stdout).unwrap();
+    let cli = &response["queries"][0]["value"];
+    assert_eq!(cli["status"], "current");
+    assert_eq!(cli["origin"]["execution"]["step"], "solve");
+
+    // The recycle is internal to the overall material and sensible energy balances.
+    let product = 10.0 + 5.0;
+    let duty = 10.0 * 30.0 * (380.0 - 300.0) + 5.0 * 50.0 * (380.0 - 360.0);
+    for (id, expected) in [("product", product), ("recycle", product * 0.6 / 0.4)] {
+        let stream = &studio.streams[&StreamId::new(id)];
+        let from_cli = cli["streams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == id)
+            .unwrap();
+        assert!((stream.total_molar_flow_mol_s - expected).abs() <= 1e-9);
+        assert!((from_cli["total_molar_flow_mol_s"].as_f64().unwrap() - expected).abs() <= 1e-9);
+        assert!((stream.temperature_k - 380.0).abs() <= 1e-8);
+        assert!((from_cli["temperature_k"].as_f64().unwrap() - 380.0).abs() <= 1e-8);
+    }
+    let balance = &cli["overall_energy_balance"];
+    assert!((studio.overall_energy_balance.heat_duty_w - duty).abs() <= 1e-6);
+    assert!((balance["heat_duty_w"].as_f64().unwrap() - duty).abs() <= 1e-6);
+    assert!(studio.overall_energy_balance.residual_w.abs() <= 1e-6);
+    assert!(balance["residual_w"].as_f64().unwrap().abs() <= 1e-6);
+    assert_eq!(fs::read(&source).unwrap(), original);
+    assert_eq!(fs::read(&copy).unwrap(), bytes);
+}
