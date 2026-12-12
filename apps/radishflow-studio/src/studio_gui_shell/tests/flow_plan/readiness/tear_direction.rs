@@ -1,15 +1,7 @@
 use super::*;
 use egui::accesskit::{Action as AccessAction, ActionRequest, Role};
 
-const PICKER: &str = "Add a tear stream binding…";
-const FORWARD: &str = "s-circulation: mixer-2.outlet → splitter-1.inlet";
-const RETURN: &str = "s-recycle: splitter-1.outlet_a → mixer-2.inlet_b";
 const DIRECTION: &str = "Unsupported tear direction (s-circulation)";
-
-fn select_tear(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
-    click_text(app, ctx, PICKER, 0);
-    click_text(app, ctx, label, 0);
-}
 
 fn apply_forward_tear(app: &mut ReadyAppState, ctx: &egui::Context) {
     click_text(app, ctx, "Remove binding", 0);
@@ -115,27 +107,12 @@ fn direction_is_reported_for_only_the_affected_serial_block_in_both_locales() {
 
 #[test]
 fn guidance_only_offers_removal_when_the_editor_allows_it() {
-    use rf_types::units::MeasurementUnit;
-
     let mut app = app();
     let ctx = large_text_context();
     apply_forward_tear(&mut app, &ctx);
     let hint = "Remove binding for s-circulation";
     for (budget, can_remove) in [("499", false), ("-", false), ("500", true)] {
-        let workspace = &app.platform_host.modeling_inputs().workspace;
-        let mut draft = FlowPlanDraft::new(workspace, workspace.flow_plan.current().clone());
-        draft
-            .edit_number(
-                FlowPlanNumericField::IterationBudget,
-                500.0,
-                MeasurementUnit::One,
-            )
-            .unwrap()
-            .raw = budget.into();
-        app.background_action(Action::FlowPlanDraft {
-            access: FlowEditAccess::Editable,
-            draft: Some(draft),
-        });
+        edit_budget(&mut app, budget);
         let text = frame(&mut app, &ctx, 400.0).join("\n");
         assert!(text.contains(DIRECTION));
         assert_eq!(text.contains(hint), can_remove, "{budget}");
@@ -153,45 +130,6 @@ fn guidance_only_offers_removal_when_the_editor_allows_it() {
     edit_draft(&mut app, FlowPlanConfiguration::Acyclic);
     let text = frame(&mut app, &ctx, 400.0).join("\n");
     assert!(text.contains(DIRECTION) && !text.contains(hint));
-}
-
-fn route_return_via(app: &mut ReadyAppState, stream: &str, unit: &str, outlet: &str) {
-    use radishflow_studio::{
-        flow_actions::{FlowAction, FlowActionRequest, FlowEditContext},
-        modeling_actions::{MaterialConnectionTarget, MaterialPortTarget},
-    };
-
-    // Feed the heater from outlet_a and explicitly choose the stream returning to mixer-2.
-    let port = |unit: &str, name: &str| MaterialPortTarget {
-        unit_id: unit.into(),
-        port: name.into(),
-    };
-    for action in [
-        FlowAction::Disconnect(port("mixer-2", "inlet_b")),
-        FlowAction::Disconnect(port("heater-1", "inlet")),
-        FlowAction::ConnectExact(MaterialConnectionTarget {
-            stream_id: "s-recycle".into(),
-            source: port("splitter-1", "outlet_a"),
-            sink: Some(port("heater-1", "inlet")),
-        }),
-        FlowAction::ConnectExact(MaterialConnectionTarget {
-            stream_id: stream.into(),
-            source: port(unit, outlet),
-            sink: Some(port("mixer-2", "inlet_b")),
-        }),
-    ] {
-        app.platform_host
-            .background_run_action(Action::EditFlow {
-                access: FlowEditAccess::Editable,
-                request: FlowActionRequest {
-                    expected: FlowEditContext::capture(
-                        &app.platform_host.modeling_inputs().workspace,
-                    ),
-                    action,
-                },
-            })
-            .unwrap();
-    }
 }
 
 fn assert_original_capability_error(

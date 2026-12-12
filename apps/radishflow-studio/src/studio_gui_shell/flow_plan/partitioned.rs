@@ -204,7 +204,10 @@ impl ReadyAppState {
             options.tears.remove(i);
         }
         let mut selected = None;
-        let picker = egui::ComboBox::from_id_salt("add-tear")
+        // egui reuses the popup height. Removing a binding can otherwise hide the
+        // newly available last row below the previous popup's scroll boundary.
+        let picker_id = ("add-tear", bindings.len(), options.tears.len());
+        let picker = egui::ComboBox::from_id_salt(picker_id)
             .selected_text(tr(zh, "添加撕裂流股绑定…", "Add a tear stream binding…"))
             .show_ui(ui, |ui| {
                 for binding in bindings {
@@ -227,11 +230,15 @@ impl ReadyAppState {
                     }
                 }
             });
+        if std::mem::take(&mut self.flow_plan.restore_tear_picker_focus) {
+            picker.response.request_focus();
+        }
         if let Some(binding) = selected {
             options.tears.push(binding);
             // AccessKit and keyboard activation do not generate a pointer click outside the combo.
             ui.memory_mut(|memory| memory.close_popup());
-            picker.response.request_focus();
+            self.flow_plan.restore_tear_picker_focus = true;
+            ui.ctx().request_repaint();
         }
         reveal_plan_focus(&picker.response);
         submission

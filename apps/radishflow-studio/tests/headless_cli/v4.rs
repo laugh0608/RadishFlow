@@ -71,7 +71,7 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     assert!(result.get("fields").is_none());
 }
 
-fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str) -> &'a Value {
+fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: [&str; 2]) -> &'a Value {
     assert_eq!(failed["error"]["code"], "run_failed");
     let plan = &failed["queries"][0]["value"];
     assert_eq!(plan["ready"], false);
@@ -80,7 +80,7 @@ fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str) -> &'a Value {
     assert_eq!(result["status"], "failed");
     let diagnostic = &result["diagnostic"];
     assert_eq!(diagnostic["code"], plan["not_ready"]["code"]);
-    assert_eq!(diagnostic["unit_ids"], json!(["mixer-2", "splitter-1"]));
+    assert_eq!(diagnostic["unit_ids"], json!(units));
     for field in ["fields", "streams", "blocks"] {
         assert!(result.get(field).is_none(), "{field}");
     }
@@ -117,24 +117,11 @@ fn assert_restored_recycle(restored: &Value, baseline: &Value) {
     }
 }
 
-#[test]
-fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
-    let f = Fixture::new();
-    let mut request = request(&f);
-    let (code, baseline) = f.v3("execute", &request);
-    assert_eq!(code, 0, "{}", baseline["error"]);
+fn assert_reopens_and_recovers(f: &Fixture, mut request: Value, failed: &Value, baseline: &Value) {
     let original = &baseline["queries"][0]["value"]["configuration"];
-    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
-    project["simulation"]["steadyStatePlan"]["tears"] = json!([]);
-    let (code, failed) = execute_project(&f, &mut request, &project);
-    assert_eq!(code, 4);
     let plan = &failed["queries"][0]["value"];
-    assert_eq!(plan["configuration"]["tears"], json!([]));
     assert_eq!(plan["plan_revision"], 0);
     assert_eq!(plan["simulation_dirty"], false);
-    let diagnostic = assert_assembly_failure(&failed, "solver.partitioned.missing_tear");
-    assert_eq!(diagnostic["stream_ids"], json!([]));
-    assert_eq!(diagnostic["ports"], json!([]));
 
     let (code, reopened) = f.v3(
         "query",
@@ -156,7 +143,78 @@ fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
     let plan = &restored["queries"][0]["value"];
     assert_eq!(plan["plan_revision"], 1);
     assert_eq!(plan["simulation_dirty"], true);
-    assert_restored_recycle(&restored, &baseline);
+    assert_restored_recycle(&restored, baseline);
+}
+
+#[test]
+fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    project["simulation"]["steadyStatePlan"]["tears"] = json!([]);
+    let (code, failed) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 4);
+    assert_eq!(
+        failed["queries"][0]["value"]["configuration"]["tears"],
+        json!([])
+    );
+    let diagnostic = assert_assembly_failure(
+        &failed,
+        "solver.partitioned.missing_tear",
+        ["mixer-2", "splitter-1"],
+    );
+    assert_eq!(diagnostic["stream_ids"], json!([]));
+    assert_eq!(diagnostic["ports"], json!([]));
+    assert_reopens_and_recovers(&f, request, &failed, &baseline);
+}
+
+#[test]
+fn v4_distinct_tears_in_one_block_report_the_second_binding_in_either_order() {
+    let f = Fixture::new();
+    let request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    let returning = project["simulation"]["steadyStatePlan"]["tears"][0].clone();
+    let mut forward = returning.clone();
+    forward["streamId"] = json!("s-circulation");
+    forward["source"] = json!({"unitId":"mixer-2","port":"outlet"});
+    forward["sink"] = json!({"unitId":"splitter-1","port":"inlet"});
+    for (order, units, ports) in [
+        (
+            [&returning, &forward],
+            ["mixer-2", "splitter-1"],
+            ["outlet", "inlet"],
+        ),
+        (
+            [&forward, &returning],
+            ["splitter-1", "mixer-2"],
+            ["outlet_a", "inlet_b"],
+        ),
+    ] {
+        let mut request = request.clone();
+        project["simulation"]["steadyStatePlan"]["tears"] = json!(order);
+        let (code, failed) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 4, "{}", failed["error"]);
+        let tears = &failed["queries"][0]["value"]["configuration"]["tears"];
+        assert_eq!(tears.as_array().unwrap().len(), order.len());
+        for (i, tear) in order.iter().enumerate() {
+            assert_eq!(tears[i]["stream"]["id"], tear["streamId"]);
+        }
+        let diagnostic =
+            assert_assembly_failure(&failed, "solver.partitioned.multiple_tears", units);
+        assert_eq!(diagnostic["stream_ids"], json!([order[1]["streamId"]]));
+        assert_eq!(
+            diagnostic["ports"],
+            json!([
+                {"unit_id":units[0],"port":ports[0]},
+                {"unit_id":units[1],"port":ports[1]}
+            ])
+        );
+        assert_reopens_and_recovers(&f, request, &failed, &baseline);
+    }
 }
 
 #[test]
@@ -202,7 +260,11 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
     let (code, failed) = f.v3("execute", &request);
     assert_eq!(code, 4);
     assert_eq!(&failed["queries"][0]["value"], plan);
-    let diagnostic = assert_assembly_failure(&failed, "solver.partitioned.unsupported_recycle");
+    let diagnostic = assert_assembly_failure(
+        &failed,
+        "solver.partitioned.unsupported_recycle",
+        ["mixer-2", "splitter-1"],
+    );
     assert_eq!(diagnostic["stream_ids"], json!(["s-circulation"]));
     assert_eq!(
         diagnostic["ports"],

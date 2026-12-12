@@ -39,6 +39,7 @@ pub(super) struct FlowPlanPanelState {
     applied_readiness: readiness::AppliedPlanReadiness,
     notice: Option<String>,
     restore_apply_focus: bool,
+    restore_tear_picker_focus: bool,
     pub(super) adoption: Option<radishflow_studio::equation_actions::EquationAdoptionPreview>,
     adoption_focus_first: bool,
     stream: String,
@@ -253,12 +254,7 @@ impl ReadyAppState {
         let mut apply_requested = false;
         let sensible_tears: Vec<_> = bindings
             .iter()
-            .filter(|tear| {
-                tear.source.port_name == "outlet_a"
-                    && flow.units[&tear.source.unit_id].kind == "splitter"
-                    && flow.units[&tear.sink.unit_id].kind == "mixer"
-                    && matches!(tear.sink.port_name.as_str(), "inlet_a" | "inlet_b")
-            })
+            .filter(|tear| tear_bindings::is_splitter_return(flow, tear))
             .map(|tear| SinglePhaseTearBinding {
                 stream_id: tear.stream_id.clone(),
                 source: tear.source.clone(),

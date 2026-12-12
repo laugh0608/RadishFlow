@@ -3,6 +3,20 @@ use std::collections::BTreeMap;
 use rf_model::Flowsheet;
 use rf_solver::partitioned::TearSpecification;
 use rf_types::{DiagnosticPortTarget, PortDirection, PortKind};
+use rf_ui::BuiltinUnitKind;
+
+pub(super) fn is_splitter_return(flow: &Flowsheet, tear: &TearSpecification) -> bool {
+    tear.source.port_name == "outlet_a"
+        && matches!(tear.sink.port_name.as_str(), "inlet_a" | "inlet_b")
+        && flow
+            .units
+            .get(&tear.source.unit_id)
+            .is_some_and(|u| u.kind == BuiltinUnitKind::Splitter.as_str())
+        && flow
+            .units
+            .get(&tear.sink.unit_id)
+            .is_some_and(|u| u.kind == BuiltinUnitKind::Mixer.as_str())
+}
 
 pub(super) fn candidates(flow: &Flowsheet) -> Vec<TearSpecification> {
     let mut ports_by_stream = BTreeMap::<_, Vec<_>>::new();

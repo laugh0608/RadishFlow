@@ -2,7 +2,75 @@ use super::*;
 use rf_types::DiagnosticPortTarget;
 
 mod missing_tear;
+mod multiple_tears;
 mod tear_direction;
+
+const PICKER: &str = "Add a tear stream binding…";
+const FORWARD: &str = "s-circulation: mixer-2.outlet → splitter-1.inlet";
+const RETURN: &str = "s-recycle: splitter-1.outlet_a → mixer-2.inlet_b";
+
+fn select_tear(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
+    click_text(app, ctx, PICKER, 0);
+    click_text(app, ctx, label, 0);
+}
+
+fn edit_budget(app: &mut ReadyAppState, budget: &str) {
+    use rf_types::units::MeasurementUnit;
+
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let mut draft = FlowPlanDraft::new(workspace, workspace.flow_plan.current().clone());
+    draft
+        .edit_number(
+            FlowPlanNumericField::IterationBudget,
+            500.0,
+            MeasurementUnit::One,
+        )
+        .unwrap()
+        .raw = budget.into();
+    app.background_action(Action::FlowPlanDraft {
+        access: FlowEditAccess::Editable,
+        draft: Some(draft),
+    });
+}
+
+fn route_return_via(app: &mut ReadyAppState, stream: &str, unit: &str, outlet: &str) {
+    use radishflow_studio::{
+        flow_actions::{FlowAction, FlowActionRequest, FlowEditContext},
+        modeling_actions::{MaterialConnectionTarget, MaterialPortTarget},
+    };
+
+    // Feed the heater from outlet_a and explicitly choose the stream returning to mixer-2.
+    let port = |unit: &str, name: &str| MaterialPortTarget {
+        unit_id: unit.into(),
+        port: name.into(),
+    };
+    for action in [
+        FlowAction::Disconnect(port("mixer-2", "inlet_b")),
+        FlowAction::Disconnect(port("heater-1", "inlet")),
+        FlowAction::ConnectExact(MaterialConnectionTarget {
+            stream_id: "s-recycle".into(),
+            source: port("splitter-1", "outlet_a"),
+            sink: Some(port("heater-1", "inlet")),
+        }),
+        FlowAction::ConnectExact(MaterialConnectionTarget {
+            stream_id: stream.into(),
+            source: port(unit, outlet),
+            sink: Some(port("mixer-2", "inlet_b")),
+        }),
+    ] {
+        app.platform_host
+            .background_run_action(Action::EditFlow {
+                access: FlowEditAccess::Editable,
+                request: FlowActionRequest {
+                    expected: FlowEditContext::capture(
+                        &app.platform_host.modeling_inputs().workspace,
+                    ),
+                    action,
+                },
+            })
+            .unwrap();
+    }
+}
 
 fn serial_app() -> ReadyAppState {
     let mut app = ready_app_state(&StudioRuntimeConfig {
