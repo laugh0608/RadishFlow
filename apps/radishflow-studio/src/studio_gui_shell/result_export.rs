@@ -1,5 +1,6 @@
 use super::file_target::ExportTarget;
 use super::*;
+use rf_ui::result_query::ResultStatus;
 
 mod recycle_table;
 
@@ -300,12 +301,10 @@ impl ReadyAppState {
             });
             if draft_blocks_output {
                 ui.small(self.locale.text(ShellText::ResolveFlowPlanDraft));
-            } else if snapshot.is_none() {
-                ui.small(result_output_text(
-                    self.locale,
-                    "Run to generate current results before exporting.",
-                    "请先运行以生成当前结果，再复制或导出。",
-                ));
+            } else if let Some(hint) =
+                result_output_hint(self.locale, window.runtime.result_review.status)
+            {
+                ui.small(hint);
             }
         });
         ui.small(result_output_text(
@@ -399,20 +398,41 @@ impl ReadyAppState {
     }
 }
 
+fn result_output_hint(locale: StudioShellLocale, status: ResultStatus) -> Option<&'static str> {
+    match status {
+        ResultStatus::Current => None,
+        ResultStatus::Missing => Some(result_output_text(
+            locale,
+            "Run to generate current results before exporting.",
+            "请先运行以生成当前结果，再复制或导出。",
+        )),
+        ResultStatus::Stale => Some(result_output_text(
+            locale,
+            "Results are stale. Run again before copying or exporting.",
+            "结果已过期，请重新运行后再复制或导出。",
+        )),
+        ResultStatus::Failed => Some(result_output_text(
+            locale,
+            "Solve failed. No results to copy or export. See diagnostics in Flowsheet run.",
+            "本次求解失败，没有可复制或导出的结果。请到「流程运行」查看诊断。",
+        )),
+    }
+}
+
 fn solve_snapshot_copied_notice_title(locale: StudioShellLocale) -> &'static str {
     match locale {
-        StudioShellLocale::En => "Snapshot copied",
-        StudioShellLocale::ZhCn => "快照已复制",
+        StudioShellLocale::En => "Last snapshot copy",
+        StudioShellLocale::ZhCn => "上次复制",
     }
 }
 
 fn solve_snapshot_copied_notice_detail(locale: StudioShellLocale, snapshot_id: &str) -> String {
     match locale {
         StudioShellLocale::En => {
-            format!("Copied the current solve snapshot to the clipboard: {snapshot_id}.")
+            format!("Copied snapshot {snapshot_id} to the clipboard.")
         }
         StudioShellLocale::ZhCn => {
-            format!("已将当前求解快照复制到剪贴板：{snapshot_id}。")
+            format!("已将快照 {snapshot_id} 复制到剪贴板。")
         }
     }
 }
@@ -426,8 +446,8 @@ fn solve_snapshot_export_canceled_notice_title(locale: StudioShellLocale) -> &'s
 
 fn solve_snapshot_exported_notice_title(locale: StudioShellLocale) -> &'static str {
     match locale {
-        StudioShellLocale::En => "Snapshot exported",
-        StudioShellLocale::ZhCn => "快照已导出",
+        StudioShellLocale::En => "Last snapshot export",
+        StudioShellLocale::ZhCn => "上次导出",
     }
 }
 
@@ -438,13 +458,10 @@ fn solve_snapshot_exported_notice_detail(
 ) -> String {
     match locale {
         StudioShellLocale::En => {
-            format!(
-                "Exported current solve snapshot {snapshot_id} to {}.",
-                path.display()
-            )
+            format!("Exported snapshot {snapshot_id} to {}.", path.display())
         }
         StudioShellLocale::ZhCn => {
-            format!("已将当前求解快照 {snapshot_id} 导出到 {}。", path.display())
+            format!("已将快照 {snapshot_id} 导出到 {}。", path.display())
         }
     }
 }

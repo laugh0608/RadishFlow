@@ -31,10 +31,16 @@ pub(super) fn failure_summary(
         ui.painter()
             .vline(rect.left() + 1.5, rect.y_range(), (3.0, accent));
     } else {
-        let reason = if failure.kind == PartitionedFailureKind::IterationLimit {
-            tr(zh, "迭代预算耗尽", "Iteration budget exhausted")
-        } else {
-            primary_message
+        let reason = match failure.kind {
+            PartitionedFailureKind::NoFiniteSteadyState => tr(
+                zh,
+                "新鲜进料大于零，全回流无有限稳态",
+                "Full recycle has no finite steady state with positive fresh feed",
+            ),
+            PartitionedFailureKind::IterationLimit => {
+                tr(zh, "迭代预算耗尽", "Iteration budget exhausted")
+            }
+            _ => primary_message,
         };
         let stopped = failure
             .stage
