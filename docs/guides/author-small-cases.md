@@ -1,12 +1,12 @@
 # Author Small Cases
 
-更新时间：2026-11-15
+更新时间：2026-12-12
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
 ## 用途
 
-用途：说明如何使用 Studio Home 的小案例作者入口，从空白项目手工复现当前 MVP β 的两条可求解建模路径。
+从 Studio 首页可以按任务清单搭建 [Mixer-Flash](#mixer-flash-小案例) 和 [Heater-Flash](#heater-flash-小案例)，也可以用「新建项目」手工搭建[固定温压回流](#从空白工程搭建固定温压回流)。
 读者：第一次跑通内置示例后，想自己从空白项目搭一个小流程的用户、测试人员和开发者。
 不包含：项目向导设计、自动建模、自由连线、自动布线、完整参数表、完整报表系统或发布计划。
 
@@ -195,6 +195,50 @@ Official demo case 的结果核对路径：
 | Flash step | `flash-1` 消费 `stream-heated`，产出 `stream-liquid`、`stream-vapor` |
 | Flash 分割 | 当前 official hydrocarbon 条件为 vapor-only：`stream-liquid` 总摩尔流量为 `0`，`stream-vapor` 总摩尔流量等于 `stream-heated` |
 | 相态 / 焓值 | `stream-liquid` 允许缺席 phase rows、`H` 和窗口；`stream-vapor` 应有 Vapor phase row、已物化 `H`，窗口 `phase_region` 为 vapor-only |
+
+## 从空白工程搭建固定温压回流
+
+两股新鲜进料先混合，再和回流混合。Splitter 将 60% 送回第二台 Mixer，其余经 Heater 外送。可用[已建好的工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)对照端口和结果。
+
+### 放置单元并连线
+
+1. 点「新建项目」，在「物性」选择「二元烃 Lite」、Methane 和 Ethane，点「进入流程图建模」。
+2. 从「模块」放置两台 Feed、两台 Mixer 和一台 Heater。在「流程运行」展开「建模：Splitter 与显式连接」，点「放置 Splitter」，再到画布选位置。
+3. 在检查器提交两台 Feed 和 Heater 的出口温压，各为 300 K、650000 Pa。两台 Mixer 的出口压力均设为 650000 Pa。将 Splitter 的 `outlet_a` 分流比例设为 0.6。
+4. 回到「流程运行」的显式连接区。逐行选择源端口、汇端口，输入流股 ID 并点「确认连接」。同一入口只能接一股物流。遇到端口已占用提示时，核对入口编号后重新选择。
+
+| 流股 ID | 源端口 | 汇端口 |
+| --- | --- | --- |
+| `s-fa` | `feed-1.outlet` | `mixer-1.inlet_a` |
+| `s-fb` | `feed-2.outlet` | `mixer-1.inlet_b` |
+| `s-fresh` | `mixer-1.outlet` | `mixer-2.inlet_a` |
+| `s-circulation` | `mixer-2.outlet` | `splitter-1.inlet` |
+| `s-recycle` | `splitter-1.outlet_a` | `mixer-2.inlet_b` |
+| `s-bleed` | `splitter-1.outlet_b` | `heater-1.inlet` |
+
+### 创建产品流股并填写进料
+
+产品流股没有下游，显式连接表单要求选择汇端口。接好 `s-bleed` 后，回到流程图，画布应显示 **1 条建议**。
+
+- 让画布获得焦点后按 Tab，或在底部「建议」点「预览：创建出口流股」。核对源端为 `heater-1.outlet`，选「接受并创建」。
+- 若已运行并收到出口未连接的诊断，也可定位 `heater-1:outlet`，执行 `Create outlet stream`。
+
+任选一条路径，核对 **7 条流股、13/13 个端口**。新流股 ID 可能带后缀，请按连接的出口识别产品。
+
+在项目树分别选中两股进料，在流股检查器中添加组分并提交下表各值。先填 Feed 参数再连线时，流股的工程输入可能保留模板温压。求解优先采用 Feed 已提交的出口温压，流量和组成取自流股。可在「流程结果」核对实际值。
+
+| 流股 | 流量（mol/s） | 甲烷摩尔分率 | 乙烷摩尔分率 |
+| --- | ---: | ---: | ---: |
+| `s-fa` | 2 | 0.8 | 0.2 |
+| `s-fb` | 3 | 0.2 | 0.8 |
+
+### 应用回流计划并复算
+
+1. 默认无环计划会指出 `mixer-2` 与 `splitter-1` 成环。保留这两条连接，在「流程运行」选择「分块回流（固定温压）」。设为 300 K、650000 Pa，迭代预算 500。
+2. 点「添加撕裂流股绑定…」，选 `s-recycle`。核对方向为 `splitter-1.outlet_a → mixer-2.inlet_b`，点「应用计划」。看到「拓扑与绑定已就绪」后保存 v4 工程，按提示确认所需能力。F5 使用已应用的计划。
+3. 按 F5，核对循环流量 12.5 mol/s、回流 7.5 mol/s、产品 5 mol/s。产品甲烷和乙烷摩尔分率分别为 0.44、0.56。重开时应无求解快照，再按 F5 复核相同结果。
+
+本例只核对固定温压下的物料收支。手算与实窗记录见 [W50](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)。
 
 ## 常见误解
 

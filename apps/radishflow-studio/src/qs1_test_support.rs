@@ -48,6 +48,19 @@ pub(crate) fn select(app: &mut AppState, plan: FlowPlanConfiguration) {
     .unwrap();
 }
 pub(crate) fn recycle_case(alpha: f64) -> AppState {
+    let mut app = recycle_units();
+    connect_recycle_loop(&mut app);
+    action(
+        &mut app,
+        exact_connection("s-product", ("heater-1", "outlet"), None),
+    );
+    specify_recycle_units(&mut app, alpha);
+    specify_fresh_feeds(&mut app);
+    apply_fixed_tp_recycle_plan(&mut app);
+    app
+}
+
+pub(crate) fn recycle_units() -> AppState {
     let mut flow = rf_model::Flowsheet::new("Fixed-T/P binary recycle");
     flow.set_property_package_id(Some(
         crate::test_support::OFFICIAL_BINARY_HYDROCARBON_PACKAGE_ID.into(),
@@ -71,51 +84,55 @@ pub(crate) fn recycle_case(alpha: f64) -> AppState {
     ] {
         action(&mut app, FlowAction::CreateUnit(kind));
     }
-    for (stream, source, out, sink, input) in [
-        ("s-fa", "feed-1", "outlet", Some("mixer-1"), "inlet_a"),
-        ("s-fb", "feed-2", "outlet", Some("mixer-1"), "inlet_b"),
-        ("s-fresh", "mixer-1", "outlet", Some("mixer-2"), "inlet_a"),
+    app
+}
+
+pub(crate) fn exact_connection(
+    stream: &str,
+    source: (&str, &str),
+    sink: Option<(&str, &str)>,
+) -> FlowAction {
+    let endpoint = |(unit, port): (&str, &str)| MaterialPortTarget {
+        unit_id: unit.into(),
+        port: port.into(),
+    };
+    FlowAction::ConnectExact(MaterialConnectionTarget {
+        stream_id: stream.into(),
+        source: endpoint(source),
+        sink: sink.map(endpoint),
+    })
+}
+
+pub(crate) fn connect_recycle_loop(app: &mut AppState) {
+    for connection in recycle_connections() {
+        action(app, connection);
+    }
+}
+
+pub(crate) fn recycle_connections() -> [FlowAction; 6] {
+    [
+        ("s-fa", ("feed-1", "outlet"), ("mixer-1", "inlet_a")),
+        ("s-fb", ("feed-2", "outlet"), ("mixer-1", "inlet_b")),
+        ("s-fresh", ("mixer-1", "outlet"), ("mixer-2", "inlet_a")),
         (
             "s-circulation",
-            "mixer-2",
-            "outlet",
-            Some("splitter-1"),
-            "inlet",
+            ("mixer-2", "outlet"),
+            ("splitter-1", "inlet"),
         ),
         (
             "s-recycle",
-            "splitter-1",
-            "outlet_a",
-            Some("mixer-2"),
-            "inlet_b",
+            ("splitter-1", "outlet_a"),
+            ("mixer-2", "inlet_b"),
         ),
-        (
-            "s-bleed",
-            "splitter-1",
-            "outlet_b",
-            Some("heater-1"),
-            "inlet",
-        ),
-        ("s-product", "heater-1", "outlet", None, ""),
-    ] {
-        action(
-            &mut app,
-            FlowAction::ConnectExact(MaterialConnectionTarget {
-                stream_id: stream.into(),
-                source: MaterialPortTarget {
-                    unit_id: source.into(),
-                    port: out.into(),
-                },
-                sink: sink.map(|id| MaterialPortTarget {
-                    unit_id: id.into(),
-                    port: input.into(),
-                }),
-            }),
-        );
-    }
+        ("s-bleed", ("splitter-1", "outlet_b"), ("heater-1", "inlet")),
+    ]
+    .map(|(stream, source, sink)| exact_connection(stream, source, Some(sink)))
+}
+
+pub(crate) fn specify_recycle_units(app: &mut AppState, alpha: f64) {
     for id in ["feed-1", "feed-2", "heater-1"] {
         write(
-            &mut app,
+            app,
             ObjectId::Unit(id.into()),
             VariableField::OutletTemperature,
             300.0,
@@ -123,29 +140,35 @@ pub(crate) fn recycle_case(alpha: f64) -> AppState {
     }
     for id in ["feed-1", "feed-2", "mixer-1", "mixer-2", "heater-1"] {
         write(
-            &mut app,
+            app,
             ObjectId::Unit(id.into()),
             VariableField::OutletPressure,
             650000.0,
         );
     }
+    write(
+        app,
+        ObjectId::Unit(UnitId::new("splitter-1")),
+        VariableField::OutletASplitFraction,
+        alpha,
+    );
+}
+
+pub(crate) fn specify_fresh_feeds(app: &mut AppState) {
     for (stream, flow, a, b) in [("s-fa", 2.0, 0.8, 0.2), ("s-fb", 3.0, 0.2, 0.8)] {
         for (field, value) in [
             (VariableField::MolarFlow, flow),
             (VariableField::MoleFraction("methane".into()), a),
             (VariableField::MoleFraction("ethane".into()), b),
         ] {
-            write(&mut app, ObjectId::Stream(stream.into()), field, value);
+            write(app, ObjectId::Stream(stream.into()), field, value);
         }
     }
-    write(
-        &mut app,
-        ObjectId::Unit(UnitId::new("splitter-1")),
-        VariableField::OutletASplitFraction,
-        alpha,
-    );
+}
+
+pub(crate) fn apply_fixed_tp_recycle_plan(app: &mut AppState) {
     select(
-        &mut app,
+        app,
         FlowPlanConfiguration::Partitioned(RecycleSolveOptions::new(
             FixedRecycleBoundary {
                 temperature_k: 300.0,
@@ -160,5 +183,4 @@ pub(crate) fn recycle_case(alpha: f64) -> AppState {
             }],
         )),
     );
-    app
 }
