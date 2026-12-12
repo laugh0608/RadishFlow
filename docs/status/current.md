@@ -43,7 +43,7 @@
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、零流、显式初值与失败恢复。
+- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、零流、显式初值、高回流收敛与失败恢复。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] macOS [高回流收敛](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
+- [ ] macOS [非法回流初值与尺度](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -88,7 +88,7 @@
 - Studio 主路径覆盖 Home、物性、独立设备、流程图、流程运行和流程结果。独立设备支持尺寸、逐行校核及有限矩阵 CSV / JSON。
 - Rust Core 与 `.NET 10` 适配层保持隔离；CAPE-OPEN / COM 语义不进入 Rust Core。
 - 数值实现仍使用演示物性、常热容显热和简化单元行为；golden、结果透传与用户路径验收不等于独立物理准确性证明，见 [热力学模型](../thermo/mvp-model.md)。
-- 能力、命令及验收见 `docs/topics/`、`docs/mvp/`、`docs/reference/` 和周志。
+- 能力与命令见[文档索引](../README.md)。
 
 ## 已知差异与风险路由
 
@@ -116,7 +116,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 12 日](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流显式初值)全仓通过 2,554 项，跳过 1 项。
+- macOS [12 月 12 日](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)全仓通过 2,555 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

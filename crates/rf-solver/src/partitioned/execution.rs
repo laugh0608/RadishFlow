@@ -608,7 +608,6 @@ impl TrialExecution<'_, '_> {
                     .map(|id| (id, 0.0))
                     .collect()
             });
-        let mut trace = Vec::new();
         for iteration in 1..=self.plan.options.max_iteration_evaluations {
             self.checkpoint(PartitionedStage::IterationStarted, None)?;
             self.costs.iteration_evaluations += 1;
@@ -632,22 +631,7 @@ impl TrialExecution<'_, '_> {
                 checks::sample(&residuals, &scales, EvaluationPhase::Iteration, iteration),
             )?;
             let candidate = checks::converged(&sample);
-            trace.push(sample);
-            self.active_recycle = Some(RecycleBlockReport {
-                boundary: self.plan.options.boundary,
-                zero_flow_composition_rule: ZeroFlowCompositionRule::EvaluatedFreshBoundary(
-                    recycle.fresh_stream.clone(),
-                ),
-                tolerances: RecycleTolerances::for_components(self.plan.components.len()),
-                tear: recycle.tear.clone(),
-                iteration_evaluations: iteration,
-                verification_evaluations: 0,
-                component_scales_mol_s: scales.clone(),
-                assumed,
-                returned,
-                residuals_mol_s: residuals,
-                residual_trace: trace.clone(),
-            });
+            self.record_recycle_evaluation(recycle, &scales, assumed, returned, residuals, sample);
             self.checkpoint(PartitionedStage::IterationCompleted, None)?;
             values = returned_values;
             if candidate {
@@ -675,22 +659,9 @@ impl TrialExecution<'_, '_> {
                     checks::sample(&residuals, &scales, EvaluationPhase::Verification, 1),
                 )?;
                 let verified = checks::converged(&sample);
-                trace.push(sample);
-                self.active_recycle = Some(RecycleBlockReport {
-                    boundary: self.plan.options.boundary,
-                    zero_flow_composition_rule: ZeroFlowCompositionRule::EvaluatedFreshBoundary(
-                        recycle.fresh_stream.clone(),
-                    ),
-                    tolerances: RecycleTolerances::for_components(self.plan.components.len()),
-                    tear: recycle.tear.clone(),
-                    iteration_evaluations: iteration,
-                    verification_evaluations: 1,
-                    component_scales_mol_s: scales.clone(),
-                    assumed,
-                    returned,
-                    residuals_mol_s: residuals,
-                    residual_trace: trace,
-                });
+                self.record_recycle_evaluation(
+                    recycle, &scales, assumed, returned, residuals, sample,
+                );
                 self.checkpoint(PartitionedStage::VerificationCompleted, None)?;
                 if !verified {
                     return Err(RunError::new(PartitionedFailureKind::Verification, failure("verification_failed", "independent final loop verification did not meet both residual tolerances").with_related_stream_id(recycle.tear.stream_id.clone())));
@@ -721,6 +692,46 @@ impl TrialExecution<'_, '_> {
             .with_related_stream_id(recycle.tear.stream_id.clone())
             .with_related_unit_ids(block.members.clone()),
         ))
+    }
+
+    // Keep the last completed evaluation available if the next sweep fails or is
+    // cancelled. Only the residual trace grows over the lifetime of this block.
+    fn record_recycle_evaluation(
+        &mut self,
+        recycle: &RecyclePlan,
+        scales: &BTreeMap<ComponentId, f64>,
+        assumed: MaterialStreamState,
+        returned: MaterialStreamState,
+        residuals_mol_s: BTreeMap<ComponentId, f64>,
+        sample: ResidualSample,
+    ) {
+        let report = if let Some(report) = &mut self.active_recycle {
+            report.assumed = assumed;
+            report.returned = returned;
+            report.residuals_mol_s = residuals_mol_s;
+            report
+        } else {
+            self.active_recycle.insert(RecycleBlockReport {
+                boundary: self.plan.options.boundary,
+                zero_flow_composition_rule: ZeroFlowCompositionRule::EvaluatedFreshBoundary(
+                    recycle.fresh_stream.clone(),
+                ),
+                tolerances: RecycleTolerances::for_components(self.plan.components.len()),
+                tear: recycle.tear.clone(),
+                iteration_evaluations: 0,
+                verification_evaluations: 0,
+                component_scales_mol_s: scales.clone(),
+                assumed,
+                returned,
+                residuals_mol_s,
+                residual_trace: Vec::new(),
+            })
+        };
+        match sample.phase {
+            EvaluationPhase::Iteration => report.iteration_evaluations = sample.evaluation,
+            EvaluationPhase::Verification => report.verification_evaluations = sample.evaluation,
+        }
+        report.residual_trace.push(sample);
     }
 
     fn evaluate_loop(

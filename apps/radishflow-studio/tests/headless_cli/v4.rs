@@ -12,6 +12,14 @@ fn request(f: &Fixture) -> Value {
     .unwrap();
     json!({"schema_version":4,"project":"recycle.json","expected_project":{"document_id":"example-qs1-fixed-tp-recycle","file_sha256":rf_store::sha256_hex(RECYCLE)},"flow_resources":{"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}},"steps":[{"id":"solve","action":{"kind":"run_flow","expected_revision":0,"expected_plan_revision":0}}],"queries":[{"id":"plan","query":{"kind":"results","scope":"flow_plan"}},{"id":"result","query":{"kind":"results","scope":"flow"}}]})
 }
+
+fn execute_project(f: &Fixture, request: &mut Value, project: &Value) -> (i32, Value) {
+    let bytes = serde_json::to_vec(project).unwrap();
+    fs::write(f.root.join("recycle.json"), &bytes).unwrap();
+    request["expected_project"]["file_sha256"] = json!(rf_store::sha256_hex(&bytes));
+    f.v3("execute", request)
+}
+
 #[test]
 fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     let f = Fixture::new();
@@ -47,11 +55,8 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
     project["document"]["flowsheet"]["units"]["splitter-1"]["parameters"]["outlet_a_split_fraction"] =
         json!(0.99);
-    let bytes = serde_json::to_vec(&project).unwrap();
-    fs::write(f.root.join("recycle.json"), &bytes).unwrap();
-    request["expected_project"]["file_sha256"] = json!(rf_store::sha256_hex(&bytes));
     request["steps"].as_array_mut().unwrap().truncate(1);
-    let (code, response) = f.v3("execute", &request);
+    let (code, response) = execute_project(&f, &mut request, &project);
     assert_eq!(code, 4, "{response}");
     let result = &response["queries"][1]["value"];
     assert_eq!(
@@ -67,18 +72,57 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
 }
 
 #[test]
+fn v4_high_recycle_verifies_a_candidate_on_the_last_budgeted_iteration() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    project["document"]["flowsheet"]["units"]["splitter-1"]["parameters"]["outlet_a_split_fraction"] =
+        json!(0.95);
+    project["simulation"]["steadyStatePlan"]["maxIterationEvaluations"] = json!(468);
+    let (code, failed) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 4, "{failed}");
+    let result = &failed["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    for key in ["fields", "streams", "blocks"] {
+        assert!(result.get(key).is_none());
+    }
+    let evidence = &result["diagnostic_evidence"];
+    assert_eq!(evidence["failure_kind"], "iteration_limit");
+    assert_eq!(evidence["costs"]["iteration_evaluations"], 468);
+    assert_eq!(evidence["costs"]["verification_evaluations"], 0);
+    assert_eq!(evidence["costs"]["local_unit_calls"], 939);
+    assert!(evidence["costs"]["calls_by_unit"].get("heater-1").is_none());
+    let prefix = evidence["active_recycle"]["residual_trace"]
+        .as_array()
+        .unwrap();
+
+    project["simulation"]["steadyStatePlan"]["maxIterationEvaluations"] = json!(469);
+    let (code, accepted) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 0, "{accepted}");
+    let result = &accepted["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    assert_eq!(result["costs"]["iteration_evaluations"], 469);
+    assert_eq!(result["costs"]["verification_evaluations"], 1);
+    assert_eq!(result["costs"]["local_unit_calls"], 944);
+    assert_eq!(result["costs"]["calls_by_unit"]["heater-1"], 1);
+    let trace = result["blocks"][3]["recycle"]["residual_trace"]
+        .as_array()
+        .unwrap();
+    assert_eq!(trace.len(), 470);
+    assert_eq!(prefix, &trace[..468]);
+    assert_eq!(trace[468]["phase"], "iteration");
+    assert_eq!(trace[468]["evaluation"], 469);
+    assert_eq!(trace[469]["phase"], "verification");
+    assert_eq!(trace[469]["evaluation"], 1);
+}
+
+#[test]
 fn v4_partitioned_run_distinguishes_an_idle_feed_from_no_fresh_supply() {
     let f = Fixture::new();
     let mut request = request(&f);
     let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
-    let mut run = |project: &Value| {
-        let bytes = serde_json::to_vec(project).unwrap();
-        fs::write(f.root.join("recycle.json"), &bytes).unwrap();
-        request["expected_project"]["file_sha256"] = json!(rf_store::sha256_hex(&bytes));
-        f.v3("execute", &request)
-    };
     project["document"]["flowsheet"]["streams"]["s-fa"]["total_molar_flow_mol_s"] = json!(0.0);
-    let (code, response) = run(&project);
+    let (code, response) = execute_project(&f, &mut request, &project);
     assert_eq!(code, 0, "{response}");
     let result = &response["queries"][1]["value"];
     assert_eq!(result["status"], "current");
@@ -97,7 +141,7 @@ fn v4_partitioned_run_distinguishes_an_idle_feed_from_no_fresh_supply() {
     );
 
     project["document"]["flowsheet"]["streams"]["s-fb"]["total_molar_flow_mol_s"] = json!(0.0);
-    let (code, response) = run(&project);
+    let (code, response) = execute_project(&f, &mut request, &project);
     assert_eq!(code, 4, "{response}");
     let result = &response["queries"][1]["value"];
     assert_eq!(result["status"], "failed");

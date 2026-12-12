@@ -123,7 +123,13 @@ fn failure_during_independent_verification_never_runs_downstream_or_publishes_ca
     assert_eq!(failure.costs.thermo_calls, thermo.calls.get());
     assert_eq!(failure.completed_blocks.len(), 3);
     assert!(!failure.costs.calls_by_unit.contains_key(&UnitId::new("h1")));
-    assert_eq!(failure.active_recycle.unwrap().verification_evaluations, 0);
+    let candidate = failure.active_recycle.unwrap();
+    assert_eq!(candidate.verification_evaluations, 0);
+    assert_eq!(candidate.residual_trace.len(), 48);
+    let last = candidate.residual_trace.last().unwrap();
+    assert_eq!(last.phase, EvaluationPhase::Iteration);
+    assert_eq!(last.evaluation, 48);
+    assert!(checks::converged(last));
 }
 #[test]
 fn all_declared_safe_points_cancel_atomically_with_actual_costs() {
@@ -171,11 +177,13 @@ fn all_declared_safe_points_cancel_atomically_with_actual_costs() {
             assert_eq!(error.costs.local_unit_calls, 1);
             assert!(error.costs.thermo_calls > 0);
         }
+        // No trial state or cancelled guess leaks into a fresh solve.
+        let retry = solve(&flow, &options).unwrap();
         if stage == PartitionedStage::VerificationCompleted {
             assert_eq!(error.costs.verification_evaluations, 1);
             assert!(!error.costs.calls_by_unit.contains_key(&UnitId::new("h1")));
+            assert_eq!(error.active_recycle, retry.blocks[3].recycle);
         }
-        assert!(solve(&flow, &options).is_ok()); // No trial state or cancelled guess leaks.
     }
 }
 #[test]
