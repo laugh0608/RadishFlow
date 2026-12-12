@@ -1,6 +1,7 @@
 use std::{
     fs,
     path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -25,13 +26,22 @@ fn lease_expiring_config() -> crate::StudioRuntimeConfig {
     }
 }
 
-fn solver_failure_config() -> (crate::StudioRuntimeConfig, PathBuf) {
-    let unique = SystemTime::now()
+fn app_host_project_path(case: &str) -> PathBuf {
+    // Concurrent recovery tests can observe the same clock tick.
+    static NEXT_PROJECT: AtomicU64 = AtomicU64::new(0);
+    let timestamp = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("expected time after epoch")
         .as_nanos();
-    let project_path =
-        std::env::temp_dir().join(format!("radishflow-app-host-recovery-{unique}.rfproj.json"));
+    let process_id = std::process::id();
+    let sequence = NEXT_PROJECT.fetch_add(1, Ordering::Relaxed);
+    std::env::temp_dir().join(format!(
+        "radishflow-app-host-{case}-{process_id}-{timestamp}-{sequence}.rfproj.json"
+    ))
+}
+
+fn solver_failure_config() -> (crate::StudioRuntimeConfig, PathBuf) {
+    let project_path = app_host_project_path("recovery");
     let project_json = crate::test_support::build_valve_solver_failure_project_json();
     fs::write(&project_path, project_json).expect("expected temporary failure project");
 
@@ -48,13 +58,7 @@ fn solver_failure_config() -> (crate::StudioRuntimeConfig, PathBuf) {
 }
 
 fn missing_components_blocked_run_config() -> (crate::StudioRuntimeConfig, PathBuf) {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("expected time after epoch")
-        .as_nanos();
-    let project_path = std::env::temp_dir().join(format!(
-        "radishflow-app-host-missing-components-{unique}.rfproj.json"
-    ));
+    let project_path = app_host_project_path("missing-components");
     let mut project = rf_store::parse_project_file_json(include_str!(
         "../../../../examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json"
     ))
@@ -77,13 +81,7 @@ fn missing_components_blocked_run_config() -> (crate::StudioRuntimeConfig, PathB
 }
 
 fn feed_missing_composition_config() -> (crate::StudioRuntimeConfig, PathBuf) {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("expected time after epoch")
-        .as_nanos();
-    let project_path = std::env::temp_dir().join(format!(
-        "radishflow-app-host-feed-missing-composition-{unique}.rfproj.json"
-    ));
+    let project_path = app_host_project_path("feed-missing-composition");
     let project_json = crate::test_support::build_feed_missing_composition_project_json();
     fs::write(&project_path, project_json).expect("expected temporary blocked project");
 
@@ -100,13 +98,7 @@ fn feed_missing_composition_config() -> (crate::StudioRuntimeConfig, PathBuf) {
 }
 
 fn flash_drum_local_rules_synced_config() -> (crate::StudioRuntimeConfig, PathBuf) {
-    let unique = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("expected time after epoch")
-        .as_nanos();
-    let project_path = std::env::temp_dir().join(format!(
-        "radishflow-app-host-local-rules-{unique}.rfproj.json"
-    ));
+    let project_path = app_host_project_path("local-rules");
     let project_json = crate::test_support::build_flash_drum_local_rules_synced_project_json();
     fs::write(&project_path, project_json).expect("expected local rules project");
 
