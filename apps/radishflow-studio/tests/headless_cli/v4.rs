@@ -117,6 +117,65 @@ fn v4_high_recycle_verifies_a_candidate_on_the_last_budgeted_iteration() {
 }
 
 #[test]
+fn v4_rejected_tear_values_keep_the_applied_plan_and_its_current_result() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0);
+    let plan = &baseline["queries"][0]["value"];
+    let current = &baseline["queries"][1]["value"];
+    let run = request["steps"][0].clone();
+    let configure = |initial: f64, scale: f64| {
+        let mut candidate = plan["configuration"].clone();
+        let tear = &mut candidate["tears"][0];
+        tear["initialization"] = json!({"kind": "component_flows", "values": [
+            {"component_id": "methane", "value_mol_s": initial},
+            {"component_id": "ethane", "value_mol_s": 0.0}
+        ]});
+        tear["residual_scaling"] = json!({"kind": "component_values", "values": [
+            {"component_id": "ethane", "value_mol_s": 1.0},
+            {"component_id": "methane", "value_mol_s": scale}
+        ]});
+        json!({"id": "configure", "action": {
+            "kind": "configure_flow_plan", "expected_plan_revision": 0, "plan": candidate
+        }})
+    };
+    let rerun = json!({"id": "rerun", "action": {
+        "kind": "run_flow", "expected_revision": 0,
+        "expected_plan_revision": {"step": "configure", "output": "plan"}
+    }});
+    for (initial, scale) in [(-10.0, 0.25), (10.0, 0.0), (10.0, -0.25)] {
+        request["steps"] = json!([run, configure(initial, scale), rerun]);
+        let (code, response) = f.v3("execute", &request);
+        assert_eq!(code, 3, "{}", response["error"]);
+        assert_eq!(response["steps"].as_array().unwrap().len(), 2);
+        assert_eq!(response["error"]["step_id"], "configure");
+        assert_eq!(
+            response["error"]["details"]["code"],
+            "solver.partitioned.invalid_component_value"
+        );
+        assert_eq!(&response["queries"][0]["value"], plan);
+        let result = &response["queries"][1]["value"];
+        assert_eq!(result["status"], "current");
+        assert_eq!(result["origin"], current["origin"]);
+        assert_eq!(result["streams"], current["streams"]);
+        assert_eq!(result["blocks"], current["blocks"]);
+    }
+    request["steps"] = json!([run, configure(10.0, 0.25), rerun]);
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", response["error"]);
+    assert_eq!(response["queries"][0]["value"]["plan_revision"], 1);
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["origin"]["execution"]["step"], "rerun");
+    assert_eq!(result["costs"]["iteration_evaluations"], 51);
+    assert_eq!(result["costs"]["verification_evaluations"], 1);
+    assert_eq!(
+        result["blocks"][3]["recycle"]["component_scales_mol_s"],
+        json!({"methane": 0.25, "ethane": 1.0})
+    );
+}
+
+#[test]
 fn v4_partitioned_run_distinguishes_an_idle_feed_from_no_fresh_supply() {
     let f = Fixture::new();
     let mut request = request(&f);

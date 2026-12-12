@@ -90,26 +90,31 @@ fn full_recycle_and_nonpositive_fresh_flow_are_explicit_failures() {
 }
 #[test]
 fn invalid_component_guesses_and_scales_do_not_start_local_models() {
-    for value in [-1.0, f64::NAN, f64::INFINITY] {
-        let (flow, mut options) = case(0.6);
-        options.tears[0].initial_component_flows_mol_s = Some(composition(value, 0.0));
-        let error = solve(&flow, &options).unwrap_err();
+    let (flow, defaults) = case(0.6);
+    let assert_rejected = |options: &RecycleSolveOptions, component: &str| {
+        let error = solve(&flow, options).unwrap_err();
         assert_eq!(error.kind, PartitionedFailureKind::Assembly);
         assert_eq!(
+            error.error.context().diagnostic_code(),
+            Some("solver.partitioned.invalid_component_value")
+        );
+        assert_eq!(
             error.error.context().related_component_ids(),
-            &[ComponentId::new("methane")]
+            &[ComponentId::new(component)]
         );
         assert_eq!(error.costs.local_unit_calls, 0);
+    };
+    for value in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        let mut options = defaults.clone();
+        options.tears[0].initial_component_flows_mol_s = Some(composition(value, 0.0));
+        assert_rejected(&options, "methane");
     }
-    for value in [0.0, -1.0, f64::INFINITY, f64::NAN] {
-        let (flow, mut options) = case(0.6);
-        options.tears[0].component_scales_mol_s = Some(composition(value, 5.0));
-        assert_eq!(
-            solve(&flow, &options).unwrap_err().kind,
-            PartitionedFailureKind::Assembly
-        );
+    for value in [0.0, -1.0, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let mut options = defaults.clone();
+        options.tears[0].component_scales_mol_s = Some(composition(5.0, value));
+        assert_rejected(&options, "ethane");
     }
-    let (flow, mut options) = case(0.6);
+    let mut options = defaults;
     options.tears[0].initial_component_flows_mol_s = Some(composition(f64::MAX, f64::MAX));
     let error = solve(&flow, &options).unwrap_err();
     assert_eq!(
