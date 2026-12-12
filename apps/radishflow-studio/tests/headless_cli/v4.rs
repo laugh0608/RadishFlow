@@ -72,6 +72,101 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
 }
 
 #[test]
+fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let original = &baseline["queries"][0]["value"]["configuration"];
+    let reference = &baseline["queries"][1]["value"];
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    project["simulation"]["steadyStatePlan"]["tears"] = json!([]);
+    let (code, failed) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 4);
+    assert_eq!(failed["error"]["code"], "run_failed");
+    let plan = &failed["queries"][0]["value"];
+    assert_eq!(plan["configuration"]["tears"], json!([]));
+    assert_eq!(plan["plan_revision"], 0);
+    assert_eq!(plan["simulation_dirty"], false);
+    assert_eq!(plan["ready"], false);
+    assert_eq!(plan["not_ready"]["code"], "solver.partitioned.missing_tear");
+    let result = &failed["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    let diagnostic = &result["diagnostic"];
+    assert_eq!(diagnostic["code"], plan["not_ready"]["code"]);
+    assert_eq!(diagnostic["unit_ids"], json!(["mixer-2", "splitter-1"]));
+    assert_eq!(diagnostic["stream_ids"], json!([]));
+    assert_eq!(diagnostic["ports"], json!([]));
+    for field in ["fields", "streams", "blocks"] {
+        assert!(result.get(field).is_none(), "{field}");
+    }
+    let evidence = &result["diagnostic_evidence"];
+    assert_eq!(evidence["failure_kind"], "assembly");
+    assert_eq!(evidence["stage"]["stage"], "assembly_started");
+    assert_eq!(evidence["completed_blocks"], json!([]));
+    for key in [
+        "operation_constructions",
+        "local_unit_calls",
+        "thermo_calls",
+        "flash_calls",
+        "iteration_evaluations",
+        "verification_evaluations",
+    ] {
+        assert_eq!(evidence["costs"][key], 0, "{key}");
+    }
+
+    let (code, reopened) = f.v3(
+        "query",
+        &json!({
+            "schema_version":4, "project":request["project"], "queries": request["queries"]
+        }),
+    );
+    assert_eq!(code, 0, "{}", reopened["error"]);
+    assert_eq!(&reopened["queries"][0]["value"], plan);
+    assert_eq!(reopened["queries"][1]["value"]["status"], "missing");
+
+    request["steps"][0]["action"]["expected_plan_revision"] =
+        json!({"step":"bind","output":"plan"});
+    request["steps"].as_array_mut().unwrap().insert(0, json!({
+        "id":"bind","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":original}
+    }));
+    let (code, restored) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", restored["error"]);
+    let plan = &restored["queries"][0]["value"];
+    assert_eq!(plan["ready"], true);
+    assert_eq!(plan["plan_revision"], 1);
+    assert_eq!(plan["simulation_dirty"], true);
+    assert_eq!(&plan["configuration"], original);
+    let result = &restored["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    for key in ["blocks", "streams", "fields", "origin"] {
+        assert_eq!(result[key], reference[key], "{key}");
+    }
+}
+
+#[test]
+fn v4_missing_null_or_duplicate_tears_are_invalid_projects() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    let plan = &mut project["simulation"]["steadyStatePlan"];
+    let tears = plan.as_object_mut().unwrap().remove("tears").unwrap();
+    let tear = &tears[0];
+    // Only an explicit empty array represents a plan with no bindings.
+    for value in [None, Some(Value::Null), Some(json!([tear, tear]))] {
+        if let Some(value) = value {
+            project["simulation"]["steadyStatePlan"]["tears"] = value;
+        }
+        let (code, response) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 2, "{}", response["error"]);
+        assert_eq!(response["error"]["stage"], "project");
+        assert_eq!(response["error"]["code"], "invalid_project");
+        assert_eq!(response["steps"], json!([]));
+        assert_eq!(response["queries"], json!([]));
+    }
+}
+
+#[test]
 fn v4_high_recycle_verifies_a_candidate_on_the_last_budgeted_iteration() {
     let f = Fixture::new();
     let mut request = request(&f);

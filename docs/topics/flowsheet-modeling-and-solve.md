@@ -371,13 +371,14 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS 核对[缺少撕裂绑定的 v4 工程](modeling/recycle-project-and-consumers.md#qs1-c01项目-v4-与能力保护)。保留流股连接，只移除计划绑定。保存重开后应明确提示未就绪，手动恢复绑定再复算。
-- [x] macOS 已验[回流初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)。非法输入保留原文，运行和保存沿用正式计划。[Q6 实窗与 CLI v4 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流初值与尺度草稿保护)
-- [x] macOS 已验[高回流收敛与迭代预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)。比例 0.95 在第 469 次迭代达标后另做一次复核。[Q5 实窗与 CLI v4 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
-- [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)的草稿、应用及 v4 重开复算。[Q2 实窗与回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流显式初值)
-- [x] macOS 已验[零回流与零进料](../guides/author-small-cases.md#核对零回流与零进料)。零回流保留绑定，任一股可单独供料，两股均停供时初始化失败。[Q4 实窗与 CLI v4 回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流零流边界)
-- [x] macOS 已验[全回流与高回流失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)，区分无有限稳态与迭代预算耗尽。[Q5 / Q6 运行与输出](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压全回流与高回流失败恢复)
-- [x] macOS 已验[断开撕裂流股后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)，v4 保留绑定与输入。[装配失败、复算和重连回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂边复接)
+- [ ] macOS 核对[块内撕裂方向](modeling/recycle-and-block-execution.md#首批显式撕裂边)。只绑定 `s-circulation`，检查能力提示，改回 `s-recycle` 复算。
+- [x] macOS 已验[保留连接并恢复撕裂绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)。[Q3 重开与复算](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂绑定恢复)
+- [x] macOS 已验[回流初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)。[Q6 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流初值与尺度草稿保护)
+- [x] macOS 已验[高回流收敛与迭代预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)。[Q5 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
+- [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)。[Q2 重开复算](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流显式初值)
+- [x] macOS 已验[零回流与零进料](../guides/author-small-cases.md#核对零回流与零进料)。[Q4 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流零流边界)
+- [x] macOS 已验[全回流与高回流失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)。[Q5 / Q6 运行与输出](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压全回流与高回流失败恢复)
+- [x] macOS 已验[断开撕裂流股后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[保留绑定与输入](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂边复接)
 - [x] macOS 已验[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)，覆盖[显式连接](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)、端口占用、创建产品与 v4 重开复算。[实窗与回归](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)
 - [x] 在双进料 Mixer 上实现并验收[重连候选与画布端口联动](#重连候选与画布端口联动)。
 - [ ] 在既定 Windows / Linux 原生验证节点补验单元重命名，覆盖名称输入、撤销 / 重做、原生另存、重开及复算。macOS 逐类证据见 B1-3。

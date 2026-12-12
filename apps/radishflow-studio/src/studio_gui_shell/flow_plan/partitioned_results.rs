@@ -31,7 +31,9 @@ pub(super) fn failure_summary(
         ui.painter()
             .vline(rect.left() + 1.5, rect.y_range(), (3.0, accent));
     } else {
+        let missing_tear = readiness::missing_tear_reason(failure.error.context(), zh);
         let reason = match failure.kind {
+            PartitionedFailureKind::Assembly => missing_tear.as_deref().unwrap_or(primary_message),
             PartitionedFailureKind::Initialization
                 if failure.error.context().diagnostic_code()
                     == Some("solver.partitioned.nonpositive_fresh_flow") =>

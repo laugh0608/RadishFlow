@@ -1,6 +1,8 @@
 use super::*;
 use rf_types::DiagnosticPortTarget;
 
+mod missing_tear;
+
 fn serial_app() -> ReadyAppState {
     let mut app = ready_app_state(&StudioRuntimeConfig {
         project_path: PathBuf::from(env!("CARGO_MANIFEST_DIR"))

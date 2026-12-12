@@ -351,8 +351,9 @@ impl ReadyAppState {
                 partitioned::component_draft_hint(&draft, zh).unwrap_or_else(|| error.to_string());
             ui.colored_label(egui::Color32::DARK_RED, message);
         }
+        let can_apply_configuration = editable && configuration.is_ok();
         ui.horizontal_wrapped(|ui| {
-            let can_apply = editable && pending && configuration.is_ok();
+            let can_apply = can_apply_configuration && pending;
             let restore_focus = std::mem::take(&mut self.flow_plan.restore_apply_focus);
             let title = tr(zh, "应用计划", "Apply plan");
             let apply = if editable
@@ -445,7 +446,13 @@ impl ReadyAppState {
             }
         });
         let workspace = &self.platform_host.modeling_inputs().workspace;
-        readiness::render_applied_plan(ui, workspace, &mut self.flow_plan.applied_readiness, zh);
+        readiness::render_applied_plan(
+            ui,
+            workspace,
+            &mut self.flow_plan.applied_readiness,
+            can_apply_configuration,
+            zh,
+        );
         self.render_exact_connection(ui, access);
         self.render_flow_results(ui);
         self.render_equation_adoption(ui.ctx());

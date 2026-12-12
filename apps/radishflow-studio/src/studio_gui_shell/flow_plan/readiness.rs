@@ -1,5 +1,5 @@
 use super::{FlowPlanConfiguration, PortDirection, TearSpecification, egui, recycle_review, tr};
-use rf_types::{RfErrorContext, RfResult};
+use rf_types::{RfErrorContext, RfResult, UnitId};
 use rf_ui::{FlowExecutionQualification, WorkspaceState};
 
 #[derive(Default)]
@@ -35,6 +35,7 @@ pub(super) fn render_applied_plan(
     ui: &mut egui::Ui,
     workspace: &WorkspaceState,
     readiness: &mut AppliedPlanReadiness,
+    can_apply_configuration: bool,
     zh: bool,
 ) {
     let applied = workspace.flow_plan.current();
@@ -64,6 +65,15 @@ pub(super) fn render_applied_plan(
             tr(zh, "拓扑与绑定未就绪", "Topology and bindings not ready"),
         );
         let context = error.context();
+        if matches!(applied, FlowPlanConfiguration::Partitioned(_))
+            && let Some(reason) = missing_tear_reason(context, zh)
+        {
+            ui.label(reason);
+            if can_apply_configuration {
+                render_missing_tear_hint(ui, workspace, context.related_unit_ids(), zh);
+            }
+            return;
+        }
         let Some(tear) = outside_tear(applied, context) else {
             ui.label(error.to_string());
             return;
@@ -102,6 +112,53 @@ pub(super) fn render_applied_plan(
             ui.horizontal_wrapped(targets);
         }
     });
+}
+
+// The solver identifies the cyclic block, not a specific stream or port.
+pub(super) fn missing_tear_reason(context: &RfErrorContext, zh: bool) -> Option<String> {
+    if context.diagnostic_code() != Some("solver.partitioned.missing_tear") {
+        return None;
+    }
+    let members = context
+        .related_unit_ids()
+        .iter()
+        .map(UnitId::as_str)
+        .collect::<Vec<_>>()
+        .join(tr(zh, "、", ", "));
+    Some(if zh {
+        format!("循环块缺少撕裂流股绑定（{members}）")
+    } else {
+        format!("Missing tear stream binding for cyclic block ({members})")
+    })
+}
+
+fn render_missing_tear_hint(
+    ui: &mut egui::Ui,
+    workspace: &WorkspaceState,
+    members: &[UnitId],
+    zh: bool,
+) {
+    // The draft changes only the instruction, never the applied plan's status.
+    if let Some(draft) = workspace.flow_plan.draft() {
+        let FlowPlanConfiguration::Partitioned(options) = draft.candidate() else {
+            return;
+        };
+        if options.tears.iter().any(|tear| {
+            members.contains(&tear.source.unit_id) && members.contains(&tear.sink.unit_id)
+        }) {
+            ui.label(tr(
+                zh,
+                "草稿中已有该块的绑定。核对流股和端口后，点「应用计划」。",
+                "The draft contains a binding in this block. Check the stream and ports, then select Apply plan.",
+            ));
+            return;
+        }
+    }
+    ui.label(tr(
+        zh,
+        "在「添加撕裂流股绑定…」中选择该块的回流流股，再点「应用计划」。",
+        "Use Add a tear stream binding… to select the return stream for this block, then select Apply plan.",
+    ));
 }
 
 fn outside_tear<'a>(
