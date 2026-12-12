@@ -371,8 +371,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS 核对[块内撕裂方向](modeling/recycle-and-block-execution.md#首批显式撕裂边)。只绑定 `s-circulation`，检查能力提示，改回 `s-recycle` 复算。
-- [x] macOS 已验[保留连接并恢复撕裂绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)。[Q3 重开与复算](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂绑定恢复)
+- [ ] macOS [Q3](modeling/recycle-and-block-execution.md#验证矩阵) 同块绑定 `s-recycle` 和 `s-circulation`，交换顺序核对拒绝提示。只保留 `s-recycle` 复算。
+- [x] macOS 已验[修正撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)（[复算记录](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂方向与恢复)）和[恢复缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)（[重开记录](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂绑定恢复)）。
 - [x] macOS 已验[回流初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)。[Q6 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流初值与尺度草稿保护)
 - [x] macOS 已验[高回流收敛与迭代预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)。[Q5 实窗与 CLI v4](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
 - [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)。[Q2 重开复算](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流显式初值)
@@ -380,11 +380,11 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 - [x] macOS 已验[全回流与高回流失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)。[Q5 / Q6 运行与输出](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压全回流与高回流失败恢复)
 - [x] macOS 已验[断开撕裂流股后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[保留绑定与输入](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂边复接)
 - [x] macOS 已验[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)，覆盖[显式连接](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)、端口占用、创建产品与 v4 重开复算。[实窗与回归](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)
-- [x] 在双进料 Mixer 上实现并验收[重连候选与画布端口联动](#重连候选与画布端口联动)。
-- [ ] 在既定 Windows / Linux 原生验证节点补验单元重命名，覆盖名称输入、撤销 / 重做、原生另存、重开及复算。macOS 逐类证据见 B1-3。
+- [x] 双进料 Mixer 已验[重连候选与画布端口联动](#重连候选与画布端口联动)。
+- [ ] Windows / Linux 原生验证节点补验单元重命名输入、撤销 / 重做、原生另存、重开及复算。
 
 ## 状态记录
 
 - 当前状态：Active
-- 2026-11-23，六类内建单元均完成 macOS 删除、撤销、重做和保存重开实窗验收。逐类证据见 B1-1，导航和重命名分别见 B1-2、B1-3。
-- B1-4 已完成 macOS 验收。结果输出见 [B2-1](results-review-diagnostics.md#b2-1轻量结果输出闭环)。各类单元重命名实窗进度见 B1-3。设备与流股远距离定位的 macOS 证据见 B1-2，Windows / Linux 实窗仍待验证。
+- 2026-11-23，六类内建单元通过 macOS 删除、撤销、重做和保存重开验收（B1-1）。远距离定位见 B1-2，重命名见 B1-3。Windows / Linux 实窗待验。
+- B1-4 已通过 macOS 验收。结果输出见 [B2-1](results-review-diagnostics.md#b2-1轻量结果输出闭环)。

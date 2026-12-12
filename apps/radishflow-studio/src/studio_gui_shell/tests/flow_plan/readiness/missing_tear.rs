@@ -9,13 +9,7 @@ const ZH_MISSING: &str = "循环块缺少撕裂流股绑定（mixer-2、splitter
 #[test]
 fn missing_tear_identifies_only_the_unbound_block_before_and_after_run() {
     let mut app = serial_app();
-    let ctx = egui::Context::default();
-    ctx.enable_accesskit();
-    ctx.style_mut(|style| {
-        for font in style.text_styles.values_mut() {
-            font.size = 20.0;
-        }
-    });
+    let ctx = large_text_context();
     click_text(&mut app, &ctx, "Remove binding", 1);
     click_text(&mut app, &ctx, "Apply plan", 0);
     let en = "Missing tear stream binding for cyclic block (mixer-3, splitter-2)";
@@ -40,19 +34,7 @@ fn missing_tear_identifies_only_the_unbound_block_before_and_after_run() {
         assert!(!text.contains(other));
         assert!(!text.contains("cyclic block requires an explicit tear"));
         assert!(!text.contains("s-recycle-2"));
-        let tree = output_at_width(&mut app, &ctx, 400.0, vec![])
-            .platform_output
-            .accesskit_update
-            .unwrap();
-        let labels = [reason, action].map(|part| {
-            tree.nodes
-                .iter()
-                .find(|(_, node)| node.value().is_some_and(|label| label.contains(part)))
-                .and_then(|(_, node)| node.bounds())
-                .unwrap_or_else(|| panic!("missing bounds for {part}"))
-        });
-        assert!(labels.iter().all(|r| r.x0 >= 0.0 && r.x1 <= 400.0));
-        assert!(labels[0].y1 <= labels[1].y0, "{labels:?}");
+        assert_readiness_rows(&mut app, &ctx, &[reason, action]);
     }
     solve(&mut app, &ctx);
     let workspace = &app.platform_host.modeling_inputs().workspace;

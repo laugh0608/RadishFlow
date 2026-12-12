@@ -203,7 +203,8 @@ impl ReadyAppState {
         if let Some(i) = remove {
             options.tears.remove(i);
         }
-        egui::ComboBox::from_id_salt("add-tear")
+        let mut selected = None;
+        let picker = egui::ComboBox::from_id_salt("add-tear")
             .selected_text(tr(zh, "添加撕裂流股绑定…", "Add a tear stream binding…"))
             .show_ui(ui, |ui| {
                 for binding in bindings {
@@ -222,11 +223,17 @@ impl ReadyAppState {
                             ))
                             .clicked()
                     {
-                        options.tears.push(binding.clone());
-                        ui.close_menu();
+                        selected = Some(binding.clone());
                     }
                 }
             });
+        if let Some(binding) = selected {
+            options.tears.push(binding);
+            // AccessKit and keyboard activation do not generate a pointer click outside the combo.
+            ui.memory_mut(|memory| memory.close_popup());
+            picker.response.request_focus();
+        }
+        reveal_plan_focus(&picker.response);
         submission
     }
 }

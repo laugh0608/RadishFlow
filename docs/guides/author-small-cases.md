@@ -198,7 +198,9 @@ Official demo case 的结果核对路径：
 
 ## 从空白工程搭建固定温压回流
 
-两股新鲜进料先混合，再和回流混合。Splitter 将 60% 送回第二台 Mixer，其余经 Heater 外送。可用[已建好的工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)对照端口和结果。
+两股新鲜进料先混合，再和回流混合。Splitter 将 60% 送回第二台 Mixer，其余经 Heater 外送。可用[固定温压回流工程]对照端口和结果。
+
+[固定温压回流工程]: ../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json
 
 ### 放置单元并连线
 
@@ -242,7 +244,7 @@ Official demo case 的结果核对路径：
 
 ### 对照回流初值草稿与实际运行
 
-使用[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本，保持进料、回流比例 0.6 和默认残差尺度。初值是第一次迭代前假设的回流组分摩尔流量。
+用[固定温压回流工程]副本，保持进料、回流比例 0.6 和默认残差尺度。初值指首次迭代前假设的回流组分摩尔流量。
 
 1. 按 F5，在「流程运行」的第 4 块查看「本次回流初值」。默认零组分流量需要 48 次迭代和 1 次独立复核。
 2. 在 `s-recycle` 下勾选「显式组分初值」，按字段名填 `ethane` 1、`methane` 10 mol/s。用鼠标切换输入框。按 Enter 会尝试应用整份计划。
@@ -252,7 +254,7 @@ Official demo case 的结果核对路径：
 
 ### 修正回流初值与尺度草稿
 
-另开一份[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本。按 F5，在 `s-recycle` 下勾选「显式组分初值」和「显式逐组分尺度」。下文单位为 mol/s。
+另开一份[固定温压回流工程]副本。按 F5，在 `s-recycle` 下勾选「显式组分初值」和「显式逐组分尺度」。下文单位为 mol/s。
 
 1. `methane` 初值填 `-10.00`，按 Enter。保留原文和焦点，提示标明流股、组分和初值范围。改过数值后，切换规则或移除绑定前须应用或放弃草稿。
 2. 将 `methane` 尺度填为 `0`，再把初值改为 `10`。初值非负、尺度为正，两者都须有限。此时不能应用。F5 仍用零初值和默认尺度，迭代 48 次，复核 1 次。保存只写正式计划，保留草稿。
@@ -260,9 +262,15 @@ Official demo case 的结果核对路径：
 
 也可将 `methane` 两项改用 kmol/h，填初值 `36`、尺度 `0.9`，应用后 SI 数值相同。单位后缀须与所选单位一致。
 
+### 修正块内的撕裂方向
+
+1. 在[固定温压回流工程]副本的「流程运行」中，移除 `s-recycle` 的绑定，改选 `s-circulation`，点「应用计划」。保留两条流股连接。
+2. 「已应用计划」指出 `mixer-2.outlet → splitter-1.inlet` 方向不受支持。按 F5 无正式结果。
+3. 点 `s-circulation` 下的「移除此绑定」。在「添加撕裂流股绑定…」中选 `s-recycle`，核对 `splitter-1.outlet_a → mixer-2.inlet_b`。点「应用计划」后再按 F5，回流为 7.5 mol/s。
+
 ### 恢复缺失的撕裂绑定
 
-1. 在[固定温压回流工程](#从空白工程搭建固定温压回流)副本的「流程运行」里，点 `s-recycle` 下的「移除此绑定」，再点「应用计划」。保留全部连接，保存并重开。
+1. 在[固定温压回流工程]副本的「流程运行」里，点 `s-recycle` 下的「移除此绑定」，再点「应用计划」。保留全部连接，保存并重开。
 2. 「已应用计划」指出 `mixer-2`、`splitter-1` 缺少绑定。此时按 F5 无正式结果。用「添加撕裂流股绑定…」选择 `s-recycle`，核对 `splitter-1.outlet_a → mixer-2.inlet_b`。
 3. 只选流股时，运行和保存仍沿用未绑定的计划。点「应用计划」后保存并按 F5，核对 48 次迭代和 1 次独立复核。
 
@@ -276,7 +284,7 @@ Official demo case 的结果核对路径：
 
 ### 核对高回流收敛与迭代预算
 
-打开[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本。保留两股进料、零初值、默认尺度和 500 次迭代预算。在 `splitter-1` 的 `Outlet A split fraction` 输入下表比例，按 Enter 提交，再按 F5。每次在「流程运行」查看第 4 块，在「流程结果」查看三股流量，单位为 mol/s。
+打开[固定温压回流工程]副本。保留两股进料、零初值、默认尺度和 500 次迭代预算。在 `splitter-1` 的 `Outlet A split fraction` 输入下表比例，按 Enter 提交，再按 F5。每次在「流程运行」查看第 4 块，在「流程结果」查看三股流量，单位为 mol/s。
 
 | 比例 | 循环 `s-circulation` | 回流 `s-recycle` | 产品 `s-product` | 迭代 / 独立复核 |
 | --- | ---: | ---: | ---: | ---: |
@@ -301,7 +309,7 @@ Official demo case 的结果核对路径：
 
 ### 核对零回流与零进料
 
-使用[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本。先将 `splitter-1` 的 `Outlet A split fraction` 设为 0，按 Enter 提交，再按 F5。保留全部连接和撕裂绑定。在「流程运行」的第 4 块，零流试值采用本次混合进料 `s-fresh` 的组成，甲烷 0.44、乙烷 0.56 mol/mol。此时回流中两种组分的摩尔流量均为零，产品仍为 5 mol/s。
+使用[固定温压回流工程]副本。先将 `splitter-1` 的 `Outlet A split fraction` 设为 0，按 Enter 提交，再按 F5。保留全部连接和撕裂绑定。在「流程运行」的第 4 块，零流试值采用本次混合进料 `s-fresh` 的组成，甲烷 0.44、乙烷 0.56 mol/mol。此时回流中两种组分的摩尔流量均为零，产品仍为 5 mol/s。
 
 把分流比例恢复为 0.6。在左侧项目树选择 Fresh feed A 或 Fresh feed B，在检查器修改「总摩尔流量」，保留各自的温度、压力和组成。按表从上到下操作，每次提交后按 F5。表内流量均为 mol/s。
 

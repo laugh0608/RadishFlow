@@ -2,6 +2,7 @@ use super::*;
 use rf_types::DiagnosticPortTarget;
 
 mod missing_tear;
+mod tear_direction;
 
 fn serial_app() -> ReadyAppState {
     let mut app = ready_app_state(&StudioRuntimeConfig {
@@ -31,15 +32,43 @@ fn edit_draft(app: &mut ReadyAppState, candidate: FlowPlanConfiguration) {
     });
 }
 
-#[test]
-fn applied_readiness_owns_the_revision_and_targets_across_opposite_drafts() {
-    let mut app = serial_app();
+fn large_text_context() -> egui::Context {
     let ctx = egui::Context::default();
+    ctx.enable_accesskit();
     ctx.style_mut(|style| {
         for font in style.text_styles.values_mut() {
             font.size = 20.0;
         }
     });
+    ctx
+}
+
+fn assert_readiness_rows(app: &mut ReadyAppState, ctx: &egui::Context, labels: &[&str]) {
+    let tree = output_at_width(app, ctx, 400.0, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    let mut bottom = 0.0;
+    for label in labels {
+        let bounds = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.value().is_some_and(|text| text.contains(label)))
+            .and_then(|(_, node)| node.bounds())
+            .unwrap_or_else(|| panic!("missing bounds for {label}"));
+        assert!(bounds.x0 >= 0.0 && bounds.x1 <= 400.0, "{label} {bounds:?}");
+        assert!(
+            bounds.y0 >= bottom,
+            "{label} overlaps previous row at {bottom}"
+        );
+        bottom = bounds.y1;
+    }
+}
+
+#[test]
+fn applied_readiness_owns_the_revision_and_targets_across_opposite_drafts() {
+    let mut app = serial_app();
+    let ctx = large_text_context();
     let saved = app
         .platform_host
         .modeling_inputs()
@@ -90,24 +119,15 @@ fn applied_readiness_owns_the_revision_and_targets_across_opposite_drafts() {
         assert!(text.contains(label), "{label}");
     }
     assert!(!text.contains("拓扑与绑定已就绪"));
-    let tree = output_at_width(&mut app, &ctx, 400.0, vec![])
-        .platform_output
-        .accesskit_update
-        .unwrap();
-    let targets = [
-        "流股  s-bleed",
-        "源端口  splitter-1.outlet_b",
-        "汇端口  mixer-3.inlet_a",
-    ]
-    .map(|label| {
-        tree.nodes
-            .iter()
-            .find(|(_, node)| node.value() == Some(label))
-            .and_then(|(_, node)| node.bounds())
-            .expect("visible diagnostic target")
-    });
-    assert!(targets.iter().all(|r| r.x0 >= 0.0 && r.x1 <= 400.0));
-    assert!(targets.windows(2).all(|rows| rows[0].y1 <= rows[1].y0));
+    assert_readiness_rows(
+        &mut app,
+        &ctx,
+        &[
+            "流股  s-bleed",
+            "源端口  splitter-1.outlet_b",
+            "汇端口  mixer-3.inlet_a",
+        ],
+    );
     app.dispatch_ui_command("run_panel.run_manual");
     drain(&mut app, &ctx);
     assert!(
