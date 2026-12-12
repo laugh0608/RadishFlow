@@ -67,6 +67,52 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
 }
 
 #[test]
+fn v4_partitioned_run_distinguishes_an_idle_feed_from_no_fresh_supply() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    let mut run = |project: &Value| {
+        let bytes = serde_json::to_vec(project).unwrap();
+        fs::write(f.root.join("recycle.json"), &bytes).unwrap();
+        request["expected_project"]["file_sha256"] = json!(rf_store::sha256_hex(&bytes));
+        f.v3("execute", &request)
+    };
+    project["document"]["flowsheet"]["streams"]["s-fa"]["total_molar_flow_mol_s"] = json!(0.0);
+    let (code, response) = run(&project);
+    assert_eq!(code, 0, "{response}");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    let recycle = &result["blocks"][3]["recycle"];
+    assert_eq!(
+        recycle["component_scales_mol_s"],
+        json!({"methane": 3.0, "ethane": 3.0})
+    );
+    assert!(
+        (recycle["returned"]["total_molar_flow_mol_s"]
+            .as_f64()
+            .unwrap()
+            - 4.5)
+            .abs()
+            < 1e-9
+    );
+
+    project["document"]["flowsheet"]["streams"]["s-fb"]["total_molar_flow_mol_s"] = json!(0.0);
+    let (code, response) = run(&project);
+    assert_eq!(code, 4, "{response}");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    assert_eq!(
+        result["diagnostic_evidence"]["failure_kind"],
+        "initialization"
+    );
+    assert_eq!(
+        result["diagnostic_evidence"]["costs"]["local_unit_calls"],
+        0
+    );
+    assert!(result.get("fields").is_none());
+}
+
+#[test]
 fn v4_package_recovery_preserves_the_frozen_plan_and_only_reports_actual_execution() {
     let f = Fixture::new();
     let request = request(&f);

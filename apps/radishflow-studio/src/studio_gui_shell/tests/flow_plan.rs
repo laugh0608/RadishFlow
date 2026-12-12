@@ -7,6 +7,7 @@ mod partitioned_residuals;
 mod readiness;
 mod single_phase;
 mod single_phase_recycle;
+mod zero_flow;
 fn app() -> ReadyAppState {
     let mut config = synced_workspace_config();
     config.project_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

@@ -301,6 +301,42 @@ fn feed_scalar_gaps_are_distinct_and_zero_flow_is_only_an_authoring_constraint()
 }
 
 #[test]
+fn partitioned_feed_inputs_allow_zero_but_still_validate_each_source() {
+    let mut app = crate::qs1_test_support::recycle_case(0.6);
+    let id = StreamId::new("s-fa");
+    for flow in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let inputs = &mut app.workspace.document.flowsheet.streams;
+        inputs.get_mut(&id).unwrap().total_molar_flow_mol_s = flow;
+        let report =
+            check_workspace_modeling_specifications(&app.workspace, ModelingCheckSessionId(0));
+        if flow == 0.0 {
+            assert!(report.first_readiness_problem().is_none());
+        } else {
+            assert!(matches!(
+                report.first_readiness_problem(),
+                Some(SpecificationProblem::InvalidFeedInput {
+                    stream_id, field: FeedInputField::MolarFlow, ..
+                }) if stream_id == &id
+            ));
+        }
+    }
+    let stream = app
+        .workspace
+        .document
+        .flowsheet
+        .streams
+        .get_mut(&id)
+        .unwrap();
+    stream.total_molar_flow_mol_s = 0.0;
+    stream.overall_mole_fractions.clear();
+    let report = check_workspace_modeling_specifications(&app.workspace, ModelingCheckSessionId(0));
+    assert!(matches!(
+        report.first_readiness_problem(),
+        Some(SpecificationProblem::MissingFeedComposition { stream_id, .. }) if stream_id == &id
+    ));
+}
+
+#[test]
 fn compositions_report_independent_bad_fields_and_never_normalize_during_query() {
     let mut document = document(BuiltinUnitKind::Feed);
     document

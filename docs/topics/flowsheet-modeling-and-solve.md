@@ -371,7 +371,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] 建议在 macOS 用[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本核对 [Q4 零流边界](modeling/recycle-and-block-execution.md#验证矩阵)。先把回流比例设为 0，核对连接、撕裂绑定、零流组成及产品。恢复 0.6 后依次将一股、两股新鲜进料设为零，检查单股供料的物料收支、无进料时的诊断与恢复复算。
+- [ ] 建议在 macOS 用[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本核对 [Q2 显式初值](modeling/recycle-and-block-execution.md#验证矩阵)。保持进料和分流比例不变，将甲烷、乙烷回流初值分别设为 10、1 mol/s。对照草稿与已应用计划，核对迭代次数、产品和回流，保存 v4 后重开复算。
+- [x] macOS 已验[零回流与零进料](../guides/author-small-cases.md#核对零回流与零进料)。零回流保留连接和绑定，试值组成取自本次混合进料。固定温压分块计划支持任一股单独供料，两股均停供时初始化失败，恢复后复算与原始基准一致。[Q4 实窗与 CLI v4 回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流零流边界)
 - [x] macOS 已验[全回流与高回流失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)。同一工程依次运行 0.6、1、0.99、0.6，区分无有限稳态与迭代预算耗尽。两次失败均无正式结果，复算后导出新快照。[Q5 / Q6 实窗与回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压全回流与高回流失败恢复)
 - [x] macOS 已验[断开撕裂流股后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。v4 保留原绑定和全部输入。缺端口时求解停在装配阶段，显式接回原流股并复算后恢复相同结果。单端断开与普通重连的无环限制另有[自动回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂边复接)。
 - [x] macOS 已验[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)。[显式连接](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)拒绝占用端口，提交后刷新画布建议。末端产品可从建议预览创建，也可由未接出口诊断修复。v4 重开保留撕裂边、无快照，显式复算产品 5 mol/s、回流 7.5 mol/s。[实窗与回归证据](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)

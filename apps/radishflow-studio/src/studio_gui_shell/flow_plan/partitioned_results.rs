@@ -32,6 +32,16 @@ pub(super) fn failure_summary(
             .vline(rect.left() + 1.5, rect.y_range(), (3.0, accent));
     } else {
         let reason = match failure.kind {
+            PartitionedFailureKind::Initialization
+                if failure.error.context().diagnostic_code()
+                    == Some("solver.partitioned.nonpositive_fresh_flow") =>
+            {
+                tr(
+                    zh,
+                    "新鲜进料总流量必须为有限正值",
+                    "Total fresh feed must be finite and positive",
+                )
+            }
             PartitionedFailureKind::NoFiniteSteadyState => tr(
                 zh,
                 "新鲜进料大于零，全回流无有限稳态",
