@@ -371,7 +371,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] 建议下一轮在 macOS 用[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本断开 `s-recycle`，验证[失效绑定的保存与恢复](modeling/recycle-project-and-consumers.md#分块计划字段)。重开应保留原撕裂身份并提示未就绪。通过显式连接复接原流股后再运行，核对产品与回流。保留普通重连的无环限制。
+- [ ] 建议在 macOS 用同一份[固定温压回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)副本，将分流比例从 0.6 依次改为 1、0.99、0.6，每次提交后按 F5。按 [Q5 / Q6](modeling/recycle-and-block-execution.md#验证矩阵)区分无有限稳态与迭代预算耗尽，检查两次失败均无正式结果，恢复后核对流量与导出。
+- [x] macOS 已验[断开撕裂流股后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。v4 保留原绑定和全部输入。缺端口时求解停在装配阶段，显式接回原流股并复算后恢复相同结果。单端断开与普通重连的无环限制另有[自动回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流撕裂边复接)。
 - [x] macOS 已验[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)。[显式连接](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)拒绝占用端口，提交后刷新画布建议。末端产品可从建议预览创建，也可由未接出口诊断修复。v4 重开保留撕裂边、无快照，显式复算产品 5 mol/s、回流 7.5 mol/s。[实窗与回归证据](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)
 - [x] 在双进料 Mixer 上实现并验收[重连候选与画布端口联动](#重连候选与画布端口联动)。
 - [ ] 在既定 Windows / Linux 原生验证节点补验单元重命名，覆盖名称输入、撤销 / 重做、原生另存、重开及复算。macOS 逐类证据见 B1-3。

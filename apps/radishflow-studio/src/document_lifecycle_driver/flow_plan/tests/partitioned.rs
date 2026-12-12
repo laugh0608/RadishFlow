@@ -1,12 +1,13 @@
 use super::*;
 use crate::{
     apply_run_panel_recovery_action, build_workspace_solve_request,
+    flow_actions::FlowAction,
     modeling_recommendations::{
         ModelingRecommendationSession, RecommendationRule, RecommendationTarget,
     },
     qs1_test_support::{
-        apply_fixed_tp_recycle_plan, connect_recycle_loop, recycle_units, specify_fresh_feeds,
-        specify_recycle_units,
+        action, apply_fixed_tp_recycle_plan, connect_recycle_loop, exact_connection, recycle_units,
+        specify_fresh_feeds, specify_recycle_units,
     },
     solve_workspace_with_property_package,
     test_support::{
@@ -14,9 +15,10 @@ use crate::{
         build_official_binary_hydrocarbon_in_memory_provider,
     },
 };
+use rf_types::PortDirection;
 use rf_ui::{
-    FlowResultRecord, PartitionedFlowSnapshot, RunPanelRecoveryMutation,
-    result_query::FlowResultView,
+    FlowResultRecord, PartitionedFlowSnapshot, RunPanelRecoveryMutation, StreamReconnect,
+    result_query::FlowResultView, stream_reconnect_options,
 };
 
 fn run(app: &mut AppState) -> rf_types::RfResult<()> {
@@ -141,11 +143,126 @@ fn verify_recycle_roundtrip(mut app: AppState) {
     let second = current(&reopened);
     assert_eq!(first.result.streams, second.result.streams);
     assert_eq!(first.result.blocks, second.result.blocks);
-    verify_binary_flows(second);
+    verify_binary_flows(second, "stream-heater-1-outlet");
     assert_eq!(fs::read(path).unwrap(), saved);
 }
 
-fn verify_binary_flows(snapshot: &PartitionedFlowSnapshot) {
+#[test]
+fn disconnected_tear_survives_save_and_requires_explicit_reconnection_before_rerun() {
+    for direction in [
+        None,
+        Some(PortDirection::Inlet),
+        Some(PortDirection::Outlet),
+    ] {
+        let dir = Directory::new();
+        let path = dir.0.join("recycle.rfproj.json");
+        fs::copy(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"),
+            &path,
+        )
+        .unwrap();
+        let mut app = load_project_app_state(&path).unwrap();
+        let original = app.workspace.document.flowsheet.clone();
+        let plan = app.workspace.flow_plan.current().clone();
+        run(&mut app).unwrap();
+        let baseline = current(&app).result.clone();
+
+        action(
+            &mut app,
+            FlowAction::DisconnectStream {
+                stream: "s-recycle".into(),
+                direction,
+            },
+        );
+        assert!(matches!(
+            app.workspace.flow_result(),
+            FlowResultView::Stale { .. }
+        ));
+        dispatch_document_lifecycle(&mut app, StudioDocumentLifecycleCommand::Save).unwrap();
+        let mut reopened = load_project_app_state(&path).unwrap();
+        assert_eq!(project_save_version(&reopened), 4);
+        assert_eq!(reopened.workspace.flow_plan.current(), &plan);
+        assert_eq!(
+            reopened.workspace.document.flowsheet.streams,
+            original.streams
+        );
+        verify_disconnected_tear(&mut reopened, direction);
+
+        action(
+            &mut reopened,
+            exact_connection(
+                "s-recycle",
+                ("splitter-1", "outlet_a"),
+                Some(("mixer-2", "inlet_b")),
+            ),
+        );
+        assert_eq!(reopened.workspace.document.flowsheet, original);
+        assert_eq!(reopened.workspace.flow_plan.current(), &plan);
+        assert!(reopened.workspace.partitioned_failure_evidence().is_none());
+        assert!(rf_ui::latest_snapshot(&reopened.workspace).is_none());
+        dispatch_document_lifecycle(&mut reopened, StudioDocumentLifecycleCommand::Save).unwrap();
+        run(&mut reopened).unwrap();
+        let snapshot = current(&reopened);
+        assert_eq!(snapshot.result.streams, baseline.streams);
+        assert_eq!(snapshot.result.blocks, baseline.blocks);
+        verify_binary_flows(snapshot, "s-product");
+
+        let restored = load_project_app_state(&path).unwrap();
+        assert_eq!(restored.workspace.document.flowsheet, original);
+        assert_eq!(restored.workspace.flow_plan.current(), &plan);
+        assert!(matches!(
+            restored.workspace.flow_result(),
+            FlowResultView::Missing { .. }
+        ));
+    }
+}
+
+fn verify_disconnected_tear(reopened: &mut AppState, direction: Option<PortDirection>) {
+    let flow = &reopened.workspace.document.flowsheet;
+    assert!(
+        reopened
+            .workspace
+            .flow_plan
+            .current()
+            .validate_for(flow)
+            .is_err()
+    );
+    match (
+        direction,
+        stream_reconnect_options(flow, &"s-recycle".into()),
+    ) {
+        (None, StreamReconnect::Unbound) => {}
+        (Some(missing), StreamReconnect::Open(options)) => {
+            assert_eq!(options.missing, missing);
+            assert!(options.candidates.is_empty());
+            assert_eq!(options.cycle_blocked, 1);
+        }
+        other => panic!("unexpected tear endpoints: {other:?}"),
+    }
+    assert!(matches!(
+        reopened.workspace.flow_result(),
+        FlowResultView::Missing { .. }
+    ));
+    let error = run(reopened).unwrap_err();
+    let code = match direction {
+        Some(PortDirection::Outlet) => "flowsheet.connection_validation.unbound_outlet_port",
+        _ => "flowsheet.connection_validation.unbound_inlet_port",
+    };
+    assert_eq!(error.context().diagnostic_code(), Some(code));
+    assert!(matches!(
+        reopened.workspace.flow_result(),
+        FlowResultView::Failed { .. }
+    ));
+    let failure = reopened.workspace.partitioned_failure_evidence().unwrap();
+    assert_eq!(
+        failure.kind,
+        rf_solver::partitioned::PartitionedFailureKind::Assembly
+    );
+    assert_eq!(failure.costs.local_unit_calls, 0);
+}
+
+fn verify_binary_flows(snapshot: &PartitionedFlowSnapshot, product: &str) {
     let tolerances = snapshot
         .result
         .blocks
@@ -160,7 +277,7 @@ fn verify_binary_flows(snapshot: &PartitionedFlowSnapshot) {
         ("s-circulation", 12.5, [5.5, 7.0]),
         ("s-recycle", 7.5, [3.3, 4.2]),
         ("s-bleed", 5.0, [2.2, 2.8]),
-        ("stream-heater-1-outlet", 5.0, [2.2, 2.8]),
+        (product, 5.0, [2.2, 2.8]),
     ] {
         let stream = &snapshot.result.streams[&id.into()];
         assert!(
