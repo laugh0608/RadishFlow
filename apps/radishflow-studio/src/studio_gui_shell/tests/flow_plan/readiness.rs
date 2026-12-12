@@ -3,6 +3,7 @@ use rf_types::DiagnosticPortTarget;
 
 mod missing_tear;
 mod multiple_tears;
+mod outside_tear;
 mod tear_direction;
 
 const PICKER: &str = "Add a tear stream binding…";
@@ -283,7 +284,8 @@ fn terminal_tear_keeps_the_original_reason_and_only_its_confirmed_port() {
     tear.stream_id = "s-product".into();
     tear.source = DiagnosticPortTarget::new("heater-1", "outlet");
     plan_action(&mut app, FlowPlanCommand::Apply(plan));
-    let text = frame(&mut app, &egui::Context::default(), 400.0).join("\n");
+    let ctx = egui::Context::default();
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
     for label in [
         "Topology and bindings not ready",
         "terminal stream cannot be a tear",
@@ -293,6 +295,11 @@ fn terminal_tear_keeps_the_original_reason_and_only_its_confirmed_port() {
         assert!(text.contains(label), "{label}");
     }
     assert!(!text.contains("Sink port  "));
+    solve(&mut app, &ctx);
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(text.contains("Failed · invalid_input: terminal stream cannot be a tear"));
+    assert!(text.contains("Source port  heater-1.outlet") && !text.contains("Sink port  "));
+    assert!(!text.contains("outside a cyclic block") && !text.contains("Remove binding for"));
 }
 
 #[test]

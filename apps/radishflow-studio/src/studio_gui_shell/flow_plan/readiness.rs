@@ -3,34 +3,40 @@ use super::{
     tr,
 };
 use rf_types::{DiagnosticPortTarget, RfErrorContext, RfResult, UnitId};
-use rf_ui::{BuiltinUnitKind, FlowExecutionQualification, WorkspaceState};
+use rf_ui::{
+    BuiltinUnitKind, FlowExecutionQualification, WorkspaceState, flow_plan::FlowPlanGeneration,
+};
 
 #[derive(Default)]
 pub(super) struct AppliedPlanReadiness {
-    checked: Option<(FlowExecutionQualification, RfResult<()>)>,
+    checked: Option<PlanCheck>,
+}
+
+struct PlanCheck {
+    input: FlowExecutionQualification,
+    applied: RfResult<()>,
+    after_removal: Option<(FlowPlanGeneration, RfResult<()>)>,
 }
 
 impl AppliedPlanReadiness {
-    fn validation(&mut self, workspace: &WorkspaceState) -> &RfResult<()> {
+    fn validation(&mut self, workspace: &WorkspaceState) -> &mut PlanCheck {
         let qualification = workspace.flow_execution_qualification();
         // A run's acceptance epoch can change without changing the graph or applied plan.
         if self
             .checked
             .as_ref()
-            .is_some_and(|(previous, _)| !previous.same_input(&qualification))
+            .is_some_and(|previous| !previous.input.same_input(&qualification))
         {
             self.checked = None;
         }
-        let (_, result) = self.checked.get_or_insert_with(|| {
-            (
-                qualification,
-                workspace
-                    .flow_plan
-                    .current()
-                    .validate_for(&workspace.document.flowsheet),
-            )
-        });
-        result
+        self.checked.get_or_insert_with(|| PlanCheck {
+            input: qualification,
+            applied: workspace
+                .flow_plan
+                .current()
+                .validate_for(&workspace.document.flowsheet),
+            after_removal: None,
+        })
     }
 }
 
@@ -52,7 +58,8 @@ pub(super) fn render_applied_plan(
                 workspace.flow_plan.revision()
             ));
         });
-        let Err(error) = readiness.validation(workspace) else {
+        let check = readiness.validation(workspace);
+        let Err(error) = &check.applied else {
             ui.strong(tr(zh, "拓扑与绑定已就绪", "Topology and bindings ready"));
             ui.label(if applied.single_phase_properties().is_some() {
                 tr(zh, "运行时使用工程气相热容，并检查输入是否在模型适用范围内。",
@@ -69,17 +76,17 @@ pub(super) fn render_applied_plan(
         );
         let context = error.context();
         if let Some(issue) = TearIssue::from_diagnostic(workspace, context) {
-            ui.label(issue.summary(zh));
-            issue.render_targets(ui, zh);
+            issue.render_readiness(ui, zh);
             if can_apply_configuration {
-                issue.render_hint(ui, workspace, context.related_unit_ids(), zh);
+                issue.render_hint(ui, workspace, context.related_unit_ids(), &mut check.after_removal, zh);
             }
             return;
         }
-        let Some(tear) = diagnosed_tear(applied, context)
-            .filter(|_| context.diagnostic_code() == Some("solver.partitioned.outside_tear"))
-        else {
-            ui.label(error.to_string());
+        ui.label(error.to_string());
+        if context.diagnostic_code() != Some("solver.partitioned.outside_tear") {
+            return;
+        }
+        let Some(tear) = diagnosed_tear(applied, context) else {
             return;
         };
         // A terminal stream can have the same diagnostic code and a configured but absent sink.
@@ -89,26 +96,27 @@ pub(super) fn render_applied_plan(
         };
         let source = confirmed(&tear.source, PortDirection::Outlet).then_some(&tear.source);
         let sink = confirmed(&tear.sink, PortDirection::Inlet).then_some(&tear.sink);
-        if source.is_some() && sink.is_some() {
-            ui.label(tr(
-                zh,
-                "撕裂流股位于循环块外。",
-                "The tear stream is outside a cyclic block.",
-            ));
-        } else {
-            ui.label(error.to_string());
-        }
-        ui.separator();
-        let targets = |ui: &mut egui::Ui| {
-            ui.label(format!("{}  {}", tr(zh, "流股", "Stream"), tear.stream_id));
-            render_tear_ports(ui, source, sink, zh);
-        };
-        if ui.available_width() < 600.0 {
-            ui.vertical(targets);
-        } else {
-            ui.horizontal_wrapped(targets);
-        }
+        render_tear_location(ui, tear, source, sink, zh);
     });
+}
+
+fn render_tear_location(
+    ui: &mut egui::Ui,
+    tear: &TearSpecification,
+    source: Option<&DiagnosticPortTarget>,
+    sink: Option<&DiagnosticPortTarget>,
+    zh: bool,
+) {
+    ui.separator();
+    let targets = |ui: &mut egui::Ui| {
+        ui.label(format!("{}  {}", tr(zh, "流股", "Stream"), tear.stream_id));
+        render_tear_ports(ui, source, sink, zh);
+    };
+    if ui.available_width() < 600.0 {
+        ui.vertical(targets);
+    } else {
+        ui.horizontal_wrapped(targets);
+    }
 }
 
 fn render_tear_ports(
@@ -129,6 +137,7 @@ fn render_tear_ports(
 
 pub(super) enum TearIssue<'a> {
     Missing(&'a [UnitId]),
+    Outside(&'a TearSpecification),
     UnsupportedDirection(&'a TearSpecification),
     Multiple(Option<OpposingTears<'a>>),
 }
@@ -145,6 +154,9 @@ impl<'a> TearIssue<'a> {
         let members = context.related_unit_ids();
         match context.diagnostic_code()? {
             "solver.partitioned.missing_tear" => Some(Self::Missing(members)),
+            "solver.partitioned.outside_tear" => {
+                confirmed_tear(workspace, context).map(Self::Outside)
+            }
             "solver.partitioned.multiple_tears" => Some(Self::Multiple(
                 OpposingTears::from_diagnostic(workspace, context, &options.tears),
             )),
@@ -163,15 +175,18 @@ impl<'a> TearIssue<'a> {
     pub(super) fn summary(&self, zh: bool) -> String {
         match self {
             Self::Missing(members) => {
-                let members = members
-                    .iter()
-                    .map(UnitId::as_str)
-                    .collect::<Vec<_>>()
-                    .join(tr(zh, "、", ", "));
+                let members = block_members(members, zh);
                 if zh {
                     format!("循环块缺少撕裂流股绑定（{members}）")
                 } else {
                     format!("Missing tear stream binding for cyclic block ({members})")
+                }
+            }
+            Self::Outside(tear) => {
+                if zh {
+                    format!("撕裂流股位于循环块外（{}）", tear.stream_id)
+                } else {
+                    format!("Tear stream outside a cyclic block ({})", tear.stream_id)
                 }
             }
             Self::UnsupportedDirection(tear) => {
@@ -201,8 +216,20 @@ impl<'a> TearIssue<'a> {
         }
     }
 
-    fn render_targets(&self, ui: &mut egui::Ui, zh: bool) {
+    fn render_readiness(&self, ui: &mut egui::Ui, zh: bool) {
+        // The plan panel lists the stream separately alongside its confirmed ports.
+        if !matches!(self, Self::Outside(_)) {
+            ui.label(self.summary(zh));
+        }
         match self {
+            Self::Outside(tear) => {
+                ui.label(tr(
+                    zh,
+                    "撕裂流股位于循环块外。",
+                    "The tear stream is outside a cyclic block.",
+                ));
+                render_tear_location(ui, tear, Some(&tear.source), Some(&tear.sink), zh);
+            }
             Self::UnsupportedDirection(tear) => {
                 ui.label(tr(
                     zh,
@@ -235,6 +262,7 @@ impl<'a> TearIssue<'a> {
         ui: &mut egui::Ui,
         workspace: &WorkspaceState,
         members: &[UnitId],
+        after_removal: &mut Option<(FlowPlanGeneration, RfResult<()>)>,
         zh: bool,
     ) {
         // The draft changes only the instruction, never the applied plan's status.
@@ -244,6 +272,19 @@ impl<'a> TearIssue<'a> {
             return;
         };
         let can_remove = !draft.is_some_and(|d| d.has_modified_numbers());
+        if let Self::Outside(tear) = self {
+            if !can_remove {
+                return;
+            }
+            if let Some(bound) = options.tears.iter().find(|t| t.stream_id == tear.stream_id) {
+                if bound.source == tear.source && bound.sink == tear.sink {
+                    render_remove_binding(ui, tear, zh);
+                }
+                return;
+            }
+            render_after_removal(ui, workspace, tear, after_removal, zh);
+            return;
+        }
         if let Self::Multiple(pair) = self {
             if let Some(pair) = pair {
                 pair.render_hint(ui, &options.tears, can_remove, zh);
@@ -275,6 +316,64 @@ impl<'a> TearIssue<'a> {
             "在「添加撕裂流股绑定…」中选择该块的回流流股，再点「应用计划」。",
             "Use Add a tear stream binding… to select the return stream for this block, then select Apply plan.",
         ));
+    }
+}
+
+fn block_members(members: &[UnitId], zh: bool) -> String {
+    members
+        .iter()
+        .map(UnitId::as_str)
+        .collect::<Vec<_>>()
+        .join(tr(zh, "、", ", "))
+}
+
+fn render_after_removal(
+    ui: &mut egui::Ui,
+    workspace: &WorkspaceState,
+    tear: &TearSpecification,
+    checked: &mut Option<(FlowPlanGeneration, RfResult<()>)>,
+    zh: bool,
+) {
+    // The transfer endpoints do not identify a missing block. Check the remaining
+    // bindings once per draft within this applied plan and engineering graph.
+    let Some(draft) = workspace.flow_plan.draft() else {
+        return;
+    };
+    let generation = workspace.flow_plan.draft_generation();
+    if checked
+        .as_ref()
+        .is_some_and(|(previous, _)| previous != generation)
+    {
+        *checked = None;
+    }
+    let (_, result) = checked.get_or_insert_with(|| {
+        (
+            generation.clone(),
+            draft
+                .candidate()
+                .validate_for(&workspace.document.flowsheet),
+        )
+    });
+    match result {
+        Ok(()) => {
+            let stream = &tear.stream_id;
+            ui.label(if zh {
+                format!("草稿已移除 {stream} 的绑定。核对后，点「应用计划」。")
+            } else {
+                format!("The draft removes the {stream} binding. Check the plan, then select Apply plan.")
+            });
+        }
+        Err(error)
+            if error.context().diagnostic_code() == Some("solver.partitioned.missing_tear") =>
+        {
+            let members = block_members(error.context().related_unit_ids(), zh);
+            ui.label(if zh {
+                format!("草稿中的循环块（{members}）缺少绑定。请在「添加撕裂流股绑定…」中选择回流流股。")
+            } else {
+                format!("The draft needs a return stream for cyclic block ({members}). Use Add a tear stream binding… to select it.")
+            });
+        }
+        Err(_) => {}
     }
 }
 

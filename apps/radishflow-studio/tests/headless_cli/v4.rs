@@ -171,6 +171,68 @@ fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
 }
 
 #[test]
+fn v4_outside_and_mismatched_tears_retain_the_configured_targets_and_allow_repair() {
+    let f = Fixture::new();
+    let request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let outside = "solver.partitioned.outside_tear";
+    for (stream, source, sink, expected) in [
+        (
+            "s-bleed",
+            ("splitter-1", "outlet_b"),
+            ("heater-1", "inlet"),
+            outside,
+        ),
+        (
+            "s-fresh",
+            ("mixer-1", "outlet"),
+            ("mixer-2", "inlet_a"),
+            outside,
+        ),
+        // The terminal stream has no physical sink. The raw diagnostic retains the requested one.
+        (
+            "s-product",
+            ("heater-1", "outlet"),
+            ("mixer-2", "inlet_b"),
+            outside,
+        ),
+        (
+            "s-bleed",
+            ("splitter-1", "outlet_b"),
+            ("mixer-2", "inlet_b"),
+            "solver.partitioned.tear_binding",
+        ),
+    ] {
+        let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+        let tear = &mut project["simulation"]["steadyStatePlan"]["tears"][0];
+        tear["streamId"] = json!(stream);
+        tear["source"] = json!({"unitId": source.0, "port": source.1});
+        tear["sink"] = json!({"unitId": sink.0, "port": sink.1});
+        let mut request = request.clone();
+        let (code, failed) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 4, "{}", failed["error"]);
+        let applied = &failed["queries"][0]["value"]["configuration"]["tears"][0];
+        assert_eq!(applied["stream"]["id"], stream);
+        assert_eq!(
+            applied["source"],
+            json!({"unit":{"id":source.0},"port":source.1})
+        );
+        assert_eq!(applied["sink"], json!({"unit":{"id":sink.0},"port":sink.1}));
+        let diagnostic = assert_assembly_failure(&failed, expected, [source.0, sink.0]);
+        assert_eq!(diagnostic["stream_ids"], json!([stream]));
+        assert_eq!(
+            diagnostic["ports"],
+            json!([
+                {"unit_id":source.0, "port":source.1},
+                {"unit_id":sink.0, "port":sink.1}
+            ])
+        );
+        assert_reopens_and_recovers(&f, request, &failed, &baseline);
+    }
+}
+
+#[test]
 fn v4_distinct_tears_in_one_block_report_the_second_binding_in_either_order() {
     let f = Fixture::new();
     let request = request(&f);
