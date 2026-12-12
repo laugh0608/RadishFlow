@@ -1,8 +1,6 @@
 use super::*;
-use rf_solver::partitioned::{
-    PartitionedFailureKind, PartitionedSolveResult, ZeroFlowCompositionRule,
-};
-use rf_ui::result_query::{FlowResultView, ResultStatus};
+use rf_solver::partitioned::{PartitionedFailureKind, ZeroFlowCompositionRule};
+use rf_ui::result_query::ResultStatus;
 
 fn set_feed(app: &mut ReadyAppState, stream: &str, flow: f64) {
     app.dispatch_ui_command(format!("inspector.focus_stream:{stream}"));
@@ -18,26 +16,6 @@ fn set_feed(app: &mut ReadyAppState, stream: &str, flow: f64) {
         app.platform_host.document().flowsheet.streams[&stream.into()].total_molar_flow_mol_s,
         flow
     );
-}
-
-fn solve(app: &mut ReadyAppState, ctx: &egui::Context) {
-    app.dispatch_ui_command("run_panel.run_manual");
-    drain(app, ctx);
-}
-
-fn current(app: &ReadyAppState) -> &PartitionedSolveResult {
-    let workspace = &app.platform_host.modeling_inputs().workspace;
-    let FlowResultView::Current {
-        snapshot: rf_ui::FlowResultRecord::Partitioned(snapshot),
-        ..
-    } = workspace.flow_result()
-    else {
-        panic!(
-            "expected current fixed-T/P result, notice: {:?}",
-            app.project_open.notice
-        );
-    };
-    &snapshot.result
 }
 
 #[test]
@@ -110,31 +88,6 @@ fn zero_recycle_preserves_the_tear_and_uses_the_evaluated_fresh_composition() {
         let text = frame(&mut app, &ctx, 400.0).join("\n");
         for expected in [label, "methane 0.44 mol/mol", "ethane 0.56 mol/mol"] {
             assert!(text.contains(expected), "{text}");
-        }
-    }
-}
-
-fn assert_supply(app: &ReadyAppState, total: f64, methane: f64, ethane: f64) {
-    let result = current(app);
-    let report = result.blocks[3].recycle.as_ref().unwrap();
-    for id in ["methane", "ethane"] {
-        assert_eq!(report.component_scales_mol_s[&id.into()], total);
-    }
-    for (id, multiplier) in [
-        ("s-fresh", 1.0),
-        ("s-circulation", 2.5),
-        ("s-recycle", 1.5),
-        ("s-product", 1.0),
-    ] {
-        let stream = &result.streams[&id.into()];
-        let flow = stream.total_molar_flow_mol_s;
-        assert!((flow - total * multiplier).abs() < 1e-9, "{id}");
-        for (component, expected) in [("methane", methane), ("ethane", ethane)] {
-            let amount = flow * stream.overall_mole_fractions[&component.into()];
-            assert!(
-                (amount - expected * multiplier).abs() < 1e-9,
-                "{id} {component}"
-            );
         }
     }
 }

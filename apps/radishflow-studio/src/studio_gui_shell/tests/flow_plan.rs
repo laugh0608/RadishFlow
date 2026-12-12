@@ -1,8 +1,11 @@
 use super::runtime::collect_shape_texts;
 use super::*;
 use radishflow_studio::{StudioBackgroundRunAction as Action, flow_actions::FlowEditAccess};
+use rf_solver::partitioned::PartitionedSolveResult;
 use rf_ui::flow_plan::*;
+use rf_ui::result_query::FlowResultView;
 mod cancellation;
+mod initial_values;
 mod partitioned_residuals;
 mod readiness;
 mod single_phase;
@@ -65,6 +68,51 @@ fn drain(app: &mut ReadyAppState, ctx: &egui::Context) {
         std::thread::yield_now();
     }
 }
+fn solve(app: &mut ReadyAppState, ctx: &egui::Context) {
+    app.dispatch_ui_command("run_panel.run_manual");
+    drain(app, ctx);
+}
+
+fn current(app: &ReadyAppState) -> &PartitionedSolveResult {
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowResultView::Current {
+        snapshot: rf_ui::FlowResultRecord::Partitioned(snapshot),
+        ..
+    } = workspace.flow_result()
+    else {
+        panic!(
+            "expected current fixed-T/P result, notice: {:?}",
+            app.project_open.notice
+        );
+    };
+    &snapshot.result
+}
+
+fn assert_supply(app: &ReadyAppState, total: f64, methane: f64, ethane: f64) {
+    let result = current(app);
+    let report = result.blocks[3].recycle.as_ref().unwrap();
+    for id in ["methane", "ethane"] {
+        assert_eq!(report.component_scales_mol_s[&id.into()], total);
+    }
+    for (id, multiplier) in [
+        ("s-fresh", 1.0),
+        ("s-circulation", 2.5),
+        ("s-recycle", 1.5),
+        ("s-product", 1.0),
+    ] {
+        let stream = &result.streams[&id.into()];
+        let flow = stream.total_molar_flow_mol_s;
+        assert!((flow - total * multiplier).abs() < 1e-9, "{id}");
+        for (component, expected) in [("methane", methane), ("ethane", ethane)] {
+            let amount = flow * stream.overall_mole_fractions[&component.into()];
+            assert!(
+                (amount - expected * multiplier).abs() < 1e-9,
+                "{id} {component}"
+            );
+        }
+    }
+}
+
 #[test]
 fn gui_run_uses_applied_plan_and_keeps_unfinished_draft_across_narrow_bilingual_frames() {
     let mut app = app();

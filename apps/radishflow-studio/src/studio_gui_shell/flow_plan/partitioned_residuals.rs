@@ -121,6 +121,18 @@ pub(super) fn evidence(
     verified: bool,
     compact: bool,
 ) {
+    let initial = match &r.tear.initial_component_flows_mol_s {
+        Some(values) => values
+            .iter()
+            .map(|(id, value)| format!("{id} {}", flow(*value, unit)))
+            .collect::<Vec<_>>()
+            .join(" · "),
+        None => tr(zh, "零组分流量", "Zero component flows").to_owned(),
+    };
+    ui.label(format!(
+        "{} · {initial}",
+        tr(zh, "本次回流初值", "Recycle initial values used")
+    ));
     if r.assumed.total_molar_flow_mol_s == 0.0 {
         let ZeroFlowCompositionRule::EvaluatedFreshBoundary(feed) = &r.zero_flow_composition_rule;
         ui.label(format!(
