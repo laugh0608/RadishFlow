@@ -586,16 +586,13 @@ fn reconnecting_both_flash_outlets_to_one_mixer_survives_reopen_and_rerun() {
         );
     }
 
-    check_flash_mixer_round_trip(&mut app, &config, 650_000.0, None);
+    check_flash_mixer_round_trip(&mut app, &config, 650_000.0, 650_000.0, None);
 
     let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
     fs::remove_file(project_path).unwrap();
 }
 
-#[test]
-fn flash_mixer_keeps_both_connections_as_each_phase_disappears_and_returns() {
-    use rf_types::PhaseLabel::{Liquid, Vapor};
-
+fn flash_mixer_config() -> StudioRuntimeConfig {
     let project_path = shell_test_project_path("flash-mixer-pressure");
     fs::write(
         &project_path,
@@ -605,12 +602,19 @@ fn flash_mixer_keeps_both_connections_as_each_phase_disappears_and_returns() {
         )),
     )
     .unwrap();
-    let config = StudioRuntimeConfig {
-        project_path: project_path.clone(),
+    StudioRuntimeConfig {
+        project_path,
         ..synced_workspace_config()
-    };
+    }
+}
+
+#[test]
+fn flash_mixer_keeps_both_connections_as_each_phase_disappears_and_returns() {
+    use rf_types::PhaseLabel::{Liquid, Vapor};
+
+    let config = flash_mixer_config();
     let mut app = ready_app_state(&config);
-    let initial = solve_flash_mixer(&mut app, 650_000.0, None);
+    let initial = solve_flash_mixer(&mut app, 650_000.0, 650_000.0, None);
     let mut previous = initial.clone();
     for (pressure, absent) in [
         (100_000.0, Some(Liquid)),
@@ -631,17 +635,135 @@ fn flash_mixer_keeps_both_connections_as_each_phase_disappears_and_returns() {
             );
         }
         assert_stale_solve_snapshot_notice(&app.platform_host.snapshot().window_model(), &previous);
-        previous = check_flash_mixer_round_trip(&mut app, &config, pressure, absent);
+        previous = check_flash_mixer_round_trip(&mut app, &config, pressure, pressure, absent);
     }
     assert_same_flash_mixer_results(&initial, &previous);
 
-    let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
-    fs::remove_file(project_path).unwrap();
+    let _ = fs::remove_file(studio_layout_path_for_project(&config.project_path));
+    fs::remove_file(config.project_path).unwrap();
+}
+
+#[test]
+fn lowering_only_flash_pressure_requires_an_explicit_mixer_repair_and_rerun() {
+    use radishflow_studio::{inspector_draft_commit_command_id, inspector_draft_update_command_id};
+
+    let config = flash_mixer_config();
+    let mut app = ready_app_state(&config);
+    let initial = solve_flash_mixer(&mut app, 650_000.0, 650_000.0, None);
+    let flash = "unit:flash-1:outlet_pressure_pa";
+    app.dispatch_ui_command("inspector.focus_unit:flash-1");
+    app.dispatch_inspector_field_draft_update(inspector_draft_update_command_id(flash), "100000");
+    let draft = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(draft.latest_solve_snapshot.as_ref(), Some(&initial));
+    app.dispatch_inspector_field_draft_commit(inspector_draft_commit_command_id(flash));
+    assert_stale_solve_snapshot_notice(&app.platform_host.snapshot().window_model(), &initial);
+    let conflict = app.platform_host.document().clone();
+    assert_eq!(conflict.revision, 3);
+    assert_eq!(
+        conflict.flowsheet.units[&UnitId::new("mixer-1")]
+            .parameters
+            .outlet_pressure_pa,
+        Some(650_000.0)
+    );
+    run_and_locate_mixer_pressure_conflict(&mut app);
+    let export = config.project_path.with_extension("txt");
+    app.export_solve_snapshot_to_path(&initial, export.clone());
+    assert!(!export.exists());
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().level,
+        ProjectOpenNoticeLevel::Warning
+    );
+    app.save_project();
+
+    let mut reopened = ready_app_state(&config);
+    let cold = reopened.platform_host.snapshot().window_model().runtime;
+    assert_eq!(
+        reopened.platform_host.document().flowsheet,
+        conflict.flowsheet
+    );
+    assert!(cold.latest_failure.is_none() && cold.latest_solve_snapshot.is_none());
+    run_and_locate_mixer_pressure_conflict(&mut reopened);
+
+    let mixer = "unit:mixer-1:outlet_pressure_pa";
+    let before = reopened.platform_host.document().clone();
+    reopened
+        .dispatch_inspector_field_draft_update(inspector_draft_update_command_id(mixer), "100001");
+    let invalid = reopened.platform_host.snapshot().window_model().runtime;
+    let inspector = invalid.active_inspector_detail.unwrap();
+    let field = inspector
+        .property_fields
+        .iter()
+        .find(|f| f.key == mixer)
+        .unwrap();
+    assert!(field.is_dirty && field.commit_command_id.is_none());
+    assert_eq!(reopened.platform_host.document(), &before);
+    assert_eq!(invalid.control_state.run_status, rf_ui::RunStatus::Error);
+    assert!(invalid.latest_failure.is_some());
+    reopened
+        .dispatch_inspector_field_draft_update(inspector_draft_update_command_id(mixer), "100000");
+    reopened.dispatch_inspector_field_draft_commit(inspector_draft_commit_command_id(mixer));
+    let repaired = reopened.platform_host.snapshot().window_model().runtime;
+    assert_eq!(repaired.workspace_document.revision, 4);
+    assert_eq!(repaired.control_state.run_status, rf_ui::RunStatus::Dirty);
+    assert!(repaired.workspace_document.has_unsaved_changes);
+    assert!(repaired.latest_failure.is_none() && repaired.latest_solve_snapshot.is_none());
+    assert_eq!(reopened.current_run_diagnostic_port("mixer-1"), None);
+    check_flash_mixer_round_trip(
+        &mut reopened,
+        &config,
+        650_000.0,
+        100_000.0,
+        Some(rf_types::PhaseLabel::Liquid),
+    );
+
+    let _ = fs::remove_file(studio_layout_path_for_project(&config.project_path));
+    fs::remove_file(config.project_path).unwrap();
+}
+
+fn run_and_locate_mixer_pressure_conflict(app: &mut ReadyAppState) {
+    use crate::studio_gui_shell::flow_diagnostics::RunDiagnosticSurface;
+
+    let before = app.platform_host.document().clone();
+    app.dispatch_ui_command("run_panel.run_manual");
+    let failed = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(failed.control_state.run_status, rf_ui::RunStatus::Error);
+    assert!(failed.latest_solve_snapshot.is_none());
+    let failure = failed.latest_failure.unwrap();
+    let detail = failure.diagnostic_detail.unwrap();
+    assert_eq!(detail.document_revision, before.revision);
+    assert_eq!(
+        detail.primary_code.as_deref(),
+        Some("solver.step.parameter")
+    );
+    assert_eq!(detail.related_ports.len(), 3);
+    for (name, stream) in [("inlet_a", LIQUID), ("inlet_b", VAPOR), ("outlet", PRODUCT)] {
+        let port = detail
+            .related_ports
+            .iter()
+            .find(|port| port.unit_id == "mixer-1" && port.port_name == name)
+            .unwrap();
+        assert_eq!(port.stream_result.as_ref().unwrap().stream_id, stream);
+    }
+    let action = failure.recovery_action.unwrap();
+    app.activate_run_diagnostic(RunDiagnosticSurface::Toolbar, egui::Id::NULL, &action, None);
+    let located = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(
+        located.active_inspector_detail.unwrap().target.target_id,
+        "mixer-1"
+    );
+    assert_eq!(app.current_run_diagnostic_port("mixer-1"), Some("outlet"));
+    assert_eq!(located.control_state.run_status, rf_ui::RunStatus::Error);
+    assert_eq!(
+        located.workspace_document.has_unsaved_changes,
+        failed.workspace_document.has_unsaved_changes
+    );
+    assert_eq!(app.platform_host.document(), &before);
 }
 
 fn solve_flash_mixer(
     app: &mut ReadyAppState,
-    pressure_pa: f64,
+    feed_pressure_pa: f64,
+    outlet_pressure_pa: f64,
     absent: Option<rf_types::PhaseLabel>,
 ) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {
     use rf_types::PhaseLabel::{Liquid, Vapor};
@@ -665,7 +787,7 @@ fn solve_flash_mixer(
     assert_eq!(mixer.produced_stream_results.len(), 1);
     assert_eq!(mixer.produced_stream_results[0].stream_id, PRODUCT);
     assert_flash_split_material_balance(&snapshot, FEED, LIQUID, VAPOR);
-    assert_mixer_weighted_result(&snapshot, &[LIQUID, VAPOR], PRODUCT, pressure_pa);
+    assert_mixer_weighted_result(&snapshot, &[LIQUID, VAPOR], PRODUCT, outlet_pressure_pa);
     let product = snapshot_stream(&snapshot, PRODUCT);
     assert_close(product.total_molar_flow_mol_s, 5.0);
     assert_stream_fraction(product, "methane", 0.2);
@@ -680,8 +802,11 @@ fn solve_flash_mixer(
         &[PRODUCT],
         &units,
     );
-    assert_flash_outlet_results(&snapshot, 300.0, pressure_pa, 5.0);
-    assert_close(snapshot_stream(&snapshot, FEED).pressure_pa, pressure_pa);
+    assert_flash_outlet_results(&snapshot, 300.0, outlet_pressure_pa, 5.0);
+    assert_close(
+        snapshot_stream(&snapshot, FEED).pressure_pa,
+        feed_pressure_pa,
+    );
     for (id, phase) in [(LIQUID, Liquid), (VAPOR, Vapor)] {
         let outlet = snapshot_stream(&snapshot, id);
         if absent == Some(phase) {
@@ -707,11 +832,12 @@ fn solve_flash_mixer(
 fn check_flash_mixer_round_trip(
     app: &mut ReadyAppState,
     config: &StudioRuntimeConfig,
-    pressure_pa: f64,
+    feed_pressure_pa: f64,
+    outlet_pressure_pa: f64,
     absent: Option<rf_types::PhaseLabel>,
 ) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {
     let project_path = &config.project_path;
-    let first = solve_flash_mixer(app, pressure_pa, absent);
+    let first = solve_flash_mixer(app, feed_pressure_pa, outlet_pressure_pa, absent);
     app.save_project();
     let saved = read_project_file(project_path).unwrap();
     for (phase, inlet, id) in [("liquid", "inlet_a", LIQUID), ("vapor", "inlet_b", VAPOR)] {
@@ -732,7 +858,7 @@ fn check_flash_mixer_round_trip(
     );
     let window = reopened.platform_host.snapshot().window_model();
     assert!(window.runtime.latest_solve_snapshot.is_none());
-    let rerun = solve_flash_mixer(&mut reopened, pressure_pa, absent);
+    let rerun = solve_flash_mixer(&mut reopened, feed_pressure_pa, outlet_pressure_pa, absent);
     assert_eq!(rerun.document_revision, saved.document.revision);
     assert_same_flash_mixer_results(&first, &rerun);
     assert_eq!(fs::read(project_path).unwrap(), bytes);
