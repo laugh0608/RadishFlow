@@ -372,8 +372,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS 从「当前问题」补齐修复后进料的流量和组成，保存重开并复算。
-- [x] macOS 已验复算受阻后[取消、确认与撤销出口修复](unitops/feed-source.md#修复未绑定出口与工程撤销)及[返回草稿和原失败端口](unitops/mixer.md#草稿阻止复算时返回编辑)。
+- [ ] macOS 核对选包前后进料缺项、补零与撤销重做。
+- [x] macOS 已验[出口修复确认与撤销](unitops/feed-source.md#修复未绑定出口与工程撤销)、[补齐进料并重开复算](unitops/feed-source.md#补齐进料并复算)及[复算受阻后返回草稿和原端口](unitops/mixer.md#草稿阻止复算时返回编辑)。
 - [x] macOS 与 CLI v4 已验 [Mixer 降压纠错](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)、[撤销重做](unitops/mixer.md#撤销与重做压力修正)、[Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)三步顺序、逐股消费、组分收支、[单相切换与两相恢复](unitops/mixer.md#切换单相并恢复两相)及逐档保存重开。零流出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
 - [x] macOS [Q3 同股重复被拒后保留原工程与 Current](../devlogs/2026-12/2026-W50.md#2026-12-13-重复撕裂绑定与原工程保护)。空绑定和同块不同股仍可打开、纠正。已验[失效 ID 改绑](../guides/author-small-cases.md#改绑已不存在的撕裂流股)、撤销、重做、保存重开与复算。
 - [x] macOS 已验[撕裂后仍有环](../guides/author-small-cases.md#恢复串联回流)、[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。
