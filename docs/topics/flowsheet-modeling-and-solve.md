@@ -372,8 +372,8 @@ B0 表保留当时基线：“删除缺失”由本节覆盖，“重命名缺�
 
 ## 接下来的事项
 
-- [ ] macOS 撤销 B 补零再复算，核对新旧失败的返回位置、定位和结果时效。
-- [x] macOS 已验[逐股撤销与定位](unitops/mixer.md#双进料逐股撤销与定位)、[第二股失败恢复](unitops/mixer.md#第二股进料失败定位与恢复)及[选包与补零](unitops/feed-source.md#显式选包与进料补零)。
+- [ ] macOS 双进料原失败移出最近 8 条记录后，核对两处返回的焦点和结果时效。
+- [x] macOS 已验[逐股撤销与定位](unitops/mixer.md#双进料逐股撤销与定位)、[第二股失败恢复与跨运行返回](unitops/mixer.md#双进料跨运行返回)及[选包与补零](unitops/feed-source.md#显式选包与进料补零)。
 - [x] macOS 已验[出口修复确认与撤销](unitops/feed-source.md#修复未绑定出口与工程撤销)、[补齐进料并重开复算](unitops/feed-source.md#补齐进料并复算)及[复算受阻后返回草稿和原端口](unitops/mixer.md#草稿阻止复算时返回编辑)。
 - [x] macOS 与 CLI v4 已验 [Mixer 降压纠错](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)、[撤销重做](unitops/mixer.md#撤销与重做压力修正)、[Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)三步顺序、逐股消费、组分收支、[单相切换与两相恢复](unitops/mixer.md#切换单相并恢复两相)及逐档保存重开。零流出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
 - [x] macOS [Q3 同股重复被拒后保留原工程与 Current](../devlogs/2026-12/2026-W50.md#2026-12-13-重复撕裂绑定与原工程保护)。空绑定和同块不同股仍可打开、纠正。已验[失效 ID 改绑](../guides/author-small-cases.md#改绑已不存在的撕裂流股)、撤销、重做、保存重开与复算。
