@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -608,7 +608,8 @@ pub struct StepSnapshot {
 - 项目级物性包和组分选择属于文档语义输入；空白项目不自动补 package / components，Stream Inspector 只能从当前 `Flowsheet.components` 中添加组成条目
 - Stream Inspector 的 `T / P / F / composition` 也采用草稿提交；普通 Studio 运行入口会在缺少 Feed composition 时先走建模输入 readiness，已经进入求解阶段的 stream 输入不一致仍可归类为 `solver.step.stream_input`，并携带 stream / inlet target
 - Unit Inspector：Feed、Heater / Cooler、Flash Drum 提交出口温压，Mixer、Valve 提交出口压力；`SetUnitParameter` 同步出口模板。Mixer / Heater / Cooler / Valve 出口压力不高于入口；缺显式参数时，同值也须正式提交。
-- 数值会话持有原文、单位与全精度候选；SI 提交仅清目标会话，其余保留重验。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
+- 数值会话持有原文、单位与全精度候选。SI 提交结束目标会话并重验其余字段。基线变化时，按[输入重验规则](../topics/units/input-drafts-and-interactions.md#提交与重验事务)结束仅获焦的空会话，保留实际编辑及本地历史。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
+- 流程运行、自动重算和独立物料衡算按 `InspectorDraftState::pending_count()` 判断未提交输入。字段校验失败本身不代表存在草稿。
 - 继承值可应用，提供 `commit_command_id`，未编辑不计作草稿；参数摘要消费数值投影的 `pending` 与类型化问题，不以可应用状态或旧 `is_dirty` 代替
 - Unit Inspector 携带量、输入 / 显示单位及约束，提交保持 SI；无效草稿不写文档/历史/模板。已入文档的无效参数由 `solver.step.parameter` 等诊断暴露，并携带 unit / port / stream context
 - 运行前 readiness 只读取已提交的文档态输入，不读取 Inspector 草稿，也不自动补写默认值；未就绪时 shell 显示“模型输入未完成”并聚焦到对应 stream / unit。缺物性包、缓存缺失或多包歧义继续交给正式 run package resolution 和 Run Panel 诊断
