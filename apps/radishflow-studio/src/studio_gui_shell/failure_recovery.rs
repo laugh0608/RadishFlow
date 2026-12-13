@@ -2,6 +2,7 @@ use super::*;
 use flow_diagnostics::RunDiagnosticSurface;
 use radishflow_studio::{
     StudioGuiHostCommandOutcome, StudioGuiHostUiCommandDispatchResult, StudioRuntimeDispatch,
+    run_actions::StudioRunReply,
 };
 
 impl ReadyAppState {
@@ -52,12 +53,10 @@ impl ReadyAppState {
                 };
                 if let Some(receipt) = &run.formal_receipt {
                     self.present_run_command_reply(receipt);
-                }
-                if !matches!(
-                    run.outcome,
-                    radishflow_studio::StudioWorkspaceRunOutcome::Background(_)
-                ) {
-                    self.update_workbench_tabs_after_run(&dispatch.dispatch.window);
+                    // A rejected request can still carry the previous run's result or failure.
+                    if matches!(receipt.as_ref(), StudioRunReply::Completed(run) if run.applied) {
+                        self.update_workbench_tabs_after_run(&dispatch.dispatch.window);
+                    }
                 }
                 return;
             }

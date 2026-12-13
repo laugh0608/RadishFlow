@@ -76,6 +76,7 @@ impl ReadyAppState {
                 self.render_result_output_actions(ui, window);
             }
             if self.screen != StudioShellScreen::Equipment {
+                self.render_run_draft_notice(ui, window.runtime.latest_solve_snapshot.is_some());
                 self.render_failure_recovery_action(ui, window);
             }
             self.render_run_diagnostic_return_notice(ui, RunDiagnosticSurface::Toolbar);

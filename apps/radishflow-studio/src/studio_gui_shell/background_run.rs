@@ -1,7 +1,8 @@
 use super::*;
-use radishflow_studio::run_actions::StudioRunReply;
+use radishflow_studio::run_actions::{StudioRunRejection, StudioRunReply};
 use radishflow_studio::{
-    StudioBackgroundRunAction as Action, StudioRunActivity, StudioRunId, WorkspaceRunPhase,
+    StudioBackgroundRunAction as Action, StudioRunActivity, StudioRunId,
+    StudioWorkspaceRunBlockedReason, WorkspaceRunBlock, WorkspaceRunPhase,
 };
 use std::borrow::Cow;
 mod unit_controls;
@@ -101,6 +102,12 @@ impl ReadyAppState {
     }
     pub(super) fn present_run_command_reply(&mut self, reply: &StudioRunReply) {
         match reply {
+            StudioRunReply::Blocked(StudioRunRejection::Flow(WorkspaceRunBlock::Preflight(
+                blocked,
+            ))) => {
+                self.modeling_problems.show_run_draft_notice =
+                    blocked.reason == StudioWorkspaceRunBlockedReason::PendingInspectorDrafts;
+            }
             StudioRunReply::Accepted(StudioRunId::Flow(_)) => {
                 self.execution_trace.follow_latest();
                 self.open_execution_trace();

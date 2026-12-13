@@ -16,9 +16,10 @@ pub(super) fn variable_for_draft_key(
 pub(super) struct ModelingProblemsState {
     pub recommendations: ModelingRecommendationSession,
     pub recommendation_ui: super::modeling_recommendations::RecommendationUiState,
+    pub(super) show_run_draft_notice: bool,
     selected: Option<SpecificationProblemKey>,
     destination: Option<SpecificationTarget>,
-    pending_focus: bool,
+    pending_focus: Option<SpecificationTarget>,
     field_page: bool,
     embedded_fields: bool,
     runtime_details: bool,
@@ -30,9 +31,10 @@ impl ModelingProblemsState {
         Self {
             recommendations: ModelingRecommendationSession::new(document),
             recommendation_ui: Default::default(),
+            show_run_draft_notice: false,
             selected: None,
             destination: None,
-            pending_focus: false,
+            pending_focus: None,
             field_page: false,
             embedded_fields: false,
             runtime_details: false,
@@ -53,8 +55,8 @@ impl ModelingProblemsState {
     }
 
     pub(super) fn show_destination(&mut self, target: SpecificationTarget) {
+        self.pending_focus = Some(target.clone());
         self.destination = Some(target);
-        self.pending_focus = true;
         self.field_page = true;
     }
 
@@ -64,7 +66,7 @@ impl ModelingProblemsState {
 
     pub(super) fn clear_destination(&mut self) {
         self.destination = None;
-        self.pending_focus = false;
+        self.pending_focus = None;
         self.field_page = false;
         self.embedded_fields = false;
     }
@@ -80,11 +82,9 @@ impl ModelingProblemsState {
     pub fn replace_document(&mut self, document: &rf_ui::FlowsheetDocument) {
         self.recommendations.replace_document(document);
         self.recommendation_ui = Default::default();
+        self.show_run_draft_notice = false;
         self.selected = None;
-        self.destination = None;
-        self.pending_focus = false;
-        self.field_page = false;
-        self.embedded_fields = false;
+        self.clear_destination();
         self.runtime_details = false;
         self.restore_selection = false;
     }
@@ -119,9 +119,13 @@ impl ReadyAppState {
         }
     }
     pub(super) fn refresh_modeling_problems(&mut self) {
-        self.modeling_problems
-            .recommendations
-            .refresh(self.platform_host.modeling_inputs());
+        let inputs = self.platform_host.modeling_inputs();
+        self.modeling_problems.recommendations.refresh(inputs);
+        if self.modeling_problems.show_run_draft_notice
+            && inputs.workspace.drafts.pending_count() == 0
+        {
+            self.modeling_problems.show_run_draft_notice = false;
+        }
     }
 
     pub(super) fn open_modeling_problems(&mut self) {
@@ -185,10 +189,18 @@ impl ReadyAppState {
     }
 
     pub(super) fn locate_specification_target(&mut self, target: SpecificationTarget) -> bool {
+        if !self.open_specification_target(&target) {
+            return false;
+        }
+        self.modeling_problems.show_destination(target);
+        true
+    }
+
+    fn open_specification_target(&mut self, target: &SpecificationTarget) -> bool {
         if !target.exists(self.platform_host.document()) {
             return false;
         }
-        let inspector = match &target {
+        let inspector = match target {
             SpecificationTarget::Unit(id)
             | SpecificationTarget::Port(rf_types::DiagnosticPortTarget { unit_id: id, .. }) => {
                 Some(rf_ui::InspectorTarget::Unit(id.clone()))
@@ -204,7 +216,7 @@ impl ReadyAppState {
         };
         if let Some(inspector) = inspector {
             let unit_field = matches!(
-                &target,
+                target,
                 SpecificationTarget::Field {
                     object: ObjectId::Unit(_),
                     ..
@@ -231,7 +243,6 @@ impl ReadyAppState {
             }
         }
         self.run_diagnostic_navigation = None;
-        self.modeling_problems.show_destination(target);
         true
     }
 
@@ -240,17 +251,14 @@ impl ReadyAppState {
         response: &egui::Response,
         variable: &VariableId,
     ) -> bool {
-        if !self.modeling_problems.pending_focus {
-            return false;
-        }
-        let matches = self.modeling_problems.destination.as_ref().is_some_and(|target| {
+        let matches = self.modeling_problems.pending_focus.as_ref().is_some_and(|target| {
             target.variable(&variable.document).as_ref() == Some(variable)
                 || matches!((target, &variable.object, &variable.field), (SpecificationTarget::Composition(a), ObjectId::Stream(b), VariableField::MoleFraction(_)) if a == b)
         });
         if matches {
             response.scroll_to_me(Some(egui::Align::Center));
             response.request_focus();
-            self.modeling_problems.pending_focus = false;
+            self.modeling_problems.pending_focus = None;
         }
         matches
     }
@@ -284,10 +292,10 @@ impl ReadyAppState {
             .wrap()
             .sense(egui::Sense::focusable_noninteractive()),
         );
-        if selected && self.modeling_problems.pending_focus {
+        if selected && self.modeling_problems.pending_focus.is_some() {
             response.scroll_to_me(Some(egui::Align::Center));
             response.request_focus();
-            self.modeling_problems.pending_focus = false;
+            self.modeling_problems.pending_focus = None;
         }
     }
 
@@ -310,12 +318,10 @@ impl ReadyAppState {
         response: &egui::Response,
         target: SpecificationTarget,
     ) {
-        if self.modeling_problems.pending_focus
-            && self.modeling_problems.destination.as_ref() == Some(&target)
-        {
+        if self.modeling_problems.pending_focus.as_ref() == Some(&target) {
             response.scroll_to_me(Some(egui::Align::Center));
             response.request_focus();
-            self.modeling_problems.pending_focus = false;
+            self.modeling_problems.pending_focus = None;
         }
     }
 
@@ -584,10 +590,7 @@ impl ReadyAppState {
                 .add_enabled(enabled, egui::Button::new(label).wrap())
                 .clicked()
             {
-                ui.input_mut(|input| {
-                    input.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
-                    input.consume_key(egui::Modifiers::NONE, egui::Key::Space);
-                });
+                Self::consume_link_activation(ui);
                 self.locate_specification_target(target);
             }
         }
@@ -632,10 +635,56 @@ impl ReadyAppState {
         }
     }
 
+    pub(super) fn render_run_draft_notice(&mut self, ui: &mut egui::Ui, has_current: bool) {
+        if !self.modeling_problems.show_run_draft_notice {
+            return;
+        }
+        let fields = &self.platform_host.modeling_inputs().workspace.drafts.fields;
+        let keys = rf_ui::InputDiscardScope::All.pending_keys(fields);
+        let hint = match keys.as_slice() {
+            [] => return,
+            [key] => draft_run_hint(self.locale, &fields[key]),
+            _ => tr(
+                self.locale,
+                "请逐项应用或取消未提交的输入。",
+                "Apply or revert each pending edit.",
+            ),
+        };
+        // Other toolbar rows may have extended the panel past its visible width.
+        let width = ui
+            .available_rect_before_wrap()
+            .intersect(ui.clip_rect())
+            .width()
+            .max(0.0);
+        let row = egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true);
+        ui.allocate_ui_with_layout(egui::vec2(width, 0.0), row, |ui| {
+            ui.strong(tr(self.locale, "本次未运行", "Run not started"));
+            ui.add(egui::Label::new(hint).wrap());
+            if let [key] = keys.as_slice() {
+                self.render_draft_link(ui, key, tr(self.locale, "返回编辑", "Return to editing"));
+            } else {
+                self.render_draft_menu(ui, &keys);
+            }
+            if has_current {
+                ui.add(
+                    egui::Label::new(tr(
+                        self.locale,
+                        "当前结果仍对应已提交的输入。",
+                        "Current results still reflect the committed inputs.",
+                    ))
+                    .wrap(),
+                );
+            }
+        });
+    }
+
     pub(super) fn render_modeling_draft_access(&mut self, ui: &mut egui::Ui) {
         let keys = rf_ui::InputDiscardScope::All
             .pending_keys(&self.platform_host.modeling_inputs().workspace.drafts.fields);
-        let labels = self.describe_affected_inputs(&keys);
+        self.render_draft_menu(ui, &keys);
+    }
+
+    fn render_draft_menu(&mut self, ui: &mut egui::Ui, keys: &[String]) {
         ui.menu_button(
             format!("{} · {}", tr(self.locale, "草稿", "Drafts"), keys.len()),
             |ui| {
@@ -644,15 +693,48 @@ impl ReadyAppState {
                     "草稿未参与检查；定位保留输入。",
                     "Drafts are not checked; navigation preserves edits.",
                 ));
-                for (key, label) in keys.iter().zip(labels) {
-                    if ui.button(label).clicked() {
-                        if let Some(target) = draft_target(key) {
-                            self.locate_specification_target(target);
-                        }
+                for (key, label) in keys.iter().zip(self.describe_affected_inputs(keys)) {
+                    if self.render_draft_link(ui, key, &label) {
                         ui.close_menu();
                     }
                 }
             },
         );
+    }
+
+    fn render_draft_link(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {
+        let target = draft_target(key).filter(|t| t.exists(self.platform_host.document()));
+        let button = ui.add_enabled(target.is_some(), egui::Button::new(label).wrap());
+        let button = button.on_hover_ui(|ui| {
+            if let Some(target) = &target {
+                ui.label(target_label(
+                    self.locale,
+                    target,
+                    self.platform_host.document(),
+                ));
+            }
+        });
+        if button.clicked()
+            && let Some(target) = target
+            && self.open_specification_target(&target)
+        {
+            Self::consume_link_activation(ui);
+            if self.browser_expanded() {
+                self.close_variable_browser();
+            }
+            // A draft needs focus once, without a return link to the problems list.
+            self.modeling_problems.clear_destination();
+            self.modeling_problems.pending_focus = Some(target);
+            return true;
+        }
+        false
+    }
+
+    fn consume_link_activation(ui: &mut egui::Ui) {
+        // The input receiving focus must not also process the activation key.
+        ui.input_mut(|input| {
+            input.consume_key(egui::Modifiers::NONE, egui::Key::Enter);
+            input.consume_key(egui::Modifiers::NONE, egui::Key::Space);
+        });
     }
 }

@@ -359,6 +359,33 @@ pub(super) fn coverage_label(
     format!("— {scope}: {reason}")
 }
 
+pub(super) fn draft_run_hint(locale: StudioShellLocale, draft: &rf_ui::DraftValue) -> &'static str {
+    use rf_ui::{DraftValidationState, DraftValue};
+    let validation = match draft {
+        DraftValue::Numeric(session) => session.draft_validation(),
+        DraftValue::Text(field) | DraftValue::Number(field) | DraftValue::Choice(field) => {
+            field.validation
+        }
+    };
+    match validation {
+        DraftValidationState::Invalid => tr(
+            locale,
+            "输入无效。请修正后应用，或取消编辑。",
+            "Invalid input. Correct and apply it, or revert the edit.",
+        ),
+        DraftValidationState::Unknown => tr(
+            locale,
+            "输入未完成。请补全后应用，或取消编辑。",
+            "Incomplete input. Finish and apply it, or revert the edit.",
+        ),
+        DraftValidationState::Valid => tr(
+            locale,
+            "输入尚未提交。请先应用或取消编辑。",
+            "Uncommitted input. Apply or revert the edit first.",
+        ),
+    }
+}
+
 pub(super) fn draft_target(key: &str) -> Option<SpecificationTarget> {
     if let Some((unit, field)) = rf_ui::unit_inspector_draft_key_parts(key) {
         let field = match field {
