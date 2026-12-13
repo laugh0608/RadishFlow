@@ -176,6 +176,26 @@ pub(super) enum ShellText {
 }
 
 impl StudioShellLocale {
+    pub(super) fn inspector_component_add<'a>(
+        self,
+        component: &'a radishflow_studio::StudioGuiWindowInspectorCompositionComponentActionModel,
+    ) -> (Cow<'a, str>, Cow<'a, str>) {
+        match self {
+            Self::ZhCn => (
+                format!("添加 {}", component.component_name).into(),
+                format!(
+                    "将 {} 添加到本股组成。首个组分的初始摩尔分数为 1，后续新增组分为 0。",
+                    component.component_id
+                )
+                .into(),
+            ),
+            Self::En => (
+                Cow::Borrowed(&component.action.label),
+                Cow::Borrowed(&component.action.hover_text),
+            ),
+        }
+    }
+
     pub(super) fn inspector_field_label(self, label: &str) -> &str {
         let label = label.rsplit_once(" (").map_or(label, |(name, _)| name);
         if self == Self::En {

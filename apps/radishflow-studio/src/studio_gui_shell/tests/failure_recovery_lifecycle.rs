@@ -347,16 +347,58 @@ fn unbound_outlet_failure_recovery_saves_reopens_and_reruns_official_case() {
         "total_molar_flow_mol_s",
         "5",
     );
+    app.dispatch_ui_command("run_panel.run_manual");
+    app.refresh_modeling_problems();
+    let checks = app.modeling_problems.checks();
+    assert_eq!(checks.current_count(), Some(1));
+    assert!(matches!(
+        &checks.entries()[0].problem,
+        radishflow_studio::modeling_specifications::SpecificationProblem::MissingFeedComposition { stream_id, .. }
+            if stream_id.as_str() == "stream-feed-1-outlet"
+    ));
+    assert!(
+        app.platform_host
+            .snapshot()
+            .window_model()
+            .runtime
+            .latest_solve_snapshot
+            .is_none()
+    );
     add_and_normalize_stream_composition(
         &mut app,
         "stream-feed-1-outlet",
         &[("methane", "0.2"), ("ethane", "0.6")],
     );
+    app.refresh_modeling_problems();
+    assert_eq!(app.modeling_problems.checks().current_count(), Some(0));
+    let ready = app.platform_host.document().flowsheet.clone();
     save_project_with_upgrade_consent(&mut app);
 
     reopen_and_assert_clean(&mut app, &project_path);
+    assert_eq!(app.platform_host.document().flowsheet, ready);
+    assert!(
+        app.platform_host
+            .snapshot()
+            .window_model()
+            .runtime
+            .latest_solve_snapshot
+            .is_none()
+    );
     run_and_assert_converged(&mut app);
-    assert_latest_snapshot_has_stream(&app, "stream-feed-1-outlet");
+    let result = app
+        .platform_host
+        .snapshot()
+        .window_model()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    let [outlet] = result.streams.as_slice() else {
+        panic!("expected only the repaired outlet")
+    };
+    assert_eq!(outlet.stream_id, "stream-feed-1-outlet");
+    assert_close(outlet.total_molar_flow_mol_s, 5.0);
+    assert_latest_stream_fraction(&app, &outlet.stream_id, "methane", 0.25);
+    assert_latest_stream_fraction(&app, &outlet.stream_id, "ethane", 0.75);
 
     let _ = std::fs::remove_file(project_path);
 }

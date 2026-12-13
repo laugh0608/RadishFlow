@@ -302,15 +302,16 @@ impl ReadyAppState {
     pub(super) fn focus_specification_inspector(
         &mut self,
         response: &egui::Response,
-        command_id: &str,
+        inspector: &rf_ui::InspectorTarget,
     ) {
-        if let Some(inspector) = radishflow_studio::inspector_target_from_command_id(command_id) {
-            let target = match inspector {
-                rf_ui::InspectorTarget::Unit(id) => SpecificationTarget::Unit(id),
-                rf_ui::InspectorTarget::Stream(id) => SpecificationTarget::Stream(id),
-            };
-            self.focus_specification_section(response, target);
+        if self.modeling_problems.pending_focus.is_none() {
+            return;
         }
+        let target = match inspector {
+            rf_ui::InspectorTarget::Unit(id) => SpecificationTarget::Unit(id.clone()),
+            rf_ui::InspectorTarget::Stream(id) => SpecificationTarget::Stream(id.clone()),
+        };
+        self.focus_specification_section(response, target);
     }
 
     pub(super) fn focus_specification_section(

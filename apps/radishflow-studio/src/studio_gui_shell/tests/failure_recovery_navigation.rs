@@ -2,6 +2,7 @@ use super::*;
 
 mod distant_port;
 mod draft_run;
+mod feed_composition;
 mod material;
 mod sensible_recycle;
 mod trace_steps;
