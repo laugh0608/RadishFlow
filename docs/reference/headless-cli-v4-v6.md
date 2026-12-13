@@ -79,6 +79,20 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 每个字段的 `variable.source.revision` 和 `sequence` 应属于本轮。零流量侧保留温度、压力、流量及两项总体组成，不返回该股的相分率、相焓和相组成。按流股 ID 与字段识别相状态，表中数量只适用于本例。另起进程重查原件仍为修订 2、`missing`。
 
+### 降压失败与修正
+
+沿用[无回路示例](#闪蒸后混合的无回路结果)和请求模板，保持 Feed 为 650000 Pa、计划修订为 0。先执行模板中的 `solve`，再用 `write` 把 `flash-1` 的 `inputs.outlet_pressure` 改为 100000 Pa。每次写入和运行都传入动作前的 `expected_revision`。以下各行从同一份修订 2 原件独立重放，均含上述两步。
+
+| 后续动作 | 退出码 | 末尾查询 `flow` |
+| --- | ---: | --- |
+| 停在修订 3 | 0 | `stale`，`reason=input_changed`，旧字段不可用 |
+| 在修订 3 执行 `run_flow` | 4 | `failed`，`solver.step.parameter` 定位到 `mixer-1` 的出口和两个入口，无 `fields` |
+| 在修订 3 写入 Mixer 出口压力 100001 Pa | 3 | 写入被拒，`action_rejected`，结果仍为 `stale` |
+| 在修订 3 写入 Mixer 出口压力 100000 Pa | 0 | 工程推进到修订 4，结果仍为 `stale` |
+| 写入 100000 Pa 后在修订 4 执行 `run_flow` | 0 | `current`，本例 36 个字段，来源修订 4、序号 2 |
+
+`flow_plan.ready=true` 只说明计划就绪。求解失败会停止后续动作，恢复时另发请求。若起点是 [Studio 保存的冲突工程](../topics/unitops/mixer.md#修正闪蒸降压后的出口压力冲突)，先按文件更新身份和摘要，直接从修订 3 写入 `mixer-1` 的 `inputs.outlet_pressure`，再运行修订 4。这次是新进程的首次成功求解，序号为 1。
+
 ### 区分工程读取、计划配置与运行失败
 
 以下情形针对已知能力的工程 v4、固定温压分块计划和 CLI v4。查询 `results` 时用 `flow_plan` 查看已应用计划，用 `flow` 查看本次请求的结果资格。下表中的运行失败以资源可用且已启动求解为前提。
