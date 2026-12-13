@@ -1,0 +1,218 @@
+{
+  "schema_version": 4,
+  "project": "../flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json",
+  "expected_project": {
+    "document_id": "example-feed-flash-mixer-binary-hydrocarbon",
+    "file_sha256": "b39476759cf4b0992f6797db0b552f22da6da6ac54570c4fe2bbef678b1f8f07"
+  },
+  "flow_resources": {
+    "cache_root": "./property-package-cache",
+    "auth_cache_index": "./auth-cache-index.json",
+    "package": {
+      "kind": "preferred"
+    }
+  },
+  "steps": [
+    {
+      "id": "two_phase",
+      "action": {
+        "kind": "run_flow",
+        "expected_revision": 2,
+        "expected_plan_revision": 0
+      }
+    },
+    {
+      "id": "vapor_only_mixer",
+      "action": {
+        "kind": "write",
+        "expected_revision": 2,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "mixer-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 100000
+      }
+    },
+    {
+      "id": "vapor_only_flash",
+      "action": {
+        "kind": "write",
+        "expected_revision": 3,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "flash-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 100000
+      }
+    },
+    {
+      "id": "vapor_only_feed",
+      "action": {
+        "kind": "write",
+        "expected_revision": 4,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "feed-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 100000
+      }
+    },
+    {
+      "id": "vapor_only",
+      "action": {
+        "kind": "run_flow",
+        "expected_revision": 5,
+        "expected_plan_revision": 0
+      }
+    },
+    {
+      "id": "liquid_only_feed",
+      "action": {
+        "kind": "write",
+        "expected_revision": 5,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "feed-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 1000000
+      }
+    },
+    {
+      "id": "liquid_only_flash",
+      "action": {
+        "kind": "write",
+        "expected_revision": 6,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "flash-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 1000000
+      }
+    },
+    {
+      "id": "liquid_only_mixer",
+      "action": {
+        "kind": "write",
+        "expected_revision": 7,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "mixer-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 1000000
+      }
+    },
+    {
+      "id": "liquid_only",
+      "action": {
+        "kind": "run_flow",
+        "expected_revision": 8,
+        "expected_plan_revision": 0
+      }
+    },
+    {
+      "id": "restored_mixer",
+      "action": {
+        "kind": "write",
+        "expected_revision": 8,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "mixer-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 650000
+      }
+    },
+    {
+      "id": "restored_flash",
+      "action": {
+        "kind": "write",
+        "expected_revision": 9,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "flash-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 650000
+      }
+    },
+    {
+      "id": "restored_feed",
+      "action": {
+        "kind": "write",
+        "expected_revision": 10,
+        "target": {
+          "object": {
+            "unit": {
+              "id": "feed-1"
+            }
+          },
+          "section": "inputs",
+          "field": "outlet_pressure"
+        },
+        "value": 650000
+      }
+    },
+    {
+      "id": "restored",
+      "action": {
+        "kind": "run_flow",
+        "expected_revision": 11,
+        "expected_plan_revision": 0
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "plan",
+      "query": {
+        "kind": "results",
+        "scope": "flow_plan"
+      }
+    },
+    {
+      "id": "result",
+      "query": {
+        "kind": "results",
+        "scope": "flow"
+      }
+    }
+  ]
+}

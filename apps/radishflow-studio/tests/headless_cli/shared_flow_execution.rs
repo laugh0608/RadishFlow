@@ -350,35 +350,40 @@ fn studio_cli_and_c_abi_agree_on_legacy_flow_values() {
     }
 }
 
-#[test]
-fn studio_and_cli_v4_agree_on_recombined_flash_outlets() {
-    let f = Fixture::new();
-    let bytes = include_bytes!(
-        "../../../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json"
-    );
-    let mut request: Value = serde_json::from_str(include_str!(
-        "../../../../examples/automation/run-feed-flash-mixer-v4.request.template.json"
-    ))
-    .unwrap();
+const FLASH_MIXER: &[u8] = include_bytes!(
+    "../../../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json"
+);
+
+fn flash_mixer_request(f: &Fixture, template: &str) -> Value {
+    let mut request: Value = serde_json::from_str(template).unwrap();
     assert_eq!(
         request["project"],
         "../flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json"
     );
     assert_eq!(
         request["expected_project"]["file_sha256"],
-        rf_store::sha256_hex(bytes)
+        rf_store::sha256_hex(FLASH_MIXER)
     );
-    fs::write(f.root.join(PROJECT), bytes).unwrap();
+    fs::write(f.root.join(PROJECT), FLASH_MIXER).unwrap();
     request["project"] = json!(PROJECT);
     request["flow_resources"]["cache_root"] = json!("cache");
     request["flow_resources"]["auth_cache_index"] = json!("index.json");
+    request
+}
 
+#[test]
+fn studio_and_cli_v4_agree_on_recombined_flash_outlets() {
+    let f = Fixture::new();
+    let request = flash_mixer_request(
+        &f,
+        include_str!(
+            "../../../../examples/automation/run-feed-flash-mixer-v4.request.template.json"
+        ),
+    );
     let app = run_studio(&f);
     let Some(FlowResultRecord::Acyclic(studio)) = latest_snapshot(&app.workspace) else {
         panic!("expected an accepted acyclic result");
     };
-    assert_eq!(studio.status, RunStatus::Converged);
-    assert_eq!(studio.streams.len(), 4);
     let (code, response) = f.v3("execute", &request);
     assert_eq!(code, 0, "{response}");
     assert_eq!(response["schema_version"], 4);
@@ -387,15 +392,96 @@ fn studio_and_cli_v4_agree_on_recombined_flash_outlets() {
     assert_eq!(plan["configuration"]["method"], "radishflow.acyclic-sm/1");
     let result = &response["queries"][1]["value"];
     assert_eq!(result, &response["steps"][0]["result"]);
+    assert_eq!(result["origin"]["revision"], 2);
+    assert_flash_mixer_fields(studio, result, 1, None);
+    let (code, reopened) = f.v3(
+        "query",
+        &json!({
+            "schema_version":4, "project":PROJECT, "queries": request["queries"]
+        }),
+    );
+    assert_eq!(code, 0, "{reopened}");
+    assert_eq!(reopened["queries"][1]["value"]["status"], "missing");
+    assert_eq!(fs::read(f.root.join(PROJECT)).unwrap(), FLASH_MIXER);
+}
+
+#[test]
+fn cli_v4_flash_pressure_sweep_matches_fresh_studio_runs_without_carrying_old_phases() {
+    let f = Fixture::new();
+    let request = flash_mixer_request(
+        &f,
+        include_str!(
+            "../../../../examples/automation/sweep-feed-flash-mixer-pressure-v4.request.template.json"
+        ),
+    );
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", response["error"]);
+    let steps = response["steps"].as_array().unwrap();
+    assert_eq!(
+        response["queries"][1]["value"],
+        steps.last().unwrap()["result"]
+    );
+    assert_eq!(fs::read(f.root.join(PROJECT)).unwrap(), FLASH_MIXER);
+
+    // Compare each in-memory CLI solve against a fresh, independently loaded Studio case.
+    let reference = Fixture::new();
+    let path = reference.root.join(PROJECT);
+    for (id, pressure, revision, sequence, zero_outlet) in [
+        ("two_phase", 650_000.0, 2, 1, None),
+        ("vapor_only", 100_000.0, 5, 2, Some("stream-flash-1-liquid")),
+        (
+            "liquid_only",
+            1_000_000.0,
+            8,
+            3,
+            Some("stream-flash-1-vapor"),
+        ),
+        ("restored", 650_000.0, 11, 4, None),
+    ] {
+        let step = steps.iter().find(|s| s["id"] == id).unwrap();
+        assert_eq!(step["terminal"], "succeeded");
+        let result = &step["result"];
+        assert_eq!(result["origin"]["execution"]["step"], id);
+        assert_eq!(result["origin"]["revision"], revision);
+
+        let mut project: rf_store::StoredProjectFile = serde_json::from_slice(FLASH_MIXER).unwrap();
+        let flow = &mut project.document.flowsheet;
+        for unit in flow.units.values_mut() {
+            unit.parameters.outlet_pressure_pa = Some(pressure);
+        }
+        for stream in flow.streams.values_mut() {
+            stream.pressure_pa = pressure;
+        }
+        rf_store::write_project_file(&path, &project).unwrap();
+        let app = run_studio(&reference);
+        let Some(FlowResultRecord::Acyclic(studio)) = latest_snapshot(&app.workspace) else {
+            panic!("expected an acyclic result at {pressure} Pa");
+        };
+        assert_flash_mixer_fields(studio, result, sequence, zero_outlet);
+    }
+}
+
+fn assert_flash_mixer_fields(
+    studio: &rf_ui::SolveSnapshot,
+    result: &Value,
+    sequence: u64,
+    zero_outlet: Option<&str>,
+) {
+    assert_eq!(studio.status, RunStatus::Converged);
+    assert_eq!(studio.streams.len(), 4);
     assert_eq!(result["status"], "current");
     assert_eq!(result["execution_kind"], "acyclic_sm");
-    assert_eq!(result["origin"]["revision"], 2);
-
     // Acyclic v4 exposes fields by target. Compare the actual SI values, independent of row order.
     let rows = result["fields"].as_array().unwrap();
     let mut checked = 0;
     for stream in &studio.streams {
-        assert!(stream.total_molar_flow_mol_s > 0.0);
+        if Some(stream.stream_id.as_str()) == zero_outlet {
+            assert_eq!(stream.total_molar_flow_mol_s, 0.0);
+            assert!(stream.phases.is_empty());
+        } else {
+            assert!(stream.total_molar_flow_mol_s > 0.0);
+            assert!(!stream.phases.is_empty());
+        }
         let mut check = |field: Value, value: Option<f64>, unit: &str| {
             let target =
                 json!({"object":{"stream":stream.stream_id},"section":"results","field":field});
@@ -405,6 +491,8 @@ fn studio_and_cli_v4_agree_on_recombined_flash_outlets() {
                 .find(|v| v["target"] == target)
                 .unwrap_or_else(|| panic!("missing {target}"));
             assert_eq!(row["state"], "valid");
+            assert_eq!(row["source"]["revision"], result["origin"]["revision"]);
+            assert_eq!(row["source"]["sequence"], sequence);
             assert_read(row, &target, value, unit);
             checked += 1;
         };
@@ -443,15 +531,6 @@ fn studio_and_cli_v4_agree_on_recombined_flash_outlets() {
         }
     }
     assert_eq!(rows.len(), checked);
-    let (code, reopened) = f.v3(
-        "query",
-        &json!({
-            "schema_version":4, "project":PROJECT, "queries": request["queries"]
-        }),
-    );
-    assert_eq!(code, 0, "{reopened}");
-    assert_eq!(reopened["queries"][1]["value"]["status"], "missing");
-    assert_eq!(fs::read(f.root.join(PROJECT)).unwrap(), bytes);
 }
 
 #[test]
