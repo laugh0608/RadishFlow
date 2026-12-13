@@ -1202,7 +1202,12 @@ fn add_and_normalize_stream_composition(
     app.dispatch_inspector_composition_normalize(normalize_command_id);
 }
 
-fn commit_stream_field(app: &mut ReadyAppState, stream_id: &str, field: &str, raw_value: &str) {
+pub(super) fn commit_stream_field(
+    app: &mut ReadyAppState,
+    stream_id: &str,
+    field: &str,
+    raw_value: &str,
+) {
     app.dispatch_ui_command(format!("inspector.focus_stream:{stream_id}"));
     app.dispatch_inspector_field_draft_update(
         radishflow_studio::inspector_draft_update_command_id(&format!(
@@ -1287,7 +1292,7 @@ fn reopen_and_assert_clean(app: &mut ReadyAppState, project_path: &std::path::Pa
     assert!(!reopened.runtime.workspace_document.has_unsaved_changes);
 }
 
-fn run_and_assert_converged(app: &mut ReadyAppState) {
+pub(super) fn run_and_assert_converged(app: &mut ReadyAppState) {
     app.dispatch_ui_command("run_panel.run_manual");
     let rerun = app.platform_host.snapshot().window_model();
     assert_eq!(
@@ -1345,7 +1350,7 @@ fn assert_latest_stream_pressure(app: &ReadyAppState, stream_id: &str, expected:
     assert_eq!(stream.pressure_pa, expected);
 }
 
-fn assert_latest_stream_fraction(
+pub(super) fn assert_latest_stream_fraction(
     app: &ReadyAppState,
     stream_id: &str,
     component_id: &str,

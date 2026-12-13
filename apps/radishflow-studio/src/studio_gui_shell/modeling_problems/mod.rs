@@ -569,7 +569,15 @@ impl ReadyAppState {
                 )
                 .expect("validated presentation units");
         }
-        ui.label(problem_evidence(self.locale, &entry.problem, &units));
+        let current_document = (entry.state == SpecificationEntryState::Current
+            && self.modeling_problems.checks().current_report().is_some())
+        .then(|| self.platform_host.document());
+        ui.label(problem_evidence(
+            self.locale,
+            &entry.problem,
+            &units,
+            current_document,
+        ));
         for target in entry.key.targets.clone() {
             let enabled = target.exists(self.platform_host.document())
                 && entry.state != SpecificationEntryState::TargetRemoved;

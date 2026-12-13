@@ -216,6 +216,7 @@ pub(super) fn problem_evidence(
     locale: StudioShellLocale,
     problem: &SpecificationProblem,
     units: &DisplayUnitSet,
+    current_document: Option<&rf_ui::FlowsheetDocument>,
 ) -> String {
     let zh = locale == StudioShellLocale::ZhCn;
     match problem {
@@ -235,10 +236,27 @@ pub(super) fn problem_evidence(
                 lines.push(format!("{} {}", tr(locale, "进料缺少", "Missing from feed:"), list(missing)));
             }
             if !unexpected.is_empty() {
-                lines.push(format!("{} {}", tr(locale, "请从本股组成中移除包外组分", "Remove these components outside the package from this feed:"), list(unexpected)));
+                let label = if current_document.is_some() {
+                    tr(locale, "请从本股组成中移除包外组分", "Remove these components outside the package from this feed:")
+                } else {
+                    tr(locale, "包外组分", "Outside the package:")
+                };
+                lines.push(format!("{label} {}", list(unexpected)));
             }
-            if !missing.is_empty() {
-                lines.push(tr(locale, "在工程组分中选择所需组分，再到这股进料填写摩尔分数。含量为零时可显式填 0。", "Select the required project components, then enter their mole fractions in this feed. Enter 0 for an absent constituent.").into());
+            if let Some(document) = current_document && !missing.is_empty() {
+                let unselected = missing.iter()
+                    .filter(|id| !document.flowsheet.components.contains_key(*id))
+                    .map(|id| id.as_str())
+                    .collect::<Vec<_>>();
+                if !unselected.is_empty() {
+                    let ids = unselected.join(", ");
+                    lines.push(if zh {
+                        format!("在物性页选择工程组分 {ids}。")
+                    } else {
+                        format!("On the Property page, add {ids} to the project components.")
+                    });
+                }
+                lines.push(tr(locale, "在本股组成中添加缺少的组分并填写摩尔分数。含量为零时可显式填 0。", "Add the missing components to this feed and enter their mole fractions. Enter 0 for an absent constituent.").into());
             }
             lines.join("\n")
         }
