@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] macOS [核对复算受阻后的出口修复确认](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
+- [ ] macOS [补齐出口修复后的进料并复算](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -78,7 +78,7 @@
 
 ### 后续事项
 
-- [ ] 功能完善、准备正式发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、出口修复及 Flash 端口恢复。
+- [ ] 功能完善、准备正式发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、复算受阻后取消和撤销出口修复、Flash 端口恢复。
 - VoiceOver 后置，实窗先告知。本机无 Windows / Linux UTM。
 - 插件运行时、具体许可政策、公共 API 与完整报告继续按独立规划推进。
 
@@ -116,7 +116,7 @@ macOS 图形依赖 `block 0.1.6` 仍有未来 Rust 兼容性警告。固定工�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 13 日全仓检查](../devlogs/2026-12/2026-W50.md#2026-12-13-q8-取消草稿后定位原失败)通过 2,614 项，跳过 1 项。
+- macOS [12 月 13 日全仓检查](../devlogs/2026-12/2026-W50.md#2026-12-13-未绑定出口修复确认与工程撤销)通过 2,616 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
