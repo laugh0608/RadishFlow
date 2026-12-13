@@ -189,7 +189,7 @@ impl ReadyAppState {
                 .as_ref()
                 .and_then(|notice| notice.recovery_action.as_ref())
                 .filter(|recovery| recovery.mutation.is_none())
-                .and_then(recovery_target)
+                .and_then(|action| recovery_target(action, workspace))
         } else if let Some(port) = port {
             Some(SpecificationTarget::Port(port))
         } else {
@@ -271,23 +271,26 @@ impl ReadyAppState {
     }
 
     fn show_run_diagnostic_target(&mut self, origin: RunDiagnosticNavigation) {
+        self.reveal_diagnostic_target(origin.target.clone());
+        self.run_diagnostic_navigation = Some(origin);
+    }
+
+    pub(super) fn reveal_diagnostic_target(&mut self, target: SpecificationTarget) {
         self.screen = StudioShellScreen::Workbench;
-        if let SpecificationTarget::Stream(id) = &origin.target {
+        if let SpecificationTarget::Stream(id) | SpecificationTarget::Composition(id) = &target {
             self.flow_path.select(self.current_window_id(), id.clone());
         }
         self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
         self.variable_browser.open = false;
-        if let Some(view) = origin.window.map(rf_ui::DisplayUnitViewId) {
+        if let Some(view) = self.current_window_id().map(rf_ui::DisplayUnitViewId) {
             self.unit_settings.closed_inspectors.remove(&view);
         }
-        if matches!(origin.target, SpecificationTarget::Port(_)) {
+        if matches!(target, SpecificationTarget::Port(_)) {
             self.bottom_drawer_tab = StudioShellBottomDrawerTab::Diagnostics;
             self.run_log_origin = None;
             self.modeling_problems.set_runtime_details(false);
         }
-        self.modeling_problems
-            .show_destination(origin.target.clone());
-        self.run_diagnostic_navigation = Some(origin);
+        self.modeling_problems.show_destination(target);
     }
 
     fn returning_to_run_diagnostic(&self, surface: RunDiagnosticSurface) -> bool {
@@ -395,7 +398,10 @@ impl ReadyAppState {
     }
 }
 
-fn recovery_target(action: &rf_ui::RunPanelRecoveryAction) -> Option<SpecificationTarget> {
+pub(super) fn recovery_target(
+    action: &rf_ui::RunPanelRecoveryAction,
+    workspace: &rf_ui::WorkspaceState,
+) -> Option<SpecificationTarget> {
     match (
         &action.target_unit_id,
         &action.target_stream_id,
@@ -405,6 +411,12 @@ fn recovery_target(action: &rf_ui::RunPanelRecoveryAction) -> Option<Specificati
             rf_types::DiagnosticPortTarget::new(unit.clone(), port.clone()),
         )),
         (Some(unit), _, _) => Some(SpecificationTarget::Unit(unit.clone())),
+        (_, Some(stream), _)
+            if action.kind == rf_ui::RunPanelRecoveryActionKind::InspectExecutionInputs
+                && workspace.failure_composition_stream() == Some(stream) =>
+        {
+            Some(SpecificationTarget::Composition(stream.clone()))
+        }
         (_, Some(stream), _) => Some(SpecificationTarget::Stream(stream.clone())),
         _ => None,
     }

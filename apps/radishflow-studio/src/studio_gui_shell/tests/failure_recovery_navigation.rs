@@ -282,7 +282,7 @@ fn failure_recovery_keyboard_runs_switch_to_failure_or_current_results() {
     fs::remove_file(path).unwrap();
 }
 
-fn diagnostic_frame(
+pub(super) fn diagnostic_frame(
     app: &mut ReadyAppState,
     ctx: &egui::Context,
     width: f32,
@@ -324,7 +324,7 @@ fn diagnostic_output(
     )
 }
 
-fn diagnostic_button(
+pub(super) fn diagnostic_button(
     tree: &egui::accesskit::TreeUpdate,
     label: &str,
     last: bool,
@@ -342,7 +342,7 @@ fn diagnostic_button(
         .0
 }
 
-fn activate_diagnostic_button(
+pub(super) fn activate_diagnostic_button(
     app: &mut ReadyAppState,
     ctx: &egui::Context,
     width: f32,

@@ -135,12 +135,8 @@ pub fn solve_workspace_from_auth_cache(
     completion.completion_result()
 }
 
-fn record_solve_failure(
-    app_state: &mut AppState,
-    revision: u64,
-    message: String,
-    context: SolveFailureContext,
-) {
+fn record_solve_failure(app_state: &mut AppState, revision: u64, message: String, error: &RfError) {
+    let context = SolveFailureContext::from_error(error);
     let mut summary = DiagnosticSummary::new(revision, DiagnosticSeverity::Error, message.clone());
     if let Some(primary_code) = context.primary_code {
         summary = summary.with_primary_code(primary_code);
@@ -154,7 +150,7 @@ fn record_solve_failure(
     if !context.related_port_targets.is_empty() {
         summary = summary.with_related_port_targets(context.related_port_targets);
     }
-    app_state.record_failure(revision, RunStatus::Error, summary);
+    app_state.record_failure_with_context(revision, RunStatus::Error, summary, error.context());
     app_state.push_log(AppLogLevel::Error, message);
 }
 

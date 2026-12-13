@@ -626,6 +626,47 @@ fn recording_solver_failure_uses_primary_code_for_run_panel_notice_title() {
 }
 
 #[test]
+fn only_a_unique_current_composition_target_overrides_generic_execution_recovery() {
+    let mut app = AppState::new(inspector_focus_document());
+    let summary =
+        DiagnosticSummary::new(0, DiagnosticSeverity::Error, "no field information in text")
+            .with_primary_code("solver.step.execution")
+            .with_related_unit_ids(vec!["feed-1".into()])
+            .with_related_stream_ids(vec!["other".into(), "stream-feed".into()]);
+    let general =
+        rf_types::RfError::invalid_input("composition").with_related_stream_id("stream-feed");
+    let exact = general
+        .clone()
+        .with_related_composition_stream_id("stream-feed");
+    let ambiguous = exact.clone().with_related_composition_stream_id("other");
+    let missing = general.clone().with_related_composition_stream_id("other");
+    let unrelated = general
+        .clone()
+        .with_related_composition_stream_id("unrelated");
+    for error in [&general, &ambiguous, &missing, &unrelated, &exact] {
+        app.record_failure_with_context(0, RunStatus::Error, summary.clone(), error.context());
+        app.refresh_run_panel_state();
+        let notice = app.workspace.run_panel.notice.as_ref().unwrap();
+        assert_eq!(
+            notice,
+            &app.workspace
+                .solve_failure_notice(summary.primary_message.clone())
+        );
+        let action = notice.recovery_action.as_ref().unwrap();
+        assert!(action.mutation.is_none());
+        if error == &exact {
+            assert_eq!(action.target_stream_id, Some("stream-feed".into()));
+            assert!(action.target_unit_id.is_none());
+        } else {
+            assert_eq!(action.target_unit_id, Some("feed-1".into()));
+            assert!(action.target_stream_id.is_none());
+        }
+    }
+    app.workspace.document.revision += 1;
+    assert!(app.workspace.failure_composition_stream().is_none());
+}
+
+#[test]
 fn recording_unit_parameter_failure_targets_related_port() {
     let mut app_state = AppState::new(sample_document());
     let summary = DiagnosticSummary::new(

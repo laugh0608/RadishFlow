@@ -1,6 +1,10 @@
 use super::*;
 use crate::studio_gui_shell::tests::{
+    background_run::{drain, start_flow},
     failure_recovery_lifecycle::{assert_latest_stream_fraction, run_and_assert_converged},
+    failure_recovery_navigation::{
+        activate_diagnostic_button, diagnostic_button, diagnostic_frame,
+    },
     reconnect_picker::{click, node},
 };
 use egui::accesskit::{Action, ActionRequest, NodeId, TreeUpdate};
@@ -63,6 +67,152 @@ fn add_zero(app: &mut ReadyAppState, stream: &str, component: &str) {
 }
 
 #[test]
+fn repairing_a_first_moves_the_failed_step_and_recovery_to_b() {
+    let mut app = dual_feed(A);
+    app.screen = StudioShellScreen::Workbench;
+    app.enable_background_runs();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    fonts::configure_studio_fonts(&ctx);
+    for (stream, unit, component) in [(A, "feed-a", "methane"), (B, "feed-b", "ethane")] {
+        let before = app.platform_host.document().clone();
+        start_flow(&mut app);
+        drain(&mut app);
+        let runtime = app.platform_host.snapshot().runtime;
+        assert!(runtime.latest_solve_snapshot.is_none());
+        let diagnostic = runtime.control_state.latest_diagnostic.unwrap();
+        assert_eq!(diagnostic.document_revision, before.revision);
+        assert_eq!(diagnostic.related_unit_ids, [rf_types::UnitId::new(unit)]);
+        assert_eq!(diagnostic.related_stream_ids, [StreamId::new(stream)]);
+        let recovery = runtime
+            .control_state
+            .notice
+            .unwrap()
+            .recovery_action
+            .unwrap();
+        assert_eq!(recovery.target_stream_id, Some(StreamId::new(stream)));
+        assert!(recovery.target_unit_id.is_none() && recovery.mutation.is_none());
+        if stream == A {
+            dispatch_shortcut_for_test(&mut app, egui::Key::F8, egui::Modifiers::NONE);
+        } else {
+            app.open_execution_trace();
+            let trace = diagnostic_frame(&mut app, &ctx, 400., vec![]);
+            for label in [
+                "1  已完成  ·  Feed A",
+                "2  失败  ·  Feed B",
+                "3  未执行  ·  Mixer",
+                "4  未执行  ·  Flash Drum",
+            ] {
+                diagnostic_button(&trace, label, false);
+            }
+            let toolbar = diagnostic_button(&trace, "检查流股组成", false);
+            activate_diagnostic_button(&mut app, &ctx, 400., toolbar);
+        }
+        assert!(
+            app.modeling_problems
+                .is_destination(&SpecificationTarget::Composition(stream.into()))
+        );
+        assert_eq!(
+            app.canvas_command_result.as_ref().unwrap().target.target_id,
+            stream
+        );
+        assert_eq!(app.flow_path.selected(), Some(&StreamId::new(stream)));
+        assert_eq!(app.platform_host.document(), &before);
+        app.dispatch_inspector_composition_component_add(
+            inspector_composition_component_add_command_id(stream, component),
+        );
+        assert_eq!(app.platform_host.document().revision, before.revision + 1);
+        assert!(
+            app.platform_host
+                .snapshot()
+                .runtime
+                .latest_solve_snapshot
+                .is_none()
+        );
+    }
+    assert_eq!(app.modeling_problems.checks().current_count(), Some(0));
+    start_flow(&mut app);
+    drain(&mut app);
+    assert_latest_stream_fraction(&app, A, "methane", 0.0);
+    assert_latest_stream_fraction(&app, B, "ethane", 0.0);
+    assert_latest_stream_fraction(&app, "stream-mix-out", "methane", 0.6);
+    assert_latest_stream_fraction(&app, "stream-mix-out", "ethane", 0.4);
+}
+
+#[test]
+fn locating_the_second_failed_step_switches_the_path_from_a_to_b() {
+    let mut app = dual_feed(A);
+    add_zero(&mut app, A, "methane");
+    app.select_canvas_stream("inspector.focus_stream:stream-feed-a");
+    assert_eq!(app.flow_path.selected(), Some(&StreamId::new(A)));
+    app.enable_background_runs();
+    start_flow(&mut app);
+    drain(&mut app);
+    app.open_execution_trace();
+    let before = app.platform_host.document().clone();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    fonts::configure_studio_fonts(&ctx);
+    for label in ["2  失败  ·  Feed B", "定位到流股组成 · stream-feed-b"] {
+        let tree = diagnostic_frame(&mut app, &ctx, 400., vec![]);
+        let id = diagnostic_button(&tree, label, false);
+        activate_diagnostic_button(&mut app, &ctx, 400., id);
+    }
+    assert!(
+        app.modeling_problems
+            .is_destination(&SpecificationTarget::Composition(B.into()))
+    );
+    assert_eq!(app.flow_path.selected(), Some(&StreamId::new(B)));
+    assert_eq!(app.platform_host.document(), &before);
+}
+
+#[test]
+fn blocked_retry_keeps_feed_b_composition_recovery_and_draft() {
+    let mut app = dual_feed(A);
+    add_zero(&mut app, A, "methane");
+    app.dispatch_ui_command("run_panel.run_manual");
+    let failed = app.platform_host.snapshot().runtime;
+    let key = "stream:stream-feed-b:overall_mole_fraction:methane";
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed-b");
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(key),
+        "1e-",
+    );
+    let before = app.platform_host.snapshot().runtime.workspace_document;
+    assert_eq!(before.save_state.pending_input_count, 1);
+    app.dispatch_ui_command("run_panel.run_manual");
+    app.dispatch_ui_command("run_panel.recover_failure");
+    let after = app.platform_host.snapshot().runtime;
+    let inspector = after.active_inspector_detail.unwrap();
+    assert_eq!(inspector.target, rf_ui::InspectorTarget::Stream(B.into()));
+    let draft = inspector
+        .property_fields
+        .iter()
+        .find(|field| field.key == key)
+        .unwrap();
+    assert!(draft.is_dirty);
+    assert_eq!(draft.current_value, "1e-");
+    assert_eq!(after.workspace_document, before);
+    assert_eq!(
+        after.control_state.latest_diagnostic,
+        failed.control_state.latest_diagnostic
+    );
+    assert_eq!(
+        after.control_state.notice.unwrap().recovery_action,
+        failed.control_state.notice.unwrap().recovery_action
+    );
+    assert!(after.latest_solve_snapshot.is_none());
+    assert!(
+        app.modeling_problems
+            .is_destination(&SpecificationTarget::Composition(B.into()))
+    );
+    assert_eq!(
+        app.canvas_command_result.as_ref().unwrap().target.target_id,
+        B
+    );
+}
+
+#[test]
 fn activating_second_feed_keeps_enter_and_locate_on_that_feed() {
     for (locale, width, locate, missing) in [
         (
@@ -115,6 +265,7 @@ fn activating_second_feed_keeps_enter_and_locate_on_that_feed() {
                 .any(|(_, n)| n.value().is_some_and(|s| s.contains(missing)))
         );
         frame(&mut app, vec![click(node(&after, locate))]);
+        assert_eq!(app.flow_path.selected(), Some(&StreamId::new(B)));
         assert!(
             app.modeling_problems
                 .is_destination(&SpecificationTarget::Composition(B.into()))

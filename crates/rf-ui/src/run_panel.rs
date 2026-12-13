@@ -226,6 +226,15 @@ impl RunPanelState {
         latest_snapshot: Option<&crate::FlowSnapshotHeader>,
         latest_log_entry: Option<&AppLogEntry>,
     ) -> Self {
+        Self::from_runtime_with_composition(solve_session, latest_snapshot, latest_log_entry, None)
+    }
+
+    pub(crate) fn from_runtime_with_composition(
+        solve_session: &SolveSessionState,
+        latest_snapshot: Option<&crate::FlowSnapshotHeader>,
+        latest_log_entry: Option<&AppLogEntry>,
+        composition: Option<&StreamId>,
+    ) -> Self {
         let simulation_mode = solve_session.mode;
         let pending_reason = solve_session.pending_reason;
         let can_resume = matches!(simulation_mode, SimulationMode::Hold);
@@ -240,7 +249,7 @@ impl RunPanelState {
             latest_snapshot_summary: latest_snapshot
                 .map(|snapshot| snapshot.summary.primary_message.clone()),
             latest_log_message: latest_log_entry.map(|entry| entry.message.clone()),
-            notice: runtime_notice_from_solve_session(solve_session),
+            notice: runtime_notice_from_solve_session(solve_session, composition),
             can_run_manual: true,
             can_resume,
             can_set_hold,
@@ -539,19 +548,72 @@ pub fn run_panel_failure_notice(
     notice
 }
 
-fn runtime_notice_from_solve_session(solve_session: &SolveSessionState) -> Option<RunPanelNotice> {
+impl crate::WorkspaceState {
+    pub fn failure_composition_stream(&self) -> Option<&StreamId> {
+        let id = self.flow_failure.as_ref()?.composition_stream.as_ref()?;
+        if !matches!(
+            self.flow_result(),
+            crate::result_query::FlowResultView::Failed { .. }
+        ) {
+            return None;
+        }
+        self.document
+            .flowsheet
+            .streams
+            .contains_key(id)
+            .then_some(id)
+    }
+
+    pub fn solve_failure_notice(&self, message: String) -> RunPanelNotice {
+        notice_for_failure(
+            message,
+            self.solve_session.latest_diagnostic.as_ref(),
+            self.failure_composition_stream(),
+        )
+    }
+}
+
+fn runtime_notice_from_solve_session(
+    solve_session: &SolveSessionState,
+    composition: Option<&StreamId>,
+) -> Option<RunPanelNotice> {
     if !matches!(solve_session.status, RunStatus::Error) {
         return None;
     }
-
     let summary = solve_session.latest_diagnostic.as_ref()?;
-    Some(run_panel_failure_notice(
+    Some(notice_for_failure(
         summary.primary_message.clone(),
-        summary.primary_code.as_deref(),
-        summary.related_unit_ids.first(),
-        summary.related_stream_ids.first(),
-        &summary.related_port_targets,
+        Some(summary),
+        composition,
     ))
+}
+
+fn notice_for_failure(
+    message: String,
+    diagnostic: Option<&crate::DiagnosticSummary>,
+    composition: Option<&StreamId>,
+) -> RunPanelNotice {
+    let mut notice = run_panel_failure_notice(
+        message,
+        diagnostic.and_then(|d| d.primary_code.as_deref()),
+        diagnostic.and_then(|d| d.related_unit_ids.first()),
+        diagnostic.and_then(|d| d.related_stream_ids.first()),
+        diagnostic.map_or(&[], |d| d.related_port_targets.as_slice()),
+    );
+    if let Some(stream) = composition
+        && let Some(action) = &mut notice.recovery_action
+        && action.kind == RunPanelRecoveryActionKind::InspectExecutionInputs
+        && action.mutation.is_none()
+        && action.target_port_name.is_none()
+    {
+        *action = RunPanelRecoveryAction::new(
+            RunPanelRecoveryActionKind::InspectExecutionInputs,
+            "Inspect stream composition",
+            "Check this stream’s components and mole fractions against the selected property package.",
+        )
+        .with_target_stream(stream.clone());
+    }
+    notice
 }
 
 fn diagnostic_code_matches(primary_code: Option<&str>, expected: &str) -> bool {

@@ -245,8 +245,8 @@ impl ReadyAppState {
                     ..
                 }
             );
-            self.dispatch_ui_command(radishflow_studio::inspector_target_command_id(&inspector));
             self.screen = StudioShellScreen::Workbench;
+            self.select_canvas_stream(&radishflow_studio::inspector_target_command_id(&inspector));
             self.right_sidebar_tab = if unit_field {
                 StudioShellRightSidebarTab::ModuleSettings
             } else {

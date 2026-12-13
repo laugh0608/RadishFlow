@@ -1615,8 +1615,11 @@ impl ReadyAppState {
             ui.colored_label(notice_color(notice.level), &notice.title);
             render_wrapped_label(ui, &notice.message);
             if let Some(recovery_action) = notice.recovery_action.as_ref() {
-                render_wrapped_small(ui, recovery_action.detail);
-                if ui.button(recovery_action.title).clicked() {
+                render_wrapped_small(ui, self.locale.runtime_label(recovery_action.detail));
+                if ui
+                    .button(self.locale.runtime_label(recovery_action.title))
+                    .clicked()
+                {
                     match window.runtime.run_panel.activate_recovery_action() {
                         RunPanelRecoveryWidgetEvent::Requested { .. } => {
                             self.dispatch_ui_command("run_panel.recover_failure");

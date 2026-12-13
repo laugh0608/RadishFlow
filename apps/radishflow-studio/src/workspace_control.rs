@@ -3,7 +3,7 @@ use rf_ui::{
     AppLogEntry, AppState, DiagnosticSummary, RunPanelCommandModel, RunPanelIntent, RunPanelNotice,
     RunPanelNoticeLevel, RunPanelPackageSelection, RunPanelRecoveryAction,
     RunPanelRecoveryActionKind, RunPanelState, RunPanelWidgetEvent, RunStatus, SimulationMode,
-    SolvePendingReason, run_panel_failure_notice,
+    SolvePendingReason,
 };
 
 use crate::{
@@ -276,10 +276,7 @@ fn notice_from_dispatch(
         && blocked.reason == crate::StudioWorkspaceRunBlockedReason::PendingInspectorDrafts
         && let FlowResultView::Failed { diagnostic, .. } = workspace.flow_result()
     {
-        return Some(solve_failure_notice(
-            diagnostic.primary_message.clone(),
-            Some(diagnostic),
-        ));
+        return Some(workspace.solve_failure_notice(diagnostic.primary_message.clone()));
     }
 
     match dispatch {
@@ -318,7 +315,7 @@ fn notice_from_dispatch(
             StudioWorkspaceRunOutcome::Failed(failed) => Some(notice_for_failed_outcome(
                 failed.reason,
                 failed.message.clone(),
-                workspace.solve_session.latest_diagnostic.as_ref(),
+                workspace,
             )),
         },
         StudioAppResultDispatch::WorkspaceMode(dispatch) => {
@@ -365,20 +362,10 @@ fn notice_title_for_blocked_outcome(
     }
 }
 
-fn solve_failure_notice(message: String, diagnostic: Option<&DiagnosticSummary>) -> RunPanelNotice {
-    run_panel_failure_notice(
-        message,
-        diagnostic.and_then(|d| d.primary_code.as_deref()),
-        diagnostic.and_then(|d| d.related_unit_ids.first()),
-        diagnostic.and_then(|d| d.related_stream_ids.first()),
-        diagnostic.map_or(&[], |d| d.related_port_targets.as_slice()),
-    )
-}
-
 fn notice_for_failed_outcome(
     reason: crate::StudioWorkspaceRunFailedReason,
     message: String,
-    diagnostic: Option<&DiagnosticSummary>,
+    workspace: &rf_ui::WorkspaceState,
 ) -> RunPanelNotice {
     match reason {
         crate::StudioWorkspaceRunFailedReason::LocalCacheUnavailable => RunPanelNotice::new(
@@ -392,7 +379,7 @@ fn notice_for_failed_outcome(
             "确认本地缓存目录和 property package 文件可访问后再重试。",
         )),
         crate::StudioWorkspaceRunFailedReason::SolveFailed => {
-            solve_failure_notice(message, diagnostic)
+            workspace.solve_failure_notice(message)
         }
     }
 }

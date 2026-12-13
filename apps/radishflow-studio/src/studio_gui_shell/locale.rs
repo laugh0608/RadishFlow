@@ -230,6 +230,10 @@ impl StudioShellLocale {
         }
 
         match label {
+            "Check this stream’s components and mole fractions against the selected property package." => {
+                Cow::Borrowed("检查该流股的组分与摩尔分数，确认组成与所选物性包一致。")
+            }
+            "Inspect stream composition" => Cow::Borrowed("检查流股组成"),
             "Run preparing" => Cow::Borrowed("准备运行"),
             "Already running" => Cow::Borrowed("该任务正在运行"),
             "Calculation busy" => Cow::Borrowed("计算名额被占用"),
