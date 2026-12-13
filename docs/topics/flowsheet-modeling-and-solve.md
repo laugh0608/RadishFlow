@@ -342,10 +342,10 @@ B0 表保留当时基线：“删除缺失”由本节覆盖，“重命名缺�
 
 [快捷键模型](../../apps/radishflow-studio/src/studio_gui_command_registry/shortcuts.rs) 显式区分 `Primary` 与物理 `Ctrl`，统一标签格式化。registry 为 macOS 选择 `Primary+Shift+Z` 主绑定及 `Primary+Y` 别名，两者指向同一个 `edit.redo`；其他平台保留 `Primary+Y`。输入收集使用按键事件自身的修饰键，保留额外 Control / Command，避免同帧松键改变组合或把 Command+Tab 误当 Ctrl+Tab，同一组合每帧最多派发一次。
 
-shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优先于文本 / 画布焦点，文档快捷键不能穿透这些确认状态；文本 Undo / Redo 继续由 egui 编辑控件处理。命令、工程文件和求解模型语义未变。
+新建、打开、覆盖、关闭及单元删除确认优先于文本和画布焦点，拦截文档快捷键。
 
-- 范围：在现有 shortcut model / registry / shell 中区分平台主修饰键与物理 Ctrl；macOS 的保存、撤销、重做提示分别使用 `⌘S / ⌘Z / ⇧⌘Z`，保留 `⌘Y` 兼容入口；Windows / Linux 保留现有 Ctrl+S / Ctrl+Z / Ctrl+Y。只调整现有命令的绑定与展示，不引入用户自定义键位、脚本录制或通用事件框架。
-- 焦点边界：文本框继续拥有文本 Undo / Redo；文档命令只在非文本且非模态的适用上下文触发。当时 Escape 保留草稿；首批数值控件现按上述 U2 规则取消，名称等旧控件保持原语义。
+- 保存、撤销、重做在 macOS 使用 `⌘S / ⌘Z / ⇧⌘Z`，兼容 `⌘Y`。Windows / Linux 沿用 Ctrl+S / Ctrl+Z / Ctrl+Y。仅调整现有绑定与展示。
+- 文本框及数值会话各自处理 Undo / Redo。问题行等按钮获焦时可撤销和重做工程操作。弹出菜单和模态确认拦截工程历史。Escape 按 U2 取消首批数值编辑，名称等旧控件保持原语义。
 - 自动化验收：平台绑定 / 标签一致；主修饰键和物理 Ctrl 不混淆，Ctrl+Tab 等原有动作不被重写；主键与兼容键各触发同一命令且只提交一次；文本、面板和对话框内不泄漏文档历史命令。
 - 实窗验收：macOS 名称 / 数值文本撤销和文档重做使用同一常用组合，各自保持正确作用域；树和画布历史、旧化、保存重开一致，面板提示与实际键位一致。Windows / Linux 需分别补原生运行证据，未执行时明确保留待验证。
 - 本轮证据：30 项快捷键定向测试通过；全仓 1,147 项测试和严格 clippy 通过。macOS 普通空白来源 Feed–Heater–Flash 验证文本历史、树 / 画布 `⌘Z / ⇧⌘Z / ⌘Y`、revision 单增、结果旧化、新建确认隔离、`⌘S` 保存与跨进程重开 rerun。命令面板显示 `⌘S / ⌘Z / ⇧⌘Z`。沙盒端口限制、实窗修订和文件证据见 [W38](../devlogs/2026-09/2026-W38.md#2026-09-14-b1-4-平台快捷键与-b2-首轮复核)。
@@ -372,7 +372,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS 核对选包前后进料缺项、补零与撤销重做。
+- [ ] macOS 双进料 Mixer 先补第二股，核对逐股撤销重做时的差异计数、定位、另一股组成及复算。
+- [x] macOS 已验[显式选包与进料补零](unitops/feed-source.md#显式选包与进料补零)、问题行撤销重做与结果时效。
 - [x] macOS 已验[出口修复确认与撤销](unitops/feed-source.md#修复未绑定出口与工程撤销)、[补齐进料并重开复算](unitops/feed-source.md#补齐进料并复算)及[复算受阻后返回草稿和原端口](unitops/mixer.md#草稿阻止复算时返回编辑)。
 - [x] macOS 与 CLI v4 已验 [Mixer 降压纠错](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)、[撤销重做](unitops/mixer.md#撤销与重做压力修正)、[Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)三步顺序、逐股消费、组分收支、[单相切换与两相恢复](unitops/mixer.md#切换单相并恢复两相)及逐档保存重开。零流出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
 - [x] macOS [Q3 同股重复被拒后保留原工程与 Current](../devlogs/2026-12/2026-W50.md#2026-12-13-重复撕裂绑定与原工程保护)。空绑定和同块不同股仍可打开、纠正。已验[失效 ID 改绑](../guides/author-small-cases.md#改绑已不存在的撕裂流股)、撤销、重做、保存重开与复算。
