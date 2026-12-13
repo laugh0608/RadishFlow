@@ -216,16 +216,7 @@ impl ReadyAppState {
                 .err()
             })
             .map(|e| e.to_string());
-        let has_drafts = workspace.drafts.fields.values().any(|d| match d {
-            rf_ui::DraftValue::Numeric(n) => {
-                n.is_pending() || n.draft_validation() == rf_ui::DraftValidationState::Invalid
-            }
-            rf_ui::DraftValue::Text(d)
-            | rf_ui::DraftValue::Choice(d)
-            | rf_ui::DraftValue::Number(d) => {
-                d.is_dirty || d.validation == rf_ui::DraftValidationState::Invalid
-            }
-        });
+        let has_drafts = workspace.drafts.pending_count() > 0;
         let activity = self
             .background_runs
             .as_ref()

@@ -669,49 +669,46 @@ fn map_workspace_solve_dispatch(dispatch: WorkspaceSolveDispatch) -> StudioWorks
 pub(crate) fn workspace_pending_inspector_draft_block(
     app_state: &AppState,
 ) -> Option<StudioWorkspaceRunBlocked> {
-    let mut invalid_draft_count = 0;
-    let mut dirty_draft_count = 0;
-    for validation in blocking_inspector_drafts(app_state) {
-        if validation == rf_ui::DraftValidationState::Invalid {
-            invalid_draft_count += 1;
-        } else {
-            dirty_draft_count += 1;
-        }
+    let drafts = &app_state.workspace.drafts;
+    let pending_count = drafts.pending_count();
+    if pending_count == 0 {
+        return None;
     }
-    if invalid_draft_count > 0 {
-        return Some(StudioWorkspaceRunBlocked {
-            reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
-            message: format!(
-                "Inspector has {invalid_draft_count} invalid draft{}. Fix or revert invalid values before running; drafts are not part of the document until they are applied.",
-                plural_suffix(invalid_draft_count),
-            ),
-        });
-    }
-
-    if dirty_draft_count > 0 {
-        return Some(StudioWorkspaceRunBlocked {
-            reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
-            message: format!(
-                "Inspector has {dirty_draft_count} uncommitted draft{}. Apply or revert inspector drafts before running; the solver only reads the committed flowsheet document.",
-                plural_suffix(dirty_draft_count),
-            ),
-        });
-    }
-
-    None
-}
-
-fn blocking_inspector_drafts(app: &AppState) -> impl Iterator<Item = rf_ui::DraftValidationState> {
-    app.workspace.drafts.fields.values().filter_map(|draft| {
-        let validation = draft_validation(draft);
-        (validation == rf_ui::DraftValidationState::Invalid || draft_is_dirty(draft))
-            .then_some(validation)
+    // Focus alone starts a numeric session. Undo can invalidate its baseline without
+    // creating an edit, so count validation failures only among pending inputs.
+    let invalid_count = drafts
+        .fields
+        .values()
+        .filter(|draft| match draft {
+            DraftValue::Numeric(session) => {
+                session.is_pending()
+                    && session.draft_validation() == rf_ui::DraftValidationState::Invalid
+            }
+            DraftValue::Text(field) | DraftValue::Number(field) | DraftValue::Choice(field) => {
+                field.validation == rf_ui::DraftValidationState::Invalid
+            }
+        })
+        .count();
+    let message = if invalid_count > 0 {
+        format!(
+            "Inspector has {invalid_count} invalid draft{}. Fix or revert invalid values before running; drafts are not part of the document until they are applied.",
+            plural_suffix(invalid_count),
+        )
+    } else {
+        format!(
+            "Inspector has {pending_count} uncommitted draft{}. Apply or revert inspector drafts before running; the solver only reads the committed flowsheet document.",
+            plural_suffix(pending_count),
+        )
+    };
+    Some(StudioWorkspaceRunBlocked {
+        reason: StudioWorkspaceRunBlockedReason::PendingInspectorDrafts,
+        message,
     })
 }
 
 pub(crate) fn workspace_flow_drafts_block_run(app: &AppState) -> bool {
     app.workspace.flow_plan.draft_blocks_run_and_output()
-        || blocking_inspector_drafts(app).next().is_some()
+        || app.workspace.drafts.pending_count() > 0
 }
 
 fn workspace_modeling_readiness_block(app_state: &AppState) -> Option<StudioWorkspaceRunBlocked> {
@@ -741,24 +738,6 @@ fn modeling_readiness_blocked_reason(
         | StudioModelingReadinessTask::CommitFeedComposition { .. }
         | StudioModelingReadinessTask::CommitUnitParameter { .. } => {
             StudioWorkspaceRunBlockedReason::ModelingInputsNotReady
-        }
-    }
-}
-
-fn draft_is_dirty(draft: &DraftValue) -> bool {
-    match draft {
-        DraftValue::Numeric(session) => session.is_pending(),
-        DraftValue::Text(draft) | DraftValue::Number(draft) | DraftValue::Choice(draft) => {
-            draft.is_dirty
-        }
-    }
-}
-
-fn draft_validation(draft: &DraftValue) -> rf_ui::DraftValidationState {
-    match draft {
-        DraftValue::Numeric(session) => session.draft_validation(),
-        DraftValue::Text(draft) | DraftValue::Number(draft) | DraftValue::Choice(draft) => {
-            draft.validation
         }
     }
 }
