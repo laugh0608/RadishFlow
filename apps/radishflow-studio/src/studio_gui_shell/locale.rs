@@ -176,6 +176,27 @@ pub(super) enum ShellText {
 }
 
 impl StudioShellLocale {
+    pub(super) fn inspector_field_label(self, label: &str) -> &str {
+        let label = label.rsplit_once(" (").map_or(label, |(name, _)| name);
+        if self == Self::En {
+            return label;
+        }
+        match label {
+            "Name" => "名称",
+            "Source temperature" => "源温度",
+            "Source pressure" => "源压力",
+            "Outlet temperature" => "出口温度",
+            "Outlet pressure" => "出口压力",
+            "Flash temperature" => "闪蒸温度",
+            "Flash pressure" => "闪蒸压力",
+            "Outlet A split fraction" => "出口 A 分流比",
+            "Temperature" => "温度",
+            "Pressure" => "压力",
+            "Molar flow" => "总摩尔流量",
+            _ => label,
+        }
+    }
+
     pub(super) fn text(self, key: ShellText) -> &'static str {
         match self {
             StudioShellLocale::En => key.en(),

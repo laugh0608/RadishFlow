@@ -35,6 +35,80 @@ fn run_from_toolbar(app: &mut ReadyAppState, ctx: &egui::Context) {
 }
 
 #[test]
+fn blocked_rerun_keeps_outlet_repair_cancellable_and_undoable() {
+    let (mut app, path) = failed_fixture("unbound-outlet-port");
+    app.screen = StudioShellScreen::Workbench;
+    app.enable_background_runs();
+    app.dispatch_ui_command("inspector.focus_unit:feed-1");
+    let original = app.platform_host.document().clone();
+    draft(&mut app, "unit:feed-1:name", "Draft B");
+    draft(&mut app, "unit:feed-1:outlet_temperature_k", "1e-");
+    let before = app.platform_host.snapshot().runtime;
+    assert_eq!(before.workspace_document.save_state.pending_input_count, 2);
+    dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+    assert!(!app.background_busy());
+    assert!(
+        render_top_bar_texts(&mut app)
+            .join("\n")
+            .contains("本次未运行")
+    );
+
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    dispatch_shortcut_for_test(&mut app, egui::Key::F8, egui::Modifiers::NONE);
+    diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
+    let dialog = diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
+    for label in ["Feed · 名称：Draft B", "Feed · 源温度：1e- K"] {
+        assert!(
+            dialog
+                .nodes
+                .iter()
+                .any(|(_, node)| node.value() == Some(label)),
+            "{label}"
+        );
+    }
+    let cancel = diagnostic_button(&dialog, "返回编辑", true);
+    assert_eq!(dialog.focus, cancel);
+    activate_diagnostic_button(&mut app, &ctx, 1280.0, cancel);
+    assert!(app.pending_input_action.is_none());
+    let cancelled = app.platform_host.snapshot().runtime;
+    assert_eq!(cancelled.workspace_document, before.workspace_document);
+    assert_eq!(cancelled.result_review.guard, before.result_review.guard);
+    assert_eq!(app.platform_host.document(), &original);
+
+    app.dispatch_ui_command("run_panel.recover_failure");
+    let dialog = diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
+    let confirm = diagnostic_button(&dialog, "放弃受影响编辑后继续", true);
+    activate_diagnostic_button(&mut app, &ctx, 1280.0, confirm);
+    let repaired = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(repaired.workspace_document.revision, original.revision + 1);
+    assert_eq!(
+        repaired.workspace_document.save_state.pending_input_count,
+        0
+    );
+    assert!(repaired.latest_failure.is_none() && repaired.latest_solve_snapshot.is_none());
+    let flowsheet = &app.platform_host.document().flowsheet;
+    let feed = &flowsheet.units[&"feed-1".into()];
+    assert_eq!(feed.name, "Feed");
+    assert_eq!(
+        feed.parameters,
+        original.flowsheet.units[&feed.id].parameters
+    );
+    assert_eq!(flowsheet.streams.len(), 1);
+    let outlet = feed.ports[0].stream_id.as_ref().unwrap();
+    assert_eq!(outlet.as_str(), "stream-feed-1-outlet");
+    assert!(flowsheet.streams.contains_key(outlet));
+
+    app.dispatch_ui_command("edit.undo");
+    let undone = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(undone.workspace_document.revision, original.revision + 2);
+    assert_eq!(undone.workspace_document.save_state.pending_input_count, 0);
+    assert!(undone.latest_failure.is_none() && undone.latest_solve_snapshot.is_none());
+    assert_eq!(app.platform_host.document().flowsheet, original.flowsheet);
+    fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn blocked_rerun_preserves_the_original_failure_until_the_pressure_change_is_committed() {
     for background in [true, false] {
         let mut app = mixer_app();

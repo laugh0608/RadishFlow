@@ -617,20 +617,16 @@ impl ReadyAppState {
         view: Option<rf_ui::DisplayUnitViewId>,
     ) {
         self.render_browser_field_link(ui, field);
+        let label = self.locale.inspector_field_label(&field.label);
         if let Some(numeric) = &field.numeric {
             match numeric {
                 Ok(numeric) => {
                     let mut numeric = numeric.clone();
                     numeric.view = view;
-                    self.render_numeric_property_field(
-                        ui,
-                        &field.key,
-                        &inspector_field_label(self.locale, field),
-                        &numeric,
-                    );
+                    self.render_numeric_property_field(ui, &field.key, label, &numeric);
                 }
                 Err(reason) => {
-                    ui.label(inspector_field_label(self.locale, field));
+                    ui.label(label);
                     ui.label(reason);
                 }
             }
@@ -644,7 +640,7 @@ impl ReadyAppState {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(inspector_field_label(self.locale, field)).strong());
+            ui.label(egui::RichText::new(label).strong());
             render_status_chip(
                 ui,
                 self.locale.runtime_label(field.status_label).as_ref(),
@@ -735,36 +731,6 @@ impl ReadyAppState {
             }
         });
     }
-}
-
-fn inspector_field_label<'a>(
-    locale: StudioShellLocale,
-    field: &'a radishflow_studio::StudioGuiWindowInspectorTargetFieldModel,
-) -> std::borrow::Cow<'a, str> {
-    if matches!(locale, StudioShellLocale::ZhCn) {
-        match field
-            .label
-            .rsplit_once(" (")
-            .map_or(field.label.as_str(), |(label, _)| label)
-        {
-            "Source temperature" => return std::borrow::Cow::Borrowed("源温度"),
-            "Source pressure" => return std::borrow::Cow::Borrowed("源压力"),
-            "Outlet temperature" => return std::borrow::Cow::Borrowed("出口温度"),
-            "Outlet pressure" => return std::borrow::Cow::Borrowed("出口压力"),
-            "Flash temperature" => return std::borrow::Cow::Borrowed("闪蒸温度"),
-            "Flash pressure" => return std::borrow::Cow::Borrowed("闪蒸压力"),
-            "Temperature" => return std::borrow::Cow::Borrowed("温度"),
-            "Pressure" => return std::borrow::Cow::Borrowed("压力"),
-            "Molar flow" => return std::borrow::Cow::Borrowed("总摩尔流量"),
-            "Name" => return std::borrow::Cow::Borrowed("名称"),
-            _ => {}
-        }
-    }
-
-    if let Some((label, _unit)) = field.label.rsplit_once(" (") {
-        return std::borrow::Cow::Owned(label.to_string());
-    }
-    std::borrow::Cow::Borrowed(field.label.as_str())
 }
 
 fn inspector_field_unit_label(
