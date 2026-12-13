@@ -2,6 +2,12 @@
 
 本文件为 RadishFlow 仓库中的 AI 与人工协作者提供启动级长期约束。
 
+## 任务与交付
+
+- 仅要求审阅或诊断时只读，给出依据。受托修改时先核对脚本副作用，在已确认范围内完成实现、验证和差异复核。
+- 同一任务已覆盖的动作不重复确认。新增决策或副作用只确认变化部分，等待时继续独立工作。历史记录不授予操作权限。
+- 未要求提交时交付本地差异与验证结果。回灌是流程要求，推送授权另核。保持公私仓隔离。
+
 ## 定位与优先级
 
 - `docs/` 是仓库正式文档源；本文件只保留任何任务开始时都必须知道、跨任务且跨阶段成立的约束。
@@ -32,14 +38,19 @@
 
 - 用户已要求修改时，进行范围内的代码、文档和配置读写。
 - `cargo check`、`cargo test`、`cargo fmt --check`、`cargo clippy --workspace --all-targets` 及与改动直接相关的仓库检查。
-- `git status`、`git diff`、`git log` 等只读 Git 操作，以及范围清楚、验证已完成的常规提交。
+- `git status`、`git diff`、`git log` 等只读 Git 操作，以及用户明确要求且完成验证后的精确提交。
 
-### 必须先告知用户
+### 告知与授权
 
-- 长时间运行或需要人工交互的命令，例如 `cargo run`、桌面 UI 启动和真实窗口 smoke。
+- 已要求的本地窗口检查、`cargo run` 或桌面 UI，执行前告知命令、时长与停止方式。涉及下列副作用时另核对授权。
+
+下列系统、依赖和交付操作先说明影响并取得明确授权。
+
 - 可能修改本机环境的操作，例如 COM 注册或反注册、证书安装和系统注册表写入。
 - 依赖网络或会改变依赖声明、lockfile 的操作，例如 `cargo add`、`cargo update`、`dotnet add package` 和需要联网的 restore。
-- 打包、发布、安装，以及因沙盒限制需要在真实环境复验的重要构建、测试或 smoke。
+- 打包、发布、安装和远端写入。回灌要求不自动授予推送权限，未覆盖时明确交接待推送状态。
+
+沙盒受限的必要构建、测试或 smoke 可在告知后申请最小权限，不扩大操作范围。
 
 ### 默认不执行
 
@@ -51,16 +62,16 @@
 
 | 任务 | 优先读取 |
 | --- | --- |
-| 当前状态、优先级、临时门禁、下一步 | `docs/status/current.md` |
-| 功能范围、阶段目标、非目标 | `docs/topics/README.md`、对应专题、`docs/mvp/scope.md` |
-| 仓库分层与 App 边界 | `docs/architecture/overview.md`、`docs/architecture/app-architecture.md` |
-| 命名、抽象和实现风格 | `docs/development/code-style.md` |
-| Agent 协作、操作授权、验证与文档归位 | `docs/development/agent-collaboration.md` |
-| 私有工程资料、参考软件与商业验收用例 | `docs/development/private-research-resources.md` |
-| CAPE-OPEN / COM 边界与验证 | `docs/capeopen/boundary.md`、`docs/capeopen/pme-validation.md` |
-| 分支、PR、合并与回灌治理 | `docs/adr/0001-branch-and-pr-governance.md` |
-| 文档分类、索引和篇幅 | `docs/README.md` |
-| 外部参考与许可边界 | `docs/architecture/open-source-references.md`、根 `LICENSE` |
+| 当前状态、优先级、临时门禁、下一步 | [docs/status/current.md](docs/status/current.md) |
+| 功能范围、阶段目标、非目标 | [docs/topics/README.md](docs/topics/README.md)、对应专题、[docs/mvp/scope.md](docs/mvp/scope.md) |
+| 仓库分层与 App 边界 | [docs/architecture/overview.md](docs/architecture/overview.md)、[docs/architecture/app-architecture.md](docs/architecture/app-architecture.md) |
+| 命名、抽象和实现风格 | [docs/development/code-style.md](docs/development/code-style.md) |
+| Agent 协作、操作授权、验证与文档归位 | [docs/development/agent-collaboration.md](docs/development/agent-collaboration.md) |
+| 私有工程资料、参考软件与商业验收用例 | [docs/development/private-research-resources.md](docs/development/private-research-resources.md) |
+| CAPE-OPEN / COM 边界与验证 | [docs/capeopen/boundary.md](docs/capeopen/boundary.md)、[docs/capeopen/pme-validation.md](docs/capeopen/pme-validation.md) |
+| 分支、PR、合并与回灌治理 | [docs/adr/0001-branch-and-pr-governance.md](docs/adr/0001-branch-and-pr-governance.md) |
+| 文档分类、索引和篇幅 | [docs/README.md](docs/README.md) |
+| 外部参考与许可边界 | [docs/architecture/open-source-references.md](docs/architecture/open-source-references.md)、根 `LICENSE` |
 
 ## 项目长期边界
 
