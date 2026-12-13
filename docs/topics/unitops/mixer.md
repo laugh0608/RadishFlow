@@ -129,6 +129,17 @@
 
 这条路径检查输入、定位和结果时效。混合物料按组分摩尔流量核对。[选包与零分数语义](../property/component-catalog-and-selection.md#求解前核对进料组成) · [实窗、保存件与 CLI v4 对照](../../devlogs/2026-12/2026-W50.md#2026-12-13-双进料逐股撤销与定位)
 
+### 第二股进料失败定位与恢复
+
+沿用[双进料缺项副本](#双进料逐股撤销与定位)，这次先补 A。手动模式下分别核对运行号、输入修订和当前结果。
+
+1. 打开副本后按 F5。运行 #1 在 Feed A 失败，后面三步未执行。按 F8 定位 `stream-feed-a`，核对乙烷为 1，添加 Methane 并保留 0。
+2. 再按 F5。运行 #2 中第一步已完成，产出 `stream-feed-a`。第二步 Feed B 失败，Mixer 和 Flash Drum 未执行。此时没有当前快照，第一步的产出记录仅用于检查过程。
+3. 从第二步点「定位到流股组成」。核对检查器聚焦 `stream-feed-b` 的甲烷分数 1，画布路径为 `Feed B · outlet` → `Mixer · inlet_b`。输入 `1e-` 后按 F5，应提示「本次未运行」。点「检查流股组成」或按 F8，焦点仍在 B，草稿原样保留。点「丢弃」后分数恢复为 1，计算过程仍是 #2。
+4. 在 B 添加 Ethane 并保留 0。旧步骤显示原目标无法确认，不能再据此定位。按 F5，运行 #3 四步完成。回看 #2 时「当前结果」仍指向 #3。核对 B 为 3 mol/s，混合出口为 5 mol/s，甲烷和乙烷分数分别为 0.6、0.4。
+
+[定位与结果资格](../runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位) · [实窗与 CLI 对照](../../devlogs/2026-12/2026-W50.md#2026-12-13-第二股进料失败定位与恢复)
+
 ## 闪蒸后混合
 
 [QS1 Q8 示例](../../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)采用无回路计划。Flash Drum 与 Mixer 之间有两股独立物流。调度时 Mixer 只需等待 Flash Drum 完成一次，运行时必须消费两股真实出口。
