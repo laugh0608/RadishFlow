@@ -372,10 +372,10 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] macOS 核对已有当前结果时，草稿阻止 F5 和工具栏复算的提示、返回编辑路径、运行号及快照。
-- [x] macOS 已验 [Mixer 压力修正的撤销与重做](unitops/mixer.md#撤销与重做压力修正)。仅获焦不阻止运行，旧诊断和旧快照不恢复。
-- [x] macOS 与 CLI v4 已验[闪蒸降压后的 Mixer 冲突与修正](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)，覆盖旧结果失效、端口定位、压力上限、保存重开与复算。
-- [x] macOS 与 CLI v4 已验 [Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)的三步顺序、逐股消费、组分收支、[全汽、全液与恢复两相](unitops/mixer.md#切换单相并恢复两相)和逐档保存重开。零流量出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
+- [ ] macOS 核对 Mixer 失败后草稿阻止复算的情形。取消草稿后能否定位原诊断，修正并复算后原诊断能否失效。
+- [x] macOS 已验[草稿阻止复算时返回编辑](unitops/mixer.md#草稿阻止复算时返回编辑)。F5 和工具栏均保留原运行号和当前快照。
+- [x] macOS 与 CLI v4 已验 [Mixer 降压冲突、定位与修正](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)及[撤销重做](unitops/mixer.md#撤销与重做压力修正)。旧快照不恢复。
+- [x] macOS 与 CLI v4 已验 [Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)三步顺序、逐股消费、组分收支、[单相切换与两相恢复](unitops/mixer.md#切换单相并恢复两相)及逐档保存重开。零流量出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
 - [x] macOS [Q3 同股重复被拒后保留原工程与 Current](../devlogs/2026-12/2026-W50.md#2026-12-13-重复撕裂绑定与原工程保护)。空绑定和同块不同股仍可打开、纠正。已验[失效 ID 改绑](../guides/author-small-cases.md#改绑已不存在的撕裂流股)、撤销、重做、保存重开与复算。
 - [x] macOS 已验[撕裂后仍有环](../guides/author-small-cases.md#恢复串联回流)、[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。
 - [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)、[初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)、[零流](../guides/author-small-cases.md#核对零回流与零进料)、[高回流与预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)、[失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)及[断开后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[分项记录与 CLI v4 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)

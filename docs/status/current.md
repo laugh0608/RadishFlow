@@ -45,7 +45,7 @@
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
 - macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂纠错、串联恢复、零流、初值与尺度草稿、高回流与失败恢复。已验同股重复被拒后保留原快照及失效 ID 改绑。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
-- S-09、Q7、Q9 已验。Q8 已验全汽、全液、两相恢复、降压纠错与撤销重做。Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
+- S-09、Q7、Q9 已验。Q8 已验全汽、全液、两相恢复、降压纠错、撤销重做及草稿阻止复算后返回编辑。Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
 - macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
 - [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] macOS [核对草稿阻止复算时的提示](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
+- [ ] macOS [核对取消草稿后的原失败诊断](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -106,7 +106,7 @@ workspace 最低支持版本声明为 Rust `1.96`，`rust-toolchain.toml`、`PR 
 
 正式 Rust 检查与 CI 使用 `--locked`。`Rust Compatibility` 在 Linux amd64 与 Windows 手动检查浮动 `stable`。平台验证分工见 [工具链维护规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)。
 
-macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警告；固定工具链不等于完成依赖升级，也不保证未来编译器兼容。
+macOS 图形依赖 `block 0.1.6` 仍有未来 Rust 兼容性警告。固定工具链未解决此问题。
 
 ## 当前验证基线
 
@@ -116,7 +116,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 13 日全仓检查](../devlogs/2026-12/2026-W50.md#2026-12-13-q8-撤销与重做压力修正)通过 2,610 项，跳过 1 项。
+- macOS [12 月 13 日全仓检查](../devlogs/2026-12/2026-W50.md#2026-12-13-q8-草稿阻止复算与返回编辑)通过 2,613 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
