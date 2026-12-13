@@ -101,6 +101,24 @@ fn explicit_vectors_and_empty_incomplete_plan_roundtrip() {
     }
 }
 #[test]
+fn blank_and_repeated_tear_stream_ids_are_distinct_format_errors() {
+    let mut plan = serde_json::to_value(recycle()).unwrap();
+    let mut second = plan["tears"][0].clone();
+    second["sink"]["port"] = json!("inlet_b");
+    plan["tears"].as_array_mut().unwrap().push(second);
+    let error = serde_json::from_value::<StoredFlowPlan>(plan.clone()).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("tears[1].streamId: duplicate stream identity \"return\"")
+    );
+
+    plan["tears"][1]["streamId"] = json!("  ");
+    let error = serde_json::from_value::<StoredFlowPlan>(plan).unwrap_err();
+    assert!(error.to_string().contains("blank stream identity"));
+}
+
+#[test]
 fn unknown_capabilities_and_methods_are_opaque_readonly_and_never_written() {
     let text = json_project(fixture());
     for mode in 0..5 {

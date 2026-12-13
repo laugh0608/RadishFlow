@@ -222,7 +222,7 @@ fn long_diagonal_stream_allows_line_and_label_selection_and_blank_canvas_panning
     app.open_project_from_picker();
     assert_eq!(
         app.project_open.notice.as_ref().unwrap().title,
-        "Project open failed"
+        "项目打开失败"
     );
     drag(&mut app, &ctx, blank, end);
     assert_eq!(

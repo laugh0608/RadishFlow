@@ -343,8 +343,11 @@ impl ReadyAppState {
             Err(error) => {
                 self.project_open.notice = Some(ProjectOpenNotice {
                     level: ProjectOpenNoticeLevel::Error,
-                    title: "Project open failed".into(),
-                    detail: format!("{error}. Current workspace remains open."),
+                    title: locale::tr(self.locale, "项目打开失败", "Project open failed").into(),
+                    detail: format!(
+                        "{} {error}",
+                        current_workspace_remains_open_notice_detail(self.locale)
+                    ),
                 });
                 self.platform_host.record_activity_line(format!(
                     "open {source_label} failed [{}]: {} ({})",
