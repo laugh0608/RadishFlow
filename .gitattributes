@@ -13,6 +13,10 @@
 *.zip binary
 
 # Defense in depth for source archives, including accidental forced additions.
+/RadishFlowResearch export-ignore
+/RadishFlowResearch/** export-ignore
+/RadishFlowCommercial export-ignore
+/RadishFlowCommercial/** export-ignore
 /private-resources export-ignore
 /private-resources/** export-ignore
 /private-commercial export-ignore

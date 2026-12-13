@@ -1,6 +1,6 @@
 # CAPE-OPEN Boundary
 
-更新时间：2026-11-26
+更新时间：2026-12-13
 
 > 本文定义接口边界并保留历史验证说明。具体迭代与验证安排见 [当前状态](../status/current.md)。native 句柄生命周期契约见 [适配层专题](../topics/capeopen-pmc-adapter.md#native-engine-生命周期)。
 
@@ -30,7 +30,7 @@ CAPE-OPEN 定义组件互操作契约，不要求模拟器内部照搬 COM 对�
 
 ## CAPE-OPEN 规范参考原件
 
-两套完整说明资料保存在项目所有者的本地资料仓库 `private-resources`。维护者可按下表核对本地 ZIP，公开读者可从固定提交查看原始目录。互操作代码用于校准 IID 和异常契约的示例源码继续放在 `adapters/reference/`。
+两套完整说明资料保存在项目所有者的本地资料仓库 `RadishFlowResearch`。维护者可按下表核对本地 ZIP，公开读者可从固定提交查看原始目录。互操作代码用于校准 IID 和异常契约的示例源码继续放在 `adapters/reference/`。
 
 | 原目录版本 | 文件数 | 本地 ZIP 的 SHA-256 | 原始目录 |
 | --- | ---: | --- | --- |
