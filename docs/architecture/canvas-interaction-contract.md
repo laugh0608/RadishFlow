@@ -1,6 +1,6 @@
 # Canvas Interaction Contract
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 ## 文档目的
 
@@ -112,7 +112,7 @@
 - 左侧 `模块` 入口可创建 `进料 / 混合器 / 加热器 / 冷却器 / 阀门 / 闪蒸罐` MVP 单元；项目对象名和示例文件仍可保留 `Feed / Mixer / Heater / Cooler / Valve / Flash Drum` 等领域英文名。
 - Home 小案例作者入口可创建空白项目并切到左侧 `模块` 面板；当前支持 `Feed + Feed -> Mixer -> Flash Drum` 与 `Feed -> Heater -> Flash Drum` 两条任务清单。作者入口只影响 shell-local 当前清单选择，不创建单元、不连接流股、不写 `FlowsheetDocument`、不进入 `CommandHistory`。
 - 普通 `新建项目` 不直接进入 Canvas 建模，而是先进入独立 `物性` 页；package 和项目组分选齐后，`StudioGuiWindowPropertyPageModel` 的 `flowsheet_modeling_enabled` 允许顶部 `流程图` 导航或 `物性` 上下文工具栏进入建模。Canvas 不复制这层 readiness，也不承担项目级物性状态编辑。
-- 当前最短可求解路径覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。
+- 当前最短可求解路径覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。[闪蒸后混合](../topics/unitops/mixer.md#闪蒸后混合)可把同一 Flash 的液、汽出口接到同一 Mixer 的不同入口。两条连接各自保留流股和端口身份。
 - 作者任务清单状态必须从当前 canvas presentation、项目输入和最新 `SolveSnapshot` 推导：unit kind、material stream source / sink 端点、项目级物性包 / 组分、Feed composition、必要单元参数和运行结果。清单不是真相源，不得反向修正文档、替代 suggestion acceptance 或充当手动运行 gate。
 - 进入 Canvas 后的运行前建模输入 gate 属于 App 层通用 `Flowsheet` readiness：它只按项目组分、Feed 显式覆盖后的有效 T/P/F、流股组成、composition 引用 / 归一和必要单元参数判断，并聚焦到 stream / unit。缺 property package、缓存缺失或多包歧义继续进入正式 run package resolution；缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等结构性连接 / 拓扑问题继续进入正式 Run Panel 诊断 / recovery。画布 suggestion 只帮助创建拓扑和 outlet stream，不代表输入已经完整。
 - 本地 suggestion 可补齐标准材料端口连接和必要 outlet stream；显示动词按接受载荷区分为 `连接流股` / `Connect stream` 与 `创建流股` / `Create stream`，不再使用泛化 `Apply` 或单一 `连接`。
@@ -176,6 +176,7 @@ pub enum CanvasViewMode {
 - 「适应内容」的画布提示和活动记录同时给出视口偏移及布局写入结果。未命名时说明首次保存会写入布局，写入成功时提示已保存，失败时给出文件路径、原因和重试操作。[实窗验收](../devlogs/2026-11/2026-W49.md#2026-12-05-画布适应内容的保存反馈)
 - 用户触发 `Fit to content` 时，只允许基于当前 Canvas 内容 bounds 重算并保存 offset；不保存缩放、滚动历史、选区、完整 camera state，也不改变单元 placement。
 - 项目树选择设备或流股后，画布按当前几何检查设备高亮框或流股中点标记。目标越界时，在绘制该帧前平移到可视区中央。目标已完整可见时保留偏移。外层面板按需纵向滚动。
+- 从「当前问题」、失败步骤或运行诊断定位流股组成时，画布选择、检查器和「二维流向与路径」使用同一流股 ID。切到 Feed B 时，路径同步到 `Mixer · inlet_b`。失败或结果过期时保留方向，当前结果有效时才显示流量和来源。[双进料定位复核](../topics/unitops/mixer.md#第二股进料失败定位与恢复)
 - 每次定位只处理一次，随后用户可以自由平移。自动定位仅改变会话视口，重开工程仍读取上次手动平移或「适应内容」保存的偏移。
 - 初始 fit-to-content 不写入 `FlowsheetDocument`，也不进入 `CommandHistory`。
 - 单元位置始终由布局决定，视口平移只改变其屏幕坐标。

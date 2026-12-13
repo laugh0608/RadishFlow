@@ -80,7 +80,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 新建、打开、关闭读取 `ProjectSaveState`。保存、另存重试与升级确认复核工程及草稿。v4 流程计划还核对清单变更代次。建模输入按已提交值保存，取消、失败或仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 - 进入 case 后，第一层只保留 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 主入口、当前项目摘要和必要状态。普通空白项目选齐 package 和至少一个项目组分前，`流程图` 入口不可用；禁用原因必须来自 Property page DTO 的同一 readiness。
 - `物性 / 流程图 / 流程运行 / 流程结果` screen 下方分别消费 `window.property_context_toolbar`、`window.flowsheet_context_toolbar`、`window.run_context_toolbar` 和 `window.result_context_toolbar`。工具栏只展示当前 screen 的主路径命令和状态，不展开调试命令全集；`流程运行` 工具栏不重复 Monitor 状态 chip，`流程结果` 工具栏不把所有 stream / unit focus command 展开成长按钮。
-- 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、运行审阅、诊断和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树，项目级输入在独立 `物性` 页编辑；两处使用同源物性包标签。
+- 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、计算过程、收敛、建议、当前问题和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树。项目级输入在独立 `物性` 页编辑，两处使用同源物性包标签。
 - 浏览器展开与侧区共用工作区选择、查询和定位。壳层持有视图状态和批次勾选，返回清单按当前 Feed 出口连接复核。工程保存有序关注引用，显示值按当前输入与结果资格读取。 [变量浏览器](../topics/variable-and-object-browser.md)
 - `模块设置` 只消费 `StudioGuiWindowModuleSettingsModel`，从 active unit Inspector detail 派生参数摘要、字段、端口、连接动作和诊断动作；参数摘要不得混入 latest-result。`模块结果` 只消费 `StudioGuiWindowModuleResultsModel`，从 Current `FlowResultRecord` 派生选中单元结果、consumed / produced stream、related steps、diagnostics 和 diagnostic actions。
 - 手动流程受理后「计算过程」跟随本次运行。自动重算、设备校核、独立物料和占用回执保留审阅位置。关闭日志前先轮询任务，在途回原按钮，回收后焦点交给可见页面。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
@@ -602,7 +602,7 @@ pub struct StepSnapshot {
 - 首批数值字段由有效 `Enter` 或“应用”显式提交；失焦、切页和跨对象保留草稿，具体字段策略以 [U2 事件表](../topics/units/input-drafts-and-interactions.md#u2-事件表) 为准
 - 写回文档后再决定是否触发结构检查与自动求解
 - 物性包和工程组分属于文档输入，空白项目不自动补齐。流股只能从 `Flowsheet.components` 添加组分。空组成定位到添加区或选组分提示，已有组成定位到首个分数字段。定位请求当次处理，避免添加后抢焦点。
-- 流股 T/P/F 和组成通过草稿提交。Feed 缺组成时由 Studio 运行前检查阻止求解。求解阶段的流股输入不一致仍可归类为 `solver.step.stream_input`，携带流股与入口目标。
+- 流股 T/P/F 和组成分数通过草稿提交。Feed 组成为空会阻止运行。已归一但缺少包要求的组分时，可在 Feed 步骤失败。结构化组成目标用于[定位原流股](../topics/runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位)。下游 `solver.step.stream_input` 仍携带流股与入口目标。
 - Feed 提交源温压，Flash Drum 提交闪蒸温压，Heater / Cooler 提交出口温压，Mixer、Valve 提交出口压力。`SetUnitParameter` 同步出口模板。Mixer / Heater / Cooler / Valve 出口压力不高于入口。缺显式参数时，同值也须正式提交。
 - 数值会话持有原文、单位与全精度候选。SI 提交结束目标会话并重验其余字段。基线变化时，按[输入重验规则](../topics/units/input-drafts-and-interactions.md#提交与重验事务)结束仅获焦的空会话，保留实际编辑及本地历史。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
 - 流程运行、自动重算和独立物料衡算按 `InspectorDraftState::pending_count()` 判断未提交输入。字段校验失败本身不代表存在草稿。

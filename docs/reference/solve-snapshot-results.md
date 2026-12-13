@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 ## 目的
 
@@ -52,7 +52,9 @@
 
 `FlowResultRecord` 包含 Acyclic(SolveSnapshot)、Partitioned(PartitionedFlowSnapshot)、Simultaneous(SimultaneousFlowSnapshot)、EquationOriented(EquationFlowSnapshot)、Mixed(MixedFlowSnapshot) 和 SinglePhaseRecycle(SinglePhaseRecycleSnapshot)。共同 `FlowSnapshotHeader` 保存来源、ID、输入 revision、sequence、状态、诊断和生产者流股。`unit_result()` 返回真实消费／产出。无回路方法从 `StepSnapshot` 提取单元结果，有回路或分区方法按各自的最终单元复核提供结果。
 
-TXT 头部的 `sequence` 是已接收快照的序号。Studio 的运行号来自工程会话的运行记录，路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找它。若对应运行记录不可用，路径摘要显示输入修订，流股图例明确显示快照序号和修订。回路实窗中失败运行 #2 未产生已接收快照，随后成功的 #3 对应 TXT 序号 2。 [回路结果复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+TXT 的 `sequence` 只计已接收的成功快照。Studio 运行号取自会话记录，工程修订表示输入版本。路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找运行号。若记录不可用，路径摘要显示输入修订，图例显示快照序号和修订。[回路复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+
+「查看运行」选择审阅对象，不切换当前快照。原运行移出后须另选记录才能审阅步骤，导出仍按当前结果资格判定。[双进料复验](../devlogs/2026-12/2026-W50.md#2026-12-13-双进料原失败移出与重选)中，前两次失败，随后同一修订连续成功八次。审阅 #3 或 #10 时导出的均为 r2、序号 8 的快照。
 
 固定压力单气相显热回流使用 `SinglePhaseRecycleSnapshot`。正式流股取闭合后实际生产值，单元复核提供实际消费与产出，`result` 保留撕裂试值和返回值、残差轨迹及能量证据。CLI v12 与 Studio 走同一结果资格链。 [显热回流契约](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流)
 
@@ -296,7 +298,8 @@ case-level `review_summary` 是 Studio window-model 从同一份 Current `FlowRe
 当前稳定诊断口径：
 
 - 三单元及以上回路触发通用 `solver.topological_ordering` 时，相关单元包含受阻的下游单元，相关流股及入口只引用回路内部连接。Studio 使用端口身份生成只定位的动作。[定位契约与待验路径](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
-- `solver.step.stream_input` 表示下游单元消费的输入流股缺少可用 stream specification，例如已连接 stream 没有至少一项 overall mole fraction。target 应优先携带相关 stream 与 inlet port，让 Run Panel recovery / focus 进入可编辑的 stream 输入，而不是把问题误归因为下游单元故障。
+- Feed 步骤的组成校验失败可报告 `solver.step.execution`。只有结构化上下文明确标记一股组成且诊断关联该股时，`rf-ui` 才保存 `FlowFailureRecord.composition_stream`。当前失败和目标仍有效时，通用执行输入检查可定位该股组成。已有端口目标和修复动作保持原语义。[定位规则](../topics/runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位)
+- `solver.step.stream_input` 表示下游单元消费的输入流股缺少可用规格。例如已连接流股没有可消费的分数，优先定位相关流股与入口端口。
 - `solver.step.parameter` 表示已进入项目文档的单元参数不满足当前单元约束，例如 pressure / temperature 不是正有限值，或 outlet pressure 高于已连接 inlet pressure。target 应携带 unit / port / stream context，修复入口是 Unit Inspector 的参数字段。
 - `flash.phase_fraction_indeterminate` 表示所有正含量组分的 K 恰为 1，相分率无唯一解。`flash.phase_fraction_uncertain` 表示数值计算无法认证端点符号或将可信括区缩至目标精度。序贯运行保留原诊断码，附上实际失败单元与相关流股。Studio 的计算过程显示失败诊断，当前结果资格按本次运行与输入修订判定。[Studio 实窗回执](../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-的-studio-结果与诊断)
 

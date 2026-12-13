@@ -1,6 +1,6 @@
 # Run First Flowsheet
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -100,7 +100,7 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 
 优先在 `流程图` 或 `流程运行` screen 的上下文工具栏点击 `运行当前流程`。
 
-`运行当前流程` 会派发正式 `run_panel.run_manual` 命令。若按钮不可用，先看 hover 说明、顶部 `流程运行` screen、底部 `诊断` 和运行日志，而不是反复点击。需要从完整命令面执行时，可通过 `工具` 打开命令面板后查找运行命令。
+「运行当前流程」派发 `run_panel.run_manual` 命令。若按钮不可用，先看悬停提示、顶部「流程运行」和底部「当前问题」。从「计算过程」或活动栏可打开「运行日志」。也可通过「工具」打开命令面板查找运行命令。
 
 若要逐个检查无回路稳态流程，在 `流程运行` 选择「运行并在首步前暂停」。活动栏出现「已暂停」后可看到已完成数和下一单元。选「单步（一个单元）」执行该单元，或选「继续本次运行」算到结束。在普通运行中点「暂停」会等到下一个单元入口。结果表始终标出结果所属的运行。暂停时可查看输入或编辑草稿，正式应用新输入后需重新运行。
 
@@ -115,7 +115,7 @@ examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json
 
 1. `流程结果` 页或结果审阅区的流股结果选择区
 2. 右侧 `模块结果` 中的单元结果，以及结果审阅区的流股对比区
-3. 底部 `结果表` 与 `诊断`
+3. 底部「结果表」与「计算过程」中的运行号、步骤和诊断
 4. 右侧 `检查器` 中当前对象的关联结果
 
 如果需要快速交叉核对整条 case，可以再导出当前快照文本。导出中的 `Review` section 会按 source / intermediate / terminal streams、latest unit results 和 diagnostics count 汇总同一份 `SolveSnapshot`，便于先确认输入流股、中间流股、Flash 出口和单元消费 / 产出关系。
@@ -212,7 +212,7 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 5. 每次放置单元后，在 Canvas 中点击落点提交；这只提交当前放置意图，不是完整拖拽布局编辑器。
 6. 使用 Canvas suggestion 中的 `Connect stream` / `连接流股` 或 `Create stream` / `创建流股` 动作补齐 `source -> sink` 端口绑定和必要 outlet stream。`Heater / Cooler / Valve`、`Mixer` 和 `Flash Drum` 的 outlet stream 建议会等必要 inlet 绑定后才出现。
 7. 从左侧 `项目` 的 `对象树` 或 Canvas 画布实体选择 stream / unit，右侧 `检查器` 会显示当前对象。
-8. 流股检查器当前可编辑 `name / temperature_k / pressure_pa / total_molar_flow_mol_s` 和已有 flowsheet component catalog 中的组成条目；组成修改需要显式提交、归一化或丢弃。若流股缺少项目组分，可先通过检查器中的受控 add component 动作添加，再编辑对应摩尔分率。
+8. 在流股检查器中编辑名称、温度、压力、总摩尔流量和组成。先在物性页选择项目组分，再到每股进料按需添加。添加首个组分时分数为 1，后续新增项为 0。编辑分数后显式提交、归一化或丢弃。
 9. 单元检查器当前已暴露首批高频参数：Feed 的 source temperature / pressure、Heater / Cooler 的 outlet temperature / outlet pressure、Mixer / Valve 的 outlet pressure 与 Flash Drum 的 flash temperature / flash pressure；字段使用 SI 单位并显示约束提示，Mixer outlet pressure 不能高于两股已连接 inlet pressure 的较低值，Heater / Cooler / Valve outlet pressure 若高于已连接 inlet pressure 会停留在无效草稿态。其余内容仍以端口、关联步骤、关联诊断和最新 `SolveSnapshot` 中的单元结果为主，不等同于完整单元参数表。若字段显示的是 outlet stream 模板值或内置默认值，但单元参数尚未显式提交，仍应点提交；即使输入值与显示值相同，也会写入正式单元参数。通过 Inspector 提交上游 Feed / 流股压力后，保留的下游压力草稿会按新入口上限重新校验，不必重输；有效草稿仍需显式应用。字段来源与 readiness 关系见 `docs/reference/units-and-conventions.md`。
 10. 在「流程图」或「流程运行」点击「运行当前流程」。若进料的 `T / P / F / z`、组分引用、组成归一或必要单元参数尚未就绪，Studio 会显示「模型输入未完成」并定位流股或单元。补齐后再次运行，按「计算过程」中的运行编号核对结果。需要复制或导出时进入「流程结果」。物性包解析、连接、拓扑和求解阶段的参数错误由运行面板给出诊断和恢复入口。
 
@@ -257,15 +257,15 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 
 如果当前示例没有直接跑通，优先检查以下几类问题：
 
-- 流股检查器中是否还有未提交或无效草稿
-- 文档态流股组成是否未归一到 1
+- 若提示「本次未运行」，检查单元和流股的待提交输入。仅获焦的数值框不算草稿。已改动的值即使合法也要先应用或取消。点「返回编辑」或从清单返回字段，核对输入单位。草稿阻止本次 F5 时，运行号不变，原来仍有效的失败诊断可以继续定位。
+- 先检查组成是否为空、引用是否已选入项目以及分数和是否为 1。若已归一仍在 Feed 失败，核对实际物性包要求的组分 ID。二元烃包下的纯甲烷还需要显式填写乙烷 0。只有工程也缺乙烷时才需先去物性页。详见[进料组成检查](../topics/property/component-catalog-and-selection.md#求解前核对进料组成)。
 - 当前运行环境下是否出现多包可选且未显式指定 package
 - 项目是否被改成了不完整连接或不一致端口绑定
 - 本文的无环示例要求 Feed 有效温度、压力和总摩尔流量均为有限正值，组成引用已选组分并归一。另用固定温压分块回流时，参见[单股停供与全部停供](author-small-cases.md#核对零回流与零进料)。
 - Flash Drum、Heater 和 Cooler 是否已提交出口温压，Mixer 和 Valve 是否已提交出口压力。
 - Mixer / Heater / Cooler / Valve outlet pressure 是否高于已连接 inlet pressure 约束。若越界值已存在于项目文档，运行诊断会归类为 `solver.step.parameter`
 - 已连接到下游单元的 stream 是否已经写入至少一项 overall mole fraction；若缺少可消费组成，运行诊断会归类为 `solver.step.stream_input`，并应优先定位到相关 stream 和 inlet port
-- 上下文工具栏中的 `运行当前流程` 是否处于 disabled 状态，以及 hover 文案给出的原因
+- 若上次失败提供「检查流股组成」，按 F8 定位并核对流股 ID、分数和画布路径。补齐后显式复算。选中旧失败只改变正在审阅的运行，导出时请核对当前结果号。[双进料示例](../topics/unitops/mixer.md#双进料跨运行返回)
 - 启动 Studio 的终端 stderr 是否有 `[radishflow-studio]` 审计线或 GUI panic 提示
 
 当前系统的默认处理原则是：
@@ -275,12 +275,13 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 - 优先通过结构化诊断暴露问题
 - Run Panel recovery action 只执行明确的局部恢复；不能自动修复时，应聚焦到相关 unit / port / stream，帮助用户进入可编辑位置
 - 普通重连只列无环候选。修正错连时，选中流股并断开需要更换的一端，再选空闲端口。复接回流时用「流程运行」中的[显式连接](author-small-cases.md#接回断开的撕裂流股)，核对原流股 ID 与源汇端口。
-- 开发态 stderr 只作为 smoke 和排查辅助，不替代顶部 `流程运行` screen、底部 `运行日志` 或底部 `诊断` 中的用户可见诊断
+- 优先查看「流程运行」「当前问题」和「计算过程」的诊断。开发态 stderr 可辅助排查。
 
 连接类诊断当前应按下面理解：
 
 - `missing_upstream_source`、`unbound_outlet_port`、cycle / self-loop 等失败会尽量在 Run Panel、failure detail、Canvas attention 和端口 attention 中保留相关 unit / port / stream target
-- 坏 stream 引用、orphan stream、重复 source / sink 等失败若存在明确 mutation，recovery action 可以执行断开、删除、创建或绑定这类局部修复
+- 错误引用、孤立流股或重复源汇绑定有明确修复建议时，核对要断开、删除、创建或绑定的对象。
+- 使用 `Create outlet stream` 修复未绑定出口时，若有受影响草稿，先核对确认框列出的字段。取消保留草稿和原连接。确认后可执行一次工程撤销恢复原绑定，已放弃的草稿不恢复。新建的出口还需检查流量和组成。[恢复步骤](../topics/unitops/feed-source.md#修复未绑定出口与工程撤销)
 - 若诊断里引用的 stream 已不存在，界面不应渲染一个不可达 stream target，而应指向持有坏引用的 unit / port
 
 组成相关提示可按下面理解：
