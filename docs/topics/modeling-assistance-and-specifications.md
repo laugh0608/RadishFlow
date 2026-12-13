@@ -321,7 +321,7 @@ UI 复用 Run Panel / Inspector 定位路径，增加局部可扫描问题入口
 | --- | --- |
 | [`identity.rs`](../../apps/radishflow-studio/src/modeling_specifications/identity.rs) | 文档 / 会话 / 规则 / 范围 / 稳定目标 / 类型化原因组成问题键；名称、文案、数值和修订不作为事实身份 |
 | [`session.rs`](../../apps/radishflow-studio/src/modeling_specifications/session.rs) | GUI 工作区持有一个会话；正式修订使报告失效并同步重检，失败保留旧依据，未完成范围保留未确认问题，删除目标单列；拒绝旧修订 / 检查代次 / 重开会话的结果 |
-| [`modeling_problems`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | 当前问题列表 / 依据、Run Panel 共用计数、手动重检与精准定位；原运行诊断详情保留独立来源，不按文案合并。窄区域使用单一字段编辑器，返回恢复选择与滚动，状态栏保留草稿入口 |
+| [`modeling_problems`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | 当前问题与运行页共用计数，运行诊断独立。选行同步焦点，撤销重做时焦点随原问题与解决提示切换，移焦后不抢回。支持重检、定位、窄区单编辑器、返回恢复选择与滚动、状态栏草稿入口 |
 | [`modeling_readiness`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_readiness.rs) | 运行前重检并取当前报告的兼容阻断投影；未归一 blocked、拓扑 / 参数 failed 的旧分类和求解重验保持。局部无问题不改变结果 / 输出资格 |
 
 | 验收范围 | 自动证据 | macOS 原生代表证据 |
