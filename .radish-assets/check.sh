@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly version=1.0.0
+readonly version=1.0.1
 readonly file_limit=5242880
 readonly batch_limit=10485760
 
@@ -127,7 +127,8 @@ has_exception() {
 }
 
 scan_diff() {
-  local tree=$1 previous=$2 record path fields oid previous_oid info size binary denied
+  local tree=$1 parent record path fields oid parent_oid info size binary denied
+  shift
   while IFS= read -r -d '' record; do
     fields=${record#*$'\t'}
     path=${fields#*$'\t'}
@@ -139,9 +140,12 @@ scan_diff() {
 
     oid=$(git rev-parse --verify --quiet --end-of-options "$tree:$path") ||
       fail "Could not resolve $(printf '%q' "$path")"
-    if [[ -n "$previous" ]] && previous_oid=$(git rev-parse --verify --quiet --end-of-options "$previous:$path"); then
-      [[ "$oid" != "$previous_oid" ]] || continue
-    fi
+    # Content inherited at this path is accounted for in its parent's history.
+    for parent in "$@"; do
+      if parent_oid=$(git rev-parse --verify --quiet --end-of-options "$parent:$path") && [[ "$oid" == "$parent_oid" ]]; then
+        continue 2
+      fi
+    done
     info=$(printf '%s\n' "$oid" | git cat-file --batch-check='%(objecttype) %(objectsize)') ||
       fail "Could not inspect $(printf '%q' "$path")"
     case "$info" in
@@ -169,8 +173,8 @@ scan_diff() {
 }
 
 scan_range() {
-  local base=$1 head=$2 commit parent
-  local -a revisions diff_args
+  local base=$1 head=$2 commit
+  local -a revisions diff_args lineage
   head=$(git rev-parse --verify --quiet --end-of-options "$head^{commit}") || fail 'Missing head commit'
   revisions=("$head")
   if [[ -n "$base" ]]; then
@@ -179,15 +183,16 @@ scan_range() {
   fi
   git cat-file -e "$baseline^{commit}" 2>/dev/null || fail 'Missing adoption baseline; fetch the history first'
   revisions+=("^$baseline")
-  git rev-list --topo-order --reverse "${revisions[@]}" -- > "$scratch/commits"
+  git rev-list --parents --topo-order --reverse "${revisions[@]}" -- > "$scratch/commits"
   diff_args=(--numstat -z --no-renames --no-ext-diff --no-textconv --diff-filter=AMT)
-  while IFS= read -r commit; do
-    if parent=$(git rev-parse --verify --quiet "$commit^1"); then
-      git diff "${diff_args[@]}" "$parent" "$commit" -- > "$scratch/diff"
+  while read -r -a lineage; do
+    commit=${lineage[0]}
+    if (( ${#lineage[@]} > 1 )); then
+      git diff "${diff_args[@]}" "${lineage[1]}" "$commit" -- > "$scratch/diff"
     else
       git diff-tree --root --no-commit-id -r "${diff_args[@]}" "$commit" -- > "$scratch/diff"
     fi
-    scan_diff "$commit" "$parent"
+    scan_diff "${lineage[@]}"
   done < "$scratch/commits"
 }
 
