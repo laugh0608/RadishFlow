@@ -810,12 +810,28 @@ impl ReadyAppState {
                 }
                 _ => continue,
             };
-            if target_is_exact(
+            let exact = target_is_exact(
                 run,
                 &target,
                 &self.platform_host.modeling_inputs().workspace,
-            ) {
-                let response = ui.add(egui::Button::new(label).wrap());
+            );
+            // Undo or redo may invalidate the focused button in place. Keep its
+            // keyboard position without offering an action on the historical target.
+            let response = if exact {
+                ui.add(egui::Button::new(label).wrap())
+            } else {
+                let reason = tr(
+                    locale,
+                    "原目标无法在当前输入中确认",
+                    "Original target cannot be verified in the current inputs",
+                );
+                ui.add(
+                    egui::Label::new(egui::RichText::new(format!("{reason} · {label}")).small())
+                        .wrap()
+                        .sense(egui::Sense::focusable_noninteractive()),
+                )
+            };
+            if exact {
                 if self.execution_trace.return_target.as_ref() == Some(&target)
                     && self.execution_trace.focus == Some(TraceFocus::Locate)
                 {
@@ -827,22 +843,10 @@ impl ReadyAppState {
                     self.locate_trace_diagnostic(run, step, target);
                     break;
                 }
-                if self.execution_trace.narrow_details && escape_on(ui, &response) {
-                    self.execution_trace.narrow_details = false;
-                    self.execution_trace.focus = Some(TraceFocus::Step);
-                }
-            } else {
-                render_wrapped_small(
-                    ui,
-                    format!(
-                        "{} · {label}",
-                        tr(
-                            locale,
-                            "原目标无法在当前输入中确认",
-                            "Original target cannot be verified in the current inputs"
-                        )
-                    ),
-                );
+            }
+            if self.execution_trace.narrow_details && escape_on(ui, &response) {
+                self.execution_trace.narrow_details = false;
+                self.execution_trace.focus = Some(TraceFocus::Step);
             }
         }
         ui.collapsing(tr(locale, "技术详情", "Technical details"), |ui| {

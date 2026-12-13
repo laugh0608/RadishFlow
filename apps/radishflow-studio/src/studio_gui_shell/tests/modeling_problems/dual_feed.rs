@@ -10,6 +10,8 @@ use crate::studio_gui_shell::tests::{
 use egui::accesskit::{Action, ActionRequest, NodeId, TreeUpdate};
 use radishflow_studio::inspector_composition_component_add_command_id;
 
+mod trace_return;
+
 const A: &str = "stream-feed-a";
 const B: &str = "stream-feed-b";
 
