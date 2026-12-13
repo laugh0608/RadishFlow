@@ -209,8 +209,8 @@ impl ReadyAppState {
             if matches!(candidate, FlowPlanConfiguration::Partitioned(_)) {
                 ui.small(tr(
                     zh,
-                    "切换方法、初值或尺度规则，或移除绑定前，请先应用或放弃数值草稿。",
-                    "Apply or discard numeric drafts before changing the method, initial values policy or scale policy, or removing a binding.",
+                    "切换方法、初值或尺度规则，改绑或移除绑定前，请先应用或放弃数值草稿。",
+                    "Apply or discard numeric drafts before changing the method, initial values policy or scale policy, or removing or replacing a binding.",
                 ));
             } else {
                 ui.small(tr(
@@ -363,13 +363,13 @@ impl ReadyAppState {
                 );
                 ui.ctx()
                     .accesskit_node_builder(response.id, |node| node.set_disabled());
-                if restore_focus {
-                    response.request_focus();
-                }
                 response
             } else {
                 ui.add_enabled(can_apply, egui::Button::new(title))
             };
+            if restore_focus {
+                apply.request_focus();
+            }
             reveal_plan_focus(&apply);
             let rejected = if can_apply
                 && (apply.clicked() || apply_requested || submitted_number.is_some())

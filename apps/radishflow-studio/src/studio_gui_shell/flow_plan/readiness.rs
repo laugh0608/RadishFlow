@@ -137,6 +137,7 @@ fn render_tear_ports(
 
 pub(super) enum TearIssue<'a> {
     Missing(&'a [UnitId]),
+    MissingStream(&'a TearSpecification),
     Outside(&'a TearSpecification),
     RemainingCycle {
         tear: &'a TearSpecification,
@@ -158,6 +159,15 @@ impl<'a> TearIssue<'a> {
         let members = context.related_unit_ids();
         match context.diagnostic_code()? {
             "solver.partitioned.missing_tear" => Some(Self::Missing(members)),
+            "solver.partitioned.missing_tear_stream" => {
+                let tear = diagnosed_tear(applied, context)?;
+                (!workspace
+                    .document
+                    .flowsheet
+                    .streams
+                    .contains_key(&tear.stream_id))
+                .then_some(Self::MissingStream(tear))
+            }
             "solver.partitioned.outside_tear" => {
                 tear_with_reported_ports(workspace, context).map(Self::Outside)
             }
@@ -192,6 +202,13 @@ impl<'a> TearIssue<'a> {
                     format!("循环块缺少撕裂流股绑定（{members}）")
                 } else {
                     format!("Missing tear stream binding for cyclic block ({members})")
+                }
+            }
+            Self::MissingStream(tear) => {
+                if zh {
+                    format!("撕裂流股 {} 不存在", tear.stream_id)
+                } else {
+                    format!("Tear stream {} does not exist", tear.stream_id)
                 }
             }
             Self::Outside(tear) => {
@@ -280,7 +297,7 @@ impl<'a> TearIssue<'a> {
                     ));
                 }
             }
-            Self::Missing(_) | Self::Multiple(None) => {}
+            Self::Missing(_) | Self::MissingStream(_) | Self::Multiple(None) => {}
         }
     }
 
@@ -309,12 +326,15 @@ impl<'a> TearIssue<'a> {
                     "Each cyclic block supports one tear. For serial recycle, check the one-way flow between blocks, then review each block's return binding.",
                 ));
             }
-            Self::Outside(tear) => {
+            Self::Outside(tear) | Self::MissingStream(tear) => {
                 if !can_remove {
                     return;
                 }
                 if let Some(bound) = binding(tear) {
-                    if bound.source == tear.source && bound.sink == tear.sink {
+                    if matches!(self, Self::Outside(_))
+                        && bound.source == tear.source
+                        && bound.sink == tear.sink
+                    {
                         render_remove_binding(ui, tear, zh);
                     }
                 } else {

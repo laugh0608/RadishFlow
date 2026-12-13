@@ -47,6 +47,76 @@ pub(super) fn component_draft_hint(draft: &FlowPlanDraft, zh: bool) -> Option<St
     })
 }
 
+fn unbound_streams<'a>(
+    bindings: &'a [TearSpecification],
+    tears: &[TearSpecification],
+) -> impl Iterator<Item = &'a TearSpecification> {
+    bindings.iter().filter(move |candidate| {
+        !tears
+            .iter()
+            .any(|tear| tear.stream_id == candidate.stream_id)
+    })
+}
+
+fn binding_choices<'a>(
+    ui: &mut egui::Ui,
+    choices: impl Iterator<Item = &'a TearSpecification>,
+) -> Option<&'a TearSpecification> {
+    // Render the full list even on selection. egui remembers this popup's height.
+    let mut selected = None;
+    for binding in choices {
+        let label = format!(
+            "{}: {}.{} → {}.{}",
+            binding.stream_id,
+            binding.source.unit_id,
+            binding.source.port_name,
+            binding.sink.unit_id,
+            binding.sink.port_name
+        );
+        if ui.button(label).clicked() {
+            selected = Some(binding);
+        }
+    }
+    if selected.is_some() {
+        // Keyboard and AccessKit activation do not click outside the popup.
+        ui.memory_mut(|memory| memory.close_popup());
+        ui.ctx().request_repaint();
+    }
+    selected
+}
+
+fn missing_stream_replacement<'a>(
+    ui: &mut egui::Ui,
+    tear: &TearSpecification,
+    returns: impl Iterator<Item = &'a TearSpecification>,
+    can_change: bool,
+    zh: bool,
+) -> Option<&'a TearSpecification> {
+    let choices: Vec<_> = returns.collect();
+    if choices.is_empty() {
+        ui.label(tr(
+            zh,
+            "没有可改绑的回流流股。请检查连接和其他绑定，或移除此绑定。",
+            "No return stream is available. Check connections and other bindings, or remove this binding.",
+        ));
+        return None;
+    }
+    ui.small(tr(
+        zh,
+        "改绑会保留初值和尺度。请核对新流股的源端口和汇端口。",
+        "Rebinding keeps the initial values and scales. Check both ports of the new stream.",
+    ));
+    let picker = ui
+        .add_enabled_ui(can_change, |ui| {
+            egui::ComboBox::from_id_salt(("rebind-tear", &tear.stream_id, choices.len()))
+                .selected_text(tr(zh, "改绑回流流股…", "Rebind return stream…"))
+                .show_ui(ui, |ui| binding_choices(ui, choices.into_iter()))
+        })
+        .inner;
+    reveal_plan_focus(&picker.response);
+    picker.inner.flatten()
+}
+
 impl ReadyAppState {
     pub(super) fn render_partitioned_plan(
         &mut self,
@@ -99,23 +169,58 @@ impl ReadyAppState {
         // Replacing a binding or an explicit vector drops its fields from the draft.
         let can_change = !draft.has_modified_numbers();
         let mut remove = None;
-        for (i, tear) in options.tears.iter_mut().enumerate() {
+        let mut replacement = None;
+        for i in 0..options.tears.len() {
             egui::Frame::group(ui.style()).show(ui, |ui| {
+                let tear = &options.tears[i];
                 ui.strong(format!("{} {}", tr(zh, "撕裂绑定", "Tear binding"), i + 1));
-                ui.label(format!(
-                    "{} / {} → {} → {} / {}",
-                    tear.source.unit_id,
-                    tear.source.port_name,
-                    tear.stream_id,
-                    tear.sink.unit_id,
-                    tear.sink.port_name
-                ));
+                let flow = &self.platform_host.document().flowsheet;
+                if flow.streams.contains_key(&tear.stream_id) {
+                    ui.label(format!(
+                        "{} / {} → {} → {} / {}",
+                        tear.source.unit_id,
+                        tear.source.port_name,
+                        tear.stream_id,
+                        tear.sink.unit_id,
+                        tear.sink.port_name
+                    ));
+                } else {
+                    ui.colored_label(
+                        ui.visuals().error_fg_color,
+                        format!(
+                            "{}  {}",
+                            tr(zh, "失效的流股 ID", "Missing stream ID"),
+                            tear.stream_id
+                        ),
+                    );
+                    ui.label(format!(
+                        "{}  {}.{} → {}.{}",
+                        tr(zh, "计划记录的端口", "Ports recorded in the plan"),
+                        tear.source.unit_id,
+                        tear.source.port_name,
+                        tear.sink.unit_id,
+                        tear.sink.port_name
+                    ));
+                    let returns = unbound_streams(bindings, &options.tears)
+                        .filter(|candidate| tear_bindings::is_splitter_return(flow, candidate));
+                    if let Some(binding) =
+                        missing_stream_replacement(ui, tear, returns, can_change, zh)
+                    {
+                        replacement = Some((i, binding));
+                    }
+                }
                 ui.horizontal_wrapped(|ui| {
                     for (label, unit) in [
                         (tr(zh, "定位源单元", "Locate source"), &tear.source.unit_id),
                         (tr(zh, "定位汇单元", "Locate sink"), &tear.sink.unit_id),
                     ] {
-                        if ui.button(label).clicked() {
+                        let exists = self
+                            .platform_host
+                            .document()
+                            .flowsheet
+                            .units
+                            .contains_key(unit);
+                        if ui.add_enabled(exists, egui::Button::new(label)).clicked() {
                             self.dispatch_ui_command(
                                 radishflow_studio::inspector_target_command_id(
                                     &rf_ui::InspectorTarget::Unit(unit.clone()),
@@ -133,6 +238,7 @@ impl ReadyAppState {
                         remove = Some(i);
                     }
                 });
+                let tear = &mut options.tears[i];
                 for (values, label, default) in [
                     (
                         &mut tear.initial_component_flows_mol_s,
@@ -200,45 +306,31 @@ impl ReadyAppState {
                 }
             });
         }
-        if let Some(i) = remove {
+        if let Some((i, binding)) = replacement {
+            // Change only the selected identity and endpoints. Per-component SI values
+            // and the order of all other bindings stay in the same draft.
+            let tear = &mut options.tears[i];
+            tear.stream_id = binding.stream_id.clone();
+            tear.source = binding.source.clone();
+            tear.sink = binding.sink.clone();
+            self.flow_plan.restore_apply_focus = true;
+        } else if let Some(i) = remove {
             options.tears.remove(i);
         }
-        let mut selected = None;
         // egui reuses the popup height. Removing a binding can otherwise hide the
         // newly available last row below the previous popup's scroll boundary.
         let picker_id = ("add-tear", bindings.len(), options.tears.len());
         let picker = egui::ComboBox::from_id_salt(picker_id)
             .selected_text(tr(zh, "添加撕裂流股绑定…", "Add a tear stream binding…"))
             .show_ui(ui, |ui| {
-                for binding in bindings {
-                    if !options
-                        .tears
-                        .iter()
-                        .any(|t| t.stream_id == binding.stream_id)
-                        && ui
-                            .button(format!(
-                                "{}: {}.{} → {}.{}",
-                                binding.stream_id,
-                                binding.source.unit_id,
-                                binding.source.port_name,
-                                binding.sink.unit_id,
-                                binding.sink.port_name
-                            ))
-                            .clicked()
-                    {
-                        selected = Some(binding.clone());
-                    }
-                }
+                binding_choices(ui, unbound_streams(bindings, &options.tears))
             });
         if std::mem::take(&mut self.flow_plan.restore_tear_picker_focus) {
             picker.response.request_focus();
         }
-        if let Some(binding) = selected {
-            options.tears.push(binding);
-            // AccessKit and keyboard activation do not generate a pointer click outside the combo.
-            ui.memory_mut(|memory| memory.close_popup());
+        if let Some(binding) = picker.inner.flatten() {
+            options.tears.push(binding.clone());
             self.flow_plan.restore_tear_picker_focus = true;
-            ui.ctx().request_repaint();
         }
         reveal_plan_focus(&picker.response);
         submission

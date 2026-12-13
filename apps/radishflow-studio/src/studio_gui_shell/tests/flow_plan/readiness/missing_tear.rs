@@ -119,7 +119,7 @@ fn missing_tear_guidance_tracks_the_active_editor_without_changing_the_diagnosis
 #[test]
 fn a_configured_but_missing_stream_is_not_an_unbound_block() {
     let mut app = app();
-    let ctx = egui::Context::default();
+    let ctx = large_text_context();
     let mut plan = app
         .platform_host
         .modeling_inputs()
@@ -132,6 +132,13 @@ fn a_configured_but_missing_stream_is_not_an_unbound_block() {
     };
     options.tears[0].stream_id = "missing".into();
     plan_action(&mut app, FlowPlanCommand::Apply(plan));
+    for (locale, reason) in [
+        (StudioShellLocale::ZhCn, "撕裂流股 missing 不存在"),
+        (StudioShellLocale::En, "Tear stream missing does not exist"),
+    ] {
+        app.locale = locale;
+        assert_readiness_rows(&mut app, &ctx, &[reason]);
+    }
     solve(&mut app, &ctx);
     let workspace = &app.platform_host.modeling_inputs().workspace;
     let context = workspace
@@ -146,9 +153,161 @@ fn a_configured_but_missing_stream_is_not_an_unbound_block() {
     assert_eq!(context.related_stream_ids(), &["missing".into()]);
     let text = frame(&mut app, &ctx, 400.0).join("\n");
     assert!(text.contains("Topology and bindings not ready"));
-    assert!(text.contains("Failed ·"));
+    assert!(text.contains("Failed · Tear stream missing does not exist"));
+    assert!(!text.contains("configured tear stream does not exist"));
+    assert!(!text.contains("Source port  ") && !text.contains("Sink port  "));
     assert!(!text.contains(EN_MISSING));
     assert!(!text.contains("select the return stream for this block"));
+    app.locale = StudioShellLocale::ZhCn;
+    assert!(
+        frame(&mut app, &ctx, 400.0)
+            .join("\n")
+            .contains("Failed · 撕裂流股 missing 不存在")
+    );
+}
+
+const REBIND: &str = "Rebind return stream…";
+
+#[test]
+fn rebind_missing_second_return_keeps_vectors_order_and_formal_state_until_apply() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("rebind-return").unwrap();
+    let path = temp.path().join("old-return.rfproj.json");
+    let mut app = serial_app();
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let initial = &app.platform_host.modeling_inputs().workspace;
+    let document = initial.document.clone();
+    let mut repaired = initial.flow_plan.current().clone();
+    let FlowPlanConfiguration::Partitioned(options) = &mut repaired else {
+        unreachable!()
+    };
+    let second = &mut options.tears[1];
+    second.initial_component_flows_mol_s =
+        Some([("methane".into(), 10.0), ("ethane".into(), 1.0)].into());
+    second.component_scales_mol_s = Some([("methane".into(), 5.0), ("ethane".into(), 4.0)].into());
+    plan_action(&mut app, FlowPlanCommand::Apply(repaired.clone()));
+    solve(&mut app, &ctx);
+    let reference = current(&app).clone();
+    let mut stale = repaired.clone();
+    let FlowPlanConfiguration::Partitioned(options) = &mut stale else {
+        unreachable!()
+    };
+    options.tears[1].stream_id = "old-return".into();
+    options.tears[1].source = DiagnosticPortTarget::new("old-splitter", "outlet_a");
+    plan_action(&mut app, FlowPlanCommand::Apply(stale.clone()));
+    assert!(app.request_save_project_as(path.clone(), false));
+    let saved = fs::read(&path).unwrap();
+    solve(&mut app, &ctx);
+    click_text(&mut app, &ctx, REBIND, 0);
+    let choices = frame(&mut app, &ctx, 900.0);
+    assert!(choices.iter().any(|label| label == RETURN_2));
+    assert!(
+        !choices
+            .iter()
+            .any(|label| label == RETURN || label == FORWARD)
+    );
+    click_text(&mut app, &ctx, RETURN_2, 0);
+    let tree = output(&mut app, &ctx, vec![])
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    assert!(!ctx.memory(|m| m.any_popup_open()));
+    assert!(
+        tree.nodes
+            .iter()
+            .any(|(id, node)| *id == tree.focus && node.label() == Some("Apply plan"))
+    );
+    let plan = &app.platform_host.modeling_inputs().workspace.flow_plan;
+    assert_eq!(plan.current(), &stale);
+    assert_eq!(plan.draft().unwrap().configuration().unwrap(), repaired);
+    assert!(!plan.is_dirty());
+    solve(&mut app, &ctx);
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(text.contains("Failed · Tear stream old-return does not exist"));
+    assert!(text.contains("The draft removes the old-return binding."));
+    assert!(app.save_project());
+    assert_eq!(fs::read(&path).unwrap(), saved);
+
+    apply_draft_by_keyboard(&mut app, &ctx);
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_plan
+            .current(),
+        &repaired
+    );
+    click_text(&mut app, &ctx, "Undo plan", 0);
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .flow_plan
+            .current(),
+        &stale
+    );
+    click_text(&mut app, &ctx, "Redo plan", 0);
+    assert_eq!(app.platform_host.document(), &document);
+    assert!(app.save_project());
+    let mut reopened = ready_app_state(&StudioRuntimeConfig {
+        project_path: path,
+        ..synced_workspace_config()
+    });
+    reopened.enable_background_runs();
+    let workspace = &reopened.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.document, document);
+    assert_eq!(workspace.flow_plan.current(), &repaired);
+    assert!(matches!(
+        workspace.flow_result(),
+        FlowResultView::Missing { .. }
+    ));
+    solve(&mut reopened, &ctx);
+    assert_eq!(current(&reopened).blocks, reference.blocks);
+    assert_eq!(current(&reopened).streams, reference.streams);
+}
+
+#[test]
+fn rebind_requires_an_unclaimed_return_and_protects_pending_numbers() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let mut plan = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_plan
+        .current()
+        .clone();
+    let FlowPlanConfiguration::Partitioned(options) = &mut plan else {
+        unreachable!()
+    };
+    let mut extra = options.tears[0].clone();
+    extra.stream_id = "retired".into();
+    options.tears.push(extra);
+    plan_action(&mut app, FlowPlanCommand::Apply(plan));
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(text.contains("No return stream is available"));
+    assert!(!text.contains(REBIND));
+    click_text(&mut app, &ctx, "Remove binding", 0);
+    click_text(&mut app, &ctx, "Apply plan", 0);
+    assert!(frame(&mut app, &ctx, 400.0).join("\n").contains(REBIND));
+    edit_budget(&mut app, "-");
+    click_text(&mut app, &ctx, REBIND, 0);
+    assert!(!ctx.memory(|m| m.any_popup_open()));
+    let plan = &app.platform_host.modeling_inputs().workspace.flow_plan;
+    let draft = plan.draft().unwrap();
+    assert_eq!(
+        draft.numbers()[&FlowPlanNumericField::IterationBudget].raw,
+        "-"
+    );
+    assert!(draft.configuration().is_err());
+    click_text(&mut app, &ctx, "Discard draft", 0);
+    click_text(&mut app, &ctx, "Undo plan", 0);
+    click_text(&mut app, &ctx, "Remove binding", 1);
+    click_text(&mut app, &ctx, "Apply plan", 0);
+    edit_connection(&mut app, FlowAction::Disconnect(port("mixer-2", "inlet_b")));
+    let text = frame(&mut app, &ctx, 400.0).join("\n");
+    assert!(text.contains("Topology and bindings not ready"));
+    assert!(!text.contains(REBIND) && !text.contains("Missing stream ID"));
 }
 
 #[test]

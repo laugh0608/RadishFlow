@@ -171,13 +171,19 @@ fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
 }
 
 #[test]
-fn v4_outside_and_mismatched_tears_retain_the_configured_targets_and_allow_repair() {
+fn v4_missing_outside_and_mismatched_tears_retain_the_configured_targets_and_allow_repair() {
     let f = Fixture::new();
     let request = request(&f);
     let (code, baseline) = f.v3("execute", &request);
     assert_eq!(code, 0, "{}", baseline["error"]);
     let outside = "solver.partitioned.outside_tear";
     for (stream, source, sink, expected) in [
+        (
+            "s-old-return",
+            ("splitter-1", "outlet_a"),
+            ("mixer-2", "inlet_b"),
+            "solver.partitioned.missing_tear_stream",
+        ),
         (
             "s-bleed",
             ("splitter-1", "outlet_b"),
