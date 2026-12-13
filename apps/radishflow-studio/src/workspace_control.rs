@@ -1,4 +1,4 @@
-use rf_types::{DiagnosticPortTarget, RfResult, StreamId, UnitId};
+use rf_types::RfResult;
 use rf_ui::{
     AppLogEntry, AppState, DiagnosticSummary, RunPanelCommandModel, RunPanelIntent, RunPanelNotice,
     RunPanelNoticeLevel, RunPanelPackageSelection, RunPanelRecoveryAction,
@@ -196,39 +196,9 @@ pub fn dispatch_workspace_control_action_with_auth_cache(
     let command = action.to_app_command();
     let outcome = facade.execute_with_auth_cache(app_state, context, &command)?;
     let mut control_state = snapshot_workspace_control_state(app_state);
-    let latest_diagnostic_primary_code = app_state
-        .workspace
-        .solve_session
-        .latest_diagnostic
-        .as_ref()
-        .and_then(|summary| summary.primary_code.as_deref());
-    let latest_diagnostic_target_unit_id = app_state
-        .workspace
-        .solve_session
-        .latest_diagnostic
-        .as_ref()
-        .and_then(|summary| summary.related_unit_ids.first());
-    let latest_diagnostic_target_stream_id = app_state
-        .workspace
-        .solve_session
-        .latest_diagnostic
-        .as_ref()
-        .and_then(|summary| summary.related_stream_ids.first());
-    let latest_diagnostic_related_port_targets = app_state
-        .workspace
-        .solve_session
-        .latest_diagnostic
-        .as_ref()
-        .map(|summary| summary.related_port_targets.as_slice())
-        .unwrap_or(&[]);
-    control_state.notice = notice_from_dispatch(
-        &outcome.dispatch,
-        latest_diagnostic_primary_code,
-        latest_diagnostic_target_unit_id,
-        latest_diagnostic_target_stream_id,
-        latest_diagnostic_related_port_targets,
-    )
-    .or(control_state.notice.clone());
+    if let Some(notice) = notice_from_dispatch(&outcome.dispatch, &app_state.workspace) {
+        control_state.notice = Some(notice);
+    }
     app_state.sync_run_panel_state(map_workspace_control_state_to_run_panel_state(
         &control_state,
     ));
@@ -292,11 +262,26 @@ fn background_run_notice(submission: &crate::StudioRunSubmission) -> RunPanelNot
 
 fn notice_from_dispatch(
     dispatch: &StudioAppResultDispatch,
-    latest_diagnostic_primary_code: Option<&str>,
-    latest_diagnostic_target_unit_id: Option<&UnitId>,
-    latest_diagnostic_target_stream_id: Option<&StreamId>,
-    latest_diagnostic_related_port_targets: &[DiagnosticPortTarget],
+    workspace: &rf_ui::WorkspaceState,
 ) -> Option<RunPanelNotice> {
+    use crate::run_actions::{StudioRunRejection, StudioRunReply};
+    use rf_ui::result_query::FlowResultView;
+
+    // The receipt reports why the retry was blocked. Keep the recovery action
+    // tied to the qualified failure, even when a later draft is discarded.
+    if let StudioAppResultDispatch::WorkspaceRun(run) = dispatch
+        && let Some(StudioRunReply::Blocked(StudioRunRejection::Flow(
+            crate::WorkspaceRunBlock::Preflight(blocked),
+        ))) = run.formal_receipt.as_deref()
+        && blocked.reason == crate::StudioWorkspaceRunBlockedReason::PendingInspectorDrafts
+        && let FlowResultView::Failed { diagnostic, .. } = workspace.flow_result()
+    {
+        return Some(solve_failure_notice(
+            diagnostic.primary_message.clone(),
+            Some(diagnostic),
+        ));
+    }
+
     match dispatch {
         StudioAppResultDispatch::WorkspaceRun(dispatch) => match &dispatch.outcome {
             StudioWorkspaceRunOutcome::Background(submission) => {
@@ -333,10 +318,7 @@ fn notice_from_dispatch(
             StudioWorkspaceRunOutcome::Failed(failed) => Some(notice_for_failed_outcome(
                 failed.reason,
                 failed.message.clone(),
-                latest_diagnostic_primary_code,
-                latest_diagnostic_target_unit_id,
-                latest_diagnostic_target_stream_id,
-                latest_diagnostic_related_port_targets,
+                workspace.solve_session.latest_diagnostic.as_ref(),
             )),
         },
         StudioAppResultDispatch::WorkspaceMode(dispatch) => {
@@ -383,28 +365,25 @@ fn notice_title_for_blocked_outcome(
     }
 }
 
-fn notice_title_for_failed_outcome(
-    reason: crate::StudioWorkspaceRunFailedReason,
-    _latest_diagnostic_primary_code: Option<&str>,
-) -> &'static str {
-    match reason {
-        crate::StudioWorkspaceRunFailedReason::LocalCacheUnavailable => "Local cache unavailable",
-        crate::StudioWorkspaceRunFailedReason::SolveFailed => "Run failed",
-    }
+fn solve_failure_notice(message: String, diagnostic: Option<&DiagnosticSummary>) -> RunPanelNotice {
+    run_panel_failure_notice(
+        message,
+        diagnostic.and_then(|d| d.primary_code.as_deref()),
+        diagnostic.and_then(|d| d.related_unit_ids.first()),
+        diagnostic.and_then(|d| d.related_stream_ids.first()),
+        diagnostic.map_or(&[], |d| d.related_port_targets.as_slice()),
+    )
 }
 
 fn notice_for_failed_outcome(
     reason: crate::StudioWorkspaceRunFailedReason,
     message: String,
-    latest_diagnostic_primary_code: Option<&str>,
-    latest_diagnostic_target_unit_id: Option<&UnitId>,
-    latest_diagnostic_target_stream_id: Option<&StreamId>,
-    latest_diagnostic_related_port_targets: &[DiagnosticPortTarget],
+    diagnostic: Option<&DiagnosticSummary>,
 ) -> RunPanelNotice {
     match reason {
         crate::StudioWorkspaceRunFailedReason::LocalCacheUnavailable => RunPanelNotice::new(
             RunPanelNoticeLevel::Error,
-            notice_title_for_failed_outcome(reason, latest_diagnostic_primary_code),
+            "Local cache unavailable",
             message,
         )
         .with_recovery_action(RunPanelRecoveryAction::new(
@@ -412,13 +391,9 @@ fn notice_for_failed_outcome(
             "Repair local cache",
             "确认本地缓存目录和 property package 文件可访问后再重试。",
         )),
-        crate::StudioWorkspaceRunFailedReason::SolveFailed => run_panel_failure_notice(
-            message,
-            latest_diagnostic_primary_code,
-            latest_diagnostic_target_unit_id,
-            latest_diagnostic_target_stream_id,
-            latest_diagnostic_related_port_targets,
-        ),
+        crate::StudioWorkspaceRunFailedReason::SolveFailed => {
+            solve_failure_notice(message, diagnostic)
+        }
     }
 }
 

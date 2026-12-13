@@ -124,7 +124,15 @@ fn pending_outlet_repair_preserves_drafts_when_the_same_failure_is_published_aga
         radishflow_studio::inspector_draft_update_command_id(key),
         "Unsubmitted name",
     );
+    // A blocked retry must keep the original repair behind the draft confirmation.
+    let with_draft = app.platform_host.snapshot().runtime.workspace_document;
+    app.dispatch_ui_command("run_panel.run_manual");
+    assert!(!app.background_busy());
     app.dispatch_ui_command("run_panel.recover_failure");
+    assert_eq!(
+        app.platform_host.snapshot().runtime.workspace_document,
+        with_draft
+    );
     // Retain the first confirmation across a real rerun and an identical text edit.
     // The input checkpoint matches again, but the diagnostic belongs to another run.
     let pending = app.pending_input_action.take().unwrap();

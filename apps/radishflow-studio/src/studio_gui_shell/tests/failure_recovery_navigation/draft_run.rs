@@ -28,6 +28,111 @@ fn draft(app: &mut ReadyAppState, key: &str, raw: &str) {
     app.dispatch_inspector_field_draft_update(inspector_draft_update_command_id(key), raw);
 }
 
+fn run_from_toolbar(app: &mut ReadyAppState, ctx: &egui::Context) {
+    let tree = diagnostic_frame(app, ctx, 1280.0, vec![]);
+    let run = diagnostic_button(&tree, "运行当前流程", false);
+    activate_diagnostic_button(app, ctx, 1280.0, run);
+}
+
+#[test]
+fn blocked_rerun_preserves_the_original_failure_until_the_pressure_change_is_committed() {
+    for background in [true, false] {
+        let mut app = mixer_app();
+        let flash = "unit:flash-1:outlet_pressure_pa";
+        app.dispatch_ui_command("inspector.focus_unit:flash-1");
+        draft(&mut app, flash, "100000");
+        app.dispatch_inspector_field_draft_commit(inspector_draft_commit_command_id(flash));
+        app.dispatch_ui_command("inspector.focus_unit:mixer-1");
+        if background {
+            app.enable_background_runs();
+        }
+        app.dispatch_ui_command("run_panel.run_manual");
+        if background {
+            drain(&mut app);
+        }
+        let failed = app.platform_host.snapshot().window_model().runtime;
+        let failure = failed.latest_failure.as_ref().unwrap();
+        let action = failure.recovery_action.as_ref().unwrap();
+        assert!(action.result_is_current(&app.platform_host.modeling_inputs().workspace));
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+        for (raw, via_f5) in [("1e-", true), ("100000", false)] {
+            draft(&mut app, PRESSURE, raw);
+            let before = app.input_checkpoint();
+            if via_f5 {
+                dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
+            } else {
+                run_from_toolbar(&mut app, &ctx);
+            }
+            let text = render_top_bar_texts(&mut app).join("\n");
+            assert!(text.contains("本次未运行") && text.contains("返回编辑"));
+            assert!(!app.background_busy());
+            assert_eq!(app.input_checkpoint(), before);
+            let blocked = app.platform_host.snapshot().window_model().runtime;
+            assert_eq!(blocked.result_review.guard, failed.result_review.guard);
+            assert_eq!(
+                blocked
+                    .latest_failure
+                    .as_ref()
+                    .and_then(|f| f.recovery_action.as_ref()),
+                Some(action),
+                "background={background}"
+            );
+            app.dispatch_inspector_field_draft_discard(inspector_draft_discard_command_id(
+                PRESSURE,
+            ));
+            let cancelled = app.platform_host.snapshot().window_model().runtime;
+            assert_eq!(
+                cancelled.workspace_document.revision,
+                failed.workspace_document.revision
+            );
+            assert_eq!(
+                cancelled.latest_failure.as_ref().unwrap().diagnostic_detail,
+                failure.diagnostic_detail
+            );
+            assert!(
+                !render_top_bar_texts(&mut app)
+                    .join("\n")
+                    .contains("本次未运行")
+            );
+        }
+        let tree = diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
+        let locate = diagnostic_button(&tree, &action.label, false);
+        activate_diagnostic_button(&mut app, &ctx, 1280.0, locate);
+        assert_eq!(app.current_run_diagnostic_port("mixer-1"), Some("outlet"));
+        let tree = diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
+        assert!(
+            tree.nodes
+                .iter()
+                .any(|(id, node)| *id == tree.focus && node.value() == Some("→ outlet"))
+        );
+        assert_eq!(
+            app.platform_host.document().revision,
+            failed.workspace_document.revision
+        );
+        draft(&mut app, PRESSURE, "100000");
+        app.dispatch_inspector_field_draft_commit(inspector_draft_commit_command_id(PRESSURE));
+        let repaired = app.platform_host.snapshot().window_model().runtime;
+        assert_eq!(
+            repaired.workspace_document.revision,
+            failed.workspace_document.revision + 1
+        );
+        assert!(repaired.latest_failure.is_none() && repaired.latest_solve_snapshot.is_none());
+        assert!(!action.result_is_current(&app.platform_host.modeling_inputs().workspace));
+        assert_eq!(app.current_run_diagnostic_port("mixer-1"), None);
+        if background {
+            assert_eq!(start_flow(&mut app).number, 2);
+            drain(&mut app);
+        } else {
+            app.dispatch_ui_command("run_panel.run_manual");
+        }
+        let solved = app.platform_host.snapshot().window_model().runtime;
+        assert!(solved.latest_failure.is_none() && solved.latest_solve_snapshot.is_some());
+        assert!(!action.result_is_current(&app.platform_host.modeling_inputs().workspace));
+    }
+}
+
 #[test]
 fn f5_and_toolbar_block_without_leaving_the_editor_or_reusing_the_last_result() {
     let mut app = mixer_app();
@@ -55,9 +160,7 @@ fn f5_and_toolbar_block_without_leaving_the_editor_or_reusing_the_last_result() 
         if via_f5 {
             dispatch_shortcut_for_test(&mut app, egui::Key::F5, egui::Modifiers::NONE);
         } else {
-            let tree = diagnostic_frame(&mut app, &ctx, 1280.0, vec![]);
-            let run = diagnostic_button(&tree, "运行当前流程", false);
-            activate_diagnostic_button(&mut app, &ctx, 1280.0, run);
+            run_from_toolbar(&mut app, &ctx);
         }
         assert_eq!(app.right_sidebar_tab, StudioShellRightSidebarTab::Inspector);
         assert_eq!(
