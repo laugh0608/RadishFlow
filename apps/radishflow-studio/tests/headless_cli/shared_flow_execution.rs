@@ -351,6 +351,110 @@ fn studio_cli_and_c_abi_agree_on_legacy_flow_values() {
 }
 
 #[test]
+fn studio_and_cli_v4_agree_on_recombined_flash_outlets() {
+    let f = Fixture::new();
+    let bytes = include_bytes!(
+        "../../../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json"
+    );
+    let mut request: Value = serde_json::from_str(include_str!(
+        "../../../../examples/automation/run-feed-flash-mixer-v4.request.template.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        request["project"],
+        "../flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json"
+    );
+    assert_eq!(
+        request["expected_project"]["file_sha256"],
+        rf_store::sha256_hex(bytes)
+    );
+    fs::write(f.root.join(PROJECT), bytes).unwrap();
+    request["project"] = json!(PROJECT);
+    request["flow_resources"]["cache_root"] = json!("cache");
+    request["flow_resources"]["auth_cache_index"] = json!("index.json");
+
+    let app = run_studio(&f);
+    let Some(FlowResultRecord::Acyclic(studio)) = latest_snapshot(&app.workspace) else {
+        panic!("expected an accepted acyclic result");
+    };
+    assert_eq!(studio.status, RunStatus::Converged);
+    assert_eq!(studio.streams.len(), 4);
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{response}");
+    assert_eq!(response["schema_version"], 4);
+    let plan = &response["queries"][0]["value"];
+    assert_eq!(plan["ready"], true);
+    assert_eq!(plan["configuration"]["method"], "radishflow.acyclic-sm/1");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result, &response["steps"][0]["result"]);
+    assert_eq!(result["status"], "current");
+    assert_eq!(result["execution_kind"], "acyclic_sm");
+    assert_eq!(result["origin"]["revision"], 2);
+
+    // Acyclic v4 exposes fields by target. Compare the actual SI values, independent of row order.
+    let rows = result["fields"].as_array().unwrap();
+    let mut checked = 0;
+    for stream in &studio.streams {
+        assert!(stream.total_molar_flow_mol_s > 0.0);
+        let mut check = |field: Value, value: Option<f64>, unit: &str| {
+            let target =
+                json!({"object":{"stream":stream.stream_id},"section":"results","field":field});
+            let row = rows
+                .iter()
+                .map(|r| &r["variable"])
+                .find(|v| v["target"] == target)
+                .unwrap_or_else(|| panic!("missing {target}"));
+            assert_eq!(row["state"], "valid");
+            assert_read(row, &target, value, unit);
+            checked += 1;
+        };
+        check(json!("temperature"), Some(stream.temperature_k), "K");
+        check(json!("pressure"), Some(stream.pressure_pa), "Pa");
+        check(
+            json!("molar_flow"),
+            Some(stream.total_molar_flow_mol_s),
+            "mol/s",
+        );
+        for (component, fraction) in &stream.overall_mole_fractions {
+            check(
+                json!({"mole_fraction":component}),
+                Some(*fraction),
+                "mol/mol",
+            );
+        }
+        for phase in &stream.phases {
+            check(
+                json!({"phase_fraction":phase.label}),
+                Some(phase.phase_fraction),
+                "mol/mol",
+            );
+            check(
+                json!({"phase_molar_enthalpy":phase.label}),
+                phase.molar_enthalpy_j_per_mol,
+                "J/mol",
+            );
+            for (component, fraction) in &phase.composition {
+                check(
+                    json!({"phase_mole_fraction":{"phase":phase.label,"component":component}}),
+                    Some(*fraction),
+                    "mol/mol",
+                );
+            }
+        }
+    }
+    assert_eq!(rows.len(), checked);
+    let (code, reopened) = f.v3(
+        "query",
+        &json!({
+            "schema_version":4, "project":PROJECT, "queries": request["queries"]
+        }),
+    );
+    assert_eq!(code, 0, "{reopened}");
+    assert_eq!(reopened["queries"][1]["value"]["status"], "missing");
+    assert_eq!(fs::read(f.root.join(PROJECT)).unwrap(), bytes);
+}
+
+#[test]
 fn studio_cli_and_c_abi_preserve_connection_failure_targets() {
     let f = Fixture::new();
     let native = NativeEngine::new();

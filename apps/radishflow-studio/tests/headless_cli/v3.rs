@@ -49,7 +49,7 @@ impl Fixture {
         .unwrap();
         Self { root }
     }
-    fn v3(&self, verb: &str, request: &Value) -> (i32, Value) {
+    pub(super) fn v3(&self, verb: &str, request: &Value) -> (i32, Value) {
         self.v3_bytes(verb, &serde_json::to_vec_pretty(request).unwrap())
     }
     fn v3_bytes(&self, verb: &str, bytes: &[u8]) -> (i32, Value) {

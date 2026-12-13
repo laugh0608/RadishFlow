@@ -528,3 +528,130 @@ fn mixer_feed_flow_edits_propagate_through_saved_results_and_export() {
     let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
     fs::remove_file(project_path).unwrap();
 }
+
+#[test]
+fn reconnecting_both_flash_outlets_to_one_mixer_survives_reopen_and_rerun() {
+    use crate::studio_gui_shell::tests::reconnect_picker::{click, frame, node};
+
+    const FEED: &str = "stream-feed-1-outlet";
+    const LIQUID: &str = "stream-flash-1-liquid";
+    const VAPOR: &str = "stream-flash-1-vapor";
+    const PRODUCT: &str = "stream-mixer-1-outlet";
+    let (config, project_path) = blank_workspace_config();
+    let mut app = ready_app_state(&config);
+    select_builtin_binary_hydrocarbon_basis(&mut app);
+    app.dispatch_ui_command("canvas.begin_place_unit.feed");
+    app.dispatch_canvas_pending_edit_commit(rf_ui::CanvasPoint::new(64.0, 90.0));
+    accept_canvas_suggestion_by_id(&mut app, "local.feed.create_outlet.feed-1");
+    normalize_stream_composition(&mut app, FEED, &[("methane", "0.2"), ("ethane", "0.8")]);
+    commit_stream_field(&mut app, FEED, "total_molar_flow_mol_s", "5");
+
+    app.dispatch_ui_command("canvas.begin_place_unit.flash_drum");
+    app.dispatch_canvas_pending_edit_commit(rf_ui::CanvasPoint::new(210.0, 90.0));
+    accept_canvas_suggestion_by_id(
+        &mut app,
+        "local.flash_drum.connect_inlet.flash-1.stream-feed-1-outlet",
+    );
+    accept_canvas_suggestion_by_id(&mut app, "local.flash_drum.create_outlet.flash-1.liquid");
+    accept_canvas_suggestion_by_id(&mut app, "local.flash_drum.create_outlet.flash-1.vapor");
+    app.dispatch_ui_command("canvas.begin_place_unit.mixer");
+    app.dispatch_canvas_pending_edit_commit(rf_ui::CanvasPoint::new(360.0, 90.0));
+
+    // Flash products stay terminal until the author chooses a downstream sink.
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    app.select_canvas_stream(&format!("inspector.focus_stream:{LIQUID}"));
+    for label in ["选择目标端口…", "Mixer · mixer-1:inlet_a", "确认重连"] {
+        let tree = frame(&mut app, &ctx, None);
+        frame(&mut app, &ctx, Some(click(node(&tree, label))));
+    }
+    app.select_canvas_stream(&format!("inspector.focus_stream:{VAPOR}"));
+    app.dispatch_ui_command("canvas.reconnect_selected_stream");
+    accept_canvas_suggestion_by_id(&mut app, "local.mixer.create_outlet.mixer-1");
+    for id in ["feed-1", "flash-1"] {
+        commit_unit_parameter(
+            &mut app,
+            id,
+            &format!("unit:{id}:outlet_temperature_k"),
+            "300",
+        );
+    }
+    for id in ["feed-1", "flash-1", "mixer-1"] {
+        commit_unit_parameter(
+            &mut app,
+            id,
+            &format!("unit:{id}:outlet_pressure_pa"),
+            "650000",
+        );
+    }
+
+    let solve = |app: &mut ReadyAppState| {
+        app.dispatch_ui_command("run_panel.run_manual");
+        let window = app.platform_host.snapshot().window_model();
+        assert_eq!(
+            window.runtime.control_state.run_status,
+            rf_ui::RunStatus::Converged
+        );
+        let snapshot = window.runtime.latest_solve_snapshot.unwrap();
+        let [feed, flash, mixer] = snapshot.steps.as_slice() else {
+            panic!("expected one step per unit");
+        };
+        let units = ["feed-1", "flash-1", "mixer-1"];
+        assert_eq!([feed, flash, mixer].map(|s| s.unit_id.as_str()), units);
+        assert_eq!(snapshot.streams.len(), 4);
+        assert_snapshot_step_links(&snapshot, "flash-1", FEED, &[LIQUID, VAPOR]);
+        assert_eq!(flash.produced_stream_results, mixer.consumed_stream_results);
+        assert_eq!(mixer.consumed_stream_results.len(), 2);
+        assert_eq!(mixer.produced_stream_results.len(), 1);
+        assert_eq!(mixer.produced_stream_results[0].stream_id, PRODUCT);
+        assert_flash_split_material_balance(&snapshot, FEED, LIQUID, VAPOR);
+        assert_mixer_weighted_result(&snapshot, &[LIQUID, VAPOR], PRODUCT, 650_000.0);
+        let product = snapshot_stream(&snapshot, PRODUCT);
+        assert_close(product.total_molar_flow_mol_s, 5.0);
+        assert_stream_fraction(product, "methane", 0.2);
+        assert_stream_fraction(product, "ethane", 0.8);
+        let ids = [FEED, LIQUID, VAPOR, PRODUCT];
+        assert_bottom_result_table_contains_streams_and_steps(app, &snapshot, &ids, &units);
+        for id in ids {
+            assert!(snapshot_stream(&snapshot, id).total_molar_flow_mol_s > 0.0);
+        }
+        snapshot
+    };
+    let first = solve(&mut app);
+    app.save_project();
+    let saved = read_project_file(&project_path).unwrap();
+    for (phase, inlet, id) in [("liquid", "inlet_a", LIQUID), ("vapor", "inlet_b", VAPOR)] {
+        assert_eq!(
+            stored_unit_port_stream_id(&saved, "flash-1", phase),
+            Some(id)
+        );
+        assert_eq!(
+            stored_unit_port_stream_id(&saved, "mixer-1", inlet),
+            Some(id)
+        );
+    }
+    let bytes = fs::read(&project_path).unwrap();
+    let mut reopened = ready_app_state(&config);
+    assert_eq!(
+        reopened.platform_host.document().flowsheet,
+        saved.document.flowsheet
+    );
+    let window = reopened.platform_host.snapshot().window_model();
+    assert!(window.runtime.latest_solve_snapshot.is_none());
+    let rerun = solve(&mut reopened);
+    assert_eq!(rerun.document_revision, saved.document.revision);
+    for original in &first.streams {
+        let current = snapshot_stream(&rerun, &original.stream_id);
+        assert_close(current.temperature_k, original.temperature_k);
+        assert_close(current.pressure_pa, original.pressure_pa);
+        assert_close(
+            current.total_molar_flow_mol_s,
+            original.total_molar_flow_mol_s,
+        );
+        assert_eq!(current.composition_rows, original.composition_rows);
+        assert_eq!(current.phase_rows, original.phase_rows);
+    }
+    assert_eq!(fs::read(&project_path).unwrap(), bytes);
+    let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
+    fs::remove_file(project_path).unwrap();
+}

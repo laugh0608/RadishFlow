@@ -1,0 +1,41 @@
+{
+  "schema_version": 4,
+  "project": "../flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json",
+  "expected_project": {
+    "document_id": "example-feed-flash-mixer-binary-hydrocarbon",
+    "file_sha256": "b39476759cf4b0992f6797db0b552f22da6da6ac54570c4fe2bbef678b1f8f07"
+  },
+  "flow_resources": {
+    "cache_root": "./property-package-cache",
+    "auth_cache_index": "./auth-cache-index.json",
+    "package": {
+      "kind": "preferred"
+    }
+  },
+  "steps": [
+    {
+      "id": "solve",
+      "action": {
+        "kind": "run_flow",
+        "expected_revision": 2,
+        "expected_plan_revision": 0
+      }
+    }
+  ],
+  "queries": [
+    {
+      "id": "plan",
+      "query": {
+        "kind": "results",
+        "scope": "flow_plan"
+      }
+    },
+    {
+      "id": "result",
+      "query": {
+        "kind": "results",
+        "scope": "flow"
+      }
+    }
+  ]
+}
