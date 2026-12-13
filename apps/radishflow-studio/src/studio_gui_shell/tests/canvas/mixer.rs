@@ -529,14 +529,15 @@ fn mixer_feed_flow_edits_propagate_through_saved_results_and_export() {
     fs::remove_file(project_path).unwrap();
 }
 
+const FEED: &str = "stream-feed-1-outlet";
+const LIQUID: &str = "stream-flash-1-liquid";
+const VAPOR: &str = "stream-flash-1-vapor";
+const PRODUCT: &str = "stream-mixer-1-outlet";
+
 #[test]
 fn reconnecting_both_flash_outlets_to_one_mixer_survives_reopen_and_rerun() {
     use crate::studio_gui_shell::tests::reconnect_picker::{click, frame, node};
 
-    const FEED: &str = "stream-feed-1-outlet";
-    const LIQUID: &str = "stream-flash-1-liquid";
-    const VAPOR: &str = "stream-flash-1-vapor";
-    const PRODUCT: &str = "stream-mixer-1-outlet";
     let (config, project_path) = blank_workspace_config();
     let mut app = ready_app_state(&config);
     select_builtin_binary_hydrocarbon_basis(&mut app);
@@ -585,41 +586,134 @@ fn reconnecting_both_flash_outlets_to_one_mixer_survives_reopen_and_rerun() {
         );
     }
 
-    let solve = |app: &mut ReadyAppState| {
-        app.dispatch_ui_command("run_panel.run_manual");
-        let window = app.platform_host.snapshot().window_model();
-        assert_eq!(
-            window.runtime.control_state.run_status,
-            rf_ui::RunStatus::Converged
-        );
-        let snapshot = window.runtime.latest_solve_snapshot.unwrap();
-        let [feed, flash, mixer] = snapshot.steps.as_slice() else {
-            panic!("expected one step per unit");
-        };
-        let units = ["feed-1", "flash-1", "mixer-1"];
-        assert_eq!([feed, flash, mixer].map(|s| s.unit_id.as_str()), units);
-        assert_eq!(snapshot.streams.len(), 4);
-        assert_snapshot_step_links(&snapshot, "flash-1", FEED, &[LIQUID, VAPOR]);
-        assert_eq!(flash.produced_stream_results, mixer.consumed_stream_results);
-        assert_eq!(mixer.consumed_stream_results.len(), 2);
-        assert_eq!(mixer.produced_stream_results.len(), 1);
-        assert_eq!(mixer.produced_stream_results[0].stream_id, PRODUCT);
-        assert_flash_split_material_balance(&snapshot, FEED, LIQUID, VAPOR);
-        assert_mixer_weighted_result(&snapshot, &[LIQUID, VAPOR], PRODUCT, 650_000.0);
-        let product = snapshot_stream(&snapshot, PRODUCT);
-        assert_close(product.total_molar_flow_mol_s, 5.0);
-        assert_stream_fraction(product, "methane", 0.2);
-        assert_stream_fraction(product, "ethane", 0.8);
-        let ids = [FEED, LIQUID, VAPOR, PRODUCT];
-        assert_bottom_result_table_contains_streams_and_steps(app, &snapshot, &ids, &units);
-        for id in ids {
-            assert!(snapshot_stream(&snapshot, id).total_molar_flow_mol_s > 0.0);
-        }
-        snapshot
+    check_flash_mixer_round_trip(&mut app, &config, 650_000.0, None);
+
+    let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
+    fs::remove_file(project_path).unwrap();
+}
+
+#[test]
+fn flash_mixer_keeps_both_connections_as_each_phase_disappears_and_returns() {
+    use rf_types::PhaseLabel::{Liquid, Vapor};
+
+    let project_path = shell_test_project_path("flash-mixer-pressure");
+    fs::write(
+        &project_path,
+        include_bytes!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json"
+        )),
+    )
+    .unwrap();
+    let config = StudioRuntimeConfig {
+        project_path: project_path.clone(),
+        ..synced_workspace_config()
     };
-    let first = solve(&mut app);
+    let mut app = ready_app_state(&config);
+    let initial = solve_flash_mixer(&mut app, 650_000.0, None);
+    let mut previous = initial.clone();
+    for (pressure, absent) in [
+        (100_000.0, Some(Liquid)),
+        (1_000_000.0, Some(Vapor)),
+        (650_000.0, None),
+    ] {
+        // Lower the Mixer set point first on the way down so it never exceeds its inlets.
+        let mut order = ["feed-1", "flash-1", "mixer-1"];
+        if pressure < snapshot_stream(&previous, FEED).pressure_pa {
+            order.reverse();
+        }
+        for id in order {
+            commit_unit_parameter(
+                &mut app,
+                id,
+                &format!("unit:{id}:outlet_pressure_pa"),
+                &pressure.to_string(),
+            );
+        }
+        assert_stale_solve_snapshot_notice(&app.platform_host.snapshot().window_model(), &previous);
+        previous = check_flash_mixer_round_trip(&mut app, &config, pressure, absent);
+    }
+    assert_same_flash_mixer_results(&initial, &previous);
+
+    let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
+    fs::remove_file(project_path).unwrap();
+}
+
+fn solve_flash_mixer(
+    app: &mut ReadyAppState,
+    pressure_pa: f64,
+    absent: Option<rf_types::PhaseLabel>,
+) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {
+    use rf_types::PhaseLabel::{Liquid, Vapor};
+
+    app.dispatch_ui_command("run_panel.run_manual");
+    let window = app.platform_host.snapshot().window_model();
+    assert_eq!(
+        window.runtime.control_state.run_status,
+        rf_ui::RunStatus::Converged
+    );
+    let snapshot = window.runtime.latest_solve_snapshot.unwrap();
+    let [feed, flash, mixer] = snapshot.steps.as_slice() else {
+        panic!("expected one step per unit");
+    };
+    let units = ["feed-1", "flash-1", "mixer-1"];
+    assert_eq!([feed, flash, mixer].map(|s| s.unit_id.as_str()), units);
+    assert_eq!(snapshot.streams.len(), 4);
+    assert_snapshot_step_links(&snapshot, "flash-1", FEED, &[LIQUID, VAPOR]);
+    assert_eq!(flash.produced_stream_results, mixer.consumed_stream_results);
+    assert_eq!(mixer.consumed_stream_results.len(), 2);
+    assert_eq!(mixer.produced_stream_results.len(), 1);
+    assert_eq!(mixer.produced_stream_results[0].stream_id, PRODUCT);
+    assert_flash_split_material_balance(&snapshot, FEED, LIQUID, VAPOR);
+    assert_mixer_weighted_result(&snapshot, &[LIQUID, VAPOR], PRODUCT, pressure_pa);
+    let product = snapshot_stream(&snapshot, PRODUCT);
+    assert_close(product.total_molar_flow_mol_s, 5.0);
+    assert_stream_fraction(product, "methane", 0.2);
+    assert_stream_fraction(product, "ethane", 0.8);
+    let ids = [FEED, LIQUID, VAPOR, PRODUCT];
+    assert_bottom_result_table_contains_streams_and_steps(app, &snapshot, &ids, &units);
+
+    assert_case_review_summary_covers_flow(
+        &snapshot,
+        &[FEED],
+        &[LIQUID, VAPOR],
+        &[PRODUCT],
+        &units,
+    );
+    assert_flash_outlet_results(&snapshot, 300.0, pressure_pa, 5.0);
+    assert_close(snapshot_stream(&snapshot, FEED).pressure_pa, pressure_pa);
+    for (id, phase) in [(LIQUID, Liquid), (VAPOR, Vapor)] {
+        let outlet = snapshot_stream(&snapshot, id);
+        if absent == Some(phase) {
+            assert_eq!(outlet.total_molar_flow_mol_s, 0.0);
+        } else {
+            assert!(outlet.total_molar_flow_mol_s > 0.0);
+            assert!(
+                outlet
+                    .phase_rows
+                    .iter()
+                    .any(|row| row.label == phase.as_str())
+            );
+            assert!(outlet.molar_enthalpy_j_per_mol.is_some());
+            assert!(outlet.bubble_dew_window.is_some());
+        }
+    }
+    if absent.is_some() {
+        assert_flash_outlet_phase_review_semantics(app, &snapshot, LIQUID, VAPOR, Some("flash-1"));
+    }
+    snapshot
+}
+
+fn check_flash_mixer_round_trip(
+    app: &mut ReadyAppState,
+    config: &StudioRuntimeConfig,
+    pressure_pa: f64,
+    absent: Option<rf_types::PhaseLabel>,
+) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {
+    let project_path = &config.project_path;
+    let first = solve_flash_mixer(app, pressure_pa, absent);
     app.save_project();
-    let saved = read_project_file(&project_path).unwrap();
+    let saved = read_project_file(project_path).unwrap();
     for (phase, inlet, id) in [("liquid", "inlet_a", LIQUID), ("vapor", "inlet_b", VAPOR)] {
         assert_eq!(
             stored_unit_port_stream_id(&saved, "flash-1", phase),
@@ -630,18 +724,27 @@ fn reconnecting_both_flash_outlets_to_one_mixer_survives_reopen_and_rerun() {
             Some(id)
         );
     }
-    let bytes = fs::read(&project_path).unwrap();
-    let mut reopened = ready_app_state(&config);
+    let bytes = fs::read(project_path).unwrap();
+    let mut reopened = ready_app_state(config);
     assert_eq!(
         reopened.platform_host.document().flowsheet,
         saved.document.flowsheet
     );
     let window = reopened.platform_host.snapshot().window_model();
     assert!(window.runtime.latest_solve_snapshot.is_none());
-    let rerun = solve(&mut reopened);
+    let rerun = solve_flash_mixer(&mut reopened, pressure_pa, absent);
     assert_eq!(rerun.document_revision, saved.document.revision);
+    assert_same_flash_mixer_results(&first, &rerun);
+    assert_eq!(fs::read(project_path).unwrap(), bytes);
+    first
+}
+
+fn assert_same_flash_mixer_results(
+    first: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
+    rerun: &radishflow_studio::StudioGuiWindowSolveSnapshotModel,
+) {
     for original in &first.streams {
-        let current = snapshot_stream(&rerun, &original.stream_id);
+        let current = snapshot_stream(rerun, &original.stream_id);
         assert_close(current.temperature_k, original.temperature_k);
         assert_close(current.pressure_pa, original.pressure_pa);
         assert_close(
@@ -650,8 +753,10 @@ fn reconnecting_both_flash_outlets_to_one_mixer_survives_reopen_and_rerun() {
         );
         assert_eq!(current.composition_rows, original.composition_rows);
         assert_eq!(current.phase_rows, original.phase_rows);
+        assert_eq!(
+            current.molar_enthalpy_j_per_mol,
+            original.molar_enthalpy_j_per_mol
+        );
+        assert_eq!(current.bubble_dew_window, original.bubble_dew_window);
     }
-    assert_eq!(fs::read(&project_path).unwrap(), bytes);
-    let _ = fs::remove_file(studio_layout_path_for_project(&project_path));
-    fs::remove_file(project_path).unwrap();
 }
