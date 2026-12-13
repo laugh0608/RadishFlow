@@ -1,6 +1,6 @@
 # Mixer 混合器专题
 
-更新时间：2026-11-23
+更新时间：2026-12-13
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -33,7 +33,7 @@
 - `Mixer(inlet_a/inlet_b/outlet)` canonical material ports。
 - Unit Inspector 覆盖 `outlet_pressure_pa`。
 - outlet pressure 高于两股 inlet pressure 较低值时停留在 invalid draft。
-- Mixer suggestion 只在 source-only stream 数量与未绑定 inlet 数量一致时生成。
+- 只有可建议的来源流股数与空入口数一致时，才给出 Mixer 入口建议。Flash 的终端出口需[显式重连](#闪蒸后混合)。
 - `Feed + Feed -> Mixer -> Flash Drum` 已覆盖显式输入、保存 / 重开 / rerun 和结果审阅；B2-4 补齐不等流量编辑、两入口最低压力切换和 macOS 普通空白用户闭环。
 - Rust Core 已接入显式单相绝热 Mixer。基于实际 Feed 焓流求出口温度，重新物化出口并核对组分与能量收支。 [模型与验收线](../../thermo/mvp-model.md#单相稳态显热模型rust-core)
 
@@ -116,3 +116,14 @@
 - 保存 revision 26、原生重开清空快照、F5 rerun、当前复制及原生文本导出通过。模块结果、结果表和文本中的混合出口均为 310 K、90000 Pa、3 mol/s、567.615 J/mol；不将当前温度加权近似解释为总焓守恒。
 - [同域 Mixer 回归](../../../apps/radishflow-studio/src/studio_gui_shell/tests/canvas/mixer.rs) 保留既有连接 / 保存 / 审阅覆盖，并验证流量从 2:1 改为 1:1 后旧结果不可导出；保存重开重跑得到 315 K、2 mol/s、甲烷 0.65，Mixer 产出与 Flash 消费引用相等，输出不改工程文件。
 - Windows / Linux 原生路径、多来源歧义逐项实窗、零流量边界和独立物理准确性不在本轮实窗结论内。详细验证与文件证据见 [W38](../../devlogs/2026-09/2026-W38.md#2026-09-14-b2-4-mixer-双进料建模与结果联动)。
+
+## 闪蒸后混合
+
+[QS1 Q8 示例](../../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)采用无回路计划。Flash Drum 与 Mixer 之间有两股独立物流。调度时 Mixer 只需等待 Flash Drum 完成一次，运行时必须消费两股真实出口。
+
+1. 可直接打开示例。自行搭建时选择二元烃 Lite，放置 Feed → Flash Drum → Mixer。Feed 为 300 K、650000 Pa、5 mol/s，甲烷和乙烷摩尔分数为 0.2、0.8。Flash 设为 300 K、650000 Pa，Mixer 出口设为 650000 Pa。
+2. 接好 Feed 与 Flash，创建液、汽两股出口。选中液相流股，在检查器点「选择目标端口…」，选择 `mixer-1:inlet_a` 并确认重连。选中汽相流股，若只剩 `mixer-1:inlet_b`，点「重连流股」。两入口接好后创建混合出口。
+3. 按 F5。结果表应有四股物流、三个步骤。Flash 的产出和 Mixer 的消费都应包含 `stream-flash-1-liquid`、`stream-flash-1-vapor`。两股流量约为 4.25804 和 0.741963 mol/s。用未舍入的流量乘各自摩尔分数，合计甲烷 1 mol/s、乙烷 4 mol/s，与进料和产品相符。
+4. 保存重开后先核对端口和流股 ID。此时没有求解快照，再按 F5 复算。可用[同一文件的 CLI v4 回执](../../reference/headless-cli-v4-v6.md#闪蒸后混合的无回路结果)对照四股物流。
+
+[macOS 验收记录](../../devlogs/2026-12/2026-W50.md#2026-12-13-qs1-q8-闪蒸后混合)覆盖两相物料收支。该计划仍用流量加权温度，验收不覆盖绝热混合或物性精度。

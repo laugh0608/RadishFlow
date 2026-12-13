@@ -242,7 +242,7 @@ D01—D05 已获所有者明确批准并实施；本轮没有新增依赖或工�
 | Q5 | α=0.9 / 0.95 / 0.99，预算 500 | 前两者通过双残差门槛，回流各组分与解析值的最大绝对误差分别不超过 `1e-9 / 2e-9 mol/s`。0.99 必须返回迭代上限失败，无当前成功值。[macOS 与 CLI v4 对照及预算边界](../../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界) |
 | Q6 | α=1、额外回流量 / 产品目标、非有限值、负初值或非正尺度 | 区分无有限解、过规格、能力不足和非法数值。保留模型和全部约束。[初值与尺度的 macOS 和 CLI v4 验收](../../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压回流初值与尺度草稿保护) |
 | Q7 | 两个串联循环 SCC：α1=0.6，α2=0.25 | 第二段新鲜输入为第一段产品 f；第二回流 `(11/15,14/15)`、总量 `5/3 mol/s`，最终产品仍为 f；块序正确。第二块失败时第一块不得单独发布 |
-| Q8 | Flash 两条相出口同时入同一 Mixer 的合法无环结构；自环 / 两单元旧拒绝 | [核心拓扑](../../../crates/rf-solver/src/partitioned/tests/graph.rs)已验四股连接、Flash 到 Mixer 的一个单元依赖、三步顺序和原循环拒绝。待按[建模与求解专题](../flowsheet-modeling-and-solve.md#接下来的事项)核对两条相流股的实际消费、保存重开与复算 |
+| Q8 | Flash 两股相出口汇入同一 Mixer 的无回路计划，自环和两单元环仍拒绝 | [核心](../../../crates/rf-solver/src/partitioned/tests/graph.rs)已验四股连接、一个单元依赖、液汽交换入口后的实际消费及原循环拒绝。[macOS 与 CLI v4](../../devlogs/2026-12/2026-W50.md#2026-12-13-qs1-q8-闪蒸后混合)已验[两相示例](../unitops/mixer.md#闪蒸后混合)的三步执行、逐组分收支、保存重开和复算 |
 | Q9 | 改 UnitId / 插入顺序、流股重命名、错误显式 tear | 计划对集合 / 边语义稳定，展示名不充当身份；不同合法同层顺序不改变物理解。CLI v4 与 Studio 已核对[同名定位](../runtime-messages/scenarios-and-acceptance.md#q9-同名流股与重开)与[块外撕裂](../runtime-messages/scenarios-and-acceptance.md#q9-块外撕裂) |
 | Q10 | 各核心安全点取消、局部 / flash / 物性、复核及下游失败 | 核心仅全部通过才返回成功；失败保留实际调用 / 阶段与诊断块。[下游 Heater 衡算失败](../runtime-messages/scenarios-and-acceptance.md#q10-两块复核后的下游失败)已用普通工程输入对照 CLI v4；Studio 两行摘要、诊断定位与恢复重跑通过 macOS 实窗验收。后发 / 重复回执、会话 / 计划身份、worker 名额等应用验收归 QS1-C |
 | Q11 | 类型化 Splitter 参数、旧格式写保护、六类原模型历史 / roundtrip | 比例是唯一物理参数。v1 / v2 / v3 写入和直接文件 serde 拒绝新能力。原六类创建、撤销、重做和往返保留。A/B 阶段未开放的 Splitter 创建已由 [QS1-C](recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)接入，使用 v4 保存 |

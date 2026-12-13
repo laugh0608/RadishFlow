@@ -372,10 +372,8 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [ ] [Q8](modeling/recycle-and-block-execution.md#验证矩阵) 在 macOS 用无回路计划核对 Flash 两股相出口汇入同一 Mixer。
-  1. 用两相工况搭建 Feed → Flash Drum → Mixer。液、汽出口以不同 ID 接到两个入口，保留四股物流。
-  2. 按 F5 核对三个单元各执行一次，Mixer 消费两股实际出口。核对产品与进料的总量和逐组分流量。
-  3. 保存重开后复核 ID 和端口，再运行并对照同一文件的 CLI v4 回执。保留旧无回路计划对自环和两单元环的拒绝。
+- [ ] 用[闪蒸后混合](unitops/mixer.md#闪蒸后混合)复核单相切换。CLI v4 已对照 300 K 下全流程压力为 100000 和 1000000 Pa 的副本。macOS 待验零流量出口仍连接、缺席相不显示焓或相行，恢复 650000 Pa 后重开复算两相结果。
+- [x] macOS [Q8 两股相出口进入同一 Mixer](../devlogs/2026-12/2026-W50.md#2026-12-13-qs1-q8-闪蒸后混合)已验逐股消费、三步顺序、逐组分收支、保存重开与 CLI v4 对照。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
 - [x] macOS [Q3 同股重复被拒后保留原工程与 Current](../devlogs/2026-12/2026-W50.md#2026-12-13-重复撕裂绑定与原工程保护)。空绑定和同块不同股仍可打开、纠正。已验[失效 ID 改绑](../guides/author-small-cases.md#改绑已不存在的撕裂流股)、撤销、重做、保存重开与复算。
 - [x] macOS 已验[撕裂后仍有环](../guides/author-small-cases.md#恢复串联回流)、[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。
 - [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)、[初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)、[零流](../guides/author-small-cases.md#核对零回流与零进料)、[高回流与预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)、[失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)及[断开后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[分项记录与 CLI v4 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)

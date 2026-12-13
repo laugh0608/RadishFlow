@@ -1,6 +1,6 @@
 # Flash Drum 闪蒸罐专题
 
-更新时间：2026-12-07
+更新时间：2026-12-13
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -35,6 +35,7 @@
 - `Flash Drum(inlet/liquid/vapor)` canonical material ports。
 - Unit Inspector 覆盖 `outlet_temperature_k` 和 `outlet_pressure_pa`，语义为 flash T/P。
 - 参数提交同步 liquid / vapor outlet 模板。
+- 两股出口可[显式接入同一 Mixer](mixer.md#闪蒸后混合)。无回路计划保留两股物流的独立 ID，并把实际计算出的液、汽相状态交给各自入口。
 - `TP Flash` 结果包含 overall / liquid / vapor 相态和 enthalpy。
 - 双出口已验证固定 K TP 的精确泡露点与正微相。即使窗口为 `two_phase`，缺席侧仍交付零流量、空相列表和无泡露点窗口。存在的相按 TP 相状态物化，保留正微量出口流量。相分率失败诊断定位到实际执行 TP 的单元和关联流股。[正式接入](../../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-正式接入) · [结果契约](../../reference/solve-snapshot-results.md#3-flash-outlet)
 

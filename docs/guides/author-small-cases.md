@@ -92,7 +92,7 @@ Flash Drum -> liquid / vapor
 | Mixer | outlet pressure | `90000 Pa` |
 | Flash Drum | flash temperature / pressure | `300 K` / `85000 Pa` |
 
-如果单元检查器里已经显示 outlet stream 模板值或内置默认值，但对应 unit parameter 还没有显式写入项目，仍需要提交一次该字段；即使输入值和当前显示值相同，提交也会写入正式单元参数。字段来源与 readiness 关系见 `docs/reference/units-and-conventions.md`。
+检查器显示的模板值或默认值可能尚未写入工程。即使数值不变，也要提交尚未写入的必填参数。见[运行前必填输入](../reference/units-and-conventions.md#studio-运行前必填输入)。
 
 10. 在 `流程图` 或 `流程运行` 上下文工具栏点击 `运行当前流程`。
 11. 在顶部 `流程结果` screen、右侧 `模块结果` 和底部 `结果表` 检查收敛结果；底部表应同时显示流股结果和单元最新步骤。
@@ -118,6 +118,8 @@ Official demo case 的结果核对路径：
 | Flash step | `flash-1` 消费 `stream-mix-out`，产出 `stream-liquid`、`stream-vapor` |
 | Flash 分割 | liquid 与 vapor 均为非零流量，二者总摩尔流量之和等于 `stream-mix-out` |
 | 相态 / 焓值 | liquid outlet 应有 Liquid phase row，vapor outlet 应有 Vapor phase row；两股 flowing outlet 都应带 `H`，窗口 `phase_region` 为 two-phase |
+
+若要把 Flash 的液、汽出口分别接入下游同一 Mixer，见[闪蒸后混合](../topics/unitops/mixer.md#闪蒸后混合)。
 
 ## Heater-Flash 小案例
 

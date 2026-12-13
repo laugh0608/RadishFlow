@@ -56,6 +56,14 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 [运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。公开工程按默认比例 0.6 运行，迭代 48 次、独立复核 1 次，局部调用 102 次。[固定温压回流对照记录](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
 
+### 闪蒸后混合的无回路结果
+
+[工程 v2 示例](../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)使用默认无回路计划。[CLI v4 请求模板](../../examples/automation/run-feed-flash-mixer-v4.request.template.json)指定工程修订 2、计划修订 0。复制模板，将 `flow_resources` 指向有效的二元烃 Lite 缓存和索引。相对路径以请求文件所在目录为准。对照另存的文件时，用 `query` 获取该文件的工程身份、原始字节 SHA-256 和修订，再更新请求。
+
+执行 `radishflow-studio --headless execute <请求文件>` 后，核对 `flow_plan` 的 `ready=true`、方法 `radishflow.acyclic-sm/1` 及 `flow` 的 `status=current`、`execution_kind=acyclic_sm`。从 `fields[].variable` 按 `target.object.stream` 和 `target.field` 读取 `molar_flow` 与 `{"mole_fraction":"methane"}` 等字段，按流股计算各组分摩尔流量。示例的液、汽两股均有正流量，产品为 5 mol/s。
+
+响应中的 `steps` 对应请求动作。无回路结果的单元顺序与实际消费引用在 [Studio 结果表](../topics/unitops/mixer.md#闪蒸后混合)核对。另起进程查询仍为 `missing`。
+
 ### 区分工程读取、计划配置与运行失败
 
 以下情形针对已知能力的工程 v4、固定温压分块计划和 CLI v4。查询 `results` 时用 `flow_plan` 查看已应用计划，用 `flow` 查看本次请求的结果资格。下表中的运行失败以资源可用且已启动求解为前提。
