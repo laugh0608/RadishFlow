@@ -254,6 +254,8 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 
 「流程结果」和运行审阅区只能复制或导出同一份 Current 快照。缺少结果或结果过期时先运行，求解失败时到「流程运行」查看诊断。若提示计划草稿阻止输出，先应用或放弃草稿。「上次复制」与「上次导出」显示当时的快照 ID，当前能否输出以本次结果状态为准。
 
+切换「查看运行」只改变步骤审阅。导出仍取当前快照，运行号与成功快照序号可能不同。
+
 文本头包含快照 ID、`sequence`、`document_revision`、`display_units` 和 `number_format`。正文包含以下内容。
 
 - 流股摘要
