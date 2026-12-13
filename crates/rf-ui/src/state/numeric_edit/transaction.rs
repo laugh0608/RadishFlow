@@ -158,6 +158,12 @@ impl WorkspaceState {
             .collect();
         for (key, validation) in updates {
             if let Some(DraftValue::Numeric(session)) = self.drafts.fields.get_mut(&key) {
+                // A focus-only session has no candidate to reconcile. Retire its generation
+                // so the next projection reads the new committed value and display unit.
+                if validation == Err(NumericEditError::FieldConflict) && session.is_pristine() {
+                    self.drafts.fields.remove(&key);
+                    continue;
+                }
                 session.validation = validation;
                 if session.validation.is_ok() {
                     session.baseline_revision = self.document.revision;
