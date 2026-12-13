@@ -13,6 +13,12 @@ pub(super) fn variable_for_draft_key(
     draft_target(key).and_then(|target| target.variable(document))
 }
 
+enum ProblemSelectionFocus {
+    None,
+    Restore,
+    Widget(egui::Id),
+}
+
 pub(super) struct ModelingProblemsState {
     pub recommendations: ModelingRecommendationSession,
     pub recommendation_ui: super::modeling_recommendations::RecommendationUiState,
@@ -23,7 +29,7 @@ pub(super) struct ModelingProblemsState {
     field_page: bool,
     embedded_fields: bool,
     runtime_details: bool,
-    restore_selection: bool,
+    selection_focus: ProblemSelectionFocus,
 }
 
 impl ModelingProblemsState {
@@ -38,7 +44,7 @@ impl ModelingProblemsState {
             field_page: false,
             embedded_fields: false,
             runtime_details: false,
-            restore_selection: false,
+            selection_focus: ProblemSelectionFocus::None,
         }
     }
 
@@ -73,6 +79,24 @@ impl ModelingProblemsState {
 
     pub fn select_problem(&mut self, key: Option<SpecificationProblemKey>) {
         self.selected = key;
+        self.selection_focus = ProblemSelectionFocus::None;
+    }
+
+    fn track_selection_focus(&mut self, response: &egui::Response) {
+        // Undo/redo can replace a row with its resolution notice and back.
+        // Transfer focus only if it still belongs to the previous widget.
+        let restore = match self.selection_focus {
+            ProblemSelectionFocus::None => false,
+            ProblemSelectionFocus::Restore => true,
+            ProblemSelectionFocus::Widget(previous) => {
+                previous != response.id && response.ctx.memory(|m| m.has_focus(previous))
+            }
+        };
+        if restore {
+            response.scroll_to_me(None);
+            response.request_focus();
+        }
+        self.selection_focus = ProblemSelectionFocus::Widget(response.id);
     }
 
     pub fn checks(&self) -> &ModelingCheckSession {
@@ -83,10 +107,9 @@ impl ModelingProblemsState {
         self.recommendations.replace_document(document);
         self.recommendation_ui = Default::default();
         self.show_run_draft_notice = false;
-        self.selected = None;
+        self.select_problem(None);
         self.clear_destination();
         self.runtime_details = false;
-        self.restore_selection = false;
     }
 }
 
@@ -132,7 +155,7 @@ impl ReadyAppState {
         self.modeling_problems.field_page = false;
         self.modeling_problems.embedded_fields = false;
         self.modeling_problems.runtime_details = false;
-        self.modeling_problems.restore_selection = true;
+        self.modeling_problems.selection_focus = ProblemSelectionFocus::Restore;
         self.screen = StudioShellScreen::Workbench;
         self.bottom_drawer_tab = StudioShellBottomDrawerTab::Diagnostics;
     }
@@ -486,10 +509,7 @@ impl ReadyAppState {
                             .wrap()
                             .sense(egui::Sense::focusable_noninteractive()),
                     );
-                    if std::mem::take(&mut self.modeling_problems.restore_selection) {
-                        response.scroll_to_me(None);
-                        response.request_focus();
-                    }
+                    self.modeling_problems.track_selection_focus(&response);
                 }
                 for entry in entries {
                     let selected = self.modeling_problems.selected.as_ref() == Some(&entry.key);
@@ -507,14 +527,14 @@ impl ReadyAppState {
                             ui.add(egui::Button::new(label).selected(selected).wrap())
                         })
                         .inner;
-                    if selected && self.modeling_problems.restore_selection {
-                        response.scroll_to_me(None);
-                        response.request_focus();
-                        self.modeling_problems.restore_selection = false;
-                    }
-                    if response.clicked() {
+                    let activated = response.clicked();
+                    if activated {
                         self.modeling_problems.recommendation_ui.review = None;
-                        self.modeling_problems.selected = Some(entry.key);
+                        self.modeling_problems.select_problem(Some(entry.key));
+                        response.request_focus();
+                    }
+                    if selected || activated {
+                        self.modeling_problems.track_selection_focus(&response);
                     }
                 }
             });
