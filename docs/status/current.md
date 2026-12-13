@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 ## 用途
 
@@ -35,7 +35,7 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 用固定工具链在本机 macOS 验证核心与 Studio。CAPE-OPEN 互操作按需用真实 PME。
 
-### 最近进展（截至 2026-12-12）
+### 最近进展（截至 2026-12-13）
 
 - [PR #22](https://github.com/laugh0608/RadishFlow/pull/22) 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`96849765`）。
 - AF4／AF5 已验 macOS 回路定位、复算与运行号、快照更换时的复制和导出，以及独立物料诊断返回与复制。
@@ -43,7 +43,7 @@
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
 - [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
 - [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂纠错、串联恢复、零流、初值与尺度草稿、高回流收敛与失败恢复。
+- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂纠错、串联恢复、零流、初值与尺度草稿、高回流与失败恢复。已验同股重复被拒后保留原快照及失效 ID 改绑。
 - Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
 - S-09、Q7、Q9 已验，Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
 - macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] macOS [验证同股重复绑定被拒后保留原工程与结果](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
+- [ ] macOS [QS1 Q8 核对 Flash 两股出口汇入同一 Mixer，重开复算并对照 CLI](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -116,7 +116,7 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 12 日](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)通过 2,595 项，跳过 1 项。
+- macOS [12 月 13 日复核](../devlogs/2026-12/2026-W50.md#2026-12-13-qs1-验证矩阵复核)通过 2,599 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
@@ -145,6 +145,6 @@ macOS 现有图形依赖链中的 `block 0.1.6` 仍有未来 Rust 兼容性警�
 
 ## 更新规则
 
-- 本文档只维护当前状态、当前优先级、临时验证基线、当前不推进项和最近必要事实。
-- 长期协作规则进入 Agent 协作指南；功能和领域细节进入专题；历史过程和命令级证据进入周志或记录。
-- 完成重要开发或维护步骤后，先更新对应专题或治理文档，再同步本文档中仍需保留的当前摘要。
+- 本文只维护现状、优先级、临时基线与暂缓项。
+- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录。
+- 先更新专题或治理文档，再同步这里的摘要。

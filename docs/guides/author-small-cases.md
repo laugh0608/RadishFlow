@@ -1,13 +1,12 @@
 # Author Small Cases
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
 ## 用途
 
 跑通内置示例后，可从 Studio 首页按任务清单搭建 [Mixer-Flash](#mixer-flash-小案例) 和 [Heater-Flash](#heater-flash-小案例)，或用「新建项目」手工搭建[固定温压回流](#从空白工程搭建固定温压回流)。
-本文不涉及向导设计、自动建模、自由连线、自动布线、完整参数表、报表系统或发布计划。
 
 ## 作者入口是什么
 
@@ -26,18 +25,18 @@
 空白项目不会预写默认物性包或默认组分。开始放置单元前，先完成项目级输入选择：
 
 - 在顶部「物性」页选择内置包，在「项目组分」按名称、分子式或 ID 搜索。例如输入 `CH4` 可找到甲烷。选择包和至少一个工程组分后可进入流程图建模。
-- 左侧 `项目` 面板显示当前物性包 label 和 `项目组分` 摘要，供建模时扫读；项目级输入编辑仍以独立 `物性` 页和同一 command surface 为准。
+- 左侧「项目」显示物性包与组分摘要，编辑请到「物性」页。
 - 界面中选择 `二元烃 Lite` 会写入稳定 id `Flowsheet.thermo.property_package_id = "binary-hydrocarbon-lite-v1"`。
 - 所选组分写入 `Flowsheet.components`，供流股检查器添加组成条目。移除工程组分前，可在物性页查看仍引用它的流股。已提交的零摩尔分数也算引用。
 - Feed composition 的数值修改仍在选中对应 stream 后，通过右侧 `检查器` 的字段草稿、`Normalize composition` 和提交命令完成。
 
-小案例作者入口会直接进入 Workbench 并打开左侧 `模块` 清单；如果尚未选 package / 项目组分，先从顶部 `物性` 返回独立物性页完成选择，再通过 `进入流程图建模` 或顶部 `流程图` 回到建模工作台。
+选好物性包和组分后，点「进入流程图建模」或「流程图」返回工作台。
 
 只选甲烷的工程可以保存、重开并继续编辑。使用「二元烃 Lite」运行无回路序贯流程时，每股 Feed 的出口组成都需要甲烷和乙烷两项。若拓扑有效且包清单可用，「流程运行」会显示有差异的进料股数。点击后可定位到具体流股。对于纯甲烷进料，先在工程中选入乙烷，再逐股显式添加零分数乙烷。修正后手动运行即可核对结果。[求解前核对进料组成](../topics/property/component-catalog-and-selection.md#求解前核对进料组成)
 
 ## β 第二刀验收口径
 
-下面两条案例用于验收“建模输入能力 v0”，重点不是自动生成流程，而是确认用户能用受控输入能力复现 official demo case：
+以下两例验证能否手工复现内置示例。
 
 - 项目级输入必须显式选择 `二元烃 Lite`、methane、ethane；项目文件中对应稳定 id 为 `binary-hydrocarbon-lite-v1`。
 - Feed composition 和 Unit 参数必须通过 Inspector draft / commit / normalize 进入项目。
@@ -46,12 +45,12 @@
 
 ## 结果核对与案例说明 v0
 
-本节面向已经运行成功的用户，说明如何把结果从“有数值”核对到“路径、相态和焓值都可解释”。这里的 official demo case 指仓库内置示例文件：
+运行成功后，可对照以下内置示例核查流股、相态和焓值。
 
 - `examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json`
 - `examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json`
 
-Home 作者入口从空白项目复现时，流股 ID 会按当前 canvas 生成，例如 `stream-feed-1-outlet`、`stream-heater-1-outlet`、`stream-mixer-1-outlet`。这些 ID 不需要和 official demo 文件完全相同；核对时看同一类对象和同一条 `SolveSnapshot` 链路：
+空白项目的流股 ID 由画布生成，例如 `stream-feed-1-outlet`、`stream-heater-1-outlet`、`stream-mixer-1-outlet`。ID 可能与示例不同。按对象和连接核对同一次 `SolveSnapshot`。
 
 - `Streams`：关键输入流股、非 flash 中间流股、flash outlet 的 `T / P / F / H / composition / phases / bubble_dew_window`
 - `Review`：按 source / intermediate / terminal stream 分组，并汇总 latest unit results 的消费 / 产出流股
@@ -250,6 +249,8 @@ Official demo case 的结果核对路径：
 
 ### 纠正同块的多条撕裂绑定
 
+若项目打开失败，错误指向 `tears[1].streamId` 且提示 `duplicate stream identity`，说明同一流股被重复列入计划。请在生成副本的一端去重后重新打开。原工作区和当前结果仍保留。以下步骤用于可打开的两股不同流股。
+
 1. 在[固定温压回流工程]副本中再绑定 `s-circulation` 并应用。同块只能绑定一股，两种顺序按 F5 都会失败。
 2. 保留从 `splitter-1.outlet_a` 返回 Mixer 的 `s-recycle`，只在 `s-circulation` 下点「移除此绑定」。保留两股连线。
 3. 误删回流绑定时，用「添加撕裂流股绑定…」重选 `s-recycle`。只剩回流绑定后，应用并按 F5，核对回流 7.5 mol/s、产品 5 mol/s。
@@ -265,6 +266,12 @@ Official demo case 的结果核对路径：
 1. 在[固定温压回流工程]副本的「流程运行」里，点 `s-recycle` 下的「移除此绑定」。保留连线，应用、保存并重开。
 2. `mixer-2`、`splitter-1` 缺少绑定，按 F5 无正式结果。用「添加撕裂流股绑定…」选 `s-recycle`，核对 `splitter-1.outlet_a → mixer-2.inlet_b`。
 3. 应用前，运行和保存仍用未绑定的计划。点「应用计划」后保存并按 F5，核对 48 次迭代和 1 次独立复核。
+
+### 改绑已不存在的撕裂流股
+
+1. 若「流程运行」显示「失效的流股 ID」，先核对计划记录的端口。流股仍在、只断了连线时，按下节复接。
+2. 在失效条目点「改绑回流流股…」。例如将 `s-old-return` 改绑到 `splitter-1.outlet_a → s-recycle → mixer-2.inlet_b`。没有候选时检查实际连接和其他绑定。若有数值草稿，先应用或放弃。
+3. 核对初值和尺度，点「应用计划」再按 F5。应用前，运行和保存仍用旧 ID。保存修复后的计划，重开后须重新运行。
 
 ### 接回断开的撕裂流股
 
@@ -324,8 +331,6 @@ Official demo case 的结果核对路径：
 
 ## 常见误解
 
-- 作者入口不是自动建模系统：它只打开空白项目和清单。
-- 任务清单不是文档语义：它只从当前 canvas / solve snapshot 推导状态。
 - 本文“接受 `Connect stream` / `Create stream`”均指先打开预览、核对端点或完整模板，再显式接受。Canvas 点击或 Tab 只进入预览；有草稿或预览已过期时不能提交。接受后经正式文档命令写回一次，忽略不消除输入问题，也不自动运行。
 - 单元参数必须显式提交；仅在输入框中修改草稿不会改变运行结果。
 - 如果拓扑已完成但 Feed composition 未提交，普通 Studio 入口会先以“模型输入未完成”阻断，并聚焦到该 Feed outlet stream；`solver.step.stream_input` 仍保留给已经进入求解阶段的流股输入失败或外部不一致项目诊断。

@@ -1,6 +1,6 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-12-12
+更新时间：2026-12-13
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
@@ -64,6 +64,7 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 | --- | ---: | --- |
 | 工程中 `simulation.steadyStatePlan.tears` 缺失、为 `null` 或含重复 `streamId` | 2 | `error.stage = project`，`invalid_project`。未执行步骤或查询 |
 | 循环块没有绑定，例如 `tears: []` | 查询 0，运行 4 | 工程可读。计划 `ready = false`，`not_ready.code` 为 `solver.partitioned.missing_tear`。运行后 `flow` 取得装配失败诊断 |
+| 绑定的流股 ID 在工程中不存在 | 查询 0，运行 4 | `solver.partitioned.missing_tear_stream`。诊断的 `stream_ids` 和 `ports` 来自计划，不能用来证明实际连接。装配失败时迭代、复核和局部调用均为 0。[修复前后对照](../devlogs/2026-12/2026-W50.md#2026-12-13-失效撕裂流股改绑与复算) |
 | 同一循环块绑定两股不同流股 | 运行 4 | `solver.partitioned.multiple_tears` 指向按配置顺序遇到的第二股。两个串联循环块可各绑定一股 |
 | 切开所选流股后仍有环 | 运行 4 | `solver.partitioned.remaining_cycle` 的 `unit_ids` 为原块成员，`stream_ids` 标出所切流股，`ports` 为空。要核对端口须另看正式绑定和实际连接 |
 | `configure_flow_plan` 提交负组分初值或非正尺度 | 3 | 步骤被拒，`error.details.code` 为 `solver.partitioned.invalid_component_value`。已应用计划及原有 Current 结果保留，后续步骤不执行 |
