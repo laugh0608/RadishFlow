@@ -100,7 +100,7 @@ fn key_event(key: egui::Key, modifiers: egui::Modifiers) -> egui::Event {
     }
 }
 
-fn numeric_frame(
+pub(super) fn numeric_frame(
     app: &mut ReadyAppState,
     ctx: &egui::Context,
     key: &str,

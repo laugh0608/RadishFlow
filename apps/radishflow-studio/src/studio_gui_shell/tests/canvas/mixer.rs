@@ -720,7 +720,87 @@ fn lowering_only_flash_pressure_requires_an_explicit_mixer_repair_and_rerun() {
     fs::remove_file(config.project_path).unwrap();
 }
 
-fn run_and_locate_mixer_pressure_conflict(app: &mut ReadyAppState) {
+#[test]
+fn undo_and_redo_mixer_repair_require_fresh_diagnostics_and_a_new_snapshot() {
+    use crate::studio_gui_shell::tests::numeric_edits::numeric_frame;
+
+    let config = flash_mixer_config();
+    let mut app = ready_app_state(&config);
+    commit_unit_parameter(
+        &mut app,
+        "flash-1",
+        "unit:flash-1:outlet_pressure_pa",
+        "100000",
+    );
+    let conflict = app.platform_host.document().flowsheet.clone();
+    let original_action = run_and_locate_mixer_pressure_conflict(&mut app);
+    let key = "unit:mixer-1:outlet_pressure_pa";
+    commit_unit_parameter(&mut app, "mixer-1", key, "100000");
+    // The native field regains focus after Apply. This begins a session without typing.
+    numeric_frame(&mut app, &egui::Context::default(), key, true, vec![]);
+    let rf_ui::DraftValue::Numeric(session) =
+        &app.platform_host.modeling_inputs().workspace.drafts.fields[key]
+    else {
+        panic!("expected the focused pressure field");
+    };
+    assert!(!session.is_pending());
+    let pressure = session.variable().clone();
+    let corrected = app.platform_host.document().flowsheet.clone();
+    let liquid_absent = Some(rf_types::PhaseLabel::Liquid);
+    let first = solve_flash_mixer(&mut app, 650_000.0, 100_000.0, liquid_absent);
+    app.save_project();
+
+    app.dispatch_ui_command("edit.undo");
+    let undone = app.platform_host.snapshot().window_model();
+    assert_eq!(app.platform_host.document().flowsheet, conflict);
+    assert_eq!(undone.runtime.workspace_document.revision, 5);
+    assert_stale_solve_snapshot_notice(&undone, &first);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let field = workspace.numeric_field_presentation(&pressure).unwrap();
+    assert_eq!(field.text, "650000");
+    assert_eq!(field.text, field.committed_text);
+    assert_eq!(workspace.drafts.pending_count(), 0);
+    assert!(!original_action.result_is_current(workspace));
+    assert_eq!(app.current_run_diagnostic_port("mixer-1"), None);
+    // Focusing the conflicting committed value must still allow the solver to diagnose it.
+    numeric_frame(&mut app, &egui::Context::default(), key, true, vec![]);
+    let fresh_action = run_and_locate_mixer_pressure_conflict(&mut app);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert!(fresh_action.result_is_current(workspace));
+    assert!(!original_action.result_is_current(workspace));
+
+    app.dispatch_ui_command("edit.redo");
+    assert_eq!(app.platform_host.document().flowsheet, corrected);
+    assert_eq!(app.platform_host.document().revision, 6);
+    assert_stale_solve_snapshot_notice(&app.platform_host.snapshot().window_model(), &first);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let field = workspace.numeric_field_presentation(&pressure).unwrap();
+    assert_eq!(field.text, "100000");
+    assert_eq!(field.issue, None);
+    assert!(!fresh_action.result_is_current(workspace));
+    assert_eq!(app.current_run_diagnostic_port("mixer-1"), None);
+    let export = config.project_path.with_extension("txt");
+    app.export_solve_snapshot_to_path(&first, export.clone());
+    assert!(!export.exists());
+    let second = solve_flash_mixer(&mut app, 650_000.0, 100_000.0, liquid_absent);
+    assert_eq!(second.document_revision, 6);
+    assert_eq!(second.sequence, first.sequence + 1);
+    assert_same_flash_mixer_results(&first, &second);
+    app.export_solve_snapshot_to_path(&first, export.clone());
+    assert!(!export.exists());
+    app.export_solve_snapshot_to_path(&second, export.clone());
+    assert_eq!(
+        fs::read_to_string(&export).unwrap(),
+        second.light_text_export().unwrap()
+    );
+    fs::remove_file(export).unwrap();
+    let _ = fs::remove_file(studio_layout_path_for_project(&config.project_path));
+    fs::remove_file(config.project_path).unwrap();
+}
+
+fn run_and_locate_mixer_pressure_conflict(
+    app: &mut ReadyAppState,
+) -> radishflow_studio::StudioGuiWindowCommandActionModel {
     use crate::studio_gui_shell::flow_diagnostics::RunDiagnosticSurface;
 
     let before = app.platform_host.document().clone();
@@ -758,6 +838,7 @@ fn run_and_locate_mixer_pressure_conflict(app: &mut ReadyAppState) {
         failed.workspace_document.has_unsaved_changes
     );
     assert_eq!(app.platform_host.document(), &before);
+    action
 }
 
 fn solve_flash_mixer(
