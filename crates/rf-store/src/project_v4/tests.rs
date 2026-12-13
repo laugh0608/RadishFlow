@@ -104,7 +104,8 @@ fn explicit_vectors_and_empty_incomplete_plan_roundtrip() {
 fn blank_and_repeated_tear_stream_ids_are_distinct_format_errors() {
     let mut plan = serde_json::to_value(recycle()).unwrap();
     let mut second = plan["tears"][0].clone();
-    second["sink"]["port"] = json!("inlet_b");
+    second["sink"]["port"] = json!("inlet_a");
+    assert_ne!(second["sink"], plan["tears"][0]["sink"]);
     plan["tears"].as_array_mut().unwrap().push(second);
     let error = serde_json::from_value::<StoredFlowPlan>(plan.clone()).unwrap_err();
     assert!(
