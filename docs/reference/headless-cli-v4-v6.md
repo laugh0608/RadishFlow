@@ -64,6 +64,21 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 响应中的 `steps` 对应请求动作。无回路结果的单元顺序与实际消费引用在 [Studio 结果表](../topics/unitops/mixer.md#闪蒸后混合)核对。另起进程查询仍为 `missing`。
 
+### 连续调压与重算
+
+[调压模板](../../examples/automation/sweep-feed-flash-mixer-pressure-v4.request.template.json)沿用上述工程与缓存配置。在同一请求中执行四次 `run_flow` 和九次 `write`，只修改内存里的压力。按 [Studio 操作顺序](../topics/unitops/mixer.md#切换单相并恢复两相)先降至 100000 Pa，升到 1000000 Pa，再恢复 650000 Pa。
+
+复制模板并配好相对路径后运行 `radishflow-studio --headless execute <请求文件>`。按步骤 ID 读取各自的 `result`，末尾的 `flow` 查询只对应最后一次运行。
+
+| 步骤 ID | 工程修订 | 运行序号 | 本例字段数 | 核对项 |
+| --- | ---: | ---: | ---: | --- |
+| `two_phase` | 2 | 1 | 44 | 保存两股相出口与产品的初始数值 |
+| `vapor_only` | 5 | 2 | 36 | 液相出口零流量 |
+| `liquid_only` | 8 | 3 | 36 | 汽相出口零流量 |
+| `restored` | 11 | 4 | 44 | 与初始目标、单位和数值逐项相同 |
+
+每个字段的 `variable.source.revision` 和 `sequence` 应属于本轮。零流量侧保留温度、压力、流量及两项总体组成，不返回该股的相分率、相焓和相组成。按流股 ID 与字段识别相状态，表中数量只适用于本例。另起进程重查原件仍为修订 2、`missing`。
+
 ### 区分工程读取、计划配置与运行失败
 
 以下情形针对已知能力的工程 v4、固定温压分块计划和 CLI v4。查询 `results` 时用 `flow_plan` 查看已应用计划，用 `flow` 查看本次请求的结果资格。下表中的运行失败以资源可用且已启动求解为前提。
