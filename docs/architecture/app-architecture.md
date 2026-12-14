@@ -1,8 +1,8 @@
 # App Architecture
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 
-> 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
+> 记录现行 `egui` 契约。[应用层抽离](overview.md#2026-12-14-底座重构与路线决策已确认尚未开工)和 [Tauri 2 原型](studio-ui-topic-plan.md)尚未开工。优先级见[当前状态](../status/current.md)。
 
 ## 当前目标
 
@@ -31,13 +31,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-桌面应用建议固定为三层协作：
+现行由 `apps/radishflow-studio`、`rf-ui` 与占位 `rf-canvas` 组成，消费 `rf-model/solver/store`。
 
-1. `apps/radishflow-studio`
-2. `crates/rf-ui`
-3. `crates/rf-canvas`
-
-并通过 `rf-model`、`rf-solver`、`rf-store` 等核心 crate 提供数据与服务。
+规划先按职责拆 [`WorkspaceState` 与 `AppState`](../../crates/rf-ui/src/state.rs)，再迁移 Studio 编排。无 GUI 的 `crates/rf-app` 统一持有文档、命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 调用同一事务和查询，禁止复制可写状态。先对照同路径重开、未提交组成、布局损坏重试和迟到结果，再扩至其他入口。
 
 ## 各层职责
 
@@ -802,41 +798,11 @@ AF5b 从领域查询投影当前结果与冻结来源，动作 / 输出使用时
 
 ## Core 与 UI 的数据边界
 
-App 不应直接操作底层求解细节，而应通过稳定的数据结构与服务入口交互。
-
-当前建议边界：
-
-- `rf-model` 提供文档级对象模型
-- `rf-store` 提供保存与加载
-- `rf-solver` 提供运行入口
-- `rf-ui` 只持有对这些能力的调用结果和展示态
-
-求解结果边界进一步补充为：
-
-- `rf-solver` 输出结果快照
-- `rf-ui` 决定如何展示快照
-- MVP 先冻结为只持久化 `StoredProjectFile` 文档真相源，不默认持久化 `snapshot_history`
-- `rf-model` 不直接吞入求解器内部态
-
-认证与授权边界进一步补充为：
-
-- `rf-ui` 持有 `AuthSessionState` / `EntitlementState`
-- `rf-store` 持久化授权缓存索引和物性包缓存元信息，但不持久化明文 token
-- `apps/radishflow-studio` 作为组合根承接两者之间的桥接，不让 `rf-ui` 直接依赖 `rf-store`
-- 项目文件继续采用用户选择路径下的单文件 `*.rfproj.json`，授权缓存与包缓存继续放在应用私有缓存根目录，不混回项目目录
-- 授权缓存索引只记录相对缓存路径和安全凭据引用，不把绝对路径和 token 明文写回项目文件
-- `rf-property-package` 装载受检包；`rf-thermo` 只消费已解析数据，不处理授权或 IO
+App 经稳定结构与服务入口消费底层：`rf-model` 提供对象模型，`rf-store` 负责项目与授权缓存持久化（不存明文 token、不把授权缓存混入单文件 `*.rfproj.json`），`rf-property-package` 装载受检包（`rf-thermo` 不做授权或 IO），`rf-solver` 输出独立 `SolveSnapshot`（默认不持久化 `snapshot_history`），`rf-ui` 持有展示态与 `AuthSessionState / EntitlementState`；由应用编排层桥接，避免 `rf-ui` 与 `rf-store` 直接互相依赖。
 
 ## 当前阶段不急着做的 UI 能力
 
-- 复杂 Dock 系统
-- 多文档标签页
-- 可停靠工具窗口
-- 复杂主题系统
-- 高级快捷键系统
-- 运行时插件化 UI
-
-这些内容未来可能需要，但当前阶段会分散地基建设注意力。
+复杂多文档标签、复杂主题、高级自定义快捷键与运行时插件化 UI 仍后置；可折叠工作区与工程表格交互随 [UI 计划](studio-ui-topic-plan.md) 新壳切片评估。
 
 ## 维护性与执行边界
 
