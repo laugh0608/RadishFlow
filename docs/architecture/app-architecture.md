@@ -820,11 +820,11 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
+- [ ] `rf-app` 首批按[重开案例](../topics/project-lifecycle-storage.md#接下来的事项)列出 `WorkspaceState`、`AppState` 和 Studio 各字段的读写方、唯一所有者与重置条件。
+
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 
 ## 其他待细化事项
-
-优先级归 AF 与当前状态，各切片维护以下契约。
 
 - 保存失败恢复、跨平台文件选择与偏好范围见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
 - Inspector 与关注清单进料批量共用 U2 草稿和正式输入事务。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。

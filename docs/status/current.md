@@ -51,7 +51,7 @@
 
 ### 下一步
 
-- [ ] 先按[应用层分工](../architecture/app-architecture.md#顶层分层)列出重开工程时各字段的所有者、提交与放弃条件，核对迁移前后的 CLI 和桌面回归案例。
+- [ ] `rf-app` 首步先整理[状态归属表](../architecture/app-architecture.md#接下来事项)与[工程重开回归清单](../topics/project-lifecycle-storage.md#接下来的事项)。记录草稿提交与放弃条件，按同一双进料案例固定 Studio 和 CLI v4 的预期结果，再评审迁移范围。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
