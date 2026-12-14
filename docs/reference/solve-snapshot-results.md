@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 
 ## 目的
 
@@ -52,7 +52,9 @@
 
 `FlowResultRecord` 包含 Acyclic(SolveSnapshot)、Partitioned(PartitionedFlowSnapshot)、Simultaneous(SimultaneousFlowSnapshot)、EquationOriented(EquationFlowSnapshot)、Mixed(MixedFlowSnapshot) 和 SinglePhaseRecycle(SinglePhaseRecycleSnapshot)。共同 `FlowSnapshotHeader` 保存来源、ID、输入 revision、sequence、状态、诊断和生产者流股。`unit_result()` 返回真实消费／产出。无回路方法从 `StepSnapshot` 提取单元结果，有回路或分区方法按各自的最终单元复核提供结果。
 
-TXT 的 `sequence` 只计已接收的成功快照。Studio 运行号取自会话记录，工程修订表示输入版本。路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找运行号。若记录不可用，路径摘要显示输入修订，图例显示快照序号和修订。[回路复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+TXT 的 `sequence` 只计已接收的成功快照。Studio 运行号来自运行记录，工程修订表示输入版本。路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找运行号。若记录不可用，路径摘要显示输入修订，图例显示快照序号和修订。[回路复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+
+[同一窗口重开原文件](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)后，运行号可继续递增，计算过程只列出本次工程会话的运行。重开前的 #4 和重开后复算的 #5 都可产生 r2、序号 1 的同名快照。复制与导出须校验当前会话的结果资格，旧操作即使快照 ID 相同也失效。
 
 「查看运行」选择审阅对象，不切换当前快照。原运行移出后须另选记录才能审阅步骤，导出仍按当前结果资格判定。[双进料复验](../devlogs/2026-12/2026-W50.md#2026-12-13-双进料原失败移出与重选)中，前两次失败，随后同一修订连续成功八次。审阅 #3 或 #10 时导出的均为 r2、序号 8 的快照。
 

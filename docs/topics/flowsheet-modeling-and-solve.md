@@ -1,6 +1,6 @@
 # 流程图建模与求解闭环
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -372,7 +372,7 @@ B0 表保留当时基线：“删除缺失”由本节覆盖，“重命名缺�
 
 ## 接下来的事项
 
-- [ ] macOS [双进料同路径重开与会话隔离](unitops/mixer.md#同路径重开后的会话隔离)。
+- [x] macOS [双进料同路径重开与会话隔离](unitops/mixer.md#同路径重开后的会话隔离)。
 - [x] macOS 已验[逐股撤销与定位](unitops/mixer.md#双进料逐股撤销与定位)、[跨运行返回及移出后重选](unitops/mixer.md#双进料原失败移出与重选)和[选包补零](unitops/feed-source.md#显式选包与进料补零)。
 - [x] macOS 已验[出口修复确认与撤销](unitops/feed-source.md#修复未绑定出口与工程撤销)、[补齐进料并重开复算](unitops/feed-source.md#补齐进料并复算)及[复算受阻后返回草稿和原端口](unitops/mixer.md#草稿阻止复算时返回编辑)。
 - [x] macOS 与 CLI v4 已验 [Mixer 降压纠错](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)、[撤销重做](unitops/mixer.md#撤销与重做压力修正)、[Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)三步顺序、逐股消费、组分收支、[单相切换与两相恢复](unitops/mixer.md#切换单相并恢复两相)及逐档保存重开。零流出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。

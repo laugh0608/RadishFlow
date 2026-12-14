@@ -1,5 +1,7 @@
 use super::*;
 
+mod reopen;
+
 const STEP_B: &str = "2  失败  ·  Feed B";
 const LOCATE_B: &str = "定位到流股组成 · stream-feed-b";
 const STALE_B: &str = "原目标无法在当前输入中确认 · 定位到流股组成 · stream-feed-b";

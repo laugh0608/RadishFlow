@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 
 ## 用途
 
@@ -35,9 +35,9 @@
 4. 基础契约中提前审查 EO / 动态 / 瞬态的扩展边界，具体物性、单元、递归分块 / recycle 和高级算法按真实场景逐步填入；每项另做物理验证。
 5. 用固定工具链在本机 macOS 验证核心与 Studio。CAPE-OPEN 互操作按需用真实 PME。
 
-### 最近进展（截至 2026-12-13）
+### 最近进展（截至 2026-12-14）
 
-- [PR #22](https://github.com/laugh0608/RadishFlow/pull/22) 六项 CI 门禁通过，已合入 `master` 并回灌 `dev`（`96849765`）。
+- [PR #23](https://github.com/laugh0608/RadishFlow/pull/23) 六项 CI 通过，`eb8364ba` 已合入 `master` 并回灌推送 `dev`。
 - AF4／AF5 已验 macOS 回路定位、复算与运行号、快照更换时的复制和导出，以及独立物料诊断返回与复制。
 - macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
@@ -53,11 +53,11 @@
 
 ### 下一步
 
-- [ ] macOS [双进料同路径重开](../topics/flowsheet-modeling-and-solve.md#接下来的事项)。
+- [ ] 建议复验[双进料带草稿重开](../topics/unitops/mixer.md#同路径重开后的会话隔离)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
-- [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回和移出后重选。
+- [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出后重选与同路径重开隔离。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
 - [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
@@ -116,7 +116,7 @@ macOS 图形依赖 `block 0.1.6` 仍有未来 Rust 兼容性警告。固定工�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 13 日全仓检查](../devlogs/2026-12/2026-W50.md#2026-12-13-双进料原失败移出与重选)通过 2,634 项，跳过 1 项。
+- macOS [12 月 14 日全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)通过 2,637 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
@@ -141,7 +141,7 @@ macOS 图形依赖 `block 0.1.6` 仍有未来 Rust 兼容性警告。固定工�
 - CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
 - 代码风格、命名和抽象判断：`docs/development/code-style.md`
 - 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W50](../devlogs/2026-12/2026-W50.md)。
+- 最新周志：[W51](../devlogs/2026-12/2026-W51.md)。
 
 ## 更新规则
 
