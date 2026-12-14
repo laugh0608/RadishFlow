@@ -23,6 +23,14 @@ fn saved_feed_a(path: &Path) -> ReadyAppState {
     app
 }
 
+fn solved_dual_feed(path: &Path) -> ReadyAppState {
+    let mut app = saved_feed_a(path);
+    add_zero(&mut app, B, "ethane");
+    assert!(app.save_project());
+    run(&mut app);
+    app
+}
+
 fn pick(app: &mut ReadyAppState, path: Option<&Path>) {
     app.project_file_picker = Box::new(TestProjectFilePicker::new(path.map(Path::to_owned)));
     app.open_project_from_picker();
@@ -56,6 +64,15 @@ fn open_without_history(app: &mut ReadyAppState, path: &Path, ctx: &egui::Contex
         .workspace
         .flow_run_qualification();
     pick(app, Some(path));
+    assert_reopened(app, path, &old, ctx);
+}
+
+fn assert_reopened(
+    app: &mut ReadyAppState,
+    path: &Path,
+    old: &rf_ui::FlowRunQualification,
+    ctx: &egui::Context,
+) {
     let new = app
         .platform_host
         .modeling_inputs()
@@ -72,6 +89,7 @@ fn open_without_history(app: &mut ReadyAppState, path: &Path, ctx: &egui::Contex
     assert!(app.run_diagnostic_navigation.is_none());
     assert!(!app.at_execution_trace_target());
     let runtime = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(runtime.workspace_document.save_state.pending_input_count, 0);
     assert!(runtime.latest_solve_snapshot.is_none() && runtime.latest_failure.is_none());
     app.open_execution_trace();
     let trace = diagnostic_frame(app, ctx, WIDTH, vec![]);
@@ -154,10 +172,7 @@ fn reused_snapshot_ids_do_not_authorize_output_after_reopen_or_switch() {
     let path = dir.path().join("dual.rfproj.json");
     let other = dir.path().join("other.rfproj.json");
     let output = dir.path().join("results.txt");
-    let mut app = saved_feed_a(&path);
-    add_zero(&mut app, B, "ethane");
-    assert!(app.save_project());
-    run(&mut app);
+    let mut app = solved_dual_feed(&path);
     let mut previous = current_snapshot(&app);
     check_aborted_opens(&mut app, dir.path());
     assert_eq!(current_snapshot(&app).result_guard, previous.result_guard);
@@ -196,4 +211,127 @@ fn reused_snapshot_ids_do_not_authorize_output_after_reopen_or_switch() {
         fs::remove_file(&output).unwrap();
         previous = current;
     }
+}
+
+fn edit_methane_fraction(app: &mut ReadyAppState, text: &str) {
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed-b");
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(
+            "stream:stream-feed-b:overall_mole_fraction:methane",
+        ),
+        text,
+    );
+}
+
+fn assert_pending_methane(app: &ReadyAppState, text: &str) {
+    let document = app.platform_host.snapshot().runtime.workspace_document;
+    let keys = rf_ui::InputDiscardScope::All.pending_keys(&document.input_edits);
+    assert_eq!(document.save_state.pending_input_count, 1);
+    assert_eq!(
+        app.describe_affected_inputs(&keys),
+        [format!("Feed B · 组分 methane 摩尔分数：{text}")]
+    );
+}
+
+#[test]
+fn composition_draft_and_committed_result_survive_cancellation_and_failed_open() {
+    let dir = PropertyPackageCacheRoot::temporary("draft-feeds").unwrap();
+    let path = dir.path().join("dual.rfproj.json");
+    let mut app = solved_dual_feed(&path);
+    app.locale = StudioShellLocale::ZhCn;
+    let saved = fs::read(&path).unwrap();
+    let original = current_snapshot(&app);
+    let expected = original.light_text_export().unwrap();
+    edit_methane_fraction(&mut app, "1e-");
+    let edited = app.project_departure_checkpoint();
+
+    let assert_retained = |app: &ReadyAppState, level| {
+        assert_eq!(app.project_open.notice.as_ref().unwrap().level, level);
+        assert!(app.project_open.pending_confirmation.is_none());
+        assert_eq!(app.project_departure_checkpoint(), edited);
+        assert_pending_methane(app, "1e-");
+        assert_eq!(current_snapshot(app), original);
+    };
+    pick(&mut app, None);
+    assert_retained(&app, ProjectOpenNoticeLevel::Info);
+    pick(&mut app, Some(&path));
+    let request = app.project_open.pending_confirmation.as_ref().unwrap();
+    assert_eq!(request.project_path, path);
+    assert_pending_methane(&app, "1e-");
+    app.cancel_pending_project_open();
+    assert_retained(&app, ProjectOpenNoticeLevel::Info);
+    assert_eq!(fs::read(&path).unwrap(), saved);
+
+    // The selected file can become unreadable while the confirmation is open.
+    pick(&mut app, Some(&path));
+    assert!(app.project_open.pending_confirmation.is_some());
+    fs::write(&path, b"{").unwrap();
+    app.confirm_pending_project_open();
+    assert_retained(&app, ProjectOpenNoticeLevel::Error);
+
+    app.dispatch_ui_command("run_panel.run_manual");
+    assert!(!app.background_busy());
+    assert_eq!(current_snapshot(&app), original);
+    let ctx = trace_context();
+    let copy = ctx.run(egui::RawInput::default(), |ctx| {
+        app.copy_solve_snapshot_to_clipboard(ctx, &original);
+    });
+    assert!(
+        copy.platform_output
+            .commands
+            .iter()
+            .any(|cmd| matches!(cmd, egui::OutputCommand::CopyText(text) if text == &expected))
+    );
+    let output = dir.path().join("retained.txt");
+    app.export_solve_snapshot_to_path(&original, output.clone());
+    assert_eq!(fs::read_to_string(output).unwrap(), expected);
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    assert_eq!(fs::read(path).unwrap(), b"{");
+}
+
+#[test]
+fn changed_composition_requires_fresh_confirmation_before_same_path_reopen() {
+    let dir = PropertyPackageCacheRoot::temporary("draft-reopen").unwrap();
+    let path = dir.path().join("dual.rfproj.json");
+    let output = dir.path().join("revoked.txt");
+    let mut app = solved_dual_feed(&path);
+    app.locale = StudioShellLocale::ZhCn;
+    let saved = fs::read(&path).unwrap();
+    let original = current_snapshot(&app);
+    let session = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_run_qualification();
+    edit_methane_fraction(&mut app, "1e-");
+    pick(&mut app, Some(&path));
+    assert_pending_methane(&app, "1e-");
+
+    // Same field and pending count, but the first confirmation covers different text.
+    edit_methane_fraction(&mut app, "0.8");
+    app.confirm_pending_project_open();
+    assert!(app.project_open.pending_confirmation.is_some());
+    assert_eq!(
+        app.project_open.notice.as_ref().unwrap().level,
+        ProjectOpenNoticeLevel::Warning
+    );
+    assert_pending_methane(&app, "0.8");
+    assert_eq!(current_snapshot(&app), original);
+
+    app.confirm_pending_project_open();
+    assert!(app.project_open.pending_confirmation.is_none());
+    assert_reopened(&mut app, &path, &session, &trace_context());
+    check_revoked_output(&mut app, &original, &output);
+    assert_eq!(start_flow(&mut app).number, 2);
+    drain(&mut app);
+    let fresh = current_snapshot(&app);
+    assert_ne!(fresh.result_guard, original.result_guard);
+    assert_eq!(
+        fresh.light_text_export().unwrap(),
+        original.light_text_export().unwrap()
+    );
+    assert_latest_stream_fraction(&app, B, "methane", 1.0);
+    assert_latest_stream_fraction(&app, "stream-mix-out", "methane", 0.6);
+    check_revoked_output(&mut app, &original, &output);
+    assert_eq!(fs::read(path).unwrap(), saved);
 }
