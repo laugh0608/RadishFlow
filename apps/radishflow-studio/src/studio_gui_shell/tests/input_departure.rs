@@ -73,6 +73,47 @@ fn draft_labels_read_current_text_units_and_object_names_without_consuming_edits
 }
 
 #[test]
+fn draft_labels_distinguish_source_flash_and_outlet_fields_across_units() {
+    let mut app = ready_app_state(&synced_workspace_config());
+    let mut keys = Vec::new();
+    for unit in ["feed-1", "flash-1", "heater-1"] {
+        app.dispatch_ui_command(format!("inspector.focus_unit:{unit}"));
+        for field in ["outlet_temperature_k", "outlet_pressure_pa"] {
+            let key = format!("unit:{unit}:{field}");
+            app.dispatch_inspector_field_draft_update(
+                radishflow_studio::inspector_draft_update_command_id(&key),
+                "1e-",
+            );
+            keys.push(key);
+        }
+    }
+    app.locale = StudioShellLocale::ZhCn;
+    assert_eq!(
+        app.describe_affected_inputs(&keys),
+        [
+            "Feed · 源温度：1e- K",
+            "Feed · 源压力：1e- Pa",
+            "Flash Drum · 闪蒸温度：1e- K",
+            "Flash Drum · 闪蒸压力：1e- Pa",
+            "Heater · 出口温度：1e- K",
+            "Heater · 出口压力：1e- Pa",
+        ]
+    );
+    app.locale = StudioShellLocale::En;
+    assert_eq!(
+        app.describe_affected_inputs(&keys),
+        [
+            "Feed · Source temperature：1e- K",
+            "Feed · Source pressure：1e- Pa",
+            "Flash Drum · Flash temperature：1e- K",
+            "Flash Drum · Flash pressure：1e- Pa",
+            "Heater · Outlet temperature：1e- K",
+            "Heater · Outlet pressure：1e- Pa",
+        ]
+    );
+}
+
+#[test]
 fn input_departure_history_cancel_confirm_and_three_histories_remain_separate() {
     let mut app = ready_app_state(&synced_workspace_config());
     commit_pressure(&mut app);

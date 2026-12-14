@@ -443,6 +443,63 @@ fn readonly_foreign_and_removed_fields_never_commit_or_drop_the_original_session
 }
 
 #[test]
+fn document_history_refreshes_untouched_fields_without_losing_local_redo() {
+    let mut app = app();
+    let pressure = id(&app, VariableField::Pressure);
+    let temperature = id(&app, VariableField::Temperature);
+    app.begin_numeric_edit(pressure.clone(), None).unwrap();
+    let generation = text(&mut app, &pressure, "150000");
+    app.commit_numeric_edit(&pressure, generation, UNIX_EPOCH)
+        .unwrap();
+
+    let focused = app.begin_numeric_edit(pressure.clone(), None).unwrap();
+    let unchanged = app
+        .begin_numeric_edit(temperature.clone(), Some(U::Celsius))
+        .unwrap();
+    app.undo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    let field = app.workspace.numeric_field_presentation(&pressure).unwrap();
+    assert_eq!(field.text, "200000");
+    assert_eq!(field.text, field.committed_text);
+    assert_eq!(field.generation, None);
+    assert_eq!(field.issue, None);
+    assert_eq!(
+        app.workspace
+            .numeric_edit(&temperature)
+            .unwrap()
+            .generation(),
+        unchanged
+    );
+
+    let next = app.begin_numeric_edit(pressure.clone(), None).unwrap();
+    assert_ne!(next, focused);
+    assert!(matches!(
+        app.commit_numeric_edit(&pressure, focused, UNIX_EPOCH),
+        Err(NumericEditError::StaleGeneration { .. })
+    ));
+    edit(
+        &mut app,
+        &pressure,
+        NumericEditEvent::SelectInputUnit(U::Bar),
+    );
+    edit(&mut app, &pressure, NumericEditEvent::Undo);
+    assert_eq!(app.workspace.drafts.pending_count(), 0);
+    app.redo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    let field = app.workspace.numeric_field_presentation(&pressure).unwrap();
+    assert!(field.can_redo);
+    assert_eq!(field.issue, Some(NumericFieldIssue::Conflict));
+    assert_eq!(field.committed_text, "150000");
+    let generation = edit(&mut app, &pressure, NumericEditEvent::Redo);
+    let session = app.workspace.numeric_edit(&pressure).unwrap();
+    assert!(session.is_pending());
+    assert_eq!(session.input_unit(), U::Bar);
+    assert_eq!(session.raw_text(), "2");
+    assert_eq!(
+        app.commit_numeric_edit(&pressure, generation, UNIX_EPOCH),
+        Err(NumericEditError::FieldConflict)
+    );
+}
+
+#[test]
 fn typing_groups_keep_units_and_precision_in_one_undo_owner() {
     let mut app = app();
     let id = id(&app, VariableField::Temperature);

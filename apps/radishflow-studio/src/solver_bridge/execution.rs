@@ -750,7 +750,7 @@ fn complete_with_publication(
                 app_state,
                 revision,
                 failure.error.to_string(),
-                SolveFailureContext::from_error(&failure.error),
+                &failure.error,
             );
             app_state
                 .workspace
@@ -767,12 +767,7 @@ fn complete_with_publication(
             app_state.store_snapshot(accepted);
         }
         SolveOutcome::Executed(FlowExecutionOutcome::Mixed(Err(f))) => {
-            record_solve_failure(
-                app_state,
-                revision,
-                f.error.to_string(),
-                SolveFailureContext::from_error(&f.error),
-            );
+            record_solve_failure(app_state, revision, f.error.to_string(), &f.error);
             app_state.workspace.attach_mixed_failure((**f).clone());
         }
         SolveOutcome::Executed(FlowExecutionOutcome::EquationOriented(Ok(result))) => {
@@ -790,7 +785,7 @@ fn complete_with_publication(
                 app_state,
                 revision,
                 failure.error.to_string(),
-                SolveFailureContext::from_error(&failure.error),
+                &failure.error,
             );
             app_state
                 .workspace
@@ -811,7 +806,7 @@ fn complete_with_publication(
                 app_state,
                 revision,
                 failure.error.to_string(),
-                SolveFailureContext::from_error(&failure.error),
+                &failure.error,
             );
             app_state
                 .workspace
@@ -832,18 +827,15 @@ fn complete_with_publication(
                 app_state,
                 revision,
                 failure.error.to_string(),
-                SolveFailureContext::from_error(&failure.error),
+                &failure.error,
             );
             app_state
                 .workspace
                 .attach_partitioned_failure((**failure).clone());
         }
-        SolveOutcome::InfrastructureFailed { error, .. } => record_solve_failure(
-            app_state,
-            revision,
-            error.message().into(),
-            SolveFailureContext::from_error(error),
-        ),
+        SolveOutcome::InfrastructureFailed { error, .. } => {
+            record_solve_failure(app_state, revision, error.message().into(), error)
+        }
         SolveOutcome::Executed(
             FlowExecutionOutcome::Acyclic(Ok(ControlledSolveOutcome::Completed(snapshot)))
             | FlowExecutionOutcome::SinglePhase(Ok(ControlledSolveOutcome::Completed(snapshot))),
@@ -870,12 +862,7 @@ fn complete_with_publication(
             );
         }
         SolveOutcome::Executed(FlowExecutionOutcome::SinglePhase(Err(error))) => {
-            record_solve_failure(
-                app_state,
-                revision,
-                error.message().into(),
-                SolveFailureContext::from_error(error),
-            )
+            record_solve_failure(app_state, revision, error.message().into(), error)
         }
         SolveOutcome::Executed(FlowExecutionOutcome::Acyclic(Err(error))) => {
             record_solve_failure(
@@ -886,7 +873,7 @@ fn complete_with_publication(
                     completion.request.package_id,
                     error.message()
                 ),
-                SolveFailureContext::from_error(error),
+                error,
             );
         }
         SolveOutcome::Executed(
@@ -901,12 +888,7 @@ fn complete_with_publication(
             if let Some(message) = package_log {
                 app_state.push_log(AppLogLevel::Error, message);
             }
-            record_solve_failure(
-                app_state,
-                revision,
-                message.clone(),
-                SolveFailureContext::from_error(error),
-            );
+            record_solve_failure(app_state, revision, message.clone(), error);
         }
         SolveOutcome::PreparationFailed { error, package_log } => {
             if let Some(message) = package_log {
@@ -921,7 +903,7 @@ fn complete_with_publication(
                         completion.request.package_id,
                         error.message()
                     ),
-                    SolveFailureContext::from_error(error),
+                    error,
                 );
             }
         }

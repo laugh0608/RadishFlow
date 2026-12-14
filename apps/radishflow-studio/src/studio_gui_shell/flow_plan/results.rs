@@ -283,6 +283,7 @@ impl ReadyAppState {
                     let source = self.recycle_source_text(origin, zh);
                     partitioned_results::failure_summary(
                         ui,
+                        workspace,
                         failure,
                         &diagnostic.primary_message,
                         zh,

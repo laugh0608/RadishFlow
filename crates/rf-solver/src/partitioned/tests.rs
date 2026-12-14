@@ -181,8 +181,27 @@ fn high_recycle_uses_frozen_tolerances_and_fails_when_budget_is_insufficient() {
         let result = solve(&flow, &options).unwrap();
         let ratio = fraction / (1.0 - fraction);
         assert_flows(&result, "s-recycle", 2.2 * ratio, 2.8 * ratio, tolerance);
+        assert_flows(&result, "s-product", 2.2, 2.8, 1e-10);
         assert_eq!(result.costs.iteration_evaluations, iterations);
         assert_eq!(result.costs.verification_evaluations, 1);
+        assert_eq!(result.costs.local_unit_calls, 4 + 2 * (iterations + 1));
+        let report = result.blocks[3].recycle.as_ref().unwrap();
+        assert_eq!(report.iteration_evaluations, iterations);
+        assert_eq!(report.verification_evaluations, 1);
+        assert_eq!(report.residual_trace.len(), iterations + 1);
+        let (verification, trials) = report.residual_trace.split_last().unwrap();
+        for (index, trial) in trials.iter().enumerate() {
+            assert_eq!(trial.phase, EvaluationPhase::Iteration);
+            assert_eq!(trial.evaluation, index + 1);
+            assert_eq!(checks::converged(trial), index + 1 == iterations);
+        }
+        let previous = &trials[iterations - 2];
+        assert!(previous.max_scaled <= SCALED_FLOW_TOLERANCE);
+        assert!(previous.max_absolute_mol_s > ABSOLUTE_FLOW_TOLERANCE);
+        assert_eq!(verification.phase, EvaluationPhase::Verification);
+        assert_eq!(verification.evaluation, 1);
+        assert!(checks::converged(verification));
+        assert_eq!(result.streams[&StreamId::new("s-recycle")], report.returned);
     }
     let (flow, options) = case(0.99);
     let failure = solve(&flow, &options).unwrap_err();
@@ -191,15 +210,15 @@ fn high_recycle_uses_frozen_tolerances_and_fails_when_budget_is_insufficient() {
     assert_eq!(failure.costs.iteration_evaluations, 500);
     assert_eq!(failure.costs.verification_evaluations, 0);
     assert!(!failure.costs.calls_by_unit.contains_key(&UnitId::new("h1")));
-    assert_eq!(
-        failure
-            .active_recycle
-            .as_ref()
-            .unwrap()
-            .residual_trace
-            .len(),
-        500
-    );
+    let report = failure.active_recycle.unwrap();
+    assert_eq!(report.iteration_evaluations, 500);
+    assert_eq!(report.verification_evaluations, 0);
+    assert_eq!(report.residual_trace.len(), 500);
+    assert!(report.residual_trace.iter().enumerate().all(|(i, trial)| {
+        trial.phase == EvaluationPhase::Iteration
+            && trial.evaluation == i + 1
+            && !checks::converged(trial)
+    }));
     assert_eq!(failure.completed_blocks.len(), 3);
 }
 fn serial_case(second_fraction: f64) -> (Flowsheet, RecycleSolveOptions) {

@@ -8,6 +8,7 @@ use rf_solver::partitioned::{
 
 pub(super) fn failure_summary(
     ui: &mut egui::Ui,
+    workspace: &rf_ui::WorkspaceState,
     failure: &PartitionedSolveFailure,
     primary_message: &str,
     zh: bool,
@@ -31,10 +32,29 @@ pub(super) fn failure_summary(
         ui.painter()
             .vline(rect.left() + 1.5, rect.y_range(), (3.0, accent));
     } else {
-        let reason = if failure.kind == PartitionedFailureKind::IterationLimit {
-            tr(zh, "迭代预算耗尽", "Iteration budget exhausted")
-        } else {
-            primary_message
+        let tear_issue = readiness::TearIssue::from_diagnostic(workspace, failure.error.context())
+            .map(|issue| issue.summary(zh));
+        let reason = match failure.kind {
+            PartitionedFailureKind::Assembly => tear_issue.as_deref().unwrap_or(primary_message),
+            PartitionedFailureKind::Initialization
+                if failure.error.context().diagnostic_code()
+                    == Some("solver.partitioned.nonpositive_fresh_flow") =>
+            {
+                tr(
+                    zh,
+                    "新鲜进料总流量必须为有限正值",
+                    "Total fresh feed must be finite and positive",
+                )
+            }
+            PartitionedFailureKind::NoFiniteSteadyState => tr(
+                zh,
+                "新鲜进料大于零，全回流无有限稳态",
+                "Full recycle has no finite steady state with positive fresh feed",
+            ),
+            PartitionedFailureKind::IterationLimit => {
+                tr(zh, "迭代预算耗尽", "Iteration budget exhausted")
+            }
+            _ => primary_message,
         };
         let stopped = failure
             .stage

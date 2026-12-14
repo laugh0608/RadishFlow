@@ -295,7 +295,7 @@ impl ReadyAppState {
             } else {
                 ui.small(egui::RichText::new(title).strong());
             }
-            render_wrapped_small(ui, recovery_detail);
+            render_wrapped_small(ui, self.locale.runtime_label(recovery_detail));
         }
         if let Some(detail) = failure.diagnostic_detail.as_ref() {
             self.render_failure_diagnostic_detail(ui, detail, RunDiagnosticSurface::Drawer);
@@ -485,8 +485,11 @@ impl ReadyAppState {
                 );
                 render_wrapped_label(ui, self.locale.runtime_label(&notice.message));
                 if let Some(recovery_action) = notice.recovery_action.as_ref() {
-                    render_wrapped_small(ui, recovery_action.detail);
-                    if ui.button(recovery_action.title).clicked() {
+                    render_wrapped_small(ui, self.locale.runtime_label(recovery_action.detail));
+                    if ui
+                        .button(self.locale.runtime_label(recovery_action.title))
+                        .clicked()
+                    {
                         match run_panel.activate_recovery_action() {
                             RunPanelRecoveryWidgetEvent::Requested { .. } => {
                                 self.dispatch_ui_command("run_panel.recover_failure");
@@ -800,8 +803,8 @@ impl ReadyAppState {
                     let title = failure
                         .recovery_title
                         .unwrap_or(self.locale.text(ShellText::SuggestedRecovery));
-                    ui.small(egui::RichText::new(title).strong());
-                    render_wrapped_small(ui, recovery_detail);
+                    ui.small(egui::RichText::new(self.locale.runtime_label(title)).strong());
+                    render_wrapped_small(ui, self.locale.runtime_label(recovery_detail));
                 }
                 if !failure.diagnostic_actions.is_empty() {
                     self.render_run_diagnostic_actions(
@@ -1275,6 +1278,9 @@ impl ReadyAppState {
         action: &'a radishflow_studio::StudioGuiWindowCommandActionModel,
     ) -> std::borrow::Cow<'a, str> {
         match self.locale {
+            _ if action.command_id == "run_panel.recover_failure" => {
+                self.locale.runtime_label(&action.label)
+            }
             StudioShellLocale::ZhCn if action.label == "Inspect" => {
                 std::borrow::Cow::Borrowed(self.locale.text(ShellText::InspectObject))
             }

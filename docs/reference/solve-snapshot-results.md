@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-05
+更新时间：2026-12-13
 
 ## 目的
 
@@ -52,9 +52,17 @@
 
 `FlowResultRecord` 包含 Acyclic(SolveSnapshot)、Partitioned(PartitionedFlowSnapshot)、Simultaneous(SimultaneousFlowSnapshot)、EquationOriented(EquationFlowSnapshot)、Mixed(MixedFlowSnapshot) 和 SinglePhaseRecycle(SinglePhaseRecycleSnapshot)。共同 `FlowSnapshotHeader` 保存来源、ID、输入 revision、sequence、状态、诊断和生产者流股。`unit_result()` 返回真实消费／产出。无回路方法从 `StepSnapshot` 提取单元结果，有回路或分区方法按各自的最终单元复核提供结果。
 
+TXT 的 `sequence` 只计已接收的成功快照。Studio 运行号取自会话记录，工程修订表示输入版本。路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找运行号。若记录不可用，路径摘要显示输入修订，图例显示快照序号和修订。[回路复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+
+「查看运行」选择审阅对象，不切换当前快照。原运行移出后须另选记录才能审阅步骤，导出仍按当前结果资格判定。[双进料复验](../devlogs/2026-12/2026-W50.md#2026-12-13-双进料原失败移出与重选)中，前两次失败，随后同一修订连续成功八次。审阅 #3 或 #10 时导出的均为 r2、序号 8 的快照。
+
 固定压力单气相显热回流使用 `SinglePhaseRecycleSnapshot`。正式流股取闭合后实际生产值，单元复核提供实际消费与产出，`result` 保留撕裂试值和返回值、残差轨迹及能量证据。CLI v12 与 Studio 走同一结果资格链。 [显热回流契约](../topics/modeling/recycle-and-block-execution.md#固定压力单相显热回流)
 
-QS1 记录撕裂 / 迭代与最终复核；QS2 记录响应、耦合、LU / 条件 / 后向误差；QS3 记录变量 / 方程、规格 / 区间轨迹、条件系统与完整 Jacobian、原值 / 求得比例及实际 I/O。部分失败证据不能作为正式流股发布。方法边界分别见 [QS1-C](../topics/modeling/recycle-project-and-consumers.md)、[QS2-C](../topics/modeling/simultaneous-project-and-consumers.md)、[QS3](../topics/modeling/equation-oriented-block.md)。QS0 独立物料任务与设备结果不属于 FlowResultRecord。
+QS1 的 `PartitionedFlowSnapshot` 按块保留撕裂绑定、初值策略、实际尺度及各次残差。界面从本次报告读取初值，按项目单位显示。零组分流量初值与显式初值分别标注。末次试值总流量为零时，显示本次求得的新鲜进料 ID 及试值组成。修改草稿不会重写这些读数。[初值与实际运行](../guides/author-small-cases.md#对照回流初值草稿与实际运行)
+
+每完成一次迭代或独立复核，求解器在该块的同一条轨迹追加一个样本，更新末次完整求值的试值、返回值和逐组分残差。下一次求值中断时，已有样本保留在诊断中。最后一次预算内迭代达标仍须另做一次独立复核。只有整图成功才发布生产者流股。[执行与中断回归](../devlogs/2026-12/2026-W50.md#2026-12-12-固定温压高回流收敛与预算边界)
+
+QS2 记录响应、耦合、LU / 条件 / 后向误差；QS3 记录变量 / 方程、规格 / 区间轨迹、条件系统与完整 Jacobian、原值 / 求得比例及实际 I/O。部分失败证据不能作为正式流股发布。方法边界分别见 [QS1-C](../topics/modeling/recycle-project-and-consumers.md)、[QS2-C](../topics/modeling/simultaneous-project-and-consumers.md)、[QS3](../topics/modeling/equation-oriented-block.md)。QS0 独立物料任务与设备结果不属于 FlowResultRecord。
 
 QS4 的 M1、M2、M3 均使用 `MixedFlowSnapshot`，保留 Local / EO 分块、原身份的跨块边界、实际单元复核和全局分量衡算。M2 另带实际撕裂尺度、候选与独立复核的残差轨迹，以及最后一轮汇端消费的假设值和源端的实际返回值。闭合和全局分量衡算通过后，正式流股取复核轮的实际生产值。 [QS4 验收契约](../topics/modeling/mixed-partition-execution.md#m2首个跨块回流算例与验收)
 
@@ -290,7 +298,8 @@ case-level `review_summary` 是 Studio window-model 从同一份 Current `FlowRe
 当前稳定诊断口径：
 
 - 三单元及以上回路触发通用 `solver.topological_ordering` 时，相关单元包含受阻的下游单元，相关流股及入口只引用回路内部连接。Studio 使用端口身份生成只定位的动作。[定位契约与待验路径](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
-- `solver.step.stream_input` 表示下游单元消费的输入流股缺少可用 stream specification，例如已连接 stream 没有至少一项 overall mole fraction。target 应优先携带相关 stream 与 inlet port，让 Run Panel recovery / focus 进入可编辑的 stream 输入，而不是把问题误归因为下游单元故障。
+- Feed 步骤的组成校验失败可报告 `solver.step.execution`。只有结构化上下文明确标记一股组成且诊断关联该股时，`rf-ui` 才保存 `FlowFailureRecord.composition_stream`。当前失败和目标仍有效时，通用执行输入检查可定位该股组成。已有端口目标和修复动作保持原语义。[定位规则](../topics/runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位)
+- `solver.step.stream_input` 表示下游单元消费的输入流股缺少可用规格。例如已连接流股没有可消费的分数，优先定位相关流股与入口端口。
 - `solver.step.parameter` 表示已进入项目文档的单元参数不满足当前单元约束，例如 pressure / temperature 不是正有限值，或 outlet pressure 高于已连接 inlet pressure。target 应携带 unit / port / stream context，修复入口是 Unit Inspector 的参数字段。
 - `flash.phase_fraction_indeterminate` 表示所有正含量组分的 K 恰为 1，相分率无唯一解。`flash.phase_fraction_uncertain` 表示数值计算无法认证端点符号或将可信括区缩至目标精度。序贯运行保留原诊断码，附上实际失败单元与相关流股。Studio 的计算过程显示失败诊断，当前结果资格按本次运行与输入修订判定。[Studio 实窗回执](../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-的-studio-结果与诊断)
 
@@ -302,7 +311,9 @@ UI / shell 不应通过解析错误文本反推出这些分类；分类、summar
 
 结果 DTO 数值始终为 SI。常规数量按 U3 生成 6 位有效数字文本；方法证据保留各自科学计数法与精度，不能把文本当成无损 SI 协议；缺失和转换错误分开表示，温差不使用绝对温度偏移。`light_text_export()` 返回结构化错误或完整文本，转换失败不会生成带错误占位的成功产物。
 
-文本头包含 `snapshot_id`、`sequence`、`document_revision`、状态与摘要，以及 `display_units`、`number_format`。结果页和 Runtime 复用输出操作；发起时、剪贴板写入或文件选择器之前捕获工程身份、快照、项目单位和完整文本，不使用 Inspector 临时覆盖。等待期间显示单位变化不重写已捕获文本；文件写入前复验当前工作区、执行身份、快照及 revision；相同文档 ID / revision 的重开仍拒绝旧输出。平台选择器、覆盖和失败恢复契约见 [B2-1](../topics/results-review-diagnostics.md#b2-1轻量结果输出闭环)。
+文本头包含 `snapshot_id`、`sequence`、`document_revision`、状态与摘要，以及 `display_units`、`number_format`。结果页和 Runtime 共用输出操作。复制、TXT 和回流 CSV 按钮绑定界面上显示的 `FlowResultGuard`。按住期间收到新快照，或重开工程后遇到相同快照编号，旧点击均失效。 [快照更换回归与实窗验收](../devlogs/2026-12/2026-W50.md#2026-12-10-af5-流程快照更换期间的复制与导出)
+
+复制或选路前捕获工程身份、快照、项目单位及输出内容。TXT 采用发起时的项目单位，回流 CSV 使用 SI。检查器的临时单位覆盖及等待期间的单位变更均不改写已捕获文本。文件写入前再次核对当前工作区、执行身份、快照及修订。 [选择器、覆盖与失败恢复](../topics/results-review-diagnostics.md#b2-1轻量结果输出闭环)
 
 稳定 section 口径：
 

@@ -719,6 +719,48 @@ fn equipment_export_unrelated_drafts_do_not_block_current_task() {
 }
 
 #[test]
+fn accessible_overwrite_blocks_equipment_creation_and_allows_replace() {
+    let dir = radishflow_studio::PropertyPackageCacheRoot::temporary("equipment-overwrite-click")
+        .unwrap();
+    let path = dir.path().join("equipment.json");
+    let (mut app, task, _) = complete_case();
+    calculate(&mut app, &task);
+    super::export_overwrite::check_accessible_overwrite(
+        &mut app,
+        &path,
+        "New equipment",
+        "Replace file",
+        |app| export(app, &task, Format::Json, &path),
+        |app| assert!(!app.equipment.creating_task),
+    );
+    assert!(
+        read(&path)["rows"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+    );
+}
+
+#[test]
+fn close_during_export_preserves_the_dirty_project_until_the_equipment_table_is_exported() {
+    let dir =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("equipment-export-close").unwrap();
+    let path = dir.path().join("equipment.json");
+    fs::write(&path, b"original").unwrap();
+    let (mut app, task, _) = complete_case();
+    calculate(&mut app, &task);
+    export(&mut app, &task, Format::Json, &path);
+    super::export_overwrite::check_close_during_export(&mut app, &path);
+    app.confirm_equipment_export();
+    assert!(
+        read(&path)["rows"]
+            .as_array()
+            .is_some_and(|rows| !rows.is_empty())
+    );
+    assert!(!app.close_current_window_for_viewport_request());
+    assert!(app.project_open.pending_close_window_confirmation.is_some());
+}
+
+#[test]
 fn equipment_export_normalizes_extension_and_preserves_project_files() {
     let (mut app, task, _) = complete_case();
     calculate(&mut app, &task);

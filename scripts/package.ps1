@@ -160,7 +160,10 @@ function Assert-PlainPackagePath {
 
     $current = [System.IO.Path]::GetFullPath($Path)
     while (-not [string]::IsNullOrEmpty($current)) {
-        if ((Split-Path -Leaf $current) -iin @('private-resources', 'private-commercial')) {
+        if ((Split-Path -Leaf $current) -iin @(
+            'RadishFlowResearch', 'RadishFlowCommercial',
+            'private-resources', 'private-commercial'
+        )) {
             throw 'Private repository paths cannot be package inputs or output locations.'
         }
         if (Test-Path -LiteralPath $current) {

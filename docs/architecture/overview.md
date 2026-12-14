@@ -1,6 +1,6 @@
 # Architecture Overview
 
-更新时间：2026-12-06
+更新时间：2026-12-13
 
 ## 用途
 
@@ -21,7 +21,9 @@
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 服务端未在本仓库落地；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
-已有小流程覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。用户路径和验收证据分别见 [Studio 主路径](../topics/studio-main-workflow.md) 与 [MVP β 验收记录](../mvp/beta-acceptance-checklist.md)。
+已有小流程覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。用户路径和验收证据见 [Studio 主路径](../topics/studio-main-workflow.md) 与 [MVP β 验收记录](../mvp/beta-acceptance-checklist.md)。
+
+[Q8 闪蒸后混合](../topics/unitops/mixer.md#闪蒸后混合)也走无回路顺序求解。Flash Drum 的液、汽出口分别接入同一个 Mixer，排序只计一个上游单元依赖。执行时按入口绑定读取两股实际产物，即使一股流量为零也保留该股。自环和单元间循环仍由无回路入口拒绝。
 
 ## 用户入口与计算关系
 

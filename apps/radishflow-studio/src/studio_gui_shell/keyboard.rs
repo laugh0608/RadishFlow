@@ -90,19 +90,6 @@ impl ReadyAppState {
 
         if self.variable_browser.owns_shortcuts(ctx) {
             // Keep navigation local, but retain the shared save/history routes.
-            // Text focus and open unit menus retain their own input history.
-            // egui's wants_keyboard_input also includes focused buttons; those
-            // must not suppress engineering history in the browser.
-            let focus_context = if numeric_input::owns_keyboard(ctx)
-                || ctx
-                    .memory(|memory| memory.focused())
-                    .and_then(|id| egui::TextEdit::load_state(ctx, id))
-                    .is_some()
-            {
-                StudioGuiFocusContext::TextInput
-            } else {
-                StudioGuiFocusContext::Global
-            };
             if !ctx.memory(|memory| memory.any_popup_open()) {
                 for shortcut in ctx.input(collect_shortcuts) {
                     if let radishflow_studio::StudioGuiShortcutRoute::DispatchCommandId {
@@ -216,8 +203,7 @@ impl ReadyAppState {
             || self.browser_navigation_pending()
             || self.pending_input_action.is_some()
             || self.pending_unit_deletion.is_some()
-            || self.pending_result_export.is_some()
-            || self.equipment.pending_export.is_some()
+            || self.export_overwrite_pending()
             || self.equipment.creating_task
             || self.equipment.adoption.is_some()
             || self.equipment.adoption_evidence.is_some()
@@ -231,11 +217,19 @@ impl ReadyAppState {
     }
 
     pub(super) fn focus_context(&self, ctx: &egui::Context) -> StudioGuiFocusContext {
+        // egui's wants_keyboard_input also includes focused buttons. Keep
+        // history local only while editing text or interacting with a popup.
         if self.has_modal_dialog() {
             StudioGuiFocusContext::ModalDialog
         } else if self.command_palette.open {
             StudioGuiFocusContext::CommandPalette
-        } else if ctx.wants_keyboard_input() || numeric_input::owns_keyboard(ctx) {
+        } else if numeric_input::owns_keyboard(ctx)
+            || ctx.memory(|memory| memory.any_popup_open())
+            || ctx
+                .memory(|memory| memory.focused())
+                .and_then(|id| egui::TextEdit::load_state(ctx, id))
+                .is_some()
+        {
             StudioGuiFocusContext::TextInput
         } else if self.last_area_focus == Some(StudioGuiWindowAreaId::Canvas)
             && ctx.memory(|m| m.focused().is_none())

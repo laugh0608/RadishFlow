@@ -76,7 +76,7 @@ fn press(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) -> egui::Pos
     );
     pos
 }
-fn release(app: &mut ReadyAppState, ctx: &egui::Context, pos: egui::Pos2) {
+fn release(app: &mut ReadyAppState, ctx: &egui::Context, pos: egui::Pos2) -> egui::FullOutput {
     frame(
         app,
         ctx,
@@ -87,7 +87,7 @@ fn release(app: &mut ReadyAppState, ctx: &egui::Context, pos: egui::Pos2) {
             pressed: false,
             modifiers: egui::Modifiers::NONE,
         }],
-    );
+    )
 }
 fn click(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) {
     let pos = press(app, ctx, label);
@@ -138,6 +138,203 @@ fn gui_buttons_apply_settings_submit_real_worker_and_render_qualified_material_r
             .is_empty()
     );
 }
+
+#[test]
+fn independent_material_run_keeps_the_current_flowsheet_result_on_the_results_tab() {
+    use super::background_run::start_flow;
+    use radishflow_studio::StudioRunId;
+    use rf_ui::result_query::FlowResultView;
+
+    let mut app = app();
+    let ctx = egui::Context::default();
+    let flow_run = start_flow(&mut app);
+    drain(&mut app, &ctx);
+    let baseline = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .latest_solve_snapshot
+        .expect("flowsheet calculation supplies a snapshot");
+    app.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
+
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    let owner = app.background_runs.as_ref().unwrap().clone();
+    let material_run = owner.borrow().activity().expect("accepted material run");
+    assert!(matches!(material_run.id, StudioRunId::Material(_)));
+    assert_eq!(material_run.number, flow_run.number + 1);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+
+    drain(&mut app, &ctx);
+    assert_eq!(
+        app.bottom_drawer_tab,
+        StudioShellBottomDrawerTab::ResultsTable
+    );
+    assert_eq!(
+        app.platform_host.snapshot().runtime.latest_solve_snapshot,
+        Some(baseline)
+    );
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert!(matches!(
+        workspace.flow_result(),
+        FlowResultView::Current { .. }
+    ));
+    assert!(matches!(
+        workspace.material_balance_result(),
+        MaterialBalanceResultView::Current { .. }
+    ));
+    let owner = owner.borrow();
+    let receipt = owner.history().back().unwrap();
+    assert_eq!(receipt.activity.id, material_run.id);
+    assert!(receipt.applied);
+}
+
+#[test]
+fn releasing_material_copy_cannot_switch_to_new_project_units() {
+    use rf_types::units::DisplayUnitSet;
+    use rf_ui::ProjectPresentationCommand;
+
+    let mut app = app();
+    let ctx = egui::Context::default();
+    app.apply_presentation_command(ProjectPresentationCommand::Apply(DisplayUnitSet::si()))
+        .unwrap();
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    drain(&mut app, &ctx);
+
+    let pressed = press(&mut app, &ctx, "Copy current calculation table");
+    app.apply_presentation_command(ProjectPresentationCommand::Apply(
+        DisplayUnitSet::engineering(),
+    ))
+    .unwrap();
+    let released = release(&mut app, &ctx, pressed);
+    assert!(
+        !released
+            .platform_output
+            .commands
+            .iter()
+            .any(|command| matches!(command, egui::OutputCommand::CopyText(_)))
+    );
+
+    let pressed = press(&mut app, &ctx, "Copy current calculation table");
+    let copied = release(&mut app, &ctx, pressed);
+    assert!(copied.platform_output.commands.iter().any(|command| matches!(command, egui::OutputCommand::CopyText(text) if text.contains("Total outlet\t18 kmol/h"))));
+}
+
+#[test]
+fn releasing_material_copy_cannot_switch_to_a_new_run_of_the_same_inputs() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    drain(&mut app, &ctx);
+    let original = current_material_run(&app);
+
+    let pressed = press(&mut app, &ctx, "Copy current calculation table");
+    let expected = FlowEditContext::capture(&app.platform_host.modeling_inputs().workspace);
+    app.background_action(Action::RunMaterial {
+        expected,
+        access: StudioRunAccess::Allowed,
+    });
+    drain(&mut app, &ctx);
+    assert_ne!(current_material_run(&app), original);
+    let released = release(&mut app, &ctx, pressed);
+    assert!(
+        !released
+            .platform_output
+            .commands
+            .iter()
+            .any(|command| matches!(command, egui::OutputCommand::CopyText(_)))
+    );
+
+    let pressed = press(&mut app, &ctx, "Copy current calculation table");
+    let copied = release(&mut app, &ctx, pressed);
+    assert!(copied.platform_output.commands.iter().any(|command| matches!(command, egui::OutputCommand::CopyText(text) if text.contains("Total outlet\t"))));
+}
+
+#[test]
+fn undoing_feed_edits_requires_a_new_material_run_before_copying() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    click(&mut app, &ctx, "Apply settings");
+    click(&mut app, &ctx, "Calculate material balance");
+    drain(&mut app, &ctx);
+    let original_run = current_material_run(&app);
+    let original_document = app.platform_host.document().clone();
+
+    let temperature = "unit:feed-a:outlet_temperature_k";
+    commit_unit_parameter(&mut app, "feed-a", temperature, "310");
+    commit_unit_parameter(&mut app, "feed-a", temperature, "300");
+    let feed = &app.platform_host.document().flowsheet.units[&UnitId::new("feed-a")];
+    assert_eq!(feed.parameters.outlet_temperature_k, Some(300.0));
+    click(&mut app, &ctx, "Calculate material balance");
+    assert!(!app.background_busy());
+
+    app.dispatch_ui_command("edit.undo");
+    app.dispatch_ui_command("edit.undo");
+    let restored = app.platform_host.document();
+    assert_eq!(restored.flowsheet, original_document.flowsheet);
+    assert_eq!(restored.revision, original_document.revision + 4);
+    let revision = restored.revision;
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let MaterialBalanceResultView::Stale { origin } = workspace.material_balance_result() else {
+        panic!("restoring the original inputs should leave the previous result stale");
+    };
+    assert_eq!(origin.qualification().run_id(), &original_run);
+    let labels = texts(&frame(&mut app, &ctx, 900.0, vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|s| s == "Result is stale. Calculate again.")
+    );
+    assert!(!labels.iter().any(|s| s == "Copy current calculation table"));
+
+    click(&mut app, &ctx, "Calculate material balance");
+    drain(&mut app, &ctx);
+    assert_ne!(current_material_run(&app), original_run);
+    let pressed = press(&mut app, &ctx, "Copy current calculation table");
+    let copied = release(&mut app, &ctx, pressed);
+    let tables: Vec<_> = copied
+        .platform_output
+        .commands
+        .iter()
+        .filter_map(|cmd| match cmd {
+            egui::OutputCommand::CopyText(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    let [table] = tables.as_slice() else {
+        panic!("expected one copied material table");
+    };
+    let mut lines = table.lines();
+    let title = lines.next().expect("material table title");
+    assert!(title.starts_with(&format!("Material balance · revision {revision} · ")));
+    assert_eq!(
+        lines.collect::<Vec<_>>(),
+        [
+            "Component\tInlet A\tInlet B\tOutlet\tMole fraction",
+            "Ethane\t0.4 mol/s\t2.4 mol/s\t2.8 mol/s\t0.56 mol/mol",
+            "Methane\t1.6 mol/s\t0.6 mol/s\t2.2 mol/s\t0.44 mol/mol",
+            "Total outlet\t5 mol/s",
+        ]
+    );
+}
+
+fn current_material_run(app: &ReadyAppState) -> rf_ui::material_balance::MaterialBalanceRunId {
+    let MaterialBalanceResultView::Current { origin, .. } = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .material_balance_result()
+    else {
+        panic!("expected a current material result");
+    };
+    origin.qualification().run_id().clone()
+}
+
 #[test]
 fn material_activity_shows_row_counts_and_waits_for_result_acceptance() {
     use crate::studio_gui_shell::material_balance::render_progress;

@@ -102,15 +102,18 @@ pub(super) fn check_inputs_with_plan(
         );
     }
     if topology_valid {
+        // These plans validate the fresh supply at execution. A single Feed may be idle.
+        let allow_zero_flow = matches!(
+            plan,
+            rf_ui::flow_plan::FlowPlanConfiguration::Partitioned(_)
+                | rf_ui::flow_plan::FlowPlanConfiguration::EquationOriented(_)
+                | rf_ui::flow_plan::FlowPlanConfiguration::Mixed(_)
+        );
         check_feed_inputs(
             flowsheet,
             &mut checks,
             feed_package.zip(package_components),
-            matches!(
-                plan,
-                rf_ui::flow_plan::FlowPlanConfiguration::EquationOriented(_)
-                    | rf_ui::flow_plan::FlowPlanConfiguration::Mixed(_)
-            ),
+            allow_zero_flow,
         );
     }
     checks.coverage(

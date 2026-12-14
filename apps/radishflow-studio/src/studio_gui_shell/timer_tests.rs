@@ -227,7 +227,7 @@ fn viewport_focus_tracking_does_not_dispatch_foreground_entitlement_tick() {
     );
 }
 
-fn close_raw_input() -> egui::RawInput {
+pub(super) fn close_raw_input() -> egui::RawInput {
     let mut viewport = egui::ViewportInfo::default();
     viewport.events.push(egui::ViewportEvent::Close);
     let mut raw_input = egui::RawInput {

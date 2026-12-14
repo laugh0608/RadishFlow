@@ -33,6 +33,27 @@ pub const FILE_SAVE_COMMAND_ID: &str = "file.save";
 pub const FILE_SAVE_AS_COMMAND_ID: &str = "file.save_as";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+struct ProjectDraftCheckpoint {
+    inspector: rf_ui::InputEditCheckpoint,
+    plan: rf_ui::flow_plan::FlowPlanGeneration,
+    equipment: rf_ui::engineering::EngineeringCheckpoint,
+}
+
+impl ProjectDraftCheckpoint {
+    fn capture(workspace: &rf_ui::WorkspaceState) -> Self {
+        Self {
+            inspector: rf_ui::InputEditCheckpoint::capture(
+                workspace.document.metadata.document_id.as_str(),
+                workspace.document.revision,
+                &workspace.drafts.fields,
+            ),
+            plan: workspace.flow_plan.draft_generation().clone(),
+            equipment: workspace.equipment_editor.checkpoint(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StudioDocumentLifecycleCommand {
     Save,
     SaveAs {
@@ -484,14 +505,6 @@ pub fn dispatch_document_lifecycle(
         };
         write(&path, &project, rf_store::FileOverwritePolicy::Allow)?;
     } else {
-        // An older in-memory project must not strip a v3 target via Save As.
-        if let Ok(contents) = std::fs::read_to_string(&path)
-            && rf_store::project_v3::probe_version(&contents).is_ok_and(|v| v >= 3)
-        {
-            return Err(RfError::invalid_input(
-                "refusing to downgrade or strip an existing v3 project",
-            ));
-        }
         write_project_file(&path, &project_file)?;
     }
     Ok(publish_project_save(

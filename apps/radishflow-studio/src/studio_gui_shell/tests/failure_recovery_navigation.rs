@@ -1,7 +1,11 @@
 use super::*;
 
 mod distant_port;
+mod draft_run;
+mod feed_composition;
+mod material;
 mod sensible_recycle;
+mod trace_steps;
 
 fn failed_fixture(name: &str) -> (ReadyAppState, PathBuf) {
     let path = shell_test_project_path(name);
@@ -121,7 +125,15 @@ fn pending_outlet_repair_preserves_drafts_when_the_same_failure_is_published_aga
         radishflow_studio::inspector_draft_update_command_id(key),
         "Unsubmitted name",
     );
+    // A blocked retry must keep the original repair behind the draft confirmation.
+    let with_draft = app.platform_host.snapshot().runtime.workspace_document;
+    app.dispatch_ui_command("run_panel.run_manual");
+    assert!(!app.background_busy());
     app.dispatch_ui_command("run_panel.recover_failure");
+    assert_eq!(
+        app.platform_host.snapshot().runtime.workspace_document,
+        with_draft
+    );
     // Retain the first confirmation across a real rerun and an identical text edit.
     // The input checkpoint matches again, but the diagnostic belongs to another run.
     let pending = app.pending_input_action.take().unwrap();
@@ -270,7 +282,7 @@ fn failure_recovery_keyboard_runs_switch_to_failure_or_current_results() {
     fs::remove_file(path).unwrap();
 }
 
-fn diagnostic_frame(
+pub(super) fn diagnostic_frame(
     app: &mut ReadyAppState,
     ctx: &egui::Context,
     width: f32,
@@ -312,7 +324,7 @@ fn diagnostic_output(
     )
 }
 
-fn diagnostic_button(
+pub(super) fn diagnostic_button(
     tree: &egui::accesskit::TreeUpdate,
     label: &str,
     last: bool,
@@ -330,7 +342,7 @@ fn diagnostic_button(
         .0
 }
 
-fn activate_diagnostic_button(
+pub(super) fn activate_diagnostic_button(
     app: &mut ReadyAppState,
     ctx: &egui::Context,
     width: f32,

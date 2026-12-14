@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-06
+更新时间：2026-12-13
 
 > 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
 
@@ -59,7 +59,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 - 负责把 Studio shell 入口组织为可复现的 MVP α / β 工作流：默认显示 Home，普通空白项目先进入独立 `物性` 页，小案例作者入口可从空白项目直接进入左侧 `模块` 清单，进入 case 后暴露主路径命令
 - 负责让 `流程图` / `流程运行` 上下文工具栏、Run Panel `Resume`、`F5 / Shift+F5`、AppHost、StudioGuiDriver、StudioGuiHost command registry 等正式运行入口复用同一层建模输入 readiness；shell 只负责 notice、focus 和用户反馈，不在各入口复制另一套输入判断
 - 负责在 GUI shell 层提供用户操作与求解审计输出；默认 stderr 日志只作为开发态 smoke 和诊断入口，不替代未来正式审计 / telemetry 设计
-- 负责遵守 `eframe` / `winit` 事件循环约束：Windows 事件循环在主线程创建；干净且无在途任务的最后窗口 close 不得被 `CancelClose` 拦截，关闭前清理逻辑窗口并停止当帧 fallback 布局；脏工作区 close 必须先确认保存 / 舍弃 / 取消
+- Windows 在主线程创建 `eframe` / `winit` 事件循环。等待确认导出覆盖时，窗口关闭与 `Cmd+Q` 均保留弹窗。其余关闭条件满足后，干净且空闲的最后一个窗口清理逻辑窗口并结束当帧布局，脏工作区须先确认。
 - 负责桌面窗口渲染后端选择：macOS 开发态使用 `eframe/wgpu` + Metal backend；裸二进制系统日志后续由 `.app` bundle / `Info.plist` / 签名打包流程治理
 
 不应承担：
@@ -77,14 +77,15 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - Home 是默认首页，不读取 `SolveSnapshot` 或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
 - `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`，不写 recent；命中当前路径的 recent 卡片沿用磁盘缓存并更新状态，点击直接返回 workspace。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
 - `StudioGuiWindowHomePreviewModel` 区分小图、计数与不可用。真实工程超过 6 单元不投影节点 / 边；独立当前卡片取快照计数。小图仅连通单向链画箭头，其余无箭头。预览最多两行，名称省略并保留完整提示 / 辅助功能文本，窄区改计数。示例沿用标题投影，未知物流数不补造；读取 / 缓存策略保持。
-- 新建 / 打开 / 关闭消费 `ProjectSaveState`；确认绑定当前状态，过期重验，取消 / 失败保留现场，见 [生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)。Home 返回只切页；保存不提交草稿，有草稿不自动关闭。
+- 新建、打开、关闭读取 `ProjectSaveState`。保存、另存重试与升级确认复核工程及草稿。v4 流程计划还核对清单变更代次。建模输入按已提交值保存，取消、失败或仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 - 进入 case 后，第一层只保留 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 主入口、当前项目摘要和必要状态。普通空白项目选齐 package 和至少一个项目组分前，`流程图` 入口不可用；禁用原因必须来自 Property page DTO 的同一 readiness。
 - `物性 / 流程图 / 流程运行 / 流程结果` screen 下方分别消费 `window.property_context_toolbar`、`window.flowsheet_context_toolbar`、`window.run_context_toolbar` 和 `window.result_context_toolbar`。工具栏只展示当前 screen 的主路径命令和状态，不展开调试命令全集；`流程运行` 工具栏不重复 Monitor 状态 chip，`流程结果` 工具栏不把所有 stream / unit focus command 展开成长按钮。
-- 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、运行审阅、诊断和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树，项目级输入在独立 `物性` 页编辑；两处使用同源物性包标签。
-- 变量浏览器的展开与侧区共用工作区选择、查询及定位。壳层持有视图状态，工程持有有序关注引用；显示值由当前工程及结果资格派生。 [变量浏览器](../topics/variable-and-object-browser.md)
+- 工作台左侧为 `模块 / 项目`，中央为 Canvas，右侧为 `检查器 / 模块设置 / 模块结果 / 变量浏览器`，底部为消息、计算过程、收敛、建议、当前问题和结果表。`模块` 消费 Canvas palette，按 `流股源 / 调节单元 / 汇合与分离` 分类。`项目` 提供项目输入摘要、示例和对象树。项目级输入在独立 `物性` 页编辑，两处使用同源物性包标签。
+- 浏览器展开与侧区共用工作区选择、查询和定位。壳层持有视图状态和批次勾选，返回清单按当前 Feed 出口连接复核。工程保存有序关注引用，显示值按当前输入与结果资格读取。 [变量浏览器](../topics/variable-and-object-browser.md)
 - `模块设置` 只消费 `StudioGuiWindowModuleSettingsModel`，从 active unit Inspector detail 派生参数摘要、字段、端口、连接动作和诊断动作；参数摘要不得混入 latest-result。`模块结果` 只消费 `StudioGuiWindowModuleResultsModel`，从 Current `FlowResultRecord` 派生选中单元结果、consumed / produced stream、related steps、diagnostics 和 diagnostic actions。
-- 手动提交流程获受理后打开「计算过程」并跟随本次运行。自动重算、设备校核、独立物料衡算和后台占用回执保留审阅位置。Shell 轮询任务后确定日志返回焦点。在途时回到原任务的按钮，回收后由工作台、展开的变量浏览器、首页或物性／设备页接收。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
-- 结果面只读消费工作区认定为 Current 的 `FlowResultRecord`。在「计算过程」中，仅当前结果所属的运行提供「查看结果」。结果过期时显示提示，结果表、复制与导出均按当前资格检查。
+- 手动流程受理后「计算过程」跟随本次运行。自动重算、设备校核、独立物料和占用回执保留审阅位置。关闭日志前先轮询任务，在途回原按钮，回收后焦点交给可见页面。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
+- 结果表、复制与导出只读消费 Current `FlowResultRecord`。过期时显示提示。「计算过程」保留所选运行的身份，历史移除后提示不可用。仅当前结果所属运行提供「查看结果」。
+- 流程诊断与独立物料失败共用只读画布导航。端口标记和返回各自核对诊断动作或物料运行资格。失效时返回来源页并聚焦提示。
 - 底部 `结果表` 的 stream / unit 行必须派发正式 `inspector.focus_stream:*` / `inspector.focus_unit:*`，分别定位到右侧 `检查器` / `模块结果`，底部仍停留在 `结果表`。底部状态汇总只消费 `StudioGuiWindowStatusSummaryModel`，snapshot 一致性等低高度信息可以放在标题行，不另建 shell 私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。
 
@@ -498,7 +499,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 ## 求解快照结构
 
-当前公共入口为 `FlowResultRecord`：Acyclic、Partitioned、Simultaneous、EquationOriented 分别保留原顺序步骤、分块回流、仿射联立及物料 EO 证据。下列无回路载荷通过 common 持有来源、快照 ID、输入 revision、sequence、状态、诊断和流股：
+各方法通过 [`FlowResultRecord`](../reference/solve-snapshot-results.md#方法载荷与共同入口) 保留对应载荷。共享头部记录来源、快照 ID、修订、序号、状态与诊断。以下为无回路载荷。
 
 ```rust
 pub struct SolveSnapshot {
@@ -595,22 +596,20 @@ pub struct StepSnapshot {
 
 ## 属性编辑模型
 
-属性编辑当前正式采用“字段级草稿态 + 语义提交”的模式。
+`WorkspaceState.drafts` 集中管理字段草稿，显式提交后才写入 `FlowsheetDocument`。
 
-具体规则：
-
-- 用户输入过程中，UI 内部持有草稿值
-- 草稿值集中放在 `WorkspaceState.drafts`，而不是散落在控件私有状态里
-- 草稿值不立即写回 `FlowsheetDocument`
+- 检查器、草稿清单与修复确认共用字段译名。草稿按所属单元区分源温压、闪蒸温压和出口温压。
 - 首批数值字段由有效 `Enter` 或“应用”显式提交；失焦、切页和跨对象保留草稿，具体字段策略以 [U2 事件表](../topics/units/input-drafts-and-interactions.md#u2-事件表) 为准
 - 写回文档后再决定是否触发结构检查与自动求解
-- 项目级物性包和组分选择属于文档语义输入；空白项目不自动补 package / components，Stream Inspector 只能从当前 `Flowsheet.components` 中添加组成条目
-- Stream Inspector 的 `T / P / F / composition` 也采用草稿提交；普通 Studio 运行入口会在缺少 Feed composition 时先走建模输入 readiness，已经进入求解阶段的 stream 输入不一致仍可归类为 `solver.step.stream_input`，并携带 stream / inlet target
-- Unit Inspector：Feed、Heater / Cooler、Flash Drum 提交出口温压，Mixer、Valve 提交出口压力；`SetUnitParameter` 同步出口模板。Mixer / Heater / Cooler / Valve 出口压力不高于入口；缺显式参数时，同值也须正式提交。
-- 数值会话持有原文、单位与全精度候选；SI 提交仅清目标会话，其余保留重验。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
+- 物性包和工程组分属于文档输入，空白项目不自动补齐。流股只能从 `Flowsheet.components` 添加组分。空组成定位到添加区或选组分提示，已有组成定位到首个分数字段。定位请求当次处理，避免添加后抢焦点。
+- 流股 T/P/F 和组成分数通过草稿提交。Feed 组成为空会阻止运行。已归一但缺少包要求的组分时，可在 Feed 步骤失败。结构化组成目标用于[定位原流股](../topics/runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位)。下游 `solver.step.stream_input` 仍携带流股与入口目标。
+- Feed 提交源温压，Flash Drum 提交闪蒸温压，Heater / Cooler 提交出口温压，Mixer、Valve 提交出口压力。`SetUnitParameter` 同步出口模板。Mixer / Heater / Cooler / Valve 出口压力不高于入口。缺显式参数时，同值也须正式提交。
+- 数值会话持有原文、单位与全精度候选。SI 提交结束目标会话并重验其余字段。基线变化时，按[输入重验规则](../topics/units/input-drafts-and-interactions.md#提交与重验事务)结束仅获焦的空会话，保留实际编辑及本地历史。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
+- 流程运行、自动重算和独立物料衡算按 `InspectorDraftState::pending_count()` 判断未提交输入。字段校验失败本身不代表存在草稿。
+- `PendingInspectorDrafts` 保留当前页并提示草稿位置。若 `FlowResultView::Failed` 仍有效，面板保留原诊断与恢复动作。同步运行仅在 `Completed` 且 `applied` 时按结果切换标签。
 - 继承值可应用，提供 `commit_command_id`，未编辑不计作草稿；参数摘要消费数值投影的 `pending` 与类型化问题，不以可应用状态或旧 `is_dirty` 代替
 - Unit Inspector 携带量、输入 / 显示单位及约束，提交保持 SI；无效草稿不写文档/历史/模板。已入文档的无效参数由 `solver.step.parameter` 等诊断暴露，并携带 unit / port / stream context
-- 运行前 readiness 只读取已提交的文档态输入，不读取 Inspector 草稿，也不自动补写默认值；未就绪时 shell 显示“模型输入未完成”并聚焦到对应 stream / unit。缺物性包、缓存缺失或多包歧义继续交给正式 run package resolution 和 Run Panel 诊断
+- 运行前 readiness 只读已提交输入，不补默认值。未就绪时 shell 显示“模型输入未完成”并聚焦对应 stream / unit。缺物性包、缓存缺失或多包歧义由 run package resolution 和 Run Panel 诊断
 
 采用这个方案的原因：
 
@@ -637,22 +636,21 @@ pub struct StepSnapshot {
 
 ### 运行前 readiness
 
-工具栏、Run Panel、快捷键、命令面板和正式宿主入口在求解前检查建模输入，并定位缺项。F5 与 Shift+F5 在同次分派内按命令、会话、输入和计划资格复用已通过的检查，正式分派仍核对计划草稿。
+工具栏、运行面板、快捷键、命令面板与宿主按已应用计划检查输入。F5 与 Shift+F5 在同次分派内按命令、会话、输入和计划资格复用通过的检查。正式分派仍核对草稿。
 
 当前检查范围：
 
 - 至少存在一个 unit。
 - 项目必须至少选择一组 project components；stream composition 中引用的 component 必须已经进入项目组分列表。
-- Feed source stream 必须具备正有限 `temperature_k`、`pressure_pa`、`total_molar_flow_mol_s`，并具备非空、数值有效、归一到 1 的 `overall_mole_fractions`。
-- `Heater / Cooler / Flash Drum` 必须提交 `outlet_temperature_k` 和 `outlet_pressure_pa`。
-- `Mixer / Valve` 必须提交 `outlet_pressure_pa`。
+- Feed 有效温压须为有限正值，单元显式值优先。流股组成须有效且归一。流量约束按[已应用计划](../reference/units-and-conventions.md#studio-运行前必填输入)区分，固定温压分块允许单股零流量。
+- Heater、Cooler、Flash Drum 提交出口温压，Mixer、Valve 提交出口压力，Splitter 提交 A 出口分流比例。单相显热计划中 Heater、Cooler 和 Mixer 可继承压力，指定热负荷时由求解确定出口温度。物料 EO 可释放一个分流比例。
 
-明确不属于这层 readiness 的内容：
+固定温压分块的[就绪提示](../topics/modeling/recycle-project-and-consumers.md#qs1-c05gui-局部交互方案)按工程输入和已应用计划复用装配检查。操作提示会核对草稿，运行仍使用已应用计划。回流初值从本次运行记录读取。
 
-- 不解析或选择 property package。缺物性包、缓存缺失或多包歧义继续交给正式 run package resolution 和 Run Panel 诊断。
-- 不替代结构性连接 / 拓扑诊断。缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等问题继续走正式 Run Panel 诊断 / recovery。
-- 不消费 `Mixer-Flash` / `Heater-Flash` 作者清单状态。作者清单只作为导航提示，不作为普通空白项目的运行 gate。
-- 不隐式归一 composition，不隐式写入 unit 参数，不用 outlet stream template 代替用户提交的 `UnitOperationParameters`。求解器保留对旧项目的兼容 fallback，但 Studio 运行前检查以用户已提交的文档态建模输入为准。
+- 物性包选择、缓存或授权问题由运行入口处理。
+- 端口、引用、回路及绑定错误沿用装配诊断。
+- 作者清单仅作导航。
+- 不自动归一组成或填入单元参数。旧工程的求解兼容逻辑不改变 Studio 对已提交输入的要求。
 
 ## 求解模式与运行状态
 

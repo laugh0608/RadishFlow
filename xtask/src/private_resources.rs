@@ -1,7 +1,13 @@
 //! Guard the public Git index without opening private repository files.
 use std::{fs, io, path::Path, process::Command};
 
-const PRIVATE_DIRECTORIES: [&str; 2] = ["private-resources", "private-commercial"];
+// Protect older local checkouts as well as the current repository names.
+const PRIVATE_DIRECTORIES: [&str; 4] = [
+    "RadishFlowResearch",
+    "RadishFlowCommercial",
+    "private-resources",
+    "private-commercial",
+];
 
 pub(crate) fn check_private_resources(repo_root: &Path) -> io::Result<()> {
     let root = fs::canonicalize(repo_root)?;
@@ -139,11 +145,17 @@ mod tests {
     }
 
     #[test]
-    fn requires_both_ignore_rules() {
+    fn requires_each_private_directory_to_be_ignored() {
         let repo = Repository::new();
-        for dir in PRIVATE_DIRECTORIES {
-            fs::write(repo.0.join(".gitignore"), format!("/{dir}/\n")).unwrap();
-            assert!(check_private_resources(&repo.0).is_err());
+        for missing in PRIVATE_DIRECTORIES {
+            let rules: String = PRIVATE_DIRECTORIES
+                .iter()
+                .filter(|&&dir| dir != missing)
+                .map(|dir| format!("/{dir}/\n"))
+                .collect();
+            fs::write(repo.0.join(".gitignore"), rules).unwrap();
+            let err = check_private_resources(&repo.0).unwrap_err();
+            assert!(err.to_string().contains(missing));
         }
     }
 

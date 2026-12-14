@@ -25,7 +25,7 @@ pub use auth_cache::{
 };
 pub use integrity::{
     StoredPropertyPackagePayloadIntegrity, property_package_payload_integrity, sha256_hex,
-    validate_property_package_payload_integrity,
+    sha256_reader_hex, validate_property_package_payload_integrity,
 };
 pub use json::{
     auth_cache_index_to_pretty_json, parse_auth_cache_index_json, parse_project_file_json,

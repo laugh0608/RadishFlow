@@ -1,4 +1,5 @@
 use std::fmt::Write;
+use std::io::{self, Read};
 
 use rf_types::{RfError, RfResult};
 
@@ -55,49 +56,74 @@ pub fn validate_property_package_payload_integrity(
 /// SHA-256 of exactly these bytes, in lowercase hexadecimal. Callers own the
 /// content/canonicalization contract; this is not an authenticity check.
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    let digest = sha256_digest(bytes);
-    let mut output = String::with_capacity(64);
-
-    for byte in digest {
-        let _ = write!(&mut output, "{byte:02x}");
-    }
-
-    output
+    finish_sha256(SHA256_INITIAL_STATE, bytes, bytes.len() as u64)
 }
 
-fn sha256_digest(bytes: &[u8]) -> [u8; 32] {
-    let mut state = [
-        0x6a09_e667,
-        0xbb67_ae85,
-        0x3c6e_f372,
-        0xa54f_f53a,
-        0x510e_527f,
-        0x9b05_688c,
-        0x1f83_d9ab,
-        0x5be0_cd19,
-    ];
-    let mut padded = bytes.to_vec();
-    let bit_length = (bytes.len() as u64).wrapping_mul(8);
-
-    padded.push(0x80);
-    while padded.len() % 64 != 56 {
-        padded.push(0);
+/// Computes the lowercase hexadecimal SHA-256 from the current position to EOF
+/// using a fixed-size buffer. A read failure returns the underlying I/O error.
+pub fn sha256_reader_hex(mut reader: impl Read) -> io::Result<String> {
+    let mut state = SHA256_INITIAL_STATE;
+    let mut buffer = [[0u8; 64]; 256];
+    let mut filled = 0;
+    let mut length = 0u64;
+    loop {
+        let bytes = buffer.as_flattened_mut();
+        match reader.read(&mut bytes[filled..]) {
+            Ok(0) => return Ok(finish_sha256(state, &bytes[..filled], length)),
+            Ok(n) => {
+                filled += n;
+                length = length.wrapping_add(n as u64);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+        if filled == bytes.len() {
+            for block in &buffer {
+                compress_sha256_block(&mut state, block);
+            }
+            filled = 0;
+        }
     }
-    padded.extend_from_slice(&bit_length.to_be_bytes());
+}
 
-    for chunk in padded.chunks_exact(64) {
-        compress_sha256_block(&mut state, chunk);
+const SHA256_INITIAL_STATE: [u32; 8] = [
+    0x6a09_e667,
+    0xbb67_ae85,
+    0x3c6e_f372,
+    0xa54f_f53a,
+    0x510e_527f,
+    0x9b05_688c,
+    0x1f83_d9ab,
+    0x5be0_cd19,
+];
+
+fn finish_sha256(mut state: [u32; 8], bytes: &[u8], total_bytes: u64) -> String {
+    let (blocks, remainder) = bytes.as_chunks::<64>();
+    for block in blocks {
+        compress_sha256_block(&mut state, block);
     }
 
-    let mut digest = [0u8; 32];
-    for (index, value) in state.into_iter().enumerate() {
-        digest[index * 4..(index + 1) * 4].copy_from_slice(&value.to_be_bytes());
+    let mut tail = [0u8; 64];
+    tail[..remainder.len()].copy_from_slice(remainder);
+    tail[remainder.len()] = 0x80;
+    // The last eight bytes of the final block encode the original length in bits.
+    if remainder.len() >= 56 {
+        compress_sha256_block(&mut state, &tail);
+        tail = [0; 64];
+    }
+    let bit_length = total_bytes.wrapping_mul(8);
+    tail[56..].copy_from_slice(&bit_length.to_be_bytes());
+    compress_sha256_block(&mut state, &tail);
+
+    let mut digest = String::with_capacity(64);
+    for word in state {
+        write!(&mut digest, "{word:08x}").expect("writing to a String cannot fail");
     }
 
     digest
 }
 
-fn compress_sha256_block(state: &mut [u32; 8], chunk: &[u8]) {
+fn compress_sha256_block(state: &mut [u32; 8], chunk: &[u8; 64]) {
     const ROUND_CONSTANTS: [u32; 64] = [
         0x428a_2f98,
         0x7137_4491,
@@ -226,10 +252,11 @@ fn compress_sha256_block(state: &mut [u32; 8], chunk: &[u8]) {
 #[cfg(test)]
 mod tests {
     use rf_types::ComponentId;
+    use std::io::{self, Read};
 
     use crate::{StoredPropertyPackagePayload, StoredThermoComponent};
 
-    use super::{property_package_payload_integrity, sha256_hex};
+    use super::{property_package_payload_integrity, sha256_hex, sha256_reader_hex};
 
     #[test]
     fn sha256_matches_known_vectors() {
@@ -240,6 +267,101 @@ mod tests {
         assert_eq!(
             sha256_hex(b"abc"),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
+
+    #[test]
+    fn sha256_matches_independent_digests_at_padding_boundaries() {
+        let bytes: Vec<u8> = (0..128).collect();
+        // SHA-256 of the first N successive bytes starting at 0, from Python hashlib.
+        for (len, expected) in [
+            (
+                55,
+                "463eb28e72f82e0a96c0a4cc53690c571281131f672aa229e0d45ae59b598b59",
+            ),
+            (
+                56,
+                "da2ae4d6b36748f2a318f23e7ab1dfdf45acdc9d049bd80e59de82a60895f562",
+            ),
+            (
+                63,
+                "29af2686fd53374a36b0846694cc342177e428d1647515f078784d69cdb9e488",
+            ),
+            (
+                64,
+                "fdeab9acf3710362bd2658cdc9a29e8f9c757fcf9811603a8c447cd1d9151108",
+            ),
+            (
+                65,
+                "4bfd2c8b6f1eec7a2afeb48b934ee4b2694182027e6d0fc075074f2fabb31781",
+            ),
+            (
+                119,
+                "da18797ed7c3a777f0847f429724a2d8cd5138e6ed2895c3fa1a6d39d18f7ec6",
+            ),
+            (
+                120,
+                "f52b23db1fbb6ded89ef42a23ce0c8922c45f25c50b568a93bf1c075420bbb7c",
+            ),
+            (
+                128,
+                "471fb943aa23c511f6f72f8d1652d9c880cfa392ad80503120547703e56a2be5",
+            ),
+        ] {
+            assert_eq!(sha256_hex(&bytes[..len]), expected, "{len} input bytes");
+            assert_eq!(sha256_reader_hex(&bytes[..len]).unwrap(), expected);
+        }
+    }
+
+    struct ShortReads<'a> {
+        bytes: &'a [u8],
+        interrupt_next: bool,
+        end_error: Option<io::ErrorKind>,
+    }
+
+    impl Read for ShortReads<'_> {
+        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+            if std::mem::take(&mut self.interrupt_next) {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            self.interrupt_next = true;
+            if self.bytes.is_empty()
+                && let Some(kind) = self.end_error
+            {
+                return Err(kind.into());
+            }
+            let len = buffer.len().min(37);
+            self.bytes.read(&mut buffer[..len])
+        }
+    }
+
+    #[test]
+    fn reader_hashes_short_reads_across_buffers_and_propagates_io_errors() {
+        let bytes: Vec<u8> = (0..=255).cycle().take(32 * 1024 + 57).collect();
+        // Independent hashlib digest of these 32,825 bytes.
+        assert_eq!(
+            sha256_reader_hex(&bytes[..]).unwrap(),
+            "91cfa5c769c8fbfafae6b1fd9a6a64d8111fd44da4d640d2e0bfcb9c0b157c1b"
+        );
+        for len in [0, 1, 16383, 16384, 16385, bytes.len()] {
+            let reader = ShortReads {
+                bytes: &bytes[..len],
+                interrupt_next: true,
+                end_error: None,
+            };
+            assert_eq!(
+                sha256_reader_hex(reader).unwrap(),
+                sha256_hex(&bytes[..len])
+            );
+        }
+        let reader = ShortReads {
+            bytes: &bytes,
+            interrupt_next: false,
+            end_error: Some(io::ErrorKind::PermissionDenied),
+        };
+        assert_eq!(
+            sha256_reader_hex(reader).unwrap_err().kind(),
+            io::ErrorKind::PermissionDenied
         );
     }
 

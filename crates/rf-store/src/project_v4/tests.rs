@@ -101,6 +101,25 @@ fn explicit_vectors_and_empty_incomplete_plan_roundtrip() {
     }
 }
 #[test]
+fn blank_and_repeated_tear_stream_ids_are_distinct_format_errors() {
+    let mut plan = serde_json::to_value(recycle()).unwrap();
+    let mut second = plan["tears"][0].clone();
+    second["sink"]["port"] = json!("inlet_a");
+    assert_ne!(second["sink"], plan["tears"][0]["sink"]);
+    plan["tears"].as_array_mut().unwrap().push(second);
+    let error = serde_json::from_value::<StoredFlowPlan>(plan.clone()).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("tears[1].streamId: duplicate stream identity \"return\"")
+    );
+
+    plan["tears"][1]["streamId"] = json!("  ");
+    let error = serde_json::from_value::<StoredFlowPlan>(plan).unwrap_err();
+    assert!(error.to_string().contains("blank stream identity"));
+}
+
+#[test]
 fn unknown_capabilities_and_methods_are_opaque_readonly_and_never_written() {
     let text = json_project(fixture());
     for mode in 0..5 {
@@ -264,8 +283,20 @@ fn unsupported_targets_and_new_target_races_are_protected() {
     let project = ProjectV4Read::Editable(Box::new(fixture()));
     let prepared = prepare_write(&path, &project, FileOverwritePolicy::Forbid).unwrap();
     fs::write(&path, "unrelated bytes").unwrap();
-    assert!(write_prepared(&prepared, true).is_err());
+    assert_eq!(
+        write_prepared(&prepared, true)
+            .unwrap_err()
+            .context()
+            .diagnostic_code(),
+        Some("store.project.save_target_changed")
+    );
     assert_eq!(fs::read_to_string(&path).unwrap(), "unrelated bytes");
+    fs::remove_file(&path).unwrap();
+    fs::create_dir(&path).unwrap();
+    let error = write_prepared(&prepared, true).unwrap_err();
+    assert!(error.to_string().contains("inspect project save target"));
+    assert!(error.context().diagnostic_code().is_none());
+    fs::remove_dir(&path).unwrap();
     let mut value: Value = serde_json::from_str(&json_project(fixture())).unwrap();
     value["simulation"]["steadyStatePlan"]["method"]["version"] = json!(99);
     let raw = value.to_string();

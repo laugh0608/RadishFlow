@@ -2,7 +2,7 @@
 use super::*;
 use rf_types::units::{MeasurementUnit, QuantityKind};
 use rf_ui::{
-    StreamStateSnapshot,
+    FlowRunId, StreamStateSnapshot,
     result_query::{FlowResultView, ResultStatus},
 };
 use std::collections::HashMap;
@@ -37,6 +37,7 @@ enum StreamColorResult<'a> {
         readings: HashMap<&'a str, StreamColorReading>,
         scale: Option<StreamColorScale>,
         unit: MeasurementUnit,
+        run_id: Option<&'a FlowRunId>,
         sequence: u64,
         revision: u64,
     },
@@ -92,6 +93,7 @@ impl CanvasStreamLayer {
                         .project_presentation
                         .display_units()
                         .unit_for(variable.quantity()),
+                    run_id: origin.execution().map(|execution| &execution.run_id),
                     sequence: snapshot.sequence,
                     revision: origin.revision(),
                 }
@@ -317,6 +319,7 @@ impl CanvasStreamColoring<'_> {
         locale: StudioShellLocale,
         streams: &[radishflow_studio::StudioGuiCanvasStreamLineViewModel],
         selected: Option<&radishflow_studio::StudioGuiCanvasStreamLineViewModel>,
+        recorded_flow_run_number: impl FnOnce(&FlowRunId) -> Option<u64>,
     ) {
         ui.add_space(4.0);
         ui.strong(match self.variable {
@@ -332,14 +335,15 @@ impl CanvasStreamColoring<'_> {
                 "Stream absolute pressure legend",
             ),
         });
-        let (readings, scale, unit, sequence, revision) = match &self.result {
+        let (readings, scale, unit, run_id, sequence, revision) = match &self.result {
             StreamColorResult::Current {
                 readings,
                 scale,
                 unit,
+                run_id,
                 sequence,
                 revision,
-            } => (readings, scale, unit, sequence, revision),
+            } => (readings, scale, unit, run_id, sequence, revision),
             StreamColorResult::Unavailable(status) => {
                 render_wrapped_small(
                     ui,
@@ -364,14 +368,15 @@ impl CanvasStreamColoring<'_> {
                 return;
             }
         };
-        render_wrapped_small(
-            ui,
-            format!(
-                "{} · {} #{sequence} · r{revision}",
-                localized(locale, "当前快照", "Current snapshot"),
+        let snapshot_label = localized(locale, "当前快照", "Current snapshot");
+        let caption = match run_id.and_then(recorded_flow_run_number) {
+            Some(number) => format!(
+                "{snapshot_label} · {} #{number} · r{revision}",
                 localized(locale, "运行", "Run"),
             ),
-        );
+            None => format!("{snapshot_label} #{sequence} · r{revision}"),
+        };
+        render_wrapped_small(ui, caption);
         if let Some(scale) = scale {
             ui.horizontal_wrapped(|ui| {
                 paint_scale(

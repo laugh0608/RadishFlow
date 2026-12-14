@@ -1,12 +1,12 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-11-29
+更新时间：2026-12-13
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
 ## QS1-C CLI v4（2026-10-31，已实现）
 
-`query` / `execute` 根据请求 `schema_version` 显式分派 3 / 4；请求版本与工程版本独立。v4 读取已知工程 v1—v4，未知 v4 能力只给安全元数据与只读原因，不进入可编辑工作区。v3 在任何编辑 / 资源读取 / 求解前拒绝工程 v4；inspect / run v1/v2 和现有 FFI 保持原能力。v4 不增加保存、项目 JSON 导出、sidecar / 偏好或缓存写入；路径、expected_project 原始文件 SHA-256、请求局部步骤引用和退出码延续 v3。
+本节对照 `query` / `execute` 的请求版本 v3 与 v4；请求版本与工程版本独立。v4 读取已知工程 v1—v4，未知 v4 能力只给安全元数据与只读原因，不进入可编辑工作区。v3 在任何编辑 / 资源读取 / 求解前拒绝工程 v4；inspect / run v1/v2 和现有 FFI 保持原能力。v4 不增加保存、项目 JSON 导出、sidecar / 偏好或缓存写入；路径、expected_project 原始文件 SHA-256、请求局部步骤引用和退出码延续 v3。
 
 新增严格词汇：
 
@@ -54,7 +54,61 @@
 target/debug/radishflow-studio --headless query examples/automation/query-recycle-v4.request.json
 ```
 
-[运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。本机代表得到 48 次迭代 + 1 次复核、102 次局部调用；0.99 达预算失败和 1 无有限稳态的证据不发布为 Current。测试、实窗与未测平台边界见 [QS1-C](../topics/modeling/recycle-project-and-consumers.md)及 [W44](../devlogs/2026-10/2026-W44.md)。
+[运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。公开工程按默认比例 0.6 运行，迭代 48 次、独立复核 1 次，局部调用 102 次。[固定温压回流对照记录](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
+
+### 闪蒸后混合的无回路结果
+
+[工程 v2 示例](../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)使用默认无回路计划。[CLI v4 请求模板](../../examples/automation/run-feed-flash-mixer-v4.request.template.json)指定工程修订 2、计划修订 0。复制模板，将 `flow_resources` 指向有效的二元烃 Lite 缓存和索引。相对路径以请求文件所在目录为准。对照另存的文件时，用 `query` 获取该文件的工程身份、原始字节 SHA-256 和修订，再更新请求。
+
+执行 `radishflow-studio --headless execute <请求文件>` 后，核对 `flow_plan` 的 `ready=true`、方法 `radishflow.acyclic-sm/1` 及 `flow` 的 `status=current`、`execution_kind=acyclic_sm`。从 `fields[].variable` 按 `target.object.stream` 和 `target.field` 读取 `molar_flow` 与 `{"mole_fraction":"methane"}` 等字段，按流股计算各组分摩尔流量。示例的液、汽两股均有正流量，产品为 5 mol/s。
+
+响应中的 `steps` 对应请求动作。无回路结果的单元顺序与实际消费引用在 [Studio 结果表](../topics/unitops/mixer.md#闪蒸后混合)核对。另起进程查询仍为 `missing`。
+
+### 连续调压与重算
+
+[调压模板](../../examples/automation/sweep-feed-flash-mixer-pressure-v4.request.template.json)沿用上述工程与缓存配置。在同一请求中执行四次 `run_flow` 和九次 `write`，只修改内存里的压力。按 [Studio 操作顺序](../topics/unitops/mixer.md#切换单相并恢复两相)先降至 100000 Pa，升到 1000000 Pa，再恢复 650000 Pa。
+
+复制模板并配好相对路径后运行 `radishflow-studio --headless execute <请求文件>`。按步骤 ID 读取各自的 `result`，末尾的 `flow` 查询只对应最后一次运行。
+
+| 步骤 ID | 工程修订 | 运行序号 | 本例字段数 | 核对项 |
+| --- | ---: | ---: | ---: | --- |
+| `two_phase` | 2 | 1 | 44 | 保存两股相出口与产品的初始数值 |
+| `vapor_only` | 5 | 2 | 36 | 液相出口零流量 |
+| `liquid_only` | 8 | 3 | 36 | 汽相出口零流量 |
+| `restored` | 11 | 4 | 44 | 与初始目标、单位和数值逐项相同 |
+
+每个字段的 `variable.source.revision` 和 `sequence` 应属于本轮。零流量侧保留温度、压力、流量及两项总体组成，不返回该股的相分率、相焓和相组成。按流股 ID 与字段识别相状态，表中数量只适用于本例。另起进程重查原件仍为修订 2、`missing`。
+
+### 降压失败与修正
+
+沿用[无回路示例](#闪蒸后混合的无回路结果)和请求模板，保持 Feed 为 650000 Pa、计划修订为 0。先执行模板中的 `solve`，再用 `write` 把 `flash-1` 的 `inputs.outlet_pressure` 改为 100000 Pa。每次写入和运行都传入动作前的 `expected_revision`。以下各行从同一份修订 2 原件独立重放，均含上述两步。
+
+| 后续动作 | 退出码 | 末尾查询 `flow` |
+| --- | ---: | --- |
+| 停在修订 3 | 0 | `stale`，`reason=input_changed`，旧字段不可用 |
+| 在修订 3 执行 `run_flow` | 4 | `failed`，`solver.step.parameter` 定位到 `mixer-1` 的出口和两个入口，无 `fields` |
+| 在修订 3 写入 Mixer 出口压力 100001 Pa | 3 | 写入被拒，`action_rejected`，结果仍为 `stale` |
+| 在修订 3 写入 Mixer 出口压力 100000 Pa | 0 | 工程推进到修订 4，结果仍为 `stale` |
+| 写入 100000 Pa 后在修订 4 执行 `run_flow` | 0 | `current`，本例 36 个字段，来源修订 4、序号 2 |
+
+`flow_plan.ready=true` 只说明计划就绪。求解失败会停止后续动作，恢复时另发请求。若起点是 [Studio 保存的冲突工程](../topics/unitops/mixer.md#修正闪蒸降压后的出口压力冲突)，先按文件更新身份和摘要，直接从修订 3 写入 `mixer-1` 的 `inputs.outlet_pressure`，再运行修订 4。这次是新进程的首次成功求解，序号为 1。
+
+### 区分工程读取、计划配置与运行失败
+
+以下情形针对已知能力的工程 v4、固定温压分块计划和 CLI v4。查询 `results` 时用 `flow_plan` 查看已应用计划，用 `flow` 查看本次请求的结果资格。下表中的运行失败以资源可用且已启动求解为前提。
+
+| 输入或操作 | 退出码 | 如何读回 |
+| --- | ---: | --- |
+| 工程中 `simulation.steadyStatePlan.tears` 缺失、为 `null` 或含重复 `streamId` | 2 | `error.stage = project`，`invalid_project`。未执行步骤或查询 |
+| 循环块没有绑定，例如 `tears: []` | 查询 0，运行 4 | 工程可读。计划 `ready = false`，`not_ready.code` 为 `solver.partitioned.missing_tear`。运行后 `flow` 取得装配失败诊断 |
+| 绑定的流股 ID 在工程中不存在 | 查询 0，运行 4 | `solver.partitioned.missing_tear_stream`。诊断的 `stream_ids` 和 `ports` 来自计划，不能用来证明实际连接。装配失败时迭代、复核和局部调用均为 0。[修复前后对照](../devlogs/2026-12/2026-W50.md#2026-12-13-失效撕裂流股改绑与复算) |
+| 同一循环块绑定两股不同流股 | 运行 4 | `solver.partitioned.multiple_tears` 指向按配置顺序遇到的第二股。两个串联循环块可各绑定一股 |
+| 切开所选流股后仍有环 | 运行 4 | `solver.partitioned.remaining_cycle` 的 `unit_ids` 为原块成员，`stream_ids` 标出所切流股，`ports` 为空。要核对端口须另看正式绑定和实际连接 |
+| `configure_flow_plan` 提交负组分初值或非正尺度 | 3 | 步骤被拒，`error.details.code` 为 `solver.partitioned.invalid_component_value`。已应用计划及原有 Current 结果保留，后续步骤不执行 |
+
+表中的绑定错误在装配时返回 `run_failed`。`flow` 的 `diagnostic` 提供代码和定位信息，`diagnostic_evidence.failure_kind` 为 `assembly`。未创建单元操作，局部调用与求值次数均为零。资源索引缺失导致的 `run_start_failed` 发生在求解前。两者都不能当作迭代超限。新鲜进料总量为零、正供料时全回流、迭代预算耗尽分别检查 `solver.partitioned.nonpositive_fresh_flow`、`solver.partitioned.no_finite_steady_state` 和 `solver.partitioned.iteration_limit`。最后一次迭代达标仍须另计一次独立复核。
+
+[可执行文件回归](../../apps/radishflow-studio/tests/headless_cli/v4.rs) · [计划绑定与实际端口](../topics/modeling/recycle-project-and-consumers.md#qs1-c05gui-局部交互方案)
 
 ## QS2-C CLI v5（2026-10-31，已实现）
 

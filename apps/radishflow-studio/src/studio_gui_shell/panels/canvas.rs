@@ -476,7 +476,9 @@ impl ReadyAppState {
         let layer_legend = stream_coloring.as_ref().map(|layer| {
             ui.scope(|ui| {
                 ui.set_max_width(canvas_width);
-                layer.render_legend(ui, self.locale, stream_lines, flow_path);
+                layer.render_legend(ui, self.locale, stream_lines, flow_path, |run_id| {
+                    self.recorded_flow_run_number(run_id)
+                });
             })
             .response
             .rect
@@ -702,6 +704,7 @@ impl ReadyAppState {
             let diagnostic_port = if unit.is_active_inspector_target && reconnect_overlay.is_none()
             {
                 self.current_run_diagnostic_port(&unit.unit_id)
+                    .or_else(|| self.execution_trace_diagnostic_port(&unit.unit_id))
             } else {
                 None
             };

@@ -12,6 +12,14 @@ fn request(f: &Fixture) -> Value {
     .unwrap();
     json!({"schema_version":4,"project":"recycle.json","expected_project":{"document_id":"example-qs1-fixed-tp-recycle","file_sha256":rf_store::sha256_hex(RECYCLE)},"flow_resources":{"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}},"steps":[{"id":"solve","action":{"kind":"run_flow","expected_revision":0,"expected_plan_revision":0}}],"queries":[{"id":"plan","query":{"kind":"results","scope":"flow_plan"}},{"id":"result","query":{"kind":"results","scope":"flow"}}]})
 }
+
+fn execute_project(f: &Fixture, request: &mut Value, project: &Value) -> (i32, Value) {
+    let bytes = serde_json::to_vec(project).unwrap();
+    fs::write(f.root.join("recycle.json"), &bytes).unwrap();
+    request["expected_project"]["file_sha256"] = json!(rf_store::sha256_hex(&bytes));
+    f.v3("execute", request)
+}
+
 #[test]
 fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     let f = Fixture::new();
@@ -47,11 +55,8 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
     project["document"]["flowsheet"]["units"]["splitter-1"]["parameters"]["outlet_a_split_fraction"] =
         json!(0.99);
-    let bytes = serde_json::to_vec(&project).unwrap();
-    fs::write(f.root.join("recycle.json"), &bytes).unwrap();
-    request["expected_project"]["file_sha256"] = json!(rf_store::sha256_hex(&bytes));
     request["steps"].as_array_mut().unwrap().truncate(1);
-    let (code, response) = f.v3("execute", &request);
+    let (code, response) = execute_project(&f, &mut request, &project);
     assert_eq!(code, 4, "{response}");
     let result = &response["queries"][1]["value"];
     assert_eq!(
@@ -63,6 +68,546 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
         500
     );
     assert_eq!(result["origin"]["execution"], executed);
+    assert!(result.get("fields").is_none());
+}
+
+fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]) -> &'a Value {
+    assert_eq!(failed["error"]["code"], "run_failed");
+    let plan = &failed["queries"][0]["value"];
+    assert_eq!(plan["ready"], false);
+    assert_eq!(plan["not_ready"]["code"], expected);
+    let result = &failed["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    let diagnostic = &result["diagnostic"];
+    assert_eq!(diagnostic["code"], plan["not_ready"]["code"]);
+    assert_eq!(diagnostic["unit_ids"], json!(units));
+    for field in ["fields", "streams", "blocks"] {
+        assert!(result.get(field).is_none(), "{field}");
+    }
+    let evidence = &result["diagnostic_evidence"];
+    assert_eq!(evidence["failure_kind"], "assembly");
+    assert_eq!(evidence["stage"]["stage"], "assembly_started");
+    assert_eq!(evidence["completed_blocks"], json!([]));
+    assert_eq!(evidence["active_units"], json!([]));
+    assert_eq!(evidence.get("active_recycle"), Some(&Value::Null));
+    for key in [
+        "operation_constructions",
+        "local_unit_calls",
+        "thermo_calls",
+        "flash_calls",
+        "iteration_evaluations",
+        "verification_evaluations",
+    ] {
+        assert_eq!(evidence["costs"][key], 0, "{key}");
+    }
+    diagnostic
+}
+
+fn assert_restored_recycle(restored: &Value, baseline: &Value) {
+    let plan = &restored["queries"][0]["value"];
+    assert_eq!(plan["ready"], true);
+    assert_eq!(
+        plan["configuration"],
+        baseline["queries"][0]["value"]["configuration"]
+    );
+    let result = &restored["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    for key in ["blocks", "streams", "fields", "origin"] {
+        assert_eq!(result[key], baseline["queries"][1]["value"][key], "{key}");
+    }
+}
+
+fn assert_reopens_and_recovers(f: &Fixture, mut request: Value, failed: &Value, baseline: &Value) {
+    let original = &baseline["queries"][0]["value"]["configuration"];
+    let plan = &failed["queries"][0]["value"];
+    assert_eq!(plan["plan_revision"], 0);
+    assert_eq!(plan["simulation_dirty"], false);
+
+    let (code, reopened) = f.v3(
+        "query",
+        &json!({
+            "schema_version":4, "project":request["project"], "queries": request["queries"]
+        }),
+    );
+    assert_eq!(code, 0, "{}", reopened["error"]);
+    assert_eq!(&reopened["queries"][0]["value"], plan);
+    assert_eq!(reopened["queries"][1]["value"]["status"], "missing");
+
+    request["steps"][0]["action"]["expected_plan_revision"] =
+        json!({"step":"bind","output":"plan"});
+    request["steps"].as_array_mut().unwrap().insert(0, json!({
+        "id":"bind","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":original}
+    }));
+    let (code, restored) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", restored["error"]);
+    let plan = &restored["queries"][0]["value"];
+    assert_eq!(plan["plan_revision"], 1);
+    assert_eq!(plan["simulation_dirty"], true);
+    assert_restored_recycle(&restored, baseline);
+}
+
+#[test]
+fn v4_unbound_cycle_remains_editable_and_requires_an_explicit_tear_to_run() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    project["simulation"]["steadyStatePlan"]["tears"] = json!([]);
+    let (code, failed) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 4);
+    assert_eq!(
+        failed["queries"][0]["value"]["configuration"]["tears"],
+        json!([])
+    );
+    let diagnostic = assert_assembly_failure(
+        &failed,
+        "solver.partitioned.missing_tear",
+        &["mixer-2", "splitter-1"],
+    );
+    assert_eq!(diagnostic["stream_ids"], json!([]));
+    assert_eq!(diagnostic["ports"], json!([]));
+    assert_reopens_and_recovers(&f, request, &failed, &baseline);
+}
+
+#[test]
+fn v4_missing_outside_and_mismatched_tears_retain_the_configured_targets_and_allow_repair() {
+    let f = Fixture::new();
+    let request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let outside = "solver.partitioned.outside_tear";
+    for (stream, source, sink, expected) in [
+        (
+            "s-old-return",
+            ("splitter-1", "outlet_a"),
+            ("mixer-2", "inlet_b"),
+            "solver.partitioned.missing_tear_stream",
+        ),
+        (
+            "s-bleed",
+            ("splitter-1", "outlet_b"),
+            ("heater-1", "inlet"),
+            outside,
+        ),
+        (
+            "s-fresh",
+            ("mixer-1", "outlet"),
+            ("mixer-2", "inlet_a"),
+            outside,
+        ),
+        // The terminal stream has no physical sink. The raw diagnostic retains the requested one.
+        (
+            "s-product",
+            ("heater-1", "outlet"),
+            ("mixer-2", "inlet_b"),
+            outside,
+        ),
+        (
+            "s-bleed",
+            ("splitter-1", "outlet_b"),
+            ("mixer-2", "inlet_b"),
+            "solver.partitioned.tear_binding",
+        ),
+    ] {
+        let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+        let tear = &mut project["simulation"]["steadyStatePlan"]["tears"][0];
+        tear["streamId"] = json!(stream);
+        tear["source"] = json!({"unitId": source.0, "port": source.1});
+        tear["sink"] = json!({"unitId": sink.0, "port": sink.1});
+        let mut request = request.clone();
+        let (code, failed) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 4, "{}", failed["error"]);
+        let applied = &failed["queries"][0]["value"]["configuration"]["tears"][0];
+        assert_eq!(applied["stream"]["id"], stream);
+        assert_eq!(
+            applied["source"],
+            json!({"unit":{"id":source.0},"port":source.1})
+        );
+        assert_eq!(applied["sink"], json!({"unit":{"id":sink.0},"port":sink.1}));
+        let diagnostic = assert_assembly_failure(&failed, expected, &[source.0, sink.0]);
+        assert_eq!(diagnostic["stream_ids"], json!([stream]));
+        assert_eq!(
+            diagnostic["ports"],
+            json!([
+                {"unit_id":source.0, "port":source.1},
+                {"unit_id":sink.0, "port":sink.1}
+            ])
+        );
+        assert_reopens_and_recovers(&f, request, &failed, &baseline);
+    }
+}
+
+#[test]
+fn v4_remaining_cycle_identifies_the_original_block_and_recovers_after_rewiring() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(include_bytes!(
+        "../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json"
+    ))
+    .unwrap();
+    let document_id = project["document"]["metadata"]["documentId"]
+        .as_str()
+        .unwrap();
+    request["expected_project"]["document_id"] = json!(document_id);
+    let (code, baseline) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let plan = &baseline["queries"][0]["value"]["configuration"];
+    let original = &baseline["queries"][1]["value"];
+    assert_eq!(original["streams"].as_array().unwrap().len(), 10);
+
+    // Four connection edits advance the input revision. The first published snapshot
+    // of the new session must carry that revision throughout the result.
+    let mut origin = original["origin"].clone();
+    origin["revision"] = json!(4);
+    let snapshot = format!("{document_id}-rev-4-seq-1");
+    let mut fields = original["fields"].as_array().unwrap().clone();
+    assert_eq!(fields.len(), 90);
+    for field in &mut fields {
+        let source = &mut field["variable"]["source"];
+        source["revision"] = json!(4);
+        source["snapshot"] = json!(snapshot);
+    }
+
+    // Sending the second splitter's product to the first recycle mixer merges both blocks.
+    for (unit, port, stream) in [
+        ("mixer-2", "inlet_a", "s-product-2"),
+        ("heater-1", "inlet", "s-fresh"),
+    ] {
+        let ports = project["document"]["flowsheet"]["units"][unit]["ports"]
+            .as_array_mut()
+            .unwrap();
+        let inlet = ports.iter_mut().find(|p| p["name"] == port).unwrap();
+        inlet["stream_id"] = json!(stream);
+    }
+    let tears = project["simulation"]["steadyStatePlan"]["tears"].take();
+    let tears = tears.as_array().unwrap();
+    assert_eq!(tears.len(), 2);
+    for tear in tears {
+        project["simulation"]["steadyStatePlan"]["tears"] = json!([tear]);
+        let mut request = request.clone();
+        let (code, failed) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 4, "{}", failed["error"]);
+        let diagnostic = assert_assembly_failure(
+            &failed,
+            "solver.partitioned.remaining_cycle",
+            &["mixer-2", "mixer-3", "splitter-1", "splitter-2"],
+        );
+        assert_eq!(diagnostic["stream_ids"], json!([tear["streamId"]]));
+        assert_eq!(diagnostic["ports"], json!([]));
+
+        request["steps"] = json!([
+            {"id":"unplug_fresh","action":{"kind":"disconnect_stream","expected_revision":0,"stream":{"id":"s-fresh"}}},
+            {"id":"unplug_product","action":{"kind":"disconnect_stream","expected_revision":1,"stream":{"id":"s-product-2"}}},
+            {"id":"fresh","action":{"kind":"connect_exact","expected_revision":2,"stream":{"id":"s-fresh"},
+                "source":{"unit":{"id":"mixer-1"},"port":"outlet"},
+                "sink":{"unit":{"id":"mixer-2"},"port":"inlet_a"}}},
+            {"id":"product","action":{"kind":"connect_exact","expected_revision":3,"stream":{"id":"s-product-2"},
+                "source":{"unit":{"id":"splitter-2"},"port":"outlet_b"},
+                "sink":{"unit":{"id":"heater-1"},"port":"inlet"}}},
+            {"id":"bind","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":plan}},
+            {"id":"solve","action":{"kind":"run_flow","expected_revision":4,"expected_plan_revision":{"step":"bind","output":"plan"}}}
+        ]);
+        let (code, recovered) = f.v3("execute", &request);
+        assert_eq!(code, 0, "{}", recovered["error"]);
+        let restored = &recovered["queries"][0]["value"];
+        assert_eq!(restored["configuration"], *plan);
+        assert_eq!(restored["plan_revision"], 1);
+        assert_eq!(restored["ready"], true);
+        let result = &recovered["queries"][1]["value"];
+        assert_eq!(result["status"], "current");
+        assert_eq!(result["origin"], origin);
+        assert_eq!(result["streams"], original["streams"]);
+        assert_eq!(result["blocks"], original["blocks"]);
+        assert_eq!(result["fields"].as_array().unwrap(), &fields);
+    }
+}
+
+#[test]
+fn v4_distinct_tears_in_one_block_report_the_second_binding_in_either_order() {
+    let f = Fixture::new();
+    let request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    let returning = project["simulation"]["steadyStatePlan"]["tears"][0].clone();
+    let mut forward = returning.clone();
+    forward["streamId"] = json!("s-circulation");
+    forward["source"] = json!({"unitId":"mixer-2","port":"outlet"});
+    forward["sink"] = json!({"unitId":"splitter-1","port":"inlet"});
+    for (order, units, ports) in [
+        (
+            [&returning, &forward],
+            ["mixer-2", "splitter-1"],
+            ["outlet", "inlet"],
+        ),
+        (
+            [&forward, &returning],
+            ["splitter-1", "mixer-2"],
+            ["outlet_a", "inlet_b"],
+        ),
+    ] {
+        let mut request = request.clone();
+        project["simulation"]["steadyStatePlan"]["tears"] = json!(order);
+        let (code, failed) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 4, "{}", failed["error"]);
+        let tears = &failed["queries"][0]["value"]["configuration"]["tears"];
+        assert_eq!(tears.as_array().unwrap().len(), order.len());
+        for (i, tear) in order.iter().enumerate() {
+            assert_eq!(tears[i]["stream"]["id"], tear["streamId"]);
+        }
+        let diagnostic =
+            assert_assembly_failure(&failed, "solver.partitioned.multiple_tears", &units);
+        assert_eq!(diagnostic["stream_ids"], json!([order[1]["streamId"]]));
+        assert_eq!(
+            diagnostic["ports"],
+            json!([
+                {"unit_id":units[0],"port":ports[0]},
+                {"unit_id":units[1],"port":ports[1]}
+            ])
+        );
+        assert_reopens_and_recovers(&f, request, &failed, &baseline);
+    }
+}
+
+#[test]
+fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    // Match the second run's snapshot sequence, including every result field's source.
+    let mut solve = request["steps"][0].clone();
+    let mut first = solve.clone();
+    first["id"] = json!("first");
+    request["steps"] = json!([first, solve]);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", baseline["error"]);
+    let original = &baseline["queries"][0]["value"]["configuration"];
+    let mut forward = original.clone();
+    let tear = &mut forward["tears"][0];
+    tear["stream"]["id"] = json!("s-circulation");
+    tear["source"] = json!({"unit":{"id":"mixer-2"},"port":"outlet"});
+    tear["sink"] = json!({"unit":{"id":"splitter-1"},"port":"inlet"});
+    let change = json!({
+        "id":"forward","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":forward}
+    });
+    request["steps"] = json!([first, change]);
+    let (code, changed) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", changed["error"]);
+    let plan = &changed["queries"][0]["value"];
+    assert_eq!(plan["plan_revision"], 1);
+    assert_eq!(plan["simulation_dirty"], true);
+    assert_eq!(plan["configuration"], forward);
+    assert_eq!(plan["ready"], false);
+    assert_eq!(
+        plan["not_ready"]["code"],
+        "solver.partitioned.unsupported_recycle"
+    );
+    let stale = &changed["queries"][1]["value"];
+    assert_eq!(stale["status"], "stale");
+    for key in ["blocks", "streams", "fields"] {
+        assert!(stale.get(key).is_none(), "{key}");
+    }
+
+    solve["action"]["expected_plan_revision"] = json!({"step":"forward","output":"plan"});
+    request["steps"] = json!([first, change, solve]);
+    let (code, failed) = f.v3("execute", &request);
+    assert_eq!(code, 4);
+    assert_eq!(&failed["queries"][0]["value"], plan);
+    let diagnostic = assert_assembly_failure(
+        &failed,
+        "solver.partitioned.unsupported_recycle",
+        &["mixer-2", "splitter-1"],
+    );
+    assert_eq!(diagnostic["stream_ids"], json!(["s-circulation"]));
+    assert_eq!(
+        diagnostic["ports"],
+        json!([
+            {"unit_id":"mixer-2","port":"outlet"},
+            {"unit_id":"splitter-1","port":"inlet"}
+        ])
+    );
+
+    let restore = json!({
+        "id":"restore","action":{"kind":"configure_flow_plan",
+            "expected_plan_revision":{"step":"forward","output":"plan"},"plan":original}
+    });
+    solve["action"]["expected_plan_revision"]["step"] = json!("restore");
+    request["steps"] = json!([first, change, restore, solve]);
+    let (code, restored) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", restored["error"]);
+    let plan = &restored["queries"][0]["value"];
+    assert_eq!(plan["plan_revision"], 2);
+    assert_eq!(plan["simulation_dirty"], false);
+    assert_eq!(
+        restored["queries"][1]["value"]["fields"][0]["variable"]["source"]["sequence"],
+        2
+    );
+    assert_restored_recycle(&restored, &baseline);
+}
+
+#[test]
+fn v4_missing_null_or_duplicate_tears_are_invalid_projects() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    let plan = &mut project["simulation"]["steadyStatePlan"];
+    let tears = plan.as_object_mut().unwrap().remove("tears").unwrap();
+    let tear = &tears[0];
+    // Only an explicit empty array represents a plan with no bindings.
+    for value in [None, Some(Value::Null), Some(json!([tear, tear]))] {
+        if let Some(value) = value {
+            project["simulation"]["steadyStatePlan"]["tears"] = value;
+        }
+        let (code, response) = execute_project(&f, &mut request, &project);
+        assert_eq!(code, 2, "{}", response["error"]);
+        assert_eq!(response["error"]["stage"], "project");
+        assert_eq!(response["error"]["code"], "invalid_project");
+        assert_eq!(response["steps"], json!([]));
+        assert_eq!(response["queries"], json!([]));
+    }
+}
+
+#[test]
+fn v4_high_recycle_verifies_a_candidate_on_the_last_budgeted_iteration() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    project["document"]["flowsheet"]["units"]["splitter-1"]["parameters"]["outlet_a_split_fraction"] =
+        json!(0.95);
+    project["simulation"]["steadyStatePlan"]["maxIterationEvaluations"] = json!(468);
+    let (code, failed) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 4, "{failed}");
+    let result = &failed["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    for key in ["fields", "streams", "blocks"] {
+        assert!(result.get(key).is_none());
+    }
+    let evidence = &result["diagnostic_evidence"];
+    assert_eq!(evidence["failure_kind"], "iteration_limit");
+    assert_eq!(evidence["costs"]["iteration_evaluations"], 468);
+    assert_eq!(evidence["costs"]["verification_evaluations"], 0);
+    assert_eq!(evidence["costs"]["local_unit_calls"], 939);
+    assert!(evidence["costs"]["calls_by_unit"].get("heater-1").is_none());
+    let prefix = evidence["active_recycle"]["residual_trace"]
+        .as_array()
+        .unwrap();
+
+    project["simulation"]["steadyStatePlan"]["maxIterationEvaluations"] = json!(469);
+    let (code, accepted) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 0, "{accepted}");
+    let result = &accepted["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    assert_eq!(result["costs"]["iteration_evaluations"], 469);
+    assert_eq!(result["costs"]["verification_evaluations"], 1);
+    assert_eq!(result["costs"]["local_unit_calls"], 944);
+    assert_eq!(result["costs"]["calls_by_unit"]["heater-1"], 1);
+    let trace = result["blocks"][3]["recycle"]["residual_trace"]
+        .as_array()
+        .unwrap();
+    assert_eq!(trace.len(), 470);
+    assert_eq!(prefix, &trace[..468]);
+    assert_eq!(trace[468]["phase"], "iteration");
+    assert_eq!(trace[468]["evaluation"], 469);
+    assert_eq!(trace[469]["phase"], "verification");
+    assert_eq!(trace[469]["evaluation"], 1);
+}
+
+#[test]
+fn v4_rejected_tear_values_keep_the_applied_plan_and_its_current_result() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let (code, baseline) = f.v3("execute", &request);
+    assert_eq!(code, 0);
+    let plan = &baseline["queries"][0]["value"];
+    let current = &baseline["queries"][1]["value"];
+    let run = request["steps"][0].clone();
+    let configure = |initial: f64, scale: f64| {
+        let mut candidate = plan["configuration"].clone();
+        let tear = &mut candidate["tears"][0];
+        tear["initialization"] = json!({"kind": "component_flows", "values": [
+            {"component_id": "methane", "value_mol_s": initial},
+            {"component_id": "ethane", "value_mol_s": 0.0}
+        ]});
+        tear["residual_scaling"] = json!({"kind": "component_values", "values": [
+            {"component_id": "ethane", "value_mol_s": 1.0},
+            {"component_id": "methane", "value_mol_s": scale}
+        ]});
+        json!({"id": "configure", "action": {
+            "kind": "configure_flow_plan", "expected_plan_revision": 0, "plan": candidate
+        }})
+    };
+    let rerun = json!({"id": "rerun", "action": {
+        "kind": "run_flow", "expected_revision": 0,
+        "expected_plan_revision": {"step": "configure", "output": "plan"}
+    }});
+    for (initial, scale) in [(-10.0, 0.25), (10.0, 0.0), (10.0, -0.25)] {
+        request["steps"] = json!([run, configure(initial, scale), rerun]);
+        let (code, response) = f.v3("execute", &request);
+        assert_eq!(code, 3, "{}", response["error"]);
+        assert_eq!(response["steps"].as_array().unwrap().len(), 2);
+        assert_eq!(response["error"]["step_id"], "configure");
+        assert_eq!(
+            response["error"]["details"]["code"],
+            "solver.partitioned.invalid_component_value"
+        );
+        assert_eq!(&response["queries"][0]["value"], plan);
+        let result = &response["queries"][1]["value"];
+        assert_eq!(result["status"], "current");
+        assert_eq!(result["origin"], current["origin"]);
+        assert_eq!(result["streams"], current["streams"]);
+        assert_eq!(result["blocks"], current["blocks"]);
+    }
+    request["steps"] = json!([run, configure(10.0, 0.25), rerun]);
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", response["error"]);
+    assert_eq!(response["queries"][0]["value"]["plan_revision"], 1);
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["origin"]["execution"]["step"], "rerun");
+    assert_eq!(result["costs"]["iteration_evaluations"], 51);
+    assert_eq!(result["costs"]["verification_evaluations"], 1);
+    assert_eq!(
+        result["blocks"][3]["recycle"]["component_scales_mol_s"],
+        json!({"methane": 0.25, "ethane": 1.0})
+    );
+}
+
+#[test]
+fn v4_partitioned_run_distinguishes_an_idle_feed_from_no_fresh_supply() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
+    project["document"]["flowsheet"]["streams"]["s-fa"]["total_molar_flow_mol_s"] = json!(0.0);
+    let (code, response) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 0, "{response}");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "current");
+    let recycle = &result["blocks"][3]["recycle"];
+    assert_eq!(
+        recycle["component_scales_mol_s"],
+        json!({"methane": 3.0, "ethane": 3.0})
+    );
+    assert!(
+        (recycle["returned"]["total_molar_flow_mol_s"]
+            .as_f64()
+            .unwrap()
+            - 4.5)
+            .abs()
+            < 1e-9
+    );
+
+    project["document"]["flowsheet"]["streams"]["s-fb"]["total_molar_flow_mol_s"] = json!(0.0);
+    let (code, response) = execute_project(&f, &mut request, &project);
+    assert_eq!(code, 4, "{response}");
+    let result = &response["queries"][1]["value"];
+    assert_eq!(result["status"], "failed");
+    assert_eq!(
+        result["diagnostic_evidence"]["failure_kind"],
+        "initialization"
+    );
+    assert_eq!(
+        result["diagnostic_evidence"]["costs"]["local_unit_calls"],
+        0
+    );
     assert!(result.get("fields").is_none());
 }
 

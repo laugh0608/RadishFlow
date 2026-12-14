@@ -176,6 +176,47 @@ pub(super) enum ShellText {
 }
 
 impl StudioShellLocale {
+    pub(super) fn inspector_component_add<'a>(
+        self,
+        component: &'a radishflow_studio::StudioGuiWindowInspectorCompositionComponentActionModel,
+    ) -> (Cow<'a, str>, Cow<'a, str>) {
+        match self {
+            Self::ZhCn => (
+                format!("添加 {}", component.component_name).into(),
+                format!(
+                    "将 {} 添加到本股组成。首个组分的初始摩尔分数为 1，后续新增组分为 0。",
+                    component.component_id
+                )
+                .into(),
+            ),
+            Self::En => (
+                Cow::Borrowed(&component.action.label),
+                Cow::Borrowed(&component.action.hover_text),
+            ),
+        }
+    }
+
+    pub(super) fn inspector_field_label(self, label: &str) -> &str {
+        let label = label.rsplit_once(" (").map_or(label, |(name, _)| name);
+        if self == Self::En {
+            return label;
+        }
+        match label {
+            "Name" => "名称",
+            "Source temperature" => "源温度",
+            "Source pressure" => "源压力",
+            "Outlet temperature" => "出口温度",
+            "Outlet pressure" => "出口压力",
+            "Flash temperature" => "闪蒸温度",
+            "Flash pressure" => "闪蒸压力",
+            "Outlet A split fraction" => "出口 A 分流比",
+            "Temperature" => "温度",
+            "Pressure" => "压力",
+            "Molar flow" => "总摩尔流量",
+            _ => label,
+        }
+    }
+
     pub(super) fn text(self, key: ShellText) -> &'static str {
         match self {
             StudioShellLocale::En => key.en(),
@@ -189,6 +230,10 @@ impl StudioShellLocale {
         }
 
         match label {
+            "Check this stream’s components and mole fractions against the selected property package." => {
+                Cow::Borrowed("检查该流股的组分与摩尔分数，确认组成与所选物性包一致。")
+            }
+            "Inspect stream composition" => Cow::Borrowed("检查流股组成"),
             "Run preparing" => Cow::Borrowed("准备运行"),
             "Already running" => Cow::Borrowed("该任务正在运行"),
             "Calculation busy" => Cow::Borrowed("计算名额被占用"),

@@ -1,6 +1,6 @@
 # MVP Scope
 
-更新时间：2026-09-13
+更新时间：2026-12-13
 
 ## 用途与维护状态
 
@@ -48,7 +48,7 @@ M1-M5、MVP α / β 和通用小流程建模的收口指上述范围内的契约
 - 内部使用 SI：温度 K、压力 Pa、摩尔流量 mol/s；组成使用摩尔分率，相标签为 overall / liquid / vapor。
 - `rf-model` 只承载对象模型；COM 语义留在 `.NET`，求解调度留在 solver。
 - 单元围绕 `MaterialStreamState` 输入输出执行，连接使用 canonical material ports；一股一源一汇，终端产品流可只有 source。
-- 当前求解器拒绝环路；早期“极简回路”设想不作为已实现能力。
+- MVP 无回路顺序求解器仍拒绝环路。后续[固定温压分块回流](../topics/modeling/recycle-and-block-execution.md)须显式选择计划并绑定撕裂流股，适用范围见该专题。
 
 ### Studio 与项目
 

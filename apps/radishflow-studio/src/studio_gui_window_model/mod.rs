@@ -2028,7 +2028,7 @@ fn inspector_composition_component_action_model_from_snapshot(
             result_guard: None,
             label: format!("Add {}", action.component_name),
             hover_text: format!(
-                "Add component `{}` to this stream composition with an explicit zero mole fraction",
+                "Add `{}` to this stream. The first component has a mole fraction of 1. Each additional component starts at 0.",
                 action.component_id
             ),
             command_id: action.command_id.clone(),

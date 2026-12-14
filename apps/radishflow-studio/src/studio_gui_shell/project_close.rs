@@ -41,6 +41,7 @@ impl ReadyAppState {
             || self.unit_settings.is_open()
             || self.pending_format_upgrade.is_some()
             || self.pending_identity_initialization.is_some()
+            || self.export_overwrite_pending()
         {
             return false;
         }
@@ -76,28 +77,6 @@ impl ReadyAppState {
         self.project_open.notice = None;
         self.platform_host
             .record_activity_line("close blocked by unsaved workspace changes".to_string());
-    }
-
-    pub(super) fn render_project_confirmations(
-        &mut self,
-        ctx: &egui::Context,
-        actions: Vec<egui::Event>,
-    ) {
-        let scoped = !actions.is_empty();
-        if scoped {
-            ctx.input_mut(|input| input.events.extend(actions));
-        }
-        ctx.with_accessibility_parent(egui::accesskit_root_id(), || {
-            self.render_pending_close_window_dialog(ctx);
-            self.render_unit_deletion_dialog(ctx);
-        });
-        if scoped {
-            ctx.input_mut(|input| {
-                input
-                    .events
-                    .retain(|event| !matches!(event, egui::Event::AccessKitActionRequest(_)))
-            });
-        }
     }
 
     pub(super) fn render_pending_close_window_dialog(&mut self, ctx: &egui::Context) {
@@ -234,32 +213,36 @@ impl ReadyAppState {
         let Some(pending) = self.project_open.pending_close_window_confirmation else {
             return false;
         };
-        if pending.retry_layout {
-            if !self.validate_project_departure() {
-                return false;
-            }
-            if !self
+        if !self.validate_project_departure() {
+            return false;
+        }
+        if pending.retry_layout
+            && !self
                 .platform_host
                 .snapshot()
                 .runtime
                 .workspace_document
                 .has_unsaved_changes
-            {
-                self.project_open.notice = None;
-                self.persist_saved_canvas_layout(false);
-                return self.finish_saved_close();
-            }
+        {
+            self.project_open.notice = None;
+            self.persist_saved_canvas_layout(false);
+            return self.finish_saved_close();
         }
         self.save_project() && self.finish_saved_close()
+    }
+
+    pub(super) fn validate_save_during_close(&mut self) -> bool {
+        self.project_open
+            .pending_close_window_confirmation
+            .is_none()
+            || self.validate_project_departure()
     }
 
     pub(super) fn record_close_layout_result(&mut self, saved: bool) {
         if let Some(close) = self.project_open.pending_close_window_confirmation.as_mut() {
             close.retry_layout = !saved;
-            if !saved {
-                // The project save advanced its baseline before the layout write failed.
-                self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-            }
+            // The project save advanced its baseline even if writing the layout failed.
+            self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
         }
     }
 
@@ -278,7 +261,6 @@ impl ReadyAppState {
         {
             return false;
         }
-        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
         self.confirm_pending_close_window()
     }
 

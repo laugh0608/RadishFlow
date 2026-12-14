@@ -3,7 +3,9 @@
 **/*.rs.bk
 *.pdb
 
-# Independent local repositories.
+# Independent local repositories and their former checkout paths.
+/RadishFlowResearch/
+/RadishFlowCommercial/
 /private-resources/
 /private-commercial/
 

@@ -1,0 +1,186 @@
+{
+  "kind": "radishflow.project-file",
+  "schemaVersion": 2,
+  "document": {
+    "revision": 2,
+    "flowsheet": {
+      "name": "feed-flash-mixer-binary-hydrocarbon",
+      "thermo": {
+        "property_package_id": "binary-hydrocarbon-lite-v1"
+      },
+      "components": {
+        "ethane": {
+          "id": "ethane",
+          "name": "Ethane",
+          "formula": "C2H6"
+        },
+        "methane": {
+          "id": "methane",
+          "name": "Methane",
+          "formula": "CH4"
+        }
+      },
+      "streams": {
+        "stream-feed-1-outlet": {
+          "id": "stream-feed-1-outlet",
+          "name": "Feed",
+          "temperature_k": 300.0,
+          "pressure_pa": 650000.0,
+          "total_molar_flow_mol_s": 5.0,
+          "overall_mole_fractions": {
+            "ethane": 0.8,
+            "methane": 0.2
+          },
+          "phases": []
+        },
+        "stream-flash-1-liquid": {
+          "id": "stream-flash-1-liquid",
+          "name": "Flash Liquid",
+          "temperature_k": 300.0,
+          "pressure_pa": 650000.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {
+            "ethane": 0.8,
+            "methane": 0.2
+          },
+          "phases": []
+        },
+        "stream-flash-1-vapor": {
+          "id": "stream-flash-1-vapor",
+          "name": "Flash Vapor",
+          "temperature_k": 300.0,
+          "pressure_pa": 650000.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {
+            "ethane": 0.8,
+            "methane": 0.2
+          },
+          "phases": []
+        },
+        "stream-mixer-1-outlet": {
+          "id": "stream-mixer-1-outlet",
+          "name": "Product",
+          "temperature_k": 300.0,
+          "pressure_pa": 650000.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {
+            "ethane": 0.8,
+            "methane": 0.2
+          },
+          "phases": []
+        }
+      },
+      "units": {
+        "feed-1": {
+          "id": "feed-1",
+          "name": "Feed",
+          "kind": "feed",
+          "ports": [
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "stream-feed-1-outlet"
+            }
+          ]
+        },
+        "flash-1": {
+          "id": "flash-1",
+          "name": "Flash Drum",
+          "kind": "flash_drum",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "stream-feed-1-outlet"
+            },
+            {
+              "name": "liquid",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "stream-flash-1-liquid"
+            },
+            {
+              "name": "vapor",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "stream-flash-1-vapor"
+            }
+          ],
+          "parameters": {
+            "outlet_temperature_k": 300.0,
+            "outlet_pressure_pa": 650000.0
+          }
+        },
+        "mixer-1": {
+          "id": "mixer-1",
+          "name": "Mixer",
+          "kind": "mixer",
+          "ports": [
+            {
+              "name": "inlet_a",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "stream-flash-1-liquid"
+            },
+            {
+              "name": "inlet_b",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "stream-flash-1-vapor"
+            },
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "stream-mixer-1-outlet"
+            }
+          ],
+          "parameters": {
+            "outlet_pressure_pa": 650000.0
+          }
+        }
+      }
+    },
+    "metadata": {
+      "documentId": "example-feed-flash-mixer-binary-hydrocarbon",
+      "title": "Feed Flash Mixer Binary Hydrocarbon Example",
+      "schemaVersion": 1,
+      "createdAt": "2026-12-13T00:00:00Z",
+      "updatedAt": "2026-12-13T04:26:21.733943Z"
+    }
+  },
+  "presentation": {
+    "displayUnits": [
+      {
+        "quantityId": "absolute_temperature",
+        "unitId": "kelvin"
+      },
+      {
+        "quantityId": "temperature_difference",
+        "unitId": "kelvin_difference"
+      },
+      {
+        "quantityId": "absolute_pressure",
+        "unitId": "pascal"
+      },
+      {
+        "quantityId": "molar_flow",
+        "unitId": "mole_per_second"
+      },
+      {
+        "quantityId": "mole_fraction",
+        "unitId": "mole_per_mole"
+      },
+      {
+        "quantityId": "molar_phase_fraction",
+        "unitId": "mole_per_mole"
+      },
+      {
+        "quantityId": "molar_enthalpy",
+        "unitId": "joule_per_mole"
+      }
+    ]
+  }
+}

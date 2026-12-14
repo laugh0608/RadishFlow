@@ -64,6 +64,38 @@ fn synced_config() -> StudioRuntimeConfig {
 }
 
 #[test]
+fn exact_connections_refresh_the_terminal_canvas_suggestion_before_running() {
+    use crate::{
+        StudioBackgroundRunAction,
+        flow_actions::{FlowActionRequest, FlowEditAccess, FlowEditContext},
+        qs1_test_support::{recycle_connections, recycle_units, specify_recycle_units},
+    };
+
+    let mut app = recycle_units();
+    specify_recycle_units(&mut app, 0.6);
+    let mut host = StudioGuiPlatformHost::from_project_app(&synced_config(), app).unwrap();
+    for action in recycle_connections() {
+        let expected = FlowEditContext::capture(&host.modeling_inputs().workspace);
+        let reply = host
+            .background_run_action(StudioBackgroundRunAction::EditFlow {
+                access: FlowEditAccess::Editable,
+                request: FlowActionRequest { expected, action },
+            })
+            .unwrap();
+        assert!(reply.changed);
+        assert!(reply.submission.is_none());
+    }
+    let app = host.modeling_inputs();
+    let canvas = &app.workspace.canvas_interaction;
+    assert_eq!(canvas.suggestions.len(), 1);
+    let suggestion = &canvas.suggestions[0];
+    assert_eq!(suggestion.ghost.target_unit_id.as_str(), "heater-1");
+    assert_eq!(canvas.focused_suggestion_id.as_ref(), Some(&suggestion.id));
+    assert_eq!(app.workspace.document.flowsheet.streams.len(), 6);
+    assert!(app.workspace.pending_flow_run().is_none());
+}
+
+#[test]
 fn mixed_recycle_host_keeps_decoded_session_and_commits_the_reviewed_target() {
     use crate::{
         PropertyPackageCacheRoot, StudioDocumentLifecycleCommand, StudioProjectOpen,

@@ -85,6 +85,68 @@ fn ordinary_save_retries_the_copied_viewport_after_a_layout_failure() {
 }
 
 #[test]
+fn recycle_save_as_requires_fresh_confirmation_after_a_draft_edit() {
+    let temp =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("recycle-draft-review").unwrap();
+    let source = temp.path().join("source.rfproj.json");
+    let target = temp.path().join("target.rfproj.json");
+    let original = include_bytes!(
+        "../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json"
+    );
+    fs::write(&source, original).unwrap();
+    fs::write(&target, original).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: source.clone(),
+        ..synced_workspace_config()
+    });
+    flow_plan::write_fraction(&mut app, "split", 0.5);
+    app.dispatch_ui_command("inspector.focus_unit:heater");
+    let heater_field = "unit:heater:outlet_temperature_k";
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(heater_field),
+        "1e-",
+    );
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(target.clone())));
+    assert!(!app.save_project_as_from_picker());
+    assert!(app.pending_format_upgrade.is_some());
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id(heater_field),
+        "2e-",
+    );
+    let edited = app.project_departure_checkpoint();
+    let drafts = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .workspace_document
+        .input_edits;
+    assert!(drafts.contains_key(heater_field));
+    assert!(!app.confirm_format_upgrade());
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    assert!(app.project_open.recent_projects.is_empty());
+    assert!(!studio_layout_path_for_project(&target).exists());
+    assert_eq!(fs::read(&target).unwrap(), original);
+
+    assert!(!app.confirm_pending_save_as_overwrite());
+    assert!(app.pending_format_upgrade.is_some());
+    assert!(app.confirm_format_upgrade());
+    assert_eq!(app.project_open.recent_projects.first(), Some(&target));
+    assert_eq!(
+        app.platform_host
+            .snapshot()
+            .runtime
+            .workspace_document
+            .input_edits,
+        drafts
+    );
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&target).unwrap()).unwrap();
+    let units = &saved["document"]["flowsheet"]["units"];
+    assert_eq!(units["heater"]["parameters"]["outlet_temperature_k"], 380.0);
+    assert_eq!(units["split"]["parameters"]["outlet_a_split_fraction"], 0.5);
+    assert_eq!(fs::read(source).unwrap(), original);
+}
+
+#[test]
 fn recycle_save_as_retry_prepares_a_fresh_review_after_either_failure() {
     let temp =
         radishflow_studio::PropertyPackageCacheRoot::temporary("recycle-save-retry").unwrap();
@@ -245,7 +307,9 @@ fn save_as_overwrite_rejects_workspace_edits_and_rechecks_after_upgrade_prompt()
     let source = equipment_storage::v3_file("save-as-workspace-review", false);
     let target = source.with_file_name("copy.rfproj.json");
     let original = fs::read(&source).unwrap();
-    fs::write(&target, &original).unwrap();
+    let mut target_bytes = original.clone();
+    target_bytes.resize(target_bytes.len() + 32 * 1024, b' ');
+    fs::write(&target, &target_bytes).unwrap();
     let mut app = ready_app_state(&StudioRuntimeConfig {
         project_path: source.clone(),
         ..synced_workspace_config()
@@ -266,15 +330,15 @@ fn save_as_overwrite_rejects_workspace_edits_and_rechecks_after_upgrade_prompt()
     app.confirm_pending_save_as_overwrite();
     assert!(app.pending_format_upgrade.is_none());
     assert_eq!(app.project_departure_checkpoint(), edited);
-    assert_eq!(fs::read(&target).unwrap(), original);
+    assert_eq!(fs::read(&target).unwrap(), target_bytes);
 
     app.equipment_command(rf_ui::engineering::editor::EquipmentEditorCommand::CreateRatingTask);
     let with_rating = app.project_departure_checkpoint();
     app.request_save_project_as(target.clone(), true);
     app.confirm_pending_save_as_overwrite();
     assert!(app.pending_format_upgrade.is_some());
-    let changed = [original.as_slice(), b"\n"].concat();
-    fs::write(&target, &changed).unwrap();
+    *target_bytes.last_mut().unwrap() = b'\n';
+    fs::write(&target, &target_bytes).unwrap();
     assert!(!app.confirm_format_upgrade());
     assert_eq!(app.project_departure_checkpoint(), with_rating);
     assert!(
@@ -286,7 +350,7 @@ fn save_as_overwrite_rejects_workspace_edits_and_rechecks_after_upgrade_prompt()
     );
     assert!(app.project_open.recent_projects.is_empty());
     assert!(!studio_layout_path_for_project(&target).exists());
-    assert_eq!(fs::read(&target).unwrap(), changed);
+    assert_eq!(fs::read(&target).unwrap(), target_bytes);
     assert_eq!(fs::read(&source).unwrap(), original);
     fs::remove_dir_all(source.parent().unwrap()).unwrap();
 }

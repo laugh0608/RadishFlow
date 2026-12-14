@@ -1,4 +1,5 @@
 use super::*;
+use rf_types::PhaseLabel;
 use rf_unitops::build_flash_drum_node;
 #[test]
 fn condensation_is_stable_and_keeps_engineering_connections_intact() {
@@ -109,20 +110,34 @@ fn cutting_one_edge_does_not_claim_to_resolve_an_interwoven_scc() {
     options.tears.pop();
     plan_error(&flow, &options, "solver.partitioned.remaining_cycle");
 }
-#[test]
-fn legacy_parallel_edges_use_one_unit_dependency_without_dropping_either_stream() {
+
+fn parallel_phase_outlets(inlet_a: &str, inlet_b: &str, pressure_pa: f64) -> Flowsheet {
     let mut flow = Flowsheet::new("parallel phase outlets");
-    for id in ["feed", "liquid", "vapor", "product"] {
-        flow.insert_stream(stream(id, 1.0, 0.5, 0.5)).unwrap();
+    for id in ["methane", "ethane"] {
+        flow.insert_component(Component::new(id, id)).unwrap();
+    }
+    let mut feed = stream("feed", 5.0, 0.2, 0.8);
+    feed.pressure_pa = pressure_pa;
+    flow.insert_stream(feed).unwrap();
+    // No outlet template can stand in for a computed phase.
+    for id in ["liquid", "vapor", "product"] {
+        flow.insert_stream(stream(id, 0.0, 0.5, 0.5)).unwrap();
     }
     flow.insert_unit(build_feed_node("feed", "F", "feed"))
         .unwrap();
-    flow.insert_unit(build_flash_drum_node(
-        "flash", "D", "feed", "liquid", "vapor",
-    ))
-    .unwrap();
-    flow.insert_unit(build_mixer_node("mixer", "M", "liquid", "vapor", "product"))
-        .unwrap();
+    let mut flash = build_flash_drum_node("flash", "D", "feed", "liquid", "vapor");
+    flash.parameters.outlet_temperature_k = Some(300.0);
+    flash.parameters.outlet_pressure_pa = Some(pressure_pa);
+    flow.insert_unit(flash).unwrap();
+    let mut mixer = build_mixer_node("mixer", "M", inlet_a, inlet_b, "product");
+    mixer.parameters.outlet_pressure_pa = Some(pressure_pa);
+    flow.insert_unit(mixer).unwrap();
+    flow
+}
+
+#[test]
+fn legacy_parallel_edges_use_one_unit_dependency_without_dropping_either_stream() {
+    let flow = parallel_phase_outlets("liquid", "vapor", 650_000.0);
     let facts = rf_flowsheet::dependencies::material_dependencies(&flow).unwrap();
     assert_eq!(facts.connections.len(), 4);
     assert_eq!(facts.successors[&UnitId::new("flash")].len(), 1);
@@ -135,6 +150,74 @@ fn legacy_parallel_edges_use_one_unit_dependency_without_dropping_either_stream(
         ]
     );
 }
+
+fn assert_flash_mixer_balance(pressure_pa: f64, absent: Option<PhaseLabel>) {
+    use crate::{FlowsheetSolver, SequentialModularSolver};
+
+    let services = SolverServices {
+        thermo: &binary_hydrocarbon_provider(),
+        flash_solver: &PlaceholderTpFlashSolver,
+    };
+    for (inlet_a, inlet_b) in [("liquid", "vapor"), ("vapor", "liquid")] {
+        let flow = parallel_phase_outlets(inlet_a, inlet_b, pressure_pa);
+        let result = SequentialModularSolver.solve(&services, &flow).unwrap();
+        let [feed, flash, mixer] = result.steps.as_slice() else {
+            panic!("expected exactly one step per unit");
+        };
+        assert_eq!(
+            [feed, flash, mixer].map(|step| step.unit_id.as_str()),
+            ["feed", "flash", "mixer"]
+        );
+        assert_eq!(result.streams.len(), 4);
+        assert_eq!(feed.produced_streams, flash.consumed_streams);
+        let solved = |id: &str| &result.streams[&StreamId::new(id)];
+        for (id, phase) in [("liquid", PhaseLabel::Liquid), ("vapor", PhaseLabel::Vapor)] {
+            let outlet = solved(id);
+            assert!(flash.produced_streams.contains(outlet));
+            assert_eq!(outlet.pressure_pa, pressure_pa);
+            if absent == Some(phase) {
+                assert_eq!(outlet.total_molar_flow_mol_s, 0.0);
+                assert!(outlet.phases.is_empty());
+                assert!(outlet.bubble_dew_window.is_none());
+            } else {
+                assert!(outlet.total_molar_flow_mol_s > 0.0);
+                assert!(outlet.phases.iter().any(|p| p.label == phase));
+            }
+        }
+        assert_eq!(flash.produced_streams.len(), 2);
+        let [a, b] = mixer.consumed_streams.as_slice() else {
+            panic!("expected both mixer inlets");
+        };
+        assert_eq!([a, b], [solved(inlet_a), solved(inlet_b)]);
+        let product = solved("product");
+        assert_eq!(mixer.produced_streams, std::slice::from_ref(product));
+        assert_eq!(product.pressure_pa, pressure_pa);
+        close(product.total_molar_flow_mol_s, 5.0, 1e-9);
+        for (id, expected) in [("methane", 1.0), ("ethane", 4.0)] {
+            let component_flow = |s: &MaterialStreamState| {
+                s.total_molar_flow_mol_s * s.overall_mole_fractions[&ComponentId::new(id)]
+            };
+            close(
+                component_flow(solved("liquid")) + component_flow(solved("vapor")),
+                expected,
+                1e-9,
+            );
+            close(component_flow(product), expected, 1e-9);
+        }
+    }
+}
+
+#[test]
+fn mixer_consumes_both_computed_flash_phases_in_bound_port_order() {
+    assert_flash_mixer_balance(650_000.0, None);
+}
+
+#[test]
+fn mixer_keeps_the_zero_flow_flash_outlet_in_either_inlet() {
+    assert_flash_mixer_balance(100_000.0, Some(PhaseLabel::Liquid));
+    assert_flash_mixer_balance(1_000_000.0, Some(PhaseLabel::Vapor));
+}
+
 #[test]
 fn old_strategy_retains_two_unit_and_self_loop_rejections() {
     let (flow, _) = case(0.6);

@@ -2,6 +2,8 @@ use super::*;
 use radishflow_studio::modeling_specifications::*;
 use rf_ui::variable_browser::{ObjectId, VariableField};
 
+mod dual_feed;
+
 pub(super) fn numeric(app: &ReadyAppState, key: &str) -> rf_ui::NumericFieldPresentation {
     app.platform_host
         .snapshot()

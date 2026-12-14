@@ -797,8 +797,24 @@ impl AppState {
     }
 
     pub fn record_failure(&mut self, revision: u64, status: RunStatus, summary: DiagnosticSummary) {
+        self.record_failure_with_context(revision, status, summary, &Default::default());
+    }
+
+    pub fn record_failure_with_context(
+        &mut self,
+        revision: u64,
+        status: RunStatus,
+        summary: DiagnosticSummary,
+        context: &rf_types::RfErrorContext,
+    ) {
+        // A related stream alone does not identify the field that failed validation.
+        let composition_stream = match context.related_composition_stream_ids() {
+            [id] if summary.related_stream_ids.contains(id) => Some(id.clone()),
+            _ => None,
+        };
         self.workspace.flow_failure = Some(crate::result_query::FlowFailureRecord {
             evidence: None,
+            composition_stream,
             origin: crate::result_query::FlowResultOrigin::local(&self.workspace),
             diagnostic: summary.clone(),
         });
@@ -813,10 +829,11 @@ impl AppState {
     }
 
     pub fn refresh_run_panel_state(&mut self) {
-        let state = RunPanelState::from_runtime(
+        let state = RunPanelState::from_runtime_with_composition(
             &self.workspace.solve_session,
             latest_snapshot(&self.workspace).map(|s| &**s),
             self.log_feed.entries.back(),
+            self.workspace.failure_composition_stream(),
         );
         self.sync_run_panel_state(state);
     }

@@ -1,4 +1,198 @@
+use super::reconnect_picker::{click, node};
 use super::*;
+
+fn close_dialog_frame(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    event: Option<egui::Event>,
+) -> egui::FullOutput {
+    ctx.run(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(880.0, 640.0),
+            )),
+            events: event.into_iter().collect(),
+            focused: true,
+            ..Default::default()
+        },
+        |ctx| app.update(ctx),
+    )
+}
+
+#[test]
+fn stale_save_and_close_preserves_the_file_until_the_new_input_is_reviewed() {
+    let temp =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("close-input-review").unwrap();
+    let path = temp.path().join("recycle.rfproj.json");
+    let original = include_bytes!(
+        "../../../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json"
+    );
+    fs::write(&path, original).unwrap();
+    let mut app = ready_app_state(&StudioRuntimeConfig {
+        project_path: path.clone(),
+        ..synced_workspace_config()
+    });
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    flow_plan::write_fraction(&mut app, "split", 0.5);
+    assert!(!app.close_current_window_for_viewport_request());
+    let tree = close_dialog_frame(&mut app, &ctx, None)
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    let save = node(&tree, "Save and close");
+    flow_plan::write_fraction(&mut app, "split", 0.4);
+    let edited = app.project_departure_checkpoint();
+
+    let output = close_dialog_frame(&mut app, &ctx, Some(click(save)));
+    assert!(
+        !output.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .contains(&egui::ViewportCommand::Close)
+    );
+    assert_eq!(app.logical_window_count(), 1);
+    assert!(app.project_open.pending_close_window_confirmation.is_some());
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Warning);
+    assert_eq!(notice.title, "Confirmation expired");
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    assert_eq!(fs::read(&path).unwrap(), original);
+    assert!(!studio_layout_path_for_project(&path).exists());
+
+    let tree = close_dialog_frame(&mut app, &ctx, None)
+        .platform_output
+        .accesskit_update
+        .unwrap();
+    let save = node(&tree, "Save and close");
+    let output = close_dialog_frame(&mut app, &ctx, Some(click(save)));
+    assert!(
+        output.viewport_output[&egui::ViewportId::ROOT]
+            .commands
+            .contains(&egui::ViewportCommand::Close)
+    );
+    assert_eq!(app.logical_window_count(), 0);
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        saved["document"]["flowsheet"]["units"]["split"]["parameters"]["outlet_a_split_fraction"],
+        0.4
+    );
+}
+
+#[test]
+fn stale_save_and_close_retry_returns_to_the_untitled_project_before_writing() {
+    let temp =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("close-retry-review").unwrap();
+    let path = temp.path().join("copy.rfproj.json");
+    fs::create_dir(&path).unwrap();
+    let mut app = ready_app_state(&synced_workspace_config());
+    app.create_blank_project();
+    app.dispatch_ui_command("project.property_package.select:binary-hydrocarbon-lite-v1");
+    assert!(!app.close_current_window_for_viewport_request());
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.clone())));
+    assert!(!app.save_pending_close_window());
+    assert_eq!(
+        app.project_open
+            .pending_save_as_overwrite
+            .as_ref()
+            .unwrap()
+            .button_label(),
+        ShellText::RetrySaveAs
+    );
+    fs::remove_dir(&path).unwrap();
+    app.dispatch_ui_command("project.component.select:methane");
+    let edited = app.project_departure_checkpoint();
+
+    assert!(
+        !app.confirm_pending_save_as_overwrite(),
+        "the old retry wrote the edited project"
+    );
+    assert!(app.project_open.pending_save_as_overwrite.is_none());
+    assert!(app.project_open.pending_close_window_confirmation.is_some());
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    assert!(!path.exists());
+    assert!(!studio_layout_path_for_project(&path).exists());
+
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.clone())));
+    assert!(app.save_pending_close_window());
+    assert_eq!(app.logical_window_count(), 0);
+    assert!(
+        read_project_file(path)
+            .unwrap()
+            .document
+            .flowsheet
+            .components
+            .contains_key(&"methane".into())
+    );
+}
+
+#[test]
+fn stale_save_and_close_upgrade_keeps_the_new_draft_for_review() {
+    let (config, path) = flash_drum_local_rules_synced_config();
+    let original = fs::read(&path).unwrap();
+    let mut app = ready_app_state(&config);
+    app.locale = StudioShellLocale::En;
+    accept_focused_canvas_recommendation(&mut app);
+    assert!(!app.close_current_window_for_viewport_request());
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for (label, draft) in [("Upgrade and save", "1e-"), ("Save As…", "2e-")] {
+        assert!(!app.save_pending_close_window());
+        assert!(app.pending_format_upgrade.is_some());
+        let tree = close_dialog_frame(&mut app, &ctx, None)
+            .platform_output
+            .accesskit_update
+            .unwrap();
+        let button = node(&tree, label);
+        app.dispatch_ui_command("inspector.focus_unit:heater-1");
+        app.dispatch_inspector_field_draft_update(
+            radishflow_studio::inspector_draft_update_command_id(
+                "unit:heater-1:outlet_temperature_k",
+            ),
+            draft,
+        );
+        let edited = app.project_departure_checkpoint();
+        // Reaching the picker would start another upgrade review for this target.
+        app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.clone())));
+        close_dialog_frame(&mut app, &ctx, Some(click(button)));
+        assert_eq!(
+            app.project_open.notice.as_ref().unwrap().title,
+            "Confirmation expired"
+        );
+        assert_eq!(app.project_departure_checkpoint(), edited);
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(app.pending_format_upgrade.is_none());
+        assert!(app.project_open.pending_close_window_confirmation.is_some());
+    }
+    let drafts = app
+        .platform_host
+        .snapshot()
+        .runtime
+        .workspace_document
+        .input_edits;
+    assert!(!drafts.is_empty());
+
+    assert!(!app.save_pending_close_window());
+    assert!(app.confirm_format_upgrade());
+    assert!(!app.finish_saved_close());
+    assert_eq!(app.logical_window_count(), 1);
+    assert_eq!(
+        app.platform_host
+            .snapshot()
+            .runtime
+            .workspace_document
+            .input_edits,
+        drafts
+    );
+    let saved = read_project_file(&path).unwrap();
+    assert_eq!(
+        stored_unit_port_stream_id(&saved, "flash-1", "vapor"),
+        Some("stream-flash-1-vapor")
+    );
+    assert!(app.confirm_pending_close_window());
+    fs::remove_file(path).unwrap();
+}
 
 #[test]
 fn save_and_close_retries_only_the_failed_layout_after_the_project_is_saved() {
@@ -148,26 +342,16 @@ fn untitled_close_reviews_the_overwrite_in_the_modal_before_saving_and_exiting()
     let ctx = egui::Context::default();
     ctx.enable_accesskit();
     let frame = |app: &mut ReadyAppState, key: Option<egui::Key>| {
-        ctx.run(
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(880.0, 640.0),
-                )),
-                focused: true,
-                events: key
-                    .map(|key| egui::Event::Key {
-                        key,
-                        physical_key: Some(key),
-                        pressed: true,
-                        repeat: false,
-                        modifiers: egui::Modifiers::NONE,
-                    })
-                    .into_iter()
-                    .collect(),
-                ..Default::default()
-            },
-            |ctx| app.update(ctx),
+        close_dialog_frame(
+            app,
+            &ctx,
+            key.map(|key| egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }),
         )
     };
     let focused = |app: &mut ReadyAppState| {

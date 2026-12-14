@@ -1,12 +1,16 @@
 use super::runtime::collect_shape_texts;
 use super::*;
 use radishflow_studio::{StudioBackgroundRunAction as Action, flow_actions::FlowEditAccess};
+use rf_solver::partitioned::PartitionedSolveResult;
 use rf_ui::flow_plan::*;
+use rf_ui::result_query::FlowResultView;
 mod cancellation;
+mod initial_values;
 mod partitioned_residuals;
 mod readiness;
 mod single_phase;
 mod single_phase_recycle;
+mod zero_flow;
 fn app() -> ReadyAppState {
     let mut config = synced_workspace_config();
     config.project_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -64,6 +68,103 @@ fn drain(app: &mut ReadyAppState, ctx: &egui::Context) {
         std::thread::yield_now();
     }
 }
+fn solve(app: &mut ReadyAppState, ctx: &egui::Context) {
+    app.dispatch_ui_command("run_panel.run_manual");
+    drain(app, ctx);
+}
+
+fn current(app: &ReadyAppState) -> &PartitionedSolveResult {
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowResultView::Current {
+        snapshot: rf_ui::FlowResultRecord::Partitioned(snapshot),
+        ..
+    } = workspace.flow_result()
+    else {
+        panic!(
+            "expected current fixed-T/P result, notice: {:?}",
+            app.project_open.notice
+        );
+    };
+    &snapshot.result
+}
+
+fn assert_supply(app: &ReadyAppState, total: f64, methane: f64, ethane: f64) {
+    let result = current(app);
+    let report = result.blocks[3].recycle.as_ref().unwrap();
+    for id in ["methane", "ethane"] {
+        assert_eq!(report.component_scales_mol_s[&id.into()], total);
+    }
+    for (id, multiplier) in [
+        ("s-fresh", 1.0),
+        ("s-circulation", 2.5),
+        ("s-recycle", 1.5),
+        ("s-product", 1.0),
+    ] {
+        let stream = &result.streams[&id.into()];
+        let flow = stream.total_molar_flow_mol_s;
+        assert!((flow - total * multiplier).abs() < 1e-9, "{id}");
+        for (component, expected) in [("methane", methane), ("ethane", ethane)] {
+            let amount = flow * stream.overall_mole_fractions[&component.into()];
+            assert!(
+                (amount - expected * multiplier).abs() < 1e-9,
+                "{id} {component}"
+            );
+        }
+    }
+}
+
+#[test]
+fn duplicate_tear_on_open_keeps_the_current_project_plan_and_snapshot() {
+    let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("duplicate-tear").unwrap();
+    let valid = temp.path().join("valid.rfproj.json");
+    let invalid = temp.path().join("duplicate.rfproj.json");
+    let mut app = app();
+    let ctx = egui::Context::default();
+    assert!(app.request_save_project_as(valid.clone(), false));
+    solve(&mut app, &ctx);
+    let before = app.project_departure_checkpoint();
+    let recent = app.project_open.recent_projects.clone();
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let plan = workspace.flow_plan.current().clone();
+    let FlowResultView::Current { snapshot, .. } = workspace.flow_result() else {
+        panic!("expected a current recycle solution");
+    };
+    let original = snapshot.clone();
+
+    let bytes = fs::read(&valid).unwrap();
+    let mut copy: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    let tears = copy["simulation"]["steadyStatePlan"]["tears"]
+        .as_array_mut()
+        .unwrap();
+    tears.push(tears[0].clone());
+    let duplicate = serde_json::to_vec(&copy).unwrap();
+    fs::write(&invalid, &duplicate).unwrap();
+    app.project_open.path_input = invalid.display().to_string();
+    app.open_project_from_input();
+
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Error);
+    assert_eq!(notice.title, "Project open failed");
+    assert!(notice.detail.contains("Current workspace remains open."));
+    assert!(notice.detail.contains("tears[1].streamId"), "{notice:?}");
+    assert!(
+        notice
+            .detail
+            .contains("duplicate stream identity \"s-recycle\"")
+    );
+    assert_eq!(app.project_departure_checkpoint(), before);
+    assert_eq!(app.project_open.recent_projects, recent);
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    assert_eq!(workspace.document_path.as_ref(), Some(&valid));
+    assert_eq!(workspace.flow_plan.current(), &plan);
+    let FlowResultView::Current { snapshot, .. } = workspace.flow_result() else {
+        panic!("a rejected project must leave the original solution current");
+    };
+    assert_eq!(snapshot, &original);
+    assert_eq!(fs::read(valid).unwrap(), bytes);
+    assert_eq!(fs::read(invalid).unwrap(), duplicate);
+}
+
 #[test]
 fn gui_run_uses_applied_plan_and_keeps_unfinished_draft_across_narrow_bilingual_frames() {
     let mut app = app();

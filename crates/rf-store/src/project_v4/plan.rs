@@ -305,11 +305,12 @@ impl StoredFlowPlan {
             ));
         }
         let mut streams = BTreeSet::new();
-        for tear in &plan.tears {
-            if tear.stream_id.as_str().trim().is_empty() || !streams.insert(&tear.stream_id) {
-                return Err(RfError::invalid_input(
-                    "simulation.tears: blank or duplicate stream identity",
-                ));
+        for (index, tear) in plan.tears.iter().enumerate() {
+            if !streams.insert(&tear.stream_id) {
+                return Err(RfError::invalid_input(format!(
+                    "simulation.steadyStatePlan.tears[{index}].streamId: duplicate stream identity {:?}",
+                    tear.stream_id.as_str()
+                )));
             }
             tear.validate()?;
         }

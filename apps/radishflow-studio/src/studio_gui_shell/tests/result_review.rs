@@ -48,8 +48,8 @@ pub(super) fn assert_flash_outlet_phase_review_semantics(
     let mut zero_flow_outlet_count = 0;
 
     for stream in [liquid, vapor] {
-        let is_zero_flow = stream.total_molar_flow_mol_s.abs() <= RESULT_REVIEW_TOLERANCE;
-        if is_zero_flow {
+        // A positive trace phase is still present, even below the balance tolerance.
+        if stream.total_molar_flow_mol_s == 0.0 {
             zero_flow_outlet_count += 1;
             assert_eq!(
                 stream.molar_enthalpy_j_per_mol, None,
@@ -318,6 +318,14 @@ pub(super) fn assert_bottom_result_table_contains_streams_and_steps(
                 texts.iter().any(|text| text.contains(expected.as_str())),
                 "expected bottom result table to render enthalpy `{expected}` for `{stream_id}`, rendered texts: {:?}",
                 texts
+            );
+        } else if stream.phase_rows.is_empty() {
+            assert!(
+                texts.windows(6).any(|row| row[0] == stream.label
+                    && row[3] == stream.molar_flow_text
+                    && row[4] == "-"
+                    && row[5] == app.locale.text(ShellText::NoneValue)),
+                "missing flow, empty enthalpy or phase marker for `{stream_id}`: {texts:?}",
             );
         }
     }

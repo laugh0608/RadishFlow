@@ -117,23 +117,23 @@ fn flow_path_reads_raw_current_flow_and_uses_one_result_identity_for_playback() 
     let FlowPathReading::Current {
         amount,
         revision,
-        sequence,
-    } = positive
+        run_id,
+    } = &positive
     else {
         panic!("expected current Heated Outlet")
     };
-    assert_eq!(amount, 5.0);
+    assert_eq!(*amount, 5.0);
     assert_eq!(
         zero,
         FlowPathReading::Current {
             amount: 0.0,
-            revision,
-            sequence
+            revision: *revision,
+            run_id: run_id.clone(),
         }
     );
     assert_eq!(
         rf_ui::format_quantity(
-            amount,
+            *amount,
             QuantityKind::MolarFlow,
             rf_types::units::MeasurementUnit::KilomolePerHour
         )
@@ -179,8 +179,8 @@ fn flow_path_reads_raw_current_flow_and_uses_one_result_identity_for_playback() 
     let result =
         FlowPathReading::from_workspace(&app.platform_host.modeling_inputs().workspace, &heated);
     assert!(matches!(result, FlowPathReading::Current {
-        revision: current_revision, sequence: current_sequence, ..
-    } if current_revision == revision && current_sequence > sequence));
+        revision: current_revision, run_id: ref current_run_id, ..
+    } if current_revision == *revision && current_run_id != run_id));
     assert_eq!(app.flow_path.phase(1.5), None);
 
     let guard = app

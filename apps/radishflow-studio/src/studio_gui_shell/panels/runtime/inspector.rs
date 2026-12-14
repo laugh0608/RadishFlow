@@ -1,5 +1,6 @@
 use super::*;
 use crate::studio_gui_shell::locale::tr;
+use radishflow_studio::modeling_specifications::SpecificationTarget;
 use rf_ui::result_query::ResultStatus;
 
 impl ReadyAppState {
@@ -297,10 +298,13 @@ impl ReadyAppState {
                 .wrap()
                 .sense(egui::Sense::focusable_noninteractive()),
         );
-        self.focus_specification_inspector(&title, &detail.target.command_id);
-
-        if detail.target.kind_label == "Stream" {
-            self.render_reconnect_picker(ui, &detail.target.target_id);
+        let inspector =
+            radishflow_studio::inspector_target_from_command_id(&detail.target.command_id);
+        if let Some(target) = &inspector {
+            self.focus_specification_inspector(&title, target);
+        }
+        if let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector {
+            self.render_reconnect_picker(ui, id.as_str());
         }
 
         if !detail.summary_rows.is_empty() {
@@ -424,17 +428,12 @@ impl ReadyAppState {
             if let Some(summary) = detail.property_composition_summary.as_ref() {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
-                    let heading = ui.add(egui::Label::new(
-                        egui::RichText::new(self.locale.text(ShellText::InspectorCompositionSummary)).small().strong()
-                    ).sense(egui::Sense::focusable_noninteractive()));
-                    if !detail.property_fields.iter().any(|field| matches!(
-                        rf_ui::stream_inspector_draft_key_parts(&field.key),
-                        Some((_, rf_ui::StreamInspectorDraftField::OverallMoleFraction(_)))
-                    )) {
-                        self.focus_specification_section(&heading,
-                            radishflow_studio::modeling_specifications::SpecificationTarget::Composition(
-                                rf_types::StreamId::new(&detail.target.target_id)));
-                    }
+                    ui.small(
+                        egui::RichText::new(
+                            self.locale.text(ShellText::InspectorCompositionSummary),
+                        )
+                        .strong(),
+                    );
                     render_status_chip(
                         ui,
                         self.locale.runtime_label(summary.status_label).as_ref(),
@@ -455,35 +454,8 @@ impl ReadyAppState {
                     ),
                 );
             }
-            if !detail.property_composition_component_actions.is_empty() {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    let zh = self.locale == StudioShellLocale::ZhCn;
-                    ui.small(
-                        egui::RichText::new(if zh { "添加组分" } else { "Add component" }).strong(),
-                    );
-                    for component_action in &detail.property_composition_component_actions {
-                        let (label, hint) = if zh {
-                            (
-                                format!("添加 {}", component_action.component_name),
-                                format!(
-                                    "将 {} 添加到本股组成，初始摩尔分数为 0。",
-                                    component_action.component_id
-                                ),
-                            )
-                        } else {
-                            (
-                                component_action.action.label.clone(),
-                                component_action.action.hover_text.clone(),
-                            )
-                        };
-                        if ui.small_button(label).on_hover_text(hint).clicked() {
-                            self.dispatch_inspector_composition_component_add(
-                                component_action.action.command_id.clone(),
-                            );
-                        }
-                    }
-                });
+            if let Some(rf_ui::InspectorTarget::Stream(id)) = inspector {
+                self.render_composition_actions(ui, detail, id);
             }
             for field in &detail.property_fields {
                 self.render_inspector_property_field(
@@ -610,6 +582,51 @@ impl ReadyAppState {
         }
     }
 
+    fn render_composition_actions(
+        &mut self,
+        ui: &mut egui::Ui,
+        detail: &radishflow_studio::StudioGuiWindowInspectorTargetDetailModel,
+        stream_id: rf_types::StreamId,
+    ) {
+        let actions = &detail.property_composition_component_actions;
+        // Empty compositions have no summary or fraction editor. Resolve the navigation
+        // now so a future edit cannot receive focus from this request.
+        let target = SpecificationTarget::Composition(stream_id);
+        let focus_heading = detail.property_composition_summary.is_none()
+            && self.modeling_problems.is_destination(&target);
+        if actions.is_empty() && !focus_heading {
+            return;
+        }
+        let title = if actions.is_empty() {
+            tr(
+                self.locale,
+                "请先在物性页选择项目组分。",
+                "Select project components on the Property page first.",
+            )
+        } else {
+            tr(self.locale, "添加组分", "Add component")
+        };
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            let heading = egui::RichText::new(title).small().strong();
+            if focus_heading {
+                let response = ui
+                    .add(egui::Label::new(heading).sense(egui::Sense::focusable_noninteractive()));
+                self.focus_specification_section(&response, target);
+            } else {
+                ui.label(heading);
+            }
+            for component in actions {
+                let (label, hint) = self.locale.inspector_component_add(component);
+                if ui.small_button(label).on_hover_text(hint).clicked() {
+                    self.dispatch_inspector_composition_component_add(
+                        component.action.command_id.clone(),
+                    );
+                }
+            }
+        });
+    }
+
     fn render_inspector_property_field(
         &mut self,
         ui: &mut egui::Ui,
@@ -617,20 +634,16 @@ impl ReadyAppState {
         view: Option<rf_ui::DisplayUnitViewId>,
     ) {
         self.render_browser_field_link(ui, field);
+        let label = self.locale.inspector_field_label(&field.label);
         if let Some(numeric) = &field.numeric {
             match numeric {
                 Ok(numeric) => {
                     let mut numeric = numeric.clone();
                     numeric.view = view;
-                    self.render_numeric_property_field(
-                        ui,
-                        &field.key,
-                        &inspector_field_label(self.locale, field),
-                        &numeric,
-                    );
+                    self.render_numeric_property_field(ui, &field.key, label, &numeric);
                 }
                 Err(reason) => {
-                    ui.label(inspector_field_label(self.locale, field));
+                    ui.label(label);
                     ui.label(reason);
                 }
             }
@@ -644,7 +657,7 @@ impl ReadyAppState {
         }
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(inspector_field_label(self.locale, field)).strong());
+            ui.label(egui::RichText::new(label).strong());
             render_status_chip(
                 ui,
                 self.locale.runtime_label(field.status_label).as_ref(),
@@ -735,36 +748,6 @@ impl ReadyAppState {
             }
         });
     }
-}
-
-fn inspector_field_label<'a>(
-    locale: StudioShellLocale,
-    field: &'a radishflow_studio::StudioGuiWindowInspectorTargetFieldModel,
-) -> std::borrow::Cow<'a, str> {
-    if matches!(locale, StudioShellLocale::ZhCn) {
-        match field
-            .label
-            .rsplit_once(" (")
-            .map_or(field.label.as_str(), |(label, _)| label)
-        {
-            "Source temperature" => return std::borrow::Cow::Borrowed("源温度"),
-            "Source pressure" => return std::borrow::Cow::Borrowed("源压力"),
-            "Outlet temperature" => return std::borrow::Cow::Borrowed("出口温度"),
-            "Outlet pressure" => return std::borrow::Cow::Borrowed("出口压力"),
-            "Flash temperature" => return std::borrow::Cow::Borrowed("闪蒸温度"),
-            "Flash pressure" => return std::borrow::Cow::Borrowed("闪蒸压力"),
-            "Temperature" => return std::borrow::Cow::Borrowed("温度"),
-            "Pressure" => return std::borrow::Cow::Borrowed("压力"),
-            "Molar flow" => return std::borrow::Cow::Borrowed("总摩尔流量"),
-            "Name" => return std::borrow::Cow::Borrowed("名称"),
-            _ => {}
-        }
-    }
-
-    if let Some((label, _unit)) = field.label.rsplit_once(" (") {
-        return std::borrow::Cow::Owned(label.to_string());
-    }
-    std::borrow::Cow::Borrowed(field.label.as_str())
 }
 
 fn inspector_field_unit_label(

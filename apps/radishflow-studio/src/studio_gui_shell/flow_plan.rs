@@ -18,6 +18,7 @@ pub(super) mod equation_results;
 mod mixed;
 mod mixed_recycle;
 pub(super) mod mixed_results;
+mod partitioned;
 pub(super) mod partitioned_residuals;
 mod partitioned_results;
 mod readiness;
@@ -38,6 +39,7 @@ pub(super) struct FlowPlanPanelState {
     applied_readiness: readiness::AppliedPlanReadiness,
     notice: Option<String>,
     restore_apply_focus: bool,
+    restore_tear_picker_focus: bool,
     pub(super) adoption: Option<radishflow_studio::equation_actions::EquationAdoptionPreview>,
     adoption_focus_first: bool,
     stream: String,
@@ -204,11 +206,19 @@ impl ReadyAppState {
             reveal_plan_focus(&method_picker.response);
         });
         if numeric_pending {
-            ui.small(tr(
-                zh,
-                "切换方法或尺度规则前，请先应用或放弃数值草稿。",
-                "Apply or discard numeric drafts before changing method or scale policy.",
-            ));
+            if matches!(candidate, FlowPlanConfiguration::Partitioned(_)) {
+                ui.small(tr(
+                    zh,
+                    "切换方法、初值或尺度规则，改绑或移除绑定前，请先应用或放弃数值草稿。",
+                    "Apply or discard numeric drafts before changing the method, initial values policy or scale policy, or removing or replacing a binding.",
+                ));
+            } else {
+                ui.small(tr(
+                    zh,
+                    "切换方法或尺度规则前，请先应用或放弃数值草稿。",
+                    "Apply or discard numeric drafts before changing method or scale policy.",
+                ));
+            }
         }
         if method != PlanMethod::of(&candidate) {
             let mut next = method.default_configuration();
@@ -244,74 +254,33 @@ impl ReadyAppState {
         let mut apply_requested = false;
         let sensible_tears: Vec<_> = bindings
             .iter()
-            .filter(|tear| {
-                tear.source.port_name == "outlet_a"
-                    && flow.units[&tear.source.unit_id].kind == "splitter"
-                    && flow.units[&tear.sink.unit_id].kind == "mixer"
-                    && matches!(tear.sink.port_name.as_str(), "inlet_a" | "inlet_b")
-            })
+            .filter(|tear| tear_bindings::is_splitter_return(flow, tear))
             .map(|tear| SinglePhaseTearBinding {
                 stream_id: tear.stream_id.clone(),
                 source: tear.source.clone(),
                 sink: tear.sink.clone(),
             })
             .collect();
-        ui.add_enabled_ui(editable, |ui| {
-            if let FlowPlanConfiguration::Partitioned(options) = &mut candidate {
-                egui::Frame::group(ui.style()).show(ui, |ui| {
-                    for (field, title, value, unit) in [
-                        (FlowPlanNumericField::Temperature, tr(zh,"温度","Temperature"), options.boundary.temperature_k, MeasurementUnit::Kelvin),
-                        (FlowPlanNumericField::Pressure, tr(zh,"压力","Pressure"), options.boundary.pressure_pa, MeasurementUnit::Pascal),
-                        (FlowPlanNumericField::IterationBudget, tr(zh,"迭代预算","Iteration budget"), options.max_iteration_evaluations as f64, MeasurementUnit::One),
-                    ] { apply_requested |= number(ui, &mut draft, field, title, value, unit, &mut self.flow_plan.notice).is_some(); }
-                    ui.small(tr(zh,"独立最终复核另计 1 次；验收容差随方法固定。","One independent final verification; method acceptance tolerances are fixed."));
-                });
-                let mut remove = None;
-                for (i, tear) in options.tears.iter_mut().enumerate() {
-                    egui::Frame::group(ui.style()).show(ui, |ui| {
-                        ui.strong(format!("{} {}", tr(zh,"撕裂绑定","Tear binding"), i + 1));
-                        ui.label(format!("{} / {} → {} → {} / {}", tear.source.unit_id, tear.source.port_name, tear.stream_id, tear.sink.unit_id, tear.sink.port_name));
-                        ui.horizontal_wrapped(|ui| {
-                            if ui.button(tr(zh,"定位源单元","Locate source")).clicked() { self.dispatch_ui_command(radishflow_studio::inspector_target_command_id(&rf_ui::InspectorTarget::Unit(tear.source.unit_id.clone()))); }
-                            if ui.button(tr(zh,"定位汇单元","Locate sink")).clicked() { self.dispatch_ui_command(radishflow_studio::inspector_target_command_id(&rf_ui::InspectorTarget::Unit(tear.sink.unit_id.clone()))); }
-                            if ui.button(tr(zh,"移除此绑定","Remove binding")).clicked() { remove = Some(i); }
-                        });
-                        let mut explicit = tear.initial_component_flows_mol_s.is_some();
-                        ui.checkbox(&mut explicit, tr(zh,"显式组分初值（否则零组分流量）","Explicit component initial values (otherwise zero)"));
-                        if explicit != tear.initial_component_flows_mol_s.is_some() { tear.initial_component_flows_mol_s = explicit.then(|| components.iter().cloned().map(|c| (c,0.0)).collect()); }
-                        let mut scales = tear.component_scales_mol_s.is_some();
-                        ui.checkbox(&mut scales, tr(zh,"显式逐组分尺度（否则本次新鲜总量）","Explicit component scales (otherwise evaluated fresh total)"));
-                        if scales != tear.component_scales_mol_s.is_some() { tear.component_scales_mol_s = scales.then(|| components.iter().cloned().map(|c| (c,1.0)).collect()); }
-                        for (initial, values) in [(true, &tear.initial_component_flows_mol_s),(false, &tear.component_scales_mol_s)] {
-                            if let Some(values) = values { for (component, value) in values {
-                                let field = if initial { FlowPlanNumericField::InitialComponent { stream: tear.stream_id.clone(), component: component.clone() } } else { FlowPlanNumericField::ResidualScale { stream: tear.stream_id.clone(), component: component.clone() } };
-                                apply_requested |= number(ui, &mut draft, field, &format!("{} {component}", if initial { tr(zh,"初值","Initial") } else { tr(zh,"尺度","Scale") }), *value, MeasurementUnit::MolePerSecond, &mut self.flow_plan.notice).is_some();
-                            }}
-                        }
-                    });
-                }
-                if let Some(i) = remove { options.tears.remove(i); }
-                egui::ComboBox::from_id_salt("add-tear").selected_text(tr(zh,"添加撕裂流股绑定…","Add a tear stream binding…")).show_ui(ui, |ui| {
-                    for binding in &bindings {
-                        if !options.tears.iter().any(|t| t.stream_id == binding.stream_id) && ui.button(format!("{}: {}.{} → {}.{}",binding.stream_id,binding.source.unit_id,binding.source.port_name,binding.sink.unit_id,binding.sink.port_name)).clicked() { options.tears.push(binding.clone()); ui.close_menu(); }
-                    }
-                });
+        let submitted_number = match &mut candidate {
+            FlowPlanConfiguration::Partitioned(options) => {
+                ui.add_enabled_ui(editable, |ui| {
+                    self.render_partitioned_plan(ui, &mut draft, options, &components, &bindings)
+                })
+                .inner
             }
-        });
+            FlowPlanConfiguration::EquationOriented(options) => {
+                ui.add_enabled_ui(editable, |ui| {
+                    self.render_equation_plan(ui, &mut draft, options)
+                })
+                .inner
+            }
+            _ => None,
+        };
         if let FlowPlanConfiguration::Simultaneous(options) = &mut candidate {
             ui.add_enabled_ui(editable, |ui| {
                 apply_requested |= self.render_simultaneous_plan(ui, &mut draft, options);
             });
         }
-        let equation_submission =
-            if let FlowPlanConfiguration::EquationOriented(options) = &mut candidate {
-                ui.add_enabled_ui(editable, |ui| {
-                    self.render_equation_plan(ui, &mut draft, options)
-                })
-                .inner
-            } else {
-                None
-            };
         if let FlowPlanConfiguration::Mixed(options) = &mut candidate {
             ui.add_enabled_ui(editable, |ui| {
                 apply_requested |= self.render_mixed_plan(ui, &mut draft, options, &bindings);
@@ -374,10 +343,13 @@ impl ReadyAppState {
             ui.label(tr(zh,"草稿未应用；Run/F5 使用已应用计划。保存保留草稿，只写正式配置。","Draft is not applied. Run/F5 uses the applied plan. Save writes formal configuration and preserves drafts."));
         }
         if let Err(error) = &configuration {
-            ui.colored_label(egui::Color32::DARK_RED, error.to_string());
+            let message =
+                partitioned::component_draft_hint(&draft, zh).unwrap_or_else(|| error.to_string());
+            ui.colored_label(egui::Color32::DARK_RED, message);
         }
+        let can_apply_configuration = editable && configuration.is_ok();
         ui.horizontal_wrapped(|ui| {
-            let can_apply = editable && pending && configuration.is_ok();
+            let can_apply = can_apply_configuration && pending;
             let restore_focus = std::mem::take(&mut self.flow_plan.restore_apply_focus);
             let title = tr(zh, "应用计划", "Apply plan");
             let apply = if editable
@@ -391,16 +363,16 @@ impl ReadyAppState {
                 );
                 ui.ctx()
                     .accesskit_node_builder(response.id, |node| node.set_disabled());
-                if restore_focus {
-                    response.request_focus();
-                }
                 response
             } else {
                 ui.add_enabled(can_apply, egui::Button::new(title))
             };
+            if restore_focus {
+                apply.request_focus();
+            }
             reveal_plan_focus(&apply);
             let rejected = if can_apply
-                && (apply.clicked() || apply_requested || equation_submission.is_some())
+                && (apply.clicked() || apply_requested || submitted_number.is_some())
             {
                 let applied = self.plan_action(Action::ConfigureFlowPlan {
                     expected: draft.context().clone(),
@@ -416,7 +388,7 @@ impl ReadyAppState {
             } else {
                 configuration.is_err()
             };
-            if rejected && let Some(field) = equation_submission {
+            if rejected && let Some(field) = submitted_number {
                 ui.memory_mut(|memory| memory.request_focus(field));
                 if let Some(response) = ui.ctx().read_response(field) {
                     // Enter can restore the same ID without a focus-change event.
@@ -470,7 +442,13 @@ impl ReadyAppState {
             }
         });
         let workspace = &self.platform_host.modeling_inputs().workspace;
-        readiness::render_applied_plan(ui, workspace, &mut self.flow_plan.applied_readiness, zh);
+        readiness::render_applied_plan(
+            ui,
+            workspace,
+            &mut self.flow_plan.applied_readiness,
+            can_apply_configuration,
+            zh,
+        );
         self.render_exact_connection(ui, access);
         self.render_flow_results(ui);
         self.render_equation_adoption(ui.ctx());

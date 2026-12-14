@@ -164,6 +164,7 @@ pub(crate) enum FlowFailureEvidence {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct FlowFailureRecord {
     pub evidence: Option<FlowFailureEvidence>,
+    pub composition_stream: Option<rf_types::StreamId>,
     pub origin: FlowResultOrigin,
     pub diagnostic: DiagnosticSummary,
 }

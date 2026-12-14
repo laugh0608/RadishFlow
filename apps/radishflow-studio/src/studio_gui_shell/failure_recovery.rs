@@ -1,7 +1,9 @@
 use super::*;
 use flow_diagnostics::RunDiagnosticSurface;
+use radishflow_studio::modeling_specifications::SpecificationTarget;
 use radishflow_studio::{
     StudioGuiHostCommandOutcome, StudioGuiHostUiCommandDispatchResult, StudioRuntimeDispatch,
+    run_actions::StudioRunReply,
 };
 
 impl ReadyAppState {
@@ -52,12 +54,10 @@ impl ReadyAppState {
                 };
                 if let Some(receipt) = &run.formal_receipt {
                     self.present_run_command_reply(receipt);
-                }
-                if !matches!(
-                    run.outcome,
-                    radishflow_studio::StudioWorkspaceRunOutcome::Background(_)
-                ) {
-                    self.update_workbench_tabs_after_run(&dispatch.dispatch.window);
+                    // A rejected request can still carry the previous run's result or failure.
+                    if matches!(receipt.as_ref(), StudioRunReply::Completed(run) if run.applied) {
+                        self.update_workbench_tabs_after_run(&dispatch.dispatch.window);
+                    }
                 }
                 return;
             }
@@ -72,6 +72,15 @@ impl ReadyAppState {
             self.canvas_viewport_navigation.active_anchor = None;
             return;
         };
+        if let rf_ui::InspectorTarget::Stream(stream) = target
+            && let Some(SpecificationTarget::Composition(id)) = flow_diagnostics::recovery_target(
+                &recovery.action,
+                &self.platform_host.modeling_inputs().workspace,
+            )
+            && stream == &id
+        {
+            self.reveal_diagnostic_target(SpecificationTarget::Composition(id));
+        }
         let command_id = radishflow_studio::inspector_target_command_id(target);
         let navigation = self.canvas_object_navigation_request(&command_id);
         let located =

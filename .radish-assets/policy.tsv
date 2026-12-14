@@ -1,7 +1,11 @@
 # Tab-separated entries. See the family asset policy v1 documentation.
-version	1.0.0
+version	1.0.1
 baseline	2579f464fe3a7ec74f410d2cc8f658c2d148d083
 deny	artifacts/*
+deny	RadishFlowResearch
+deny	RadishFlowResearch/*
+deny	RadishFlowCommercial
+deny	RadishFlowCommercial/*
 deny	private-resources
 deny	private-commercial
 deny	private-commercial/*

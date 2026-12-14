@@ -744,6 +744,13 @@ fn run_with_key_press_and_focus<R>(
     run: impl FnOnce(&egui::Context) -> R,
 ) -> R {
     let ctx = egui::Context::default();
+    // Give the shortcut pass a real text editor, including its stored edit state.
+    let _ = ctx.run(egui::RawInput::default(), |ctx| {
+        egui::CentralPanel::default().show(ctx, |ui| {
+            ui.add(egui::TextEdit::singleline(&mut String::new()).id(focused_id))
+                .request_focus();
+        });
+    });
     ctx.begin_pass(egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(
             egui::Pos2::ZERO,
@@ -760,7 +767,7 @@ fn run_with_key_press_and_focus<R>(
         }],
         ..Default::default()
     });
-    ctx.memory_mut(|mem| mem.request_focus(focused_id));
+    assert!(ctx.memory(|mem| mem.has_focus(focused_id)));
     let output = run(&ctx);
     let _ = ctx.end_pass();
     output

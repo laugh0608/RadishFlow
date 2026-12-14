@@ -1,9 +1,11 @@
 use super::*;
+use crate::studio_gui_shell::tests::basic::render_top_bar_texts;
 use radishflow_studio::PropertyPackageCacheRoot;
 use rf_solver::partitioned::{
-    EvaluationPhase, PartitionedProgress, PartitionedStage, ResidualSample,
+    EvaluationPhase, PartitionedFailureKind, PartitionedProgress, PartitionedStage, ResidualSample,
 };
 use rf_types::units::MeasurementUnit;
+use rf_ui::result_query::ResultStatus;
 
 #[test]
 fn progress_keeps_the_phase_and_units_of_the_completed_sample() {
@@ -35,12 +37,148 @@ fn progress_keeps_the_phase_and_units_of_the_completed_sample() {
 }
 
 #[test]
+fn full_recycle_stops_before_iteration_and_high_recycle_exhausts_the_budget() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    for (fraction, kind, iterations, zh, en) in [
+        (
+            1.0,
+            PartitionedFailureKind::NoFiniteSteadyState,
+            0,
+            "全回流无有限稳态",
+            "Full recycle has no finite steady state",
+        ),
+        (
+            0.99,
+            PartitionedFailureKind::IterationLimit,
+            500,
+            "迭代预算耗尽",
+            "Iteration budget exhausted",
+        ),
+    ] {
+        write_fraction(&mut app, "splitter-1", fraction);
+        app.dispatch_ui_command("run_panel.run_manual");
+        drain(&mut app, &ctx);
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        let failure = workspace.partitioned_failure_evidence().unwrap();
+        assert_eq!(failure.kind, kind);
+        assert_eq!(failure.costs.iteration_evaluations, iterations);
+        assert_eq!(failure.costs.verification_evaluations, 0);
+        assert!(!failure.costs.calls_by_unit.contains_key(&"heater-1".into()));
+        for (locale, reason, publication) in [
+            (StudioShellLocale::ZhCn, zh, "本次无正式结果"),
+            (StudioShellLocale::En, en, "No formal result for this run"),
+        ] {
+            app.locale = locale;
+            let report = frame(&mut app, &ctx, 400.0).join("\n");
+            assert!(report.contains(reason), "{report}");
+            assert!(report.contains(publication), "{report}");
+            assert!(!report.contains("invalid_input:"), "{report}");
+        }
+    }
+}
+
+#[test]
+fn restoring_the_split_fraction_requires_a_new_solve_before_export() {
+    let temp = PropertyPackageCacheRoot::temporary("fixed-tp-recovery").unwrap();
+    let mut app = app();
+    app.locale = StudioShellLocale::ZhCn;
+    let ctx = egui::Context::default();
+    let solve = |app: &mut ReadyAppState| {
+        app.dispatch_ui_command("run_panel.run_manual");
+        drain(app, &ctx);
+        app.screen = StudioShellScreen::Results;
+    };
+    solve(&mut app);
+    let first = app
+        .platform_host
+        .snapshot()
+        .window_model()
+        .runtime
+        .latest_solve_snapshot
+        .unwrap();
+    let baseline = temp.path().join("before.txt");
+    app.export_solve_snapshot_to_path(&first, baseline.clone());
+    let original = fs::read_to_string(&baseline).unwrap();
+    assert_eq!(original, first.light_text_export().unwrap());
+
+    let edit = |app: &mut ReadyAppState, fraction| {
+        write_fraction(app, "splitter-1", fraction);
+        let runtime = app.platform_host.snapshot().window_model().runtime;
+        assert_eq!(runtime.result_review.status, ResultStatus::Stale);
+        assert!(runtime.latest_solve_snapshot.is_none());
+        let stale = render_top_bar_texts(app).join("\n");
+        assert!(stale.contains("结果已过期"), "{stale}");
+    };
+    let output = temp.path().join("after.txt");
+    let reject_old_snapshot = |app: &mut ReadyAppState| {
+        let frame = ctx.run(egui::RawInput::default(), |ctx| {
+            app.copy_solve_snapshot_to_clipboard(ctx, &first);
+        });
+        assert!(
+            !frame
+                .platform_output
+                .commands
+                .iter()
+                .any(|command| matches!(command, egui::OutputCommand::CopyText(_)))
+        );
+        app.export_solve_snapshot_to_path(&first, output.clone());
+        assert!(!output.exists());
+    };
+    let receipt = render_top_bar_texts(&mut app).join("\n");
+    assert!(receipt.contains("上次导出") && receipt.contains("before.txt"));
+    assert!(!receipt.contains("当前求解快照"));
+    for fraction in [1.0, 0.99] {
+        edit(&mut app, fraction);
+        solve(&mut app);
+        let runtime = app.platform_host.snapshot().window_model().runtime;
+        assert_eq!(runtime.result_review.status, ResultStatus::Failed);
+        assert!(runtime.latest_solve_snapshot.is_none());
+        for (locale, reason) in [
+            (StudioShellLocale::ZhCn, "本次求解失败"),
+            (StudioShellLocale::En, "Solve failed"),
+        ] {
+            app.locale = locale;
+            let text = render_top_bar_texts(&mut app).join("\n");
+            assert!(text.contains(reason), "{text}");
+        }
+        app.locale = StudioShellLocale::ZhCn;
+        reject_old_snapshot(&mut app);
+    }
+
+    edit(&mut app, 0.6);
+    reject_old_snapshot(&mut app);
+    solve(&mut app);
+    let runtime = app.platform_host.snapshot().window_model().runtime;
+    assert_eq!(runtime.result_review.status, ResultStatus::Current);
+    assert!(runtime.latest_failure.is_none());
+    let restored = runtime.latest_solve_snapshot.unwrap();
+    assert_ne!(first.result_guard, restored.result_guard);
+    let before = &first.partitioned.as_ref().unwrap().result;
+    let after = &restored.partitioned.as_ref().unwrap().result;
+    assert_eq!(before.streams, after.streams);
+    assert_eq!(before.blocks, after.blocks);
+    reject_old_snapshot(&mut app);
+    app.export_solve_snapshot_to_path(&restored, output.clone());
+    assert_eq!(
+        fs::read_to_string(output).unwrap(),
+        restored.light_text_export().unwrap()
+    );
+    assert_eq!(fs::read_to_string(baseline).unwrap(), original);
+}
+
+#[test]
 fn real_recycle_runs_show_qualified_terminal_actions_and_narrow_bilingual_verdicts() {
     let temp = PropertyPackageCacheRoot::temporary("s09-terminal").unwrap();
     let base = include_bytes!(
         "../../../../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"
     );
-    for (fraction, success) in [(0.90, true), (0.99, false)] {
+    for (fraction, candidate, residual, samples) in [
+        (0.90, Some(229), "1.03384e-10 mol/s", 230),
+        (0.95, Some(469), "1.05146e-10 mol/s", 470),
+        (0.99, None, "0.0183974 mol/s", 500),
+    ] {
+        let success = candidate.is_some();
         let mut project: serde_json::Value = serde_json::from_slice(base).unwrap();
         project["document"]["flowsheet"]["units"]["splitter-1"]["parameters"]["outlet_a_split_fraction"] =
             fraction.into();
@@ -61,19 +199,21 @@ fn real_recycle_runs_show_qualified_terminal_actions_and_narrow_bilingual_verdic
             }
             style.animation_time = 0.0;
         });
-        for (locale, expected) in [
+        for (locale, before, verification) in [
             (
                 StudioShellLocale::ZhCn,
+                "候选前一次 · 迭代",
                 if success {
-                    "候选前一次 · 迭代 228"
+                    "复核通过 · 独立复核 1"
                 } else {
                     "独立复核未执行"
                 },
             ),
             (
                 StudioShellLocale::En,
+                "Before candidate · Iteration",
                 if success {
-                    "Before candidate · Iteration 228"
+                    "Verified · Independent verification 1"
                 } else {
                     "Independent verification not run"
                 },
@@ -81,14 +221,16 @@ fn real_recycle_runs_show_qualified_terminal_actions_and_narrow_bilingual_verdic
         ] {
             app.locale = locale;
             let text = frame(&mut app, &ctx, 400.0).join("\n");
-            assert!(text.contains(expected), "{text}");
+            if let Some(iteration) = candidate {
+                assert!(
+                    text.contains(&format!("{before} {}", iteration - 1)),
+                    "{text}"
+                );
+            }
+            assert!(text.contains(verification), "{text}");
             assert!(text.contains("radishflow.partitioned-sm/1"), "{text}");
-            assert!(text.contains(if success {
-                "1.03384e-10 mol/s"
-            } else {
-                "0.0183974 mol/s"
-            }));
-            assert!(text.contains(if success { "(230)" } else { "(500)" }));
+            assert!(text.contains(residual), "{text}");
+            assert!(text.contains(&format!("({samples})")), "{text}");
         }
         let label = if success {
             "View formal stream s-recycle"

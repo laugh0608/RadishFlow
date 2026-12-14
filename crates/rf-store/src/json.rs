@@ -32,6 +32,7 @@ pub fn read_project_file(path: impl AsRef<Path>) -> RfResult<StoredProjectFile> 
     parse_project_file_json(&contents)
 }
 
+/// Writes a v1/v2 project. An existing project with a newer schema cannot be replaced.
 pub fn write_project_file(
     path: impl AsRef<Path>,
     project_file: &StoredProjectFile,
@@ -41,12 +42,13 @@ pub fn write_project_file(
     let action = "write stored project file";
     let policy = match fs::read_to_string(path) {
         Ok(contents) => {
-            if crate::project_v3::probe_version(&contents)
-                .is_ok_and(|target| target >= crate::project_v4::VERSION)
+            if let Ok(version) = crate::project_v3::probe_version(&contents)
+                && version > STORED_PROJECT_FILE_SCHEMA_VERSION
             {
-                return Err(RfError::invalid_input(
-                    "legacy project writer cannot overwrite a v4 or newer project",
-                ));
+                return Err(RfError::invalid_input(format!(
+                    "{action} `{}`: legacy project writer cannot overwrite a v{version} project",
+                    path.display()
+                )));
             }
             FileOverwritePolicy::Allow
         }

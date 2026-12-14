@@ -1,6 +1,6 @@
 # Studio Quick Start
 
-更新时间：2026-12-06
+更新时间：2026-12-13
 
 > 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
 
@@ -29,7 +29,7 @@
 - 独立分离器：条件式尺寸、已有几何校核、有限矩阵及 CSV / JSON；无需流程或物性包
 - 执行基础 `undo / redo`；设备页使用独立设备历史，输入框保留本地文字撤销
 - 保存当前项目，或通过顶部 `文件` 菜单中的 `另存为...` / 未命名项目首次 `保存` 到新路径
-- 关闭窗口或在 macOS 使用 `Cmd+Q` 退出时，若当前工作区有未保存变更，会进入与窗口关闭按钮相同的保存 / 舍弃 / 取消确认路径
+- 在 macOS 上，`Cmd+Q` 与窗口关闭按钮共用退出流程。若正在确认导出覆盖，先处理导出，再关闭窗口。
 - 保存并恢复 Canvas placement / viewport sidecar：`<project>.rfstudio-layout.json`；当前可拖动单元位置、平移 viewport，并用 `Fit to content` 重新居中
 
 当前最短可求解建模路径已经覆盖：
@@ -229,15 +229,17 @@ macOS 工程撤销 / 重做使用 `⌘Z / ⇧⌘Z`，保留 `⌘Y`；Windows / L
 
 ## 固定温压回流与物料方程
 
-在 `流程运行` 页检查计划并按 F5：QS1 为撕裂分块 SM，QS2 为仿射联立，QS3 为物料 EO 正向 / 单比例反算；热 / 相平衡不在这些方程范围。计划独立 Apply / Undo / Redo，保存为 v4，重开后须重算。QS0“物料衡算（独立任务）”不替换流程结果。
+在「流程运行」应用计划，再按 F5。QS1 为固定温压分块回流，QS2 为仿射联立，QS3 为物料 EO 正向或单比例反算。这三种物料计划均不求解热量和相平衡方程。计划可独立撤销和重做。保存为 v4 后，重开须重新运行。QS0「物料衡算（独立任务）」单独计算，保留原流程结果。
+
+[搭建固定温压回流](author-small-cases.md#从空白工程搭建固定温压回流)时，先确认源汇端口，再为每个循环块选择一股回流。若提示切开后仍有环，先核对[串联连接](author-small-cases.md#恢复串联回流)。
 
 [EO 示例](../../examples/flowsheets/fixed-tp-material-eo-binary-hydrocarbon.rfproj.json)目标 1.5 mol/s，求得比例约 0.526315789474。只有显式采纳才改原输入；随后 Stale、反算计划保留且不自动运行。正向重算须移除释放量和目标、应用后再 F5。更多示例与边界见 [QS3](../topics/modeling/equation-oriented-block.md)。
 
 ## 变量浏览与无界面运行
 
-在 `工具 → 变量浏览器` 按对象搜索输入、结果和动作说明，并定位检查器编辑。浏览器只读，不展示未提交草稿；缺结果明确标识，旧结果保留来源但隐藏数值，重跑后恢复当前结果。
+在「工具 → 变量浏览器」查找输入与结果。支持的输入可单独编辑，也可在[关注清单](review-solve-results.md#用关注清单复核关键变量)批量修改进料总摩尔流量。工程保存清单及顺序。断开来源端后，恢复连接须重新勾选。结果只读，旧结果保留来源并隐藏数值。
 
-`--headless inspect` / `run` 使用 v1／v2，`query` / `execute` 使用 v3—v7。v8 的 `query` 仅支持 JSON 查询 `stable_variable`，v8 的 `execute` 在读取工程前即拒绝。CLI 使用 SI，新版执行只改内存，运行和确认须显式请求。 [CLI 参考](../reference/headless-cli.md)
+`--headless inspect` / `run` 沿用 v1 / v2。`query` / `execute` 按任务选版本，例如 v4 固定温压回流、v12 显热回流。v8 只查询 `stable_variable`。CLI 使用 SI，修改只作用于请求内的工程副本。[各版能力与示例](../reference/headless-cli.md#版本与兼容边界)
 
 ## 单元参数与连接诊断
 
@@ -252,9 +254,9 @@ macOS 工程撤销 / 重做使用 `⌘Z / ⇧⌘Z`，保留 `⌘Y`；Windows / L
 
 `Mixer / Heater / Cooler / Valve` 的 outlet pressure 若高于有来源的 inlet pressure 约束，会在单元检查器草稿态直接标记为无效，保持草稿、不写回项目文档，也不会同步 outlet stream 模板。入口依据采用上游 Feed 有效压力或上游单元显式出口压力；缺少可靠依据时保留待检查，不用未运行的流股模板作上限。Flash Drum 的 flash temperature / flash pressure 当前只要求正有限 SI 值，不施加 inlet pressure 上限。若旧项目或外部编辑已经把越界参数写入文档，运行会产生 `solver.step.parameter` 诊断，并把 failure detail、端口 attention 和 recovery action 指向相关 unit / port / stream。
 
-运行前 readiness 不再使用 `Mixer-Flash` 或 `Heater-Flash` 小案例清单作为 gate。普通空白项目按当前 `Flowsheet` 判断：Feed 温度 / 压力优先采用已显式提交的单元参数，未覆盖项采用 source stream；各有效 `T / P / F` 必须正有限，composition 仍来自流股且必须引用已选择项目组分并归一；Heater / Cooler / Flash Drum 必须提交出口温度和压力，Mixer / Valve 必须提交出口压力。缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等结构性问题仍交给正式 Run Panel 诊断 / recovery；物性包缺失也继续交给正式运行命令的 package resolution 诊断。
+运行前按已应用计划检查输入。Feed 温压须为有限正值，单元显式值优先，未覆盖项读出口流股。无环计划要求逐股正流量，固定温压分块允许[单股零流量](author-small-cases.md#核对零回流与零进料)。组成须引用已选组分并归一。普通无环流程中，Heater、Cooler、Flash Drum 须提交出口温压，Mixer、Valve 须提交出口压力。固定温压回流还须指定 Splitter 的 A 出口分流比例。连接与物性包问题在「流程运行」查看。[必填字段](../reference/units-and-conventions.md#studio-运行前必填输入)
 
-连接类失败同样会尽量携带可修复目标：例如缺失 upstream source、未绑定 outlet port、cycle、自环、坏 stream 引用、重复 source / sink 或 orphan stream。Run Panel 中的 recovery action 可能只是聚焦相关 unit / port / stream，也可能执行明确的局部修复动作；按钮文案应区分这两类行为。
+连接错误会尽量标出相关单元、端口或流股。先看工具栏标记，区分只定位和可撤销的模型修复。
 
 如果在当前无自由拉线阶段误接了流股，可以先选中这条物料流股，再使用右侧检查器或 Canvas 操作区中的恢复动作：
 
@@ -289,11 +291,11 @@ Canvas 中的单元位置和 viewport offset 保存到项目同目录的 `<proje
 - 左侧 `模块 / 项目`，分别用于按分类筛选和放置 MVP 内建单元、查看作者任务清单，以及扫读 `项目输入 / 示例入口 / 对象树 / 审阅状态`
 - Canvas 上的 `画布状态`、工具条、单元、物料线和当前关注对象；项目对象树仍在左侧 `项目`
 - 右侧 `检查器 / 模块设置 / 模块结果` tabs，其中 `检查器` 负责当前对象输入、端口和关联诊断；`模块设置` 窄口径消费正式 Module Settings DTO，不渲染 latest-result 内容；`模块结果` 负责只读结果审阅和选中单元的 Module Results 摘要
-- 底部有「消息」「计算过程」「收敛」「建议」「诊断」和「结果表」。在「计算过程」可按运行查看步骤，从这里或活动栏可打开「运行日志」。「结果表」读取当前 `SolveSnapshot`。
+- 底部有「消息」「计算过程」「收敛」「建议」「当前问题」和「结果表」。从「计算过程」或活动栏打开「运行日志」。
 - `诊断目标` 中可直接定位的流股 / 单元结果目标
 - 当前快照导出中的 `Review` 摘要：按 source / intermediate / terminal streams 与 latest unit results 快速核对同一条结果链路
 
-手动提交流程后，「计算过程」显示本次运行。成功后点「查看结果」，或从顶部「流程结果」审阅和输出当前快照。后台自动重算期间可以继续阅读原来的日志或结果表。选中单元后，右侧「模块结果」会展示该单元的摘要，以及同一快照的流股、步骤和诊断。对于 `Flash Drum`，还可查看以下字段。
+手动运行受理后，「计算过程」显示本次运行。选择已有的历史运行可审阅步骤，只有当前结果所属的运行提供「查看结果」。切换审阅记录不改变导出内容。后台自动重算保留日志或结果表的位置。选中单元后，右侧「模块结果」会展示相关流股、步骤和诊断。对于 `Flash Drum`，还可查看以下字段。
 
 - `phase_region`
 - `bubble_dew_window`
@@ -307,18 +309,22 @@ Canvas 中的单元位置和 viewport offset 保存到项目同目录的 `<proje
 - `Draft` 表示有未提交的组成草稿
 - `Unnormalized` 表示组成已经进入项目文档，但总和不是 1
 - `Normalize composition` 会按当前组成显式归一化
-- 组分添加 / 删除只从当前 flowsheet component catalog 派生，不创建完整组件库
-- 运行前若文档组成缺失、引用未选择项目组分、数值无效或未归一化，应先阻断并显示诊断，不做隐式差值补偿
+- 只能添加已选入工程的组分。首项初值为 1，后续为 0。定位空组成时，焦点落在「添加组分」或先选项目组分的提示上。
+- 空进料组成、非法分数、未选组分引用或未归一会阻止运行。已归一的组成仍可能缺少物性包要求的条目。[逐股检查](../topics/property/component-catalog-and-selection.md#求解前核对进料组成)
 
 ## 运行反馈和退出
 
 开发态启动时，Studio 会向 stderr 输出带 `[radishflow-studio]` 前缀的用户操作与求解审计线。这些输出服务 smoke 和排查，不代表正式 telemetry 或长期审计接口。
 
-如果 GUI 回调发生内部 panic，当前壳层会降级到错误页，并提示查看 stderr。关闭最后一个 Studio 窗口后预期自然退出。macOS `Cmd+Q` 与窗口关闭按钮共用保存 / 舍弃 / 取消确认；弹窗初始焦点在“取消关闭”，Escape 取消。取消、保存失败、另存为取消或“保存并关闭”后仍有草稿时窗口保持打开；单位设置尚未关闭时，先应用或取消设置。
+如果 GUI 回调发生内部 panic，当前壳层会降级到错误页，并提示查看 stderr。关闭最后一个 Studio 窗口后预期自然退出。流程结果或设备计算表正在等待覆盖确认时，可按 Esc 取消导出并保留原文件，再关闭窗口。单位设置打开时，先应用或取消设置。
 
-运行失败且有恢复建议时，顶部会标注「定位问题（不修改模型）」或「修复模型（可撤销）」。点击按钮或按 F8 会执行同一恢复命令，并把目标带到画布和检查器。若动作仅定位，请修正参数或连接后按 F5，再按新运行的编号核对结果或失败诊断。[B2-2 操作与验收](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
+有未保存变更时，关闭确认默认聚焦「取消关闭」，按 Esc 可返回编辑。若确认期间工程、显示设置或未提交输入已变化，Studio 保留窗口并提示重新确认。保存失败、取消另存或保存后仍有草稿时，也可留在原窗口继续处理。 [工程离开与保存状态](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 
-如果你接下来更关心“这些结果分别代表什么”，而不是只看字段名字，直接继续读：
+按 F5 提示「本次未运行」时，可点「返回编辑」或从草稿清单逐项处理。原失败仍有效时，工具栏继续提供恢复动作。只定位会保留草稿。修复涉及放弃输入时先核对字段和单位，取消确认保留工程与草稿。修正后按 F5 复算。[未绑定出口示例](../topics/unitops/feed-source.md#修复未绑定出口与工程撤销)
+
+运行失败时，按 F8 与点击恢复按钮执行同一命令。动作标记区分「定位问题（不修改模型）」和「修复模型（可撤销）」。[失败诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
+
+结果字段的定义和审阅方法见下列文档。
 
 - `docs/guides/review-solve-results.md`
 - `docs/reference/solve-snapshot-results.md`

@@ -11,6 +11,7 @@ const SPLIT_WIDTH: f32 = 720.0;
 #[derive(Default)]
 pub(super) struct ExecutionTraceView {
     selected_run: Option<FlowRunId>,
+    review_menu: Option<(egui::Id, RunReviewMenu)>,
     displayed_run: Option<FlowRunId>,
     selected_step: Option<usize>,
     narrow_details: bool,
@@ -19,11 +20,23 @@ pub(super) struct ExecutionTraceView {
     location: Option<TraceLocation>,
 }
 
+struct RunReviewMenu {
+    choices: Vec<(Option<FlowRunId>, String)>,
+    selected: usize,
+}
+
+impl RunReviewMenu {
+    fn selected_run(&self) -> Option<&FlowRunId> {
+        self.choices[self.selected].0.as_ref()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TraceFocus {
     Step,
     Detail,
     Locate,
+    ReviewRun,
     Log,
 }
 
@@ -42,6 +55,7 @@ struct TraceLocation {
 impl ExecutionTraceView {
     pub(super) fn follow_latest(&mut self) {
         self.selected_run = None;
+        self.review_menu = None;
         self.displayed_run = None;
         self.selected_step = None;
         self.narrow_details = false;
@@ -53,10 +67,18 @@ impl ExecutionTraceView {
         self.focus = Some(TraceFocus::Log);
     }
 
-    fn run_index<'a>(&self, mut newest_first: impl Iterator<Item = &'a FlowRunId>) -> usize {
-        newest_first
-            .position(|id| self.selected_run.as_ref() == Some(id))
-            .unwrap_or(0)
+    fn run_index<'a>(
+        &self,
+        mut newest_first: impl Iterator<Item = &'a FlowRunId>,
+    ) -> Option<usize> {
+        let selected = match &self.review_menu {
+            Some((_, menu)) => menu.selected_run()?,
+            None => match self.selected_run.as_ref() {
+                Some(selected) => selected,
+                None => return newest_first.next().map(|_| 0),
+            },
+        };
+        newest_first.position(|id| id == selected)
     }
 
     fn display_run(&mut self, id: &FlowRunId) {
@@ -214,12 +236,29 @@ fn target_is_exact(
 }
 
 impl ReadyAppState {
+    pub(super) fn recorded_flow_run_number(&self, run_id: &FlowRunId) -> Option<u64> {
+        self.background_runs
+            .as_ref()?
+            .borrow()
+            .history()
+            .iter()
+            .find_map(|summary| match &summary.activity.id {
+                StudioRunId::Flow(id) if id == run_id => Some(summary.activity.number),
+                _ => None,
+            })
+    }
+
     pub(super) fn open_execution_trace(&mut self) {
         self.bottom_drawer_tab = StudioShellBottomDrawerTab::ExecutionTrace;
         self.run_log_origin = None;
     }
 
     pub(super) fn render_execution_trace(&mut self, ui: &mut egui::Ui) {
+        if let Some((id, _)) = &self.execution_trace.review_menu
+            && !egui::ComboBox::is_open(ui.ctx(), *id)
+        {
+            self.execution_trace.review_menu = None;
+        }
         let locale = self.locale;
         let (runs, active, current_run) = {
             let workspace = &self.platform_host.modeling_inputs().workspace;
@@ -255,36 +294,35 @@ impl ReadyAppState {
                 });
             (runs, active, current_result_run(workspace).cloned())
         };
-        let current_number = runs.iter().find_map(|(number, summary)| {
-            (Some(&summary.run_id) == current_run.as_ref()).then_some(*number)
-        });
+        let current_number = current_run
+            .as_ref()
+            .and_then(|run_id| self.recorded_flow_run_number(run_id));
         let mut active_selection = self
             .execution_trace
             .run_index(runs.iter().map(|(_, run)| &run.run_id));
+        let unavailable_run = tr(
+            locale,
+            "所选运行已移出近期记录",
+            "Selected run no longer in history",
+        );
+        if active_selection.is_none()
+            && (self.execution_trace.selected_run.is_some()
+                || self.execution_trace.review_menu.is_some())
+        {
+            self.execution_trace.return_target = None;
+            if matches!(
+                self.execution_trace.focus,
+                Some(TraceFocus::Step | TraceFocus::Detail | TraceFocus::Locate)
+            ) {
+                self.execution_trace.focus = Some(TraceFocus::ReviewRun);
+            }
+        }
         ui.horizontal_wrapped(|ui| {
-            if !runs.is_empty() {
-                let label = tr(locale, "查看运行", "Review run");
-                let options = runs
-                    .iter()
-                    .map(|(number, run)| format!("#{number} · {}", outcome_label(locale, run)))
-                    .collect::<Vec<_>>();
-                let choices = options
-                    .iter()
-                    .map(String::as_str)
-                    .enumerate()
-                    .collect::<Vec<_>>();
-                ui.label(label);
-                let selection = super::choice_selector::choice_selector(
-                    ui,
-                    "execution-trace-run",
-                    label,
-                    active_selection,
-                    &choices,
-                );
-                if let Some(selected) = selection.inner {
-                    active_selection = selected;
-                    self.execution_trace.selected_run = Some(runs[selected].1.run_id.clone());
-                }
+            if !runs.is_empty() || self.execution_trace.review_menu.is_some() {
+                self.render_run_review_menu(ui, &runs, active_selection, unavailable_run);
+                active_selection = self
+                    .execution_trace
+                    .run_index(runs.iter().map(|(_, run)| &run.run_id));
             }
             if let Some(number) = current_number {
                 ui.small(format!(
@@ -300,8 +338,8 @@ impl ReadyAppState {
                     "Current result is in the result table",
                 ));
             }
-            if runs
-                .get(active_selection)
+            if active_selection
+                .and_then(|selected| runs.get(selected))
                 .is_some_and(|(_, run)| Some(&run.run_id) == current_run.as_ref())
                 && ui.button(tr(locale, "查看结果", "View results")).clicked()
             {
@@ -309,6 +347,10 @@ impl ReadyAppState {
                 self.bottom_drawer_tab = StudioShellBottomDrawerTab::ResultsTable;
             }
             let log = ui.button(tr(locale, "查看运行日志", "View run log"));
+            if runs.is_empty() {
+                self.execution_trace
+                    .restore_focus(TraceFocus::ReviewRun, &log);
+            }
             self.execution_trace.restore_focus(TraceFocus::Log, &log);
             if log.clicked() {
                 self.run_log_origin = Some(RunLogOrigin::ExecutionTrace);
@@ -340,8 +382,17 @@ impl ReadyAppState {
                 ));
             }
         }
-        let Some((display_number, run)) = runs.get(active_selection) else {
-            if active.is_none() {
+        let Some((display_number, run)) = active_selection.and_then(|index| runs.get(index)) else {
+            if self
+                .execution_trace
+                .review_menu
+                .as_ref()
+                .and_then(|(_, menu)| menu.selected_run())
+                .is_some()
+                || (runs.is_empty() && self.execution_trace.selected_run.is_some())
+            {
+                ui.label(unavailable_run);
+            } else if runs.is_empty() && active.is_none() {
                 ui.label(tr(
                     locale,
                     "暂无本会话的近期流程运行记录。",
@@ -459,23 +510,25 @@ impl ReadyAppState {
             });
             return;
         }
-        let selected = self
+        let reveal_stop = self.execution_trace.selected_step.is_none() && trace.stop.is_some();
+        let selected_number = *self
             .execution_trace
             .selected_step
             .get_or_insert_with(|| trace.stop.as_ref().map_or(1, |stop| stop.number));
-        let selected_number = *selected;
+        let reveal_step = (reveal_stop || self.execution_trace.focus == Some(TraceFocus::Step))
+            .then_some(selected_number);
         let narrow = ui.available_width() < SPLIT_WIDTH;
         ui.push_id(("execution-trace", display_number), |ui| {
             if narrow && self.execution_trace.narrow_details {
                 self.render_trace_step(ui, run, trace, selected_number, true);
             } else if narrow {
-                self.render_trace_steps(ui, run, trace, planned, true);
+                self.render_trace_steps(ui, run, trace, planned, true, reveal_step);
             } else {
                 let width = ui.available_width();
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(width * 0.38);
-                        self.render_trace_steps(ui, run, trace, planned, false);
+                        self.render_trace_steps(ui, run, trace, planned, false, reveal_step);
                     });
                     ui.separator();
                     ui.vertical(|ui| {
@@ -486,6 +539,64 @@ impl ReadyAppState {
         });
     }
 
+    fn render_run_review_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        runs: &[(u64, WorkspaceRunSummary)],
+        selected: Option<usize>,
+        unavailable_run: &str,
+    ) {
+        let locale = self.locale;
+        // Keep the open menu's rows stable while the owner adds or evicts runs.
+        let menu = self
+            .execution_trace
+            .review_menu
+            .take()
+            .map(|(_, menu)| menu)
+            .unwrap_or_else(|| RunReviewMenu {
+                choices: runs
+                    .iter()
+                    .map(|(number, run)| {
+                        (
+                            Some(run.run_id.clone()),
+                            format!("#{number} · {}", outcome_label(locale, run)),
+                        )
+                    })
+                    .chain(
+                        selected
+                            .is_none()
+                            .then(|| (None, unavailable_run.to_owned())),
+                    )
+                    .collect(),
+                selected: selected.unwrap_or(runs.len()),
+            });
+        let choices = menu
+            .choices
+            .iter()
+            .enumerate()
+            .map(|(index, (_, text))| (index, text.as_str()))
+            .collect::<Vec<_>>();
+        let label = tr(locale, "查看运行", "Review run");
+        ui.label(label);
+        let selection = super::choice_selector::choice_selector(
+            ui,
+            "execution-trace-run",
+            label,
+            menu.selected,
+            &choices,
+        );
+        self.execution_trace
+            .restore_focus(TraceFocus::ReviewRun, &selection.response);
+        if let Some(index) = selection.inner
+            && let Some(run_id) = &menu.choices[index].0
+        {
+            self.execution_trace.selected_run = Some(run_id.clone());
+        }
+        if egui::ComboBox::is_open(ui.ctx(), selection.response.id) {
+            self.execution_trace.review_menu = Some((selection.response.id, menu));
+        }
+    }
+
     fn render_trace_steps(
         &mut self,
         ui: &mut egui::Ui,
@@ -493,6 +604,7 @@ impl ReadyAppState {
         trace: &WorkspaceExecutionTrace,
         planned: usize,
         narrow: bool,
+        reveal_step: Option<usize>,
     ) {
         ui.strong(format!(
             "{} · {planned}",
@@ -504,19 +616,21 @@ impl ReadyAppState {
             .as_ref()
             .map(|stop| stop.number)
             .filter(|number| *number > prefix);
-        egui::ScrollArea::vertical()
+        let row_height = ui.text_style_height(&egui::TextStyle::Body) + 5.0;
+        let mut steps = egui::ScrollArea::vertical()
             .id_salt("execution-steps")
-            .max_height(202.0)
-            .show_rows(
-                ui,
-                ui.text_style_height(&egui::TextStyle::Body) + 5.0,
-                prefix,
-                |ui, range| {
-                    for index in range {
-                        self.render_trace_step_row(ui, run, trace, index + 1, narrow);
-                    }
-                },
+            .max_height(202.0);
+        if let Some(number) = reveal_step.filter(|number| *number <= prefix) {
+            // The selected row must enter the virtual list before its button can restore focus.
+            steps = steps.vertical_scroll_offset(
+                number.saturating_sub(2) as f32 * (row_height + ui.spacing().item_spacing.y),
             );
+        }
+        steps.show_rows(ui, row_height, prefix, |ui, range| {
+            for index in range {
+                self.render_trace_step_row(ui, run, trace, index + 1, narrow);
+            }
+        });
         if prefix < planned {
             let end = tail.map_or(planned, |number| number - 1);
             if end > prefix {
@@ -528,7 +642,10 @@ impl ReadyAppState {
                 ));
             }
             if let Some(number) = tail {
-                self.render_trace_step_row(ui, run, trace, number, narrow);
+                let row = self.render_trace_step_row(ui, run, trace, number, narrow);
+                if reveal_step == Some(number) {
+                    row.scroll_to_me(None);
+                }
                 if number < planned {
                     ui.small(format!(
                         "{}–{} · {}",
@@ -548,7 +665,7 @@ impl ReadyAppState {
         trace: &WorkspaceExecutionTrace,
         number: usize,
         narrow: bool,
-    ) {
+    ) -> egui::Response {
         let unit = step_unit(trace, number);
         let name = unit.and_then(|id| {
             let workspace = &self.platform_host.modeling_inputs().workspace;
@@ -579,6 +696,7 @@ impl ReadyAppState {
             self.execution_trace.narrow_details = narrow;
             self.execution_trace.focus = narrow.then_some(TraceFocus::Detail);
         }
+        response
     }
 
     fn render_trace_step(
@@ -692,12 +810,28 @@ impl ReadyAppState {
                 }
                 _ => continue,
             };
-            if target_is_exact(
+            let exact = target_is_exact(
                 run,
                 &target,
                 &self.platform_host.modeling_inputs().workspace,
-            ) {
-                let response = ui.add(egui::Button::new(label).wrap());
+            );
+            // Undo or redo may invalidate the focused button in place. Keep its
+            // keyboard position without offering an action on the historical target.
+            let response = if exact {
+                ui.add(egui::Button::new(label).wrap())
+            } else {
+                let reason = tr(
+                    locale,
+                    "原目标无法在当前输入中确认",
+                    "Original target cannot be verified in the current inputs",
+                );
+                ui.add(
+                    egui::Label::new(egui::RichText::new(format!("{reason} · {label}")).small())
+                        .wrap()
+                        .sense(egui::Sense::focusable_noninteractive()),
+                )
+            };
+            if exact {
                 if self.execution_trace.return_target.as_ref() == Some(&target)
                     && self.execution_trace.focus == Some(TraceFocus::Locate)
                 {
@@ -709,22 +843,10 @@ impl ReadyAppState {
                     self.locate_trace_diagnostic(run, step, target);
                     break;
                 }
-                if self.execution_trace.narrow_details && escape_on(ui, &response) {
-                    self.execution_trace.narrow_details = false;
-                    self.execution_trace.focus = Some(TraceFocus::Step);
-                }
-            } else {
-                render_wrapped_small(
-                    ui,
-                    format!(
-                        "{} · {label}",
-                        tr(
-                            locale,
-                            "原目标无法在当前输入中确认",
-                            "Original target cannot be verified in the current inputs"
-                        )
-                    ),
-                );
+            }
+            if self.execution_trace.narrow_details && escape_on(ui, &response) {
+                self.execution_trace.narrow_details = false;
+                self.execution_trace.focus = Some(TraceFocus::Step);
             }
         }
         ui.collapsing(tr(locale, "技术详情", "Technical details"), |ui| {
@@ -795,6 +917,21 @@ impl ReadyAppState {
                 })
     }
 
+    pub(super) fn execution_trace_diagnostic_port(&self, unit_id: &str) -> Option<&str> {
+        let origin = self.execution_trace.location.as_ref()?;
+        let SpecificationTarget::Port(port) = &origin.target else {
+            return None;
+        };
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        (port.unit_id.as_str() == unit_id
+            && origin.window == self.current_window_id()
+            && self.modeling_problems.is_destination(&origin.target)
+            && origin
+                .session
+                .same_input(&workspace.flow_run_qualification()))
+        .then_some(port.port_name.as_str())
+    }
+
     pub(super) fn render_execution_trace_return(&mut self, ui: &mut egui::Ui) {
         if !self.at_execution_trace_target() {
             return;
@@ -840,13 +977,14 @@ mod tests {
         let mut view = ExecutionTraceView::default();
         view.display_run(&old);
         view.selected_step = Some(3);
-        assert_eq!(view.run_index([&new, &old].into_iter()), 0);
+        assert_eq!(view.run_index([&new, &old].into_iter()), Some(0));
         view.display_run(&new);
         assert_eq!(view.selected_step, None);
 
         view.selected_run = Some(old.clone());
-        assert_eq!(view.run_index([&new, &old].into_iter()), 1);
+        assert_eq!(view.run_index([&new, &old].into_iter()), Some(1));
+        assert_eq!(view.run_index([&new].into_iter()), None);
         view.follow_latest();
-        assert_eq!(view.run_index([&new, &old].into_iter()), 0);
+        assert_eq!(view.run_index([&new, &old].into_iter()), Some(0));
     }
 }

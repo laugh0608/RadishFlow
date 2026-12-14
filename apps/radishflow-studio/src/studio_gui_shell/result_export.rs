@@ -1,5 +1,6 @@
 use super::file_target::ExportTarget;
 use super::*;
+use rf_ui::result_query::ResultStatus;
 
 mod recycle_table;
 
@@ -13,6 +14,12 @@ struct CapturedResultOutput {
 pub(super) struct PendingResultExport {
     output: CapturedResultOutput,
     target: ExportTarget,
+}
+
+#[derive(Clone, Default)]
+struct SnapshotOutputButtons {
+    guard: Option<radishflow_studio::FlowResultGuard>,
+    generation: u64,
 }
 
 impl ReadyAppState {
@@ -241,8 +248,24 @@ impl ReadyAppState {
     ) {
         let snapshot = window.runtime.latest_solve_snapshot.as_ref();
         let draft_blocks_output = self.flow_plan_draft_blocks_run_and_output();
+        let guard = snapshot
+            .filter(|_| !draft_blocks_output)
+            .and_then(|s| s.result_guard.as_ref());
+        // A pointer press or keyboard focus belongs to the snapshot drawn at this entry point.
+        let state_id = ui.make_persistent_id("snapshot-output-buttons");
+        let generation = ui.data_mut(|data| {
+            let buttons = data.get_temp_mut_or_default::<SnapshotOutputButtons>(state_id);
+            if buttons.guard.as_ref() != guard {
+                buttons.guard = guard.cloned();
+                buttons.generation = buttons.generation.wrapping_add(1);
+            }
+            buttons.generation
+        });
         ui.horizontal_wrapped(|ui| {
-            ui.add_enabled_ui(snapshot.is_some() && !draft_blocks_output, |ui| {
+            ui.push_id(("snapshot-output", generation), |ui| {
+                if guard.is_none() {
+                    ui.disable();
+                }
                 if ui
                     .small_button(self.locale.text(ShellText::CopySnapshot))
                     .clicked()
@@ -278,12 +301,10 @@ impl ReadyAppState {
             });
             if draft_blocks_output {
                 ui.small(self.locale.text(ShellText::ResolveFlowPlanDraft));
-            } else if snapshot.is_none() {
-                ui.small(result_output_text(
-                    self.locale,
-                    "Run to generate current results before exporting.",
-                    "请先运行以生成当前结果，再复制或导出。",
-                ));
+            } else if let Some(hint) =
+                result_output_hint(self.locale, window.runtime.result_review.status)
+            {
+                ui.small(hint);
             }
         });
         ui.small(result_output_text(
@@ -317,36 +338,41 @@ impl ReadyAppState {
         });
     }
 
+    pub(super) fn export_overwrite_pending(&self) -> bool {
+        self.pending_result_export.is_some() || self.equipment.pending_export.is_some()
+    }
+
     pub(super) fn render_export_dialogs(&mut self, ctx: &egui::Context) {
         self.render_equipment_export_dialog(ctx);
         let Some(pending) = self.pending_result_export.as_ref() else {
             return;
         };
-        let path = pending.target.path.clone();
+        let path = pending.target.path.display().to_string();
         let response = egui::Modal::new(egui::Id::new("result-export-overwrite")).show(ctx, |ui| {
-            ui.set_max_width(480.0);
+            ui.set_width((ctx.screen_rect().width() - 40.0).clamp(220.0, 480.0));
             ui.heading(result_output_text(
                 self.locale,
                 "Replace result file?",
                 "覆盖结果文件？",
             ));
-            ui.label(path.display().to_string());
+            render_wrapped_label(ui, &path);
             ui.label(result_output_text(
                 self.locale,
                 "This file already exists. Replace it with the current results?",
                 "此文件已存在，是否用当前结果替换？",
             ));
-            ui.horizontal(|ui| {
-                if ui
-                    .button(result_output_text(self.locale, "Cancel export", "取消导出"))
-                    .clicked()
-                {
+            ui.horizontal_wrapped(|ui| {
+                let cancel =
+                    ui.button(result_output_text(self.locale, "Cancel export", "取消导出"));
+                let replace =
+                    ui.button(result_output_text(self.locale, "Replace file", "确认覆盖"));
+                if !cancel.has_focus() && !replace.has_focus() && !replace.lost_focus() {
+                    cancel.request_focus();
+                }
+                if cancel.clicked() {
                     self.cancel_result_export();
                 }
-                if ui
-                    .button(result_output_text(self.locale, "Replace file", "确认覆盖"))
-                    .clicked()
-                {
+                if replace.clicked() {
                     self.confirm_result_export();
                 }
             });
@@ -372,20 +398,41 @@ impl ReadyAppState {
     }
 }
 
+fn result_output_hint(locale: StudioShellLocale, status: ResultStatus) -> Option<&'static str> {
+    match status {
+        ResultStatus::Current => None,
+        ResultStatus::Missing => Some(result_output_text(
+            locale,
+            "Run to generate current results before exporting.",
+            "请先运行以生成当前结果，再复制或导出。",
+        )),
+        ResultStatus::Stale => Some(result_output_text(
+            locale,
+            "Results are stale. Run again before copying or exporting.",
+            "结果已过期，请重新运行后再复制或导出。",
+        )),
+        ResultStatus::Failed => Some(result_output_text(
+            locale,
+            "Solve failed. No results to copy or export. See diagnostics in Flowsheet run.",
+            "本次求解失败，没有可复制或导出的结果。请到「流程运行」查看诊断。",
+        )),
+    }
+}
+
 fn solve_snapshot_copied_notice_title(locale: StudioShellLocale) -> &'static str {
     match locale {
-        StudioShellLocale::En => "Snapshot copied",
-        StudioShellLocale::ZhCn => "快照已复制",
+        StudioShellLocale::En => "Last snapshot copy",
+        StudioShellLocale::ZhCn => "上次复制",
     }
 }
 
 fn solve_snapshot_copied_notice_detail(locale: StudioShellLocale, snapshot_id: &str) -> String {
     match locale {
         StudioShellLocale::En => {
-            format!("Copied the current solve snapshot to the clipboard: {snapshot_id}.")
+            format!("Copied snapshot {snapshot_id} to the clipboard.")
         }
         StudioShellLocale::ZhCn => {
-            format!("已将当前求解快照复制到剪贴板：{snapshot_id}。")
+            format!("已将快照 {snapshot_id} 复制到剪贴板。")
         }
     }
 }
@@ -399,8 +446,8 @@ fn solve_snapshot_export_canceled_notice_title(locale: StudioShellLocale) -> &'s
 
 fn solve_snapshot_exported_notice_title(locale: StudioShellLocale) -> &'static str {
     match locale {
-        StudioShellLocale::En => "Snapshot exported",
-        StudioShellLocale::ZhCn => "快照已导出",
+        StudioShellLocale::En => "Last snapshot export",
+        StudioShellLocale::ZhCn => "上次导出",
     }
 }
 
@@ -411,13 +458,10 @@ fn solve_snapshot_exported_notice_detail(
 ) -> String {
     match locale {
         StudioShellLocale::En => {
-            format!(
-                "Exported current solve snapshot {snapshot_id} to {}.",
-                path.display()
-            )
+            format!("Exported snapshot {snapshot_id} to {}.", path.display())
         }
         StudioShellLocale::ZhCn => {
-            format!("已将当前求解快照 {snapshot_id} 导出到 {}。", path.display())
+            format!("已将快照 {snapshot_id} 导出到 {}。", path.display())
         }
     }
 }

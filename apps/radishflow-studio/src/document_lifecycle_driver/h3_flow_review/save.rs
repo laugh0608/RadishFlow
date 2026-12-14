@@ -5,7 +5,7 @@ use rf_model::equipment::{ConcentricTubeFlowAssociation, ConcentricTubeRatingTas
 use rf_store::{
     FileOverwritePolicy,
     project_v4::{self, PreparedProjectV4Write, ProjectV4Read},
-    sha256_hex,
+    sha256_reader_hex,
 };
 use rf_types::{RfError, RfResult};
 use rf_ui::engineering::EquipmentCaseKey;
@@ -202,13 +202,15 @@ impl H3FlowReview {
 
     pub(super) fn check_source_bytes(&self) -> RfResult<()> {
         let source = self.source_path()?;
-        let bytes = fs::read(source).map_err(|error| {
-            rejected(
-                "source_changed",
-                format!("cannot verify saved source {}: {error}", source.display()),
-            )
-        })?;
-        if sha256_hex(&bytes) != self.saved.file_sha256() {
+        let fingerprint = fs::File::open(source)
+            .and_then(sha256_reader_hex)
+            .map_err(|error| {
+                rejected(
+                    "source_changed",
+                    format!("cannot verify saved source {}: {error}", source.display()),
+                )
+            })?;
+        if fingerprint != self.saved.file_sha256() {
             return Err(rejected(
                 "source_changed",
                 "the saved source file changed after opening",

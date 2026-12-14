@@ -1104,13 +1104,18 @@ impl BootstrapSession {
             SystemTime::now(),
         )
         .map_err(|e| RfError::invalid_input(e.to_string()))?;
-        if matches!(
-            request.action,
-            crate::flow_actions::FlowAction::Reconnect { .. }
-        ) && receipt.invalidates_flow_results()
+        if receipt.invalidates_flow_results()
+            && matches!(
+                receipt.effect,
+                crate::flow_actions::FlowActionEffect::Connected(_)
+            )
         {
             self.refresh_local_canvas_suggestions();
-            if let Err(error) = self.dispatch_automatic_run_after_canvas_write_if_needed() {
+            if matches!(
+                request.action,
+                crate::flow_actions::FlowAction::Reconnect { .. }
+            ) && let Err(error) = self.dispatch_automatic_run_after_canvas_write_if_needed()
+            {
                 self.app_state.push_log(
                     rf_ui::AppLogLevel::Error,
                     format!("Automatic run after stream reconnection failed: {error}"),

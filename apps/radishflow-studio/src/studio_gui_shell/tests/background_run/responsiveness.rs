@@ -1,8 +1,56 @@
 use super::*;
+use crate::studio_gui_shell::canvas_stream_layer::CanvasStreamLayer;
 use rf_ui::result_query::FlowResultView;
 
 const FEED_PRESSURE: &str = "stream:stream-feed:pressure_pa";
 const EDITED_PRESSURE: &str = "110000 Pa";
+
+#[test]
+fn flow_path_and_stream_layers_use_the_current_attempt_number_after_a_failed_run() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    start_flow(&mut app);
+    drain(&mut app);
+    app.select_canvas_stream("inspector.focus_stream:stream-heated");
+    app.dispatch_ui_command("canvas.disconnect_selected_stream_sink");
+    start_flow(&mut app);
+    drain(&mut app);
+    assert!(matches!(
+        app.platform_host.modeling_inputs().workspace.flow_result(),
+        FlowResultView::Failed { .. }
+    ));
+    app.dispatch_ui_command("edit.undo");
+    let recovered = start_flow(&mut app);
+    drain(&mut app);
+    assert_eq!(recovered.number, 3);
+    assert_eq!(current_sequence(&app), 2);
+
+    let ctx = egui::Context::default();
+    let output = frame(&mut app, &ctx, vec![]);
+    let labels = rendered_text_rects(&output);
+    assert!(labels.iter().any(|(label, _)| label == "Current result #3"));
+    assert!(
+        labels.iter().any(|(label, _)| {
+            label.starts_with("Current result · molar flow") && label.contains("· Run #3 · r2")
+        }),
+        "path summary should use the same run number as the trace: {labels:?}"
+    );
+    for layer in [
+        CanvasStreamLayer::MolarFlow,
+        CanvasStreamLayer::Temperature,
+        CanvasStreamLayer::AbsolutePressure,
+    ] {
+        app.canvas_stream_layer = layer;
+        let output = frame(&mut app, &ctx, vec![]);
+        let labels = rendered_text_rects(&output);
+        assert!(
+            labels
+                .iter()
+                .any(|(label, _)| label == "Current snapshot · Run #3 · r2"),
+            "legend {layer:?} should use the same run number as the trace: {labels:?}"
+        );
+    }
+}
 
 #[test]
 fn paused_flow_keeps_repainting_and_accepts_an_inspector_edit() {
@@ -144,6 +192,173 @@ fn automatic_run_preserves_the_open_log_and_reviewed_step() {
             "missing {expected}"
         );
     }
+}
+
+#[test]
+fn automatic_runs_require_a_new_selection_after_the_reviewed_run_is_evicted() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    for _ in 0..2 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+    click_workbench_text(&mut app, &ctx, "#2 · Completed");
+    for keypress in [egui::Key::End, egui::Key::Enter] {
+        frame(&mut app, &ctx, vec![key(keypress, egui::Modifiers::NONE)]);
+    }
+    click_workbench_text(&mut app, &ctx, "2  Completed  ·  Heater");
+
+    for expected in 3..=10 {
+        app.dispatch_ui_command("run_panel.set_hold");
+        app.dispatch_ui_command("run_panel.set_active");
+        drain(&mut app);
+        assert_eq!(current_sequence(&app), expected);
+        let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+        let has = |expected: &str| labels.iter().any(|(label, _)| label == expected);
+        assert!(has(&format!("Current result #{expected}")));
+        if expected <= 8 {
+            assert!(has("#1 · Completed"));
+            assert!(has("Step 2 · Completed"));
+        } else {
+            assert!(has("Selected run no longer in history"), "{labels:?}");
+            assert!(!has("Execution steps · 3"));
+            assert!(!has("View results"));
+        }
+    }
+
+    click_workbench_text(&mut app, &ctx, "Selected run no longer in history");
+    for keypress in [egui::Key::Home, egui::Key::Enter] {
+        frame(&mut app, &ctx, vec![key(keypress, egui::Modifiers::NONE)]);
+    }
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    for expected in ["#10 · Completed", "Execution steps · 3", "View results"] {
+        assert!(
+            labels.iter().any(|(label, _)| label == expected),
+            "{labels:?}"
+        );
+    }
+
+    let project = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .document_path
+        .clone()
+        .unwrap();
+    app.open_project(project, "same project");
+    app.open_execution_trace();
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|(label, _)| label == "No recent flow runs for this session.")
+    );
+}
+
+fn highlighted_review_run(tree: &egui::accesskit::TreeUpdate) -> &egui::accesskit::Node {
+    let active = tree
+        .nodes
+        .iter()
+        .find_map(|(_, node)| {
+            (node.label() == Some("Review run"))
+                .then(|| node.active_descendant())
+                .flatten()
+        })
+        .expect("open run picker has a highlighted option");
+    &tree.nodes.iter().find(|(id, _)| *id == active).unwrap().1
+}
+
+#[test]
+fn open_run_picker_keeps_the_highlighted_run_when_a_new_run_completes() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for _ in 0..2 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+    click_workbench_text(&mut app, &ctx, "#2 · Completed");
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::End, egui::Modifiers::NONE)],
+    );
+    let before = accessibility_tree(&mut app, &ctx);
+    let highlighted = highlighted_review_run(&before);
+    assert_eq!(highlighted.label(), Some("#1 · Completed"));
+
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), 3);
+    let after = accessibility_tree(&mut app, &ctx);
+    let updated = highlighted_review_run(&after);
+    assert_eq!(updated.label(), highlighted.label());
+    assert_eq!(updated.bounds(), highlighted.bounds());
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    assert!(labels.iter().any(|(label, _)| label == "#1 · Completed"));
+    assert!(labels.iter().any(|(label, _)| label == "Current result #3"));
+
+    click_workbench_text(&mut app, &ctx, "#1 · Completed");
+    let reopened = accessibility_tree(&mut app, &ctx);
+    assert!(reopened.nodes.iter().any(|(_, node)| {
+        node.role() == egui::accesskit::Role::ListBoxOption
+            && node.label() == Some("#3 · Completed")
+    }));
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Escape, egui::Modifiers::NONE)],
+    );
+    let closed = accessibility_tree(&mut app, &ctx);
+    assert!(closed.nodes.iter().any(|(_, node)| {
+        node.label() == Some("Review run") && node.value() == Some("#1 · Completed")
+    }));
+}
+
+#[test]
+fn open_run_picker_does_not_reassign_a_highlighted_run_that_is_evicted() {
+    let mut app = flow_app();
+    app.locale = StudioShellLocale::En;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    for _ in 0..8 {
+        start_flow(&mut app);
+        drain(&mut app);
+    }
+    click_workbench_text(&mut app, &ctx, "#8 · Completed");
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::End, egui::Modifiers::NONE)],
+    );
+    let before = accessibility_tree(&mut app, &ctx);
+    assert_eq!(
+        highlighted_review_run(&before).label(),
+        Some("#1 · Completed")
+    );
+
+    app.dispatch_ui_command("run_panel.set_active");
+    drain(&mut app);
+    assert_eq!(current_sequence(&app), 9);
+    frame(
+        &mut app,
+        &ctx,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let labels = rendered_text_rects(&frame(&mut app, &ctx, vec![]));
+    assert!(
+        labels
+            .iter()
+            .any(|(label, _)| label == "Selected run no longer in history")
+    );
+    assert!(labels.iter().any(|(label, _)| label == "Current result #9"));
 }
 
 #[test]

@@ -1,7 +1,8 @@
 use super::*;
-use crate::{FileOverwritePolicy, sha256_hex, write_text_file};
+use crate::{FileOverwritePolicy, sha256_hex, sha256_reader_hex, write_text_file};
 use std::{
     fs,
+    io::{self, Read},
     path::{Path, PathBuf},
 };
 
@@ -101,10 +102,7 @@ pub fn prepare_write_with_equipment_support(
 ) -> RfResult<PreparedProjectV4Write> {
     let path = path.as_ref();
     let contents = to_pretty_json_with_equipment_support(project, support, equipment_support)?;
-    let existing = target_bytes(path)?;
-    if existing.is_some() && overwrite == FileOverwritePolicy::Forbid {
-        return Err(RfError::invalid_input("project target already exists"));
-    }
+    let existing = read_target_for_preparation(path, overwrite)?;
     let mut target_has_object_identities = false;
     let mut replaces_target_object_identities = false;
     let mut replaces_target_variable_watch_list = false;
@@ -297,22 +295,21 @@ pub fn write_prepared(prepared: &PreparedProjectV4Write, upgrade_confirmed: bool
             "v4 format or capability upgrade requires confirmation",
         ));
     }
-    let current = target_bytes(&prepared.path)?;
-    if current.as_ref().map(|b| sha256_hex(b)) != prepared.target_fingerprint {
-        return Err(
-            RfError::invalid_input("project save target changed after preparation")
-                .with_diagnostic_code("store.project.save_target_changed"),
-        );
-    }
-    write_text_file(
-        &prepared.path,
-        &prepared.contents,
-        if current.is_some() {
+    let overwrite = match (open_target(&prepared.path)?, &prepared.target_fingerprint) {
+        (None, None) => FileOverwritePolicy::Forbid,
+        (Some(file), Some(expected))
+            if sha256_reader_hex(&file).map_err(inspect_target_error)? == *expected =>
+        {
             FileOverwritePolicy::Allow
-        } else {
-            FileOverwritePolicy::Forbid
-        },
-    )
+        }
+        _ => {
+            return Err(
+                RfError::invalid_input("project save target changed after preparation")
+                    .with_diagnostic_code("store.project.save_target_changed"),
+            );
+        }
+    };
+    write_text_file(&prepared.path, &prepared.contents, overwrite)
 }
 pub fn write(
     path: impl AsRef<Path>,
@@ -324,12 +321,34 @@ pub fn write(
 fn readonly_target() -> RfError {
     RfError::invalid_input("existing project has unsupported capabilities; overwriting prohibited")
 }
-fn target_bytes(path: &Path) -> RfResult<Option<Vec<u8>>> {
-    match fs::read(path) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(RfError::invalid_input(format!(
-            "inspect project save target: {e}"
-        ))),
+fn inspect_target_error(error: io::Error) -> RfError {
+    RfError::invalid_input(format!("inspect project save target: {error}"))
+}
+
+fn open_target(path: &Path) -> RfResult<Option<fs::File>> {
+    match fs::File::open(path) {
+        Ok(file) => {
+            if file.metadata().map_err(inspect_target_error)?.is_dir() {
+                return Err(inspect_target_error(io::ErrorKind::IsADirectory.into()));
+            }
+            Ok(Some(file))
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(inspect_target_error(error)),
     }
+}
+
+fn read_target_for_preparation(
+    path: &Path,
+    overwrite: FileOverwritePolicy,
+) -> RfResult<Option<Vec<u8>>> {
+    let Some(mut file) = open_target(path)? else {
+        return Ok(None);
+    };
+    if overwrite == FileOverwritePolicy::Forbid {
+        return Err(RfError::invalid_input("project target already exists"));
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(inspect_target_error)?;
+    Ok(Some(bytes))
 }

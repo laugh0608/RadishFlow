@@ -216,6 +216,7 @@ pub(super) fn problem_evidence(
     locale: StudioShellLocale,
     problem: &SpecificationProblem,
     units: &DisplayUnitSet,
+    current_document: Option<&rf_ui::FlowsheetDocument>,
 ) -> String {
     let zh = locale == StudioShellLocale::ZhCn;
     match problem {
@@ -235,10 +236,27 @@ pub(super) fn problem_evidence(
                 lines.push(format!("{} {}", tr(locale, "进料缺少", "Missing from feed:"), list(missing)));
             }
             if !unexpected.is_empty() {
-                lines.push(format!("{} {}", tr(locale, "请从本股组成中移除包外组分", "Remove these components outside the package from this feed:"), list(unexpected)));
+                let label = if current_document.is_some() {
+                    tr(locale, "请从本股组成中移除包外组分", "Remove these components outside the package from this feed:")
+                } else {
+                    tr(locale, "包外组分", "Outside the package:")
+                };
+                lines.push(format!("{label} {}", list(unexpected)));
             }
-            if !missing.is_empty() {
-                lines.push(tr(locale, "在工程组分中选择所需组分，再到这股进料填写摩尔分数。含量为零时可显式填 0。", "Select the required project components, then enter their mole fractions in this feed. Enter 0 for an absent constituent.").into());
+            if let Some(document) = current_document && !missing.is_empty() {
+                let unselected = missing.iter()
+                    .filter(|id| !document.flowsheet.components.contains_key(*id))
+                    .map(|id| id.as_str())
+                    .collect::<Vec<_>>();
+                if !unselected.is_empty() {
+                    let ids = unselected.join(", ");
+                    lines.push(if zh {
+                        format!("在物性页选择工程组分 {ids}。")
+                    } else {
+                        format!("On the Property page, add {ids} to the project components.")
+                    });
+                }
+                lines.push(tr(locale, "在本股组成中添加缺少的组分并填写摩尔分数。含量为零时可显式填 0。", "Add the missing components to this feed and enter their mole fractions. Enter 0 for an absent constituent.").into());
             }
             lines.join("\n")
         }
@@ -357,6 +375,33 @@ pub(super) fn coverage_label(
         }
     };
     format!("— {scope}: {reason}")
+}
+
+pub(super) fn draft_run_hint(locale: StudioShellLocale, draft: &rf_ui::DraftValue) -> &'static str {
+    use rf_ui::{DraftValidationState, DraftValue};
+    let validation = match draft {
+        DraftValue::Numeric(session) => session.draft_validation(),
+        DraftValue::Text(field) | DraftValue::Number(field) | DraftValue::Choice(field) => {
+            field.validation
+        }
+    };
+    match validation {
+        DraftValidationState::Invalid => tr(
+            locale,
+            "输入无效。请修正后应用，或取消编辑。",
+            "Invalid input. Correct and apply it, or revert the edit.",
+        ),
+        DraftValidationState::Unknown => tr(
+            locale,
+            "输入未完成。请补全后应用，或取消编辑。",
+            "Incomplete input. Finish and apply it, or revert the edit.",
+        ),
+        DraftValidationState::Valid => tr(
+            locale,
+            "输入尚未提交。请先应用或取消编辑。",
+            "Uncommitted input. Apply or revert the edit first.",
+        ),
+    }
 }
 
 pub(super) fn draft_target(key: &str) -> Option<SpecificationTarget> {

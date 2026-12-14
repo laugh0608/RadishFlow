@@ -1,6 +1,6 @@
 # Canvas Interaction Contract
 
-更新时间：2026-12-06
+更新时间：2026-12-13
 
 ## 文档目的
 
@@ -112,7 +112,7 @@
 - 左侧 `模块` 入口可创建 `进料 / 混合器 / 加热器 / 冷却器 / 阀门 / 闪蒸罐` MVP 单元；项目对象名和示例文件仍可保留 `Feed / Mixer / Heater / Cooler / Valve / Flash Drum` 等领域英文名。
 - Home 小案例作者入口可创建空白项目并切到左侧 `模块` 面板；当前支持 `Feed + Feed -> Mixer -> Flash Drum` 与 `Feed -> Heater -> Flash Drum` 两条任务清单。作者入口只影响 shell-local 当前清单选择，不创建单元、不连接流股、不写 `FlowsheetDocument`、不进入 `CommandHistory`。
 - 普通 `新建项目` 不直接进入 Canvas 建模，而是先进入独立 `物性` 页；package 和项目组分选齐后，`StudioGuiWindowPropertyPageModel` 的 `flowsheet_modeling_enabled` 允许顶部 `流程图` 导航或 `物性` 上下文工具栏进入建模。Canvas 不复制这层 readiness，也不承担项目级物性状态编辑。
-- 当前最短可求解路径覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。
+- 当前最短可求解路径覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。[闪蒸后混合](../topics/unitops/mixer.md#闪蒸后混合)可把同一 Flash 的液、汽出口接到同一 Mixer 的不同入口。两条连接各自保留流股和端口身份。
 - 作者任务清单状态必须从当前 canvas presentation、项目输入和最新 `SolveSnapshot` 推导：unit kind、material stream source / sink 端点、项目级物性包 / 组分、Feed composition、必要单元参数和运行结果。清单不是真相源，不得反向修正文档、替代 suggestion acceptance 或充当手动运行 gate。
 - 进入 Canvas 后的运行前建模输入 gate 属于 App 层通用 `Flowsheet` readiness：它只按项目组分、Feed 显式覆盖后的有效 T/P/F、流股组成、composition 引用 / 归一和必要单元参数判断，并聚焦到 stream / unit。缺 property package、缓存缺失或多包歧义继续进入正式 run package resolution；缺 material port 绑定、坏 stream reference、重复 source / sink、orphan stream、cycle 等结构性连接 / 拓扑问题继续进入正式 Run Panel 诊断 / recovery。画布 suggestion 只帮助创建拓扑和 outlet stream，不代表输入已经完整。
 - 本地 suggestion 可补齐标准材料端口连接和必要 outlet stream；显示动词按接受载荷区分为 `连接流股` / `Connect stream` 与 `创建流股` / `Create stream`，不再使用泛化 `Apply` 或单一 `连接`。
@@ -125,9 +125,10 @@
 - 选中单元后，Canvas 可允许在空白处点击，把该单元定位到点击对应的 world 坐标；也可直接拖动单元块，释放后把最终 world 坐标写入 layout sidecar。该行为只更新 layout sidecar，不写 `FlowsheetDocument`，不进入 `CommandHistory`，也不代表完整拖拽布局编辑器。
 - Canvas 空白区域可允许拖拽平移 viewport，并把 offset 保存到同一个 `<project>.rfstudio-layout.json` sidecar；Canvas 也可提供 `Fit to content` 把当前内容重新居中并覆盖该 offset。该状态只影响 shell 初始呈现，不写 `FlowsheetDocument`，不进入 `CommandHistory`，也不代表完整视图持久化系统。
 - 点击已绑定端口或选择对象可聚焦对应流股或单元的检查器。运行后的审阅入口由 Shell 根据提交回执决定。恢复定位读取实际应用目标，修复动作删除目标时清理旧导航反馈。[Studio Shell 的运行与结果入口](app-architecture.md#studio-shell-ui-规范化边界)
-- 从运行诊断进入流程图时，若诊断明确指定设备及端口，画布在该端口加圆环，并在设备标注中显示端口名，与端口表的箭头对应。标记按本次运行及工程修订核对。返回原诊断、修改连接或替换运行后撤下旧标记。重连预览优先显示其候选端口。 [运行失败诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
+- 从工作台运行诊断、「计算过程」或独立物料失败定位到确切端口时，画布在该端口加圆环，并在设备标注中显示端口名，与端口表的箭头对应。标记随原诊断资格核对。返回原诊断、目标移除或来源资格失效时撤下旧标记。重连预览优先显示其候选端口。 [运行失败诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
 - 选中物料流股后，Canvas / Inspector 可暴露受控恢复动作：`Disconnect stream` 仅在流股仍有材料端口绑定时解除全部绑定并保留流股规格，`Disconnect source` / `Disconnect sink` 仅解除唯一 source 或 sink 端点绑定，`Delete stream` 先解除材料端口绑定再删除该流股；这些动作都通过正式 `DocumentCommand` 写回并进入 undo history。
 - 物料流股恰有一个绑定端时，画布与检查器共用工程拓扑筛选空闲、方向匹配的端口，排除同一设备与会形成依赖回路的连接。零候选可悬停查看原因。唯一候选点击「重连流股」即提交。多个候选从「选择源端口…」或「选择目标端口…」进入该流股的检查器，按单元 ID、端口名排序，初始无选中项。用户核对源端到目标端的预览后确认。命令面板的一键动作仅在候选唯一时可执行。[建模专题](../topics/flowsheet-modeling-and-solve.md#缺一端的流股选择重连端口2026-11-24)
+- 「流程运行」中的[显式连接](../topics/modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)可按源、汇端口与流股 ID 建立回路。端口已占用时拒绝替换。普通重连和显式连接收到使结果失效的 `Connected` 回执后，Studio 都会刷新本地画布建议。此时可在首次运行前预览并创建末端 Heater 的产品流股。只有普通重连沿用原有的自动运行条件，显式连接后须手动运行。
 - 画布用菱形标出固定端，用空心圆标出候选。悬停或键盘聚焦检查器候选行只高亮对应端口。选中后显示从源端到目标端的虚线，切换候选即更新预览。[重连候选与画布端口联动](../topics/flowsheet-modeling-and-solve.md#重连候选与画布端口联动)
 - 确认时复核工程会话、输入修订、编辑权限、待处理编辑及两端绑定。成功后以一次 `DocumentCommand::ConnectPorts` 写入。取消回到原入口，切换流股或工程会清除选择。若所选端口已被占用，显示占用流股，用户刷新并重新选择。
 - 非空画布不应常驻空状态提示、开发态计数摘要或对象树副本；画布 header 只保留用户理解当前状态所需的短标签、legend 和可行动工具。
@@ -175,6 +176,7 @@ pub enum CanvasViewMode {
 - 「适应内容」的画布提示和活动记录同时给出视口偏移及布局写入结果。未命名时说明首次保存会写入布局，写入成功时提示已保存，失败时给出文件路径、原因和重试操作。[实窗验收](../devlogs/2026-11/2026-W49.md#2026-12-05-画布适应内容的保存反馈)
 - 用户触发 `Fit to content` 时，只允许基于当前 Canvas 内容 bounds 重算并保存 offset；不保存缩放、滚动历史、选区、完整 camera state，也不改变单元 placement。
 - 项目树选择设备或流股后，画布按当前几何检查设备高亮框或流股中点标记。目标越界时，在绘制该帧前平移到可视区中央。目标已完整可见时保留偏移。外层面板按需纵向滚动。
+- 从「当前问题」、失败步骤或运行诊断定位流股组成时，画布选择、检查器和「二维流向与路径」使用同一流股 ID。切到 Feed B 时，路径同步到 `Mixer · inlet_b`。失败或结果过期时保留方向，当前结果有效时才显示流量和来源。[双进料定位复核](../topics/unitops/mixer.md#第二股进料失败定位与恢复)
 - 每次定位只处理一次，随后用户可以自由平移。自动定位仅改变会话视口，重开工程仍读取上次手动平移或「适应内容」保存的偏移。
 - 初始 fit-to-content 不写入 `FlowsheetDocument`，也不进入 `CommandHistory`。
 - 单元位置始终由布局决定，视口平移只改变其屏幕坐标。
@@ -185,6 +187,7 @@ pub enum CanvasViewMode {
 ### 当前物料流股图层
 
 - 默认显示连接方向。摩尔流量、流股温度和流股绝对压力各自从工作区 `FlowResultView::Current` 读取同一份求解结果。图层选择属于工作区会话，换工程或重开时重置。图层切换保留流股选择，独立于工程事务和运行资格。 [结果呈现规则](../topics/results-review-diagnostics.md#流程可视化与回放规划)
+- 图例按当前结果的执行身份查找运行号，并与工程修订一同显示。运行记录不可用时，图例明确标注快照序号和修订。`Stale`、`Missing`、`Failed` 撤下快照身份、色带和读数。
 - 画布工具栏保留共享下拉选择。图例与图形内容可纵向滚动，画布拖拽继续用于平移或编辑。如果图例和定位目标能同屏，滚动纳入两者。短线标签受空间限制时，绝压图例仍显示所选流股的当前读数。
 - 流股标签只在线段经过可视绘图区时显示。线身着色、流向示意和诊断标记各自按对应结果与状态绘制。虚线仅在可见裁剪区内细分，远距离流股不会按整条线长生成虚线。
 

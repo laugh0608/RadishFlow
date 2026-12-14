@@ -1,5 +1,8 @@
 use super::*;
 
+mod buttons;
+mod overwrite_dialog;
+
 fn current_snapshot(app: &ReadyAppState) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {
     app.platform_host
         .snapshot()
@@ -69,6 +72,40 @@ fn result_export_rejects_stale_missing_and_replaced_snapshots() {
     missing.export_solve_snapshot_to_path(&old, path.clone());
     assert!(!path.exists());
     fs::remove_file(project_path).unwrap();
+}
+
+#[test]
+fn accessible_overwrite_blocks_a_background_run_and_allows_cancel() {
+    let dir =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("result-overwrite-click").unwrap();
+    let path = dir.path().join("results.txt");
+    let mut app = solved_app();
+    app.screen = StudioShellScreen::Run;
+    let snapshot = current_snapshot(&app);
+    super::export_overwrite::check_accessible_overwrite(
+        &mut app,
+        &path,
+        "Run F5",
+        "Cancel export",
+        |app| app.export_solve_snapshot_to_path(&snapshot, path.clone()),
+        |app| assert_eq!(current_snapshot(app).snapshot_id, snapshot.snapshot_id),
+    );
+    assert_eq!(fs::read(path).unwrap(), b"original");
+}
+
+#[test]
+fn close_during_export_preserves_the_clean_project_until_the_result_dialog_is_canceled() {
+    let dir =
+        radishflow_studio::PropertyPackageCacheRoot::temporary("result-export-close").unwrap();
+    let path = dir.path().join("results.txt");
+    fs::write(&path, b"original").unwrap();
+    let mut app = solved_app();
+    app.export_solve_snapshot_to_path(&current_snapshot(&app), path.clone());
+    super::export_overwrite::check_close_during_export(&mut app, &path);
+    app.cancel_result_export();
+    assert_eq!(fs::read(&path).unwrap(), b"original");
+    assert!(app.close_current_window_for_viewport_request());
+    assert_eq!(app.logical_window_count(), 0);
 }
 
 #[test]

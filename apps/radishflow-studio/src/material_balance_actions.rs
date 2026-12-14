@@ -264,6 +264,83 @@ pub(crate) mod tests {
 #[cfg(test)]
 mod draft_tests {
     use super::*;
+
+    #[test]
+    fn only_pending_pressure_edits_block_runs_when_the_committed_pressure_is_invalid() {
+        use crate::app_facade::{
+            workspace_flow_drafts_block_run, workspace_pending_inspector_draft_block,
+        };
+        use rf_ui::variable_browser::{ObjectId, VariableField, VariableId, VariableSection};
+        use rf_ui::{DraftValidationState, NumericEditEvent};
+
+        let mut app = super::tests::app();
+        app.workspace
+            .document
+            .flowsheet
+            .streams
+            .get_mut(&"stream-feed-a".into())
+            .unwrap()
+            .pressure_pa = 100_000.0;
+        let original = app.workspace.document.clone();
+        let pressure = VariableId {
+            document: original.metadata.document_id.clone(),
+            object: ObjectId::Unit("mixer-1".into()),
+            section: VariableSection::Inputs,
+            field: VariableField::OutletPressure,
+        };
+        let mut generation = app.begin_numeric_edit(pressure.clone(), None).unwrap();
+        let focused = app.workspace.numeric_edit(&pressure).unwrap();
+        assert_eq!(focused.draft_validation(), DraftValidationState::Invalid);
+        assert!(!focused.is_pending());
+        assert!(!workspace_flow_drafts_block_run(&app));
+        material_preflight(&app).unwrap();
+
+        // A clean but invalid pressure must not turn another field's pending edit
+        // into an invalid-draft warning.
+        let mut renamed = app.clone();
+        let mixer = rf_types::UnitId::new("mixer-1");
+        renamed.focus_inspector_target(rf_ui::InspectorTarget::Unit(mixer.clone()));
+        renamed
+            .update_unit_inspector_draft(
+                &mixer,
+                rf_ui::UnitInspectorDraftField::Name,
+                "Product mixer",
+            )
+            .unwrap();
+        let blocked = workspace_pending_inspector_draft_block(&renamed).unwrap();
+        renamed.cancel_numeric_edit(&pressure, generation).unwrap();
+        assert_eq!(
+            Some(blocked),
+            workspace_pending_inspector_draft_block(&renamed)
+        );
+
+        for (text, expected) in [
+            ("100001", DraftValidationState::Invalid),
+            ("1e-", DraftValidationState::Unknown),
+            ("100000", DraftValidationState::Valid),
+        ] {
+            generation = app
+                .edit_numeric(
+                    &pressure,
+                    generation,
+                    NumericEditEvent::ReplaceText(text.into()),
+                )
+                .unwrap();
+            let edited = app.workspace.numeric_edit(&pressure).unwrap();
+            assert_eq!(edited.draft_validation(), expected);
+            assert!(workspace_flow_drafts_block_run(&app));
+            assert!(matches!(
+                material_preflight(&app),
+                Err(MaterialBalanceActionError::PendingDrafts(_))
+            ));
+            assert_eq!(
+                app.workspace.numeric_edit(&pressure).unwrap().raw_text(),
+                text
+            );
+            assert_eq!(app.workspace.document, original);
+        }
+    }
+
     #[test]
     fn pending_input_draft_blocks_material_action_instead_of_computing_older_formal_input() {
         let mut app = super::tests::app();

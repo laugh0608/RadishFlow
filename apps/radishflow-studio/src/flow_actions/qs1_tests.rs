@@ -1,13 +1,39 @@
 use super::*;
-use crate::qs1_test_support::{recycle_case, select, write};
+use crate::qs1_test_support::{
+    action, exact_connection, recycle_case, recycle_units, select, write,
+};
 use rf_ui::{flow_plan::*, variable_browser::*};
+
+#[test]
+fn explicit_connection_rejects_a_second_feed_on_an_occupied_inlet_atomically() {
+    let mut app = recycle_units();
+    let connect =
+        |feed, stream, inlet| exact_connection(stream, (feed, "outlet"), Some(("mixer-1", inlet)));
+    action(&mut app, connect("feed-1", "s-fa", "inlet_a"));
+    let before = app.clone();
+    let request = FlowActionRequest {
+        expected: FlowEditContext::capture(&app.workspace),
+        action: connect("feed-2", "s-occupied", "inlet_a"),
+    };
+    let error = execute_flow_action(
+        &mut app,
+        FlowEditAccess::Editable,
+        &request,
+        std::time::UNIX_EPOCH,
+    )
+    .unwrap_err();
+    assert!(
+        matches!(error, FlowActionError::Rejected(e) if e.code() == rf_types::ErrorCode::InvalidConnection)
+    );
+    assert_eq!(app, before);
+    action(&mut app, connect("feed-2", "s-fb", "inlet_b"));
+    assert_eq!(app.workspace.document.flowsheet.streams.len(), 2);
+}
+
 #[test]
 fn splitter_fraction_is_explicit_dimensionless_and_uses_normal_history() {
     let mut app = recycle_case(0.6);
-    let created = crate::qs1_test_support::action(
-        &mut app,
-        FlowAction::CreateUnit(BuiltinUnitKind::Splitter),
-    );
+    let created = action(&mut app, FlowAction::CreateUnit(BuiltinUnitKind::Splitter));
     let FlowActionEffect::Created(id) = created.effect else {
         panic!()
     };
@@ -94,10 +120,7 @@ fn dangling_plan_identities_are_reserved_after_reopen_and_binding_history_is_exa
     .unwrap();
     let mut app = crate::load_project_app_state(&path).unwrap();
     std::fs::remove_file(path).unwrap();
-    let created = crate::qs1_test_support::action(
-        &mut app,
-        FlowAction::CreateUnit(BuiltinUnitKind::Splitter),
-    );
+    let created = action(&mut app, FlowAction::CreateUnit(BuiltinUnitKind::Splitter));
     assert_eq!(
         created.effect,
         FlowActionEffect::Created("splitter-3".into())
@@ -108,7 +131,7 @@ fn dangling_plan_identities_are_reserved_after_reopen_and_binding_history_is_exa
     );
     let mut app = recycle_case(0.6);
     let plan = app.workspace.flow_plan.current().clone();
-    crate::qs1_test_support::action(
+    action(
         &mut app,
         FlowAction::Disconnect(MaterialPortTarget {
             unit_id: "mixer-2".into(),
@@ -139,7 +162,7 @@ fn automatic_stream_creation_skips_plan_reserved_identity_and_rejects_old_previe
         rf_model::Flowsheet::new("reserved"),
         rf_ui::DocumentMetadata::new("reserved", "Reserved", std::time::UNIX_EPOCH),
     ));
-    crate::qs1_test_support::action(&mut app, FlowAction::CreateUnit(BuiltinUnitKind::Feed));
+    action(&mut app, FlowAction::CreateUnit(BuiltinUnitKind::Feed));
     let old = crate::studio_local_rules::generate_local_canvas_suggestions(&app).remove(0);
     let Some(rf_ui::CanvasSuggestionAcceptance::MaterialConnection(connection)) = old.acceptance
     else {

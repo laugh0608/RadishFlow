@@ -1,12 +1,12 @@
 # 流程图建模与求解闭环
 
-更新时间：2026-12-03
+更新时间：2026-12-13
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
-2026-09-13 起，以 [Studio 基础功能切片](studio-main-workflow.md#基础功能完善切片) 复核和完善编辑 / 连接闭环。下文受控端口与无回路限制描述现有基线；扩展端口选择或连接规则前在本专题定义相应范围和验收。长期动态、瞬态和多求解策略见 [模拟平台规划](../architecture/simulation-platform.md)，不属于本次基础编辑实现。
+[基础编辑](studio-main-workflow.md#基础功能完善切片)的普通重连只提供无环候选。显式连接允许人工闭环，执行能力由已应用计划判断。动态与瞬态见[模拟平台规划](../architecture/simulation-platform.md)。
 
-后续执行计划优先演进为组合块、循环块与原子求解块构成的递归求解树，定义见 [递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)。按真实依赖分块并处理局部收敛；变量浏览树与画布分组不直接决定求解树。本轮仍未实现循环块或塔模型。
+执行计划按真实依赖分块，已支持[限定范围的回流块](modeling/recycle-and-block-execution.md)。变量浏览树与画布分组不直接决定求解树。通用[递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)和塔模型仍属后续规划。
 
 ## 用途
 
@@ -37,11 +37,11 @@
 
 后续涉及具体单元行为、参数、端口、结果或诊断时，应优先更新对应子专题；本文件只保留跨单元的建模 / 求解边界。
 
-## 规划衔接（尚未实现）
+## 规划衔接与实施范围
 
-2026-09-29 确认 [QS0—QS4](modeling/solver-strategies-and-assembly.md#分阶段切片)，细化 P3 的分块 SM / 循环和 P4 的联立模块、EO 与混合分区。工程模型保持同源，计算任务明确固定量、未知量和规格，运行装配拥有方程映射与数值工作区；切换策略重验能力和规格。与下述 DS 设计规格求解共用残差及诊断语义，但不把完整 EO 作为单目标反算前置。
+2026-09-29 确认的 [QS0—QS4](modeling/solver-strategies-and-assembly.md#分阶段切片) 已按限定范围接入。工程模型保持同源，计算任务声明固定量、未知量和规格，运行装配拥有方程映射与数值工作区。切换策略重新检查能力和规格。下述 DS 设计规格求解可复用残差和诊断语义。
 
-2026-09-29 明确模型定义、工程实例和运行实例的分离，以及内建目录 / 工厂先行、外部加载后续的 [MC0—MC3](modeling/model-catalog-and-runtime.md#分阶段切片)。AF2a 已将六类单元的专属构造与参数解释归入 `rf-unitops::catalog`，UI 与 solver 共用目录，原 kind 保持；求解器负责拓扑、执行计划及结果汇总，循环收敛仍待实现。目录发现不等于设备已实例化，设备创建也不等于具备所选求解策略能力；此规划不改变当前连接、项目格式或 U2 优先级。
+按 [MC0—MC3](modeling/model-catalog-and-runtime.md#分阶段切片) 分离模型定义、工程实例与运行实例。AF2a 已让 UI 和求解器共用 `rf-unitops::catalog`。创建单元后仍须检查计划能力。求解器负责拓扑、分块、迭代与结果汇总，固定温压回流支持每块一条显式撕裂边及多块串联。
 
 2026-09-16 确认后续 [规格分析与建模辅助](modeling-assistance-and-specifications.md) 复用本专题的 readiness、连接诊断与正式命令。就绪、规格完整性、结构自由度和数值诊断分层，未分析不返回伪零自由度。[设备工程](equipment-design-and-rating.md) 只读引用与实际回写流程分别处理；影响出口 / 压降的采纳经正式重算，不能把一次单向回填视为收敛。
 
@@ -96,6 +96,7 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 - 支持 `Feed -> Flash Drum`。
 - 支持 `Feed -> Heater/Cooler/Valve -> Flash Drum`。
 - 支持 `Feed + Feed -> Mixer -> Flash Drum`。
+- 可[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)，保存为 v4，重开后显式复算。
 - Feed source stream T/P/F/z、composition 归一和必要单元参数进入 readiness。
 - Canvas suggestion 可显式接受连接或创建 outlet stream。
 - Unit Inspector 参数与单元显示名称提交走正式文档命令，并支持保存 / 重开 / rerun。
@@ -105,7 +106,7 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 
 - 受控连接恢复已满足当前 MVP，但不是自由连线编辑器。
 - Cooler / Valve 有 focused 覆盖，但不新增同构 Home 作者入口。
-- 完整回路、塔器、动态模拟和复杂单元均未进入当前阶段。
+- 通用多撕裂回路、塔器、动态模拟和复杂单元仍待后续评审。
 
 ## 用户路径
 
@@ -141,13 +142,13 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 - `rf-model` 承载对象模型，不承载求解策略或 COM 语义。
 - `rf-flowsheet` 承载 graph / port / connection 校验。
 - `rf-unitops` 围绕 `MaterialStreamState` 和单元参数。
-- `rf-solver` 承载顺序模块法执行。
+- `rf-solver` 按已应用计划装配和执行相应的稳态求解方法。
 - Studio 只通过 document command 和 presentation 消费这些能力。
 
 ### 命令与接口
 
 - 实际建模修改必须进入 `DocumentCommand` / command history；GUI 与统一变量写入共享输入事务，相同有效输入不新增历史或修订。
-- 应用内创建 / 连接 / 运行复用既有路径；连接执行重建本地候选并校验端点，不把候选生成当作完整拓扑验证。调用前置条件见 [B3-3](studio-main-workflow.md#b3-3受控创建连接与运行调用)；CLI 当前仅接入已有项目参数写入与运行，尚不接受创建 / 连接请求。
+- 普通连接重建候选并校验端点，见 [B3-3](studio-main-workflow.md#b3-3受控创建连接与运行调用)。Studio 与 [CLI v4](../reference/headless-cli-v4-v6.md#qs1-c-cli-v42026-10-31已实现) 的显式连接允许闭环，拒绝覆盖占用端口。能提交连接不保证能求解。
 - Canvas pending edit 在提交前不写项目语义。
 - 连接 suggestion 的接受动作必须明确是连接流股还是创建流股。
 - readiness 不扩成第二套 solver。
@@ -341,10 +342,10 @@ B0 表保留当时基线：“删除缺失”由本节覆盖，“重命名缺�
 
 [快捷键模型](../../apps/radishflow-studio/src/studio_gui_command_registry/shortcuts.rs) 显式区分 `Primary` 与物理 `Ctrl`，统一标签格式化。registry 为 macOS 选择 `Primary+Shift+Z` 主绑定及 `Primary+Y` 别名，两者指向同一个 `edit.redo`；其他平台保留 `Primary+Y`。输入收集使用按键事件自身的修饰键，保留额外 Control / Command，避免同帧松键改变组合或把 Command+Tab 误当 Ctrl+Tab，同一组合每帧最多派发一次。
 
-shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优先于文本 / 画布焦点，文档快捷键不能穿透这些确认状态；文本 Undo / Redo 继续由 egui 编辑控件处理。命令、工程文件和求解模型语义未变。
+新建、打开、覆盖、关闭及单元删除确认优先于文本和画布焦点，拦截文档快捷键。
 
-- 范围：在现有 shortcut model / registry / shell 中区分平台主修饰键与物理 Ctrl；macOS 的保存、撤销、重做提示分别使用 `⌘S / ⌘Z / ⇧⌘Z`，保留 `⌘Y` 兼容入口；Windows / Linux 保留现有 Ctrl+S / Ctrl+Z / Ctrl+Y。只调整现有命令的绑定与展示，不引入用户自定义键位、脚本录制或通用事件框架。
-- 焦点边界：文本框继续拥有文本 Undo / Redo；文档命令只在非文本且非模态的适用上下文触发。当时 Escape 保留草稿；首批数值控件现按上述 U2 规则取消，名称等旧控件保持原语义。
+- 保存、撤销、重做在 macOS 使用 `⌘S / ⌘Z / ⇧⌘Z`，兼容 `⌘Y`。Windows / Linux 沿用 Ctrl+S / Ctrl+Z / Ctrl+Y。仅调整现有绑定与展示。
+- 文本框及数值会话各自处理 Undo / Redo。问题行等按钮获焦时可撤销和重做工程操作。弹出菜单和模态确认拦截工程历史。Escape 按 U2 取消首批数值编辑，名称等旧控件保持原语义。
 - 自动化验收：平台绑定 / 标签一致；主修饰键和物理 Ctrl 不混淆，Ctrl+Tab 等原有动作不被重写；主键与兼容键各触发同一命令且只提交一次；文本、面板和对话框内不泄漏文档历史命令。
 - 实窗验收：macOS 名称 / 数值文本撤销和文档重做使用同一常用组合，各自保持正确作用域；树和画布历史、旧化、保存重开一致，面板提示与实际键位一致。Windows / Linux 需分别补原生运行证据，未执行时明确保留待验证。
 - 本轮证据：30 项快捷键定向测试通过；全仓 1,147 项测试和严格 clippy 通过。macOS 普通空白来源 Feed–Heater–Flash 验证文本历史、树 / 画布 `⌘Z / ⇧⌘Z / ⌘Y`、revision 单增、结果旧化、新建确认隔离、`⌘S` 保存与跨进程重开 rerun。命令面板显示 `⌘S / ⌘Z / ⇧⌘Z`。沙盒端口限制、实窗修订和文件证据见 [W38](../devlogs/2026-09/2026-W38.md#2026-09-14-b1-4-平台快捷键与-b2-首轮复核)。
@@ -371,11 +372,19 @@ shell 的待新建、待打开、保存覆盖、关闭及单元删除确认优�
 
 ## 接下来的事项
 
-- [x] 在双进料 Mixer 上实现并验收[重连候选与画布端口联动](#重连候选与画布端口联动)。
-- [ ] 在既定 Windows / Linux 原生验证节点补验单元重命名，覆盖名称输入、撤销 / 重做、原生另存、重开及复算。macOS 逐类证据见 B1-3。
+- [ ] macOS [双进料同路径重开与会话隔离](unitops/mixer.md#同路径重开后的会话隔离)。
+- [x] macOS 已验[逐股撤销与定位](unitops/mixer.md#双进料逐股撤销与定位)、[跨运行返回及移出后重选](unitops/mixer.md#双进料原失败移出与重选)和[选包补零](unitops/feed-source.md#显式选包与进料补零)。
+- [x] macOS 已验[出口修复确认与撤销](unitops/feed-source.md#修复未绑定出口与工程撤销)、[补齐进料并重开复算](unitops/feed-source.md#补齐进料并复算)及[复算受阻后返回草稿和原端口](unitops/mixer.md#草稿阻止复算时返回编辑)。
+- [x] macOS 与 CLI v4 已验 [Mixer 降压纠错](unitops/mixer.md#修正闪蒸降压后的出口压力冲突)、[撤销重做](unitops/mixer.md#撤销与重做压力修正)、[Q8 闪蒸后混合](unitops/mixer.md#闪蒸后混合)三步顺序、逐股消费、组分收支、[单相切换与两相恢复](unitops/mixer.md#切换单相并恢复两相)及逐档保存重开。零流出口仍接入 Mixer。[原循环拒绝](modeling/recycle-and-block-execution.md#验证矩阵)保持。
+- [x] macOS [Q3 同股重复被拒后保留原工程与 Current](../devlogs/2026-12/2026-W50.md#2026-12-13-重复撕裂绑定与原工程保护)。空绑定和同块不同股仍可打开、纠正。已验[失效 ID 改绑](../guides/author-small-cases.md#改绑已不存在的撕裂流股)、撤销、重做、保存重开与复算。
+- [x] macOS 已验[撕裂后仍有环](../guides/author-small-cases.md#恢复串联回流)、[块外撕裂](../guides/author-small-cases.md#纠正块外的撕裂绑定)、[同块两种绑定顺序](../guides/author-small-cases.md#纠正同块的多条撕裂绑定)、[撕裂方向](../guides/author-small-cases.md#修正块内的撕裂方向)和[缺失绑定](../guides/author-small-cases.md#恢复缺失的撕裂绑定)的诊断与恢复。
+- [x] macOS 已验[显式回流初值](../guides/author-small-cases.md#对照回流初值草稿与实际运行)、[初值与尺度草稿](../guides/author-small-cases.md#修正回流初值与尺度草稿)、[零流](../guides/author-small-cases.md#核对零回流与零进料)、[高回流与预算](../guides/author-small-cases.md#核对高回流收敛与迭代预算)、[失败恢复](../guides/author-small-cases.md#区分全回流与高回流失败)及[断开后保存、重开与复接](../guides/author-small-cases.md#接回断开的撕裂流股)。[分项记录与 CLI v4 对照](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
+- [x] macOS 已验[从空白工程搭建固定温压回流](../guides/author-small-cases.md#从空白工程搭建固定温压回流)，覆盖[显式连接](modeling/recycle-project-and-consumers.md#qs1-c04splitter-编辑显式连接与计划就绪性)、端口占用、创建产品与 v4 重开复算。[实窗与回归](../devlogs/2026-12/2026-W50.md#2026-12-12-从空白工程搭建固定温压回流)
+- [x] 双进料 Mixer 已验[重连候选与画布端口联动](#重连候选与画布端口联动)。
+- [ ] Windows / Linux 原生验证节点补验单元重命名输入、撤销 / 重做、原生另存、重开及复算。
 
 ## 状态记录
 
 - 当前状态：Active
-- 2026-11-23，六类内建单元均完成 macOS 删除、撤销、重做和保存重开实窗验收。逐类证据见 B1-1，导航和重命名分别见 B1-2、B1-3。
-- B1-4 已完成 macOS 验收。结果输出见 [B2-1](results-review-diagnostics.md#b2-1轻量结果输出闭环)。各类单元重命名实窗进度见 B1-3。设备与流股远距离定位的 macOS 证据见 B1-2，Windows / Linux 实窗仍待验证。
+- 2026-11-23，六类内建单元通过 macOS 删除、撤销、重做和保存重开验收（B1-1）。远距离定位见 B1-2，重命名见 B1-3。Windows / Linux 实窗待验。
+- B1-4 已通过 macOS 验收。结果输出见 [B2-1](results-review-diagnostics.md#b2-1轻量结果输出闭环)。

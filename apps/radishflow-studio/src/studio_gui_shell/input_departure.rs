@@ -1,6 +1,6 @@
 use super::*;
 use radishflow_studio::{StudioConfirmedInputAction, StudioInputAction};
-use rf_ui::{InputDiscardScope, InputEditCheckpoint};
+use rf_ui::{BuiltinUnitKind, InputDiscardScope, InputEditCheckpoint, UnitInspectorDraftField};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ProjectDepartureCheckpoint {
@@ -89,8 +89,12 @@ impl ReadyAppState {
     pub(super) fn report_stale_departure(&mut self) {
         self.project_open.notice = Some(ProjectOpenNotice {
             level: ProjectOpenNoticeLevel::Warning,
-            title: "操作尚未执行".into(),
-            detail: "工程、显示设置或未提交输入已变化；已保留编辑，请重新检查影响后确认。".into(),
+            title: locale::tr(self.locale, "操作尚未执行", "Confirmation expired").into(),
+            detail: locale::tr(
+                self.locale,
+                "工程、显示设置或未提交输入已变化。已保留编辑，请重新检查影响后确认。",
+                "The project, display settings or unsubmitted inputs changed. Review your edits and confirm again.",
+            ).into(),
         });
     }
 
@@ -370,41 +374,14 @@ impl ReadyAppState {
                         };
                         (object, field)
                     } else if let Some((id, field)) = rf_ui::unit_inspector_draft_key_parts(key) {
-                        let object = flowsheet
-                            .units
-                            .get(&id)
-                            .map_or_else(|| id.as_str().to_string(), |unit| unit.name.clone());
-                        let field = match field {
-                            rf_ui::UnitInspectorDraftField::OutletASplitFraction => {
-                                if zh {
-                                    "出口 A 分流比"
-                                } else {
-                                    "Outlet A split fraction"
-                                }
-                            }
-                            rf_ui::UnitInspectorDraftField::Name => {
-                                if zh {
-                                    "名称"
-                                } else {
-                                    "Name"
-                                }
-                            }
-                            rf_ui::UnitInspectorDraftField::OutletTemperatureK => {
-                                if zh {
-                                    "出口温度"
-                                } else {
-                                    "Outlet temperature"
-                                }
-                            }
-                            rf_ui::UnitInspectorDraftField::OutletPressurePa => {
-                                if zh {
-                                    "出口压力"
-                                } else {
-                                    "Outlet pressure"
-                                }
-                            }
-                        };
-                        (object, field.to_string())
+                        let unit = flowsheet.units.get(&id);
+                        let object = unit.map_or(id.as_str(), |unit| unit.name.as_str());
+                        let kind = unit.and_then(|unit| BuiltinUnitKind::parse(&unit.kind));
+                        let label = unit_draft_label(kind, field);
+                        (
+                            object.to_string(),
+                            self.locale.inspector_field_label(label).to_string(),
+                        )
                     } else {
                         return Some(if zh {
                             format!("未识别的待提交输入：{key}")
@@ -425,6 +402,21 @@ impl ReadyAppState {
                 Some(format!("{object} · {field}：{text}"))
             })
             .collect()
+    }
+}
+
+// Drafts can belong to units other than the one currently shown in the inspector.
+fn unit_draft_label(kind: Option<BuiltinUnitKind>, field: UnitInspectorDraftField) -> &'static str {
+    use UnitInspectorDraftField::*;
+    match (kind, field) {
+        (_, Name) => "Name",
+        (_, OutletASplitFraction) => "Outlet A split fraction",
+        (Some(BuiltinUnitKind::Feed), OutletTemperatureK) => "Source temperature",
+        (Some(BuiltinUnitKind::Feed), OutletPressurePa) => "Source pressure",
+        (Some(BuiltinUnitKind::FlashDrum), OutletTemperatureK) => "Flash temperature",
+        (Some(BuiltinUnitKind::FlashDrum), OutletPressurePa) => "Flash pressure",
+        (_, OutletTemperatureK) => "Outlet temperature",
+        (_, OutletPressurePa) => "Outlet pressure",
     }
 }
 

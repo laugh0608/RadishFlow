@@ -1,6 +1,6 @@
 # 私有工程资料管理
 
-更新时间：2026-11-29
+更新时间：2026-12-13
 
 用途：规定非公开标准、图书、物性数据、参考模拟与工程依据的本地管理，以及公开仓库的提交和打包边界。
 
@@ -10,15 +10,21 @@
 
 ## 仓库与访问边界
 
-- 独立资料仓库命名为 `RadishFlowResearch`，本地根目录为 `<RadishFlow>/private-resources/`，拥有自己的 `.git`；不采用 Git 子模块，主仓库不记录 gitlink 或远端地址。
-- 商业实现仓库为 `RadishFlowCommercial`，位于 `<RadishFlow>/private-commercial/`，同样独立初始化于 `dev`、无远端并由本地 pre-push 拒绝推送。商业实现、获准派生参数与客户交付范围见[公私边界方案](../architecture/commercial-boundary.md)。
+- 本地研究仓位于 `<RadishFlow>/RadishFlowResearch/`，商业仓位于 `<RadishFlow>/RadishFlowCommercial/`。两仓使用各自的 `.git` 和 `dev` 分支，主仓不记录子模块、gitlink 或私仓远端地址。
+- 两仓均无远端，本地 pre-push 拒绝推送。商业实现、获准派生参数与客户交付范围见[公私边界方案](../architecture/commercial-boundary.md)。
 - 当前仅限本地管理，不配置远端、不上传资料，也不配置 LFS、云同步或自动下载。今后共享、托管和备份方案按实际使用权限另行审定。
 - 主项目源码许可证不适用于第三方资料。持有文件、能够阅读或存于私有目录，都不表示获得再分发许可；使用权限和技术审阅状态分别登记。
 - 公开构建、基础测试、文档链接检查不得依赖该目录存在。私有验证缺资料时必须明确标为未执行，不能把缺失验证记为 B04 或其他验收通过。
 
+## 开发时如何查证
+
+- 工程方法、物性、参考软件工作流或验证任务，从研究仓 `catalog/README.md` 和 `catalog/resources.json` 按任务主题检索。命中后先读对应的已有审阅，再按尚待回答的问题查原件。例如核对液体密度时，先查组分、方法和已有参数对照，再判断还缺哪张实验表。
+- 商业参数包、客户模块和私有验收用例从商业仓 `README.md` 进入对应模块，核对其适用版本、使用范围和验收记录。任务同时依赖参考原件和商业实现时，两处都查。
+- 在方案、验证结论或资料请求中简述查到什么、能支撑哪个判断、还缺什么。检索未命中时说明查过的范围，本机缺仓或无访问权限时标明该项未核查，并继续可独立完成的工作。原始依据及受限数据留在私仓，公开记录仅写允许公开的结论。
+
 ## 分类、索引与入库
 
-私有仓库的 `README.md` 和 `catalog/README.md` 是本地入口；机器可读索引为 `catalog/resources.json`。精确文件名、原始本地位置和校验值只放私有索引，不复制进公开周志或提交信息。
+研究仓的 `README.md` 和 `catalog/README.md` 是本地入口，机器可读索引为 `catalog/resources.json`。精确文件名、原始本地位置和校验值只放私有索引，不复制进公开周志或提交信息。
 
 资料按 `standards/`、`literature/`、`calculations/` 分类；物性数据库、外部模拟文件和工程方法验证包到位时，再分别增加 `thermophysical/`、`simulations/` 与 `benchmarks/`。不为目录完整而预填工程数据。
 
@@ -32,7 +38,7 @@
 
 ## 防误提交
 
-- 主仓库 `.gitignore` 忽略 `/private-resources/` 和 `/private-commercial/`；`.gitattributes` 对两个目录及其内容设置 `export-ignore`，作为 Git 源码归档的额外防线。
+- 主仓库 `.gitignore` 忽略 `/RadishFlowResearch/` 和 `/RadishFlowCommercial/`，`.gitattributes` 对根条目及内容设置 `export-ignore`。忽略、归档、索引、资产和打包检查也覆盖旧目录名 `private-resources`、`private-commercial`，保护尚未改名的工作区。无需创建旧名链接。
 - `cargo run --locked --quiet -p xtask -- check-private-resources` 检查主仓库索引：拒绝私有路径、gitlink，以及指向私有目录的已暂存符号链接；同时确认忽略规则生效。检查在读取文件正文前停止，不打印私有文件名或内容。
 - 正式 `check-repository-governance` / `check-repo` 自动执行该检查，公开 CI 不需要访问私有仓库。
 - 当前维护工作区通过 `core.hooksPath=.githooks` 使用版本化 hook。pre-commit 先调用 `scripts/hooks/pre-commit` 检查私有路径，再运行公共资产检查。pre-push 和 PR 的资产差异检查也拒绝两个私仓根条目及其内容。其他克隆启用前先核对本地已有 hook。hook 使用离线锁定依赖的 xtask，缺少工具或缓存时提交失败，不自动下载。
@@ -46,7 +52,7 @@
 
 - 打包前执行私有资料边界检查；与正式构建一致使用 `--locked`，允许缓存不全的公开 CI 下载锁定依赖。只有依赖缓存齐全时才适合额外指定离线模式，本地提交 hook 的强制离线约束独立保留。
 - 文档和示例只复制主仓库已跟踪文件；忽略示例目录里的未跟踪临时文件。
-- 输入、输出及其祖先路径不能包含 `private-resources` 或 `private-commercial`，也不能通过符号链接或 junction 绕转。
+- 输入、输出及其祖先路径不能包含上述新旧私仓目录名，也不能通过符号链接或 junction 绕转。
 - 拒绝复用已有 staging 目录；必须选择新输出位置，或显式传入原有 `-Clean` 参数清理，避免旧文件混入归档。
 - Studio 二进制与脚本生成的清单仍为明确列出的构建产物；本规则不声称能够识别任意文件内容中的商业数据。
 

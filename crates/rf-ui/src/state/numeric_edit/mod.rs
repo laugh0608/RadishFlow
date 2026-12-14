@@ -120,6 +120,12 @@ impl NumericEditSession {
     pub fn is_pending(&self) -> bool {
         self.current.pending
     }
+    fn is_pristine(&self) -> bool {
+        !self.is_pending()
+            && self.composition_original.is_none()
+            && self.undo.is_empty()
+            && self.redo.is_empty()
+    }
     pub fn draft_validation(&self) -> DraftValidationState {
         match &self.validation {
             Ok(()) => DraftValidationState::Valid,
