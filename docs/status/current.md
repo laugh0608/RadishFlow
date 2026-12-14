@@ -53,7 +53,7 @@
 
 ### 下一步
 
-- [ ] 复核[工程版本探测提示](../topics/project-lifecycle-storage.md#接下来的事项)。
+- [x] 已验[工程版本探测提示](../topics/project-lifecycle-storage.md#接下来的事项)。
 - [x] macOS 已验 [V-202 未保存工程导出 JSON](../topics/project-lifecycle-storage.md#接下来的事项)的退出、取消、覆盖与关闭提示。
 - [x] [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执达标，已验键盘返回、自动重算及跨任务保留审阅、长轨迹与运行选择。
 - [x] macOS 已验[未命名工程覆盖保存并关闭](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)。
@@ -116,7 +116,7 @@ macOS 图形依赖 `block 0.1.6` 仍有未来 Rust 兼容性警告。固定工�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 14 日全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-14-带组成草稿重开)通过 2,639 项，跳过 1 项。
+- macOS [12 月 14 日全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-14-工程版本探测诊断)通过 2,642 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

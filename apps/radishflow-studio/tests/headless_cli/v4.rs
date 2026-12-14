@@ -446,6 +446,54 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
 }
 
 #[test]
+fn v4_query_distinguishes_version_probe_errors_from_project_body_errors() {
+    let f = Fixture::empty();
+    let request = json!({
+        "schema_version": 4,
+        "project": "broken.rfproj.json",
+        "queries": [{"id":"result","query":{"kind":"results","scope":"flow"}}]
+    });
+    for (contents, context) in [
+        (
+            r#"{"kind":"radishflow.project-file","#,
+            "project JSON (version probe): EOF",
+        ),
+        (
+            r#"{"kind":"radishflow.project-file"}"#,
+            "project JSON (version probe): missing field `schemaVersion`",
+        ),
+        (
+            r#"{"kind":"radishflow.project-file","schemaVersion":2}"#,
+            "deserialize stored project file body:",
+        ),
+        (
+            r#"{"kind":"radishflow.project-file","schemaVersion":3}"#,
+            "project v3 JSON:",
+        ),
+        (
+            r#"{"kind":"radishflow.project-file","schemaVersion":4}"#,
+            "project v4 JSON:",
+        ),
+    ] {
+        fs::write(f.root.join("broken.rfproj.json"), contents).unwrap();
+        let (code, response) = f.v3("query", &request);
+        assert_eq!(code, 2, "{response}");
+        assert_eq!(response["error"]["stage"], "project");
+        assert_eq!(response["error"]["code"], "invalid_project");
+        assert!(
+            response["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains(context),
+            "{response}"
+        );
+        assert!(response["project"].is_null());
+        assert_eq!(response["steps"], json!([]));
+        assert_eq!(response["queries"], json!([]));
+    }
+}
+
+#[test]
 fn v4_missing_null_or_duplicate_tears_are_invalid_projects() {
     let f = Fixture::new();
     let mut request = request(&f);

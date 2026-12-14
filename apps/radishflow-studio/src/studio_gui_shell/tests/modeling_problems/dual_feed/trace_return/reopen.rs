@@ -268,6 +268,13 @@ fn composition_draft_and_committed_result_survive_cancellation_and_failed_open()
     fs::write(&path, b"{").unwrap();
     app.confirm_pending_project_open();
     assert_retained(&app, ProjectOpenNoticeLevel::Error);
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert!(
+        notice.detail.contains("project JSON (version probe):"),
+        "{}",
+        notice.detail
+    );
+    assert!(!notice.detail.contains("project v3 JSON"));
 
     app.dispatch_ui_command("run_panel.run_manual");
     assert!(!app.background_busy());

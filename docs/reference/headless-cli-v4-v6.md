@@ -1,6 +1,6 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-12-13
+更新时间：2026-12-14
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
@@ -94,6 +94,10 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 `flow_plan.ready=true` 只说明计划就绪。求解失败会停止后续动作，恢复时另发请求。若起点是 [Studio 保存的冲突工程](../topics/unitops/mixer.md#修正闪蒸降压后的出口压力冲突)，先按文件更新身份和摘要，直接从修订 3 写入 `mixer-1` 的 `inputs.outlet_pressure`，再运行修订 4。这次是新进程的首次成功求解，序号为 1。
 
 ### 区分工程读取、计划配置与运行失败
+
+CLI v4 在读取工程时先从完整 JSON 探测外层版本。文件截断（即使前面已出现版本号），或 `schemaVersion` 缺失、为 `null`、重复时，`project JSON (version probe)` 后保留原因和行列。探测成功后，v3 / v4 正文缺字段分别提示 `project v3 JSON` 和 `project v4 JSON`。v1 / v2 沿用原正文诊断。
+
+上述格式错误均在 `error.stage = project` 时返回 `invalid_project`，退出 2，步骤与查询均未执行。协议不支持的工程版本也退出 2，错误码为 `unsupported_capability`。脚本应按阶段和错误码判断，提示文字仅供定位。[11 份样本对照](../devlogs/2026-12/2026-W51.md#2026-12-14-工程版本探测诊断)
 
 以下情形针对已知能力的工程 v4、固定温压分块计划和 CLI v4。查询 `results` 时用 `flow_plan` 查看已应用计划，用 `flow` 查看本次请求的结果资格。下表中的运行失败以资源可用且已启动求解为前提。
 
