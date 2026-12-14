@@ -166,6 +166,19 @@ fn check_revoked_output(
     );
 }
 
+fn write_higher_flow_copy(path: &Path, other: &Path) {
+    // Keep document ID, revision and stream IDs identical across files.
+    let mut second = read_project_file(path).unwrap();
+    second
+        .document
+        .flowsheet
+        .streams
+        .get_mut(&StreamId::new(B))
+        .unwrap()
+        .total_molar_flow_mol_s = 7.0;
+    write_project_file(other, &second).unwrap();
+}
+
 #[test]
 fn reused_snapshot_ids_do_not_authorize_output_after_reopen_or_switch() {
     let dir = PropertyPackageCacheRoot::temporary("solved-feed-reopen").unwrap();
@@ -177,16 +190,7 @@ fn reused_snapshot_ids_do_not_authorize_output_after_reopen_or_switch() {
     check_aborted_opens(&mut app, dir.path());
     assert_eq!(current_snapshot(&app).result_guard, previous.result_guard);
 
-    // Keep document ID, revision, stream IDs and snapshot sequence identical across files.
-    let mut second = read_project_file(&path).unwrap();
-    second
-        .document
-        .flowsheet
-        .streams
-        .get_mut(&StreamId::new(B))
-        .unwrap()
-        .total_molar_flow_mol_s = 7.0;
-    write_project_file(&other, &second).unwrap();
+    write_higher_flow_copy(&path, &other);
     let ctx = trace_context();
     for (project, flow) in [(&path, 5.0), (&other, 9.0), (&path, 5.0)] {
         open_without_history(&mut app, project, &ctx);
@@ -294,6 +298,125 @@ fn composition_draft_and_committed_result_survive_cancellation_and_failed_open()
     assert_eq!(fs::read_to_string(output).unwrap(), expected);
     assert_eq!(app.project_departure_checkpoint(), edited);
     assert_eq!(fs::read(path).unwrap(), b"{");
+}
+
+#[test]
+fn broken_layout_keeps_the_draft_result_and_recent_projects_until_retry_succeeds() {
+    let dir = PropertyPackageCacheRoot::temporary("draft-layout-retry").unwrap();
+    let path = dir.path().join("dual.rfproj.json");
+    let other = dir.path().join("other.rfproj.json");
+    let mut app = solved_dual_feed(&path);
+    app.locale = StudioShellLocale::ZhCn;
+    write_higher_flow_copy(&path, &other);
+    let layout = studio_layout_path_for_project(&other);
+    let stored = rf_store::StoredStudioLayoutFile::new(vec![]).with_canvas_viewport(Some(
+        rf_store::StoredStudioCanvasViewport {
+            offset_x: 83.0,
+            offset_y: -41.0,
+        },
+    ));
+    rf_store::write_studio_layout_file(&layout, &stored).unwrap();
+    let valid_layout = fs::read(&layout).unwrap();
+    let files = [&path, &other].map(|p| fs::read(p).unwrap());
+    let preferences = fs::read(&app.preferences_path).unwrap();
+    let initial_recents = std::slice::from_ref(&path);
+    assert_eq!(app.project_open.recent_projects, initial_recents);
+    let session = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_run_qualification();
+    let original = current_snapshot(&app);
+    let viewport = app.canvas_initial_viewport_fit;
+    edit_methane_fraction(&mut app, "1e-");
+    let edited = app.project_departure_checkpoint();
+
+    // Only the layout changes between choosing the valid project and confirming.
+    pick(&mut app, Some(&other));
+    assert!(app.project_open.pending_confirmation.is_some());
+    fs::write(&layout, b"{").unwrap();
+    app.confirm_pending_project_open();
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Error);
+    assert_eq!(notice.title, "项目打开失败");
+    assert!(notice.detail.contains("当前工作区保持打开。"));
+    assert!(
+        notice.detail.contains(&layout.display().to_string()),
+        "{notice:?}"
+    );
+    assert!(!notice.detail.contains(&other.display().to_string()));
+    assert!(notice.detail.contains("invalid_input"));
+    assert!(notice.detail.contains("EOF") && notice.detail.contains("line 1 column 1"));
+    assert!(app.project_open.pending_confirmation.is_none());
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    assert_pending_methane(&app, "1e-");
+    assert_eq!(app.canvas_initial_viewport_fit, viewport);
+    assert_eq!(current_snapshot(&app), original);
+    assert_eq!(app.project_open.recent_projects, initial_recents);
+    assert_eq!(app.home_selected_recent_project.as_ref(), Some(&path));
+    assert_eq!(fs::read(&app.preferences_path).unwrap(), preferences);
+    assert_eq!(fs::read(&layout).unwrap(), b"{");
+    assert_eq!([&path, &other].map(|p| fs::read(p).unwrap()), files);
+
+    fs::write(&layout, &valid_layout).unwrap();
+    app.confirm_pending_project_open();
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    pick(&mut app, Some(&other));
+    assert!(app.project_open.pending_confirmation.is_some());
+    assert_pending_methane(&app, "1e-");
+    app.confirm_pending_project_open();
+    assert_reopened(&mut app, &other, &session, &trace_context());
+    assert_eq!(
+        app.canvas_initial_viewport_fit,
+        CanvasInitialViewportFitState::restore(egui::vec2(83.0, -41.0))
+    );
+    assert_eq!(app.home_selected_recent_project.as_ref(), Some(&other));
+    assert_eq!(
+        app.project_open.recent_projects,
+        [other.clone(), path.clone()]
+    );
+    assert_eq!(
+        load_recent_project_paths(&app.preferences_path).unwrap(),
+        app.project_open.recent_projects
+    );
+    let output = dir.path().join("revoked.txt");
+    check_revoked_output(&mut app, &original, &output);
+    run(&mut app);
+    assert_latest_stream_fraction(&app, "stream-mix-out", "methane", 7.0 / 9.0);
+    check_revoked_output(&mut app, &original, &output);
+    assert_eq!(fs::read(&layout).unwrap(), valid_layout);
+    assert_eq!([&path, &other].map(|p| fs::read(p).unwrap()), files);
+}
+
+#[test]
+fn unknown_window_area_reports_the_layout_path_when_reopening_in_english() {
+    let dir = PropertyPackageCacheRoot::temporary("invalid-window-area").unwrap();
+    let path = dir.path().join("dual.rfproj.json");
+    let mut app = solved_dual_feed(&path);
+    app.locale = StudioShellLocale::En;
+    let original = current_snapshot(&app);
+    let layout = studio_layout_path_for_project(&path);
+    let stored =
+        rf_store::StoredStudioLayoutFile::new(vec![rf_store::StoredStudioWindowLayoutEntry {
+            layout_key: "studio.window.owner.slot-1".into(),
+            center_area: "unknown-area".into(),
+            panels: vec![],
+            stack_groups: vec![],
+            region_weights: vec![],
+        }]);
+    rf_store::write_studio_layout_file(&layout, &stored).unwrap();
+    pick(&mut app, Some(&path));
+    let notice = app.project_open.notice.as_ref().unwrap();
+    assert_eq!(notice.level, ProjectOpenNoticeLevel::Error);
+    assert_eq!(notice.title, "Project open failed");
+    assert!(
+        notice.detail.contains("Current workspace remains open."),
+        "{notice:?}"
+    );
+    assert!(notice.detail.contains(&layout.display().to_string()));
+    assert!(notice.detail.contains("unknown-area"));
+    assert_eq!(current_snapshot(&app), original);
+    assert_eq!(read_studio_layout_file(&layout).unwrap(), stored);
 }
 
 #[test]

@@ -341,20 +341,7 @@ impl ReadyAppState {
                 return;
             }
             Err(error) => {
-                self.project_open.notice = Some(ProjectOpenNotice {
-                    level: ProjectOpenNoticeLevel::Error,
-                    title: locale::tr(self.locale, "项目打开失败", "Project open failed").into(),
-                    detail: format!(
-                        "{} {error}",
-                        current_workspace_remains_open_notice_detail(self.locale)
-                    ),
-                });
-                self.platform_host.record_activity_line(format!(
-                    "open {source_label} failed [{}]: {} ({})",
-                    error.code().as_str(),
-                    error.message(),
-                    project_path.display()
-                ));
+                self.record_project_open_failure(source_label, &project_path, &error);
                 return;
             }
             Ok(radishflow_studio::StudioProjectOpen::Editable(app)) => *app,
@@ -441,25 +428,30 @@ impl ReadyAppState {
                     ));
                 }
             }
-            Err(error) => {
-                self.project_open.notice = Some(ProjectOpenNotice {
-                    level: ProjectOpenNoticeLevel::Error,
-                    title: "Project open failed".to_string(),
-                    detail: format!(
-                        "[{}] {} ({})",
-                        error.code().as_str(),
-                        error.message(),
-                        project_path.display()
-                    ),
-                });
-                self.platform_host.record_activity_line(format!(
-                    "open {source_label} failed [{}]: {} ({})",
-                    error.code().as_str(),
-                    error.message(),
-                    project_path.display()
-                ));
-            }
+            Err(error) => self.record_project_open_failure(source_label, &project_path, &error),
         }
+    }
+
+    fn record_project_open_failure(
+        &mut self,
+        source_label: &str,
+        project_path: &std::path::Path,
+        error: &rf_types::RfError,
+    ) {
+        self.project_open.notice = Some(ProjectOpenNotice {
+            level: ProjectOpenNoticeLevel::Error,
+            title: locale::tr(self.locale, "项目打开失败", "Project open failed").into(),
+            detail: format!(
+                "{} {error}",
+                current_workspace_remains_open_notice_detail(self.locale)
+            ),
+        });
+        self.platform_host.record_activity_line(format!(
+            "open {source_label} failed [{}]: {} (project: {})",
+            error.code().as_str(),
+            error.message(),
+            project_path.display()
+        ));
     }
 
     pub(super) fn record_and_persist_recent_project(

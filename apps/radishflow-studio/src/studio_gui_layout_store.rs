@@ -27,7 +27,8 @@ pub fn load_persisted_window_layouts(
         .into_iter()
         .map(persistence_from_stored_entry)
         .map(|result| result.map(|entry| (entry.layout_key.clone(), entry)))
-        .collect()
+        .collect::<RfResult<_>>()
+        .map_err(|error| layout_read_error(&layout_path, error))
 }
 
 pub fn load_persisted_canvas_unit_positions(
@@ -127,7 +128,8 @@ fn update_stored_layout(
 
 fn read_stored_layout_or_empty(layout_path: &Path) -> RfResult<StoredStudioLayoutFile> {
     match fs::read_to_string(layout_path) {
-        Ok(contents) => parse_studio_layout_file_json(&contents),
+        Ok(contents) => parse_studio_layout_file_json(&contents)
+            .map_err(|error| layout_read_error(layout_path, error)),
         Err(error) if error.kind() == ErrorKind::NotFound => {
             Ok(StoredStudioLayoutFile::new(Vec::new()))
         }
@@ -136,6 +138,17 @@ fn read_stored_layout_or_empty(layout_path: &Path) -> RfResult<StoredStudioLayou
             layout_path.display()
         ))),
     }
+}
+
+fn layout_read_error(path: &Path, error: RfError) -> RfError {
+    RfError::new(
+        error.code(),
+        format!(
+            "read stored studio layout file `{}`: {}",
+            path.display(),
+            error.message()
+        ),
+    )
 }
 
 fn persistence_from_stored_entry(
