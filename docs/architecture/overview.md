@@ -1,6 +1,6 @@
 # Architecture Overview
 
-更新时间：2026-12-14
+更新时间：2026-12-15
 
 ## 用途
 
@@ -17,7 +17,7 @@
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、简化物性 / TP Flash、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 受控建模路径，尚非完整自由连线或通用流程编辑器；2026-12-14 确认规划先抽离无界面 `crates/rf-app`，桌面壳演进至 Rust `rf-app` + Tauri 2（尚未开工） |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 受控建模路径。已核对[应用状态与重开基线](app-session-ownership.md)，`rf-app` 尚未抽离，Tauri 2 原型后置 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -136,11 +136,11 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 [认证授权架构](auth-entitlement-architecture.md) 保留目标契约；[控制面专题](../topics/platform/control-plane-service.md) 记录规划范围与未开工状态。
 
-## 2026-12-14 底座重构与路线决策（已确认，尚未开工）
+## 2026-12-14 底座重构与路线决策
 
-按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。当前仍由 Studio 组合现行客户端，以下为目标职责，不新增运行时或依赖。
+按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。12 月 15 日已完成[首批范围评审](app-session-ownership.md#首批迁移范围评审)，实现范围待确认。当前仍由 Studio 组合客户端，以下为目标职责。
 
-1. **会话与界面分开。** 先盘点 `apps/radishflow-studio` 的编排和 [`rf-ui` 的混合状态](../../crates/rf-ui/src/state.rs)。`crates/rf-app` 统一持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，无需两份可写文档。
+1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
 2. **先验证本地计算。** 资料经逐件审阅后才可用于公开物性包。以四种轻烃的 PR76、TP 与 PH 为首批，按[热力学证据要求](../thermo/mvp-model.md#首个真实物性包的证据要求)验证，串联核心单元。数据装配、计算和授权继续分层。合成回归与真实实验分别报告。
 3. **用同一工程评价新壳。** 保留 `egui`，Tauri 2 原型复用 `rf-app` 和本地 Rust Core，以 [UI 专题](studio-ui-topic-plan.md)的建模交互、IPC、响应性和平台验证决定迁移范围。
 4. **私有控制面后接入。** 本地流程和原型评估完成后，在 `RadishFlowCommercial/` 用 Go 实现仓储、服务、API 分层。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。

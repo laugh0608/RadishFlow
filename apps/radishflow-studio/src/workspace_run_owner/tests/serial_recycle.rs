@@ -94,27 +94,6 @@ fn reopened_m3_save_discards_pre_save_receipts_and_publishes_only_from_the_new_r
     }
 }
 
-fn finish_without_accepting(
-    owner: &mut WorkspaceRunOwner,
-    app: &mut AppState,
-) -> (FlowRunId, mpsc::SyncSender<()>) {
-    let (entered_tx, entered) = mpsc::sync_channel(1);
-    let (release, released) = mpsc::sync_channel(1);
-    let spawner = GatedSpawner {
-        entered: entered_tx,
-        release: std::sync::Mutex::new(Some(released)),
-    };
-    let id = spawn(owner, app, load(), &spawner);
-    wait_ready(owner);
-    until(|| {
-        assert!(owner.poll(app, now()).is_none());
-        owner.state().unwrap().started_at.is_some()
-    });
-    entered.recv_timeout(Duration::from_secs(10)).unwrap();
-    // The real terminal payload is ready while the worker still owns the slot.
-    (id, release)
-}
-
 #[test]
 fn serial_recycle_upstream_failure_applies_diagnostics_without_current_or_b_calls() {
     let mut app = serial_case(1);

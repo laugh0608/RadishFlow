@@ -1,8 +1,8 @@
 # App Architecture
 
-更新时间：2026-12-14
+更新时间：2026-12-15
 
-> 记录现行 `egui` 契约。[应用层抽离](overview.md#2026-12-14-底座重构与路线决策已确认尚未开工)和 [Tauri 2 原型](studio-ui-topic-plan.md)尚未开工。优先级见[当前状态](../status/current.md)。
+> 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
 ## 当前目标
 
@@ -33,7 +33,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 现行由 `apps/radishflow-studio`、`rf-ui` 与占位 `rf-canvas` 组成，消费 `rf-model/solver/store`。
 
-规划先按职责拆 [`WorkspaceState` 与 `AppState`](../../crates/rf-ui/src/state.rs)，再迁移 Studio 编排。无 GUI 的 `crates/rf-app` 统一持有文档、命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 调用同一事务和查询，禁止复制可写状态。先对照同路径重开、未提交组成、布局损坏重试和迟到结果，再扩至其他入口。
+[状态归属表](app-session-ownership.md#rf-ui-字段表)区分工程、应用与界面。目标由无 GUI 的 `crates/rf-app` 管理文档、命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 调用同一事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -820,7 +820,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-- [ ] `rf-app` 首批按[重开案例](../topics/project-lifecycle-storage.md#接下来的事项)列出 `WorkspaceState`、`AppState` 和 Studio 各字段的读写方、唯一所有者与重置条件。
+- [x] 已核对[字段归属、草稿规则及重开回归](app-session-ownership.md)。
+- [ ] [首批范围](app-session-ownership.md#首批迁移范围评审)待确认。先分离文档构造与修订，保留换入时机。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

@@ -1,0 +1,177 @@
+# 工程会话与界面状态归属
+
+更新时间：2026-12-15
+
+本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
+
+范围不含新接口承诺、工程格式变化、求解算法验证或桌面壳选型。现行分层见 [App 架构](app-architecture.md)，实施顺序见[路线图](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+
+## 现行写入路径
+
+Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs) 用壳内 `AppState` 区分 `Failed` 与 `Ready`。进入 Ready 后，沿 `platform_host` 到 [`StudioRuntime.session`](../../apps/radishflow-studio/src/studio_runtime.rs)，最终由 [`BootstrapSession.app_state`](../../apps/radishflow-studio/src/bootstrap/mod.rs) 持有可编辑的 **`rf_ui::AppState`**。窗口模型、命令回执、运行时快照和结果表只读投影。事务候选可以临时复制，操作成功才替换原值，不能让两个入口各自维护可写工程。
+
+下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指未来 `rf-app` 的一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。当前没有 `rf-app` crate。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
+
+## rf-ui 字段表
+
+[现有定义与初始化](../../crates/rf-ui/src/state.rs)中，`AppState::new` 创建工作区，[装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs)恢复工程值并标记已保存。[v4 装配](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan.rs)另恢复对象身份、关注清单、计划及能力，预留计划引用的标识。
+
+### AppState
+
+| 字段 | 现有写入方 → 读取方 | 目标所有者与重开规则 |
+| --- | --- | --- |
+| `workspace` | 装载、命令与运行接收 → 变量、规格、保存、界面与 CLI | 工程拥有下表业务字段。重建工作区，即使文件路径和修订相同 |
+| `auth_session`、`entitlement` | 登录、授权与缓存同步 → 物性包选择及运行预检 | 应用。新宿主按启动策略初始化和同步，工程文件不携带登录或租约 |
+| `preferences` | 初始化及偏好应用 → 面板默认值、历史上限 | 应用持有结果保留策略，界面持有主题、语言、面板默认值和最近列表。新 AppState 从默认值起步，实际桌面偏好另由壳读取 |
+| `log_feed` | 应用命令和运行事件追加 → 运行栏、日志投影 | 应用日志。现行随宿主新建，与跨重开的任务摘要分开 |
+
+### WorkspaceState
+
+| 字段 | 现有写入方 → 读取方 | 目标所有者与失效条件 |
+| --- | --- | --- |
+| `document` | 装载、正式命令、撤销重做 → 保存、查询、求解冻结输入 | 工程。重开恢复磁盘修订、元数据和流程，正式修改推进修订，撤销也生成新修订 |
+| `document_path`、`last_saved_revision` | 装载或成功保存时 `mark_saved` → 保存及离开检查 | 工程。未命名时未设，重开取新路径和磁盘修订，写入失败不前移 |
+| `allocated_unit_ids`、`allocated_stream_ids` | 初始化、创建及计划保留 → 新对象分配 | 工程。删除和历史分支不释放已分配 ID，重开按新文档和计划重建 |
+| `object_identities` | 显式初始化、装载及对象变更 → 引用解析、保存、设备关联 | 工程。仅在启用时维护创建身份和已存投影，重开只恢复文件提供的身份 |
+| `command_history` | 正式文档命令记录前后值，Undo / Redo 移动游标 → 历史命令与可用性 | 工程。保存不清历史，重开清空。与计划、设备、显示单位的历史分离 |
+| `project_presentation` | [显示事务](../../crates/rf-ui/src/state/project_presentation.rs)及保存回执 → 编辑换算、显示、脏检查 | 工程持有正式单位、已存值、来源版本及显示事务。视图覆盖只在会话内，重开舍弃覆盖及历史，显示变化不推进求解修订 |
+| `flow_plan` | 计划草稿、应用、撤销及保存 → 装配、重算、结果资格 | 工程。重开从已存计划或默认值初始化，丢弃旧草稿与代次。计划变更独立于文档修订 |
+| `variable_watch_list` | 关注清单命令与保存 → 浏览器和离开检查 | 工程。由 v4 恢复已存引用及顺序，不恢复上次界面选择 |
+| `engineering` | 设备正式事务、装载及任务接收 → 设备查询、保存与采纳 | 工程。恢复已存基础及任务，重建历史和计算资格 |
+| `equipment_editor` | 设备编辑与影响确认 → 应用、放弃、离开检查 | 工程拥有待提交内容和确认依据。新工作区无旧编辑，控件焦点留在壳 |
+| `drafts` | 检查器和变量编辑 → 提交、运行预检、离开检查 | 工程持有 `fields` 和 `next_numeric_generation`，界面持有 `active_target` 选择意图。切目标不能冒充提交，重开新建 |
+| `material_balance` | 独立物料任务配置与接收 → 独立结果查询 | 工程。重开重建，清结果撤销对应资格，不占流程快照 |
+| `flow_run_acceptance` | [准备、撤销与接收](../../crates/rf-ui/src/flow_run.rs) → 运行身份、诊断和结果守卫 | 工程。重开产生新会话身份，输入变更新建输入身份，撤销接收更新 epoch。事务克隆保留身份 |
+| `solve_session` | 运行、修订推进、结果接收 → 运行状态、调度和结果查询 | 工程。以装载修订初始化，不恢复旧运行或成功编号 |
+| `snapshot_history`、`flow_failure` | 合格的成功或失败回执 → [当前结果查询](../../crates/rf-ui/src/result_query.rs)、诊断、复制与导出 | 工程。成功清失败并限量保留快照，失败不能借旧成功导出。清结果和重开均清除两项 |
+| `run_panel` | 状态刷新及提示同步 → 运行栏按钮、修复操作 | 界面展示派生值。新建时按新求解状态生成，接收资格由工程判定 |
+| `canvas_interaction`、`selection`、`panels` | 画布事件、选择和面板设置 → 绘制、检查器、命令可用性 | 界面。重开重新初始化，面板按偏好，布局与视口另读。正式编辑使画布建议失效 |
+
+## Studio 字段表
+
+### ReadyAppState
+
+字段见[壳状态](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs)。区分 [`open_project` 当场重置](../../apps/radishflow-studio/src/studio_gui_shell/app.rs)、下一帧校验与再次展示时校验。没有统一清零所有面板的步骤。
+
+| 字段 | 现有写入方 → 读取方 | 目标所有者与重开动作 |
+| --- | --- | --- |
+| `platform_host` | 构造候选宿主、替换 → 事件派发、模型读取 | 界面拥有宿主，工程由其内部会话唯一持有。项目和布局都成功才换入 |
+| `background_runs` | 安装共享所有者、提交、轮询 → 运行栏、日志和计算过程 | 应用。分离旧任务后将同一所有者挂到新宿主，保留运行编号和摘要 |
+| `h3_flow_run`、`read_only_project` | [只读审阅与关闭](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only.rs) → 设备复核及轮询 | 应用管理 H3 任务，界面管理审阅页。关闭时分离对应任务，保留回收路径，不把只读页当可编辑工作区 |
+| `pending_run_exit` | 开始关闭、返回编辑、等待结束 → 退出等待页 | 界面持窗口和等待时间，应用控制停止提交与收尾。完成后重验离开条件，返回时恢复提交 |
+| `run_log_origin`、`run_log_return_button`、`activity_log_return_focus` | 日志进入、返回 → 焦点恢复 | 界面。由导航和焦点消费，活动编号消失时重定向，不作为结果凭据 |
+| `execution_trace`、`run_diagnostic_navigation`、`flow_path`、`canvas_stream_layer` | 步骤、诊断、路径与图层选择 → 绘制和返回 | 界面。替换宿主时一起清空，当前会话过滤任务历史 |
+| `platform_timer_executor`、`command_palette` | 平台计时与面板操作 → 事件派发 | 界面。换宿主重建计时执行器、关闭命令面板，运行操作仍按捕获的任务身份校验 |
+| `project_open` | 文件入口、确认、成功与失败处理 → 弹窗、首页、最近项目 | 界面管理交互，工程负责判定是否允许离开，详见下表 |
+| `pending_unit_deletion`、`pending_input_action` | 删除、历史和修复请求 → 影响确认 | 界面保存待确认请求，工程验证目标、草稿与操作，换入成功清空 |
+| `pending_result_export`、`pending_format_upgrade`、`pending_identity_initialization` | 导出、保存预览与身份初始化 → 确认和执行 | 界面持请求，工程重验快照或保存依据，换入成功清空 |
+| `unit_settings` | 单位设置、应用或取消 → 设置页与离开检查 | 界面。设置打开时先拦截切换，成功后清工程、视图草稿与关闭记录，保留全局默认单位 |
+| `home_workspace_return_available`、`home_selected_recent_project` | 成功打开与首页选择 → 返回入口、最近卡片 | 界面。可编辑工程打开成功启用返回、选中新路径 |
+| `home_selected_current_workspace`、`home_selected_example_project` | 首页选择和卡片校验 → 高亮与打开动作 | 界面。由首页刷新选择，不能写入工程 |
+| `screen`、`active_authoring_case`、`equipment` | 导航与新建引导 → 页面呈现 | 界面。退出引导、重建设备页，默认进入工作台，有设备任务时进入设备页 |
+| `result_inspector`、`modeling_problems` | 快照选择、规格检查及定位 → 对比、提示、返回 | 界面清快照选择，按新文档替换检查会话和定位。规则与检查结果归应用查询 |
+| `material`、`temperature_watch` | [物料面板](../../apps/radishflow-studio/src/studio_gui_shell/material_balance.rs)与[温度停点](../../apps/radishflow-studio/src/studio_gui_shell/temperature_watch.rs) → 控件和运行请求 | 界面。渲染时按归属丢弃不匹配的物料草稿或重建温度停点，结果表另验当前性 |
+| `flow_plan` | 运行页选择、预检缓存、采纳预览 → 计划面板 | 界面。非工作区正式计划，打开时不整体重置。[就绪缓存](../../apps/radishflow-studio/src/studio_gui_shell/flow_plan/readiness.rs)按输入和计划重新核对，临时选择和提示另审 |
+| `variable_browser`、`reconnect_picker` | 浏览与重连选择 → 字段、候选和预览 | 界面。下一帧在 [浏览器](../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/mod.rs)与[重连](../../apps/radishflow-studio/src/studio_gui_shell/stream_reconnect.rs)校验会话及只读状态，失配清除 |
+| `left_sidebar_tab`、`right_sidebar_tab`、`bottom_drawer_tab`、`module_palette_filter`、`component_filter` | 切页、搜索 → 面板渲染 | 界面。打开清组分过滤，其他选择由各页保持或校正，变量会话失效可退回检查器 |
+| `canvas_viewport_navigation`、`canvas_initial_viewport_fit`、`manual_canvas_viewport`、`canvas_viewport_fit_to_content_requested` | 视口操作及布局装载 → 画布定位 | 界面。重置导航和适配请求，从新布局恢复手动视口或确定初始适配 |
+| `canvas_viewport_drag`、`canvas_unit_drag`、`canvas_command_result` | 画布手势与命令反馈 → 拖动预览和提示 | 界面。换入时清空 |
+| `last_area_focus`、`drag_session`、`active_drop_preview`、`drop_preview_overlay_anchor`、`last_viewport_focused` | 窗口焦点与面板拖放 → 快捷键、预览、浮层 | 界面。换入时清空 |
+| `project_file_picker`、`preferences_path`、`locale` | 壳初始化、语言选择 → 平台选路、偏好存取与本地化 | 界面。随壳保留，不从工程正文恢复 |
+
+### ProjectOpenState
+
+| 字段 | 现有写入方 → 读取方 | 目标所有者与重置条件 |
+| --- | --- | --- |
+| `path_input`、`notice` | 手输、选路、错误及成功处理 → 文件页与提示 | 界面。选路就可改文本，失败可改提示，不得据此修改工作区路径 |
+| `recent_projects`、`recent_case_tiles` | 偏好读取、记录最近项目 → 首页与打开入口 | 界面。打开成功才更新记录，持久化失败显示警告，不撤回已打开的工程 |
+| `pending_confirmation`、`pending_blank_project_confirmation`、`pending_authoring_blank_project` | 打开或新建请求 → 取消或确认 | 界面拥有互斥意图。取消解除相应请求，确认重验后取走请求，失败需重新发起 |
+| `pending_save_as_overwrite`、`pending_close_window_confirmation` | 另存或关窗 → 覆盖与关闭处理 | 界面持有待办，保存侧另验目标。取消对应操作或成功换入时清除 |
+| `departure_checkpoint` | [离开检查](../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs)捕获 → 确认、关闭和退出等待结束 | 工程生成，界面随请求保管。新请求重新捕获，失配时更新，成功换入后清除。取消打开后即使仍存检查点也没有待执行请求 |
+
+### ProjectDepartureCheckpoint
+
+| 字段 | 捕获来源 → 确认时比较 | 目标所有者与失效条件 |
+| --- | --- | --- |
+| `inputs` | 文档 ID、修订、各字段的 [InputEditCheckpoint](../../crates/rf-ui/src/state/input_discard.rs) → 当前编辑 | 工程。数值比较编辑代次，其他字段比较草稿内容及状态，不能只比较总数 |
+| `plan`、`plan_draft` | [FlowPlanEditContext](../../crates/rf-ui/src/flow_plan.rs) 与草稿代次 → 当前计划 | 工程。会话、已应用计划代次或草稿代次变化即失效 |
+| `presentation`、`watch_list` | 显示状态与关注清单 → 当前值 | 工程。无需流程修订变化也可使确认失效 |
+| `engineering`、`equipment_editor` | 正式设备与编辑器各自的检查点 → 当前检查点 | 工程。任一不匹配均需重新审阅 |
+| `saved_revision`、`project_path` | 已存修订与工作区路径 → 当前保存基线 | 工程。保存或另存改变基线时重验，不能用选路文本替代 |
+
+### BootstrapSession
+
+| 字段 | 现有写入方 → 读取方 | 目标所有者与重置条件 |
+| --- | --- | --- |
+| `app_state` | [启动与调度](../../apps/radishflow-studio/src/bootstrap/runtime.rs) → 命令、查询、宿主投影 | 工程及应用字段按上表拆分。当前随候选宿主装配，失败不替换旧宿主 |
+| `cache_root`、`auth_cache_index`、`control_plane_client` | 启动配置、缓存与授权事件 → 物性装载、授权同步 | 应用。宿主按配置取得资源，重开不删除磁盘缓存，不把凭据写入工程 |
+| `facade` | 装配和安装后台所有者 → 命令预检、求解和派发 | 应用。[StudioAppFacade](../../apps/radishflow-studio/src/app_facade.rs) 的 `solve_service` 处理求解，`background` 连接共享任务与缓存，宿主替换后重新挂接 |
+| `session_policy`、`entitlement_session_state`、`host_runtime`、`entitlement_preflight` | 启动、授权预检与事件 → 租约、计时和提示 | 应用。按新宿主策略初始化，桌面可编辑重开配置使用 Skip，平台定时器留在界面 |
+
+[平台宿主](../../apps/radishflow-studio/src/studio_gui_platform_host/mod.rs)的 `driver` 经 GUI Host、窗口管理器和窗口会话转到 Runtime。计时调度、日志、通知、布局、位置与拖放预览随宿主构造。[AppHostStore](../../apps/radishflow-studio/src/studio_app_host/mod.rs) 由窗口快照生成，不能单独提交文档。[Runtime](../../apps/radishflow-studio/src/studio_runtime.rs) 的 `next_host_effect_id`、`pending_host_effects`、`stale_host_effect_ids`、`last_applied_host_effect_id` 属于原宿主的外部效果派发与回执，不能当成工程身份或流程任务编号。
+
+### StudioRunOwner
+
+| 字段 | 现有写入方 → 读取方 | 目标所有者与重置条件 |
+| --- | --- | --- |
+| `flow`、`equipment`、`material` | [提交、取消、分离、轮询](../../apps/radishflow-studio/src/studio_run_owner/mod.rs) → 后台占用与接收 | 应用。共享一个计算名额，分离不等于线程已退出，回收前不能把同一名额交给新运行 |
+| `activity`、`history`、`next_number` | 接受任务、记录终态 → 活动日志与计算过程 | 应用。保留最近 8 条终态摘要，编号跨重开递增，旧明细移出不撤销当前快照 |
+| `accepting` | 退出、恢复提交 → 接单判断 | 应用。等待退出时拒绝新任务，返回后恢复，不随工程重开重新分配 |
+| `last_auto_attempt`、`waiting_for_flow_drafts` | 自动检查、草稿阻塞、分离及重新激活 → 自动运行判断 | 应用。按运行资格与待算原因去重，记录尝试解除等待，显式重新激活可再检查 |
+
+## 草稿提交与放弃
+
+- **编辑和提交。** [检查器](../../crates/rf-ui/src/state/stream_inspector.rs)校验目标与字段。[数值提交](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)核对变量和代次，解析 SI 值、验证后执行正式命令，成功才移除草稿。值未变不制造历史。输入无效或已过期时保留编辑。取消字段编辑只放弃相应草稿。
+- **运行和保存。** 文档、计划、显示、设备、关注清单任一脏，或检查器、设备编辑器、计划任一有待提交输入，都需离开确认。数值仅按 pending 计数。组成草稿 `1e-` 阻止新算，不替换已提交输入的快照。保存正式内容不会自动应用草稿。[计划草稿](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)可另行阻止结果输出。
+- **历史、删除与修复。** [确认操作](../../apps/radishflow-studio/src/confirmed_input_action.rs)核对输入检查点。删除还核对当前目标且只放弃该对象相关草稿，历史和修复覆盖全部检查器草稿，修复另验失败与动作。候选上先移除受影响输入再执行命令，操作失败或文档修订未变均保留原状。
+- **离开工程。** 用户确认放弃只允许继续尝试打开。若检查点失配，更新提示并等待重新确认。直到候选可替换时才丢弃旧工作区。保存预览的 `ProjectDraftCheckpoint` 仅覆盖检查器、计划草稿和设备编辑器，不能取代完整的离开检查点。
+
+## 打开顺序与失败边界
+
+1. 桌面从文件、示例或最近项目进入 `request_open_project`。先处理未关闭的单位设置，再捕获离开检查点。取消选路、取消确认或确认过期均不切换工程。
+2. 从 [`read_studio_project_for_review`](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 读取候选。版本探测失败、正文错误和整份只读分别处理。只读审阅有独立分支，普通只读视图分离后台任务，H3 流程审阅另有处理。两者都不走可编辑宿主替换。
+3. 可编辑候选必须成功构造 `StudioGuiPlatformHost` 并装载手动视口。正文或布局失败只更新相应提示与日志，保留当前工程、历史、草稿、快照、后台任务与最近列表。布局文件缺失和已有文件损坏分别处理。
+4. [`replace_background_host`](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) 分离旧任务、换入宿主、清理导航、挂回共享所有者。再刷新检查与界面，更新最近项目。任务运行号、工程修订、成功快照序号分别计数。运行回执只消费一次，依次检查会话和文档、输入和修订、计划代次、接收 epoch 与待接收运行 ID。
+5. CLI 每次请求单独装配。[同一份字节](../../apps/radishflow-studio/src/headless/project_file.rs)用于摘要、版本探测和解析。[版本化入口](../../apps/radishflow-studio/src/headless/v3/mod.rs)按协议限制工程版本、计划能力和对象身份。CLI v4 只接受对应的 Sequential 范围，桌面审阅支持更宽的计划与设备能力。共享装载不能放宽旧协议，CLI 不读取桌面偏好或布局，不提交文件。
+
+## 双进料重开回归清单
+
+将[公开示例](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)的 A 改成纯乙烷、B 改成纯甲烷，显式补零，以 SI 显示单位固定为 [v2、r2 测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)。两股均为 300 K、650000 Pa，分别为 2、3 mol/s，使用 `binary-hydrocarbon-lite-v1`。测试只操作独立临时目录，保留工程 ID，按实际读取字节计算摘要。文件版本 v2、文档修订 r2 和 CLI 协议 v4 分别验证。
+
+| 场景 | 必须保持的行为 | 自动化依据 |
+| --- | --- | --- |
+| 取消选路、取消确认、确认后正文截断 | `1e-` 原文、已提交快照、复制与导出资格仍在，F5 不新增运行，损坏件不被改写 | [组成草稿与取消](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
+| 等待确认时改为 `0.8` | 数量未变也须重新确认。旧确认不能清草稿、历史或快照。确认后成功换入才丢弃 | [同路径重开](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
+| 有效工程配损坏布局，修复再选 | 失败指向布局，原工作区、偏好与最近顺序保留。重试成功恢复目标视口并置顶 | [布局与英文诊断](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
+| 暂停在第一步再打开 | 取消和读取失败保留原任务。重开成功分离任务，回收为 Cancelled、Detached、未应用，共享所有者与运行号连续 | [离屏暂停与重开](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
+| 成功载荷已产生但尚未接收 | 用通道控制线程退出时机。旧执行为 Succeeded，重开后接收为 DifferentSession，整个新 AppState 不变。新任务独立接收，快照从 1 开始 | [工作线程回执](../../apps/radishflow-studio/src/workspace_run_owner/tests.rs) |
+| 同 ID、同修订、同号快照，原路径与异路径往返 | 重开无旧步骤、诊断、快照及可撤销或重做记录。旧复制与导出请求不能复活。将 B 改成 7 mol/s 的同修订副本，混合流量应为 5 → 9 → 5 mol/s | [跨文件重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs)、[按钮按下与松开](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs) |
+| 草稿冲突下撤销、重做、删除或修复 | 取消、过期或操作失败保留原输入，成功只放弃已确认范围，显示历史独立 | [离开保护](../../apps/radishflow-studio/src/studio_gui_shell/tests/input_departure.rs)、[逐股修复](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed.rs) |
+| Studio 后台与 CLI v4 成功对照 | 独立进程冷查、执行、再冷查依次为 missing、current、missing，退出码均为 0。Studio 四步依次为 A、B、Mixer、Flash Drum。核对计划与物性包指纹、5 股物流的 45 个 SI 字段及来源。混合出口与汽相 5 mol/s，甲烷 0.6、乙烷 0.4，液相零流 | [跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)、[逐字段检查](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs) |
+| 从 v2 副本派生 r0 两股缺零、r1 只补 A | 两次执行分别定位 A、B 及对应流股，CLI 退出 4、`solver.step.execution`，无成功字段，前后冷查均 missing | [失败位置与原字节](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs) |
+| 磁盘边界 | 对照路径的工程字节在装载、重算和冷查后不变。CLI 每次请求前后比对整个临时目录，禁止新增、删除或改写。桌面成功打开按规则更新独立偏好，显式保存另计 | [进程与偏好隔离](../../apps/radishflow-studio/tests/headless_cli.rs)、[目录快照](../../apps/radishflow-studio/tests/headless_cli/v3.rs) |
+
+在仓库根目录运行以下定向组。第一条跨库、离屏壳和集成测试目标，后三条补查既有路径和共享测试工具。
+
+```sh
+cargo test --locked --offline -p radishflow-studio dual_feed
+cargo test --locked --offline -p radishflow-studio --bin radishflow-studio input_departure
+cargo test --locked --offline -p radishflow-studio --lib workspace_run_owner::tests
+cargo test --locked --offline -p radishflow-studio --test headless_cli shared_flow_execution
+```
+
+本组用离屏壳验证交互，用同一保存件的 Studio 后台快照和 CLI 子进程验证结果。独立进程不共享计算缓存中的会话结果。原生窗口和 TXT 逐项对照见 [12 月 14 日记录](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)。这些测试不证明物性精度、其他平台原生行为或整个应用层已脱离 GUI。
+
+## 首批迁移范围评审
+
+**建议先迁移可编辑工程的文档构造与修订逻辑，保留现有换入时机。** 这是范围建议，尚未批准实施。依据是桌面和 CLI v4 已经复用 `app_state_from_stored`，而宿主替换还依赖布局、任务和确认状态。先把两个入口实际使用的文档从界面类型中分离，可以独立验证装载与修订，并避免复制一份可写工作区。
+
+| 范围 | 建议与理由 |
+| --- | --- |
+| 纳入首批 | 将 [DocumentId](../../crates/rf-ui/src/ids.rs)、[DocumentMetadata 与 FlowsheetDocument](../../crates/rf-ui/src/state.rs)及新建、按已存修订恢复、替换流程图时更新修订和时间的逻辑放入 `rf-app`。时间沿用现有 SystemTime 语义。保留 [rf-ui 原有导出](../../crates/rf-ui/src/lib.rs)，引用同一类型 |
+| 首批接入 | Studio 现有 [装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 将已解析的元数据、流程与修订交给上述构造逻辑。由 `WorkspaceState.document` 直接持有该值。可编辑 v1–v4 与 CLI 共享路径，保留各入口能力检查及 [只读查询](../../apps/radishflow-studio/src/headless/v3/query.rs) 的限制 |
+| 依赖影响 | 需新增 workspace 成员、本地路径依赖及锁文件记录。建议 `rf-ui → rf-app → rf-model`，Studio 可直接消费应用类型。首批不让 `rf-app` 依赖 `rf-ui`、Studio、GUI、网络或私仓，不新增第三方包。文件解码继续由 `rf-store` 负责 |
+| 下一批再评审 | 离开检查、会话换入与旧回执拒收要共同保留会话身份。当前 `FlowPlanEditContext` 持有运行资格，`FlowRunReceipt` 引用计划代次。只复制路径、ID 和修订会丢掉区分同路径重开的依据。不要以克隆整个工作区代替重开 |
+| 留在现处 | 现行命令与撤销、各类草稿、变量查询、设备及只读 H3、后台所有者、资格与快照暂不迁。选路、布局、最近项目、确认弹窗、面板和焦点继续由壳处理。暂不更改项目格式、CLI 协议、求解及授权行为 |
+
+**首批验收建议。** 单测覆盖新建 r0、恢复非零修订和全部元数据、替换流程只推进一次修订且创建时间不变。核查 `cargo tree -p rf-app -e normal` 无 UI 依赖，独立检查新 crate，验证现有类型路径、版本诊断和只读保护，再跑上表及全仓检查。首批完成后，现行 CLI 可执行文件仍由 Studio 包提供，单独无 GUI 构建、共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。

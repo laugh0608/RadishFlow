@@ -11,6 +11,9 @@ use std::path::Path;
 use std::ptr;
 use std::time::{Duration, Instant};
 
+#[path = "shared_flow_execution/dual_feed.rs"]
+mod dual_feed;
+
 const PACKAGE: &str = test_support::OFFICIAL_BINARY_HYDROCARBON_PACKAGE_ID;
 const PROJECT: &str = "工程 example.rfproj.json";
 
@@ -563,8 +566,17 @@ fn assert_flash_mixer_fields(
     sequence: u64,
     zero_outlet: Option<&str>,
 ) {
-    assert_eq!(studio.status, RunStatus::Converged);
     assert_eq!(studio.streams.len(), 4);
+    assert_acyclic_fields(studio, result, sequence, zero_outlet);
+}
+
+fn assert_acyclic_fields(
+    studio: &rf_ui::SolveSnapshot,
+    result: &Value,
+    sequence: u64,
+    zero_outlet: Option<&str>,
+) {
+    assert_eq!(studio.status, RunStatus::Converged);
     assert_eq!(result["status"], "current");
     assert_eq!(result["execution_kind"], "acyclic_sm");
     // Acyclic v4 exposes fields by target. Compare the actual SI values, independent of row order.

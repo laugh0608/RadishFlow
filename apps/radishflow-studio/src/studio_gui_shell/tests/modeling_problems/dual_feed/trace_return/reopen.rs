@@ -5,8 +5,7 @@ use std::path::Path;
 
 const WIDTH: f32 = 400.;
 
-fn saved_feed_a(path: &Path) -> ReadyAppState {
-    write_project_file(path, &incomplete_dual_feed()).unwrap();
+fn open_dual_feed(path: &Path) -> ReadyAppState {
     let mut app = ReadyAppState::from_config(
         &StudioRuntimeConfig {
             project_path: path.to_owned(),
@@ -17,6 +16,12 @@ fn saved_feed_a(path: &Path) -> ReadyAppState {
     .unwrap();
     app.screen = StudioShellScreen::Workbench;
     app.enable_background_runs();
+    app
+}
+
+fn saved_feed_a(path: &Path) -> ReadyAppState {
+    write_project_file(path, &incomplete_dual_feed()).unwrap();
+    let mut app = open_dual_feed(path);
     add_zero(&mut app, A, "methane");
     assert!(!app.save_project());
     assert!(app.confirm_format_upgrade());
@@ -73,14 +78,16 @@ fn assert_reopened(
     old: &rf_ui::FlowRunQualification,
     ctx: &egui::Context,
 ) {
-    let new = app
-        .platform_host
-        .modeling_inputs()
-        .workspace
-        .flow_run_qualification();
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    let new = workspace.flow_run_qualification();
     assert_eq!(old.document_id(), new.document_id());
     assert_eq!(old.revision(), new.revision());
     assert!(!old.same_session(&new));
+    assert!(!workspace.command_history.can_undo());
+    assert!(!workspace.command_history.can_redo());
+    assert!(workspace.snapshot_history.is_empty());
+    assert_eq!(workspace.last_saved_revision, Some(new.revision()));
+    assert_eq!(workspace.document_path.as_deref(), Some(path));
     assert_eq!(
         app.platform_host.document().flowsheet,
         read_project_file(path).unwrap().document.flowsheet
@@ -103,6 +110,58 @@ fn assert_reopened(
         n.label(),
         Some("← 返回原运行诊断" | "← 返回原计算步骤" | "查看运行" | "查看结果")
     )));
+}
+
+#[test]
+fn dual_feed_reopen_detaches_the_paused_attempt_only_after_a_successful_open() {
+    use crate::studio_gui_shell::{
+        background_run::START_PAUSED, tests::background_run::wait_for_unit,
+    };
+    use radishflow_studio::{StudioRunOutcome, WorkspaceRunCancelReason};
+
+    let dir = PropertyPackageCacheRoot::temporary("paused-dual-feed").unwrap();
+    let path = dir.path().join("dual.rfproj.json");
+    let saved = include_bytes!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/dual-feed-r2.rfproj.json"
+    ));
+    fs::write(&path, saved).unwrap();
+    let mut app = open_dual_feed(&path);
+    run(&mut app);
+    let original = current_snapshot(&app);
+    app.dispatch_ui_command(START_PAUSED);
+    let paused = wait_for_unit(&mut app, 1);
+    let owner = app.background_runs.clone().unwrap();
+    check_aborted_opens(&mut app, dir.path());
+    assert_eq!(wait_for_unit(&mut app, 1).id, paused.id);
+    assert_eq!(current_snapshot(&app), original);
+
+    open_without_history(&mut app, &path, &trace_context());
+    assert!(std::rc::Rc::ptr_eq(
+        &owner,
+        app.background_runs.as_ref().unwrap()
+    ));
+    drain(&mut app);
+    let detached = owner.borrow().history().back().unwrap().clone();
+    assert_eq!(detached.activity.id, paused.id);
+    assert_eq!(
+        detached.cancellation,
+        Some(WorkspaceRunCancelReason::Detached)
+    );
+    assert_eq!(detached.outcome, StudioRunOutcome::Cancelled);
+    assert!(!detached.applied);
+    let runtime = app.platform_host.snapshot().window_model().runtime;
+    assert!(runtime.latest_solve_snapshot.is_none() && runtime.latest_failure.is_none());
+    assert_eq!(start_flow(&mut app).number, paused.number + 1);
+    drain(&mut app);
+    let current = current_snapshot(&app);
+    assert_ne!(current.result_guard, original.result_guard);
+    assert_eq!(
+        current.light_text_export().unwrap(),
+        original.light_text_export().unwrap()
+    );
+    assert_latest_stream_fraction(&app, "stream-mix-out", "methane", 0.6);
+    assert_eq!(fs::read(path).unwrap(), saved);
 }
 
 #[test]
@@ -427,6 +486,13 @@ fn changed_composition_requires_fresh_confirmation_before_same_path_reopen() {
     let mut app = solved_dual_feed(&path);
     app.locale = StudioShellLocale::ZhCn;
     let saved = fs::read(&path).unwrap();
+    let history = app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .command_history
+        .clone();
+    assert!(history.can_undo());
     let original = current_snapshot(&app);
     let session = app
         .platform_host
@@ -446,6 +512,13 @@ fn changed_composition_requires_fresh_confirmation_before_same_path_reopen() {
         ProjectOpenNoticeLevel::Warning
     );
     assert_pending_methane(&app, "0.8");
+    assert_eq!(
+        app.platform_host
+            .modeling_inputs()
+            .workspace
+            .command_history,
+        history
+    );
     assert_eq!(current_snapshot(&app), original);
 
     app.confirm_pending_project_open();

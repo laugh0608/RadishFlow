@@ -1,6 +1,6 @@
 # 当前状态
 
-更新时间：2026-12-14
+更新时间：2026-12-15
 
 ## 用途
 
@@ -8,7 +8,7 @@
 
 ## 当前结论
 
-- 2026-12-14 确定**宽底座优先**。先核查资料并抽离无界面 `crates/rf-app`，再贯通公开真实物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。见[架构决策](../architecture/overview.md#2026-12-14-底座重构与路线决策已确认尚未开工)。
+- 2026-12-14 确定**宽底座优先**。先核查资料并抽离无界面 `crates/rf-app`，再贯通公开真实物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。见[架构决策](../architecture/overview.md#2026-12-14-底座重构与路线决策)。
 - 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标不表示已实现。
 - 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已有实现，进展见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
@@ -27,12 +27,12 @@
 
 ### 当前优先级
 
-1. **首个开发切片尚未开工**。按[路线图](../radishflow-mvp-roadmap.md#宽底座实施顺序)划分 Studio 与 `rf-ui` 的会话和界面状态，用 CLI 与 `egui` 复验工程重开、草稿保护和运行结果归属。资料逐件审阅、控制面契约设计可并行，暂不建 Go 服务或切换桌面壳。
+1. **无界面应用层**已完成迁移前准备。[首批评审](../architecture/app-session-ownership.md#首批迁移范围评审)建议先分离文档构造与修订，范围待确认，未建 `rf-app`。资料审阅、控制面契约可并行，暂不建 Go 服务或切换桌面壳。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
 
-### 最近进展（截至 2026-12-14）
+### 最近进展（截至 2026-12-15）
 
 - 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替物性参数。公开使用和商业交付仍须逐件审阅，详见 [W51](../devlogs/2026-12/2026-W51.md)。
 - [PR #23](https://github.com/laugh0608/RadishFlow/pull/23) 六项 CI 通过，`eb8364ba` 已合入 `master` 并回灌推送 `dev`。
@@ -51,7 +51,8 @@
 
 ### 下一步
 
-- [ ] `rf-app` 首步先整理[状态归属表](../architecture/app-architecture.md#接下来事项)与[工程重开回归清单](../topics/project-lifecycle-storage.md#接下来的事项)。记录草稿提交与放弃条件，按同一双进料案例固定 Studio 和 CLI v4 的预期结果，再评审迁移范围。
+- [x] 已核对[状态归属](../architecture/app-session-ownership.md)和[双进料重开基线](../architecture/app-session-ownership.md#双进料重开回归清单)。
+- [ ] 确认首批类型、依赖与导出兼容范围后，接入现有装载入口并复跑基线。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
@@ -106,7 +107,7 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 14 日全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-14-布局损坏与重试)通过 2,644 项，跳过 1 项。
+- macOS [12 月 15 日全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-15-工程会话归属与迁移前回归)通过 2,648 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
