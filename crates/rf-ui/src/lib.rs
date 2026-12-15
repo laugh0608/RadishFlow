@@ -31,6 +31,8 @@ mod state;
 pub mod variable_browser;
 pub mod variable_commands;
 
+// Preserve the original document paths for clients of rf-ui.
+pub use rf_app::{DateTimeUtc, DocumentId, DocumentMetadata, FlowsheetDocument};
 // Public input type for canonical unit creation; re-export avoids an extra caller dependency.
 pub use rf_unitops::BuiltinUnitKind;
 
@@ -63,7 +65,7 @@ pub use entitlement_panel_view::{
     EntitlementActionProminence, EntitlementPanelViewModel, EntitlementRenderableAction,
 };
 pub use entitlement_panel_widget::{EntitlementPanelWidgetEvent, EntitlementPanelWidgetModel};
-pub use ids::{CanvasSuggestionId, DocumentId, SolveSnapshotId};
+pub use ids::{CanvasSuggestionId, SolveSnapshotId};
 pub use quantity_presentation::{format_display_number, format_quantity, format_quantity_delta};
 pub use run::{
     BubbleDewWindowSnapshot, PhaseStateSnapshot, RunStatus, SimulationMode, SolvePendingReason,
@@ -81,11 +83,11 @@ pub use run_panel_text::RunPanelTextView;
 pub use run_panel_view::{RunPanelActionProminence, RunPanelRenderableAction, RunPanelViewModel};
 pub use run_panel_widget::{RunPanelRecoveryWidgetEvent, RunPanelWidgetEvent, RunPanelWidgetModel};
 pub use state::{
-    AppLogEntry, AppLogFeed, AppLogLevel, AppState, AppTheme, CanvasEditCommitResult, DateTimeUtc,
-    DocumentHistoryApplyResult, DocumentHistoryDirection, DocumentMetadata, DraftValidationState,
-    DraftValue, FieldDraft, FlowsheetDocument, InspectorDraftState, InspectorTarget, LocaleCode,
-    PanelLayoutPreferences, ProjectPresentationCommand, ProjectPresentationState, ProjectSaveState,
-    SelectionState, StreamConnectionEditResult, StreamInspectorCompositionComponentAddResult,
+    AppLogEntry, AppLogFeed, AppLogLevel, AppState, AppTheme, CanvasEditCommitResult,
+    DocumentHistoryApplyResult, DocumentHistoryDirection, DraftValidationState, DraftValue,
+    FieldDraft, InspectorDraftState, InspectorTarget, LocaleCode, PanelLayoutPreferences,
+    ProjectPresentationCommand, ProjectPresentationState, ProjectSaveState, SelectionState,
+    StreamConnectionEditResult, StreamInspectorCompositionComponentAddResult,
     StreamInspectorCompositionComponentRemoveResult, StreamInspectorDraftBatchCommitResult,
     StreamInspectorDraftBatchDiscardResult, StreamInspectorDraftCommitResult,
     StreamInspectorDraftDiscardResult, StreamInspectorDraftField, StreamInspectorDraftUpdateResult,

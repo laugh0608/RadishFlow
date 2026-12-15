@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 getrandom = "0.3.4"
+rf-app = { path = "../rf-app" }
 rf-flowsheet = { path = "../rf-flowsheet" }
 rf-model = { path = "../rf-model" }
 rf-solver = { path = "../rf-solver" }

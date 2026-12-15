@@ -10,7 +10,7 @@
 
 Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs) 用壳内 `AppState` 区分 `Failed` 与 `Ready`。进入 Ready 后，沿 `platform_host` 到 [`StudioRuntime.session`](../../apps/radishflow-studio/src/studio_runtime.rs)，最终由 [`BootstrapSession.app_state`](../../apps/radishflow-studio/src/bootstrap/mod.rs) 持有可编辑的 **`rf_ui::AppState`**。窗口模型、命令回执、运行时快照和结果表只读投影。事务候选可以临时复制，操作成功才替换原值，不能让两个入口各自维护可写工程。
 
-下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指未来 `rf-app` 的一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。当前没有 `rf-app` crate。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
+下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。`rf-app` 已定义可编辑工程文档，完整会话仍由 Studio 和 `rf-ui` 管理。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
 
 ## rf-ui 字段表
 
@@ -29,7 +29,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 | 字段 | 现有写入方 → 读取方 | 目标所有者与失效条件 |
 | --- | --- | --- |
-| `document` | 装载、正式命令、撤销重做 → 保存、查询、求解冻结输入 | 工程。重开恢复磁盘修订、元数据和流程，正式修改推进修订，撤销也生成新修订 |
+| `document` | 装载、正式命令、撤销重做 → 保存、查询、求解冻结输入 | 工程。`WorkspaceState` 直接持有 [rf_app::FlowsheetDocument](../../crates/rf-app/src/lib.rs)。重开恢复磁盘修订、元数据和流程，正式修改和撤销均推进修订 |
 | `document_path`、`last_saved_revision` | 装载或成功保存时 `mark_saved` → 保存及离开检查 | 工程。未命名时未设，重开取新路径和磁盘修订，写入失败不前移 |
 | `allocated_unit_ids`、`allocated_stream_ids` | 初始化、创建及计划保留 → 新对象分配 | 工程。删除和历史分支不释放已分配 ID，重开按新文档和计划重建 |
 | `object_identities` | 显式初始化、装载及对象变更 → 引用解析、保存、设备关联 | 工程。仅在启用时维护创建身份和已存投影，重开只恢复文件提供的身份 |
@@ -164,14 +164,24 @@ cargo test --locked --offline -p radishflow-studio --test headless_cli shared_fl
 
 ## 首批迁移范围评审
 
-**建议先迁移可编辑工程的文档构造与修订逻辑，保留现有换入时机。** 这是范围建议，尚未批准实施。依据是桌面和 CLI v4 已经复用 `app_state_from_stored`，而宿主替换还依赖布局、任务和确认状态。先把两个入口实际使用的文档从界面类型中分离，可以独立验证装载与修订，并避免复制一份可写工作区。
+**首批已迁移可编辑工程的文档构造与修订，保留原有换入时机。** 桌面和 CLI v4 已复用 `app_state_from_stored`。装载时可以先构造候选文档，宿主换入仍要等布局、任务和确认条件满足。文档 ID 随文件保留，同一路径再次打开也必须重新分配会话身份。
 
-| 范围 | 建议与理由 |
+| 边界 | 实现与约束 |
 | --- | --- |
-| 纳入首批 | 将 [DocumentId](../../crates/rf-ui/src/ids.rs)、[DocumentMetadata 与 FlowsheetDocument](../../crates/rf-ui/src/state.rs)及新建、按已存修订恢复、替换流程图时更新修订和时间的逻辑放入 `rf-app`。时间沿用现有 SystemTime 语义。保留 [rf-ui 原有导出](../../crates/rf-ui/src/lib.rs)，引用同一类型 |
-| 首批接入 | Studio 现有 [装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 将已解析的元数据、流程与修订交给上述构造逻辑。由 `WorkspaceState.document` 直接持有该值。可编辑 v1–v4 与 CLI 共享路径，保留各入口能力检查及 [只读查询](../../apps/radishflow-studio/src/headless/v3/query.rs) 的限制 |
-| 依赖影响 | 需新增 workspace 成员、本地路径依赖及锁文件记录。建议 `rf-ui → rf-app → rf-model`，Studio 可直接消费应用类型。首批不让 `rf-app` 依赖 `rf-ui`、Studio、GUI、网络或私仓，不新增第三方包。文件解码继续由 `rf-store` 负责 |
-| 下一批再评审 | 离开检查、会话换入与旧回执拒收要共同保留会话身份。当前 `FlowPlanEditContext` 持有运行资格，`FlowRunReceipt` 引用计划代次。只复制路径、ID 和修订会丢掉区分同路径重开的依据。不要以克隆整个工作区代替重开 |
-| 留在现处 | 现行命令与撤销、各类草稿、变量查询、设备及只读 H3、后台所有者、资格与快照暂不迁。选路、布局、最近项目、确认弹窗、面板和焦点继续由壳处理。暂不更改项目格式、CLI 协议、求解及授权行为 |
+| 文档 | [rf-app](../../crates/rf-app/src/lib.rs) 定义 `DocumentId`、`DocumentMetadata`、`FlowsheetDocument` 和 `DateTimeUtc`（`SystemTime`）。[rf-ui](../../crates/rf-ui/src/lib.rs) 直接重导出相同类型，工作区只持有一份可写文档 |
+| 新建与重开 | [空白工程](../../apps/radishflow-studio/src/bootstrap/seed.rs)用 `new` 从 r0 开始，初始时间相同。可编辑 v1–v4 由 [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 将解码后的流程、全部元数据与磁盘修订一次交给 `from_revision`。文档元数据版本和工程文件版本分别保留，装载不生成命令或编辑时间 |
+| 正式修改 | 命令与撤销重做仍由 [WorkspaceState](../../crates/rf-ui/src/state.rs) 协调。`replace_flowsheet` 每次调用只推进一次修订，并用调用方提供的时间更新 `updated_at`，保留文档身份及创建时间 |
+| 依赖 | Studio 与 `rf-ui` 直接依赖 `rf-app`，后者只直接依赖 `rf-model`。文件解码在 `rf-store`，版本与能力判定、[只读查询](../../apps/radishflow-studio/src/headless/v3/query.rs)、设备及 H3 路径未迁移 |
+| 本批保留 | 现行命令与历史、草稿、变量查询、后台所有者、资格与快照留在原处。选路、布局、最近项目、确认弹窗、面板和焦点继续由壳处理。工程格式、CLI 协议、求解及授权行为不变 |
 
-**首批验收建议。** 单测覆盖新建 r0、恢复非零修订和全部元数据、替换流程只推进一次修订且创建时间不变。核查 `cargo tree -p rf-app -e normal` 无 UI 依赖，独立检查新 crate，验证现有类型路径、版本诊断和只读保护，再跑上表及全仓检查。首批完成后，现行 CLI 可执行文件仍由 Studio 包提供，单独无 GUI 构建、共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+[文档测试](../../crates/rf-app/tests/document.rs)覆盖新建、恢复、替换。[装载回归](../../apps/radishflow-studio/src/document_lifecycle_driver/presentation_tests.rs)用创建与更新时间不同的 v2 工程验证旧导出路径、已存修订、历史、脏状态及文件字节。在仓库根目录执行下列命令，再跑[重开清单](#双进料重开回归清单)和全仓检查。
+
+```sh
+cargo build --locked --offline -p rf-app
+cargo tree --locked --offline -p rf-app -e normal
+cargo test --locked --offline -p rf-app
+cargo test --locked --offline -p radishflow-studio --lib document_lifecycle_driver
+cargo test --locked --offline -p radishflow-studio --test headless_cli
+```
+
+**下一批先评审离开检查、会话换入与旧回执拒收。** `FlowPlanEditContext` 持有运行资格，`FlowRunReceipt` 引用计划代次。评审时要区分保留身份的事务候选与建立新身份的重开，核对取消、失败保留旧任务，成功才换入并拒收旧回执。仅比较路径、文档 ID 和修订无法识别同路径重开。CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。

@@ -13,6 +13,7 @@ publish.workspace = true
 rf-property-package = { path = "../../crates/rf-property-package" }
 eframe = "0.31"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+rf-app = { path = "../../crates/rf-app" }
 rf-flash = { path = "../../crates/rf-flash" }
 rf-flowsheet = { path = "../../crates/rf-flowsheet" }
 rf-model = { path = "../../crates/rf-model" }

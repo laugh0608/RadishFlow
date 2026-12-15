@@ -31,9 +31,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-现行由 `apps/radishflow-studio`、`rf-ui` 与占位 `rf-canvas` 组成，消费 `rf-model/solver/store`。
+Studio 和 `rf-ui` 共用 [rf-app 工程文档](app-session-ownership.md#首批迁移范围评审)。`rf-app` 只直接依赖 `rf-model`，负责文档身份、元数据、构造和修订。
 
-[状态归属表](app-session-ownership.md#rf-ui-字段表)区分工程、应用与界面。目标由无 GUI 的 `crates/rf-app` 管理文档、命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 调用同一事务和查询，禁止复制可写状态。
+按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续由 `rf-app` 管理命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -47,7 +47,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 - 窗口初始化
 - 顶层菜单与工具栏装配
 - 工作区与文档生命周期管理
-- 将 `rf-ui`、`rf-canvas`、`rf-store`、`rf-solver` 能力组装成桌面应用
+- 组装 `rf-app`、`rf-ui`、`rf-store`、`rf-solver` 等能力
 - 负责 `AuthSessionState` / `EntitlementState` 与 `StoredAuthCacheIndex` 之间的桥接与同步
 - 负责控制面 `entitlement` / `manifest` / `lease` / `offline refresh` 的协议映射、下载租约与本地缓存落盘编排
 - 桌面流程、设备校核和独立物料衡算共享一个后台计算名额。任务所有者按运行身份处理取消、接收和退出收尾。同步兼容入口沿用原调用方式。[AF3 运行契约](../topics/runtime-messages/run-control-and-watch-conditions.md)
@@ -99,13 +99,13 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 `studio_gui_shell/panels/runtime/` 按 mod、results、inspector 拆分。模块设置 / 结果变更先补正式 DTO 与定向回归，再接渲染；没有正式命令的帮助区保持空状态，不伪造功能。
 
+### `rf-app`
+
+`FlowsheetDocument::new` 从 r0 开始，`from_revision` 一次恢复流程、已存修订及完整元数据。提交和撤销重做共用 `replace_flowsheet`。文件解析、会话身份与界面状态留在各自所有者。
+
 ### `rf-ui`
 
-这是 App 的应用层和交互层。
-
-职责：
-
-- 当前文档状态
+- 工作区持有 `rf_app::FlowsheetDocument`，保留旧类型导出
 - 选择集状态
 - 命令分发
 - 面板状态
@@ -347,7 +347,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 ## 最小状态草案
 
-最小状态对象已在上文按 ownership 和字段清单分别冻结；这里不再重复完整 Rust 结构体草案，避免文档同时维护两份同源字段列表。实现以 `rf-ui` 当前类型定义为准，本文只保留架构边界。
+字段与职责见上文。类型定义以 `rf-app` 和 `rf-ui` 为准。
 
 这里有几条已经冻结的实现口径：
 
@@ -821,7 +821,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 ### 接下来事项
 
 - [x] 已核对[字段归属、草稿规则及重开回归](app-session-ownership.md)。
-- [ ] [首批范围](app-session-ownership.md#首批迁移范围评审)待确认。先分离文档构造与修订，保留换入时机。
+- [x] 已分离文档构造与修订，保留换入时机。
+- [ ] 评审离开检查、会话换入与旧回执拒收的依赖。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

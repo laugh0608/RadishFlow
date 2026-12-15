@@ -101,7 +101,7 @@ F5 校核可在提交帧内完成。测试等后台回收后，对照已接收�
 
 ## 接下来的事项
 
-- [x] 已固定 [双进料重开回归清单](../architecture/app-session-ownership.md#双进料重开回归清单)。迁移后复验草稿、历史、迟到回执、结果资格与 CLI v4 磁盘边界。
+- [x] 文档迁入 `rf-app` 后按[双进料清单](../architecture/app-session-ownership.md#双进料重开回归清单)复验草稿、历史、迟到回执、结果资格与 CLI v4 磁盘边界。
 - [x] Studio 与 CLI 已区分版本探测和正文错误，保留原因与行列。macOS 已验[布局损坏与重试](../devlogs/2026-12/2026-W51.md#2026-12-14-布局损坏与重试)。
 - [x] macOS 已验[显热回流首次保存及重开的关注顺序与计划](../devlogs/2026-12/2026-W50.md#2026-12-12-双进料显热回流实窗验收)和[未保存 V-202 导出 JSON 的覆盖、退出、取消与读回](../devlogs/2026-12/2026-W50.md#2026-12-11-v-202-未保存工程导出-json)。
 - AF1 等现场证据。[I5](units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 和 Windows / Linux 保存重开按原计划补验。

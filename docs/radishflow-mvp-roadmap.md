@@ -14,12 +14,12 @@
 
 ### 宽底座实施顺序
 
-2026-12-14 确认先贯通再精磨。近期执行顺序如下，沿用后文 P1–P7 长期阶段。资料治理已启动，已完成[应用状态梳理与迁移前回归](architecture/app-session-ownership.md)，尚未迁移产品代码。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
+2026-12-14 确认先贯通再精磨。近期执行顺序如下，沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档与修订](architecture/app-session-ownership.md#首批迁移范围评审)已迁入 `rf-app`。会话、事务和 CLI 独立构建仍待推进。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
 
 | 顺序 | 交付目标 | 退出条件 |
 | --- | --- | --- |
 | 0 | [研究资料治理](development/private-research-resources.md) | 固定逐件来源、原始字节与校验值，隔离未取得和受限项。使用前按字段、版本与用途审阅许可，缺口只阻止受影响的数据进入产品 |
-| 1 | [无界面应用层](architecture/app-architecture.md#顶层分层) | 从 Studio 和 `rf-ui` 分出 `crates/rf-app`。CLI 与现有 `egui` 共享会话、命令和查询。无界面构建不带 GUI，工程重开、撤销重做、草稿保护、取消和结果归属、CLI 协议与磁盘边界复验通过 |
+| 1 | [无界面应用层](architecture/app-architecture.md#顶层分层) | 继续从 Studio 和 `rf-ui` 抽离应用逻辑。CLI 与现有 `egui` 共享会话、命令和查询。无界面构建不带 GUI，工程重开、撤销重做、草稿保护、取消和结果归属、CLI 协议与磁盘边界复验通过 |
 | 2 | [首个公开真实物性包](thermo/mvp-model.md#首个真实物性包的证据要求) | 以甲烷、乙烷、丙烷、正丁烷起步。先用独立实验核对 PR76 与 TP 闪蒸，再验证变热容、残余焓与 PH。记录来源、适用域、误差和守恒，未通过的工况明示限制 |
 | 3 | [本地流程与 Tauri 2 原型](architecture/studio-ui-topic-plan.md#2026-12-14-客户端技术路线与交互重构决策尚未开工) | 先由 CLI 和 `egui` 离线跑通 Feed、Mixer、Heater、Flash、Valve，核对物料和能量收支。新壳用同一工程验证建模、运行、诊断、保存重开与性能。依据实测决定迁移，保留现行入口 |
 | 4 | [私有 Go 控制面](topics/platform/control-plane-service.md#分阶段切片) | 本地流程与原型评估完成后，才在 `RadishFlowCommercial/` 开始 M1。四个接口与 Rust 客户端通过契约对照，授权、下载、离线、过期拒绝和公共路径互不干扰 |

@@ -17,7 +17,7 @@
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、简化物性 / TP Flash、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 受控建模路径。已核对[应用状态与重开基线](app-session-ownership.md)，`rf-app` 尚未抽离，Tauri 2 原型后置 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 工程文档](app-session-ownership.md#首批迁移范围评审)。CLI 仍链接桌面依赖，Tauri 2 原型后置 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -34,7 +34,8 @@ flowchart TD
     User[用户] --> UI[Studio 界面]
     UI --> App[共享命令与应用编排]
     CLI[CLI] --> App
-    App --> Model[工程对象 rf-model]
+    App --> Doc[工程文档 rf-app]
+    Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
     Model --> Solver
@@ -69,6 +70,7 @@ flowchart TD
 | `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压的单撕裂与两区串联回流，单气相显热无回路与单撕裂回流 | 按显式计划执行并验收各方法的适用域 |
 | `rf-store` | 项目 v1—v4、sidecar、偏好、授权缓存、物性包与设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
+| [`rf-app`](../../crates/rf-app/src/lib.rs) | 可编辑工程的文档身份、元数据、新建、恢复与修订 | 只直接依赖 `rf-model`。Studio 和 `rf-ui` 共用文档类型，文件解码留在 `rf-store` |
 | `rf-ui` | AppState、草稿、共享输入事务、工程查询、来源与结果 presentation | 只读消费求解结果，不另算热力学 |
 | `rf-canvas` | 当前只有占位函数 | 尚未成为实际独立画布实现 |
 | `apps/radishflow-studio` | 应用组合、受控动作、CLI 消费者、GUI 渲染与平台 IO | 当前画布代码位于 Studio，而非 `rf-canvas` |
@@ -138,7 +140,7 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 ## 2026-12-14 底座重构与路线决策
 
-按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。12 月 15 日已完成[首批范围评审](app-session-ownership.md#首批迁移范围评审)，实现范围待确认。当前仍由 Studio 组合客户端，以下为目标职责。
+按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。12 月 15 日已完成[可编辑工程文档迁移](app-session-ownership.md#首批迁移范围评审)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
 
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
 2. **先验证本地计算。** 资料经逐件审阅后才可用于公开物性包。以四种轻烃的 PR76、TP 与 PH 为首批，按[热力学证据要求](../thermo/mvp-model.md#首个真实物性包的证据要求)验证，串联核心单元。数据装配、计算和授权继续分层。合成回归与真实实验分别报告。

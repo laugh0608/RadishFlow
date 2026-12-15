@@ -27,6 +27,7 @@ pub use unit_inspector::{
     unit_inspector_parameter_is_explicit, unit_inspector_parameter_value,
 };
 
+use rf_app::{DateTimeUtc, FlowsheetDocument};
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_types::{ComponentId, PortDirection, PortKind, RfError, RfResult, StreamId, UnitId};
 use rf_unitops::{BuiltinUnitKind, UnitOperationSpec, builtin_unit_spec_by_name};
@@ -45,11 +46,9 @@ use crate::commands::{
     StreamPortBinding, StreamSpecificationValue,
 };
 use crate::diagnostics::DiagnosticSummary;
-use crate::ids::{CanvasSuggestionId, DocumentId, SolveSnapshotId};
+use crate::ids::{CanvasSuggestionId, SolveSnapshotId};
 use crate::run::{RunStatus, SimulationMode, SolvePendingReason, SolveSessionState, SolveSnapshot};
 use crate::run_panel::{RunPanelRecoveryAction, RunPanelRecoveryMutation, RunPanelState};
-
-pub type DateTimeUtc = SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppTheme {
@@ -114,55 +113,6 @@ impl Default for UserPreferences {
 impl UserPreferences {
     pub fn effective_snapshot_history_limit(&self) -> usize {
         self.snapshot_history_limit.max(1)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DocumentMetadata {
-    pub document_id: DocumentId,
-    pub title: String,
-    pub schema_version: u32,
-    pub created_at: DateTimeUtc,
-    pub updated_at: DateTimeUtc,
-}
-
-impl DocumentMetadata {
-    pub fn new(
-        document_id: impl Into<DocumentId>,
-        title: impl Into<String>,
-        created_at: DateTimeUtc,
-    ) -> Self {
-        Self {
-            document_id: document_id.into(),
-            title: title.into(),
-            schema_version: 1,
-            created_at,
-            updated_at: created_at,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FlowsheetDocument {
-    pub revision: u64,
-    pub flowsheet: Flowsheet,
-    pub metadata: DocumentMetadata,
-}
-
-impl FlowsheetDocument {
-    pub fn new(flowsheet: Flowsheet, metadata: DocumentMetadata) -> Self {
-        Self {
-            revision: 0,
-            flowsheet,
-            metadata,
-        }
-    }
-
-    pub fn replace_flowsheet(&mut self, flowsheet: Flowsheet, changed_at: DateTimeUtc) -> u64 {
-        self.revision += 1;
-        self.flowsheet = flowsheet;
-        self.metadata.updated_at = changed_at;
-        self.revision
     }
 }
 
