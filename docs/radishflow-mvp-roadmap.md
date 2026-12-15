@@ -14,7 +14,7 @@
 
 ### 宽底座实施顺序
 
-2026-12-14 确认先贯通再精磨。近期执行顺序如下，沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档](architecture/app-session-ownership.md#首批迁移范围评审)与[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)已迁入 `rf-app`。完整会话、事务和 CLI 独立构建仍待推进。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
+2026-12-14 确认先贯通再精磨。近期执行顺序如下，沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档](architecture/app-session-ownership.md#首批迁移范围评审)与[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)已迁入 `rf-app`。[离开检查点](architecture/app-session-ownership.md#第三批实施边界)由 `rf-ui` 工作区统一捕获。完整会话、事务和 CLI 独立构建仍待推进。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
 
 | 顺序 | 交付目标 | 退出条件 |
 | --- | --- | --- |

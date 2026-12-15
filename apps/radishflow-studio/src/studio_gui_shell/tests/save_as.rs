@@ -1,5 +1,161 @@
 use super::*;
 
+#[cfg(any(unix, windows))]
+mod native_path {
+    use super::*;
+    use rf_types::units::DisplayUnitSet;
+    use std::ffi::OsString;
+    use std::path::Path;
+
+    fn edited_project(root: &Path) -> (ReadyAppState, PathBuf, PathBuf) {
+        #[cfg(unix)]
+        let component = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(b"project-\x80".to_vec())
+        };
+        #[cfg(windows)]
+        let component = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xd800])
+        };
+        let native = root.join(component).join("case.rfproj.json");
+        let displayed = PathBuf::from(native.display().to_string());
+        assert_ne!(native, displayed);
+        fs::create_dir(displayed.parent().unwrap()).unwrap();
+        fs::write(
+            &displayed,
+            include_bytes!("../../../tests/fixtures/dual-feed-r2.rfproj.json"),
+        )
+        .unwrap();
+        let config = StudioRuntimeConfig {
+            project_path: displayed.clone(),
+            ..synced_workspace_config()
+        };
+        let mut app = ReadyAppState::from_config(&config, root.join("preferences.json")).unwrap();
+        app.apply_presentation_command(rf_ui::ProjectPresentationCommand::Apply(
+            DisplayUnitSet::engineering(),
+        ))
+        .unwrap();
+        (app, native, displayed)
+    }
+
+    // Preserve the session, revision and all edits. Only the underlying path changes.
+    fn change_path(app: &mut ReadyAppState, path: &Path) {
+        let mut state = app.platform_host.modeling_inputs().clone();
+        state.workspace.document_path = Some(path.to_owned());
+        let config = StudioRuntimeConfig {
+            project_path: path.to_owned(),
+            ..synced_workspace_config()
+        };
+        app.platform_host = StudioGuiPlatformHost::from_project_app(&config, state).unwrap();
+        app.dispatch_event(StudioGuiEvent::OpenWindowRequested);
+        assert!(app.current_window_id().is_some());
+    }
+
+    #[test]
+    fn ordinary_save_preserves_a_literal_replacement_character() {
+        let temp =
+            radishflow_studio::PropertyPackageCacheRoot::temporary("save-unicode-path").unwrap();
+        let (mut app, _, displayed) = edited_project(temp.path());
+        assert!(app.save_project());
+        let saved = read_project_file(&displayed).unwrap();
+        assert_eq!(
+            saved.presentation.display_units,
+            DisplayUnitSet::engineering()
+        );
+        assert!(
+            !app.platform_host
+                .modeling_inputs()
+                .workspace
+                .project_save_state()
+                .has_unsaved_changes()
+        );
+    }
+
+    #[test]
+    fn same_display_path_requires_new_close_confirmation() {
+        let temp =
+            radishflow_studio::PropertyPackageCacheRoot::temporary("close-native-path").unwrap();
+        let (mut app, native, displayed) = edited_project(temp.path());
+        let before = fs::read(&displayed).unwrap();
+        assert!(!app.close_current_window_for_viewport_request());
+        assert!(app.project_open.pending_close_window_confirmation.is_some());
+        change_path(&mut app, &native);
+        assert!(!app.confirm_pending_close_window());
+        assert_eq!(app.logical_window_count(), 1);
+        assert!(app.project_open.pending_close_window_confirmation.is_some());
+        assert_eq!(
+            app.project_open.notice.as_ref().unwrap().level,
+            ProjectOpenNoticeLevel::Warning
+        );
+        assert!(app.confirm_pending_close_window());
+        assert_eq!(fs::read(displayed).unwrap(), before);
+    }
+
+    #[test]
+    fn same_display_path_invalidates_overwrite_even_if_the_target_has_not_changed() {
+        let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("overwrite-native-path")
+            .unwrap();
+        let (mut app, native, displayed) = edited_project(temp.path());
+        let target = temp.path().join("copy.rfproj.json");
+        let before = fs::read(&displayed).unwrap();
+        fs::write(&target, &before).unwrap();
+        assert!(!app.request_save_project_as(target.clone(), true));
+        assert!(app.project_open.pending_save_as_overwrite.is_some());
+        change_path(&mut app, &native);
+        let edited = app.project_departure_checkpoint();
+        assert!(!app.confirm_pending_save_as_overwrite());
+        assert!(app.project_open.pending_save_as_overwrite.is_none());
+        assert!(app.pending_format_upgrade.is_none());
+        assert_eq!(app.project_departure_checkpoint(), edited);
+        assert_eq!(fs::read(&target).unwrap(), before);
+        assert_eq!(fs::read(displayed).unwrap(), before);
+    }
+
+    #[test]
+    fn ordinary_save_never_writes_the_display_path_alias() {
+        let temp =
+            radishflow_studio::PropertyPackageCacheRoot::temporary("save-native-path").unwrap();
+        let (mut app, native, displayed) = edited_project(temp.path());
+        let before = fs::read(&displayed).unwrap();
+        // Some filesystems reject non-Unicode components. Exercise the failure
+        // path there and a real second file where the native name is supported.
+        let native_directory = fs::create_dir(native.parent().unwrap());
+        if native_directory.is_ok() {
+            fs::write(&native, &before).unwrap();
+        }
+        change_path(&mut app, &native);
+        let edited = app.project_departure_checkpoint();
+        let saved = app.save_project();
+        assert!(
+            fs::read(&displayed).unwrap() == before,
+            "display alias was overwritten"
+        );
+        assert!(!studio_layout_path_for_project(&displayed).exists());
+        assert_eq!(saved, native_directory.is_ok(), "{native_directory:?}");
+        assert!(app.project_open.pending_save_as_overwrite.is_none());
+        assert!(app.pending_format_upgrade.is_none());
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        assert_eq!(workspace.document_path.as_deref(), Some(native.as_path()));
+        assert_eq!(workspace.project_save_state().has_unsaved_changes(), !saved);
+        if saved {
+            assert_eq!(
+                read_project_file(&native)
+                    .unwrap()
+                    .presentation
+                    .display_units,
+                DisplayUnitSet::engineering()
+            );
+        } else {
+            assert_eq!(app.project_departure_checkpoint(), edited);
+            assert_eq!(
+                app.project_open.notice.as_ref().unwrap().level,
+                ProjectOpenNoticeLevel::Error
+            );
+        }
+    }
+}
+
 #[test]
 fn confirmed_save_as_of_an_automatic_view_keeps_target_window_settings() {
     let temp =

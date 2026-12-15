@@ -117,6 +117,6 @@ pub use state::{
 };
 
 pub use state::{DisplayUnitViewId, ViewDisplayUnits};
-pub use state::{InputDiscardScope, InputEditCheckpoint};
+pub use state::{InputDiscardScope, InputEditCheckpoint, ProjectDepartureCheckpoint};
 
 pub use flow_run::{FlowRunReceipt, FrozenFlowRun};

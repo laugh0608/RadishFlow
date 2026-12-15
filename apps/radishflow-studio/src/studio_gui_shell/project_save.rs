@@ -7,7 +7,7 @@ use radishflow_studio::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct SaveTargetReview {
-    workspace: input_departure::ProjectDepartureCheckpoint,
+    workspace: rf_ui::ProjectDepartureCheckpoint,
     target_sha256: Option<String>,
 }
 
@@ -64,11 +64,16 @@ fn watch_list_save_summary(locale: StudioShellLocale, count: usize) -> String {
 
 impl ReadyAppState {
     pub(super) fn save_project(&mut self) -> bool {
-        let snapshot = self.platform_host.snapshot();
-        let Some(path) = snapshot.runtime.workspace_document.project_path.as_ref() else {
+        let Some(path) = self
+            .platform_host
+            .modeling_inputs()
+            .workspace
+            .document_path
+            .clone()
+        else {
             return self.save_project_as_from_picker();
         };
-        self.request_save_project_as(PathBuf::from(path), false)
+        self.request_save_project_as(path, false)
     }
 
     pub(super) fn save_project_as_from_picker(&mut self) -> bool {

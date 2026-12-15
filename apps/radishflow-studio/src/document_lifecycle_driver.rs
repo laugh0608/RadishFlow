@@ -43,11 +43,7 @@ struct ProjectDraftCheckpoint {
 impl ProjectDraftCheckpoint {
     fn capture(workspace: &rf_ui::WorkspaceState) -> Self {
         Self {
-            inspector: rf_ui::InputEditCheckpoint::capture(
-                workspace.document.metadata.document_id.as_str(),
-                workspace.document.revision,
-                &workspace.drafts.fields,
-            ),
+            inspector: workspace.input_edit_checkpoint(),
             plan: workspace.flow_plan.draft_generation().clone(),
             equipment: workspace.equipment_editor.checkpoint(),
         }

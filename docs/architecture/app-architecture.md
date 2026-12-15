@@ -31,7 +31,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-Studio 和 `rf-ui` 共用 [rf-app 工程文档](app-session-ownership.md#首批迁移范围评审)。`rf-app` 只直接依赖 `rf-model`。
+`rf-app` 只直接依赖 `rf-model`。Studio 和 `rf-ui` 共用其[工程文档](app-session-ownership.md#首批迁移范围评审)。
 
 按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续由 `rf-app` 管理命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
 
@@ -820,8 +820,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-- [x] 已分离文档与运行接收判断，保留换入时机。
-- [ ] 评审[离开检查点](app-session-ownership.md#projectdeparturecheckpoint)的工作区取值。
+- [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
+- [ ] 复核布局和最近项目，评审命令历史归属。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

@@ -47,6 +47,18 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | `run_panel` | 状态刷新及提示同步 → 运行栏按钮、修复操作 | 界面展示派生值。新建时按新求解状态生成，接收资格由工程判定 |
 | `canvas_interaction`、`selection`、`panels` | 画布事件、选择和面板设置 → 绘制、检查器、命令可用性 | 界面。重开重新初始化，面板按偏好，布局与视口另读。正式编辑使画布建议失效 |
 
+### ProjectDepartureCheckpoint
+
+[工作区一次捕获九项状态](../../crates/rf-ui/src/state/project_departure.rs)。字段保持私有，调用者只持有和比较检查点。新请求、等待期间重验及过期后的重新确认均读同一工作区。
+
+| 字段 | 捕获来源 → 确认时比较 | 目标所有者与失效条件 |
+| --- | --- | --- |
+| `inputs` | 文档 ID、修订、各字段的 [InputEditCheckpoint](../../crates/rf-ui/src/state/input_discard.rs) → 当前编辑 | 工程。数值比较编辑代次，其他字段比较草稿内容及状态，不能只比较总数 |
+| `plan`、`plan_draft` | [FlowPlanEditContext](../../crates/rf-ui/src/flow_plan.rs) 与草稿代次 → 当前计划 | 工程。会话、已应用计划代次或草稿代次变化即失效 |
+| `presentation`、`watch_list` | 完整呈现状态与关注清单 → 当前值 | 工程。比较视图、历史、清单顺序、代次和各自保存基线 |
+| `engineering`、`equipment_editor` | 正式设备与编辑器各自的检查点 → 当前检查点 | 工程。任一不匹配均需重新审阅 |
+| `saved_revision`、`project_path` | `last_saved_revision` 与 `document_path` 的原生字符串 → 当前保存基线 | 工程。区分未命名、保存推进和另存换路径，显示相同仍要逐值比较 |
+
 ## Studio 字段表
 
 ### ReadyAppState
@@ -87,17 +99,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | `recent_projects`、`recent_case_tiles` | 偏好读取、记录最近项目 → 首页与打开入口 | 界面。打开成功才更新记录，持久化失败显示警告，不撤回已打开的工程 |
 | `pending_confirmation`、`pending_blank_project_confirmation`、`pending_authoring_blank_project` | 打开或新建请求 → 取消或确认 | 界面拥有互斥意图。取消解除相应请求，确认重验后取走请求，失败需重新发起 |
 | `pending_save_as_overwrite`、`pending_close_window_confirmation` | 另存或关窗 → 覆盖与关闭处理 | 界面持有待办，保存侧另验目标。取消对应操作或成功换入时清除 |
-| `departure_checkpoint` | [离开检查](../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs)捕获 → 确认、关闭和退出等待结束 | 工程生成，界面随请求保管。新请求重新捕获，失配时更新，成功换入后清除。取消打开后即使仍存检查点也没有待执行请求 |
-
-### ProjectDepartureCheckpoint
-
-| 字段 | 捕获来源 → 确认时比较 | 目标所有者与失效条件 |
-| --- | --- | --- |
-| `inputs` | 文档 ID、修订、各字段的 [InputEditCheckpoint](../../crates/rf-ui/src/state/input_discard.rs) → 当前编辑 | 工程。数值比较编辑代次，其他字段比较草稿内容及状态，不能只比较总数 |
-| `plan`、`plan_draft` | [FlowPlanEditContext](../../crates/rf-ui/src/flow_plan.rs) 与草稿代次 → 当前计划 | 工程。会话、已应用计划代次或草稿代次变化即失效 |
-| `presentation`、`watch_list` | 显示状态与关注清单 → 当前值 | 工程。无需流程修订变化也可使确认失效 |
-| `engineering`、`equipment_editor` | 正式设备与编辑器各自的检查点 → 当前检查点 | 工程。任一不匹配均需重新审阅 |
-| `saved_revision`、`project_path` | 已存修订与工作区路径 → 当前保存基线 | 工程。保存或另存改变基线时重验，不能用选路文本替代 |
+| `departure_checkpoint` | [离开检查](../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs)向工作区取值 → 确认、关闭和退出等待结束 | 工程生成，界面随请求保管。新请求重新捕获，失配时更新，成功换入后清除。取消打开后即使仍存检查点也没有待执行请求 |
 
 ### BootstrapSession
 
@@ -200,7 +202,7 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 | [后台退出等待](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) | 最后一个窗口仍有任务时先停接单、请求取消，再捕获等待检查点。回收后重验，失效或返回工作区时恢复接单，已取消的任务不会重新运行 |
 | [可编辑宿主换入](#打开顺序与失败边界) | 打开工程先构造候选宿主并读布局，成功才分离旧任务、换入并挂回同一所有者。失败或取消保留旧任务和审阅状态。普通只读与 H3 审阅保持独立分支 |
 
-当前检查点从 [GUI 快照](../../apps/radishflow-studio/src/studio_gui_host/core.rs)和工作区取值。其中 `project_path` 来自 `display()`，非 UTF-8 原生路径可能投影为相同文本。当前仍沿用这个比较方式。目标文件的摘要与兼容性由保存流程独立复核。
+[确认与保存](#第三批实施边界)共用工作区的原生路径。确认时比较原值，保存时另行处理文件身份、摘要和兼容性。
 
 ### 哪些变化影响确认和回执
 
@@ -226,4 +228,14 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 
 [独立测试](../../crates/rf-app/tests/flow_run.rs)覆盖首个失配原因、拒绝后重复提交、旧回执与旧取消均不清新任务。另有编译失败测试约束凭据不可克隆。跨层复验包含[计划编辑](../../crates/rf-ui/src/flow_plan/tests.rs)、[执行与发布](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)、[双进料重开](#双进料重开回归清单)和上表各入口。见[迁移前后对照](../devlogs/2026-12/2026-W51.md#2026-12-15-离开检查与运行回执迁移评审)。
 
-**下一步先评审离开检查点的取值来源。** 对照九项字段，核对能否从同一 `WorkspaceState` 捕获原生路径及各域状态，避免依赖整份 GUI 快照。分别验证同路径重开、仅撤销接收、同文本重新编辑、保存后重试布局和等待退出时编辑。路径比较若改变确认行为，实施前单独确认。
+## 第三批实施边界
+
+[平台宿主](../../apps/radishflow-studio/src/studio_gui_platform_host/mod.rs)通过 `modeling_inputs()` 借用工作区。`WorkspaceState::project_departure_checkpoint()` 直接捕获[九项状态](#projectdeparturecheckpoint)，无需生成 [GUI 快照](../../apps/radishflow-studio/src/studio_gui_host/core.rs)。放弃输入、离开和[保存预览](../../apps/radishflow-studio/src/document_lifecycle_driver.rs)共用 `input_edit_checkpoint()`。Studio 继续持有待办、显示弹窗、核对文件并协调宿主和任务。检查点依赖呈现、设备和清单类型，留在 `rf-ui`，保持 `rf-app` 的依赖方向。
+
+### 路径比较与文件操作
+
+- **确认依据。** 两个不同的原生路径可显示成相同文本。`PathBuf` 比较又会忽略中间的 `./` 和重复分隔符。检查点以 `Option<OsString>` 保存原值，无需访问文件系统。即使目标摘要未变，当前工程路径变化也使旧覆盖确认失效。
+- **保存目标。** [普通保存](../../apps/radishflow-studio/src/studio_gui_shell/project_save.rs)直接使用工作区的 `document_path`，未命名才进入选路。当前文件判断沿用 [paths_match](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs)。另存覆盖与格式升级仍独立核对目标和兼容性。保存失败时保留工程、草稿和原保存基线。
+- **后续评审。** [布局文件命名](../../crates/rf-store/src/studio_layout.rs)会把文件名转成有损文本，[最近项目持久化](../../apps/radishflow-studio/src/studio_gui_preferences_store.rs)写显示路径。先用同显示名的临时副本核对布局读写与重启后最近项目指向，再评审旧布局、偏好格式与兼容方案。本批未改变两者。
+
+[工作区测试](../../crates/rf-ui/src/state/project_departure.rs)区分撤销、会话、设备及保存基线变化。[离屏文件测试](../../apps/radishflow-studio/src/studio_gui_shell/tests/save_as.rs)覆盖同显示名关窗、另存和普通保存。[退出等待测试](../../apps/radishflow-studio/src/studio_gui_shell/tests/project_close.rs)核对回收期间出现新草稿时保留窗口。见[第三批验证](../devlogs/2026-12/2026-W51.md#2026-12-15-工程离开检查与原生保存路径)。

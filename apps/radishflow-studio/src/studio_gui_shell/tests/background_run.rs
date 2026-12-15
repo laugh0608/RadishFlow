@@ -9,7 +9,7 @@ use std::{
 mod responsiveness;
 mod run_log;
 
-fn flow_app() -> ReadyAppState {
+pub(super) fn flow_app() -> ReadyAppState {
     let mut app = ready_app_state(&synced_workspace_config());
     app.screen = StudioShellScreen::Workbench;
     app.enable_background_runs();

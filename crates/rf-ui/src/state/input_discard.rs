@@ -44,12 +44,17 @@ impl InputEditCheckpoint {
     }
 
     pub fn matches(&self, workspace: &WorkspaceState) -> bool {
-        *self
-            == Self::capture(
-                workspace.document.metadata.document_id.as_str(),
-                workspace.document.revision,
-                &workspace.drafts.fields,
-            )
+        *self == workspace.input_edit_checkpoint()
+    }
+}
+
+impl WorkspaceState {
+    pub fn input_edit_checkpoint(&self) -> InputEditCheckpoint {
+        InputEditCheckpoint::capture(
+            self.document.metadata.document_id.as_str(),
+            self.document.revision,
+            &self.drafts.fields,
+        )
     }
 }
 
@@ -175,19 +180,11 @@ mod tests {
         (app, variable)
     }
 
-    fn checkpoint(app: &AppState) -> InputEditCheckpoint {
-        InputEditCheckpoint::capture(
-            app.workspace.document.metadata.document_id.as_str(),
-            app.workspace.document.revision,
-            &app.workspace.drafts.fields,
-        )
-    }
-
     #[test]
     fn failed_or_empty_operation_preserves_input_units_history_and_document() {
         let (mut app, _) = edited_app();
         let before = app.clone();
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
         assert!(
             app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
                 candidate.delete_stream_and_connections(&"s".into(), UNIX_EPOCH)?;
@@ -208,7 +205,8 @@ mod tests {
     #[test]
     fn edit_then_undo_to_identical_text_invalidates_confirmation() {
         let (mut app, variable) = edited_app();
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
+        let departure = app.workspace.project_departure_checkpoint();
         for event in [
             NumericEditEvent::ReplaceText("2".into()),
             NumericEditEvent::Undo,
@@ -221,6 +219,7 @@ mod tests {
             app.workspace.numeric_edit(&variable).unwrap().raw_text(),
             "1e-"
         );
+        assert_ne!(app.workspace.project_departure_checkpoint(), departure);
         assert!(
             app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
                 candidate.delete_stream_and_connections(&"s".into(), UNIX_EPOCH)
@@ -246,7 +245,7 @@ mod tests {
         )
         .unwrap();
         let drafts = app.workspace.drafts.fields.clone();
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
         app.apply_with_confirmed_input_discard(
             &guard,
             &InputDiscardScope::Object(InspectorTarget::Stream("other".into())),
@@ -262,7 +261,7 @@ mod tests {
             MeasurementUnit::Bar
         );
         assert_eq!(app.workspace.drafts.fields.len(), drafts.len() - 1);
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
         app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
             candidate.undo_document_command(UNIX_EPOCH)
         })

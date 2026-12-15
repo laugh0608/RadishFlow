@@ -9,6 +9,8 @@ mod object_identities;
 mod stream_inspector;
 pub use numeric_edit::*;
 use stream_inspector::apply_stream_specification_value;
+mod project_departure;
+pub use project_departure::ProjectDepartureCheckpoint;
 mod project_presentation;
 pub use project_presentation::{
     DisplayUnitViewId, ProjectPresentationCommand, ProjectPresentationState, ProjectSaveState,

@@ -267,7 +267,7 @@ struct ProjectOpenState {
     pending_authoring_blank_project: Option<AuthoringCaseKind>,
     pending_save_as_overwrite: Option<project_save::PendingSaveAs>,
     pending_close_window_confirmation: Option<project_close::PendingWindowClose>,
-    departure_checkpoint: Option<input_departure::ProjectDepartureCheckpoint>,
+    departure_checkpoint: Option<rf_ui::ProjectDepartureCheckpoint>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
