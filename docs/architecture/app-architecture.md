@@ -71,7 +71,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 Studio 首页、工作台分区、运行后结果视图和项目切换确认流程已落地。shell UI 边界按以下稳定入口治理：
 
 - Home 是默认首页，不读取 `SolveSnapshot` 或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
-- `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`，不写 recent；命中当前路径的 recent 卡片沿用磁盘缓存并更新状态，点击直接返回 workspace。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
+- `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`。最近卡片按工作区原生路径判断是否返回当前工程，打开目标取自最近列表。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
 - `StudioGuiWindowHomePreviewModel` 区分小图、计数与不可用。真实工程超过 6 单元不投影节点 / 边；独立当前卡片取快照计数。小图仅连通单向链画箭头，其余无箭头。预览最多两行，名称省略并保留完整提示 / 辅助功能文本，窄区改计数。示例沿用标题投影，未知物流数不补造；读取 / 缓存策略保持。
 - 新建、打开、关闭读取 `ProjectSaveState`。保存、另存重试与升级确认复核工程及草稿。v4 流程计划还核对清单变更代次。建模输入按已提交值保存，取消、失败或仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 - 进入 case 后，第一层只保留 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 主入口、当前项目摘要和必要状态。普通空白项目选齐 package 和至少一个项目组分前，`流程图` 入口不可用；禁用原因必须来自 Property page DTO 的同一 readiness。
@@ -95,7 +95,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 `studio_main` 通过 `StudioGuiWindowModel` 投影 Home、Property、四类 context toolbar、底部状态、Module Settings / Results 和结果定位；详细映射见 `docs/architecture/designs/studio-client-main-brief.md`。
 
-shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态。recent tile 由 preferences / `project_open` 映射，当前工作区 tile 来自 `workspace_document`；各入口统一从 document / choice 映射可读物性包名称，不直接显示 raw package id。
+壳只读工程、物性、结果和诊断投影。最近项目由偏好和 `project_open` 映射。各入口从文档和候选项映射可读的物性包名称。
 
 `studio_gui_shell/panels/runtime/` 按 mod、results、inspector 拆分。模块设置 / 结果变更先补正式 DTO 与定向回归，再接渲染；没有正式命令的帮助区保持空状态，不伪造功能。
 
@@ -392,7 +392,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 - 这里保存的是“用户怎么用 App”，不是“文档当前是什么状态”
 - `snapshot_history_limit` 只影响工作区内存中的快照保留窗口，不改变文档语义
-- `recent_project_paths` 属于应用级 MRU 列表，不参与项目文件序列化；当前 Studio shell 已用独立 `preferences.rfstudio-preferences.json` 持久化这一字段，但尚未把语言、主题等其他偏好并入完整偏好系统
+- 应用级 `recent_project_paths` 独立保存在 `preferences.rfstudio-preferences.json`，v1 只记录可无损表示的 Unicode 路径。语言和主题等偏好仍待整合
 
 ### `AuthSessionState`
 
@@ -821,7 +821,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 ### 接下来事项
 
 - [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
-- [ ] 复核布局和最近项目，评审命令历史归属。
+- [ ] 按[命令历史评审](app-session-ownership.md#文档命令历史迁移评审)补类型兼容与缺快照回归。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

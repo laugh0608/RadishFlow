@@ -78,7 +78,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | `pending_unit_deletion`、`pending_input_action` | 删除、历史和修复请求 → 影响确认 | 界面保存待确认请求，工程验证目标、草稿与操作，换入成功清空 |
 | `pending_result_export`、`pending_format_upgrade`、`pending_identity_initialization` | 导出、保存预览与身份初始化 → 确认和执行 | 界面持请求，工程重验快照或保存依据，换入成功清空 |
 | `unit_settings` | 单位设置、应用或取消 → 设置页与离开检查 | 界面。设置打开时先拦截切换，成功后清工程、视图草稿与关闭记录，保留全局默认单位 |
-| `home_workspace_return_available`、`home_selected_recent_project` | 成功打开与首页选择 → 返回入口、最近卡片 | 界面。可编辑工程打开成功启用返回、选中新路径 |
+| `home_workspace_return_available`、`home_selected_recent_project` | 成功打开与首页选择 → 返回入口、最近卡片 | 界面。可编辑工程打开成功启用返回。路径无法写入最近项目时选中当前工作区 |
 | `home_selected_current_workspace`、`home_selected_example_project` | 首页选择和卡片校验 → 高亮与打开动作 | 界面。由首页刷新选择，不能写入工程 |
 | `screen`、`active_authoring_case`、`equipment` | 导航与新建引导 → 页面呈现 | 界面。退出引导、重建设备页，默认进入工作台，有设备任务时进入设备页 |
 | `result_inspector`、`modeling_problems` | 快照选择、规格检查及定位 → 对比、提示、返回 | 界面清快照选择，按新文档替换检查会话和定位。规则与检查结果归应用查询 |
@@ -95,8 +95,8 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 | 字段 | 现有写入方 → 读取方 | 目标所有者与重置条件 |
 | --- | --- | --- |
-| `path_input`、`notice` | 手输、选路、错误及成功处理 → 文件页与提示 | 界面。选路就可改文本，失败可改提示，不得据此修改工作区路径 |
-| `recent_projects`、`recent_case_tiles` | 偏好读取、记录最近项目 → 首页与打开入口 | 界面。打开成功才更新记录，持久化失败显示警告，不撤回已打开的工程 |
+| `path_input`、`notice` | 手输、选路、错误及成功处理 → 文件页与提示 | 界面。选路可改文本。无法无损表示时清空输入，避免误开同显示名文件。输入文本不改变工作区路径 |
+| `recent_projects`、`recent_case_tiles` | 偏好读取、记录最近项目 → 首页与打开入口 | 界面。可编辑工程打开或保存成功后记录可表示的路径。持久化失败显示警告，保留工作区 |
 | `pending_confirmation`、`pending_blank_project_confirmation`、`pending_authoring_blank_project` | 打开或新建请求 → 取消或确认 | 界面拥有互斥意图。取消解除相应请求，确认重验后取走请求，失败需重新发起 |
 | `pending_save_as_overwrite`、`pending_close_window_confirmation` | 另存或关窗 → 覆盖与关闭处理 | 界面持有待办，保存侧另验目标。取消对应操作或成功换入时清除 |
 | `departure_checkpoint` | [离开检查](../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs)向工作区取值 → 确认、关闭和退出等待结束 | 工程生成，界面随请求保管。新请求重新捕获，失配时更新，成功换入后清除。取消打开后即使仍存检查点也没有待执行请求 |
@@ -236,6 +236,22 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 
 - **确认依据。** 两个不同的原生路径可显示成相同文本。`PathBuf` 比较又会忽略中间的 `./` 和重复分隔符。检查点以 `Option<OsString>` 保存原值，无需访问文件系统。即使目标摘要未变，当前工程路径变化也使旧覆盖确认失效。
 - **保存目标。** [普通保存](../../apps/radishflow-studio/src/studio_gui_shell/project_save.rs)直接使用工作区的 `document_path`，未命名才进入选路。当前文件判断沿用 [paths_match](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs)。另存覆盖与格式升级仍独立核对目标和兼容性。保存失败时保留工程、草稿和原保存基线。
-- **后续评审。** [布局文件命名](../../crates/rf-store/src/studio_layout.rs)会把文件名转成有损文本，[最近项目持久化](../../apps/radishflow-studio/src/studio_gui_preferences_store.rs)写显示路径。先用同显示名的临时副本核对布局读写与重启后最近项目指向，再评审旧布局、偏好格式与兼容方案。本批未改变两者。
+- **布局读写。** [布局文件命名](../../crates/rf-store/src/studio_layout.rs)保留父目录与原生文件名，只移除末尾区分大小写的 `.rfproj.json`，再追加 `.rfstudio-layout.json`。[窗口、位置和视口](../../apps/radishflow-studio/src/studio_gui_layout_store.rs)读写以及[导出保护](../../apps/radishflow-studio/src/studio_gui_shell/file_target.rs)使用同一个布局路径。无法确认旧布局归属时不按显示名查找、迁移或删除，原生路径没有布局时沿用默认布局。
+- **另存选路。** [选路器](../../apps/radishflow-studio/src/studio_gui_shell/project_picker.rs)只在原生路径末尾缺少完整后缀时追加 `.rfproj.json`。保留已有后缀和大小写规则，再进入现有覆盖与升级流程。
+- **最近项目。** [偏好 v1](../../crates/rf-store/src/studio_preferences.rs)仍存字符串。[写入前](../../apps/radishflow-studio/src/studio_gui_preferences_store.rs)逐项核对 Unicode 可表示性，任一项失败就拒绝整次写入。[Studio](../../apps/radishflow-studio/src/studio_gui_shell/app.rs)在更新列表前识别这类路径，保留当前工程和原有偏好并提示。旧记录中合法的替换字符可能来自真实文件名，无法据此还原旧路径或删除记录。
+- **首页与文件页。** [首页](../../apps/radishflow-studio/src/studio_gui_shell/home_dashboard.rs)从最近列表解析卡片目标，和[文件页](../../apps/radishflow-studio/src/studio_gui_shell/panels/runtime/mod.rs)一样，按工作区原生路径判断当前工程。同显示名的另一条合法记录可以独立打开。显示文本只供查看，不能无损填入打开框的路径也不提供「使用当前路径」。
 
 [工作区测试](../../crates/rf-ui/src/state/project_departure.rs)区分撤销、会话、设备及保存基线变化。[离屏文件测试](../../apps/radishflow-studio/src/studio_gui_shell/tests/save_as.rs)覆盖同显示名关窗、另存和普通保存。[退出等待测试](../../apps/radishflow-studio/src/studio_gui_shell/tests/project_close.rs)核对回收期间出现新草稿时保留窗口。见[第三批验证](../devlogs/2026-12/2026-W51.md#2026-12-15-工程离开检查与原生保存路径)。
+
+## 文档命令历史迁移评审
+
+[命令与历史](../../crates/rf-ui/src/commands.rs)中，`CommandHistoryEntry` 同时保存命令、修订和可选的前后流程快照，`CommandHistory` 负责记录、游标和分支截断。命令载荷使用 `rf-types` 的对象标识，`MoveUnit` 还引用 `CanvasPoint`。直接搬走这组定义会扩大 [rf-app 的直接依赖](../../crates/rf-app/Cargo.toml)和画布类型的使用范围。当前只完成评审。
+
+| 边界 | 下一批建议和回归条件 |
+| --- | --- |
+| 历史条目与游标 | 优先评估在 `rf-app` 中用命令类型参数隔离载荷，`rf-ui` 继续导出绑定 `DocumentCommand` 的原有名称。先验证构造、默认值、字段访问、空历史、只读预览、前后快照缺失以及撤销后分叉。保留 `undo` / `redo` 和 `step_undo` / `step_redo` 的现有行为 |
+| 正式命令与检查器提交 | [工作区](../../crates/rf-ui/src/state.rs)仍分开处理对象身份分配、草稿保留与刷新。两条提交路径都推进文档修订、记录前后快照、撤销旧回执资格并通知求解会话。保存不清历史，成功重开才替换工作区 |
+| 撤销与重做 | [输入放弃](../../crates/rf-ui/src/state/input_discard.rs)和 [Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)继续保护草稿。工作区先检查未提交数值和目标快照，成功回放后才移动游标，同时推进新修订并修正选中与焦点。未提交、缺快照或过期确认不能改变原工程 |
+| 独立历史 | 显示单位、设备、计划与输入编辑保留各自历史。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
+
+实施前先固定对外类型用法与无快照失败的回归，复跑[双进料重开](#双进料重开回归清单)及[路径隔离验证](../devlogs/2026-12/2026-W51.md#2026-12-15-原生布局路径与最近项目保护)。若需改变公开类型或依赖，再确认实际范围。

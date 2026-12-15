@@ -64,13 +64,7 @@ fn watch_list_save_summary(locale: StudioShellLocale, count: usize) -> String {
 
 impl ReadyAppState {
     pub(super) fn save_project(&mut self) -> bool {
-        let Some(path) = self
-            .platform_host
-            .modeling_inputs()
-            .workspace
-            .document_path
-            .clone()
-        else {
+        let Some(path) = self.current_project_path().map(std::path::Path::to_owned) else {
             return self.save_project_as_from_picker();
         };
         self.request_save_project_as(path, false)
@@ -228,15 +222,6 @@ impl ReadyAppState {
         false
     }
 
-    pub(super) fn is_current_project_path(&self, path: &std::path::Path) -> bool {
-        self.platform_host
-            .modeling_inputs()
-            .workspace
-            .document_path
-            .as_deref()
-            .is_some_and(|current| paths_match(current, path))
-    }
-
     fn execute_project_save(&mut self, path: PathBuf, upgrade: bool) -> bool {
         let command = if upgrade {
             StudioDocumentLifecycleCommand::SaveUpgraded { path: path.clone() }
@@ -270,7 +255,6 @@ impl ReadyAppState {
                     .workspace_document
                     .save_state
                     .pending_input_count;
-                self.project_open.path_input = path.display().to_string();
                 self.project_open.pending_save_as_overwrite = None;
                 let preferences_notice = self.record_and_persist_recent_project(path.clone());
                 self.project_open.notice = Some(preferences_notice.unwrap_or(ProjectOpenNotice {

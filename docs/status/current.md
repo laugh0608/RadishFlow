@@ -52,8 +52,8 @@
 ### 下一步
 
 - [x] `rf-app` 已独立构建，接入新建、v1–v4 装载、运行身份、计划代次和回执判断，复验[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
-- [x] [离开检查与普通保存](../architecture/app-session-ownership.md#第三批实施边界)已使用工作区原生路径。
-- [ ] 核对同显示名路径对布局和最近项目的影响，再评审命令历史的迁移边界。
+- [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
+- [ ] 先补[命令历史](../architecture/app-session-ownership.md#文档命令历史迁移评审)的类型兼容与缺快照回归，再确认条目与游标迁移范围。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
@@ -108,7 +108,7 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 15 日第三批全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-15-工程离开检查与原生保存路径)通过 2,670 项，跳过 1 项。
+- macOS [12 月 15 日路径修复后全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-15-原生布局路径与最近项目保护)通过 2,679 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

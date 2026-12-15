@@ -7,7 +7,7 @@ mod native_path {
     use std::ffi::OsString;
     use std::path::Path;
 
-    fn edited_project(root: &Path) -> (ReadyAppState, PathBuf, PathBuf) {
+    fn native_component() -> OsString {
         #[cfg(unix)]
         let component = {
             use std::os::unix::ffi::OsStringExt;
@@ -18,7 +18,11 @@ mod native_path {
             use std::os::windows::ffi::OsStringExt;
             OsString::from_wide(&[0xd800])
         };
-        let native = root.join(component).join("case.rfproj.json");
+        component
+    }
+
+    fn edited_project(root: &Path) -> (ReadyAppState, PathBuf, PathBuf) {
+        let native = root.join(native_component()).join("case.rfproj.json");
         let displayed = PathBuf::from(native.display().to_string());
         assert_ne!(native, displayed);
         fs::create_dir(displayed.parent().unwrap()).unwrap();
@@ -50,6 +54,167 @@ mod native_path {
         app.platform_host = StudioGuiPlatformHost::from_project_app(&config, state).unwrap();
         app.dispatch_event(StudioGuiEvent::OpenWindowRequested);
         assert!(app.current_window_id().is_some());
+    }
+
+    #[test]
+    fn layout_read_and_write_never_use_the_display_alias() {
+        let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("layout-native").unwrap();
+        let mut name = native_component();
+        name.push(".rfproj.json");
+        let native = temp.path().join(name);
+        let alias = PathBuf::from(native.display().to_string());
+        let fixture = include_bytes!("../../../tests/fixtures/dual-feed-r2.rfproj.json");
+        fs::write(&alias, fixture).unwrap();
+        let native_project = fs::write(&native, fixture);
+        let alias_layout = studio_layout_path_for_project(&alias);
+        let offset = rf_ui::CanvasPoint::new(31.0, 77.0);
+        save_persisted_canvas_viewport(&alias, offset).unwrap();
+        let before = fs::read(&alias_layout).unwrap();
+        let read = load_persisted_canvas_viewport(&native);
+        let new_offset = rf_ui::CanvasPoint::new(9.0, 19.0);
+        let write = save_persisted_canvas_viewport(&native, new_offset);
+        assert_eq!(fs::read(&alias_layout).unwrap(), before);
+        assert_eq!(
+            load_persisted_canvas_viewport(&alias).unwrap(),
+            Some(offset)
+        );
+        // An unsupported native name can fail, but must never fall back to the alias.
+        assert_eq!(
+            write.is_ok(),
+            native_project.is_ok(),
+            "{native_project:?} {write:?}"
+        );
+        if native_project.is_ok() {
+            assert_eq!(read.unwrap(), None);
+            assert_eq!(
+                load_persisted_canvas_viewport(&native).unwrap(),
+                Some(new_offset)
+            );
+        } else {
+            assert!(!matches!(read, Ok(Some(_))));
+            assert!(!studio_layout_path_for_project(&native).exists());
+        }
+    }
+
+    #[test]
+    fn export_reserves_the_native_layout_name_before_it_exists() {
+        let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("export-native").unwrap();
+        let (mut app, _, _) = edited_project(temp.path());
+        let mut project = native_component();
+        project.push(".rfproj.json");
+        change_path(&mut app, &temp.path().join(project));
+        let mut name = native_component();
+        name.push(".rfstudio-layout.json");
+        let layout = temp.path().join(name);
+        assert!(app.select_export_target(layout.clone()).is_none());
+        assert_eq!(
+            app.project_open.notice.as_ref().unwrap().level,
+            ProjectOpenNoticeLevel::Warning
+        );
+        assert!(!layout.exists());
+    }
+
+    #[test]
+    fn unsupported_current_path_preserves_recent_preferences_and_does_not_hide_the_alias() {
+        use radishflow_studio::{
+            StudioGuiWindowHomeCaseTileSource as Source,
+            StudioGuiWindowHomeCaseTileStatus as Status,
+        };
+        let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("recent-native").unwrap();
+        let (mut app, native, displayed) = edited_project(temp.path());
+        assert!(
+            app.record_and_persist_recent_project(displayed.clone())
+                .is_none()
+        );
+        // Distinguish preserving the original bytes from rewriting the same entries.
+        let before = [fs::read(&app.preferences_path).unwrap().as_slice(), b"\n"].concat();
+        fs::write(&app.preferences_path, &before).unwrap();
+        change_path(&mut app, &native);
+        let edited = app.project_departure_checkpoint();
+        let notice = app
+            .record_and_persist_recent_project(native.clone())
+            .unwrap();
+        assert_eq!(notice.level, ProjectOpenNoticeLevel::Warning);
+        assert_eq!(
+            app.project_open.recent_projects,
+            std::slice::from_ref(&displayed)
+        );
+        assert_eq!(fs::read(&app.preferences_path).unwrap(), before);
+        assert_eq!(
+            load_recent_project_paths(&app.preferences_path).unwrap(),
+            std::slice::from_ref(&displayed)
+        );
+        assert!(app.project_open.entered_path().is_none());
+        assert!(app.home_selected_current_workspace);
+        assert!(app.home_selected_recent_project.is_none());
+        let window = app.window_model_with_shell_home(&app.platform_host.snapshot());
+        let tiles = &window.home.recent_case_tiles;
+        assert_eq!(tiles.len(), 2);
+        assert_eq!(tiles[0].source, Source::Current);
+        assert_eq!(tiles[0].status, Status::Current);
+        assert_eq!(tiles[1].source, Source::Recent);
+        assert_eq!(tiles[1].status, Status::Ready);
+        assert_eq!(tiles[0].path_text, tiles[1].path_text);
+        app.open_selected_recent_project_or_picker();
+        assert_eq!(app.project_departure_checkpoint(), edited);
+        assert!(app.project_open.pending_confirmation.is_none());
+        app.home_selected_current_workspace = false;
+        app.home_selected_recent_project = Some(displayed.clone());
+        app.open_selected_recent_project_or_picker();
+        assert_eq!(
+            app.project_open
+                .pending_confirmation
+                .as_ref()
+                .unwrap()
+                .project_path,
+            displayed
+        );
+        app.cancel_pending_project_open();
+        assert_eq!(app.project_departure_checkpoint(), edited);
+        assert_eq!(fs::read(&app.preferences_path).unwrap(), before);
+        app.open_selected_recent_project_or_picker();
+        app.confirm_pending_project_open();
+        assert_eq!(app.current_project_path(), Some(displayed.as_path()));
+        assert_eq!(app.project_open.entered_path(), Some(displayed.clone()));
+        let restarted = ReadyAppState::from_config(
+            &StudioRuntimeConfig {
+                project_path: displayed.clone(),
+                ..synced_workspace_config()
+            },
+            app.preferences_path.clone(),
+        )
+        .unwrap();
+        assert_eq!(restarted.project_open.recent_projects, [displayed]);
+    }
+
+    #[test]
+    fn picker_does_not_copy_a_lossy_name_into_the_open_field() {
+        let temp = radishflow_studio::PropertyPackageCacheRoot::temporary("picker-native").unwrap();
+        let (mut app, native, displayed) = edited_project(temp.path());
+        let edited = app.project_departure_checkpoint();
+        app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(native.clone())));
+        app.open_project_from_picker();
+        assert_eq!(
+            app.project_open
+                .pending_confirmation
+                .as_ref()
+                .unwrap()
+                .project_path,
+            native
+        );
+        app.cancel_pending_project_open();
+        assert!(app.project_open.entered_path().is_none());
+        app.open_project_from_input();
+        assert!(app.project_open.pending_confirmation.is_none());
+        assert_eq!(app.project_departure_checkpoint(), edited);
+        assert_eq!(
+            ProjectOpenState::from_path_and_recent(&native, vec![]).entered_path(),
+            None
+        );
+        assert_eq!(
+            ProjectOpenState::from_path_and_recent(&displayed, vec![]).entered_path(),
+            Some(displayed)
+        );
     }
 
     #[test]
