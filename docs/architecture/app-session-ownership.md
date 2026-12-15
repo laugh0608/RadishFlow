@@ -256,4 +256,12 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 
 [外部调用回归](../../crates/rf-ui/tests/command_history.rs)覆盖原名构造、字段解构、空历史、只读预览、游标和分叉。缺少目标快照时，文档、保存状态和待接收运行不变，原回执仍可接收。[容器回归](../../crates/rf-app/tests/command_history.rs)覆盖不可克隆的载荷、返回副本及多次撤销后分叉。见[迁移前后验证](../devlogs/2026-12/2026-W51.md#2026-12-15-文档命令历史迁移)。
 
-下一步评审工作区的快照读取。`undo_document_command` 和 `redo_document_command` 当前都先克隆完整条目，再克隆目标快照。评估只复制命令和目标快照，保留数值草稿检查、空历史和缺快照路径、回放后移动游标的顺序，以及对象身份、焦点和运行资格的处理。
+### 文档历史回放
+
+[`AppState::undo_document_command` 与 `redo_document_command`](../../crates/rf-ui/src/state.rs) 共用私有的 `apply_document_history`。先拒绝待提交的数值输入，再借用当前方向的条目。无条目返回 `Ok(None)`，缺少目标快照返回带条目修订和缺失侧的 `InvalidInput`，两种情况都不复制命令或流程。
+
+撤销只需要 `before`，重做只需要 `after`。工作区复制目标流程和返回给调用方的命令，历史条目保持原值。替换流程会推进修订、使旧运行失去接收资格并刷新焦点和草稿。随后移动游标并刷新运行面板。[确认放弃输入](../../crates/rf-ui/src/state/input_discard.rs)仍在独立的 `AppState` 副本上执行，只有修订实际变化的成功事务才替换原值。见[复制次数与回归对照](../devlogs/2026-12/2026-W51.md#2026-12-15-文档历史回放优化)。
+
+### 文档提交边界
+
+`WorkspaceState::commit_document_change` 和 `commit_inspector_document_change` 都要更新文档修订、时间戳并记录前后流程。评估将这部分交给 `rf-app` 时能否把替换出的原流程直接作为 `before`，同时保留现有回放入口。先对照[对象身份](../../crates/rf-ui/src/state/object_identities.rs)分配与 ID 保留、[相同输入跳过提交](../../crates/rf-ui/src/state/input_commands.rs)、[检查器草稿清理](../../crates/rf-ui/src/state/stream_inspector.rs)、撤销后分叉和旧回执失效。两条路径的前置检查和草稿策略仍由工作区负责。

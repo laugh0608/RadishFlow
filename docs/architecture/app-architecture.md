@@ -530,7 +530,7 @@ pub struct StepSnapshot {
 ### 撤销/重做流
 
 1. `edit.undo` 或 `edit.redo` 经正式命令入口派发。若需放弃输入，Studio 先确认，事务前复核工程身份、修订和编辑代次。
-2. `rf-ui` 拒绝待提交数值会话。撤销预览游标前一条的 `before`，重做预览游标处的 `after`。无条目时返回空，缺快照时报错。
+2. `rf-ui` 先拒绝待提交数值会话，再借用条目。撤销取游标前一条的 `before`，重做取游标处的 `after`。无条目时返回空，缺目标快照时报错。检查通过后只复制目标快照和命令。
 3. 工作区替换流程、递增修订、撤销旧运行资格，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点与草稿。
 4. 回放成功后调用 `step_undo` 或 `step_redo` 移动游标，刷新运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
 
@@ -801,7 +801,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 - [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
 - [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
-- [ ] 评审回放时只复制命令和目标快照的可行性。
+- [x] [文档历史回放](app-session-ownership.md#文档历史回放)只复制目标快照和命令，确认放弃仍使用隔离副本。
+- [ ] 评审[正式命令和检查器提交](app-session-ownership.md#文档提交边界)能否共用修订与历史记录逻辑。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

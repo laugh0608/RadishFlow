@@ -633,40 +633,19 @@ impl AppState {
         &mut self,
         changed_at: DateTimeUtc,
     ) -> RfResult<Option<DocumentHistoryApplyResult>> {
-        if self
-            .workspace
-            .drafts
-            .fields
-            .values()
-            .any(|draft| matches!(draft, DraftValue::Numeric(session) if session.is_pending()))
-        {
-            return Err(RfError::invalid_input(
-                "finish or discard numeric edits before applying engineering history",
-            ));
-        }
-        let Some(entry) = self.workspace.command_history.undo_entry().cloned() else {
-            return Ok(None);
-        };
-        let Some(before) = entry.before.clone() else {
-            return Err(RfError::invalid_input(format!(
-                "document command history entry at revision {} cannot be undone because it has no before snapshot",
-                entry.revision
-            )));
-        };
-
-        let revision = self.workspace.apply_history_flowsheet(before, changed_at);
-        self.workspace.command_history.step_undo();
-        self.refresh_run_panel_state();
-
-        Ok(Some(DocumentHistoryApplyResult {
-            direction: DocumentHistoryDirection::Undo,
-            command: entry.command,
-            revision,
-        }))
+        self.apply_document_history(DocumentHistoryDirection::Undo, changed_at)
     }
 
     pub fn redo_document_command(
         &mut self,
+        changed_at: DateTimeUtc,
+    ) -> RfResult<Option<DocumentHistoryApplyResult>> {
+        self.apply_document_history(DocumentHistoryDirection::Redo, changed_at)
+    }
+
+    fn apply_document_history(
+        &mut self,
+        direction: DocumentHistoryDirection,
         changed_at: DateTimeUtc,
     ) -> RfResult<Option<DocumentHistoryApplyResult>> {
         if self
@@ -680,23 +659,45 @@ impl AppState {
                 "finish or discard numeric edits before applying engineering history",
             ));
         }
-        let Some(entry) = self.workspace.command_history.redo_entry().cloned() else {
+
+        let history = &self.workspace.command_history;
+        let entry = match direction {
+            DocumentHistoryDirection::Undo => history.undo_entry(),
+            DocumentHistoryDirection::Redo => history.redo_entry(),
+        };
+        let Some(entry) = entry else {
             return Ok(None);
         };
-        let Some(after) = entry.after.clone() else {
+        let (target, missing) = match direction {
+            DocumentHistoryDirection::Undo => (
+                &entry.before,
+                "cannot be undone because it has no before snapshot",
+            ),
+            DocumentHistoryDirection::Redo => (
+                &entry.after,
+                "cannot be redone because it has no after snapshot",
+            ),
+        };
+        let Some(target) = target else {
             return Err(RfError::invalid_input(format!(
-                "document command history entry at revision {} cannot be redone because it has no after snapshot",
+                "document command history entry at revision {} {missing}",
                 entry.revision
             )));
         };
 
-        let revision = self.workspace.apply_history_flowsheet(after, changed_at);
-        self.workspace.command_history.step_redo();
+        let command = entry.command.clone();
+        let revision = self
+            .workspace
+            .apply_history_flowsheet(target.clone(), changed_at);
+        match direction {
+            DocumentHistoryDirection::Undo => self.workspace.command_history.step_undo(),
+            DocumentHistoryDirection::Redo => self.workspace.command_history.step_redo(),
+        };
         self.refresh_run_panel_state();
 
         Ok(Some(DocumentHistoryApplyResult {
-            direction: DocumentHistoryDirection::Redo,
-            command: entry.command,
+            direction,
+            command,
             revision,
         }))
     }

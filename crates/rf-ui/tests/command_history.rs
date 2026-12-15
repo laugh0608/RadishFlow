@@ -6,7 +6,8 @@ use rf_model::Flowsheet;
 use rf_types::ErrorCode;
 use rf_ui::{
     AppState, CanvasPoint, CommandHistory, CommandHistoryEntry, DocumentCommand,
-    DocumentHistoryDirection, DocumentMetadata, FlowRunDisposition, FlowsheetDocument,
+    DocumentHistoryApplyResult, DocumentHistoryDirection, DocumentMetadata, FlowRunDiscardReason,
+    FlowRunDisposition, FlowsheetDocument,
 };
 
 fn command(id: &str) -> DocumentCommand {
@@ -110,17 +111,100 @@ fn saved_app() -> AppState {
     app
 }
 
+#[test]
+fn replay_requires_only_the_target_snapshot_and_keeps_the_entry_intact() {
+    for direction in [
+        DocumentHistoryDirection::Undo,
+        DocumentHistoryDirection::Redo,
+    ] {
+        let mut app = saved_app();
+        let (target, cursor, revision) = match direction {
+            DocumentHistoryDirection::Undo => {
+                app.workspace.command_history.entries[0].after = None;
+                (Flowsheet::new("history"), 0, 2)
+            }
+            DocumentHistoryDirection::Redo => {
+                let target = app.workspace.document.flowsheet.clone();
+                app.undo_document_command(UNIX_EPOCH + Duration::from_secs(2))
+                    .unwrap()
+                    .unwrap();
+                app.workspace.command_history.entries[0].before = None;
+                (target, 1, 3)
+            }
+        };
+        let entries = app.workspace.command_history.entries.clone();
+        let mut receipt = app.prepare_flow_run().into_receipt();
+        let now = UNIX_EPOCH + Duration::from_secs(4);
+        let result = match direction {
+            DocumentHistoryDirection::Undo => app.undo_document_command(now),
+            DocumentHistoryDirection::Redo => app.redo_document_command(now),
+        };
+        assert_eq!(
+            result.unwrap(),
+            Some(DocumentHistoryApplyResult {
+                direction,
+                command: entries[0].command.clone(),
+                revision,
+            })
+        );
+        assert_eq!(app.workspace.document.flowsheet, target);
+        assert_eq!(app.workspace.document.revision, revision);
+        assert_eq!(app.workspace.document.metadata.updated_at, now);
+        assert_eq!(app.workspace.last_saved_revision, Some(1));
+        assert_eq!(app.workspace.command_history.entries, entries);
+        assert_eq!(app.workspace.command_history.cursor, cursor);
+        assert_eq!(app.workspace.pending_flow_run(), None);
+        assert_eq!(
+            app.accept_flow_run(&mut receipt),
+            FlowRunDisposition::Discarded(FlowRunDiscardReason::InputChanged)
+        );
+    }
+}
+
+#[test]
+fn replay_at_either_end_preserves_the_workspace_and_pending_run() {
+    let mut app = saved_app();
+    let now = UNIX_EPOCH + Duration::from_secs(2);
+    let mut receipt = app.prepare_flow_run().into_receipt();
+    let before = app.clone();
+    assert_eq!(app.redo_document_command(now).unwrap(), None);
+    assert_eq!(app, before);
+    assert_eq!(
+        app.accept_flow_run(&mut receipt),
+        FlowRunDisposition::Applied
+    );
+
+    app.undo_document_command(now).unwrap().unwrap();
+    let mut receipt = app.prepare_flow_run().into_receipt();
+    let before = app.clone();
+    assert_eq!(app.undo_document_command(now).unwrap(), None);
+    assert_eq!(app, before);
+    assert_eq!(
+        app.accept_flow_run(&mut receipt),
+        FlowRunDisposition::Applied
+    );
+}
+
 fn assert_missing_snapshot_is_atomic(mut app: AppState, direction: DocumentHistoryDirection) {
     let mut receipt = app.prepare_flow_run().into_receipt();
     let before = app.clone();
     let now = UNIX_EPOCH + Duration::from_secs(3);
     let (result, missing) = match direction {
-        DocumentHistoryDirection::Undo => (app.undo_document_command(now), "before snapshot"),
-        DocumentHistoryDirection::Redo => (app.redo_document_command(now), "after snapshot"),
+        DocumentHistoryDirection::Undo => (
+            app.undo_document_command(now),
+            "cannot be undone because it has no before snapshot",
+        ),
+        DocumentHistoryDirection::Redo => (
+            app.redo_document_command(now),
+            "cannot be redone because it has no after snapshot",
+        ),
     };
     let error = result.unwrap_err();
     assert_eq!(error.code(), ErrorCode::InvalidInput);
-    assert!(error.message().contains(missing));
+    assert_eq!(
+        error.message(),
+        format!("document command history entry at revision 1 {missing}")
+    );
     assert_eq!(app, before);
     assert_eq!(app.workspace.pending_flow_run(), Some(receipt.run_id()));
     assert_eq!(

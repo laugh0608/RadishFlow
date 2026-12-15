@@ -202,8 +202,7 @@ mod tests {
         assert_eq!(app, before);
     }
 
-    #[test]
-    fn missing_history_snapshots_roll_back_confirmed_numeric_discard() {
+    fn edited_app_without_history_snapshots() -> AppState {
         let (mut app, _) = edited_app();
         app.workspace
             .command_history
@@ -213,6 +212,33 @@ mod tests {
                     stream_id: "s".into(),
                 },
             ));
+        app
+    }
+
+    #[test]
+    fn pending_numeric_input_blocks_history_before_empty_or_missing_snapshot_checks() {
+        let mut app = edited_app_without_history_snapshots();
+        for cursor in [0, 1] {
+            app.workspace.command_history.cursor = cursor;
+            let before = app.clone();
+            for replay in [
+                AppState::undo_document_command,
+                AppState::redo_document_command,
+            ] {
+                let error = replay(&mut app, UNIX_EPOCH).unwrap_err();
+                assert_eq!(error.code(), rf_types::ErrorCode::InvalidInput);
+                assert_eq!(
+                    error.message(),
+                    "finish or discard numeric edits before applying engineering history"
+                );
+                assert_eq!(app, before);
+            }
+        }
+    }
+
+    #[test]
+    fn missing_history_snapshots_roll_back_confirmed_numeric_discard() {
+        let mut app = edited_app_without_history_snapshots();
         let checkpoint = app.workspace.input_edit_checkpoint();
         for direction in [
             DocumentHistoryDirection::Undo,
