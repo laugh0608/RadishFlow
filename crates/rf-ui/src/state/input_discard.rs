@@ -148,8 +148,8 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::DocumentMetadata;
     use crate::variable_browser::{ObjectId, VariableField, VariableId, VariableSection};
+    use crate::{CommandHistoryEntry, DocumentMetadata};
     use rf_types::units::MeasurementUnit;
     use std::time::UNIX_EPOCH;
 

@@ -172,7 +172,7 @@ cargo test --locked --offline -p radishflow-studio --test headless_cli shared_fl
 | --- | --- |
 | 文档 | [rf-app](../../crates/rf-app/src/lib.rs) 定义 `DocumentId`、`DocumentMetadata`、`FlowsheetDocument` 和 `DateTimeUtc`（`SystemTime`）。[rf-ui](../../crates/rf-ui/src/lib.rs) 直接重导出相同类型，工作区只持有一份可写文档 |
 | 新建与重开 | [空白工程](../../apps/radishflow-studio/src/bootstrap/seed.rs)用 `new` 从 r0 开始，初始时间相同。可编辑 v1–v4 由 [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 将解码后的流程、全部元数据与磁盘修订一次交给 `from_revision`。文档元数据版本和工程文件版本分别保留，装载不生成命令或编辑时间 |
-| 正式修改 | 命令与撤销重做仍由 [WorkspaceState](../../crates/rf-ui/src/state.rs) 协调。`replace_flowsheet` 每次调用只推进一次修订，并用调用方提供的时间更新 `updated_at`，保留文档身份及创建时间 |
+| 正式修改 | [工作区](../../crates/rf-ui/src/state.rs)提交命令用 [`commit_command`](#文档提交边界)，回放用 `replace_flowsheet`。两者都推进一次修订，按传入时间更新 `updated_at`，保留文档身份及创建时间 |
 | 依赖 | Studio 与 `rf-ui` 直接依赖 `rf-app`，后者只直接依赖 `rf-model`。文件解码在 `rf-store`，版本与能力判定、[只读查询](../../apps/radishflow-studio/src/headless/v3/query.rs)、设备及 H3 路径未迁移 |
 | 本批保留 | 现行命令与历史、草稿、变量查询、后台所有者、资格与快照留在原处。选路、布局、最近项目、确认弹窗、面板和焦点继续由壳处理。工程格式、CLI 协议、求解及授权行为不变 |
 
@@ -250,7 +250,7 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 | 边界 | 当前实现和回归条件 |
 | --- | --- |
 | 历史条目与游标 | 条目保留修订、命令和可选的前后 `Flowsheet` 快照。游标指向下一条可重做命令，记录新命令先截断可重做分支。默认空历史无需 `C: Default`。预览不移游标，`step_undo` / `step_redo` 移动并借用条目。返回独立副本的 `undo` / `redo` 才要求 `C: Clone`。容器不校验或回放快照 |
-| 正式命令与检查器提交 | [工作区](../../crates/rf-ui/src/state.rs)仍分开处理对象身份分配、草稿保留与刷新。两条提交路径都推进文档修订、记录前后快照、撤销旧回执资格并通知求解会话。保存不清历史，成功重开才替换工作区 |
+| 正式命令与检查器提交 | 两条路径共用 [rf-app 文档提交](#文档提交边界)。工作区管理身份分配、草稿、画布失效、回执资格与求解会话。保存不清历史，成功重开才替换工作区 |
 | 撤销与重做 | [输入放弃](../../crates/rf-ui/src/state/input_discard.rs)和 [Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)继续保护草稿。工作区先检查未提交数值和目标快照，成功回放后才移动游标，同时推进新修订并修正选中与焦点。未提交、缺快照或过期确认不能改变原工程 |
 | 独立历史 | 显示单位、设备、计划与输入编辑保留各自历史。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
 
@@ -264,4 +264,13 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 
 ### 文档提交边界
 
-`WorkspaceState::commit_document_change` 和 `commit_inspector_document_change` 都要更新文档修订、时间戳并记录前后流程。评估将这部分交给 `rf-app` 时能否把替换出的原流程直接作为 `before`，同时保留现有回放入口。先对照[对象身份](../../crates/rf-ui/src/state/object_identities.rs)分配与 ID 保留、[相同输入跳过提交](../../crates/rf-ui/src/state/input_commands.rs)、[检查器草稿清理](../../crates/rf-ui/src/state/stream_inspector.rs)、撤销后分叉和旧回执失效。两条路径的前置检查和草稿策略仍由工作区负责。
+[FlowsheetDocument::commit_command](../../crates/rf-app/src/lib.rs) 接收当前文档的 `&mut CommandHistory<C>`、命令、准备好的新流程和变更时间。调用方先完成检查。每次调用都会推进一次修订并更新编辑时间。原流程移入 `before`，新流程成为文档并独立复制一次作为 `after`。命令按值移入条目，无需 `C: Clone`。记录新条目时截断可重做分支。回放用 `replace_flowsheet`，共用修订更新逻辑，不追加条目。
+
+[WorkspaceState](../../crates/rf-ui/src/state.rs) 的两个入口共用 `record_document_change`。提交后使画布交互和旧运行资格失效，通知求解会话。各自保留以下行为。
+
+- `commit_document_change` 先分配[对象身份](../../crates/rf-ui/src/state/object_identities.rs)并保留修改前后的单元与流股 ID。身份冲突时不提交。成功后只保留数值编辑并刷新。
+- `commit_inspector_document_change` 刷新数值编辑，由[检查器](../../crates/rf-ui/src/state/stream_inspector.rs)管理所属草稿。[输入事务](../../crates/rf-ui/src/state/input_commands.rs)在提交前跳过相同值，保留修订、重做分支和待接收运行。
+
+见[文档测试](../../crates/rf-app/tests/document.rs)、[工作区提交回归](../../crates/rf-ui/tests/document_commit.rs)和[迁移前后测量](../devlogs/2026-12/2026-W51.md#2026-12-15-文档提交与历史记录)。
+
+下一步评审[文档历史回放](#文档历史回放)中可以由 `rf-app` 独立完成的部分。核对快照选择、缺失侧与修订的错误信息、应用快照和移动游标的顺序。保留工作区的输入保护、失败回滚、运行资格及界面刷新。

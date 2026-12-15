@@ -101,7 +101,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 ### `rf-app`
 
-`FlowsheetDocument::new` 从 r0 开始，`from_revision` 一次恢复流程、已存修订及完整元数据。提交和撤销重做共用 `replace_flowsheet`。[流程身份与回执](app-session-ownership.md#第二批实施边界)按会话、输入、计划、接收代次及运行 ID 一次性判定。
+`FlowsheetDocument::new` 从 r0 开始，`from_revision` 恢复流程、已存修订及完整元数据。[`commit_command`](app-session-ownership.md#文档提交边界) 更新文档并记录历史。回放用 `replace_flowsheet`，只更新文档。[流程身份与回执](app-session-ownership.md#第二批实施边界)按会话、输入、计划、接收代次及运行 ID 一次性判定。
 
 ### `rf-ui`
 
@@ -516,16 +516,10 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
-实际变更才执行下列流程；输入事务先校验副本，相同有效值不改修订。写入不自动求解：
-
-1. 用户编辑字段，形成草稿态
-2. 用户触发语义提交
-3. UI 生成命令并写回 `FlowsheetDocument`
-4. `FlowsheetDocument.revision` 递增，`DocumentMetadata.updated_at` 更新
-5. 命令写入 `CommandHistory`，若此前处于 undo 状态则截断 redo 尾部
-6. `SolveSessionState.observed_revision` 更新为当前修订号，`pending_reason = DocumentRevisionAdvanced`
-7. `RunStatus` 进入 `Dirty`
-8. Active 自动派发由运行入口消费 pending request；显式调用方另行运行
+1. 用户提交字段草稿。`rf-ui` 生成命令并校验候选流程，相同有效值跳过提交。
+2. `rf-app` 推进修订、更新编辑时间并记录命令。旧流程移入前快照，新流程复制一次作为后快照。撤销后提交会截断重做分支。
+3. 工作区使旧运行资格失效。`SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
+4. 写入本身不求解。Active 模式由运行入口消费待处理请求，显式调用方另行运行。
 
 ### 撤销/重做流
 
@@ -802,7 +796,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 - [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
 - [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
 - [x] [文档历史回放](app-session-ownership.md#文档历史回放)只复制目标快照和命令，确认放弃仍使用隔离副本。
-- [ ] 评审[正式命令和检查器提交](app-session-ownership.md#文档提交边界)能否共用修订与历史记录逻辑。
+- [x] [普通命令和检查器提交](app-session-ownership.md#文档提交边界)共用修订与历史记录逻辑。
+- [ ] 评审 `rf-app` 独立回放文档历史的范围。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

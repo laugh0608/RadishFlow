@@ -95,10 +95,39 @@ impl FlowsheetDocument {
         }
     }
 
+    /// Apply a replacement without recording a new command, including during history replay.
     pub fn replace_flowsheet(&mut self, flowsheet: Flowsheet, changed_at: DateTimeUtc) -> u64 {
-        self.revision += 1;
-        self.flowsheet = flowsheet;
-        self.metadata.updated_at = changed_at;
+        self.replace_and_take_previous(flowsheet, changed_at);
         self.revision
+    }
+
+    /// Commit one prepared edit to this document and its history.
+    /// Callers check identities, drafts and no-op conditions before committing.
+    pub fn commit_command<C>(
+        &mut self,
+        history: &mut CommandHistory<C>,
+        command: C,
+        next: Flowsheet,
+        changed_at: DateTimeUtc,
+    ) -> u64 {
+        let after = next.clone();
+        let before = self.replace_and_take_previous(next, changed_at);
+        history.record(CommandHistoryEntry::with_snapshots(
+            self.revision,
+            command,
+            before,
+            after,
+        ));
+        self.revision
+    }
+
+    fn replace_and_take_previous(
+        &mut self,
+        flowsheet: Flowsheet,
+        changed_at: DateTimeUtc,
+    ) -> Flowsheet {
+        self.revision += 1;
+        self.metadata.updated_at = changed_at;
+        std::mem::replace(&mut self.flowsheet, flowsheet)
     }
 }

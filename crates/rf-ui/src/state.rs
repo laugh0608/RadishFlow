@@ -44,8 +44,8 @@ use crate::canvas_interaction::{
     SuggestionSource, SuggestionStatus,
 };
 use crate::commands::{
-    CanvasPoint, CommandHistory, CommandHistoryEntry, CommandValue, DocumentCommand,
-    StreamPortBinding, StreamSpecificationValue,
+    CanvasPoint, CommandHistory, CommandValue, DocumentCommand, StreamPortBinding,
+    StreamSpecificationValue,
 };
 use crate::diagnostics::DiagnosticSummary;
 use crate::ids::{CanvasSuggestionId, SolveSnapshotId};
@@ -475,22 +475,13 @@ impl WorkspaceState {
         changed_at: DateTimeUtc,
     ) -> RfResult<u64> {
         self.allocate_created_object_identities(&next_flowsheet)?;
-        let before = self.document.flowsheet.clone();
-        let after = next_flowsheet.clone();
-        self.allocated_unit_ids.extend(before.units.keys().cloned());
-        self.allocated_unit_ids.extend(after.units.keys().cloned());
-        self.allocated_stream_ids
-            .extend(before.streams.keys().cloned());
-        self.allocated_stream_ids
-            .extend(after.streams.keys().cloned());
-        let revision = self.document.replace_flowsheet(next_flowsheet, changed_at);
-        self.command_history
-            .record(CommandHistoryEntry::with_snapshots(
-                revision, command, before, after,
-            ));
-        self.canvas_interaction.invalidate_all();
-        self.flow_run_acceptance.input_changed();
-        self.solve_session.mark_document_revision_advanced(revision);
+        for flowsheet in [&self.document.flowsheet, &next_flowsheet] {
+            self.allocated_unit_ids
+                .extend(flowsheet.units.keys().cloned());
+            self.allocated_stream_ids
+                .extend(flowsheet.streams.keys().cloned());
+        }
+        let revision = self.record_document_change(command, next_flowsheet, changed_at);
         self.drafts
             .fields
             .retain(|_, draft| matches!(draft, DraftValue::Numeric(_)));
@@ -504,17 +495,26 @@ impl WorkspaceState {
         next_flowsheet: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> u64 {
-        let before = self.document.flowsheet.clone();
-        let after = next_flowsheet.clone();
-        let revision = self.document.replace_flowsheet(next_flowsheet, changed_at);
-        self.command_history
-            .record(CommandHistoryEntry::with_snapshots(
-                revision, command, before, after,
-            ));
+        let revision = self.record_document_change(command, next_flowsheet, changed_at);
+        self.refresh_numeric_edits();
+        revision
+    }
+
+    fn record_document_change(
+        &mut self,
+        command: DocumentCommand,
+        next_flowsheet: Flowsheet,
+        changed_at: DateTimeUtc,
+    ) -> u64 {
+        let revision = self.document.commit_command(
+            &mut self.command_history,
+            command,
+            next_flowsheet,
+            changed_at,
+        );
         self.canvas_interaction.invalidate_all();
         self.flow_run_acceptance.input_changed();
         self.solve_session.mark_document_revision_advanced(revision);
-        self.refresh_numeric_edits();
         revision
     }
 
