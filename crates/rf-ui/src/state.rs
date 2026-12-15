@@ -27,7 +27,7 @@ pub use unit_inspector::{
     unit_inspector_parameter_is_explicit, unit_inspector_parameter_value,
 };
 
-use rf_app::{DateTimeUtc, FlowsheetDocument};
+use rf_app::{DateTimeUtc, FlowRunAcceptance, FlowsheetDocument};
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_types::{ComponentId, PortDirection, PortKind, RfError, RfResult, StreamId, UnitId};
 use rf_unitops::{BuiltinUnitKind, UnitOperationSpec, builtin_unit_spec_by_name};
@@ -411,7 +411,7 @@ pub struct WorkspaceState {
     pub variable_watch_list: crate::variable_browser::VariableWatchList,
     pub(crate) material_balance: crate::material_balance::MaterialBalanceState,
     pub(crate) flow_failure: Option<crate::result_query::FlowFailureRecord>,
-    pub(crate) flow_run_acceptance: crate::flow_run::FlowRunAcceptance,
+    pub(crate) flow_run_acceptance: FlowRunAcceptance,
     // Retain identities across deletion and history branching for this document session.
     allocated_unit_ids: BTreeSet<UnitId>,
     allocated_stream_ids: BTreeSet<StreamId>,
@@ -442,7 +442,7 @@ impl WorkspaceState {
             flow_plan: crate::flow_plan::FlowPlanState::default(),
             variable_watch_list: crate::variable_browser::VariableWatchList::default(),
             material_balance: crate::material_balance::MaterialBalanceState::default(),
-            flow_run_acceptance: crate::flow_run::FlowRunAcceptance::new(),
+            flow_run_acceptance: FlowRunAcceptance::new_session(),
             engineering: crate::engineering::EngineeringSession::new(
                 document.metadata.document_id.clone(),
             ),

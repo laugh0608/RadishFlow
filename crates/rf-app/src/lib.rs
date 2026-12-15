@@ -1,4 +1,11 @@
-//! Editable flowsheet documents shared by application hosts.
+//! Editable flowsheet documents and in-memory run acceptance shared by application hosts.
+
+mod flow_run;
+
+pub use flow_run::{
+    FlowExecutionQualification, FlowPlanGeneration, FlowRunAcceptance, FlowRunDiscardReason,
+    FlowRunDisposition, FlowRunId, FlowRunQualification, FlowRunTicket,
+};
 
 use std::fmt;
 use std::time::SystemTime;

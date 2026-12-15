@@ -3,9 +3,10 @@
 mod editor;
 use crate::{FlowRunQualification, RunStatus, SolvePendingReason, WorkspaceState};
 pub use editor::*;
+pub use rf_app::FlowPlanGeneration;
 pub use rf_solver::flow_plan::FlowPlanConfiguration;
 use rf_types::{RfError, RfResult};
-use std::{collections::BTreeMap, sync::Arc};
+use std::collections::BTreeMap;
 
 fn has_composition_scale(scales: &rf_solver::equation_oriented::ExplicitEquationScales) -> bool {
     scales.equations.keys().any(|row| {
@@ -26,19 +27,6 @@ pub fn validate_workspace_plan(plan: &FlowPlanConfiguration) -> RfResult<()> {
     plan.validate_configuration()
 }
 
-#[derive(Debug, Clone)]
-pub struct FlowPlanGeneration(Arc<()>);
-impl FlowPlanGeneration {
-    fn fresh() -> Self {
-        Self(Arc::new(()))
-    }
-}
-impl PartialEq for FlowPlanGeneration {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-impl Eq for FlowPlanGeneration {}
 #[derive(Debug, Clone)]
 pub struct FlowPlanEditContext {
     session: FlowRunQualification,

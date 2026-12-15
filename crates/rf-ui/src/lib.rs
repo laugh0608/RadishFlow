@@ -31,8 +31,11 @@ mod state;
 pub mod variable_browser;
 pub mod variable_commands;
 
-// Preserve the original document paths for clients of rf-ui.
-pub use rf_app::{DateTimeUtc, DocumentId, DocumentMetadata, FlowsheetDocument};
+// Keep document and run identity paths stable for clients of rf-ui.
+pub use rf_app::{
+    DateTimeUtc, DocumentId, DocumentMetadata, FlowExecutionQualification, FlowRunDiscardReason,
+    FlowRunDisposition, FlowRunId, FlowRunQualification, FlowsheetDocument,
+};
 // Public input type for canonical unit creation; re-export avoids an extra caller dependency.
 pub use rf_unitops::BuiltinUnitKind;
 
@@ -116,7 +119,4 @@ pub use state::{
 pub use state::{DisplayUnitViewId, ViewDisplayUnits};
 pub use state::{InputDiscardScope, InputEditCheckpoint};
 
-pub use flow_run::{
-    FlowExecutionQualification, FlowRunDiscardReason, FlowRunDisposition, FlowRunId,
-    FlowRunQualification, FlowRunReceipt, FrozenFlowRun,
-};
+pub use flow_run::{FlowRunReceipt, FrozenFlowRun};

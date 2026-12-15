@@ -31,7 +31,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-Studio 和 `rf-ui` 共用 [rf-app 工程文档](app-session-ownership.md#首批迁移范围评审)。`rf-app` 只直接依赖 `rf-model`，负责文档身份、元数据、构造和修订。
+Studio 和 `rf-ui` 共用 [rf-app 工程文档](app-session-ownership.md#首批迁移范围评审)。`rf-app` 只直接依赖 `rf-model`。
 
 按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续由 `rf-app` 管理命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
 
@@ -101,7 +101,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 ### `rf-app`
 
-`FlowsheetDocument::new` 从 r0 开始，`from_revision` 一次恢复流程、已存修订及完整元数据。提交和撤销重做共用 `replace_flowsheet`。文件解析、会话身份与界面状态留在各自所有者。
+`FlowsheetDocument::new` 从 r0 开始，`from_revision` 一次恢复流程、已存修订及完整元数据。提交和撤销重做共用 `replace_flowsheet`。[流程身份与回执](app-session-ownership.md#第二批实施边界)按会话、输入、计划、接收代次及运行 ID 一次性判定。
 
 ### `rf-ui`
 
@@ -820,9 +820,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-- [x] 已核对[字段归属、草稿规则及重开回归](app-session-ownership.md)。
-- [x] 已分离文档构造与修订，保留换入时机。
-- [ ] 评审离开检查、会话换入与旧回执拒收的依赖。
+- [x] 已分离文档与运行接收判断，保留换入时机。
+- [ ] 评审[离开检查点](app-session-ownership.md#projectdeparturecheckpoint)的工作区取值。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

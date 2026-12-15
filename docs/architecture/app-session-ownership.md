@@ -10,7 +10,7 @@
 
 Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs) 用壳内 `AppState` 区分 `Failed` 与 `Ready`。进入 Ready 后，沿 `platform_host` 到 [`StudioRuntime.session`](../../apps/radishflow-studio/src/studio_runtime.rs)，最终由 [`BootstrapSession.app_state`](../../apps/radishflow-studio/src/bootstrap/mod.rs) 持有可编辑的 **`rf_ui::AppState`**。窗口模型、命令回执、运行时快照和结果表只读投影。事务候选可以临时复制，操作成功才替换原值，不能让两个入口各自维护可写工程。
 
-下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。`rf-app` 已定义可编辑工程文档，完整会话仍由 Studio 和 `rf-ui` 管理。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
+下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。`rf-app` 已定义工程文档、运行身份和接收规则，完整会话仍由 Studio 和 `rf-ui` 管理。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
 
 ## rf-ui 字段表
 
@@ -41,7 +41,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | `equipment_editor` | 设备编辑与影响确认 → 应用、放弃、离开检查 | 工程拥有待提交内容和确认依据。新工作区无旧编辑，控件焦点留在壳 |
 | `drafts` | 检查器和变量编辑 → 提交、运行预检、离开检查 | 工程持有 `fields` 和 `next_numeric_generation`，界面持有 `active_target` 选择意图。切目标不能冒充提交，重开新建 |
 | `material_balance` | 独立物料任务配置与接收 → 独立结果查询 | 工程。重开重建，清结果撤销对应资格，不占流程快照 |
-| `flow_run_acceptance` | [准备、撤销与接收](../../crates/rf-ui/src/flow_run.rs) → 运行身份、诊断和结果守卫 | 工程。重开产生新会话身份，输入变更新建输入身份，撤销接收更新 epoch。事务克隆保留身份 |
+| `flow_run_acceptance` | [工作区](../../crates/rf-ui/src/flow_run.rs)调用 [rf-app 接收判断](../../crates/rf-app/src/flow_run.rs) → 运行身份、诊断和结果守卫 | 工程。重开产生新会话身份，输入变更新建输入身份，撤销接收更新 epoch。事务克隆保留身份 |
 | `solve_session` | 运行、修订推进、结果接收 → 运行状态、调度和结果查询 | 工程。以装载修订初始化，不恢复旧运行或成功编号 |
 | `snapshot_history`、`flow_failure` | 合格的成功或失败回执 → [当前结果查询](../../crates/rf-ui/src/result_query.rs)、诊断、复制与导出 | 工程。成功清失败并限量保留快照，失败不能借旧成功导出。清结果和重开均清除两项 |
 | `run_panel` | 状态刷新及提示同步 → 运行栏按钮、修复操作 | 界面展示派生值。新建时按新求解状态生成，接收资格由工程判定 |
@@ -184,4 +184,46 @@ cargo test --locked --offline -p radishflow-studio --lib document_lifecycle_driv
 cargo test --locked --offline -p radishflow-studio --test headless_cli
 ```
 
-**下一批先评审离开检查、会话换入与旧回执拒收。** `FlowPlanEditContext` 持有运行资格，`FlowRunReceipt` 引用计划代次。评审时要区分保留身份的事务候选与建立新身份的重开，核对取消、失败保留旧任务，成功才换入并拒收旧回执。仅比较路径、文档 ID 和修订无法识别同路径重开。CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+
+## 离开检查与运行回执迁移评审
+
+**第二批已抽离流程运行身份、计划代次和一次性接收判断。** 同一个工程重开后，路径、文档 ID、修订甚至快照号都可能相同。离开确认要判断用户审阅过的输入是否变化，回执接收要判断这次执行能否发布。两者都要识别打开会话，但比较条件不同。
+
+### 各入口如何使用检查点
+
+| 入口 | 必须保留的顺序和失败边界 |
+| --- | --- |
+| [新建与打开](../../apps/radishflow-studio/src/studio_gui_shell/app.rs) | 单位设置未处理时先阻止离开。`needs_close_confirmation()` 决定是否提示，[九项检查点](#projectdeparturecheckpoint)决定确认是否仍有效。过期只刷新检查点并提示，需再次确认。空白工程等待默认单位后也要重验 |
+| [另存覆盖与能力升级](../../apps/radishflow-studio/src/studio_gui_shell/project_save.rs) | `SaveTargetReview` 另存一份检查点，写入前同时复核目标文件摘要与兼容性。不能用离开许可替代覆盖许可，也不能用只检查草稿的 `ProjectDraftCheckpoint` 替代完整检查点 |
+| [保存并关闭](../../apps/radishflow-studio/src/studio_gui_shell/project_close.rs) | 保存前和实际关窗前均核对。工程已保存、布局写入失败时按新的保存基线更新检查点，重试布局时仍要保护后续编辑 |
+| [后台退出等待](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) | 最后一个窗口仍有任务时先停接单、请求取消，再捕获等待检查点。回收后重验，失效或返回工作区时恢复接单，已取消的任务不会重新运行 |
+| [可编辑宿主换入](#打开顺序与失败边界) | 打开工程先构造候选宿主并读布局，成功才分离旧任务、换入并挂回同一所有者。失败或取消保留旧任务和审阅状态。普通只读与 H3 审阅保持独立分支 |
+
+当前检查点从 [GUI 快照](../../apps/radishflow-studio/src/studio_gui_host/core.rs)和工作区取值。其中 `project_path` 来自 `display()`，非 UTF-8 原生路径可能投影为相同文本。当前仍沿用这个比较方式。目标文件的摘要与兼容性由保存流程独立复核。
+
+### 哪些变化影响确认和回执
+
+| 变化 | 旧离开确认 | 旧流程回执首次提交 |
+| --- | --- | --- |
+| 同路径重开，文档 ID 与修订相同 | 成功换入后清除，旧会话的检查点也不匹配 | `DifferentSession`，新会话的待接收任务不受影响 |
+| 正式编辑或撤销重做 | 文档修订变更失效 | `InputChanged`，两条分支即使修订相同也分别核对输入身份 |
+| 应用不同计划或撤销恢复旧计划 | 已应用计划代次更新，确认失效 | `PlanChanged`，优先于同时发生的接收撤销 |
+| 检查器草稿、计划草稿、显示事务或关注清单变化 | 对应检查点改变时失效 | 这些变化本身不撤销正式运行资格。结果显示与导出仍有各自的草稿保护 |
+| 另存改变路径或保存推进基线 | 依新基线复核 | 保持原会话和正式输入资格 |
+| 仅撤销接收资格 | 其他字段相同则保留 | `AcceptanceRevoked`，既有合格快照不因撤销本身被删除 |
+| 相同输入与计划登记更新的运行 | 其他字段相同则保留 | `Superseded`，旧回执不清新任务 |
+
+[计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只比较会话、文档 ID 和已应用计划代次。文档修订由输入检查点另行核对。`same_input` 在同会话上还比较输入身份与修订，完整运行资格再包含接收代次，`FlowExecutionQualification` 另含计划代次。事务克隆沿用身份，独立打开创建新工作区。`reset_flow_run_session` 只重置流程接收和结果，不能承担工程重开。
+
+[接收](../../crates/rf-app/src/flow_run.rs)先拒绝已处理的回执（`AlreadySettled`），首次处置即消费，依次核对会话和文档、输入和修订、计划代次、接收代次、待接收运行 ID。只有通过才清除对应待接收项。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
+
+### 第二批实施边界
+
+- **应用层。** [FlowRunAcceptance](../../crates/rf-app/src/flow_run.rs) 由工作区持有，管理会话、输入、接收代次与待接收的运行。每次 `prepare` 签发独立的 `FlowRunId` 和不可克隆的 `FlowRunTicket`。`revoke_run` 只撤销匹配的任务。身份不序列化，`rf-app` 仍只直接依赖 `rf-model`。
+- **计划与结果。** [rf-ui](../../crates/rf-ui/src/lib.rs) 保留原导出路径。[计划状态](../../crates/rf-ui/src/flow_plan.rs)用 `rf_app::FlowPlanGeneration` 区分已应用计划和草稿的各次变化。配置、历史和冻结输入仍在原处。[FlowRunReceipt](../../crates/rf-ui/src/flow_run.rs) 独占一份应用层凭据，保留[结果来源](../../crates/rf-ui/src/result_query.rs)的固有方法。仅克隆查询资格不会取得发布权。
+- **宿主。** [离开检查点](#projectdeparturecheckpoint)仍依赖输入、显示、设备和清单类型，整体下移会反向依赖 `rf-ui`。弹窗、宿主换入、线程与退出回收、设备及物料衡算、CLI 协议和工程文件均维持原状。
+
+[独立测试](../../crates/rf-app/tests/flow_run.rs)覆盖首个失配原因、拒绝后重复提交、旧回执与旧取消均不清新任务。另有编译失败测试约束凭据不可克隆。跨层复验包含[计划编辑](../../crates/rf-ui/src/flow_plan/tests.rs)、[执行与发布](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)、[双进料重开](#双进料重开回归清单)和上表各入口。见[迁移前后对照](../devlogs/2026-12/2026-W51.md#2026-12-15-离开检查与运行回执迁移评审)。
+
+**下一步先评审离开检查点的取值来源。** 对照九项字段，核对能否从同一 `WorkspaceState` 捕获原生路径及各域状态，避免依赖整份 GUI 快照。分别验证同路径重开、仅撤销接收、同文本重新编辑、保存后重试布局和等待退出时编辑。路径比较若改变确认行为，实施前单独确认。
