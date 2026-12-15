@@ -203,6 +203,48 @@ mod tests {
     }
 
     #[test]
+    fn missing_history_snapshots_roll_back_confirmed_numeric_discard() {
+        let (mut app, _) = edited_app();
+        app.workspace
+            .command_history
+            .record(CommandHistoryEntry::new(
+                1,
+                DocumentCommand::DeleteStream {
+                    stream_id: "s".into(),
+                },
+            ));
+        let checkpoint = app.workspace.input_edit_checkpoint();
+        for direction in [
+            DocumentHistoryDirection::Undo,
+            DocumentHistoryDirection::Redo,
+        ] {
+            let before = app.clone();
+            let error = app
+                .apply_with_confirmed_input_discard(
+                    &checkpoint,
+                    &InputDiscardScope::All,
+                    |candidate| {
+                        assert!(candidate.workspace.drafts.fields.is_empty());
+                        match direction {
+                            DocumentHistoryDirection::Undo => {
+                                candidate.undo_document_command(UNIX_EPOCH)
+                            }
+                            DocumentHistoryDirection::Redo => {
+                                candidate.redo_document_command(UNIX_EPOCH)
+                            }
+                        }
+                    },
+                )
+                .unwrap_err();
+            assert!(error.message().contains("snapshot"));
+            assert_eq!(app, before);
+            if direction == DocumentHistoryDirection::Undo {
+                app.workspace.command_history.step_undo().unwrap();
+            }
+        }
+    }
+
+    #[test]
     fn edit_then_undo_to_identical_text_invalidates_confirmation() {
         let (mut app, variable) = edited_app();
         let guard = app.workspace.input_edit_checkpoint();

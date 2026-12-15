@@ -1,7 +1,9 @@
-//! Editable flowsheet documents and in-memory run acceptance shared by application hosts.
+//! Editable flowsheet documents, command history and run acceptance shared by application hosts.
 
+mod command_history;
 mod flow_run;
 
+pub use command_history::{CommandHistory, CommandHistoryEntry};
 pub use flow_run::{
     FlowExecutionQualification, FlowPlanGeneration, FlowRunAcceptance, FlowRunDiscardReason,
     FlowRunDisposition, FlowRunId, FlowRunQualification, FlowRunTicket,

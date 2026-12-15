@@ -31,9 +31,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-`rf-app` 只直接依赖 `rf-model`。Studio 和 `rf-ui` 共用其[工程文档](app-session-ownership.md#首批迁移范围评审)。
+`rf-app` 只直接依赖 `rf-model`。Studio 和 `rf-ui` 共用其[工程文档](app-session-ownership.md#首批迁移范围评审)。工作区持有其[历史容器](app-session-ownership.md#文档命令历史迁移评审)和运行接收状态。
 
-按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续由 `rf-app` 管理命令历史、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
+按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续由 `rf-app` 管理命令事务、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -107,7 +107,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 - 工作区持有 `rf_app::FlowsheetDocument`，保留旧类型导出
 - 选择集状态
-- 命令分发
+- 文档命令定义、分发及历史回放
 - 面板状态
 - 属性编辑事务
 - 运行请求与结果视图状态
@@ -284,25 +284,11 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 ### `CommandHistory`
 
-建议最小字段：
+`rf_app::CommandHistory<C>` 保存 `entries: Vec<CommandHistoryEntry<C>>` 和 `cursor: usize`。`rf-ui` 的同名别名将 `C` 绑定为 `DocumentCommand`。
 
-- `entries: Vec<CommandHistoryEntry>`
-- `cursor: usize`
-
-`CommandHistoryEntry` 当前建议至少携带：
-
-- `revision: u64`
-- `command: DocumentCommand`
-- `before: Option<Flowsheet>`
-- `after: Option<Flowsheet>`
-
-冻结边界：
-
-- `entries` 只保存成功写回 `FlowsheetDocument` 的语义命令
-- `command` 保留“用户做了什么”的语义描述，`before / after` 负责执行 undo/redo 时的文档状态回放
-- `cursor` 指向“下一条可重做命令”的位置，用于 undo/redo
-- 当用户在 undo 后提交新命令时，`cursor` 之后的 redo 尾部必须被截断
-- `OpenDocument`、`SaveDocument`、`SetSimulationMode`、框选和缩放都不进入该历史栈
+- 条目保留 `revision: u64`、`command: C` 和两个 `Option<Flowsheet>` 快照 `before`、`after`。
+- 游标指向下一条可重做命令。撤销后提交新命令会截断从游标开始的分支。
+- 工作区只记录成功写回的文档命令。打开、保存、切换求解模式、框选和缩放不入栈。
 
 ### `SolveSessionState`
 
@@ -543,17 +529,10 @@ pub struct StepSnapshot {
 
 ### 撤销/重做流
 
-当前 undo / redo 不把逆向逻辑散落到每一种文档命令里，而是沿 `CommandHistoryEntry.before / after` 回放文档快照。
-
-推荐事件流如下：
-
-1. 用户触发 `edit.undo` 或 `edit.redo`
-2. UI 通过正式 command surface 派发；有待提交输入时先确认放弃，绑定工程身份、revision 和编辑代次，事务前重验
-3. 应用层读取 `CommandHistory.cursor` 对应的 `before` 或 `after` 快照
-4. `FlowsheetDocument` 替换为目标快照并递增新 `revision`
-5. `CommandHistory.cursor` 前移或后移
-6. 普通领域入口仍拒绝待提交数值会话；GUI 显式确认经受控事务同时发布历史变更与草稿放弃，取消 / 失败 / 空操作不丢输入，失效目标随成功事务清理
-7. `SolveSessionState` 进入 `DocumentRevisionAdvanced / Dirty`
+1. `edit.undo` 或 `edit.redo` 经正式命令入口派发。若需放弃输入，Studio 先确认，事务前复核工程身份、修订和编辑代次。
+2. `rf-ui` 拒绝待提交数值会话。撤销预览游标前一条的 `before`，重做预览游标处的 `after`。无条目时返回空，缺快照时报错。
+3. 工作区替换流程、递增修订、撤销旧运行资格，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点与草稿。
+4. 回放成功后调用 `step_undo` 或 `step_redo` 移动游标，刷新运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
 
 ### 自动求解流
 
@@ -821,7 +800,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 ### 接下来事项
 
 - [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
-- [ ] 按[命令历史评审](app-session-ownership.md#文档命令历史迁移评审)补类型兼容与缺快照回归。
+- [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
+- [ ] 评审回放时只复制命令和目标快照的可行性。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

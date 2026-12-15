@@ -27,7 +27,7 @@
 
 ### 当前优先级
 
-1. **无界面应用层**已将[工程文档与运行接收](../architecture/app-session-ownership.md#第二批实施边界)迁入 `rf-app`。`rf-ui` 统一离开检查，CLI 仍链接桌面依赖。资料审阅、控制面契约可并行，暂不建 Go 服务或切换桌面壳。
+1. **无界面应用层**已将[工程文档、运行接收和命令历史容器](../architecture/app-session-ownership.md#文档命令历史迁移评审)迁入 `rf-app`。`rf-ui` 管理回放和离开检查，CLI 仍链接桌面依赖。资料审阅、控制面契约可并行，暂不建 Go 服务或切换桌面壳。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -51,9 +51,9 @@
 
 ### 下一步
 
-- [x] `rf-app` 已独立构建，接入新建、v1–v4 装载、运行身份、计划代次和回执判断，复验[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
+- [x] `rf-app` 已独立构建，接入新建、v1–v4 装载、运行身份、计划代次、回执判断和文档历史，复验[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
-- [ ] 先补[命令历史](../architecture/app-session-ownership.md#文档命令历史迁移评审)的类型兼容与缺快照回归，再确认条目与游标迁移范围。
+- [ ] 评审撤销与重做时如何避免重复复制快照，保留草稿确认和失败回滚。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
@@ -108,7 +108,7 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- macOS [12 月 15 日路径修复后全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-15-原生布局路径与最近项目保护)通过 2,679 项，跳过 1 项。
+- macOS [12 月 15 日命令历史迁移后全仓检查](../devlogs/2026-12/2026-W51.md#2026-12-15-文档命令历史迁移)通过 2,688 项，跳过 1 项。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

@@ -10,7 +10,7 @@
 
 Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs) 用壳内 `AppState` 区分 `Failed` 与 `Ready`。进入 Ready 后，沿 `platform_host` 到 [`StudioRuntime.session`](../../apps/radishflow-studio/src/studio_runtime.rs)，最终由 [`BootstrapSession.app_state`](../../apps/radishflow-studio/src/bootstrap/mod.rs) 持有可编辑的 **`rf_ui::AppState`**。窗口模型、命令回执、运行时快照和结果表只读投影。事务候选可以临时复制，操作成功才替换原值，不能让两个入口各自维护可写工程。
 
-下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。`rf-app` 已定义工程文档、运行身份和接收规则，完整会话仍由 Studio 和 `rf-ui` 管理。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
+下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。`rf-app` 已定义工程文档、文档命令历史容器、运行身份和接收规则，完整会话仍由 Studio 和 `rf-ui` 管理。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
 
 ## rf-ui 字段表
 
@@ -33,7 +33,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | `document_path`、`last_saved_revision` | 装载或成功保存时 `mark_saved` → 保存及离开检查 | 工程。未命名时未设，重开取新路径和磁盘修订，写入失败不前移 |
 | `allocated_unit_ids`、`allocated_stream_ids` | 初始化、创建及计划保留 → 新对象分配 | 工程。删除和历史分支不释放已分配 ID，重开按新文档和计划重建 |
 | `object_identities` | 显式初始化、装载及对象变更 → 引用解析、保存、设备关联 | 工程。仅在启用时维护创建身份和已存投影，重开只恢复文件提供的身份 |
-| `command_history` | 正式文档命令记录前后值，Undo / Redo 移动游标 → 历史命令与可用性 | 工程。保存不清历史，重开清空。与计划、设备、显示单位的历史分离 |
+| `command_history` | 正式文档命令记录前后快照，回放成功后移动游标 → 历史命令与可用性 | 工程。工作区持有 [rf-app 历史容器](#文档命令历史迁移评审)。保存不清历史，重开清空。与计划、设备、显示单位的历史分离 |
 | `project_presentation` | [显示事务](../../crates/rf-ui/src/state/project_presentation.rs)及保存回执 → 编辑换算、显示、脏检查 | 工程持有正式单位、已存值、来源版本及显示事务。视图覆盖只在会话内，重开舍弃覆盖及历史，显示变化不推进求解修订 |
 | `flow_plan` | 计划草稿、应用、撤销及保存 → 装配、重算、结果资格 | 工程。重开从已存计划或默认值初始化，丢弃旧草稿与代次。计划变更独立于文档修订 |
 | `variable_watch_list` | 关注清单命令与保存 → 浏览器和离开检查 | 工程。由 v4 恢复已存引用及顺序，不恢复上次界面选择 |
@@ -245,13 +245,15 @@ CLI 仍由 Studio 包构建，独立无 GUI 构建及共享完整会话与事务
 
 ## 文档命令历史迁移评审
 
-[命令与历史](../../crates/rf-ui/src/commands.rs)中，`CommandHistoryEntry` 同时保存命令、修订和可选的前后流程快照，`CommandHistory` 负责记录、游标和分支截断。命令载荷使用 `rf-types` 的对象标识，`MoveUnit` 还引用 `CanvasPoint`。直接搬走这组定义会扩大 [rf-app 的直接依赖](../../crates/rf-app/Cargo.toml)和画布类型的使用范围。当前只完成评审。
+[rf-app](../../crates/rf-app/src/command_history.rs) 已接管 `CommandHistoryEntry<C>` 和 `CommandHistory<C>`，仅对命令载荷使用类型参数。[rf-ui](../../crates/rf-ui/src/commands.rs) 以原名导出绑定 `DocumentCommand` 的类型别名。命令使用 `rf-types` 的对象标识，`MoveUnit` 还携带 `CanvasPoint`。这些类型留在调用层，`rf-app` 仍只直接依赖 `rf-model`。
 
-| 边界 | 下一批建议和回归条件 |
+| 边界 | 当前实现和回归条件 |
 | --- | --- |
-| 历史条目与游标 | 优先评估在 `rf-app` 中用命令类型参数隔离载荷，`rf-ui` 继续导出绑定 `DocumentCommand` 的原有名称。先验证构造、默认值、字段访问、空历史、只读预览、前后快照缺失以及撤销后分叉。保留 `undo` / `redo` 和 `step_undo` / `step_redo` 的现有行为 |
+| 历史条目与游标 | 条目保留修订、命令和可选的前后 `Flowsheet` 快照。游标指向下一条可重做命令，记录新命令先截断可重做分支。默认空历史无需 `C: Default`。预览不移游标，`step_undo` / `step_redo` 移动并借用条目。返回独立副本的 `undo` / `redo` 才要求 `C: Clone`。容器不校验或回放快照 |
 | 正式命令与检查器提交 | [工作区](../../crates/rf-ui/src/state.rs)仍分开处理对象身份分配、草稿保留与刷新。两条提交路径都推进文档修订、记录前后快照、撤销旧回执资格并通知求解会话。保存不清历史，成功重开才替换工作区 |
 | 撤销与重做 | [输入放弃](../../crates/rf-ui/src/state/input_discard.rs)和 [Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)继续保护草稿。工作区先检查未提交数值和目标快照，成功回放后才移动游标，同时推进新修订并修正选中与焦点。未提交、缺快照或过期确认不能改变原工程 |
 | 独立历史 | 显示单位、设备、计划与输入编辑保留各自历史。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
 
-实施前先固定对外类型用法与无快照失败的回归，复跑[双进料重开](#双进料重开回归清单)及[路径隔离验证](../devlogs/2026-12/2026-W51.md#2026-12-15-原生布局路径与最近项目保护)。若需改变公开类型或依赖，再确认实际范围。
+[外部调用回归](../../crates/rf-ui/tests/command_history.rs)覆盖原名构造、字段解构、空历史、只读预览、游标和分叉。缺少目标快照时，文档、保存状态和待接收运行不变，原回执仍可接收。[容器回归](../../crates/rf-app/tests/command_history.rs)覆盖不可克隆的载荷、返回副本及多次撤销后分叉。见[迁移前后验证](../devlogs/2026-12/2026-W51.md#2026-12-15-文档命令历史迁移)。
+
+下一步评审工作区的快照读取。`undo_document_command` 和 `redo_document_command` 当前都先克隆完整条目，再克隆目标快照。评估只复制命令和目标快照，保留数值草稿检查、空历史和缺快照路径、回放后移动游标的顺序，以及对象身份、焦点和运行资格的处理。
