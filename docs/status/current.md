@@ -54,7 +54,7 @@
 - [x] `rf-app` 已独立构建，复验新建、v1–v4 装载、计划代次、运行回执及[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
 - [x] 提交时旧流程移入历史，普通回放只复制目标快照和命令。
-- [ ] 评审 `rf-app` 独立回放文档历史的范围，保留工作区输入保护。
+- [ ] 评审 [rf-app 无界面撤销与重做](../architecture/app-session-ownership.md#接下来的事项)。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。

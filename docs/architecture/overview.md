@@ -54,7 +54,7 @@ flowchart TD
 
 实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
-当前命令和查询分布于 `rf-ui` 与 Studio，尚非独立应用服务包；现有 FFI 求解入口也不代表全部 Studio 编辑动作已对外开放。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
+`rf-app` 负责文档提交、命令历史和运行接收判断。`rf-ui` 与 Studio 仍协调输入检查、历史回放、查询和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
 
@@ -114,8 +114,8 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 
 ### 文档、编辑与结果
 
-- `FlowsheetDocument` 是项目语义真相源，字段草稿通过正式 `DocumentCommand` 提交。
-- `CommandHistory` 当前保存 before / after flowsheet 快照用于 undo / redo；相同有效输入不新增历史或修订。
+- `rf-ui` 先在候选流程上校验输入，相同有效值跳过提交。普通命令与检查器共用 [`FlowsheetDocument::commit_command`](app-session-ownership.md#文档提交边界)，每次提交推进一次修订并记录前后快照。
+- [撤销与重做](app-session-ownership.md#文档历史回放)由工作区协调。替换流程推进新修订，回放成功后移动游标，不增加历史条目。
 - `FlowResultRecord` 区分无回路、分块、联立模块与 EO 载荷；按输入＋计划、会话与运行接收资格判断 Current，不能仅比较 revision。UI 和导出不重算相态 / 焓值，结果不写入工程。
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。

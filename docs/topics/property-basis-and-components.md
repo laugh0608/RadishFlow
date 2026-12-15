@@ -1,6 +1,6 @@
 # 物性系统：架构、工程配置与组分
 
-更新时间：2026-12-06
+更新时间：2026-12-15
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -107,7 +107,7 @@ MC2 首先验证单包装配、缓存职责迁出、跨消费者一致性与任�
 | `rf-flash` | TP Flash 算法，消费热力学服务 | 发现、包加载和许可策略 |
 | `rf-property-package` | 纯包描述、内存 / 缓存 / 本地文件来源、共享 stored 转换、包资格与冻结数据、本地服务工厂 | 登录 / 下载 / 刷新租约、修改工程、选择用户的包、调度与发布结果 |
 | Studio / headless / FFI | 入口自己的选包规则、授权和运行状态；持有运行上下文，组装 `SolverServices` 并接收结果 | 重复转换 stored 数据、各自硬编码数值服务构造 |
-| `rf-ui` / 工程模型 | 正式物性配置命令、修订、草稿、结果旧化及显示投影 | IO、数值服务对象和外部来源句柄 |
+| `rf-ui` / 工程模型 | 正式物性配置命令、草稿、结果旧化及显示投影。配置变更经 [rf-app 文档提交](../architecture/app-session-ownership.md#文档提交边界)推进修订并记录历史 | IO、数值服务对象和外部来源句柄 |
 
 依赖方向为 `Studio / rf-ffi → rf-property-package → rf-store + rf-thermo + rf-flash + rf-types`；`rf-flash → rf-thermo` 保持，`rf-property-package` 不依赖 solver、unitops 或 UI。因此它不会通过 `SolverServices` 形成反向依赖，数值 Core 不因装配重新引入 store。
 

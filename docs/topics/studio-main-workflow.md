@@ -1,6 +1,6 @@
 # Studio 主工作台与空白项目建模主路径
 
-更新时间：2026-12-13
+更新时间：2026-12-15
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -60,7 +60,7 @@ Studio 已接通 N1 的当前问题、定位和推荐。流程、设备和 QS0 �
 
 ## 用户路径
 
-1. 启动 Studio，在 Home 判断环境、登录 / 授权状态、当前工作区和最近项目。
+1. 启动 Studio，在 Home 判断环境、登录 / 授权状态、当前工作区和最近项目。当前工程按[工作区原生路径](../architecture/app-session-ownership.md#路径比较与文件操作)识别。路径无法无损写入偏好时会提示，仍可返回当前工作区并按原路径保存。
 2. 新建普通空白项目，进入独立 `物性` 页面。
 3. 选择内置 `binary-hydrocarbon-lite-v1` package 和 methane / ethane 项目组分。
 4. 进入 `流程图`，从左侧 `模块` 放置 Feed、Heater / Cooler / Valve、Mixer、Flash Drum。
@@ -168,8 +168,8 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 - `rf-ui::variable_commands` 提供 `VariableWriteRequest` / `VariableWriteReceipt` / `VariableWriteError`，由 `AppState::write_variable` 消费。请求携带 B3-1 的文档 / 对象 / 分区 / 类型化字段身份、必填 `expected_revision` 和数值 / 文本值；数值直接使用变量描述中的 SI 单位及摩尔基准，不做字符串类型转换或单位猜测。
 - 首个可写范围：单元名称与六类单元实际支持的出口温压；流股名称、T/P/F 和项目组分摩尔分数（包含尚未显式填写的项目组分）。结果分区始终只读，不以结果快照中的值覆盖输入。
 - 执行顺序：校验文档身份和预期修订、对象及字段、只读边界、未处理草稿、值类型和项目组分；再进入现有字段与压力约束校验。跨项目、旧修订、对象 / 字段缺失、结果写入、草稿冲突、类型错误及领域拒绝分别返回结构化错误。领域拒绝保留原始 `RfError`，支持标准 Rust error source。
-- 非 GUI 调用不改变选择或 Inspector 焦点；存在任何保留字段草稿时返回 `PendingDrafts`，由调用者先显式提交或丢弃。不会自动消耗用户草稿。Inspector 继续管理自己的草稿生命周期，双方共用 `WorkspaceState::commit_input_document_command` 的准备与提交逻辑。
-- 共享路径先在文档副本上验证、应用全部值，再记录一条既有 `DocumentCommand` 及 before / after 历史。任一值拒绝时文档、历史、草稿、快照不变；成功修改只增加一次修订，沿用出口模板同步、建议失效、结果旧化和保留单元草稿重验。批量流股提交、组成归一化和添加组成项也复用此路径，原组成编辑 / 运行校验规则保持不变。
+- 非 GUI 调用不改变选择或 Inspector 焦点。`InspectorDraftState::pending_count()` 非零时返回 `PendingDrafts`，仅获焦且没有待提交内容的数值框不阻止写入。Inspector 管理自己的草稿，双方共用 [输入事务](../../crates/rf-ui/src/state/input_commands.rs)。
+- 在候选流程上验证并应用全部值。任一值被拒时，文档、历史、草稿和快照不变。实际修改由 [rf-app 文档提交](../architecture/app-session-ownership.md#文档提交边界)推进一次修订并记录一条命令。工作区仍负责出口模板同步、建议失效、结果旧化和草稿重验。批量流股提交、组成归一化和添加组成项也复用此路径。
 - 完成校验后的相同输入若不改变文档，返回当前修订且 receipt 的 `command` 为 `None`，不新增历史、不旧化结果；非法持久化值不能借相等比较绕过校验。GUI 的相同输入事务也遵循此规则；缺失的显式单元参数仍须真正写入，不能因为出口模板已有同值而跳过。
 - 对外首版为单变量写入；不新增跨对象批处理、创建 / 连接 / 运行调用协议、自动求解、COM / HTTP / 脚本适配、录制器、任务取消、依赖或项目 schema。既有低层 `commit_document_change` 保持内部调用兼容，不把它作为新增外部调用边界。
 - 验收：GUI / 非 GUI 对六类单元及流股字段的文档、命令历史和求解状态一致；拒绝原子性、修订冲突、草稿保留、压力约束、相同值、Undo / Redo，以及写入后正式保存 / 重开 / 重新求解有回归。界面未新增操作，复用既有 shell 闭环回归；其他平台原生验证继续按阶段集中执行。

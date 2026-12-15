@@ -797,7 +797,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 - [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
 - [x] [文档历史回放](app-session-ownership.md#文档历史回放)只复制目标快照和命令，确认放弃仍使用隔离副本。
 - [x] [普通命令和检查器提交](app-session-ownership.md#文档提交边界)共用修订与历史记录逻辑。
-- [ ] 评审 `rf-app` 独立回放文档历史的范围。
+- [ ] 评审 [无界面撤销与重做](app-session-ownership.md#接下来的事项)的快照选择、错误和游标更新顺序，保留工作区草稿保护与界面刷新。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

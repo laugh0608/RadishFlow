@@ -1,6 +1,6 @@
 # RadishFlow Docs
 
-更新时间：2026-12-12
+更新时间：2026-12-15
 
 ## 先读什么
 
@@ -108,6 +108,7 @@ Architecture 文档回答“系统如何分层、边界为何这样定”，不�
 | `architecture/overview.md` | 当前仓库分层、crate 边界与阶段职责 |
 | `architecture/simulation-platform.md` | 长期能力与产品参考、多种模拟 / 求解方式、插件系统、变量树 / COM 自动化与录制回放 |
 | `architecture/app-architecture.md` | 桌面 App 的状态、命令与模块边界 |
+| [工程会话与界面状态归属](architecture/app-session-ownership.md) | `rf-app`、`rf-ui` 与 Studio 的职责、重开回归和[接下来的事项](architecture/app-session-ownership.md#接下来的事项) |
 | `architecture/canvas-interaction-contract.md` | 画布视图模式、流线状态与 suggestion 契约 |
 | `architecture/studio-ui-topic-plan.md` | Studio UI 专题阶段的端点边界、信息架构、主工作流和 `.pen` 设计稿规则 |
 | `architecture/designs/studio-client-main-brief.md` | 旧稿保留与新功能设计输入；U2 / V0 局部节点、截图及评审结论 |

@@ -141,11 +141,12 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 
 ### 建议职责与输入所有权
 
-**第一批使用仓库内模块和 Rust 标准线程 / 通道，不新增 crate 或外部异步依赖。** `rf-model` 和持久格式不承载任务控制；`rf-thermo / rf-flash / rf-unitops` 不接触 GUI、文档身份或取消按钮。
+AF3 首批使用仓库内模块和 Rust 标准线程与通道。2026-12-15 将[流程运行身份与接收判断](../../architecture/app-session-ownership.md#第二批实施边界)迁入 `rf-app`，线程与任务回收仍由 Studio 管理。`rf-model` 和持久格式不承载任务控制。`rf-thermo`、`rf-flash` 和 `rf-unitops` 不接触 GUI、文档身份或取消按钮。
 
 | 归属 | 建议负责内容 |
 | --- | --- |
-| `rf-ui` 工作区运行状态 | 流程会话 / 输入 checkpoint、待接收 RunId、结果接收与清结果失效；设备继续用 `EngineeringSession` 的专用 key / generation / eligibility |
+| `rf-app` 运行接收 | 定义会话、输入、计划与接收代次，签发 `FlowRunTicket`，判断一次性接收与精确撤销 |
+| `rf-ui` 工作区运行状态 | 持有 `FlowRunAcceptance`，冻结流程与已应用计划，用 `FlowRunReceipt` 包装凭据。设备继续使用 `EngineeringSession` 的独立资格 |
 | Studio 应用任务模块 | 非 Clone 的运行协调器、提交与取消回执、单 worker 配额、资源租用、进度邮箱、完成接收和回收。宿主适配器只转发正式动作；线程句柄不放进可克隆 AppState、工程、Undo 或 GUI 展示 DTO |
 | Shell 所在应用会话 | 持有跨 `platform_host` 替换仍存活的协调器；每帧先处理任务收尾，再处理 Home / 只读视图等提前返回。换工程、最后窗口关闭与退出通过该所有者移交 / 排空任务 |
 | `rf-solver` | 提供有类型的可控执行出口；只观察协作取消、报告真实阶段 / 单元边界，保留原校验次序与数值方法。旧 `solve` 委托同一执行循环的无取消模式，保持 `RfResult<SolveSnapshot>` |
@@ -153,7 +154,7 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 
 建议流程为：入口草稿 / skip / 选包 / readiness / 授权检查 → 保留执行槽位 → 捕获正式输入和接收凭据 → 返回提交回执 → worker 加载包并计算 → 应用所有者原子判定完成归属 → 发布结果或仅留终止记录 → 回收 worker。入口失败和 Busy 不产生半登记任务；设备 `begin_*` 必须在槽位保留后执行，避免 Busy 先使 Rating 旧结果失效。
 
-流程接收凭据和状态守卫留在 `rf-ui`，含包来源与资源 guard 的实际工作请求留在 Studio，避免新增 `rf-ui → rf-property-package` 反向装配依赖；`rf-solver` 的控制接口不接收文档 / RunId，事件关联由 Studio 包装。
+Studio 保管含包来源和资源租用的工作请求，在同一次独占借用内核对接收决定并发布结果。求解器控制接口不接收文档或 RunId，事件关联由 Studio 包装。`rf-app` 只直接依赖 `rf-model`，`rf-ui` 无需依赖 `rf-property-package`。
 
 worker 仅拥有 flowsheet 副本或设备 `CalculationRequest`、选包来源快照、加载所需资源及取消句柄；不得借用活动文档、编辑器、UI、Facade 授权客户端或可变注册表，也不把整个 AppState 放入 `Arc<Mutex<_>>`。设备输入继续由既有请求捕获，不扩大为读取活动工程；两个领域只共享运行外壳，不合并结果 DTO。
 
@@ -176,7 +177,7 @@ worker 仅拥有 flowsheet 副本或设备 `CalculationRequest`、选包来源�
 | Package selection / provenance | 捕获入口实际解析的 package ID，加载后关联真实 version / fingerprint / implementation | 显式覆盖与工程缺省保持各入口原义；执行中更换工程选包失效旧任务，缓存被替换不重写已经冻结的来源 |
 | 设备领域 key | 沿用 CalculationId、会话、task / case、方法、input / evidence generation 与 eligibility | 通用 RunId 关联控制；真正发布必须再通过 `complete_calculation`，不得只比较工作区 revision |
 
-身份由拥有者签发、字段私有；建议复用设备不透明实例标识的方式，数值序号只用于有界记录和展示，计数耗尽返回结构化失败、不回绕。事务临时 clone 保留同一会话，只有获准提交的状态才能登记任务；独立 fork / 重开要显式新会话，不能将 Clone 当作创建独立运行宿主。测试须覆盖未修改 clone 与分叉修改两种情况。
+身份由拥有者签发，字段私有。数值序号只用于有界记录和展示，计数耗尽返回结构化失败。事务副本保留同一会话，只有获准提交的状态才能登记任务。独立工作区与重开要显式创建新会话。[接收回归](../../../crates/rf-app/tests/flow_run.rs)覆盖未修改副本、同修订分叉、同文档重开以及旧凭据不能清除新任务。
 
 流程采用 `prepare / execute / complete` 三段能力，已冻结请求不含可变 AppState；完成包携带原凭据和 `Succeeded / Failed / Cancelled` 执行事实。取消和授权撤销由任务所有者撤销接收资格。接收时按顺序核对会话与文档、输入与修订、已应用计划代次、接收 epoch 和待接收 RunId。通过后使用捕获的 revision 发布结果。成功和失败使用同一接收门禁；迟到失败不能把新工程改成 Error / Hold，迟到进度也不能改当前运行栏。
 
