@@ -29,6 +29,7 @@ pub use unit_inspector::{
     unit_inspector_parameter_is_explicit, unit_inspector_parameter_value,
 };
 
+pub use rf_app::DocumentHistoryDirection;
 use rf_app::{DateTimeUtc, FlowRunAcceptance, FlowsheetDocument};
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_types::{ComponentId, PortDirection, PortKind, RfError, RfResult, StreamId, UnitId};
@@ -337,12 +338,6 @@ pub struct CanvasEditCommitResult {
     pub position: CanvasPoint,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DocumentHistoryDirection {
-    Undo,
-    Redo,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocumentHistoryApplyResult {
     pub direction: DocumentHistoryDirection,
@@ -482,11 +477,15 @@ impl WorkspaceState {
                 .extend(flowsheet.streams.keys().cloned());
         }
         let revision = self.record_document_change(command, next_flowsheet, changed_at);
+        self.retain_and_refresh_numeric_edits();
+        Ok(revision)
+    }
+
+    fn retain_and_refresh_numeric_edits(&mut self) {
         self.drafts
             .fields
             .retain(|_, draft| matches!(draft, DraftValue::Numeric(_)));
         self.refresh_numeric_edits();
-        Ok(revision)
     }
 
     fn commit_inspector_document_change(
@@ -512,23 +511,14 @@ impl WorkspaceState {
             next_flowsheet,
             changed_at,
         );
-        self.canvas_interaction.invalidate_all();
-        self.flow_run_acceptance.input_changed();
-        self.solve_session.mark_document_revision_advanced(revision);
+        self.document_revision_advanced(revision);
         revision
     }
 
-    fn apply_history_flowsheet(&mut self, flowsheet: Flowsheet, changed_at: DateTimeUtc) -> u64 {
-        let revision = self.document.replace_flowsheet(flowsheet, changed_at);
+    fn document_revision_advanced(&mut self, revision: u64) {
         self.canvas_interaction.invalidate_all();
         self.flow_run_acceptance.input_changed();
         self.solve_session.mark_document_revision_advanced(revision);
-        self.prune_focus_against_document();
-        self.drafts
-            .fields
-            .retain(|_, draft| matches!(draft, DraftValue::Numeric(_)));
-        self.refresh_numeric_edits();
-        revision
     }
 
     fn prune_focus_against_document(&mut self) {
@@ -660,46 +650,25 @@ impl AppState {
             ));
         }
 
-        let history = &self.workspace.command_history;
-        let entry = match direction {
-            DocumentHistoryDirection::Undo => history.undo_entry(),
-            DocumentHistoryDirection::Redo => history.redo_entry(),
-        };
-        let Some(entry) = entry else {
+        let workspace = &mut self.workspace;
+        let Some(replay) = workspace
+            .document
+            .replay_command(&mut workspace.command_history, direction, changed_at)
+            .map_err(|error| RfError::invalid_input(error.to_string()))?
+        else {
             return Ok(None);
         };
-        let (target, missing) = match direction {
-            DocumentHistoryDirection::Undo => (
-                &entry.before,
-                "cannot be undone because it has no before snapshot",
-            ),
-            DocumentHistoryDirection::Redo => (
-                &entry.after,
-                "cannot be redone because it has no after snapshot",
-            ),
+        let result = DocumentHistoryApplyResult {
+            direction,
+            command: replay.command.clone(),
+            revision: replay.revision,
         };
-        let Some(target) = target else {
-            return Err(RfError::invalid_input(format!(
-                "document command history entry at revision {} {missing}",
-                entry.revision
-            )));
-        };
-
-        let command = entry.command.clone();
-        let revision = self
-            .workspace
-            .apply_history_flowsheet(target.clone(), changed_at);
-        match direction {
-            DocumentHistoryDirection::Undo => self.workspace.command_history.step_undo(),
-            DocumentHistoryDirection::Redo => self.workspace.command_history.step_redo(),
-        };
+        workspace.document_revision_advanced(result.revision);
+        workspace.prune_focus_against_document();
+        workspace.retain_and_refresh_numeric_edits();
         self.refresh_run_panel_state();
 
-        Ok(Some(DocumentHistoryApplyResult {
-            direction,
-            command,
-            revision,
-        }))
+        Ok(Some(result))
     }
 
     pub fn store_snapshot(&mut self, snapshot: impl Into<crate::FlowResultRecord>) {

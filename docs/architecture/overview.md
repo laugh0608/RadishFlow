@@ -1,6 +1,6 @@
 # Architecture Overview
 
-更新时间：2026-12-15
+更新时间：2026-12-16
 
 ## 用途
 
@@ -17,7 +17,7 @@
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、简化物性 / TP Flash、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、命令历史和流程回执](app-session-ownership.md#文档提交边界)。CLI 仍链接桌面依赖，Tauri 2 原型后置 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。CLI 仍链接桌面依赖，Tauri 2 原型后置 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -34,7 +34,7 @@ flowchart TD
     User[用户] --> UI[Studio 界面]
     UI --> App[共享命令与应用编排]
     CLI[CLI] --> App
-    App --> Doc[工程文档、命令历史与运行接收 rf-app]
+    App --> Doc[工程文档、历史回放与运行接收 rf-app]
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
@@ -54,7 +54,7 @@ flowchart TD
 
 实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
-`rf-app` 负责文档提交、命令历史和运行接收判断。`rf-ui` 与 Studio 仍协调输入检查、历史回放、查询和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
+`rf-app` 负责文档提交、命令历史、撤销重做和运行接收判断。`rf-ui` 与 Studio 协调输入保护、界面刷新、查询和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
 
@@ -70,8 +70,8 @@ flowchart TD
 | `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压的单撕裂与两区串联回流，单气相显热无回路与单撕裂回流 | 按显式计划执行并验收各方法的适用域 |
 | `rf-store` | 项目 v1—v4、sidecar、偏好、授权缓存、物性包与设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
-| [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史条目和游标](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
-| `rf-ui` | AppState、文档命令与回放、草稿、共享输入事务、[离开检查点](app-session-ownership.md#第三批实施边界)、工程查询、来源与结果呈现 | 只读消费求解结果，不另算热力学 |
+| [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
+| `rf-ui` | AppState、文档命令分派、草稿、共享输入事务、[离开检查点](app-session-ownership.md#第三批实施边界)、工程查询、来源与结果呈现 | 只读消费求解结果，不另算热力学 |
 | `rf-canvas` | 当前只有占位函数 | 尚未成为实际独立画布实现 |
 | `apps/radishflow-studio` | 应用组合、受控动作、CLI 消费者、GUI 渲染与平台 IO | 当前画布代码位于 Studio，而非 `rf-canvas` |
 | `tests/rust-integration` | 示例流程与 Studio / solver 的跨层回归 | 结果传递一致性与独立数值准确性是不同验证目标 |
@@ -115,7 +115,7 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 ### 文档、编辑与结果
 
 - `rf-ui` 先在候选流程上校验输入，相同有效值跳过提交。普通命令与检查器共用 [`FlowsheetDocument::commit_command`](app-session-ownership.md#文档提交边界)，每次提交推进一次修订并记录前后快照。
-- [撤销与重做](app-session-ownership.md#文档历史回放)由工作区协调。替换流程推进新修订，回放成功后移动游标，不增加历史条目。
+- [撤销与重做](app-session-ownership.md#文档历史回放)由 `rf-app` 替换流程、推进修订并移动游标，不追加历史。工作区在回放前保护草稿，成功后撤销旧运行资格并刷新界面。
 - `FlowResultRecord` 区分无回路、分块、联立模块与 EO 载荷；按输入＋计划、会话与运行接收资格判断 Current，不能仅比较 revision。UI 和导出不重算相态 / 焓值，结果不写入工程。
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。

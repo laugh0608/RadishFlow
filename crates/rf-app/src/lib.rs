@@ -3,7 +3,10 @@
 mod command_history;
 mod flow_run;
 
-pub use command_history::{CommandHistory, CommandHistoryEntry};
+pub use command_history::{
+    CommandHistory, CommandHistoryEntry, DocumentHistoryDirection, MissingHistorySnapshot,
+    ReplayedCommand,
+};
 pub use flow_run::{
     FlowExecutionQualification, FlowPlanGeneration, FlowRunAcceptance, FlowRunDiscardReason,
     FlowRunDisposition, FlowRunId, FlowRunQualification, FlowRunTicket,

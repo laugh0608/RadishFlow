@@ -1,6 +1,10 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use rf_app::{CommandHistory, DocumentId, DocumentMetadata, FlowsheetDocument};
+use rf_app::DocumentHistoryDirection::{Redo, Undo};
+use rf_app::{
+    CommandHistory, CommandHistoryEntry, DocumentId, DocumentMetadata, FlowsheetDocument,
+    MissingHistorySnapshot,
+};
 use rf_model::Flowsheet;
 
 #[test]
@@ -111,9 +115,12 @@ fn committing_after_replay_branches_at_the_current_document_revision() {
     for name in ["First", "Second"] {
         document.commit_command(&mut history, name, Flowsheet::new(name), UNIX_EPOCH);
     }
-    let first = history.undo_entry().unwrap().before.clone().unwrap();
-    assert_eq!(document.replace_flowsheet(first, UNIX_EPOCH), 3);
-    history.step_undo().unwrap();
+    let replay = document
+        .replay_command(&mut history, Undo, UNIX_EPOCH)
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.revision, 3);
+    assert_eq!(*replay.command, "Second");
     assert_eq!(history.redo_entry().unwrap().command, "Second");
 
     let revision =
@@ -127,4 +134,85 @@ fn committing_after_replay_branches_at_the_current_document_revision() {
     assert_eq!(branch.command, "Branch");
     assert_eq!(branch.before.as_ref().unwrap().name, "First");
     assert_eq!(branch.after.as_ref(), Some(&document.flowsheet));
+}
+
+#[test]
+fn replay_borrows_the_command_and_advances_from_the_live_revision() {
+    struct Rename(String);
+    let metadata = DocumentMetadata::new("doc", "Project", UNIX_EPOCH);
+    let mut document =
+        FlowsheetDocument::from_revision(Flowsheet::new("Before"), metadata.clone(), 40);
+    let mut history = CommandHistory::new();
+    document.commit_command(
+        &mut history,
+        Rename("After".into()),
+        Flowsheet::new("After"),
+        UNIX_EPOCH,
+    );
+    let payload = history.entries[0].command.0.as_ptr();
+    for (direction, name, revision, cursor) in [(Undo, "Before", 42, 0), (Redo, "After", 43, 1)] {
+        let now = UNIX_EPOCH + Duration::from_secs(revision);
+        let replay = document
+            .replay_command(&mut history, direction, now)
+            .unwrap()
+            .unwrap();
+        assert_eq!(replay.command.0.as_ptr(), payload);
+        assert_eq!(replay.revision, revision);
+        assert_eq!(document.revision, revision);
+        assert_eq!(
+            document.metadata,
+            DocumentMetadata {
+                updated_at: now,
+                ..metadata.clone()
+            }
+        );
+        assert_eq!(document.flowsheet.name, name);
+        assert_eq!((history.len(), history.cursor), (1, cursor));
+        assert_eq!(history.entries[0].revision, 41);
+        document.flowsheet.name.clear();
+        assert_eq!(history.entries[0].before.as_ref().unwrap().name, "Before");
+        assert_eq!(history.entries[0].after.as_ref().unwrap().name, "After");
+    }
+}
+
+#[test]
+fn replay_checks_only_the_requested_side_and_reports_the_original_entry_revision() {
+    for (direction, reverse, missing) in [
+        (Undo, Redo, MissingHistorySnapshot::After { revision: 7 }),
+        (Redo, Undo, MissingHistorySnapshot::Before { revision: 7 }),
+    ] {
+        let mut document = FlowsheetDocument::from_revision(
+            Flowsheet::new("Current"),
+            DocumentMetadata::new("doc", "Project", UNIX_EPOCH),
+            12,
+        );
+        let mut entry = CommandHistoryEntry::new(7, "rename");
+        let mut history = CommandHistory::new();
+        match direction {
+            Undo => entry.before = Some(Flowsheet::new("Target")),
+            Redo => entry.after = Some(Flowsheet::new("Target")),
+        }
+        history.record(entry);
+        if direction == Redo {
+            history.step_undo().unwrap();
+        }
+        let applied = document
+            .replay_command(&mut history, direction, UNIX_EPOCH)
+            .unwrap()
+            .unwrap();
+        assert_eq!(applied.revision, 13);
+        assert_eq!(document.flowsheet.name, "Target");
+
+        let original = (document.clone(), history.clone());
+        let later = UNIX_EPOCH + Duration::from_secs(1);
+        assert_eq!(
+            document.replay_command(&mut history, direction, later),
+            Ok(None)
+        );
+        assert_eq!(
+            document.replay_command(&mut history, reverse, later),
+            Err(missing)
+        );
+        assert_eq!((document, history), original);
+    }
 }

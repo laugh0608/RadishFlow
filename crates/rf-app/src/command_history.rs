@@ -1,7 +1,94 @@
-//! Document command history. The workspace owns replay and validation of
-//! flowsheet snapshots, including any pending edits that block replay.
+//! Document command history and snapshot replay. Hosts check pending edits before replay.
+
+use std::fmt;
 
 use rf_model::Flowsheet;
+
+use crate::{DateTimeUtc, FlowsheetDocument};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DocumentHistoryDirection {
+    Undo,
+    Redo,
+}
+
+/// The command stays in history. The revision belongs to the updated document.
+#[derive(Debug, PartialEq)]
+pub struct ReplayedCommand<'a, C> {
+    pub command: &'a C,
+    pub revision: u64,
+}
+
+/// The original entry revision identifies the missing snapshot even after multiple replays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissingHistorySnapshot {
+    Before { revision: u64 },
+    After { revision: u64 },
+}
+
+impl fmt::Display for MissingHistorySnapshot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (revision, reason) = match self {
+            Self::Before { revision } => (
+                revision,
+                "cannot be undone because it has no before snapshot",
+            ),
+            Self::After { revision } => (
+                revision,
+                "cannot be redone because it has no after snapshot",
+            ),
+        };
+        write!(
+            f,
+            "document command history entry at revision {revision} {reason}"
+        )
+    }
+}
+
+impl std::error::Error for MissingHistorySnapshot {}
+
+impl FlowsheetDocument {
+    /// Replay one entry from this document's history without recording a new edit.
+    /// At either end of history, return `Ok(None)`. A missing target leaves both values intact.
+    pub fn replay_command<'a, C>(
+        &mut self,
+        history: &'a mut CommandHistory<C>,
+        direction: DocumentHistoryDirection,
+        changed_at: DateTimeUtc,
+    ) -> Result<Option<ReplayedCommand<'a, C>>, MissingHistorySnapshot> {
+        let target = match direction {
+            DocumentHistoryDirection::Undo => {
+                let Some(entry) = history.undo_entry() else {
+                    return Ok(None);
+                };
+                entry
+                    .before
+                    .as_ref()
+                    .ok_or(MissingHistorySnapshot::Before {
+                        revision: entry.revision,
+                    })?
+            }
+            DocumentHistoryDirection::Redo => {
+                let Some(entry) = history.redo_entry() else {
+                    return Ok(None);
+                };
+                entry.after.as_ref().ok_or(MissingHistorySnapshot::After {
+                    revision: entry.revision,
+                })?
+            }
+        };
+        let revision = self.replace_flowsheet(target.clone(), changed_at);
+        let entry = match direction {
+            DocumentHistoryDirection::Undo => history.step_undo(),
+            DocumentHistoryDirection::Redo => history.step_redo(),
+        }
+        .expect("the checked history entry cannot change during document replacement");
+        Ok(Some(ReplayedCommand {
+            command: &entry.command,
+            revision,
+        }))
+    }
+}
 
 /// The command describes the edit. Its snapshots provide the two replay targets.
 #[derive(Debug, Clone, PartialEq)]

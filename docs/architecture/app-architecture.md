@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-15
+更新时间：2026-12-16
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -101,13 +101,13 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 ### `rf-app`
 
-`FlowsheetDocument::new` 从 r0 开始，`from_revision` 恢复流程、已存修订及完整元数据。[`commit_command`](app-session-ownership.md#文档提交边界) 更新文档并记录历史。回放用 `replace_flowsheet`，只更新文档。[流程身份与回执](app-session-ownership.md#第二批实施边界)按会话、输入、计划、接收代次及运行 ID 一次性判定。
+`FlowsheetDocument::new` 从 r0 开始，`from_revision` 恢复流程、已存修订及完整元数据。[`commit_command`](app-session-ownership.md#文档提交边界) 更新文档并记录历史。[`replay_command`](app-session-ownership.md#文档历史回放) 更新文档和游标，不追加历史。[流程身份与回执](app-session-ownership.md#第二批实施边界)按会话、输入、计划、接收代次及运行 ID 一次性判定。
 
 ### `rf-ui`
 
 - 工作区持有 `rf_app::FlowsheetDocument`，保留旧类型导出
 - 选择集状态
-- 文档命令定义、分发及历史回放
+- 文档命令定义、分发、回放前输入检查及回放后刷新
 - 面板状态
 - 属性编辑事务
 - 运行请求与结果视图状态
@@ -524,9 +524,9 @@ pub struct StepSnapshot {
 ### 撤销/重做流
 
 1. `edit.undo` 或 `edit.redo` 经正式命令入口派发。若需放弃输入，Studio 先确认，事务前复核工程身份、修订和编辑代次。
-2. `rf-ui` 先拒绝待提交数值会话，再借用条目。撤销取游标前一条的 `before`，重做取游标处的 `after`。无条目时返回空，缺目标快照时报错。检查通过后只复制目标快照和命令。
-3. 工作区替换流程、递增修订、撤销旧运行资格，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点与草稿。
-4. 回放成功后调用 `step_undo` 或 `step_redo` 移动游标，刷新运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
+2. `rf-ui` 先拒绝待提交数值会话。`rf-app` 撤销取游标前一条的 `before`，重做取游标处的 `after`。无条目返回空，缺目标快照返回缺失侧和条目修订，均不改变状态。
+3. `rf-app` 只复制目标快照，替换流程、推进一次修订后移动游标，返回借用的命令和新修订。
+4. 工作区复制返回所需的命令，撤销旧运行资格，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点、草稿和运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
 
 ### 自动求解流
 
@@ -795,9 +795,9 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 - [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
 - [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
-- [x] [文档历史回放](app-session-ownership.md#文档历史回放)只复制目标快照和命令，确认放弃仍使用隔离副本。
+- [x] [文档历史回放](app-session-ownership.md#文档历史回放)已迁入 `rf-app`。工作区保留草稿保护与界面刷新。
 - [x] [普通命令和检查器提交](app-session-ownership.md#文档提交边界)共用修订与历史记录逻辑。
-- [ ] 评审 [无界面撤销与重做](app-session-ownership.md#接下来的事项)的快照选择、错误和游标更新顺序，保留工作区草稿保护与界面刷新。
+- [ ] 按[会话归属评审](app-session-ownership.md#下一批应用层迁移评审)先核对输入放弃确认的会话与分支，再评审 CLI 独立构建。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

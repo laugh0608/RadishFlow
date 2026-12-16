@@ -1,6 +1,6 @@
 # RadishFlow 开发路线图
 
-更新时间：2026-12-15
+更新时间：2026-12-16
 
 ## 用途
 
@@ -14,7 +14,7 @@
 
 ### 宽底座实施顺序
 
-2026-12-14 确认先贯通再精磨。近期沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档](architecture/app-session-ownership.md#首批迁移范围评审)、[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)、[文档提交与历史记录](architecture/app-session-ownership.md#文档提交边界)已迁入 `rf-app`。`rf-ui` 工作区负责提交前检查、回放与[离开检查](architecture/app-session-ownership.md#第三批实施边界)。完整会话、草稿事务和 CLI 独立构建仍待推进。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
+2026-12-14 确认先贯通再精磨。近期沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档](architecture/app-session-ownership.md#首批迁移范围评审)、[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)、[文档提交](architecture/app-session-ownership.md#文档提交边界)和[撤销重做](architecture/app-session-ownership.md#文档历史回放)已迁入 `rf-app`。`rf-ui` 工作区负责输入保护、界面刷新与[离开检查](architecture/app-session-ownership.md#第三批实施边界)。完整会话、草稿事务和 CLI 独立构建仍待推进。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
 
 | 顺序 | 交付目标 | 退出条件 |
 | --- | --- | --- |

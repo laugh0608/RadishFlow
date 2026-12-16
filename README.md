@@ -9,7 +9,7 @@ RadishFlow 是一个以 Rust 为计算核心的流程模拟平台。当前从稳
 项目以已完成的第一阶段 MVP 为基础继续迭代，保持以下架构边界：
 
 - Rust 实现计算核心，当前为受控稳态流程，长期按领域能力扩展
-- 当前桌面为 Rust `egui`。可独立构建的 [rf-app](docs/architecture/app-session-ownership.md) 已承接文档提交、命令历史和运行接收判断。[近期规划](docs/radishflow-mvp-roadmap.md#宽底座实施顺序)继续抽离会话逻辑，再用公开物性包跑通本地工程，以同一工程评估 Tauri 2 原型
+- 当前桌面为 Rust `egui`。可独立构建的 [rf-app](docs/architecture/app-session-ownership.md) 已承接文档提交、撤销重做和运行接收判断。[近期规划](docs/radishflow-mvp-roadmap.md#宽底座实施顺序)继续抽离会话逻辑，再用公开物性包跑通本地工程，以同一工程评估 Tauri 2 原型
 - `.NET 10` 专职暴露自有 CAPE-OPEN Unit Operation PMC；私有控制面后端规划采用 Go 独立维护，主仓零 Go 依赖
 - 当前不加载第三方 CAPE-OPEN 模型
 - Rust 不直接处理 COM；Rust 与 `.NET` 边界只允许句柄、基础数值、UTF-8 字符串和 JSON

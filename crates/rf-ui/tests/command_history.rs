@@ -7,8 +7,9 @@ use rf_types::ErrorCode;
 use rf_ui::{
     AppState, CanvasPoint, CommandHistory, CommandHistoryEntry, DocumentCommand,
     DocumentHistoryApplyResult, DocumentHistoryDirection, DocumentMetadata, FlowRunDiscardReason,
-    FlowRunDisposition, FlowsheetDocument,
+    FlowRunDisposition, FlowsheetDocument, InspectorTarget,
 };
+use rf_unitops::BuiltinUnitKind;
 
 fn command(id: &str) -> DocumentCommand {
     DocumentCommand::MoveUnit {
@@ -183,6 +184,46 @@ fn replay_at_either_end_preserves_the_workspace_and_pending_run() {
         app.accept_flow_run(&mut receipt),
         FlowRunDisposition::Applied
     );
+}
+
+#[test]
+fn replay_prunes_only_lost_focus_and_keeps_the_saved_revision() {
+    let mut app = saved_app();
+    let first = app
+        .create_builtin_unit(BuiltinUnitKind::Heater, UNIX_EPOCH)
+        .unwrap();
+    let second = app
+        .create_builtin_unit(BuiltinUnitKind::Heater, UNIX_EPOCH)
+        .unwrap();
+    app.mark_saved("history.rfproj.json");
+    let target = InspectorTarget::Unit(first.unit_id.clone());
+    app.focus_inspector_target(target.clone()).unwrap();
+
+    let undo = app.undo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    assert_eq!(undo.command, second.command);
+    assert_eq!(app.workspace.drafts.active_target, Some(target));
+    assert!(
+        app.workspace
+            .selection
+            .selected_units
+            .contains(&first.unit_id)
+    );
+    assert_eq!(app.workspace.solve_session.observed_revision, 4);
+
+    let undo = app.undo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    assert_eq!(undo.command, first.command);
+    assert_eq!(app.workspace.drafts.active_target, None);
+    assert!(app.workspace.selection.selected_units.is_empty());
+    assert_eq!(app.workspace.solve_session.observed_revision, 5);
+
+    let redo = app.redo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    assert_eq!(redo.command, first.command);
+    assert_eq!(app.workspace.drafts.active_target, None);
+    assert!(app.workspace.selection.selected_units.is_empty());
+    assert_eq!(app.workspace.solve_session.observed_revision, 6);
+    assert_eq!(app.workspace.last_saved_revision, Some(3));
+    assert_eq!(app.workspace.command_history.cursor, 2);
+    assert_eq!(app.workspace.command_history.len(), 3);
 }
 
 fn assert_missing_snapshot_is_atomic(mut app: AppState, direction: DocumentHistoryDirection) {
