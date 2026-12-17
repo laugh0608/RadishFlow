@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-16
+更新时间：2026-12-17
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -33,7 +33,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 `rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用工作区的文档、历史与运行接收状态。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)关闭 `desktop`，保留同一工作区入口。
 
-按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续向 `rf-app` 迁移业务草稿、离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
+[流股校验与求解状态转换](app-session-ownership.md#流股校验与求解会话)已迁入 `rf-app`。单元草稿、离开保护和快照查询仍在工作区。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -292,7 +292,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 ### `SolveSessionState`
 
-建议最小字段：
+`rf-ui` 用 `FlowSnapshotHeader` 绑定 [rf-app 求解会话](../../crates/rf-app/src/solve_session.rs)。当前字段如下。
 
 - `mode: SimulationMode`
 - `status: RunStatus`
@@ -516,7 +516,7 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
-1. 用户提交字段草稿。`rf-ui` 生成命令并校验候选流程。
+1. `rf-ui` 复核字段版本与冲突，生成候选命令。流股业务值由 `rf-app` 校验。
 2. `rf-app` 的 `commit_input` 跳过相同值。提交时推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
 3. `SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
 4. 写入本身不求解。Active 模式由运行入口消费待处理请求，显式调用方另行运行。
@@ -798,7 +798,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 - [x] [文档历史回放](app-session-ownership.md#文档历史回放)已迁入 `rf-app`。工作区保留草稿保护与界面刷新。
 - [x] [普通命令和检查器提交](app-session-ownership.md#文档提交边界)共用修订与历史记录逻辑。
 - [x] [输入确认、纯 CLI 和共享文档事务](app-session-ownership.md#下一批应用层迁移评审)已验。
-- [ ] 继续分离业务草稿、求解会话与展示状态。
+- [ ] 迁移单元规格与继承值校验，复核快照资格查询。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

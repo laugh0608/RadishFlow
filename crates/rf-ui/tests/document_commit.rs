@@ -154,3 +154,160 @@ fn identity_reuse_fails_before_recording_and_a_fresh_command_replaces_redo() {
         FlowRunDisposition::Discarded(FlowRunDiscardReason::InputChanged)
     );
 }
+
+#[test]
+fn rejected_composition_after_valid_fields_preserves_the_whole_transaction_and_run() {
+    let mut app = saved_app();
+    let id = StreamId::new("a");
+    let component = rf_types::ComponentId::new("c");
+    app.workspace
+        .document
+        .flowsheet
+        .streams
+        .get_mut(&id)
+        .unwrap()
+        .overall_mole_fractions
+        .insert(component.clone(), 1.0);
+    draft_name(&mut app, "a", "edited");
+    app.update_stream_inspector_draft(&id, StreamInspectorDraftField::PressurePa, "200000")
+        .unwrap();
+    app.update_stream_inspector_draft(
+        &id,
+        StreamInspectorDraftField::OverallMoleFraction(component),
+        "0",
+    )
+    .unwrap();
+    let mut receipt = app.prepare_flow_run().into_receipt();
+    let before = app.clone();
+    let error = app
+        .commit_stream_inspector_drafts(&id, UNIX_EPOCH)
+        .unwrap_err();
+    assert_eq!(error.code(), ErrorCode::InvalidInput);
+    assert_eq!(
+        error.message(),
+        "stream `a` overall mole fractions must sum to a positive finite value"
+    );
+    assert_eq!(app, before);
+    assert_eq!(
+        app.accept_flow_run(&mut receipt),
+        FlowRunDisposition::Applied
+    );
+}
+
+#[test]
+fn numeric_preview_and_submission_agree_on_invalid_si_and_changed_baseline() {
+    use rf_ui::{NumericEditError, NumericEditEvent};
+    let mut app = saved_app();
+    let variable = VariableId {
+        document: "doc".into(),
+        object: ObjectId::Stream("a".into()),
+        section: VariableSection::Inputs,
+        field: VariableField::Pressure,
+    };
+    let generation = app.begin_numeric_edit(variable.clone(), None).unwrap();
+    let generation = app
+        .edit_numeric(
+            &variable,
+            generation,
+            NumericEditEvent::ReplaceText("0".into()),
+        )
+        .unwrap();
+    let preview = app
+        .workspace
+        .numeric_edit(&variable)
+        .unwrap()
+        .validation()
+        .clone()
+        .unwrap_err();
+    assert!(matches!(preview, NumericEditError::Rejected(_)));
+    let before = app.clone();
+    assert_eq!(
+        app.commit_numeric_edit(&variable, generation, UNIX_EPOCH)
+            .unwrap_err(),
+        preview
+    );
+    assert_eq!(app, before);
+    let generation = app
+        .edit_numeric(
+            &variable,
+            generation,
+            NumericEditEvent::ReplaceText("210000 Pa".into()),
+        )
+        .unwrap();
+    assert!(
+        app.workspace
+            .numeric_edit(&variable)
+            .unwrap()
+            .validation()
+            .is_ok()
+    );
+    let mut next = app.workspace.document.flowsheet.clone();
+    next.streams.get_mut(&"a".into()).unwrap().pressure_pa = 200000.0;
+    app.commit_document_change(
+        rf_ui::DocumentCommand::SetStreamSpecification {
+            stream_id: "a".into(),
+            field: "pressure_pa".into(),
+            value: rf_ui::CommandValue::Number(200000.0),
+        },
+        next,
+        UNIX_EPOCH,
+    )
+    .unwrap();
+    let before = app.clone();
+    assert_eq!(
+        app.commit_numeric_edit(&variable, generation, UNIX_EPOCH),
+        Err(NumericEditError::FieldConflict)
+    );
+    assert_eq!(app, before);
+}
+
+#[test]
+fn cleared_session_cannot_project_the_previous_failure_or_convergence() {
+    use rf_ui::{
+        DiagnosticSeverity, DiagnosticSummary, RunStatus, SimulationMode, SolvePendingReason,
+        SolveSnapshot,
+    };
+    for reset in [false, true] {
+        for success in [false, true] {
+            let mut app = saved_app();
+            if success {
+                app.set_simulation_mode(SimulationMode::Active);
+                app.store_snapshot(SolveSnapshot::new(
+                    "ok",
+                    8,
+                    1,
+                    RunStatus::Converged,
+                    DiagnosticSummary::new(8, DiagnosticSeverity::Info, "ok"),
+                ));
+            } else {
+                app.record_failure(
+                    8,
+                    RunStatus::Error,
+                    DiagnosticSummary::new(8, DiagnosticSeverity::Error, "old failure"),
+                );
+                assert!(app.workspace.run_panel.notice.is_some());
+            }
+            let mode = app.workspace.solve_session.mode;
+            let old = app.flow_run_qualification();
+            if reset {
+                app.workspace.reset_flow_run_session();
+            } else {
+                app.workspace.clear_results();
+            }
+            assert_eq!(old.same_input(&app.flow_run_qualification()), !reset);
+            app.refresh_run_panel_state();
+            let ws = &app.workspace;
+            assert!(ws.run_panel.notice.is_none());
+            assert_eq!(ws.run_panel.run_status, RunStatus::Idle);
+            assert_eq!(ws.solve_session.mode, mode);
+            assert_eq!(ws.solve_session.observed_revision, 8);
+            assert_eq!(
+                ws.solve_session.pending_reason,
+                Some(SolvePendingReason::SnapshotMissing)
+            );
+            assert!(ws.solve_session.latest_diagnostic.is_none());
+            assert!(ws.solve_session.latest_snapshot.is_none());
+            assert!(ws.snapshot_history.is_empty());
+        }
+    }
+}

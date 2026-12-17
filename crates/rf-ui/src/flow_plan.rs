@@ -1,7 +1,7 @@
 //! Project-owned steady-state configuration. Identity, history and drafts remain
 //! session local; a plan change is independent of the physical edit context.
 mod editor;
-use crate::{FlowRunQualification, RunStatus, SolvePendingReason, WorkspaceState};
+use crate::{FlowRunQualification, WorkspaceState};
 pub use editor::*;
 pub use rf_app::FlowPlanGeneration;
 pub use rf_solver::flow_plan::FlowPlanConfiguration;
@@ -247,10 +247,7 @@ impl WorkspaceState {
         self.flow_plan.generation = FlowPlanGeneration::fresh();
         self.reserve_flow_plan_identities();
         self.revoke_flow_run_acceptance();
-        self.solve_session.status = RunStatus::Dirty;
-        self.solve_session.pending_reason = Some(SolvePendingReason::PlanChanged);
-        self.solve_session.latest_snapshot = None;
-        self.solve_session.latest_diagnostic = None;
+        self.solve_session.mark_plan_changed();
         Ok(true)
     }
 }

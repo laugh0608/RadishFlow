@@ -1,4 +1,5 @@
 use super::*;
+use rf_app::StreamInput;
 
 impl AppState {
     pub fn update_stream_inspector_draft(
@@ -417,7 +418,8 @@ impl AppState {
             .get_mut(stream_id)
             .ok_or_else(|| RfError::missing_entity("stream", stream_id))?;
         next_stream.overall_mole_fractions.remove(&component_id);
-        validate_stream_overall_mole_fractions(next_stream)?;
+        rf_app::validate_stream_composition(&next_stream.overall_mole_fractions)
+            .map_err(|error| input_commands::stream_composition_error(stream_id, error))?;
 
         let command = DocumentCommand::RemoveStreamCompositionComponent {
             stream_id: stream_id.clone(),
@@ -462,10 +464,10 @@ fn stream_draft_value_from_raw(
     stream: &MaterialStreamState,
     raw_value: String,
 ) -> (DraftValue, bool, DraftValidationState) {
-    match field {
+    let original_number = match field {
         StreamInspectorDraftField::Name => {
             let original = stream.name.clone();
-            let validation = if raw_value.trim().is_empty() {
+            let validation = if StreamInput::Name(&raw_value).validate_value().is_err() {
                 DraftValidationState::Invalid
             } else {
                 DraftValidationState::Valid
@@ -477,48 +479,21 @@ fn stream_draft_value_from_raw(
                 is_dirty,
                 validation,
             };
-            (DraftValue::Text(draft), is_dirty, validation)
+            return (DraftValue::Text(draft), is_dirty, validation);
         }
-        StreamInspectorDraftField::TemperatureK => {
-            stream_number_draft_value(stream.temperature_k, raw_value, |value| {
-                value.is_finite() && value > 0.0
-            })
-        }
-        StreamInspectorDraftField::PressurePa => {
-            stream_number_draft_value(stream.pressure_pa, raw_value, |value| {
-                value.is_finite() && value > 0.0
-            })
-        }
-        StreamInspectorDraftField::TotalMolarFlowMolS => {
-            stream_number_draft_value(stream.total_molar_flow_mol_s, raw_value, |value| {
-                value.is_finite() && value >= 0.0
-            })
-        }
-        StreamInspectorDraftField::OverallMoleFraction(component_id) => {
-            let original = stream
-                .overall_mole_fractions
-                .get(component_id)
-                .copied()
-                .unwrap_or(0.0);
-            stream_number_draft_value(original, raw_value, |value| {
-                is_valid_stream_scalar_value(field, value)
-            })
-        }
-    }
-}
-
-fn stream_number_draft_value<F>(
-    original_number: f64,
-    raw_value: String,
-    is_valid_number: F,
-) -> (DraftValue, bool, DraftValidationState)
-where
-    F: Fn(f64) -> bool,
-{
+        StreamInspectorDraftField::TemperatureK => stream.temperature_k,
+        StreamInspectorDraftField::PressurePa => stream.pressure_pa,
+        StreamInspectorDraftField::TotalMolarFlowMolS => stream.total_molar_flow_mol_s,
+        StreamInspectorDraftField::OverallMoleFraction(component_id) => stream
+            .overall_mole_fractions
+            .get(component_id)
+            .copied()
+            .unwrap_or(0.0),
+    };
     let original = format_edit_number(original_number);
     let parsed = raw_value.trim().parse::<f64>();
     let validation = match parsed {
-        Ok(value) if is_valid_number(value) => DraftValidationState::Valid,
+        Ok(value) if field.accepts_number(value) => DraftValidationState::Valid,
         _ => DraftValidationState::Invalid,
     };
     let is_dirty = match parsed {
@@ -564,7 +539,7 @@ fn stream_command_value_from_draft(
                     draft.current
                 ))
             })?;
-            if !is_valid_stream_scalar_value(field, value) {
+            if !field.accepts_number(value) {
                 return Ok(None);
             }
             Ok(Some(CommandValue::Number(value)))
@@ -610,100 +585,4 @@ fn stream_specification_command(
             values,
         }
     }
-}
-
-pub(super) fn apply_stream_specification_value(
-    flowsheet: &mut Flowsheet,
-    stream_id: &StreamId,
-    field: &StreamInspectorDraftField,
-    value: &CommandValue,
-) -> RfResult<()> {
-    let stream = flowsheet
-        .streams
-        .get_mut(stream_id)
-        .ok_or_else(|| RfError::missing_entity("stream", stream_id))?;
-
-    match (field, value) {
-        (StreamInspectorDraftField::Name, CommandValue::Text(value)) => {
-            if value.trim().is_empty() {
-                return Err(RfError::invalid_input("stream name cannot be empty"));
-            }
-            stream.name = value.clone();
-        }
-        (StreamInspectorDraftField::TemperatureK, CommandValue::Number(value))
-            if is_valid_stream_scalar_value(field, *value) =>
-        {
-            stream.temperature_k = *value;
-        }
-        (StreamInspectorDraftField::PressurePa, CommandValue::Number(value))
-            if is_valid_stream_scalar_value(field, *value) =>
-        {
-            stream.pressure_pa = *value;
-        }
-        (StreamInspectorDraftField::TotalMolarFlowMolS, CommandValue::Number(value))
-            if is_valid_stream_scalar_value(field, *value) =>
-        {
-            stream.total_molar_flow_mol_s = *value;
-        }
-        (
-            StreamInspectorDraftField::OverallMoleFraction(component_id),
-            CommandValue::Number(value),
-        ) if is_valid_stream_scalar_value(field, *value) => {
-            stream
-                .overall_mole_fractions
-                .insert(component_id.clone(), *value);
-            validate_stream_overall_mole_fractions(stream)?;
-        }
-        _ => {
-            return Err(RfError::invalid_input(format!(
-                "stream field `{}` cannot be set from value `{value:?}`",
-                field.command_field()
-            )));
-        }
-    }
-
-    Ok(())
-}
-
-fn is_valid_stream_scalar_value(field: &StreamInspectorDraftField, value: f64) -> bool {
-    match field {
-        StreamInspectorDraftField::Name => false,
-        StreamInspectorDraftField::TemperatureK | StreamInspectorDraftField::PressurePa => {
-            value.is_finite() && value > 0.0
-        }
-        StreamInspectorDraftField::TotalMolarFlowMolS => value.is_finite() && value >= 0.0,
-        StreamInspectorDraftField::OverallMoleFraction(_) => {
-            value.is_finite() && (0.0..=1.0).contains(&value)
-        }
-    }
-}
-
-fn validate_stream_overall_mole_fractions(stream: &MaterialStreamState) -> RfResult<()> {
-    if stream.overall_mole_fractions.is_empty() {
-        return Err(RfError::invalid_input(format!(
-            "stream `{}` must define at least one overall mole fraction entry",
-            stream.id
-        )));
-    }
-
-    let sum = stream
-        .overall_mole_fractions
-        .values()
-        .try_fold(0.0, |sum, value| {
-            (value.is_finite() && (0.0..=1.0).contains(value)).then_some(sum + value)
-        })
-        .ok_or_else(|| {
-            RfError::invalid_input(format!(
-                "stream `{}` overall mole fractions must be finite values between zero and one",
-                stream.id
-            ))
-        })?;
-    if sum <= 0.0 {
-        return Err(RfError::invalid_input(format!(
-            "stream `{}` overall mole fractions must sum to a positive finite value",
-            stream.id
-        )));
-    }
-
-    Ok(())
 }

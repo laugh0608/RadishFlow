@@ -125,7 +125,7 @@ impl WorkspaceState {
         let value = self.validated_numeric_candidate(session)?;
         let command = input_command(&session.variable, VariableValue::Number(value))
             .map_err(|_| NumericEditError::UnsupportedField)?;
-        self.prepare_input_document_command(&command)
+        self.validate_input_document_command(&command)
             .map_err(NumericEditError::Rejected)?;
         Ok(())
     }
@@ -425,8 +425,8 @@ impl AppState {
         changed_at: DateTimeUtc,
     ) -> Result<NumericEditReceipt, NumericEditError> {
         let session = self.checked_numeric_session(id, generation)?;
-        self.workspace.validate_numeric_edit(session)?;
-        let command = input_command(id, VariableValue::Number(session.parsed_si()?))
+        let value = self.workspace.validated_numeric_candidate(session)?;
+        let command = input_command(id, VariableValue::Number(value))
             .map_err(|_| NumericEditError::UnsupportedField)?;
         let result = self
             .workspace

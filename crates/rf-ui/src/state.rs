@@ -7,8 +7,8 @@ pub use input_discard::{InputDiscardScope, InputEditCheckpoint};
 mod numeric_edit;
 mod object_identities;
 mod stream_inspector;
+use input_commands::apply_stream_specification_value;
 pub use numeric_edit::*;
-use stream_inspector::apply_stream_specification_value;
 mod project_departure;
 pub use project_departure::ProjectDepartureCheckpoint;
 mod project_presentation;
@@ -50,7 +50,7 @@ use crate::commands::{
 };
 use crate::diagnostics::DiagnosticSummary;
 use crate::ids::{CanvasSuggestionId, SolveSnapshotId};
-use crate::run::{RunStatus, SimulationMode, SolvePendingReason, SolveSessionState, SolveSnapshot};
+use crate::run::{RunStatus, SimulationMode, SolveSessionState, SolveSnapshot};
 use crate::run_panel::{RunPanelRecoveryAction, RunPanelRecoveryMutation, RunPanelState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -559,9 +559,9 @@ impl WorkspaceState {
             snapshot.origin = Some(crate::result_query::FlowResultOrigin::local(self));
         }
         self.flow_failure = None;
-        self.snapshot_history.push_back(snapshot.clone());
-        self.apply_snapshot_history_limit(limit);
         self.solve_session.complete_with_snapshot(&snapshot);
+        self.snapshot_history.push_back(snapshot);
+        self.apply_snapshot_history_limit(limit);
     }
 
     pub fn clear_results(&mut self) {
@@ -569,8 +569,7 @@ impl WorkspaceState {
         self.revoke_flow_run_acceptance();
         self.snapshot_history.clear();
         self.flow_failure = None;
-        self.solve_session.latest_snapshot = None;
-        self.solve_session.pending_reason = Some(SolvePendingReason::SnapshotMissing);
+        self.solve_session.clear_results();
         self.run_panel = RunPanelState::from_runtime(&self.solve_session, None, None);
     }
 }
@@ -701,7 +700,7 @@ impl AppState {
     pub fn set_simulation_mode(&mut self, mode: SimulationMode) {
         match mode {
             SimulationMode::Active => self.workspace.solve_session.activate(),
-            SimulationMode::Hold => self.workspace.solve_session.mode = SimulationMode::Hold,
+            SimulationMode::Hold => self.workspace.solve_session.hold(),
         }
         self.refresh_run_panel_state();
     }

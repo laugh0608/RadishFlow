@@ -3,34 +3,26 @@ use rf_types::{PhaseEquilibriumRegion, StreamId, UnitId};
 use crate::diagnostics::{DiagnosticSnapshot, DiagnosticSummary};
 use crate::ids::SolveSnapshotId;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SimulationMode {
-    Active,
-    Hold,
-}
+pub use rf_app::{RunStatus, SimulationMode, SolvePendingReason};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum RunStatus {
-    Idle,
-    Dirty,
-    Checking,
-    Runnable,
-    Solving,
-    Converged,
-    UnderSpecified,
-    OverSpecified,
-    Unconverged,
-    Error,
-}
+pub type SolveSessionState = rf_app::SolveSessionState<crate::FlowSnapshotHeader>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SolvePendingReason {
-    CandidateAdopted,
-    PlanChanged,
-    DocumentRevisionAdvanced,
-    ModeActivated,
-    ManualRunRequested,
-    SnapshotMissing,
+impl rf_app::SolveSnapshotMetadata for crate::FlowSnapshotHeader {
+    type Id = SolveSnapshotId;
+    type Diagnostic = DiagnosticSummary;
+
+    fn id(&self) -> &Self::Id {
+        &self.id
+    }
+    fn document_revision(&self) -> u64 {
+        self.document_revision
+    }
+    fn status(&self) -> RunStatus {
+        self.status
+    }
+    fn summary(&self) -> &Self::Diagnostic {
+        &self.summary
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -253,83 +245,5 @@ fn map_solver_severity(severity: rf_solver::SolveDiagnosticSeverity) -> crate::D
         rf_solver::SolveDiagnosticSeverity::Info => crate::DiagnosticSeverity::Info,
         rf_solver::SolveDiagnosticSeverity::Warning => crate::DiagnosticSeverity::Warning,
         rf_solver::SolveDiagnosticSeverity::Error => crate::DiagnosticSeverity::Error,
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SolveSessionState {
-    pub mode: SimulationMode,
-    pub status: RunStatus,
-    pub observed_revision: u64,
-    pub pending_reason: Option<SolvePendingReason>,
-    pub latest_snapshot: Option<SolveSnapshotId>,
-    pub latest_diagnostic: Option<DiagnosticSummary>,
-}
-
-impl SolveSessionState {
-    pub fn new(observed_revision: u64) -> Self {
-        Self {
-            mode: SimulationMode::Hold,
-            status: RunStatus::Idle,
-            observed_revision,
-            pending_reason: Some(SolvePendingReason::SnapshotMissing),
-            latest_snapshot: None,
-            latest_diagnostic: None,
-        }
-    }
-
-    pub fn mark_document_revision_advanced(&mut self, revision: u64) {
-        self.observed_revision = revision;
-        self.status = RunStatus::Dirty;
-        self.pending_reason = Some(SolvePendingReason::DocumentRevisionAdvanced);
-        self.latest_snapshot = None;
-        self.latest_diagnostic = None;
-    }
-
-    pub fn activate(&mut self) {
-        self.mode = SimulationMode::Active;
-        self.pending_reason = Some(SolvePendingReason::ModeActivated);
-    }
-
-    pub fn request_manual_run(&mut self) {
-        self.pending_reason = Some(SolvePendingReason::ManualRunRequested);
-        if matches!(self.status, RunStatus::Idle | RunStatus::Converged) {
-            self.status = RunStatus::Dirty;
-        }
-    }
-
-    pub fn begin_checking(&mut self, revision: u64) {
-        self.observed_revision = revision;
-        self.status = RunStatus::Checking;
-    }
-
-    pub fn mark_runnable(&mut self) {
-        self.status = RunStatus::Runnable;
-    }
-
-    pub fn begin_solving(&mut self) {
-        self.status = RunStatus::Solving;
-    }
-
-    pub fn complete_with_snapshot(&mut self, snapshot: &crate::flow_results::FlowSnapshotHeader) {
-        self.observed_revision = snapshot.document_revision;
-        self.latest_snapshot = Some(snapshot.id.clone());
-        self.latest_diagnostic = Some(snapshot.summary.clone());
-        self.status = snapshot.status;
-        self.pending_reason = None;
-    }
-
-    pub fn hold_with_failure(
-        &mut self,
-        revision: u64,
-        status: RunStatus,
-        summary: DiagnosticSummary,
-    ) {
-        self.observed_revision = revision;
-        self.status = status;
-        self.latest_snapshot = None;
-        self.latest_diagnostic = Some(summary);
-        self.pending_reason = None;
-        self.mode = SimulationMode::Hold;
     }
 }

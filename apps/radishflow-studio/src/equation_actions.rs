@@ -172,8 +172,7 @@ pub fn adopt_equation_candidate(
     let receipt = execute_flow_action(app, access, &request(app, preview), changed_at)
         .map_err(|e| RfError::invalid_input(e.to_string()))?;
     if receipt.invalidates_flow_results() {
-        app.workspace.solve_session.pending_reason =
-            Some(rf_ui::SolvePendingReason::CandidateAdopted);
+        app.workspace.solve_session.mark_candidate_adopted();
         app.refresh_run_panel_state();
     }
     Ok(receipt)

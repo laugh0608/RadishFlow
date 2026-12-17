@@ -4,6 +4,8 @@ mod command_history;
 mod document_session;
 mod flow_run;
 mod input_version;
+mod solve_session;
+mod stream_input;
 
 pub use command_history::{
     CommandHistory, CommandHistoryEntry, DocumentHistoryDirection, MissingHistorySnapshot,
@@ -15,6 +17,12 @@ pub use flow_run::{
     FlowRunDisposition, FlowRunId, FlowRunQualification, FlowRunTicket,
 };
 pub use input_version::{DocumentInputVersion, NumericEditVersion};
+pub use solve_session::{
+    RunStatus, SimulationMode, SolvePendingReason, SolveSessionState, SolveSnapshotMetadata,
+};
+pub use stream_input::{
+    CompositionError, StreamInput, StreamInputError, validate_stream_composition,
+};
 
 use std::fmt;
 use std::time::SystemTime;

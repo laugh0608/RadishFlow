@@ -1,6 +1,6 @@
 # RadishFlow Docs
 
-更新时间：2026-12-15
+更新时间：2026-12-17
 
 ## 先读什么
 
@@ -118,7 +118,7 @@ Architecture 文档回答“系统如何分层、边界为何这样定”，不�
 | `architecture/auth-entitlement-architecture.md` | 软件许可 / 产品授权 / 操作权限分层、桌面登录、控制面与本地求解边界 |
 | `architecture/versioning.md` | 版本命名、 tag 与发布轨道约定 |
 | `architecture/open-source-references.md` | 可借鉴的开源参考与许可边界 |
-| `thermo/mvp-model.md` | 公式与单元近似、样例身份、数值证据及独立验证缺口 |
+| `thermo/mvp-model.md` | 公式、单元近似、验证缺口与 [PR76 轻烃证据清单](thermo/pr76-evidence.md) |
 | `capeopen/boundary.md` | Rust Core 与 `.NET 10` CAPE-OPEN 适配层边界 |
 
 ## Status, Scope, Logs
