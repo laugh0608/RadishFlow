@@ -281,28 +281,70 @@ fn late_workspace_report_from_an_independent_owner_with_the_same_counters_is_ign
     assert!(checks.finish_workspace(&ticket, Ok(report), &app.workspace));
 }
 
-#[test]
-fn active_workspace_check_tracks_formal_inputs_even_at_the_same_revision() {
-    let mut left = rf_ui::AppState::new(document());
+fn forked_inputs() -> (rf_ui::AppState, rf_ui::AppState) {
+    let mut document = document();
+    missing_temperature(&mut document);
+    let mut left = rf_ui::AppState::new(document);
     let mut right = left.clone();
-    for (app, name) in [(&mut left, "Left"), (&mut right, "Right")] {
-        let unit_id = UnitId::new("heater-1");
-        let mut flow = app.workspace.document.flowsheet.clone();
-        flow.units.get_mut(&unit_id).unwrap().name = name.into();
-        app.commit_document_change(
+    let unit_id = UnitId::new("heater-1");
+    let mut flow = left.workspace.document.flowsheet.clone();
+    flow.units
+        .get_mut(&unit_id)
+        .unwrap()
+        .parameters
+        .outlet_temperature_k = Some(345.0);
+    left.commit_document_change(
+        rf_ui::DocumentCommand::SetUnitParameter {
+            unit_id: unit_id.clone(),
+            parameter: "outlet_temperature_k".into(),
+            value: rf_ui::CommandValue::Number(345.0),
+        },
+        flow,
+        std::time::UNIX_EPOCH,
+    )
+    .unwrap();
+    let mut flow = right.workspace.document.flowsheet.clone();
+    flow.units.get_mut(&unit_id).unwrap().name = "Right".into();
+    right
+        .commit_document_change(
             rf_ui::DocumentCommand::RenameUnit {
                 unit_id,
-                new_name: name.into(),
+                new_name: "Right".into(),
             },
             flow,
             std::time::UNIX_EPOCH,
         )
         .unwrap();
-    }
     assert_eq!(
         left.workspace.document.revision,
         right.workspace.document.revision
     );
+    assert_eq!(
+        left.workspace.flow_plan.generation(),
+        right.workspace.flow_plan.generation()
+    );
+    (left, right)
+}
+
+#[test]
+fn workspace_refresh_rechecks_divergent_inputs_but_ignores_solve_revocation() {
+    let (left, mut right) = forked_inputs();
+    let mut checks = ModelingCheckSession::new(&left.workspace.document);
+    checks.refresh_workspace(&left.workspace);
+    assert_eq!(checks.current_count(), Some(0));
+    checks.refresh_workspace(&right.workspace);
+    assert_eq!(checks.current_count(), Some(1));
+    let checked = checks.clone();
+    right.workspace.revoke_flow_run_acceptance();
+    checks.refresh_workspace(&right.workspace);
+    assert_eq!(checks, checked);
+    checks.refresh_workspace(&left.workspace);
+    assert_eq!(checks.current_count(), Some(0));
+}
+
+#[test]
+fn active_workspace_check_tracks_formal_inputs_even_at_the_same_revision() {
+    let (left, mut right) = forked_inputs();
     let mut checks = ModelingCheckSession::new(&left.workspace.document);
     let old = checks.begin_workspace(&left.workspace);
     let report =

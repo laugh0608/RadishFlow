@@ -320,7 +320,7 @@ UI 复用 Run Panel / Inspector 定位路径，增加局部可扫描问题入口
 | 实现入口 | 责任与边界 |
 | --- | --- |
 | [`identity.rs`](../../apps/radishflow-studio/src/modeling_specifications/identity.rs) | 文档 / 会话 / 规则 / 范围 / 稳定目标 / 类型化原因组成问题键；名称、文案、数值和修订不作为事实身份 |
-| [`session.rs`](../../apps/radishflow-studio/src/modeling_specifications/session.rs) | 工作区核对待接收检查、正式输入及计划代次。只有本次检查能将自身标为过期，迟到回执不得撤下新报告或打断新检查。正式修订后重检，失败保留旧依据，未完成范围保留未确认问题，删除目标单列 |
+| [检查状态](../../crates/rf-app/src/specification_check.rs)与 [Studio](../../apps/radishflow-studio/src/modeling_specifications/session.rs) | 先核对本次请求，再核对正式输入与计划。迟到回执无效。同修订分支不共用报告、预览和忽略标记。Studio 核对选包，失败保留旧依据，未完成范围保留未确认问题，删除目标单列 |
 | [`modeling_problems`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | 当前问题与运行页共用计数，运行诊断独立。选行同步焦点，撤销重做时焦点随原问题与解决提示切换，移焦后不抢回。支持重检、定位、窄区单编辑器、返回恢复选择与滚动、状态栏草稿入口 |
 | [`modeling_readiness`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_readiness.rs) | 运行前重检并取当前报告的兼容阻断投影；未归一 blocked、拓扑 / 参数 failed 的旧分类和求解重验保持。局部无问题不改变结果 / 输出资格 |
 

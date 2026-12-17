@@ -1,25 +1,21 @@
 use super::*;
+use rf_app::specification_check::{self, CheckCompletion, ModelingCheckState, SpecificationReport};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModelingCheckFailure {
-    Panicked,
-    RejectedReportIdentity,
-    Check(RfError),
-}
+pub type ModelingCheckFailure = specification_check::ModelingCheckFailure<RfError>;
+pub type ModelingCheckPhase = specification_check::ModelingCheckPhase<RfError>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ModelingCheckPhase {
-    NotChecked,
-    Stale,
-    Checking,
-    Current,
-    Failed(ModelingCheckFailure),
-}
+impl SpecificationReport for ModelingSpecificationReport {
+    const CONTRACT_VERSION: u32 = SPECIFICATION_CONTRACT_VERSION;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModelingCheckTicket {
-    pub identity: SpecificationReportIdentity,
-    pub generation: u64,
+    fn contract_version(&self) -> u32 {
+        self.contract_version
+    }
+    fn identity(&self) -> &SpecificationReportIdentity {
+        &self.identity
+    }
+    fn plan_generation(&self) -> Option<&rf_app::FlowPlanGeneration> {
+        self.plan_generation.as_ref()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,11 +39,7 @@ pub struct SpecificationEntry {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelingCheckSession {
     package_components: Option<Vec<ComponentId>>,
-    plan_generation: Option<rf_ui::flow_plan::FlowPlanGeneration>,
-    identity: SpecificationReportIdentity,
-    generation: u64,
-    phase: ModelingCheckPhase,
-    pending_workspace: Option<WorkspaceModelingCheckTicket>,
+    state: ModelingCheckState<RfError>,
     report: Option<ModelingSpecificationReport>,
     entries: Vec<SpecificationEntry>,
     changes: Vec<SpecificationEntry>,
@@ -57,15 +49,7 @@ impl ModelingCheckSession {
     pub fn new(document: &FlowsheetDocument) -> Self {
         Self {
             package_components: None,
-            plan_generation: None,
-            identity: SpecificationReportIdentity {
-                document_id: document.metadata.document_id.clone(),
-                session: ModelingCheckSessionId(1),
-                input_revision: document.revision,
-            },
-            generation: 0,
-            phase: ModelingCheckPhase::NotChecked,
-            pending_workspace: None,
+            state: ModelingCheckState::new(document),
             report: None,
             entries: Vec::new(),
             changes: Vec::new(),
@@ -73,25 +57,28 @@ impl ModelingCheckSession {
     }
 
     pub fn replace_document(&mut self, document: &FlowsheetDocument) {
-        let session = ModelingCheckSessionId(
-            self.identity
-                .session
-                .0
-                .checked_add(1)
-                .expect("check session exhausted"),
-        );
-        *self = Self::new(document);
-        self.identity.session = session;
+        self.state.replace_document(document);
+        self.clear_evidence();
+    }
+
+    fn clear_evidence(&mut self) {
+        self.package_components = None;
+        self.report = None;
+        self.entries.clear();
+        self.changes.clear();
     }
 
     pub fn identity(&self) -> &SpecificationReportIdentity {
-        &self.identity
+        self.state.identity()
+    }
+    pub(crate) fn workspace_input(&self) -> Option<&rf_app::FlowExecutionQualification> {
+        self.state.workspace_input()
     }
     pub fn plan_generation(&self) -> Option<&rf_ui::flow_plan::FlowPlanGeneration> {
-        self.plan_generation.as_ref()
+        self.workspace_input().map(|input| &input.plan)
     }
     pub fn phase(&self) -> &ModelingCheckPhase {
-        &self.phase
+        self.state.phase()
     }
     pub fn report(&self) -> Option<&ModelingSpecificationReport> {
         self.report.as_ref()
@@ -99,7 +86,7 @@ impl ModelingCheckSession {
     pub fn current_report(&self) -> Option<&ModelingSpecificationReport> {
         self.report
             .as_ref()
-            .filter(|_| self.phase == ModelingCheckPhase::Current)
+            .filter(|_| self.phase() == &ModelingCheckPhase::Current)
     }
     pub fn entries(&self) -> &[SpecificationEntry] {
         &self.entries
@@ -109,7 +96,7 @@ impl ModelingCheckSession {
     }
 
     pub fn current_count(&self) -> Option<usize> {
-        (self.phase == ModelingCheckPhase::Current).then(|| {
+        (self.phase() == &ModelingCheckPhase::Current).then(|| {
             self.entries
                 .iter()
                 .filter(|e| e.state == SpecificationEntryState::Current)
@@ -120,27 +107,14 @@ impl ModelingCheckSession {
     /// Call after formal edits, before publishing any UI projection. Raw drafts
     /// and presentation changes do not advance the document input revision.
     pub fn observe_document(&mut self, document: &FlowsheetDocument) {
-        if self.identity.document_id != document.metadata.document_id {
-            self.replace_document(document);
-        } else if self.identity.input_revision != document.revision {
-            self.identity.input_revision = document.revision;
-            self.pending_workspace = None;
-            self.phase = ModelingCheckPhase::Stale;
+        if self.state.observe_document(document) {
+            self.clear_evidence();
         }
     }
 
     pub fn begin(&mut self, document: &FlowsheetDocument) -> ModelingCheckTicket {
         self.observe_document(document);
-        self.generation = self
-            .generation
-            .checked_add(1)
-            .expect("check generation exhausted");
-        self.pending_workspace = None;
-        self.phase = ModelingCheckPhase::Checking;
-        ModelingCheckTicket {
-            identity: self.identity.clone(),
-            generation: self.generation,
-        }
+        self.state.begin()
     }
 
     /// A late result cannot mutate a newer revision, check, or document session.
@@ -150,36 +124,28 @@ impl ModelingCheckSession {
         result: Result<ModelingSpecificationReport, ModelingCheckFailure>,
         document: &FlowsheetDocument,
     ) -> bool {
-        if self.pending_workspace.is_some()
-            || ticket.identity != self.identity
-            || ticket.generation != self.generation
-            || self.phase != ModelingCheckPhase::Checking
-        {
-            return false;
-        }
-        self.observe_document(document);
-        if ticket.identity != self.identity {
-            return false;
-        }
-        // An explicitly supplied report has no session-owned package metadata.
-        self.package_components = None;
-        let report = match result {
-            Ok(report)
-                if report.identity == ticket.identity
-                    && report.contract_version == SPECIFICATION_CONTRACT_VERSION =>
-            {
-                report
+        let completion = self.state.finish(ticket, result, document);
+        self.apply_completion(completion, document)
+    }
+
+    fn apply_completion(
+        &mut self,
+        completion: CheckCompletion<ModelingSpecificationReport>,
+        document: &FlowsheetDocument,
+    ) -> bool {
+        let report = match completion {
+            CheckCompletion::Ignored => return false,
+            CheckCompletion::DocumentReplaced => {
+                self.clear_evidence();
+                return false;
             }
-            Ok(_) => {
-                self.phase =
-                    ModelingCheckPhase::Failed(ModelingCheckFailure::RejectedReportIdentity);
+            CheckCompletion::Failed => {
+                self.package_components = None;
                 return true;
             }
-            Err(error) => {
-                self.phase = ModelingCheckPhase::Failed(error);
-                return true;
-            }
+            CheckCompletion::Current(report) => report,
         };
+        self.package_components = None;
         let mut next: Vec<SpecificationEntry> = Vec::new();
         for problem in &report.problems {
             let key = problem.key(&report.identity);
@@ -219,7 +185,6 @@ impl ModelingCheckSession {
         }
         self.entries = next;
         self.report = Some(report);
-        self.phase = ModelingCheckPhase::Current;
         true
     }
 
@@ -234,10 +199,7 @@ impl ModelingCheckSession {
 
     pub fn refresh(&mut self, document: &FlowsheetDocument) {
         self.observe_document(document);
-        if matches!(
-            self.phase,
-            ModelingCheckPhase::NotChecked | ModelingCheckPhase::Stale
-        ) {
+        if self.state.needs_check() {
             self.recheck(document);
         }
     }
@@ -258,14 +220,11 @@ impl ModelingCheckSession {
         workspace: &rf_ui::WorkspaceState,
         components: Option<&[ComponentId]>,
     ) {
-        let changed = self.plan_generation.as_ref() != Some(workspace.flow_plan.generation());
         self.observe_document(&workspace.document);
-        if changed
-            || self.package_components.as_deref() != components
-            || matches!(
-                self.phase,
-                ModelingCheckPhase::NotChecked | ModelingCheckPhase::Stale
-            )
+        if self.package_components.as_deref() != components
+            || self
+                .state
+                .needs_workspace_check(&workspace.flow_execution_qualification())
         {
             self.recheck_workspace_for_package(workspace, components);
         }
@@ -274,12 +233,9 @@ impl ModelingCheckSession {
         &mut self,
         workspace: &rf_ui::WorkspaceState,
     ) -> WorkspaceModelingCheckTicket {
-        let ticket = WorkspaceModelingCheckTicket {
-            ticket: self.begin(&workspace.document),
-            input: workspace.flow_execution_qualification(),
-        };
-        self.pending_workspace = Some(ticket.clone());
-        ticket
+        self.observe_document(&workspace.document);
+        self.state
+            .begin_workspace(workspace.flow_execution_qualification())
     }
     pub fn finish_workspace(
         &mut self,
@@ -287,31 +243,10 @@ impl ModelingCheckSession {
         result: Result<ModelingSpecificationReport, ModelingCheckFailure>,
         workspace: &rf_ui::WorkspaceState,
     ) -> bool {
-        // Only the active check can invalidate itself. A late completion
-        // must not mark a different check or its already published report stale.
-        if self.pending_workspace.as_ref() != Some(ticket) {
-            return false;
-        }
-        self.pending_workspace = None;
-        if !ticket
-            .input
-            .same_input(&workspace.flow_execution_qualification())
-        {
-            self.phase = ModelingCheckPhase::Stale;
-            return false;
-        }
-        let result = result.and_then(|report| {
-            if report.plan_generation.as_ref() != Some(workspace.flow_plan.generation()) {
-                Err(ModelingCheckFailure::RejectedReportIdentity)
-            } else {
-                Ok(report)
-            }
-        });
-        let accepted = self.finish(&ticket.ticket, result, &workspace.document);
-        if accepted {
-            self.plan_generation = Some(workspace.flow_plan.generation().clone());
-        }
-        accepted
+        let completion =
+            self.state
+                .finish_workspace(ticket, result, &workspace.flow_execution_qualification());
+        self.apply_completion(completion, &workspace.document)
     }
     pub fn recheck_workspace(&mut self, workspace: &rf_ui::WorkspaceState) {
         self.recheck_workspace_for_package(workspace, None);
@@ -323,18 +258,13 @@ impl ModelingCheckSession {
     ) {
         let ticket = self.begin_workspace(workspace);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            workspace_report(workspace, ticket.ticket.identity.session, components)
+            workspace_report(workspace, ticket.identity().session, components)
         }))
         .map_err(|_| ModelingCheckFailure::Panicked);
         if self.finish_workspace(&ticket, result, workspace) {
             self.package_components = components.map(<[_]>::to_vec);
         }
     }
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WorkspaceModelingCheckTicket {
-    ticket: ModelingCheckTicket,
-    input: rf_ui::FlowExecutionQualification,
 }
 
 // Bootstrap also publishes remapped component IDs for legacy projects. Read the

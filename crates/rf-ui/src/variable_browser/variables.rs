@@ -4,8 +4,8 @@ use crate::state::unit_inspector::{
     unit_outlet_pressure_cannot_exceed_inlet,
 };
 use crate::{SolveSnapshotId, UnitInspectorDraftField};
-use rf_types::ComponentId;
 use rf_types::units::{ConversionError, DisplayUnitSet, MeasurementUnit, QuantityKind};
+use rf_types::{ComponentId, StreamId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum VariableField {

@@ -9,8 +9,8 @@ mod session_tests;
 
 pub use identity::{SpecificationProblemKey, SpecificationProblemReason, SpecificationTarget};
 pub use session::{
-    ModelingCheckFailure, ModelingCheckPhase, ModelingCheckSession, ModelingCheckTicket,
-    SpecificationEntry, SpecificationEntryState, WorkspaceModelingCheckTicket,
+    ModelingCheckFailure, ModelingCheckPhase, ModelingCheckSession, SpecificationEntry,
+    SpecificationEntryState,
 };
 
 use rf_flowsheet::pressure_context::DocumentPressureContext;
@@ -21,18 +21,10 @@ use rf_ui::{DocumentId, FlowsheetDocument};
 
 pub use rf_flowsheet::specifications::SPECIFICATION_CONTRACT_VERSION;
 
-/// Supplied by the owner of an open document. Reopening or replacing that
-/// document requires a new generation even when persisted ID/revision match.
-/// The open-workspace owner advances this generation on every replacement.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ModelingCheckSessionId(pub u64);
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpecificationReportIdentity {
-    pub document_id: DocumentId,
-    pub session: ModelingCheckSessionId,
-    pub input_revision: u64,
-}
+pub use rf_app::specification_check::{
+    ModelingCheckSessionId, ModelingCheckTicket, SpecificationReportIdentity,
+    WorkspaceModelingCheckTicket,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SpecificationAnalysisMethod {

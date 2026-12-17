@@ -13,20 +13,7 @@ pub use watch_list::{
 };
 
 use crate::{DocumentId, FlowsheetDocument, SolveSnapshot};
-use rf_types::{StreamId, UnitId};
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum ObjectId {
-    Unit(UnitId),
-    Stream(StreamId),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ObjectDescriptor {
-    pub id: ObjectId,
-    pub name: String,
-    pub kind: String,
-}
+pub use rf_app::flow_objects::{ObjectDescriptor, ObjectId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrowseError {
@@ -86,71 +73,20 @@ impl<'a> VariableBrowser<'a> {
 
     /// Object enumeration does not materialize variable values or the whole tree.
     pub fn objects(&self) -> Vec<ObjectDescriptor> {
-        self.document
-            .flowsheet
-            .units
-            .values()
-            .map(|u| ObjectDescriptor {
-                id: ObjectId::Unit(u.id.clone()),
-                name: u.name.clone(),
-                kind: u.kind.clone(),
-            })
-            .chain(
-                self.document
-                    .flowsheet
-                    .streams
-                    .values()
-                    .map(|s| ObjectDescriptor {
-                        id: ObjectId::Stream(s.id.clone()),
-                        name: s.name.clone(),
-                        kind: "material_stream".into(),
-                    }),
-            )
-            .collect()
+        self.document.flow_objects().collect()
     }
 
     pub fn object(&self, id: &ObjectId) -> Result<ObjectDescriptor, BrowseError> {
-        match id {
-            ObjectId::Unit(id) => self
-                .document
-                .flowsheet
-                .units
-                .get(id)
-                .map(|u| ObjectDescriptor {
-                    id: ObjectId::Unit(id.clone()),
-                    name: u.name.clone(),
-                    kind: u.kind.clone(),
-                }),
-            ObjectId::Stream(id) => {
-                self.document
-                    .flowsheet
-                    .streams
-                    .get(id)
-                    .map(|s| ObjectDescriptor {
-                        id: ObjectId::Stream(id.clone()),
-                        name: s.name.clone(),
-                        kind: "material_stream".into(),
-                    })
-            }
-        }
-        .ok_or_else(|| BrowseError::ObjectMissing(id.clone()))
+        self.document
+            .flow_object(id)
+            .ok_or_else(|| BrowseError::ObjectMissing(id.clone()))
     }
 
     /// Unit ports reference stream objects, including missing references for diagnostics.
     pub fn stream_references(&self, id: &ObjectId) -> Result<Vec<(String, ObjectId)>, BrowseError> {
-        self.object(id)?;
-        let ObjectId::Unit(id) = id else {
-            return Ok(Vec::new());
-        };
-        Ok(self.document.flowsheet.units[id]
-            .ports
-            .iter()
-            .filter_map(|p| {
-                p.stream_id
-                    .as_ref()
-                    .map(|s| (p.name.clone(), ObjectId::Stream(s.clone())))
-            })
-            .collect())
+        self.document
+            .stream_references(id)
+            .ok_or_else(|| BrowseError::ObjectMissing(id.clone()))
     }
 
     pub fn read(&self, id: &VariableId) -> Result<VariableDescriptor, BrowseError> {

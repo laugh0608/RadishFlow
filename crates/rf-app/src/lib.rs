@@ -2,12 +2,14 @@
 
 mod command_history;
 mod document_session;
+pub mod flow_objects;
 mod flow_origin;
 mod flow_run;
 mod input_version;
 mod result_guard;
 pub mod result_query;
 mod solve_session;
+pub mod specification_check;
 mod stream_input;
 mod unit_input;
 

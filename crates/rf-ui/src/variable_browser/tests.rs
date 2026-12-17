@@ -4,7 +4,7 @@ use crate::{
     StreamStateSnapshot,
 };
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
-use rf_types::{ComponentId, PortDirection, PortKind};
+use rf_types::{ComponentId, PortDirection, PortKind, StreamId, UnitId};
 
 fn document() -> FlowsheetDocument {
     let mut flow = Flowsheet::new("browser");
@@ -43,6 +43,50 @@ fn document() -> FlowsheetDocument {
         flow,
         DocumentMetadata::new("doc-browser", "Browser", std::time::UNIX_EPOCH),
     )
+}
+
+#[test]
+fn port_lookup_keeps_dangling_references_in_port_order_and_reports_missing_objects() {
+    let mut document = document();
+    let unit = UnitId::new("heater");
+    let ports = &mut document.flowsheet.units.get_mut(&unit).unwrap().ports;
+    for (name, stream) in [
+        ("unused", None),
+        ("branch", Some("deleted")),
+        ("again", Some("s")),
+    ] {
+        ports.push(UnitPort::new(
+            name,
+            PortDirection::Outlet,
+            PortKind::Material,
+            stream.map(StreamId::new),
+        ));
+    }
+    let app = crate::AppState::new(document);
+    let before = app.clone();
+    let browser = VariableBrowser::from_workspace(&app.workspace);
+    let stream = ObjectId::Stream("s".into());
+    let missing = ObjectId::Stream("deleted".into());
+    assert_eq!(
+        browser.stream_references(&ObjectId::Unit(unit)),
+        Ok(vec![
+            ("inlet".into(), stream.clone()),
+            ("branch".into(), missing.clone()),
+            ("again".into(), stream.clone())
+        ])
+    );
+    assert_eq!(browser.stream_references(&stream), Ok(vec![]));
+    for id in [missing, ObjectId::Unit("deleted".into())] {
+        assert_eq!(
+            browser.object(&id),
+            Err(BrowseError::ObjectMissing(id.clone()))
+        );
+        assert_eq!(
+            browser.stream_references(&id),
+            Err(BrowseError::ObjectMissing(id))
+        );
+    }
+    assert_eq!(app, before);
 }
 
 fn id(
