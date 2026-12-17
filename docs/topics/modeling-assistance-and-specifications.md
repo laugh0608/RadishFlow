@@ -114,7 +114,7 @@
 | [readiness](../../apps/radishflow-studio/src/studio_modeling_readiness.rs)：`studio_modeling_run_blocker`、`required_unit_parameters` | 只返回首个任务；连接错误 / 循环时让正式求解给出诊断；非 Feed 必需参数以 `Option::None` 判断 | 缺少完整检查范围、结构化字段依据及统一报告；无参数值 / 压力约束的完整运行前汇总 |
 | [单元定义与执行](../../crates/rf-unitops/src/lib.rs)：`builtin_unit_spec`、`UnitOperation::run` | 六类 canonical ports；底层 Mixer 缺 P 使用最低入口 P，Flash 缺 T/P 使用入口值 | 应用“必须显式指定”属于建模策略，不能下沉后破坏底层兼容；Heater / Valve 的模板回退同理 |
 | [求解步骤](../../crates/rf-solver/src/lib.rs)：`validate_step_parameters`、`instantiate_operation` | 实际 consumed streams 上检查压力上限；Feed 参数覆盖源模板；已有结构化单位 / 流股 / 端口诊断 | 参数错误多为 `solver.step.parameter`，字段原因尚未细分；规则与 UI 存在重复，复用时须保留原失败阶段 |
-| [输入校验](../../crates/rf-ui/src/state/unit_inspector.rs)：`inlet_pressure_limit`；[变量描述](../../crates/rf-ui/src/variable_browser/variables.rs) | UI 压力上限取文档入口流股；变量区分 `DocumentInput`、`StreamTemplate`、`SolveResult` | 文档模板值不能直接视为真实上游结果；缺入口时的局部判断不能冒充完整通过 |
+| [原检查器](../../crates/rf-ui/src/state/unit_inspector.rs)与[变量描述](../../crates/rf-ui/src/variable_browser/variables.rs) | 当时上限取文档入口流股，变量区分指定值、模板与求解结果 | 模板不能等同上游结果，缺入口时局部判断不能算完整通过 |
 | [连接校验](../../crates/rf-flowsheet/src/lib.rs)：`validate_connections` | 端口签名、未绑定、失效引用、一股一源一汇、孤立流股等稳定代码 | 首批复用首个拓扑错误并标明未完成范围，不承诺一次列出全部拓扑错误；环路仍归 solver 策略限制 |
 | [创建候选](../../apps/radishflow-studio/src/studio_local_rules.rs)：`default_source_stream` | 创建 Feed 出口候选含 298.15 K、101325 Pa、1 mol/s；已有组分时给等分组成，接受候选后进入文档 | 当前没有逐字段持久化“人工确认”标记，不能从数值推断用户亲自录入或重新要求全部旧项目确认 |
 | [运行编排](../../apps/radishflow-studio/src/app_facade.rs)、[CLI](../../apps/radishflow-studio/src/headless/mod.rs) | GUI / CLI 已共用应用运行入口；CLI 返回一个 blocked error 或 failure diagnostic | 共享执行不等于已有完整规格报告；首批不增加 CLI 协议字段、命令或问题数组 |
@@ -302,7 +302,7 @@ UI 复用 Run Panel / Inspector 定位路径，增加局部可扫描问题入口
 | [`rf-flowsheet::pressure_context`](../../crates/rf-flowsheet/src/pressure_context.rs) | 从 canonical 上游连接解析 Feed 源输入 / 显式参数，保留两股输入、来源与缺口；不使用中间模板或结果。flowsheet 公开共享规格契约供已有消费者使用，未新增依赖 |
 | [`rf-solver::parameter_checks`](../../crates/rf-solver/src/parameter_checks.rs) 与 `sequential_execution_order` | 复用规则及真实 consumed streams，保留原失败代码、文案与目标顺序；只读结构检查与执行共用原求解策略 |
 | [`modeling_specifications`](../../apps/radishflow-studio/src/modeling_specifications/mod.rs) | 文档 / 调用方会话代次 / 输入修订、规则版本、SI 证据、类型化问题及检查覆盖；完整集合按稳定顺序返回。缺上游必需压力标未检查，结构 DOF / 数值可解性标未分析 |
-| [`readiness`](../../apps/radishflow-studio/src/studio_modeling_readiness.rs) 与 [`unit_inspector`](../../crates/rf-ui/src/state/unit_inspector.rs) | 旧首任务为共享事实的兼容投影；Inspector / 变量写入共用参数与有来源压力校验，缺上下文仅接受局部标量，不宣称关系通过 |
+| [运行前检查](../../apps/radishflow-studio/src/studio_modeling_readiness.rs)与[单元输入](../../crates/rf-ui/src/state/unit_inputs.rs) | 旧首任务保留共享事实的兼容投影。检查器与变量读写共用参数清单和正式入口压力依据，缺上下文时只校验局部标量 |
 
 | 验收范围 | I1 自动证据 | 仍保留的边界 |
 | --- | --- | --- |

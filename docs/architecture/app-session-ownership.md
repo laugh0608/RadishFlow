@@ -10,7 +10,7 @@
 
 Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio_gui_shell/mod.rs) 用壳内 `AppState` 区分 `Failed` 与 `Ready`。进入 Ready 后，沿 `platform_host` 到 [`StudioRuntime.session`](../../apps/radishflow-studio/src/studio_runtime.rs)，最终由 [`BootstrapSession.app_state`](../../apps/radishflow-studio/src/bootstrap/mod.rs) 持有可编辑的 **`rf_ui::AppState`**。窗口模型、命令回执、运行时快照和结果表只读投影。事务候选可以临时复制，操作成功才替换原值，不能让两个入口各自维护可写工程。
 
-下表按现有结构列字段。相关字段合并列出，混合状态分别说明业务值和界面值的归属。目标所有者“工程”指一次打开会话，“应用”指跨工程的任务或服务，“界面”指桌面壳及其展示模型。`rf-app` 管理工程文档、命令历史与回放、运行身份和接收规则，完整会话仍由 Studio 和 `rf-ui` 管理。下文的重开默认指可编辑工程成功替换，取消与失败见[打开顺序](#打开顺序与失败边界)。
+工程指一次打开会话，应用包括跨工程任务与服务，界面包括桌面壳和展示模型。`rf-app` 管理文档事务、输入校验、运行接收、结果资格、对象与变量读取及规格检查状态。Studio 与 `rf-ui` 仍管理完整会话。重开指成功替换可编辑工程，取消与失败见[打开顺序](#打开顺序与失败边界)。
 
 ## rf-ui 字段表
 
@@ -123,7 +123,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 ## 草稿提交与放弃
 
-- **编辑和提交。** [检查器](../../crates/rf-ui/src/state/stream_inspector.rs)校验目标与字段。[数值提交](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)核对变量和代次，解析 SI 值、验证后执行正式命令，成功才移除草稿。值未变不制造历史。输入无效或已过期时保留编辑。取消字段编辑只放弃相应草稿。
+- **编辑和提交。** [检查器](../../crates/rf-ui/src/state/stream_inspector.rs)校验目标与字段。[数值提交](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)核对变量和编辑版本，解析 SI 值并验证。候选流程与原流程相同才跳过历史。继承值改为同值指定仍是变更。无效或过期时保留编辑，取消只放弃对应草稿。
 - **运行和保存。** 文档、计划、显示、设备、关注清单任一脏，或检查器、设备编辑器、计划任一有待提交输入，都需离开确认。数值仅按 pending 计数。组成草稿 `1e-` 阻止新算，不替换已提交输入的快照。保存正式内容不会自动应用草稿。[计划草稿](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)可另行阻止结果输出。
 - **历史、删除与修复。** [确认操作](../../apps/radishflow-studio/src/confirmed_input_action.rs)核对输入检查点。删除还核对当前目标且只放弃该对象相关草稿，历史和修复覆盖全部检查器草稿，修复另验失败与动作。候选上先移除受影响输入再执行命令，操作失败或文档修订未变均保留原状。
 - **离开工程。** 用户确认放弃只允许继续尝试打开。若检查点失配，更新提示并等待重新确认。直到候选可替换时才丢弃旧工作区。保存预览的 `ProjectDraftCheckpoint` 仅覆盖检查器、计划草稿和设备编辑器，不能取代完整的离开检查点。
@@ -172,9 +172,9 @@ cargo test --locked --offline -p radishflow-studio --test headless_cli shared_fl
 | --- | --- |
 | 文档 | [rf-app](../../crates/rf-app/src/lib.rs) 定义 `DocumentId`、`DocumentMetadata`、`FlowsheetDocument` 和 `DateTimeUtc`（`SystemTime`）。[rf-ui](../../crates/rf-ui/src/lib.rs) 直接重导出相同类型，工作区只持有一份可写文档 |
 | 新建与重开 | [空白工程](../../apps/radishflow-studio/src/bootstrap/seed.rs)用 `new` 从 r0 开始，初始时间相同。可编辑 v1–v4 由 [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 将解码后的流程、全部元数据与磁盘修订一次交给 `from_revision`。文档元数据版本和工程文件版本分别保留，装载不生成命令或编辑时间 |
-| 正式修改 | [工作区](../../crates/rf-ui/src/state.rs)提交命令用 [`commit_command`](#文档提交边界)，回放用 [`replay_command`](#文档历史回放)。两者成功时都推进一次修订，按传入时间更新 `updated_at`，保留文档身份及创建时间 |
+| 正式修改 | [工作区](../../crates/rf-ui/src/state.rs)现经 [`DocumentSessionMut`](../../crates/rf-app/src/document_session.rs)完成[提交](#文档提交边界)与[回放](#文档历史回放)。变更时推进一次修订、更新 `updated_at` 并撤销旧输入资格，保留文档身份和创建时间 |
 | 依赖 | Studio 与 `rf-ui` 直接依赖 `rf-app`，后者只直接依赖 `rf-model`。文件解码在 `rf-store`，版本与能力判定、[只读查询](../../apps/radishflow-studio/src/headless/v3/query.rs)、设备及 H3 路径未迁移 |
-| 本批保留 | 现行命令与历史、草稿、变量查询、后台所有者、资格与快照留在原处。选路、布局、最近项目、确认弹窗、面板和焦点继续由壳处理。工程格式、CLI 协议、求解及授权行为不变 |
+| 首批保留 | 当时只迁文档构造与修订。后续迁移见[进展与待办](#接下来的事项)。选路、布局、最近项目、弹窗、面板和焦点仍由壳处理 |
 
 [文档测试](../../crates/rf-app/tests/document.rs)覆盖新建、恢复、替换。[装载回归](../../apps/radishflow-studio/src/document_lifecycle_driver/presentation_tests.rs)用创建与更新时间不同的 v2 工程验证旧导出路径、已存修订、历史、脏状态及文件字节。在仓库根目录执行下列命令，再跑[重开清单](#双进料重开回归清单)和全仓检查。
 
@@ -223,7 +223,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 ### 第二批实施边界
 
 - **应用层。** [FlowRunAcceptance](../../crates/rf-app/src/flow_run.rs) 由工作区持有，管理会话、输入、接收代次与待接收的运行。每次 `prepare` 签发独立的 `FlowRunId` 和不可克隆的 `FlowRunTicket`。`revoke_run` 只撤销匹配的任务。身份不序列化，`rf-app` 仍只直接依赖 `rf-model`。
-- **计划与结果。** [rf-ui](../../crates/rf-ui/src/lib.rs) 保留原导出路径。[计划状态](../../crates/rf-ui/src/flow_plan.rs)用 `rf_app::FlowPlanGeneration` 区分已应用计划和草稿的各次变化。配置、历史和冻结输入仍在原处。[FlowRunReceipt](../../crates/rf-ui/src/flow_run.rs) 独占一份应用层凭据，保留[结果来源](../../crates/rf-ui/src/result_query.rs)的固有方法。仅克隆查询资格不会取得发布权。
+- **计划与结果。** [rf-ui](../../crates/rf-ui/src/lib.rs) 保留原导出。[计划状态](../../crates/rf-ui/src/flow_plan.rs)用 `FlowPlanGeneration` 区分计划与草稿代次。[FlowRunReceipt](../../crates/rf-ui/src/flow_run.rs) 独占应用层凭据。[结果来源](../../crates/rf-app/src/flow_origin.rs)由 `rf-app` 判定，查询资格不授予发布权。
 - **宿主。** [离开检查点](#projectdeparturecheckpoint)仍依赖输入、显示、设备和清单类型，整体下移会反向依赖 `rf-ui`。弹窗、宿主换入、线程与退出回收、设备及物料衡算、CLI 协议和工程文件均维持原状。
 
 [独立测试](../../crates/rf-app/tests/flow_run.rs)覆盖首个失配原因、拒绝后重复提交、旧回执与旧取消均不清新任务。另有编译失败测试约束凭据不可克隆。跨层复验包含[计划编辑](../../crates/rf-ui/src/flow_plan/tests.rs)、[执行与发布](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)、[双进料重开](#双进料重开回归清单)和上表各入口。见[迁移前后对照](../devlogs/2026-12/2026-W51.md#2026-12-15-离开检查与运行回执迁移评审)。
@@ -275,7 +275,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 [WorkspaceState](../../crates/rf-ui/src/state.rs) 用 [`DocumentSessionMut`](../../crates/rf-app/src/document_session.rs) 在一次操作中独占借用当前文档、命令历史和 `FlowRunAcceptance`。`commit` 记录正式命令，`commit_input` 先跳过相同输入，`replay` 按方向回放历史。仅推进文档修订的操作才更新正式输入身份、清除待接收运行。工作区随后使画布交互失效并通知求解会话。见[会话回归](../../crates/rf-app/tests/document_session.rs)。
 
 - `commit_document_change` 先分配[对象身份](../../crates/rf-ui/src/state/object_identities.rs)并保留修改前后的单元与流股 ID。身份冲突时不提交。成功后只保留数值编辑并刷新。
-- [输入事务](../../crates/rf-ui/src/state/input_commands.rs)准备候选值并调用 `commit_input`。仅在变化时刷新数值编辑。相同值保留修订、重做分支与待接收运行。[检查器](../../crates/rf-ui/src/state/stream_inspector.rs)删除已有组成项时直接记录命令并处理所属草稿。
+- [输入事务](../../crates/rf-ui/src/state/input_commands.rs)调用 `commit_input`。候选流程未变时保留修订、重做分支与待接收运行，有变更才刷新数值编辑。[检查器](../../crates/rf-ui/src/state/stream_inspector.rs)删除已有组成项时直接记录命令并处理所属草稿。
 
 见[文档测试](../../crates/rf-app/tests/document.rs)、[工作区提交回归](../../crates/rf-ui/tests/document_commit.rs)和[迁移前后测量](../devlogs/2026-12/2026-W51.md#2026-12-15-文档提交与历史记录)。
 
@@ -341,13 +341,11 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ## 接下来的事项
 
-- [x] 流股规则和求解状态转换已迁入 `rf-app`，覆盖相同值、过期编辑、批量失败与清空结果。
-- [x] 单元出口温压、分流比例及继承值的校验与同步已接入应用层。
-- [x] 迁移流程结果资格，按[对照场景](#求解会话迁移的对照场景)复核来源、诊断和只读性。
-- [x] [动作守卫](../reference/solve-snapshot-results.md#结果动作重验)已迁入 `rf-app`。重开、替换结果或重复失败会拒绝旧动作，历史重选不改变当前结果。
+- [x] `rf-app` 已接入流股与单元输入校验、出口温压同步和求解状态转换。
+- [x] 已按[对照场景](#求解会话迁移的对照场景)验证结果来源、诊断与[动作守卫](../reference/solve-snapshot-results.md#结果动作重验)。重开、结果替换或重复失败拒绝旧动作。
 - [x] [对象枚举、查找与端口引用](../../crates/rf-app/src/flow_objects.rs)已迁入 `rf-app`，保留悬空流股 ID。
 - [x] [规格检查状态](../../crates/rf-app/src/specification_check.rs)按本次请求和正式输入接收。迟到回执不影响新检查，同修订分支不共用报告、预览与忽略标记。
-- [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、出口模板和当前结果，过期值不可读。
-- [x] 单元变量只读指定值，校验与显示共用入口上限。
-- [ ] 按[查询评审](overview.md#变量与规格查询迁移评审)对照稳定引用。
+- [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
+- [ ] 按[稳定引用对照](../topics/variable-browser/stable-references.md#接下来的事项)核实改名、删除重建、撤销重做和保存重开时的创建身份。
+- [ ] 对齐关注清单、工程查询与 CLI v8 的错误顺序、来源和结果资格，再[评审共享判断](overview.md#变量与规格查询迁移评审)。
 - [ ] 用[双进料清单](#双进料重开回归清单)持续验证默认桌面及纯 CLI 构建。独立构建和共享文档事务只覆盖完整工程会话的一部分。

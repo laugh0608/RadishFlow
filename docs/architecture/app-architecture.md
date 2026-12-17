@@ -516,8 +516,8 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
-1. `rf-ui` 复核字段版本与冲突，生成候选命令。`rf-app` 校验流股输入，按领域规则复核单元规格并同步出口。
-2. `rf-app` 的 `commit_input` 跳过相同值。提交时推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
+1. `rf-ui` 复核字段版本与冲突，生成候选命令。`rf-app` 校验流股和单元输入。
+2. `commit_input` 比较完整候选流程。有变化才推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
 3. `SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
 4. 写入本身不求解。Active 模式由运行入口消费待处理请求，显式调用方另行运行。
 
@@ -572,7 +572,7 @@ pub struct StepSnapshot {
 - 写回文档后再决定是否触发结构检查与自动求解
 - 物性包和工程组分属于文档输入，空白项目不自动补齐。流股只能从 `Flowsheet.components` 添加组分。空组成定位到添加区或选组分提示，已有组成定位到首个分数字段。定位请求当次处理，避免添加后抢焦点。
 - 流股 T/P/F 和组成分数通过草稿提交。Feed 组成为空会阻止运行。已归一但缺少包要求的组分时，可在 Feed 步骤失败。结构化组成目标用于[定位原流股](../topics/runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位)。下游 `solver.step.stream_input` 仍携带流股与入口目标。
-- Feed 提交源温压，Flash Drum 提交闪蒸温压，Heater / Cooler 提交出口温压，Mixer、Valve 提交出口压力。`SetUnitParameter` 同步出口模板。Mixer / Heater / Cooler / Valve 出口压力不高于入口。缺显式参数时，同值也须正式提交。
+- Feed 提交源温压，Flash Drum 提交闪蒸温压，Heater 与 Cooler 提交出口温压，Mixer 与 Valve 提交出口压力。温压同步出口模板，Splitter 的分流比例只写参数。Mixer、Heater、Cooler 和 Valve 的出口压力受入口约束。继承值转同值指定也须提交。
 - 数值会话持有原文、单位与全精度候选。SI 提交结束目标会话并重验其余字段。基线变化时，按[输入重验规则](../topics/units/input-drafts-and-interactions.md#提交与重验事务)结束仅获焦的空会话，保留实际编辑及本地历史。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
 - 流程运行、自动重算和独立物料衡算按 `InspectorDraftState::pending_count()` 判断未提交输入。字段校验失败本身不代表存在草稿。
 - `PendingInspectorDrafts` 保留当前页并提示草稿位置。若 `FlowResultView::Failed` 仍有效，面板保留原诊断与恢复动作。同步运行仅在 `Completed` 且 `applied` 时按结果切换标签。
@@ -794,11 +794,10 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 ### 接下来事项
 
 - [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
-- [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
-- [x] [文档历史回放](app-session-ownership.md#文档历史回放)已迁入 `rf-app`。工作区保留草稿保护与界面刷新。
-- [x] [普通命令和检查器提交](app-session-ownership.md#文档提交边界)共用修订与历史记录逻辑。
-- [x] [输入确认、纯 CLI 和共享文档事务](app-session-ownership.md#下一批应用层迁移评审)已验。
-- [x] `rf-app` 负责结果守卫、单元与流股变量查询及规格检查状态。
+- [x] `rf-app` 已接入[命令历史](app-session-ownership.md#文档命令历史迁移评审)与[回放](app-session-ownership.md#文档历史回放)，工作区保留草稿保护与界面刷新。
+- [x] 普通命令与检查器共用[文档事务](app-session-ownership.md#文档提交边界)，已验输入确认和纯 CLI。
+- [x] `rf-app` 负责结果守卫、单元与流股变量读取及规格检查状态。
+- [ ] 先[对照稳定引用](../topics/variable-browser/stable-references.md#接下来的事项)的当前与已保存身份，再评审共享范围。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

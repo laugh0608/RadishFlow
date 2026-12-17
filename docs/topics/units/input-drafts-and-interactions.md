@@ -118,7 +118,7 @@ UD-06 已接受沿用正式事务的精确结构同值判断，不增加全局 e
 
 ### 编辑会话与解析结果
 
-`rf-ui::NumericEditSession` 成为温度 / 压力 / 摩尔流量的唯一原文所有者，以 `DraftValue::Numeric` 存入既有 Inspector 字段索引；每个会话携带工程级 `VariableId`，事件和提交同时核对身份与代次，不以显示标签判断量。名称与组成仍使用原草稿类型，无第二份数值文本副本。
+`rf-ui::NumericEditSession` 统一持有温度、压力、摩尔流量和分流比例的输入原文。会话以 `DraftValue::Numeric` 存入 Inspector 字段索引，携带 `VariableId`。控件事件核对变量和代次，跨事务比较还核对编辑身份。名称与组成沿用原草稿类型。
 
 | 已实现类型 / 接口 | 职责与约束 |
 | --- | --- |
@@ -150,7 +150,7 @@ UD-06 已接受沿用正式事务的精确结构同值判断，不增加全局 e
 
 会话基线重定位不代表用户重新编辑；本地 Undo 恢复旧文本后必须在当前领域状态下再验，不能恢复历史中的“有效”标记冒充当前有效。作用域内精确相等仍采用正式结构比较；继承值变指定值交正式命令判定。非 Inspector 的 `VariableWriteRequest` 保持 SI、expected_revision 和 PendingDrafts 语义，不增加悄悄丢草稿的选项。
 
-VB2 关注清单批量页复用同一 U2 文本、单位和本地历史。文本框内的 Enter 不提交字段，Escape 离开字段并保留草稿。整批检查通过后须显式应用，按正式输入和草稿代次重验，通过才消费所选草稿并提交一次工程变更。现有 Inspector「应用全部」仍按下文的有效项提交规则工作。 [VB2 批量首片](../../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片实现提案)
+VB2 关注清单批量页复用 U2 文本、单位和本地历史。文本框内 Enter 不提交，Escape 离开并保留草稿。显式应用前重验正式输入身份、所选变量的范围、顺序和对应编辑版本。通过才消费所选草稿并提交一次变更。Inspector「应用全部」仍按有效项提交。[VB2 批量首片](../../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片实现提案)
 
 ### 三类历史与离开保护接线
 
@@ -158,7 +158,7 @@ VB2 关注清单批量页复用同一 U2 文本、单位和本地历史。文本
 
 Undo / Redo 在数值会话内只处理一次，普通名称等文本由编辑框处理。单位菜单关联原字段会话，Escape 先关闭弹出层。命令面板、模态确认和弹出菜单关闭后，焦点在[进料差异行](../unitops/feed-source.md#显式选包与进料补零)等非文本按钮时可用平台 Primary 快捷键撤销或重做工程操作。呈现历史由设置区独立处理，作用域和保存比较见[呈现状态提案](unit-sets-and-persistence.md#呈现状态与保存事务)。
 
-Studio [确认放弃输入](../../../apps/radishflow-studio/src/confirmed_input_action.rs)前列出受影响的草稿。删除只涉及目标对象，工程撤销重做和受控修复检查全部待提交输入。执行前重验文档、修订和字段代次。直接调用工程历史入口时，待提交数值会先阻止回放。
+Studio [确认放弃输入](../../../apps/radishflow-studio/src/confirmed_input_action.rs)前列出受影响的草稿。删除只涉及目标对象，工程撤销重做和受控修复检查全部待提交输入。执行前重验工作区输入与编辑版本。直接调用工程历史入口时，待提交数值会先阻止回放。
 
 [确认事务](../../../crates/rf-ui/src/state/input_discard.rs)在独立副本上移除获准放弃的输入，只有操作成功且文档修订变化才发布。无条目、缺目标快照或操作失败均保留原输入。[切换工程与关闭](../../architecture/app-session-ownership.md#第三批实施边界)还要核对计划、呈现、设备、关注清单、保存基线及原生路径。取消、读取或保存失败保留原工作区草稿。普通保存本身不要求放弃草稿。
 
@@ -189,7 +189,7 @@ Studio [确认放弃输入](../../../apps/radishflow-studio/src/confirmed_input_
 
 2026-10-02 按既定交互范围接通。工程 Undo / Redo 和模型修复保守列出整个工程的待提交输入；对象删除只放弃目标对象的输入，其他对象的原文、输入单位和本地历史保留，数值会话重新校验。菜单、平台快捷键及修复按钮进入同一确认路径，不把纯定位动作当作写入。
 
-[InputEditCheckpoint](../../../crates/rf-ui/src/state/input_discard.rs) 核对工程身份、revision、数值会话代次及其余草稿内容；[受控动作](../../../apps/radishflow-studio/src/confirmed_input_action.rs) 另核对删除选择或当前修复动作。放弃与目标事务在隔离的应用状态上执行，仅成功的工程变更一起发布；取消、过期确认、无可撤销项、目标消失与准备失败不修改当前工作区。对象删除保留范围外的名称 / 组成草稿，不沿用底层工程变更对旧草稿的清理结果。
+[InputEditCheckpoint](../../../crates/rf-ui/src/state/input_discard.rs) 核对打开会话、文档、修订、正式输入身份、数值编辑版本及其他草稿内容。独立快照只能比较，不能授权放弃。[受控动作](../../../apps/radishflow-studio/src/confirmed_input_action.rs)另核对删除选择或当前修复动作。放弃与目标事务在隔离副本执行，成功才一起发布。取消、过期、无可撤销项、目标消失或准备失败均保留工作区。对象删除保留范围外的名称和组成草稿。
 
 [原生离开保护](../../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs) 列出对象、字段、原文和输入单位；打开 / 新建 / 关闭沿用原入口，同时核对呈现状态、保存基线与路径，变化后重新确认。未关闭的单位设置需先应用或取消；个人默认损坏后的延迟新建也在替换工程前重验。普通保存仍不提交或放弃字段输入，失败打开保持当前工程。
 

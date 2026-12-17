@@ -144,7 +144,7 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [内置规则适配](../../crates/rf-ui/src/state/unit_inputs.rs)把同一份字段清单交给变量浏览器、参数动作与 [Studio 检查器](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)。浏览器读取一组单元变量时，只解析一次入口压力依据，用于校验与上限显示。缺少任一必要入口时不推断上限。提交仍须依当前文档重验。七类内置单元的标签、编辑与 CLI 投影留在调用侧。见[跨入口回归](../../apps/radishflow-studio/tests/headless_cli/unit_queries.rs)。
 
-**下一批先对照稳定变量引用。** [引用解析](../../crates/rf-ui/src/variable_browser/stable_reference.rs)在读取正式字段前核对文档、对象及创建身份。[工作区身份](../../crates/rf-ui/src/state/object_identities.rs)区分本次已分配与已保存的身份。用同一工程对照观察清单、工程字段和 [CLI v8](../../apps/radishflow-studio/tests/headless_cli/v8.rs)，覆盖改名、删除重建、撤销重做、保存重开和部分失败。先验证错误顺序与结果资格，再评审哪些判断适合抽离。保持 `rfvar:1`、文件格式及依赖不变。
+**下一批先对照[稳定变量引用](../topics/variable-browser/stable-references.md#接下来的事项)。** [引用解析](../../crates/rf-ui/src/variable_browser/stable_reference.rs)在读取正式字段前核对文档、对象及创建身份。[工作区身份](../../crates/rf-ui/src/state/object_identities.rs)区分本次已分配与已保存的身份。用同一工程对照关注清单、工程查询和 [CLI v8](../../apps/radishflow-studio/tests/headless_cli/v8.rs)，覆盖改名、删除重建、撤销重做、保存重开和部分失败。先验证错误顺序与结果资格，再评审哪些判断适合抽离。保持 `rfvar:1`、文件格式及依赖不变。
 
 ### Rust 与 CAPE-OPEN
 

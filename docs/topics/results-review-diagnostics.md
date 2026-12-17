@@ -12,7 +12,7 @@
 
 ## 专题目标
 
-- 流程结果审阅只从 `FlowResultView::Current` 读取 `FlowResultRecord` 数值。工作区查询核对会话、修订与执行计划，过期结果提供状态及来源说明。
+- 流程结果只从 `FlowResultView::Current` 读取 `FlowResultRecord` 数值。`rf-app` 核对会话、文档、修订、正式输入身份及执行计划。过期时仅提供状态和可用来源。
 - stream / unit 定位、模块结果、底部结果表和状态汇总使用同一套 snapshot / review summary / command 口径。
 - 诊断和 recovery action 指向可修复对象，不用 UI 私有状态掩盖真实失败。
 
@@ -383,7 +383,7 @@ CLI v1 / v2 / v3、FFI 与工程 schema 保持现状；AF5b 不增加 CLI 保存
 
 ### 实现与非目标
 
-- `FlowResultReview` 从共享查询建立拥有数据的只读投影；`FlowResultGuard` 将原结果来源、快照序号或失败诊断作为会话内守卫，导航和写前重新查询。模块 / 流股 / 单元 / 失败动作携带守卫，目标不存在时禁用并说明。
+- `FlowResultReview` 持有只读投影。导航、复制和导出前，[FlowResultGuard](../../crates/rf-app/src/result_guard.rs)重新核对来源。成功还须匹配快照 ID、序号与载荷类型，失败须匹配诊断。目标不存在时禁用并说明。
 - 设备 `EquipmentResultGuard` 按工况来源及状态重验；无关工况编辑不撤销本工况动作。历史尺寸与校核均移入默认收起且禁止定位的历史依据区。
 - RunId / CalculationId 为会话内不透明身份，不提供跨运行数字编号或内存地址。技术详情 / 输出明确记录“已记录、会话内、不序列化”，其余可审阅证据写出真实值；它们不是持久化回放令牌。
 - 自动回归、静态设计和原生验证分别留痕；最终证据见 [W44](../devlogs/2026-10/2026-W44.md)。
