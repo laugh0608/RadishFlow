@@ -622,6 +622,53 @@ fn flow_query_rejects_foreign_snapshots_and_keeps_stale_origin_without_values() 
 }
 
 #[test]
+fn local_publication_reusing_snapshot_numbers_invalidates_old_output() {
+    let mut app = app();
+    let snapshot = |message| {
+        rf_ui::SolveSnapshot::new(
+            "same-id",
+            0,
+            1,
+            rf_ui::RunStatus::Converged,
+            rf_ui::DiagnosticSummary::new(0, rf_ui::DiagnosticSeverity::Info, message),
+        )
+    };
+    app.store_snapshot(snapshot("first"));
+    let guard = crate::FlowResultReview::capture(&app.workspace)
+        .guard
+        .unwrap();
+    assert!(guard.is_current(&app.workspace.clone()));
+    app.store_snapshot(snapshot("replaced"));
+    let current = crate::FlowResultReview::capture(&app.workspace);
+    assert!(current.origin.unwrap().execution().is_none());
+    assert!(current.guard.unwrap().is_current(&app.workspace));
+    assert!(!guard.is_current(&app.workspace));
+}
+
+#[test]
+fn local_publication_repeating_failure_invalidates_old_repair() {
+    let mut app = app();
+    let summary =
+        rf_ui::DiagnosticSummary::new(0, rf_ui::DiagnosticSeverity::Error, "same failure");
+    app.record_failure(0, rf_ui::RunStatus::Error, summary.clone());
+    let old = crate::FlowResultReview::capture(&app.workspace)
+        .guard
+        .unwrap();
+    assert!(old.is_current_failure(&app.workspace));
+    app.record_failure(0, rf_ui::RunStatus::Error, summary);
+    let before = app.clone();
+    assert!(!old.is_current_failure(&app.workspace));
+    assert!(!old.is_current(&app.workspace));
+    assert!(
+        crate::FlowResultReview::capture(&app.workspace)
+            .guard
+            .unwrap()
+            .is_current_failure(&app.workspace)
+    );
+    assert_eq!(before, app);
+}
+
+#[test]
 fn failure_query_is_qualified_and_late_failure_cannot_replace_new_evidence() {
     use rf_ui::result_query::FlowResultView;
     let mut app = app();

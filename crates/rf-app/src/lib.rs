@@ -5,6 +5,7 @@ mod document_session;
 mod flow_origin;
 mod flow_run;
 mod input_version;
+mod result_guard;
 pub mod result_query;
 mod solve_session;
 mod stream_input;

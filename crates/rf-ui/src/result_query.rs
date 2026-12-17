@@ -17,6 +17,18 @@ impl FlowResultMetadata for crate::FlowSnapshotHeader {
     }
 }
 
+impl rf_app::result_query::FlowActionSnapshot for crate::FlowResultRecord {
+    type Kind = std::mem::Discriminant<Self>;
+
+    fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    fn payload_kind(&self) -> Self::Kind {
+        std::mem::discriminant(self)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FlowFailureEvidence {
     SinglePhaseRecycle(std::sync::Arc<rf_solver::single_phase_recycle::SinglePhaseRecycleFailure>),

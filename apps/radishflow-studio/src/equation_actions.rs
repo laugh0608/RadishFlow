@@ -89,7 +89,7 @@ fn candidate(
 ) -> RfResult<(&SolvedSplitFraction, &EquationOptions, FlowResultGuard)> {
     let w = &app.workspace;
     let FlowResultView::Current {
-        snapshot: FlowResultRecord::EquationOriented(s),
+        snapshot: record @ FlowResultRecord::EquationOriented(s),
         ..
     } = w.flow_result()
     else {
@@ -114,7 +114,7 @@ fn candidate(
             "result and released parameter do not match",
         ));
     }
-    let guard = FlowResultGuard::from_snapshot(&FlowResultRecord::EquationOriented(s.clone()))
+    let guard = FlowResultGuard::from_snapshot(record)
         .ok_or_else(|| RfError::invalid_input("execution identity is missing"))?;
     Ok((solved, o, guard))
 }

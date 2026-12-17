@@ -341,7 +341,7 @@ Q1、Q3 及流程与设备关联的验收采用两组样本。一组针对已知
 | 结果查询 | `WorkspaceState::flow_result`、`EngineeringSession::query_case_result` 提供资格、冻结来源及原因；CLI v3 已消费 | GUI 从同一查询建立展示投影，避免自行拼出另一套 Current 判定 |
 | 流程结果展示 | `StudioGuiRuntimeSnapshot` 携带快照；`StudioGuiWindowSolveSnapshotModel` 保留数值、步骤、诊断和显示单位 | 新增执行来源 / 未记录原因；Stale / Failed / Missing 有同源摘要，正式结果区只消费 Current |
 | 设备历史 | Sizing 目前将历史候选置灰但仍显示尺寸；Rating、矩阵已有独立资格与输出规则 | 保留历史证据能力，移动至显式“历史依据”折叠区；旧数值不再与当前候选同区呈现，不撤销既有历史审阅能力 |
-| 诊断定位 | 流程已有命令动作，设备已有 `IssueTarget` 与正式选择入口 | 点击时重验所属会话、结果身份和目标；失败 / 目标消失 / 同 ID 重开有明确拒绝，导航不提交草稿 |
+| 诊断定位 | 流程已有命令动作，设备已有 `IssueTarget` 与正式选择入口 | 点击时[重验结果动作](../reference/solve-snapshot-results.md#结果动作重验)并检查目标。目标消失或同 ID 重开时拒绝定位，导航不提交草稿 |
 | 流程输出 | `result_export.rs` 捕获显示模型、文本，写前比较工程 / 快照 / sequence / revision | 捕获真实结果资格和来源；写前使用领域身份复核，同 ID / revision 重开不能复用旧输出 |
 | 设备输出 | Sizing / Rating / Matrix 已有 CSV / JSON 共同行模型、计算身份、草稿与写前重验；C1 固定采纳证据已有版本 | 复用现有表和捕获机制，补冻结执行来源；当前标签与执行时标签分开，矩阵逐行保留自己的身份和状态 |
 

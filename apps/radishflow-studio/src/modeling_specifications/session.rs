@@ -47,6 +47,7 @@ pub struct ModelingCheckSession {
     identity: SpecificationReportIdentity,
     generation: u64,
     phase: ModelingCheckPhase,
+    pending_workspace: Option<WorkspaceModelingCheckTicket>,
     report: Option<ModelingSpecificationReport>,
     entries: Vec<SpecificationEntry>,
     changes: Vec<SpecificationEntry>,
@@ -64,6 +65,7 @@ impl ModelingCheckSession {
             },
             generation: 0,
             phase: ModelingCheckPhase::NotChecked,
+            pending_workspace: None,
             report: None,
             entries: Vec::new(),
             changes: Vec::new(),
@@ -122,6 +124,7 @@ impl ModelingCheckSession {
             self.replace_document(document);
         } else if self.identity.input_revision != document.revision {
             self.identity.input_revision = document.revision;
+            self.pending_workspace = None;
             self.phase = ModelingCheckPhase::Stale;
         }
     }
@@ -132,6 +135,7 @@ impl ModelingCheckSession {
             .generation
             .checked_add(1)
             .expect("check generation exhausted");
+        self.pending_workspace = None;
         self.phase = ModelingCheckPhase::Checking;
         ModelingCheckTicket {
             identity: self.identity.clone(),
@@ -146,11 +150,15 @@ impl ModelingCheckSession {
         result: Result<ModelingSpecificationReport, ModelingCheckFailure>,
         document: &FlowsheetDocument,
     ) -> bool {
-        self.observe_document(document);
-        if ticket.identity != self.identity
+        if self.pending_workspace.is_some()
+            || ticket.identity != self.identity
             || ticket.generation != self.generation
             || self.phase != ModelingCheckPhase::Checking
         {
+            return false;
+        }
+        self.observe_document(document);
+        if ticket.identity != self.identity {
             return false;
         }
         // An explicitly supplied report has no session-owned package metadata.
@@ -266,11 +274,12 @@ impl ModelingCheckSession {
         &mut self,
         workspace: &rf_ui::WorkspaceState,
     ) -> WorkspaceModelingCheckTicket {
-        let ticket = self.begin(&workspace.document);
-        WorkspaceModelingCheckTicket {
-            ticket,
-            plan: rf_ui::flow_plan::FlowPlanEditContext::capture(workspace),
-        }
+        let ticket = WorkspaceModelingCheckTicket {
+            ticket: self.begin(&workspace.document),
+            input: workspace.flow_execution_qualification(),
+        };
+        self.pending_workspace = Some(ticket.clone());
+        ticket
     }
     pub fn finish_workspace(
         &mut self,
@@ -278,7 +287,16 @@ impl ModelingCheckSession {
         result: Result<ModelingSpecificationReport, ModelingCheckFailure>,
         workspace: &rf_ui::WorkspaceState,
     ) -> bool {
-        if !ticket.plan.is_current(workspace) {
+        // Only the active check can invalidate itself. A late completion
+        // must not mark a different check or its already published report stale.
+        if self.pending_workspace.as_ref() != Some(ticket) {
+            return false;
+        }
+        self.pending_workspace = None;
+        if !ticket
+            .input
+            .same_input(&workspace.flow_execution_qualification())
+        {
             self.phase = ModelingCheckPhase::Stale;
             return false;
         }
@@ -316,7 +334,7 @@ impl ModelingCheckSession {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkspaceModelingCheckTicket {
     ticket: ModelingCheckTicket,
-    plan: rf_ui::flow_plan::FlowPlanEditContext,
+    input: rf_ui::FlowExecutionQualification,
 }
 
 // Bootstrap also publishes remapped component IDs for legacy projects. Read the

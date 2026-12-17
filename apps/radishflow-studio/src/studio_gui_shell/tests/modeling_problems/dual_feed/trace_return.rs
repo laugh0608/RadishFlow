@@ -187,6 +187,7 @@ fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
         .latest_solve_snapshot
         .unwrap();
     assert_eq!(current.sequence, 8);
+    let guard = radishflow_studio::FlowResultGuard::from_snapshot(&current).unwrap();
     let returned = return_to_evicted_step(&mut app, &ctx, width);
     assert!(
         returned
@@ -226,6 +227,7 @@ fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
                 .any(|(_, n)| n.label() == Some("查看结果")),
             can_view
         );
+        assert!(guard.is_current(&app.platform_host.modeling_inputs().workspace));
         assert_eq!(
             app.platform_host
                 .snapshot()

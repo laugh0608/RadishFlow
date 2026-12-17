@@ -1,4 +1,7 @@
 //! Evidence captured for an attempt. Never reconstruct it from a later package selection.
+use std::sync::Arc;
+
+use crate::input_version::Identity;
 use crate::{DocumentId, FlowExecutionQualification, FlowPlanGeneration, FlowRunId, FlowRunTicket};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,10 +84,18 @@ impl FlowExecutionEvidence {
     pub const UNRECORDED_IMPLEMENTATION: &'static str = "unrecorded";
 }
 
+/// A repeated local publication must invalidate actions even when its snapshot
+/// number or failure summary is reused. Only executed runs have a FlowRunId.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum FlowResultSource {
+    Local(Identity),
+    Executed(Arc<FlowExecutionEvidence>),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowResultOrigin {
     qualification: FlowExecutionQualification,
-    execution: Option<FlowExecutionEvidence>,
+    source: FlowResultSource,
     used_project_heat_capacities: bool,
 }
 
@@ -96,13 +107,16 @@ impl FlowResultOrigin {
         self.qualification.input.revision()
     }
     pub fn with_plan_evidence(mut self, plan: ExecutedFlowPlan) -> Self {
-        if let Some(e) = &mut self.execution {
-            e.plan = Some(plan);
+        if let FlowResultSource::Executed(evidence) = &mut self.source {
+            Arc::make_mut(evidence).plan = Some(plan);
         }
         self
     }
     pub fn execution(&self) -> Option<&FlowExecutionEvidence> {
-        self.execution.as_ref()
+        match &self.source {
+            FlowResultSource::Local(_) => None,
+            FlowResultSource::Executed(evidence) => Some(evidence),
+        }
     }
     pub fn used_project_heat_capacities(&self) -> bool {
         self.used_project_heat_capacities
@@ -112,7 +126,7 @@ impl FlowResultOrigin {
     pub fn local(qualification: FlowExecutionQualification) -> Self {
         Self {
             qualification,
-            execution: None,
+            source: FlowResultSource::Local(Identity::fresh()),
             used_project_heat_capacities: false,
         }
     }
@@ -148,12 +162,12 @@ impl FlowRunTicket {
     ) -> FlowResultOrigin {
         FlowResultOrigin {
             qualification: self.execution_qualification().clone(),
-            execution: Some(FlowExecutionEvidence {
+            source: FlowResultSource::Executed(Arc::new(FlowExecutionEvidence {
                 plan: None,
                 run_id: self.run_id().clone(),
                 solver_implementation,
                 package,
-            }),
+            })),
             used_project_heat_capacities: false,
         }
     }

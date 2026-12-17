@@ -4,7 +4,8 @@ use rf_app::{
     DocumentMetadata, FlowPlanGeneration, FlowRunAcceptance, FlowRunDisposition, FlowsheetDocument,
     RunStatus, SolveSessionState, SolveSnapshotMetadata,
     result_query::{
-        FlowFailureRef, FlowResultMetadata, FlowResultOrigin, FlowResultUnavailable as Reason,
+        FlowActionSnapshot, FlowFailureRef, FlowResultGuard, FlowResultMetadata, FlowResultOrigin,
+        FlowResultUnavailable as Reason,
         FlowResultView::{Failed, Missing, Stale},
     },
 };
@@ -50,13 +51,128 @@ fn document(revision: u64) -> FlowsheetDocument {
     )
 }
 
-fn entry(origin: Option<FlowResultOrigin>, summary: &str) -> Box<Header> {
-    Box::new(Header {
-        id: 1,
-        revision: 7,
-        summary: summary.into(),
-        origin,
-    })
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Kind {
+    Acyclic,
+    Recycle,
+}
+
+struct Record {
+    header: Header,
+    sequence: u64,
+    kind: Kind,
+}
+
+impl std::ops::Deref for Record {
+    type Target = Header;
+
+    fn deref(&self) -> &Header {
+        &self.header
+    }
+}
+
+impl FlowActionSnapshot for Record {
+    type Kind = Kind;
+
+    fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    fn payload_kind(&self) -> Kind {
+        self.kind
+    }
+}
+
+fn entry(origin: Option<FlowResultOrigin>, summary: &str) -> Record {
+    Record {
+        header: Header {
+            id: 1,
+            revision: 7,
+            summary: summary.into(),
+            origin,
+        },
+        sequence: 1,
+        kind: Kind::Acyclic,
+    }
+}
+
+#[test]
+fn action_guard_rechecks_id_sequence_kind_and_owner_without_cloning_the_record() {
+    let mut owner = FlowRunAcceptance::new_session();
+    let plan = FlowPlanGeneration::fresh();
+    let doc = document(7);
+    let current = owner.execution_qualification(&doc, &plan);
+    let origin = owner.prepare(&doc, &plan).result_origin("solver", None);
+    let mut history = VecDeque::from([entry(Some(origin), "ok")]);
+    let mut session = SolveSessionState::<Header>::new(7);
+    session.complete_with_snapshot(&history[0]);
+    let guard =
+        FlowResultGuard::capture(&session.flow_result(&current, &history, None, |_| true)).unwrap();
+    assert_eq!(
+        Some(guard.clone()),
+        FlowResultGuard::from_snapshot(&history[0])
+    );
+    session.request_manual_run();
+    assert!(guard.is_current(&session.flow_result(&current, &history, None, |_| true)));
+    assert!(!guard.is_current_failure(&session.flow_result(&current, &history, None, |_| true)));
+
+    // Keep the origin fixed and change only one part of the snapshot key at a time.
+    for (id, sequence, kind) in [
+        (2, 1, Kind::Acyclic),
+        (1, 2, Kind::Acyclic),
+        (1, 1, Kind::Recycle),
+    ] {
+        history[0].header.id = id;
+        history[0].sequence = sequence;
+        history[0].kind = kind;
+        session.complete_with_snapshot(&history[0]);
+        let replaced = session.flow_result(&current, &history, None, |_| true);
+        assert!(replaced.current_snapshot().is_some());
+        assert!(!guard.is_current(&replaced));
+    }
+    history[0].kind = Kind::Acyclic;
+    let reopened = FlowRunAcceptance::new_session().execution_qualification(&doc, &plan);
+    let foreign = session.flow_result(&reopened, &history, None, |_| true);
+    let stale = session.flow_result(&current, &history, None, |_| false);
+    for result in [foreign, stale] {
+        assert!(FlowResultGuard::capture(&result).is_none());
+        assert!(!guard.is_current(&result));
+    }
+}
+
+#[test]
+fn repair_guard_rechecks_the_failure_summary_and_publication() {
+    let owner = FlowRunAcceptance::new_session();
+    let current = owner.execution_qualification(&document(7), &FlowPlanGeneration::fresh());
+    let origin = FlowResultOrigin::local(current.clone());
+    let mut history = VecDeque::from([entry(Some(origin.clone()), "ok")]);
+    let mut session = SolveSessionState::<Header>::new(7);
+    let failure = String::from("failed");
+    let other = String::from("different failure");
+    let query = |session: &SolveSessionState<Header>, origin, diagnostic| {
+        session.flow_result(
+            &current,
+            &history,
+            Some(FlowFailureRef {
+                origin,
+                diagnostic,
+                document_revision: 7,
+            }),
+            |_| true,
+        )
+    };
+    session.hold_with_failure(7, RunStatus::Error, failure.clone());
+    let guard = FlowResultGuard::capture(&query(&session, &origin, &failure)).unwrap();
+    assert!(guard.is_current_failure(&query(&session, &origin, &failure)));
+    session.hold_with_failure(7, RunStatus::Error, other.clone());
+    assert!(!guard.is_current(&query(&session, &origin, &other)));
+    session.hold_with_failure(7, RunStatus::Error, failure.clone());
+    let repeated = FlowResultOrigin::local(current.clone());
+    assert!(!guard.is_current(&query(&session, &repeated, &failure)));
+    session.complete_with_snapshot(&history[0]);
+    assert!(!guard.is_current(&session.flow_result(&current, &history, None, |_| true)));
+    history[0].header.origin = None;
+    assert!(FlowResultGuard::from_snapshot(&history[0]).is_none());
 }
 
 #[test]

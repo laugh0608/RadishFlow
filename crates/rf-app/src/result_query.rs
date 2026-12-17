@@ -7,6 +7,7 @@ pub use crate::flow_origin::{
     FlowResultOrigin, MixedExecutionEvidence, ModularExecutionEvidence, ResultDataOrigin,
     ResultStatus,
 };
+pub use crate::result_guard::{FlowActionSnapshot, FlowResultGuard};
 use crate::{
     FlowExecutionQualification, FlowPlanGeneration, SolveSessionState, SolveSnapshotMetadata,
 };

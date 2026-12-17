@@ -129,6 +129,20 @@ H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复
 
 运行面板、Studio 控制状态与 CLI 从合格结果读取摘要，求解状态和日志分别保留。画布诊断与快捷命令只借用当前快照。CLI v1、v2 通过工作区变量查询读取当前值。历史查看不改变当前资格。见[无界面边界测试](../../crates/rf-app/tests/result_query.rs)、[面板回归](../../crates/rf-ui/src/tests/run_panel.rs)、[重开拒收](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)与[双进料跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)。
 
+### 结果动作重验
+
+[无界面守卫](../../crates/rf-app/src/result_guard.rs)只保存重验所需的身份与摘要。创建守卫不赋予输出资格。动作执行时，[Studio](../../apps/radishflow-studio/src/result_review.rs)从当前工作区重新查询，逐项核对。
+
+| 捕获时的结果 | 执行时的条件 |
+| --- | --- |
+| `Current` | 仍为当前结果，来源、快照 ID、序号和载荷类型均相同。具体方法由工作区核对，载荷类型只在进程内比较 |
+| `Failed` | 仍为同一次失败，来源和诊断摘要均匹配。修复还要复核恢复动作与输入确认，失败不能用于导出数值 |
+| `Stale`、`Missing` 或缺少来源 | 不生成可用守卫。需要守卫的命令缺少身份时拒绝执行 |
+
+正式运行由回执记录执行身份。本地手工快照与未取得运行身份的失败，每次发布都有独立标识，克隆保留原标识。重新发布同号快照或相同错误会使旧动作失效。该标识不写入工程，也不补造执行证据。只请求复算或浏览旧运行不替换已接收结果。
+
+[诊断定位](../../apps/radishflow-studio/src/studio_gui_window_model/result_navigation.rs)另查目标是否存在。[复制与导出](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)另查计划草稿和输出目标，覆盖确认后写盘前再验一次。设备结果和历史步骤继续按各自身份处理。见[无界面回归](../../crates/rf-app/tests/result_query.rs)、[按下后重开或重算](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs)和[历史移出与重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return.rs)。
+
 ## `StreamStateSnapshot` 的稳定语义
 
 单条 `StreamStateSnapshot` 当前稳定包含：
