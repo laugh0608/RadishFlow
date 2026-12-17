@@ -201,7 +201,7 @@ impl AppState {
         let key = field_key(&id)?;
         let (quantity, baseline) = self.workspace.numeric_field(&id)?;
         if let Ok(session) = self.workspace.numeric_edit(&id) {
-            return Ok(session.generation);
+            return Ok(session.generation());
         }
         let origin = if input_unit.is_some() {
             InputUnitOrigin::Explicit
@@ -233,7 +233,7 @@ impl AppState {
         let mut session = NumericEditSession {
             variable: id,
             quantity,
-            generation,
+            version: NumericEditVersion::new(generation),
             baseline_revision: self.workspace.document.revision,
             baseline,
             current,
@@ -384,8 +384,8 @@ impl AppState {
             }
         }
         session.validation = self.workspace.validate_numeric_edit(&session);
-        session.generation = self.workspace.next_numeric_generation();
-        let generation = session.generation;
+        let generation = self.workspace.next_numeric_generation();
+        session.version = NumericEditVersion::new(generation);
         self.workspace
             .drafts
             .fields
@@ -399,10 +399,10 @@ impl AppState {
         generation: u64,
     ) -> Result<&NumericEditSession, NumericEditError> {
         let session = self.workspace.numeric_edit(id)?;
-        if session.generation != generation {
+        if session.generation() != generation {
             return Err(NumericEditError::StaleGeneration {
                 expected: generation,
-                actual: session.generation,
+                actual: session.generation(),
             });
         }
         Ok(session)

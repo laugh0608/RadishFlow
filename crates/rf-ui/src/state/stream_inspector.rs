@@ -423,11 +423,10 @@ impl AppState {
             stream_id: stream_id.clone(),
             component_id: component_id.clone(),
         };
-        let revision = self.workspace.commit_inspector_document_change(
-            command.clone(),
-            next_flowsheet,
-            changed_at,
-        );
+        let revision =
+            self.workspace
+                .record_document_change(command.clone(), next_flowsheet, changed_at);
+        self.workspace.refresh_numeric_edits();
         self.workspace.drafts.fields.remove(&key);
         self.refresh_run_panel_state();
 

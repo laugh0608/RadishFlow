@@ -9,6 +9,7 @@ pub use transaction::NumericEditReceipt;
 
 use super::*;
 use crate::variable_browser::{BrowseError, VariableId};
+use rf_app::NumericEditVersion;
 use rf_types::units::{ConversionError, MeasurementUnit, QuantityKind, from_canonical};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,7 +74,7 @@ struct FieldBaseline {
 pub struct NumericEditSession {
     variable: VariableId,
     quantity: QuantityKind,
-    generation: u64,
+    version: NumericEditVersion,
     baseline_revision: u64,
     baseline: FieldBaseline,
     current: EditContent,
@@ -88,7 +89,10 @@ impl NumericEditSession {
         &self.variable
     }
     pub fn generation(&self) -> u64 {
-        self.generation
+        self.version.generation()
+    }
+    pub(super) fn version(&self) -> &NumericEditVersion {
+        &self.version
     }
     pub fn raw_text(&self) -> &str {
         &self.current.raw

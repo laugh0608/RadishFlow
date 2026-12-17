@@ -1,16 +1,20 @@
 //! Editable flowsheet documents, command history and run acceptance shared by application hosts.
 
 mod command_history;
+mod document_session;
 mod flow_run;
+mod input_version;
 
 pub use command_history::{
     CommandHistory, CommandHistoryEntry, DocumentHistoryDirection, MissingHistorySnapshot,
     ReplayedCommand,
 };
+pub use document_session::{DocumentSessionMut, InputCommandCommit};
 pub use flow_run::{
     FlowExecutionQualification, FlowPlanGeneration, FlowRunAcceptance, FlowRunDiscardReason,
     FlowRunDisposition, FlowRunId, FlowRunQualification, FlowRunTicket,
 };
+pub use input_version::{DocumentInputVersion, NumericEditVersion};
 
 use std::fmt;
 use std::time::SystemTime;

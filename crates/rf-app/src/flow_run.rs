@@ -1,25 +1,8 @@
 //! Session-local identity and single-use acceptance of flowsheet completions.
 //! Nothing in this module is persisted or sent to a numerical solver.
 
-use std::sync::Arc;
-
-use crate::{DocumentId, FlowsheetDocument};
-
-#[derive(Debug, Clone)]
-struct Identity(Arc<()>);
-
-impl Identity {
-    fn fresh() -> Self {
-        Self(Arc::new(()))
-    }
-}
-
-impl PartialEq for Identity {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-impl Eq for Identity {}
+use crate::input_version::Identity;
+use crate::{DocumentId, DocumentInputVersion, FlowsheetDocument};
 
 /// Opaque, non-reusable attempt identity, independent of snapshot numbering.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,11 +22,8 @@ impl FlowPlanGeneration {
 /// Cloning this key does not grant completion or cancellation ownership.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FlowRunQualification {
-    session: Identity,
-    input: Identity,
+    version: DocumentInputVersion,
     epoch: Identity,
-    document_id: DocumentId,
-    revision: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,20 +40,21 @@ impl FlowExecutionQualification {
 
 impl FlowRunQualification {
     pub fn document_id(&self) -> &DocumentId {
-        &self.document_id
+        &self.version.document_id
     }
 
     pub fn revision(&self) -> u64 {
-        self.revision
+        self.version.revision
     }
 
     /// Revoking an attempt leaves the identity of its physical inputs intact.
     pub fn same_input(&self, other: &Self) -> bool {
-        self.same_session(other) && self.input == other.input && self.revision == other.revision
+        self.version == other.version
     }
 
     pub fn same_session(&self, other: &Self) -> bool {
-        self.session == other.session && self.document_id == other.document_id
+        self.version.session == other.version.session
+            && self.version.document_id == other.version.document_id
     }
 }
 
@@ -138,13 +119,19 @@ impl FlowRunAcceptance {
         }
     }
 
-    pub fn qualification(&self, document: &FlowsheetDocument) -> FlowRunQualification {
-        FlowRunQualification {
+    pub fn input_version(&self, document: &FlowsheetDocument) -> DocumentInputVersion {
+        DocumentInputVersion {
             session: self.session.clone(),
             input: self.input.clone(),
-            epoch: self.epoch.clone(),
             document_id: document.metadata.document_id.clone(),
             revision: document.revision,
+        }
+    }
+
+    pub fn qualification(&self, document: &FlowsheetDocument) -> FlowRunQualification {
+        FlowRunQualification {
+            version: self.input_version(document),
+            epoch: self.epoch.clone(),
         }
     }
 
@@ -211,7 +198,7 @@ impl FlowRunAcceptance {
             return FlowRunDisposition::Discarded(Reason::AlreadySettled);
         }
         ticket.settled = true;
-        let captured = &ticket.execution.input;
+        let captured = &ticket.execution.input.version;
         let reason = if self.session != captured.session
             || document.metadata.document_id != captured.document_id
         {
@@ -220,7 +207,7 @@ impl FlowRunAcceptance {
             Reason::InputChanged
         } else if &ticket.execution.plan != plan {
             Reason::PlanChanged
-        } else if self.epoch != captured.epoch {
+        } else if self.epoch != ticket.execution.input.epoch {
             Reason::AcceptanceRevoked
         } else if self.pending.as_ref() != Some(&ticket.run_id) {
             Reason::Superseded

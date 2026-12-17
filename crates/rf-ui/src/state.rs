@@ -30,7 +30,7 @@ pub use unit_inspector::{
 };
 
 pub use rf_app::DocumentHistoryDirection;
-use rf_app::{DateTimeUtc, FlowRunAcceptance, FlowsheetDocument};
+use rf_app::{DateTimeUtc, DocumentSessionMut, FlowRunAcceptance, FlowsheetDocument};
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_types::{ComponentId, PortDirection, PortKind, RfError, RfResult, StreamId, UnitId};
 use rf_unitops::{BuiltinUnitKind, UnitOperationSpec, builtin_unit_spec_by_name};
@@ -488,15 +488,12 @@ impl WorkspaceState {
         self.refresh_numeric_edits();
     }
 
-    fn commit_inspector_document_change(
-        &mut self,
-        command: DocumentCommand,
-        next_flowsheet: Flowsheet,
-        changed_at: DateTimeUtc,
-    ) -> u64 {
-        let revision = self.record_document_change(command, next_flowsheet, changed_at);
-        self.refresh_numeric_edits();
-        revision
+    fn document_session(&mut self) -> DocumentSessionMut<'_, DocumentCommand> {
+        DocumentSessionMut::new(
+            &mut self.document,
+            &mut self.command_history,
+            &mut self.flow_run_acceptance,
+        )
     }
 
     fn record_document_change(
@@ -505,19 +502,15 @@ impl WorkspaceState {
         next_flowsheet: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> u64 {
-        let revision = self.document.commit_command(
-            &mut self.command_history,
-            command,
-            next_flowsheet,
-            changed_at,
-        );
+        let revision = self
+            .document_session()
+            .commit(command, next_flowsheet, changed_at);
         self.document_revision_advanced(revision);
         revision
     }
 
     fn document_revision_advanced(&mut self, revision: u64) {
         self.canvas_interaction.invalidate_all();
-        self.flow_run_acceptance.input_changed();
         self.solve_session.mark_document_revision_advanced(revision);
     }
 
@@ -652,8 +645,8 @@ impl AppState {
 
         let workspace = &mut self.workspace;
         let Some(replay) = workspace
-            .document
-            .replay_command(&mut workspace.command_history, direction, changed_at)
+            .document_session()
+            .replay(direction, changed_at)
             .map_err(|error| RfError::invalid_input(error.to_string()))?
         else {
             return Ok(None);

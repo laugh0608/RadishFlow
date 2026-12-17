@@ -143,3 +143,50 @@ fn dual_feed_reopen_preserves_the_failed_feed_in_studio_and_cli_v4() {
         assert_eq!(result["diagnostic"]["stream_ids"], json!([stream]));
     }
 }
+
+#[test]
+fn dual_feed_input_transaction_and_history_are_local_to_the_open_session() {
+    use rf_ui::{FlowRunDiscardReason, InspectorTarget, StreamInspectorDraftField};
+    let f = Fixture::new();
+    let path = f.root.join(PROJECT);
+    fs::write(&path, SAVED).unwrap();
+    let mut app = load_project_app_state(&path).unwrap();
+    let original = app.workspace.input_edit_checkpoint();
+    let mut receipt = app.prepare_flow_run().into_receipt();
+    let stream = rf_types::StreamId::new("stream-feed-a");
+    let field = StreamInspectorDraftField::TotalMolarFlowMolS;
+    app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
+    app.update_stream_inspector_draft(&stream, field.clone(), "4 mol/s")
+        .unwrap();
+    app.commit_stream_inspector_draft(&stream, field, UNIX_EPOCH)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        app.accept_flow_run(&mut receipt),
+        FlowRunDisposition::Discarded(FlowRunDiscardReason::InputChanged)
+    );
+    let flow = |app: &AppState| {
+        (
+            app.workspace.document.revision,
+            app.workspace.document.flowsheet.streams[&stream].total_molar_flow_mol_s,
+        )
+    };
+    assert_eq!(flow(&app), (3, 4.0));
+    app.undo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    assert_eq!(flow(&app), (4, 2.0));
+    app.redo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    assert_eq!(flow(&app), (5, 4.0));
+
+    let mut late = app.prepare_flow_run().into_receipt();
+    assert_eq!(fs::read(&path).unwrap(), SAVED);
+    let (mut reopened, _) = compare_saved_project(&f, 2, 0);
+    assert_eq!(flow(&reopened), (2, 2.0));
+    assert!(reopened.workspace.command_history.is_empty());
+    assert!(!original.matches(&reopened.workspace));
+    assert_eq!(
+        reopened.accept_flow_run(&mut late),
+        FlowRunDisposition::Discarded(FlowRunDiscardReason::DifferentSession)
+    );
+    assert!(latest_snapshot(&reopened.workspace).is_some());
+    assert_eq!(fs::read(path).unwrap(), SAVED);
+}

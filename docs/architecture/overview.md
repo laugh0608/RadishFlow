@@ -17,7 +17,7 @@
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、简化物性 / TP Flash、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。CLI 仍链接桌面依赖，Tauri 2 原型后置 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖，Tauri 2 原型后置 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -54,7 +54,7 @@ flowchart TD
 
 实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
-`rf-app` 负责文档提交、命令历史、撤销重做和运行接收判断。`rf-ui` 与 Studio 协调输入保护、界面刷新、查询和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
+`rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本和运行接收判断。`rf-ui` 与 Studio 协调输入保护、界面刷新、查询和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
 
@@ -115,12 +115,12 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 ### 文档、编辑与结果
 
 - `rf-ui` 先在候选流程上校验输入，相同有效值跳过提交。普通命令与检查器共用 [`FlowsheetDocument::commit_command`](app-session-ownership.md#文档提交边界)，每次提交推进一次修订并记录前后快照。
-- [撤销与重做](app-session-ownership.md#文档历史回放)由 `rf-app` 替换流程、推进修订并移动游标，不追加历史。工作区在回放前保护草稿，成功后撤销旧运行资格并刷新界面。
+- [撤销与重做](app-session-ownership.md#文档历史回放)由 `rf-app` 替换流程、推进修订并移动游标，不追加历史。会话事务在回放成功时撤销旧运行资格。工作区在回放前保护草稿，成功后刷新界面。
 - `FlowResultRecord` 区分无回路、分块、联立模块与 EO 载荷；按输入＋计划、会话与运行接收资格判断 Current，不能仅比较 revision。UI 和导出不重算相态 / 焓值，结果不写入工程。
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。
 
-变量查询 / 写入置于 `rf-ui`，受控创建 / 连接 / 运行调用和本地 CLI 置于 Studio 应用层。CLI 复用现有事务与运行链路，不启动窗口；仍链接桌面依赖。接口范围见 [无界面参考](../reference/headless-cli.md)。 AF4b 的 `Studio::flow_actions`、`rf-ui::EquipmentAction` 与 `Studio::run_actions` 分别承接流程编辑、设备输入 / 检查和计算回执；各自校验领域输入上下文，编辑不需要物性缓存。GUI 复用正式事务与草稿守卫，旧 CLI 适配保持。AF5b 的 `FlowResultReview` 将共享查询投影到 GUI，结果动作与输出以领域身份重验；设备历史独立折叠，计算表输出冻结执行来源。新版 `headless::v3` 使用专用严格 DTO 和同次原始字节指纹，影响确认在隔离副本准备并按摘要重放；独立设备运行入口不接收流程缓存，仍使用相同运行资格和结果模型。
+变量查询 / 写入置于 `rf-ui`，受控创建 / 连接 / 运行调用和本地 CLI 置于 Studio 应用层。CLI 复用现有事务与运行链路。关闭默认 `desktop` 特性后不编译原生壳。接口范围见 [无界面参考](../reference/headless-cli.md)。 AF4b 的 `Studio::flow_actions`、`rf-ui::EquipmentAction` 与 `Studio::run_actions` 分别承接流程编辑、设备输入 / 检查和计算回执；各自校验领域输入上下文，编辑不需要物性缓存。GUI 复用正式事务与草稿守卫，旧 CLI 适配保持。AF5b 的 `FlowResultReview` 将共享查询投影到 GUI，结果动作与输出以领域身份重验；设备历史独立折叠，计算表输出冻结执行来源。新版 `headless::v3` 使用专用严格 DTO 和同次原始字节指纹，影响确认在隔离副本准备并按摘要重放；独立设备运行入口不接收流程缓存，仍使用相同运行资格和结果模型。
 
 U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数据引用量类型。U2 已接通项目呈现保存、个人默认、数值会话及首批控件 / 视图覆盖，剩余交互与验收见 [单位专题](../topics/units-and-quantity-system.md)；CLI 保持规范 SI 契约。
 

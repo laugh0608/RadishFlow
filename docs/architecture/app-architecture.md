@@ -31,9 +31,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-`rf-app` 只直接依赖 `rf-model`。Studio 和 `rf-ui` 共用其[工程文档](app-session-ownership.md#首批迁移范围评审)。工作区持有其[历史容器](app-session-ownership.md#文档命令历史迁移评审)和运行接收状态。
+`rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用工作区的文档、历史与运行接收状态。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)关闭 `desktop`，保留同一工作区入口。
 
-按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续由 `rf-app` 管理命令事务、草稿提交与离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
+按[状态归属表](app-session-ownership.md#rf-ui-字段表)，后续向 `rf-app` 迁移业务草稿、离开保护、运行会话和快照。面板、画布、选中、焦点与临时输入留在界面。CLI 与 `egui` 共享事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -516,17 +516,17 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
-1. 用户提交字段草稿。`rf-ui` 生成命令并校验候选流程，相同有效值跳过提交。
-2. `rf-app` 推进修订、更新编辑时间并记录命令。旧流程移入前快照，新流程复制一次作为后快照。撤销后提交会截断重做分支。
-3. 工作区使旧运行资格失效。`SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
+1. 用户提交字段草稿。`rf-ui` 生成命令并校验候选流程。
+2. `rf-app` 的 `commit_input` 跳过相同值。提交时推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
+3. `SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
 4. 写入本身不求解。Active 模式由运行入口消费待处理请求，显式调用方另行运行。
 
 ### 撤销/重做流
 
-1. `edit.undo` 或 `edit.redo` 经正式命令入口派发。若需放弃输入，Studio 先确认，事务前复核工程身份、修订和编辑代次。
+1. `edit.undo` 或 `edit.redo` 经正式命令入口派发。若需放弃输入，Studio 先确认，事务前复核会话、正式输入与字段版本。
 2. `rf-ui` 先拒绝待提交数值会话。`rf-app` 撤销取游标前一条的 `before`，重做取游标处的 `after`。无条目返回空，缺目标快照返回缺失侧和条目修订，均不改变状态。
-3. `rf-app` 只复制目标快照，替换流程、推进一次修订后移动游标，返回借用的命令和新修订。
-4. 工作区复制返回所需的命令，撤销旧运行资格，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点、草稿和运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
+3. `rf-app` 只复制目标快照，替换流程、推进一次修订后移动游标并使旧运行资格失效，返回借用的命令和新修订。
+4. 工作区复制返回所需的命令，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点、草稿和运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
 
 ### 自动求解流
 
@@ -797,7 +797,8 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 - [x] [命令历史容器](app-session-ownership.md#文档命令历史迁移评审)已迁入 `rf-app`，保留原名与缺快照保护。
 - [x] [文档历史回放](app-session-ownership.md#文档历史回放)已迁入 `rf-app`。工作区保留草稿保护与界面刷新。
 - [x] [普通命令和检查器提交](app-session-ownership.md#文档提交边界)共用修订与历史记录逻辑。
-- [ ] 按[会话归属评审](app-session-ownership.md#下一批应用层迁移评审)先核对输入放弃确认的会话与分支，再评审 CLI 独立构建。
+- [x] [输入确认、纯 CLI 和共享文档事务](app-session-ownership.md#下一批应用层迁移评审)已验。
+- [ ] 继续分离业务草稿、求解会话与展示状态。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

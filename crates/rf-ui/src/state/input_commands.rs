@@ -1,9 +1,5 @@
 use super::*;
-
-pub(crate) struct InputCommandCommit {
-    pub revision: u64,
-    pub changed: bool,
-}
+use rf_app::InputCommandCommit;
 
 impl AppState {
     pub fn clear_heater_cooler_outlet_temperature(
@@ -40,16 +36,14 @@ impl WorkspaceState {
         next: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> InputCommandCommit {
-        if next == self.document.flowsheet {
-            return InputCommandCommit {
-                revision: self.document.revision,
-                changed: false,
-            };
+        let commit = self
+            .document_session()
+            .commit_input(command, next, changed_at);
+        if commit.changed {
+            self.document_revision_advanced(commit.revision);
+            self.refresh_numeric_edits();
         }
-        InputCommandCommit {
-            revision: self.commit_inspector_document_change(command, next, changed_at),
-            changed: true,
-        }
+        commit
     }
     pub(crate) fn prepare_input_document_command(
         &self,

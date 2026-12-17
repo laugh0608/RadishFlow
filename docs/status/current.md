@@ -27,7 +27,7 @@
 
 ### 当前优先级
 
-1. **无界面应用层**已迁移[文档提交、历史回放](../architecture/app-session-ownership.md#文档历史回放)和运行接收。优先处理输入放弃确认的会话与分支识别，再评审 CLI 独立构建。暂不建 Go 服务或切换桌面壳。
+1. **无界面应用层**继续抽离业务草稿和求解会话。并行核清 [PR76 参数与实验依据](../thermo/mvp-model.md#首个真实物性包的证据要求)。暂不建 Go 服务或切换桌面壳。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -53,8 +53,7 @@
 
 - [x] `rf-app` 已独立构建，复验新建、v1–v4 装载、计划代次、运行回执及[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
-- [x] `rf-app` 已接管文档撤销与重做，工作区保留输入保护。
-- [ ] [输入确认](../architecture/app-session-ownership.md#接下来的事项)在独立工作区可误匹配，接口调整待确认。
+- [x] [共享文档事务](../architecture/app-session-ownership.md#下一批应用层迁移评审)已验提交、回放、分支确认与纯 CLI 构建。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
