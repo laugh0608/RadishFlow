@@ -1,6 +1,6 @@
 use super::*;
 use crate::state::unit_inspector::{
-    inlet_pressure_limit, is_valid_unit_parameter_value_for_unit, unit_inspector_draft_fields,
+    BuiltinInputRules, inlet_pressure_limit, unit_inspector_draft_fields,
     unit_outlet_pressure_cannot_exceed_inlet,
 };
 use crate::{SolveSnapshotId, UnitInspectorDraftField};
@@ -161,21 +161,19 @@ impl VariableBrowser<'_> {
             ObjectId::Unit(id) => {
                 let unit = &self.document.flowsheet.units[id];
                 for field in unit_inspector_draft_fields(unit) {
-                    let (metric, value) = match field {
-                        UnitInspectorDraftField::Name => continue,
-                        UnitInspectorDraftField::OutletASplitFraction => (
-                            VariableField::OutletASplitFraction,
-                            unit.parameters.outlet_a_split_fraction,
-                        ),
-                        UnitInspectorDraftField::OutletTemperatureK => (
-                            VariableField::OutletTemperature,
-                            unit.parameters.outlet_temperature_k,
-                        ),
-                        UnitInspectorDraftField::OutletPressurePa => (
-                            VariableField::OutletPressure,
-                            unit.parameters.outlet_pressure_pa,
-                        ),
+                    let Some(input) = field.numeric() else {
+                        continue;
                     };
+                    let metric = match input {
+                        rf_app::UnitInputField::OutletASplitFraction => {
+                            VariableField::OutletASplitFraction
+                        }
+                        rf_app::UnitInputField::OutletTemperatureK => {
+                            VariableField::OutletTemperature
+                        }
+                        rf_app::UnitInputField::OutletPressurePa => VariableField::OutletPressure,
+                    };
+                    let value = input.specified(&unit.parameters);
                     let mut row = self.row(
                         object,
                         VariableSection::Inputs,
@@ -192,12 +190,9 @@ impl VariableBrowser<'_> {
                         row.note = "不能高于已连接入口压力；提交同步出口模板。";
                     }
                     if value.is_some_and(|v| {
-                        !is_valid_unit_parameter_value_for_unit(
-                            &self.document.flowsheet,
-                            unit,
-                            &field,
-                            v,
-                        )
+                        input
+                            .validate(&self.document.flowsheet, id, v, &BuiltinInputRules)
+                            .is_err()
                     }) {
                         row.state = ValueState::Invalid;
                     }

@@ -96,10 +96,10 @@ pub use state::{
     StreamInspectorDraftDiscardResult, StreamInspectorDraftField, StreamInspectorDraftUpdateResult,
     StreamReconnectEditResult, UiPanelsState, UnitCreateResult, UnitInspectorDraftCommitResult,
     UnitInspectorDraftDiscardResult, UnitInspectorDraftField, UnitInspectorDraftUpdateResult,
-    UserPreferences, WorkspaceState, latest_snapshot, latest_snapshot_id, stale_snapshot,
-    stream_inspector_draft_key, stream_inspector_draft_key_parts, unit_inspector_draft_key,
-    unit_inspector_draft_key_parts, unit_inspector_parameter_is_explicit,
-    unit_inspector_parameter_value,
+    UserPreferences, WorkspaceState, inlet_pressure_limit, latest_snapshot, latest_snapshot_id,
+    stale_snapshot, stream_inspector_draft_key, stream_inspector_draft_key_parts,
+    unit_inspector_draft_key, unit_inspector_draft_key_parts, unit_inspector_parameter_is_explicit,
+    unit_inspector_parameter_value, unit_outlet_pressure_cannot_exceed_inlet,
 };
 pub use state::{StreamReconnect, StreamReconnectOptions, stream_reconnect_options};
 

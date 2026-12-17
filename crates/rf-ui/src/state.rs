@@ -25,8 +25,9 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 pub use unit_inspector::{
     UnitInspectorDraftCommitResult, UnitInspectorDraftDiscardResult, UnitInspectorDraftField,
-    UnitInspectorDraftUpdateResult, unit_inspector_draft_key, unit_inspector_draft_key_parts,
-    unit_inspector_parameter_is_explicit, unit_inspector_parameter_value,
+    UnitInspectorDraftUpdateResult, inlet_pressure_limit, unit_inspector_draft_key,
+    unit_inspector_draft_key_parts, unit_inspector_parameter_is_explicit,
+    unit_inspector_parameter_value, unit_outlet_pressure_cannot_exceed_inlet,
 };
 
 pub use rf_app::DocumentHistoryDirection;

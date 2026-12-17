@@ -6,6 +6,7 @@ mod flow_run;
 mod input_version;
 mod solve_session;
 mod stream_input;
+mod unit_input;
 
 pub use command_history::{
     CommandHistory, CommandHistoryEntry, DocumentHistoryDirection, MissingHistorySnapshot,
@@ -23,6 +24,8 @@ pub use solve_session::{
 pub use stream_input::{
     CompositionError, StreamInput, StreamInputError, validate_stream_composition,
 };
+
+pub use unit_input::{NumericInputBaseline, UnitInputError, UnitInputField, UnitInputRules};
 
 use std::fmt;
 use std::time::SystemTime;

@@ -76,7 +76,7 @@ impl WorkspaceState {
         let (quantity, baseline) = self.numeric_field(id)?;
         let display_unit = self.project_presentation.effective_unit(view, quantity);
         let committed_text = baseline
-            .value
+            .value()
             .map(|si| {
                 from_canonical(si, quantity, display_unit).map(super::super::format_edit_number)
             })
@@ -100,9 +100,9 @@ impl WorkspaceState {
             variable: id.clone(),
             view,
             quantity,
-            source: if baseline.value.is_none() {
+            source: if baseline.value().is_none() {
                 NumericFieldSource::Missing
-            } else if baseline.explicit {
+            } else if baseline.is_specified() {
                 NumericFieldSource::Specified
             } else {
                 NumericFieldSource::Inherited
@@ -114,8 +114,9 @@ impl WorkspaceState {
             generation: session.map(NumericEditSession::generation),
             pending: session.is_some_and(NumericEditSession::is_pending),
             composing: session.is_some_and(|s| s.composition_original.is_some()),
-            can_apply: session
-                .is_some_and(|s| s.validation.is_ok() && (s.is_pending() || !baseline.explicit)),
+            can_apply: session.is_some_and(|s| {
+                s.validation.is_ok() && (s.is_pending() || !baseline.is_specified())
+            }),
             can_undo: session.is_some_and(|s| !s.undo.is_empty()),
             can_redo: session.is_some_and(|s| !s.redo.is_empty()),
             issue,

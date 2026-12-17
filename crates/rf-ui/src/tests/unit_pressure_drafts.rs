@@ -319,3 +319,68 @@ fn mixer_draft_tracks_both_inlets_when_the_limiting_source_changes() {
         Some(110_000.0)
     );
 }
+
+#[test]
+fn flash_uses_only_the_first_material_outlet_for_inheritance_and_syncs_bound_templates() {
+    let mut app = AppState::new(inspector_focus_document());
+    let id = UnitId::new("flash-1");
+    let field = UnitInspectorDraftField::OutletTemperatureK;
+    let flow = &mut app.workspace.document.flowsheet;
+    let first = StreamId::new("liquid");
+    let other = StreamId::new("vapor");
+    flow.insert_unit(rf_unitops::build_flash_drum_node(
+        id.clone(),
+        "Flash",
+        "stream-feed",
+        first.clone(),
+        other.clone(),
+    ))
+    .unwrap();
+    for (stream, temp) in [(&first, 300.0), (&other, 310.0)] {
+        let mut template = MaterialStreamState::new(stream.clone(), stream.as_str());
+        template.temperature_k = temp;
+        flow.insert_stream(template).unwrap();
+    }
+    assert_eq!(
+        field.adoptable_value(flow, &flow.units[&id]),
+        Ok(Some(300.0))
+    );
+    let flash = flow.units.get_mut(&id).unwrap();
+    flash
+        .ports
+        .iter_mut()
+        .find(|p| p.stream_id.as_ref() == Some(&first))
+        .unwrap()
+        .stream_id = None;
+    flash.ports.insert(
+        0,
+        UnitPort::new(
+            "heat",
+            PortDirection::Outlet,
+            PortKind::Energy,
+            Some(first.clone()),
+        ),
+    );
+    assert_eq!(
+        field.adoptable_value(flow, &flow.units[&id]),
+        Ok(Some(298.15))
+    );
+
+    app.focus_inspector_target(InspectorTarget::Unit(id.clone()));
+    let before = app.workspace.document.flowsheet.clone();
+    app.commit_unit_inspector_draft(&id, field, timestamp(42))
+        .unwrap()
+        .unwrap();
+    let flow = &app.workspace.document.flowsheet;
+    assert_eq!(
+        flow.units[&id].parameters.outlet_temperature_k,
+        Some(298.15)
+    );
+    assert_eq!(flow.streams[&first].temperature_k, 300.0);
+    assert_eq!(flow.streams[&other].temperature_k, 298.15);
+    let after = flow.clone();
+    app.undo_document_command(timestamp(43)).unwrap().unwrap();
+    assert_eq!(app.workspace.document.flowsheet, before);
+    app.redo_document_command(timestamp(44)).unwrap().unwrap();
+    assert_eq!(app.workspace.document.flowsheet, after);
+}

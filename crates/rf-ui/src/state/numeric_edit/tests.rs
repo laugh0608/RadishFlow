@@ -740,3 +740,75 @@ fn view_display_and_shared_editing_keep_original_si_and_input_units() {
         U::Kelvin
     );
 }
+
+#[test]
+fn split_fraction_draft_does_not_inherit_an_outlet_stream() {
+    let mut app = app();
+    let flow = &mut app.workspace.document.flowsheet;
+    flow.insert_unit(rf_unitops::build_splitter_node(
+        "split", "Splitter", "s", "a", "b",
+    ))
+    .unwrap();
+    for label in ["a", "b", "other"] {
+        flow.insert_stream(MaterialStreamState::new(label, label))
+            .unwrap();
+    }
+    let variable = VariableId {
+        object: ObjectId::Unit("split".into()),
+        ..id(&app, VariableField::OutletASplitFraction)
+    };
+    app.begin_numeric_edit(variable.clone(), None).unwrap();
+    assert_eq!(
+        app.workspace
+            .numeric_field_presentation(&variable)
+            .unwrap()
+            .source,
+        NumericFieldSource::Missing
+    );
+    let generation = text(&mut app, &variable, "0");
+    let flow = &mut app.workspace.document.flowsheet;
+    let split = UnitId::new("split");
+    flow.units.get_mut(&split).unwrap().ports[1].stream_id = Some("other".into());
+    let streams = flow.streams.clone();
+    let receipt = app
+        .commit_numeric_edit(&variable, generation, UNIX_EPOCH)
+        .unwrap();
+    assert_eq!(receipt.revision, 1);
+    let flow = &app.workspace.document.flowsheet;
+    assert_eq!(
+        flow.units[&split].parameters.outlet_a_split_fraction,
+        Some(0.0)
+    );
+    assert_eq!(flow.streams, streams);
+}
+
+#[test]
+fn rebinding_an_inherited_temperature_to_an_equal_stream_conflicts() {
+    let mut app = app();
+    let flow = &mut app.workspace.document.flowsheet;
+    let mut other = flow.streams[&StreamId::new("s")].clone();
+    other.id = "other".into();
+    flow.insert_stream(other).unwrap();
+    let feed = UnitId::new("feed");
+    let variable = VariableId {
+        object: ObjectId::Unit(feed.clone()),
+        ..id(&app, VariableField::OutletTemperature)
+    };
+    app.begin_numeric_edit(variable.clone(), Some(U::Kelvin))
+        .unwrap();
+    let generation = text(&mut app, &variable, "315.1");
+    app.workspace
+        .document
+        .flowsheet
+        .units
+        .get_mut(&feed)
+        .unwrap()
+        .ports[0]
+        .stream_id = Some("other".into());
+    let before = app.clone();
+    assert_eq!(
+        app.commit_numeric_edit(&variable, generation, UNIX_EPOCH),
+        Err(NumericEditError::FieldConflict)
+    );
+    assert_eq!(app, before);
+}

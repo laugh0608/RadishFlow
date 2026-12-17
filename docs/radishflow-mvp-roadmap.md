@@ -14,7 +14,7 @@
 
 ### 宽底座实施顺序
 
-2026-12-14 确认先贯通再精磨。近期沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档](architecture/app-session-ownership.md#首批迁移范围评审)、[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)、[文档提交](architecture/app-session-ownership.md#文档提交边界)和[撤销重做](architecture/app-session-ownership.md#文档历史回放)已迁入 `rf-app`。`rf-ui` 工作区负责输入保护、界面刷新与[离开检查](architecture/app-session-ownership.md#第三批实施边界)。[会话事务](architecture/app-session-ownership.md#文档提交边界)已统一旧回执失效和相同输入跳过规则。[纯 CLI](reference/headless-cli.md#构建与启动)可独立构建。[流股校验与求解状态转换](architecture/app-session-ownership.md#流股校验与求解会话)已迁入应用层，下一步抽离单元规格校验，按[轻烃证据清单](thermo/pr76-evidence.md)补查物性参数。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
+2026-12-14 确认先贯通再精磨。近期沿用后文 P1–P7 长期阶段。资料治理已启动，[工程文档](architecture/app-session-ownership.md#首批迁移范围评审)、[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)、[文档提交](architecture/app-session-ownership.md#文档提交边界)和[撤销重做](architecture/app-session-ownership.md#文档历史回放)已迁入 `rf-app`。`rf-ui` 工作区负责输入保护、界面刷新与[离开检查](architecture/app-session-ownership.md#第三批实施边界)。[会话事务](architecture/app-session-ownership.md#文档提交边界)已统一旧回执失效和相同输入跳过规则。[纯 CLI](reference/headless-cli.md#构建与启动)可独立构建。[流股校验与求解状态转换](architecture/app-session-ownership.md#流股校验与求解会话)与[单元规格校验](architecture/app-session-ownership.md#单元规格与继承值校验)已接入应用层。下一步复核快照来源和结果资格，按[轻烃证据清单](thermo/pr76-evidence.md)补查物性参数。先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。
 
 | 顺序 | 交付目标 | 退出条件 |
 | --- | --- | --- |

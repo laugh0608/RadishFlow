@@ -72,12 +72,26 @@ fn temperature(app: &AppState, value: f64) -> VariableWriteRequest {
 }
 
 #[test]
-fn variable_write_matches_inspector_commands_for_all_six_unit_types() {
-    for kind in ["feed", "heater", "cooler", "mixer", "valve", "flash_drum"] {
+fn variable_write_matches_inspector_commands_for_builtin_unit_types() {
+    for kind in [
+        "feed",
+        "heater",
+        "cooler",
+        "mixer",
+        "valve",
+        "flash_drum",
+        "splitter",
+    ] {
         let mut direct = input_app(kind);
         let mut gui = direct.clone();
         gui.focus_inspector_target(InspectorTarget::Unit(UnitId::new("target")));
-        let fields = if matches!(kind, "mixer" | "valve") {
+        let fields = if kind == "splitter" {
+            vec![(
+                VariableField::OutletASplitFraction,
+                UnitInspectorDraftField::OutletASplitFraction,
+                0.25,
+            )]
+        } else if matches!(kind, "mixer" | "valve") {
             vec![(
                 VariableField::OutletPressure,
                 UnitInspectorDraftField::OutletPressurePa,
@@ -547,4 +561,43 @@ fn pressure_writes_use_feed_overrides_and_upstream_specs_never_templates_or_stal
         .limit(),
         None
     );
+}
+
+#[test]
+fn split_fraction_rejections_and_repeat_edits_preserve_the_pending_run() {
+    let mut app = input_app("splitter");
+    let split = |app: &AppState, value| {
+        request(
+            app,
+            ObjectId::Unit("target".into()),
+            VariableField::OutletASplitFraction,
+            VariableValue::Number(value),
+        )
+    };
+    let streams = app.workspace.document.flowsheet.streams.clone();
+    for value in [0.0, 1.0] {
+        let change = app
+            .write_variable(split(&app, value), timestamp(10))
+            .unwrap();
+        assert!(change.command.is_some());
+        assert_eq!(app.workspace.document.flowsheet.streams, streams);
+        let mut receipt = app.prepare_flow_run().into_receipt();
+        let before = app.clone();
+        for invalid in [-0.01, 1.01, f64::INFINITY, f64::NAN] {
+            assert!(matches!(
+                app.write_variable(split(&app, invalid), timestamp(20)),
+                Err(VariableWriteError::Rejected(_))
+            ));
+            assert_eq!(app, before);
+        }
+        let repeat = app
+            .write_variable(split(&app, value), timestamp(30))
+            .unwrap();
+        assert!(repeat.command.is_none());
+        assert_eq!(app, before);
+        assert_eq!(
+            app.accept_flow_run(&mut receipt),
+            crate::FlowRunDisposition::Applied
+        );
+    }
 }

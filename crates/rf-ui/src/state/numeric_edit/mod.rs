@@ -9,7 +9,7 @@ pub use transaction::NumericEditReceipt;
 
 use super::*;
 use crate::variable_browser::{BrowseError, VariableId};
-use rf_app::NumericEditVersion;
+use rf_app::{NumericEditVersion, NumericInputBaseline};
 use rf_types::units::{ConversionError, MeasurementUnit, QuantityKind, from_canonical};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,13 +62,6 @@ struct EditContent {
     pending: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-struct FieldBaseline {
-    value: Option<f64>,
-    explicit: bool,
-    inherited_stream: Option<StreamId>,
-}
-
 /// Sole owner of numeric text, input units and precision; domain validation is never historic.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NumericEditSession {
@@ -76,7 +69,7 @@ pub struct NumericEditSession {
     quantity: QuantityKind,
     version: NumericEditVersion,
     baseline_revision: u64,
-    baseline: FieldBaseline,
+    baseline: NumericInputBaseline,
     current: EditContent,
     undo: Vec<EditContent>,
     redo: Vec<EditContent>,
@@ -117,7 +110,7 @@ impl NumericEditSession {
     }
     pub fn is_dirty(&self) -> bool {
         match self.parsed_si() {
-            Ok(value) => self.baseline.value != Some(value) || !self.baseline.explicit,
+            Ok(value) => self.baseline.changes_specification(value),
             Err(_) => self.current.pending,
         }
     }

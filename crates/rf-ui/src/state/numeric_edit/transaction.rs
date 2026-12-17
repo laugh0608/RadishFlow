@@ -42,7 +42,7 @@ impl WorkspaceState {
     pub(super) fn numeric_field(
         &self,
         id: &VariableId,
-    ) -> Result<(QuantityKind, FieldBaseline), NumericEditError> {
+    ) -> Result<(QuantityKind, NumericInputBaseline), NumericEditError> {
         field_key(id)?;
         let descriptor = VariableBrowser::new(&self.document, None, None)
             .read(id)
@@ -53,7 +53,7 @@ impl WorkspaceState {
         let quantity = descriptor
             .quantity
             .ok_or(NumericEditError::UnsupportedField)?;
-        let (value, explicit) = match (&id.object, &id.field) {
+        let baseline = match (&id.object, &id.field) {
             (ObjectId::Unit(unit), field) => {
                 let field = match field {
                     VariableField::OutletTemperature => UnitInspectorDraftField::OutletTemperatureK,
@@ -63,46 +63,17 @@ impl WorkspaceState {
                     }
                     _ => return Err(NumericEditError::UnsupportedField),
                 };
-                (
-                    unit_inspector_parameter_value(&self.document.flowsheet, unit, &field),
-                    unit_inspector_parameter_is_explicit(
-                        &self.document.flowsheet.units[unit],
-                        &field,
-                    ),
-                )
+                let flow = &self.document.flowsheet;
+                field
+                    .baseline(flow, &flow.units[unit])
+                    .ok_or(NumericEditError::UnsupportedField)?
             }
-            _ => (
-                match descriptor.value {
-                    Some(VariableValue::Number(v)) => Some(v),
-                    _ => None,
-                },
-                true,
-            ),
-        };
-        let inherited_stream = if !explicit {
-            match &id.object {
-                ObjectId::Unit(unit) => self.document.flowsheet.units[unit]
-                    .ports
-                    .iter()
-                    .find(|port| {
-                        port.direction == PortDirection::Outlet && port.kind == PortKind::Material
-                    })
-                    .and_then(|port| port.stream_id.as_ref())
-                    .filter(|stream| self.document.flowsheet.streams.contains_key(*stream))
-                    .cloned(),
-                _ => None,
-            }
-        } else {
-            None
-        };
-        Ok((
-            quantity,
-            FieldBaseline {
-                value,
-                explicit,
-                inherited_stream,
+            _ => match descriptor.value {
+                Some(VariableValue::Number(value)) => NumericInputBaseline::Specified(value),
+                _ => NumericInputBaseline::Missing,
             },
-        ))
+        };
+        Ok((quantity, baseline))
     }
 
     fn next_numeric_generation(&mut self) -> u64 {
@@ -213,16 +184,16 @@ impl AppState {
                 .project_presentation
                 .effective_unit(view, quantity)
         });
-        let display = from_canonical(baseline.value.unwrap_or(0.0), quantity, unit)
+        let display = from_canonical(baseline.value().unwrap_or(0.0), quantity, unit)
             .map_err(NumericEditError::Conversion)?;
         let current = EditContent {
             raw: baseline
-                .value
+                .value()
                 .map_or_else(String::new, |_| super::super::format_edit_number(display)),
             unit,
             origin,
             parsed: baseline
-                .value
+                .value()
                 .map_or(NumericParseOutcome::Incomplete, |si| {
                     NumericParseOutcome::Value { si, unit, origin }
                 }),
@@ -333,7 +304,7 @@ impl AppState {
                 // Reject invalid/incomplete drafts without mutating text, units, history or generation.
                 let si = match session.current.parsed {
                     NumericParseOutcome::Incomplete
-                        if !session.current.pending && session.baseline.value.is_none() =>
+                        if !session.current.pending && session.baseline.value().is_none() =>
                     {
                         None
                     }

@@ -6,6 +6,7 @@ mod canvas_order;
 mod numeric_fields;
 mod unit_properties;
 use canvas_order::canvas_units_in_layout_order;
+use rf_ui::{inlet_pressure_limit, unit_outlet_pressure_cannot_exceed_inlet};
 use unit_properties::unit_property_fields;
 
 use super::helpers::{
@@ -1148,26 +1149,6 @@ fn unit_parameter_invalid_notice(
     }
 
     "Fix invalid property drafts before applying changes; invalid drafts are preserved and are not committed.".to_string()
-}
-
-fn unit_outlet_pressure_cannot_exceed_inlet(unit: &rf_model::UnitNode) -> bool {
-    matches!(unit.kind.as_str(), "mixer" | "heater" | "cooler" | "valve")
-}
-
-fn connected_inlet_pressure_limit(
-    flowsheet: &rf_model::Flowsheet,
-    unit: &rf_model::UnitNode,
-) -> Option<f64> {
-    unit.ports
-        .iter()
-        .filter(|port| {
-            port.direction == rf_types::PortDirection::Inlet
-                && port.kind == rf_types::PortKind::Material
-        })
-        .filter_map(|port| port.stream_id.as_ref())
-        .filter_map(|stream_id| flowsheet.streams.get(stream_id))
-        .map(|stream| stream.pressure_pa)
-        .reduce(f64::min)
 }
 
 fn stream_property_notices(
