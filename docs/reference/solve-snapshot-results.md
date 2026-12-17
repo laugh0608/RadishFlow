@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-14
+更新时间：2026-12-17
 
 ## 目的
 
@@ -115,6 +115,19 @@ M3 的复核报告按实际 A→B 运行顺序记录各区入口、尺度、候�
 固定温压分块求解因物料衡算被拒绝时，已接收的 `Failed` 回执保留单元、回流区或整图在判定处的实测读数。Studio 显示该次失败的诊断，CLI v16 经 `diagnostic_evidence.material_balance` 返回同一证据。 [字段与结果资格](headless-cli.md#v16-分块物料衡算失败回执)
 
 H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复核结果及其守卫归应用层会话。保存的流股引用在新会话中从 `Missing` 起步，须重新取得流程结果及校核。显式解除并保存后，独立工况从文件读取六个 SI 入口值，原快照来源只在解除确认页展示。 [H3 解除关联](../topics/equipment/heat-exchanger-design-and-rating.md#h3-解除关联转为独立工况)
+
+### 无界面资格判定
+
+[工作区](../../crates/rf-ui/src/result_query.rs)提供当前输入与计划身份、借用的历史和失败记录，以及具体求解方法与配置的匹配检查。[求解会话查询](../../crates/rf-app/src/result_query.rs)不复制数值载荷，不读当前选包来补写旧来源。手工快照可以有本地输入身份，但没有执行记录。仅撤销待处理回执不会改变已接收结果的输入身份。
+
+| 情况 | 允许读取的内容 |
+| --- | --- |
+| 按快照 ID 逆序找到最新记录，观测修订、正式输入、计划代次、方法与文档修订都相符 | `Current` 借出快照、摘要和来源。单凭历史查找命中不能授权输出 |
+| 同会话的计划已换代或输入失效 | `Stale` 保留原来源，计划换代优先报 `PlanChanged`，其余报 `InputChanged`。手动重跑请求不改变旧来源 |
+| 其他会话、当前记录缺少来源或没有可用记录 | `Missing` 不给出数值或诊断。已失效的无来源历史记录只能报 `Stale(UnqualifiedSnapshot)`，不补认身份 |
+| 失败来源属于当前输入和计划，诊断修订匹配且摘要与已接收记录一致 | `Failed` 只给出本次诊断与来源。摘要冲突时不采用旧成功记录 |
+
+运行面板、Studio 控制状态与 CLI 从合格结果读取摘要，求解状态和日志分别保留。画布诊断与快捷命令只借用当前快照。CLI v1、v2 通过工作区变量查询读取当前值。历史查看不改变当前资格。见[无界面边界测试](../../crates/rf-app/tests/result_query.rs)、[面板回归](../../crates/rf-ui/src/tests/run_panel.rs)、[重开拒收](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)与[双进料跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)。
 
 ## `StreamStateSnapshot` 的稳定语义
 

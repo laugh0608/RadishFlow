@@ -1,5 +1,6 @@
 //! Bind flowsheet run acceptance to workspace transactions and frozen solver inputs.
 
+use crate::result_query::{ExecutedPropertyPackage, FlowResultOrigin};
 use rf_app::{FlowPlanGeneration, FlowRunAcceptance, FlowRunTicket};
 use rf_model::Flowsheet;
 
@@ -29,6 +30,22 @@ impl FlowRunReceipt {
 
     pub fn run_id(&self) -> &FlowRunId {
         self.ticket.run_id()
+    }
+
+    pub fn project_heat_capacity_origin(
+        &self,
+        solver_implementation: &'static str,
+    ) -> FlowResultOrigin {
+        self.ticket
+            .project_heat_capacity_origin(solver_implementation)
+    }
+
+    pub fn result_origin(
+        &self,
+        solver_implementation: &'static str,
+        package: Option<ExecutedPropertyPackage>,
+    ) -> FlowResultOrigin {
+        self.ticket.result_origin(solver_implementation, package)
     }
 
     pub fn revision(&self) -> u64 {

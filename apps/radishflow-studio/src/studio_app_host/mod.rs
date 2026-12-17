@@ -752,29 +752,21 @@ impl StudioAppHost {
     }
 
     pub fn latest_solve_snapshot(&self) -> Option<rf_ui::FlowResultRecord> {
-        rf_ui::latest_snapshot(
-            &self
-                .window_host_manager
-                .session()
-                .host_port()
-                .runtime()
-                .app_state()
-                .workspace,
-        )
-        .cloned()
+        self.app_state()
+            .workspace
+            .flow_result()
+            .current_snapshot()
+            .cloned()
     }
 
     pub fn stale_solve_snapshot(&self) -> Option<rf_ui::FlowResultRecord> {
-        rf_ui::stale_snapshot(
-            &self
-                .window_host_manager
-                .session()
-                .host_port()
-                .runtime()
-                .app_state()
-                .workspace,
-        )
-        .cloned()
+        let workspace = &self.app_state().workspace;
+        match workspace.flow_result() {
+            rf_ui::result_query::FlowResultView::Stale { .. } => {
+                rf_ui::stale_snapshot(workspace).cloned()
+            }
+            _ => None,
+        }
     }
 
     pub fn snapshot_history_count(&self) -> usize {

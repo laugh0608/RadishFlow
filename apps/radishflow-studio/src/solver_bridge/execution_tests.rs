@@ -164,8 +164,15 @@ fn reopen_and_explicit_independent_owner_reject_same_document_and_revision() {
             app()
         };
         assert_eq!(original.workspace.document, other.workspace.document);
+        assert!(completed.result().is_ok());
         let pending = prepare(&mut other, false);
         rejected(&mut other, &mut completed, Reason::DifferentSession);
+        assert!(matches!(
+            other.workspace.flow_result(),
+            rf_ui::result_query::FlowResultView::Missing {
+                reason: rf_ui::result_query::FlowResultUnavailable::NoResult
+            }
+        ));
         assert_eq!(other.workspace.pending_flow_run(), Some(pending.run_id()));
     }
 }

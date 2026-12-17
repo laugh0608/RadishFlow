@@ -6,7 +6,7 @@ use rf_store::StoredAuthCacheIndex;
 use rf_types::{ErrorCode, RfError, RfResult};
 use rf_ui::{
     AppLogEntry, AppLogLevel, AppState, DiagnosticSeverity, DiagnosticSummary, DraftValue,
-    RunStatus, SimulationMode, SolvePendingReason, latest_snapshot, latest_snapshot_id,
+    RunStatus, SimulationMode, SolvePendingReason,
 };
 
 use crate::{
@@ -823,16 +823,15 @@ fn map_workspace_run_dispatch(
     package_id: Option<String>,
     outcome: StudioWorkspaceRunOutcome,
 ) -> StudioWorkspaceRunDispatch {
+    let snapshot = app_state.workspace.flow_result().current_snapshot();
     StudioWorkspaceRunDispatch {
         formal_receipt: None,
         package_id,
         outcome,
         simulation_mode: app_state.workspace.solve_session.mode,
         pending_reason: app_state.workspace.solve_session.pending_reason,
-        latest_snapshot_id: latest_snapshot_id(&app_state.workspace)
-            .map(|snapshot_id| snapshot_id.as_str().to_string()),
-        latest_snapshot_summary: latest_snapshot(&app_state.workspace)
-            .map(|snapshot| snapshot.summary.primary_message.clone()),
+        latest_snapshot_id: snapshot.map(|snapshot| snapshot.id.as_str().to_string()),
+        latest_snapshot_summary: snapshot.map(|snapshot| snapshot.summary.primary_message.clone()),
         run_status: app_state.workspace.solve_session.status,
         log_entry_count: app_state.log_feed.entries.len(),
         latest_log_entry: app_state.log_feed.entries.back().cloned(),
@@ -840,13 +839,12 @@ fn map_workspace_run_dispatch(
 }
 
 fn map_workspace_mode_dispatch(app_state: &AppState) -> StudioWorkspaceModeDispatch {
+    let snapshot = app_state.workspace.flow_result().current_snapshot();
     StudioWorkspaceModeDispatch {
         simulation_mode: app_state.workspace.solve_session.mode,
         pending_reason: app_state.workspace.solve_session.pending_reason,
-        latest_snapshot_id: latest_snapshot_id(&app_state.workspace)
-            .map(|snapshot_id| snapshot_id.as_str().to_string()),
-        latest_snapshot_summary: latest_snapshot(&app_state.workspace)
-            .map(|snapshot| snapshot.summary.primary_message.clone()),
+        latest_snapshot_id: snapshot.map(|snapshot| snapshot.id.as_str().to_string()),
+        latest_snapshot_summary: snapshot.map(|snapshot| snapshot.summary.primary_message.clone()),
         run_status: app_state.workspace.solve_session.status,
         log_entry_count: app_state.log_feed.entries.len(),
         latest_log_entry: app_state.log_feed.entries.back().cloned(),

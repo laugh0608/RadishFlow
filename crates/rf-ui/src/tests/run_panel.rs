@@ -918,3 +918,56 @@ fn applying_run_panel_recovery_action_restores_canonical_ports_and_preserves_str
     );
     assert!(app_state.workspace.panels.inspector_open);
 }
+
+#[test]
+fn panel_omits_foreign_snapshot_metadata_even_with_matching_local_ids() {
+    use crate::result_query::{FlowResultUnavailable, FlowResultView};
+    let mut original = AppState::new(sample_document());
+    original.store_snapshot(SolveSnapshot::new(
+        "snapshot",
+        0,
+        1,
+        RunStatus::Converged,
+        DiagnosticSummary::new(0, DiagnosticSeverity::Info, "foreign result"),
+    ));
+    let mut reopened = AppState::new(original.workspace.document.clone());
+    reopened.store_snapshot(original.workspace.snapshot_history.back().unwrap().clone());
+    assert!(matches!(
+        reopened.workspace.flow_result(),
+        FlowResultView::Missing {
+            reason: FlowResultUnavailable::DifferentSession
+        }
+    ));
+    assert!(reopened.workspace.run_panel.latest_snapshot_id.is_none());
+    assert!(
+        reopened
+            .workspace
+            .run_panel
+            .latest_snapshot_summary
+            .is_none()
+    );
+}
+
+#[test]
+fn panel_omits_a_diagnostic_that_no_longer_matches_the_accepted_failure() {
+    use crate::result_query::FlowResultView;
+    let mut app = AppState::new(sample_document());
+    app.record_failure(
+        0,
+        RunStatus::Error,
+        DiagnosticSummary::new(0, DiagnosticSeverity::Error, "accepted failure"),
+    );
+    assert!(app.workspace.run_panel.notice.is_some());
+    app.workspace
+        .solve_session
+        .latest_diagnostic
+        .as_mut()
+        .unwrap()
+        .primary_message = "unrelated".into();
+    app.refresh_run_panel_state();
+    assert!(matches!(
+        app.workspace.flow_result(),
+        FlowResultView::Missing { .. }
+    ));
+    assert!(app.workspace.run_panel.notice.is_none());
+}

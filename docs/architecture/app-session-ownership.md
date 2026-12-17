@@ -314,7 +314,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 [工作区命令](../../crates/rf-ui/src/state/input_commands.rs)将检查器字段和变量写入映射到同一规则。流股预览只借用目标流股。正式写入前复核编辑版本和字段基线，再在独立候选流程上应用本次提交的全部命令。任一失败都不更新文档、历史或接收资格。检查器「应用全部」仍只提交有效项，VB2 要求整批通过。文本、单位换算、输入法和冲突提示留在界面。见[业务规则回归](../../crates/rf-app/tests/stream_input.rs)与[工作区事务回归](../../crates/rf-ui/tests/document_commit.rs)。
 
-[求解会话](../../crates/rf-app/src/solve_session.rs)管理 Active / Hold、待运行原因、修订、状态、快照 ID 与诊断摘要。[界面适配](../../crates/rf-ui/src/run.rs)通过 `SolveSnapshotMetadata` 提供已接收结果的 ID、修订、状态及摘要。完整快照移交工作区历史，来源、结果资格查询及面板显示仍留在调用侧。应用层只直接依赖 `rf-model`。
+[求解会话](../../crates/rf-app/src/solve_session.rs)管理 Active / Hold、待运行原因、修订、状态、快照 ID 与诊断摘要。[界面适配](../../crates/rf-ui/src/run.rs)通过 `SolveSnapshotMetadata` 提供已接收结果的 ID、修订、状态及摘要。工作区保留完整快照和面板，按[流程结果资格查询](#流程结果资格查询)读取来源及摘要。应用层只直接依赖 `rf-model`。
 
 | 事件 | 会话变化 |
 | --- | --- |
@@ -335,9 +335,14 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 回归覆盖[无界面校验与采用](../../crates/rf-app/tests/unit_input.rs)、[同值换源与分流比例](../../crates/rf-ui/src/state/numeric_edit/tests.rs)、[出口模板及历史回放](../../crates/rf-ui/src/tests/unit_pressure_drafts.rs)和[七类内置单元写入](../../crates/rf-ui/src/tests/variable_commands.rs)。
 
+## 流程结果资格查询
+
+[运行来源](../../crates/rf-app/src/flow_origin.rs)从提交时的输入与计划取得身份，保留本次执行证据。[只读查询](../../crates/rf-app/src/result_query.rs)借用工作区历史和失败摘要，按[无界面资格判定](../reference/solve-snapshot-results.md#无界面资格判定)决定可以返回哪些内容。工作区仍负责检查具体求解方法，保管类型化结果及失败详情。历史审阅、设备与独立物料任务保持各自的身份边界。
+
 ## 接下来的事项
 
 - [x] 流股规则和求解状态转换已迁入 `rf-app`，覆盖相同值、过期编辑、批量失败与清空结果。
 - [x] 单元出口温压、分流比例及继承值的校验与同步已接入应用层。
-- [ ] 按[对照场景](#求解会话迁移的对照场景)复核快照来源、诊断与结果资格，再决定查询迁移范围。
+- [x] 迁移流程结果资格，按[对照场景](#求解会话迁移的对照场景)复核来源、诊断和只读性。
+- [ ] 评审复制、导出与诊断定位的动作守卫。按下后重开或重算须拒绝旧动作，选择历史运行不得改变当前结果。再核对变量与规格查询的依赖。
 - [ ] 用[双进料清单](#双进料重开回归清单)持续验证默认桌面及纯 CLI 构建。独立构建和共享文档事务只覆盖完整工程会话的一部分。

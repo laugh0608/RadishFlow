@@ -1,4 +1,5 @@
 use super::*;
+use rf_ui::result_query::{FlowResultUnavailable, FlowResultView};
 
 const SAVED: &[u8] = include_bytes!("../../fixtures/dual-feed-r2.rfproj.json");
 const DOCUMENT: &str = "example-feed-mixer-flash-binary-hydrocarbon";
@@ -42,7 +43,32 @@ fn compare_saved_project(f: &Fixture, revision: u64, exit_code: i32) -> (AppStat
     assert_eq!(flow, &reply["steps"][0]["result"]);
     assert_eq!(flow["origin"]["document_id"], DOCUMENT);
     assert_eq!(flow["origin"]["revision"], revision);
-    assert_eq!(flow["origin"]["execution"]["step"], "solve");
+    let cli = &flow["origin"]["execution"];
+    assert_eq!(cli["step"], "solve");
+    let before = app.clone();
+    for _ in 0..2 {
+        let origin = match app.workspace.flow_result() {
+            FlowResultView::Current { origin, .. } if exit_code == 0 => origin,
+            FlowResultView::Failed { diagnostic, origin } if exit_code == 4 => {
+                assert_eq!(
+                    Some(diagnostic),
+                    app.workspace.solve_session.latest_diagnostic.as_ref()
+                );
+                origin
+            }
+            other => panic!("unexpected Studio result: {other:?}"),
+        };
+        let execution = origin.execution().unwrap();
+        assert_eq!(
+            cli["plan"]["configuration_sha256"],
+            execution.plan.as_ref().unwrap().configuration_sha256
+        );
+        assert_eq!(
+            cli["package"]["payload_fingerprint"],
+            execution.package.as_ref().unwrap().payload_fingerprint
+        );
+    }
+    assert_eq!(app, before);
     cold_query();
     assert_eq!(fs::read(path).unwrap(), bytes);
     (app, flow.clone())
@@ -65,18 +91,9 @@ fn dual_feed_reopen_matches_studio_and_cli_v4_without_persisting_results() {
             .collect::<Vec<_>>(),
         ["feed-a", "feed-b", "mixer-1", "flash-1"]
     );
-    let execution = studio.origin.as_ref().unwrap().execution().unwrap();
     let cli = &result["origin"]["execution"];
     assert_eq!(cli["plan"]["method"], "radishflow.acyclic-sm/1");
     assert_eq!(cli["package"]["id"], PACKAGE);
-    assert_eq!(
-        cli["plan"]["configuration_sha256"],
-        execution.plan.as_ref().unwrap().configuration_sha256
-    );
-    assert_eq!(
-        cli["package"]["payload_fingerprint"],
-        execution.package.as_ref().unwrap().payload_fingerprint
-    );
     assert_eq!(studio.streams.len(), 5);
     assert_eq!(result["fields"].as_array().unwrap().len(), 45);
     assert_acyclic_fields(studio, &result, 1, Some("stream-liquid"));
@@ -189,4 +206,44 @@ fn dual_feed_input_transaction_and_history_are_local_to_the_open_session() {
     );
     assert!(latest_snapshot(&reopened.workspace).is_some());
     assert_eq!(fs::read(path).unwrap(), SAVED);
+}
+
+#[test]
+fn dual_feed_edit_keeps_only_the_original_provenance_until_rerun() {
+    use rf_ui::{InspectorTarget, StreamInspectorDraftField};
+    let f = Fixture::new();
+    let path = f.root.join(PROJECT);
+    fs::write(&path, SAVED).unwrap();
+    let mut app = run_studio(&f);
+    let FlowResultView::Current { origin, .. } = app.workspace.flow_result() else {
+        panic!("expected the original accepted result");
+    };
+    let original = origin.clone();
+    let stream = rf_types::StreamId::new("stream-feed-a");
+    let field = StreamInspectorDraftField::TotalMolarFlowMolS;
+    app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
+    app.update_stream_inspector_draft(&stream, field.clone(), "4 mol/s")
+        .unwrap();
+    assert!(matches!(
+        app.workspace.flow_result(),
+        FlowResultView::Current { .. }
+    ));
+    app.commit_stream_inspector_draft(&stream, field, UNIX_EPOCH)
+        .unwrap()
+        .unwrap();
+    app.request_manual_run();
+    let before = app.clone();
+    for _ in 0..2 {
+        let FlowResultView::Stale {
+            origin: Some(origin),
+            reason: FlowResultUnavailable::InputChanged,
+        } = app.workspace.flow_result()
+        else {
+            panic!("the original result must stay stale while a rerun is pending");
+        };
+        assert_eq!(origin, &original);
+        assert_eq!(origin.revision(), 2);
+    }
+    assert_eq!(app, before);
+    assert_eq!(fs::read(&path).unwrap(), SAVED);
 }

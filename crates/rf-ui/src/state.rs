@@ -557,7 +557,9 @@ impl WorkspaceState {
     pub fn store_snapshot(&mut self, snapshot: impl Into<crate::FlowResultRecord>, limit: usize) {
         let mut snapshot = snapshot.into();
         if snapshot.origin.is_none() {
-            snapshot.origin = Some(crate::result_query::FlowResultOrigin::local(self));
+            snapshot.origin = Some(crate::result_query::FlowResultOrigin::local(
+                self.flow_execution_qualification(),
+            ));
         }
         self.flow_failure = None;
         self.solve_session.complete_with_snapshot(&snapshot);
@@ -730,7 +732,9 @@ impl AppState {
         self.workspace.flow_failure = Some(crate::result_query::FlowFailureRecord {
             evidence: None,
             composition_stream,
-            origin: crate::result_query::FlowResultOrigin::local(&self.workspace),
+            origin: crate::result_query::FlowResultOrigin::local(
+                self.workspace.flow_execution_qualification(),
+            ),
             diagnostic: summary.clone(),
         });
         self.workspace
@@ -744,12 +748,7 @@ impl AppState {
     }
 
     pub fn refresh_run_panel_state(&mut self) {
-        let state = RunPanelState::from_runtime_with_composition(
-            &self.workspace.solve_session,
-            latest_snapshot(&self.workspace).map(|s| &**s),
-            self.log_feed.entries.back(),
-            self.workspace.failure_composition_stream(),
-        );
+        let state = RunPanelState::from_workspace(&self.workspace, self.log_feed.entries.back());
         self.sync_run_panel_state(state);
     }
 
@@ -1280,28 +1279,14 @@ pub fn latest_snapshot_id(workspace: &WorkspaceState) -> Option<&SolveSnapshotId
 }
 
 pub fn latest_snapshot(workspace: &WorkspaceState) -> Option<&crate::FlowResultRecord> {
-    let latest_snapshot_id = workspace.solve_session.latest_snapshot.as_ref()?;
-    let snapshot = workspace
-        .snapshot_history
-        .iter()
-        .rev()
-        .find(|snapshot| &snapshot.id == latest_snapshot_id)?;
-    (snapshot.document_revision == workspace.solve_session.observed_revision).then_some(snapshot)
+    workspace
+        .solve_session
+        .latest_snapshot(&workspace.snapshot_history)
 }
 
 pub fn stale_snapshot(workspace: &WorkspaceState) -> Option<&crate::FlowResultRecord> {
-    // A rerun changes the scheduling reason even while the last result remains
-    // stale. A published success or failure already has its own result state.
-    let session = &workspace.solve_session;
-    if session.latest_snapshot.is_some() || session.latest_diagnostic.is_some() {
-        return None;
-    }
-
-    workspace.snapshot_history.iter().rev().find(|snapshot| {
-        snapshot.document_revision != session.observed_revision
-            || snapshot
-                .origin
-                .as_ref()
-                .is_some_and(|origin| !origin.same_plan(workspace))
-    })
+    workspace.solve_session.stale_snapshot(
+        &workspace.snapshot_history,
+        workspace.flow_plan.generation(),
+    )
 }

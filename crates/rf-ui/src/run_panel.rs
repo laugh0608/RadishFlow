@@ -1,3 +1,4 @@
+use crate::result_query::FlowResultView;
 use rf_types::{DiagnosticPortTarget, StreamId, UnitId};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -226,13 +227,38 @@ impl RunPanelState {
         latest_snapshot: Option<&crate::FlowSnapshotHeader>,
         latest_log_entry: Option<&AppLogEntry>,
     ) -> Self {
-        Self::from_runtime_with_composition(solve_session, latest_snapshot, latest_log_entry, None)
+        Self::from_runtime_parts(
+            solve_session,
+            latest_snapshot,
+            latest_log_entry,
+            solve_session.latest_diagnostic.as_ref(),
+            None,
+        )
     }
 
-    pub(crate) fn from_runtime_with_composition(
+    pub(crate) fn from_workspace(
+        workspace: &crate::WorkspaceState,
+        latest_log_entry: Option<&AppLogEntry>,
+    ) -> Self {
+        let result = workspace.flow_result();
+        let composition = match result {
+            FlowResultView::Failed { .. } => workspace.failure_composition_target(),
+            _ => None,
+        };
+        Self::from_runtime_parts(
+            &workspace.solve_session,
+            result.current_snapshot().map(|snapshot| &**snapshot),
+            latest_log_entry,
+            result.diagnostic(),
+            composition,
+        )
+    }
+
+    fn from_runtime_parts(
         solve_session: &SolveSessionState,
         latest_snapshot: Option<&crate::FlowSnapshotHeader>,
         latest_log_entry: Option<&AppLogEntry>,
+        diagnostic: Option<&crate::DiagnosticSummary>,
         composition: Option<&StreamId>,
     ) -> Self {
         let simulation_mode = solve_session.mode;
@@ -249,7 +275,7 @@ impl RunPanelState {
             latest_snapshot_summary: latest_snapshot
                 .map(|snapshot| snapshot.summary.primary_message.clone()),
             latest_log_message: latest_log_entry.map(|entry| entry.message.clone()),
-            notice: runtime_notice_from_solve_session(solve_session, composition),
+            notice: runtime_notice_from_solve_session(solve_session, diagnostic, composition),
             can_run_manual: true,
             can_resume,
             can_set_hold,
@@ -550,13 +576,14 @@ pub fn run_panel_failure_notice(
 
 impl crate::WorkspaceState {
     pub fn failure_composition_stream(&self) -> Option<&StreamId> {
-        let id = self.flow_failure.as_ref()?.composition_stream.as_ref()?;
-        if !matches!(
-            self.flow_result(),
-            crate::result_query::FlowResultView::Failed { .. }
-        ) {
+        let FlowResultView::Failed { .. } = self.flow_result() else {
             return None;
-        }
+        };
+        self.failure_composition_target()
+    }
+
+    fn failure_composition_target(&self) -> Option<&StreamId> {
+        let id = self.flow_failure.as_ref()?.composition_stream.as_ref()?;
         self.document
             .flowsheet
             .streams
@@ -565,22 +592,24 @@ impl crate::WorkspaceState {
     }
 
     pub fn solve_failure_notice(&self, message: String) -> RunPanelNotice {
-        notice_for_failure(
-            message,
-            self.solve_session.latest_diagnostic.as_ref(),
-            self.failure_composition_stream(),
-        )
+        match self.flow_result() {
+            FlowResultView::Failed { diagnostic, .. } => {
+                notice_for_failure(message, Some(diagnostic), self.failure_composition_target())
+            }
+            _ => notice_for_failure(message, None, None),
+        }
     }
 }
 
 fn runtime_notice_from_solve_session(
     solve_session: &SolveSessionState,
+    diagnostic: Option<&crate::DiagnosticSummary>,
     composition: Option<&StreamId>,
 ) -> Option<RunPanelNotice> {
     if !matches!(solve_session.status, RunStatus::Error) {
         return None;
     }
-    let summary = solve_session.latest_diagnostic.as_ref()?;
+    let summary = diagnostic?;
     Some(notice_for_failure(
         summary.primary_message.clone(),
         Some(summary),

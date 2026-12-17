@@ -29,7 +29,7 @@ use crate::{
 use protocol::*;
 use rf_ui::variable_browser::{BrowseError, VariableBrowser, VariableValue};
 use rf_ui::variable_commands::{VariableWriteError, VariableWriteRequest};
-use rf_ui::{AppState, RunStatus, latest_snapshot, stale_snapshot};
+use rf_ui::{AppState, RunStatus};
 use std::{ffi::OsString, io::Write as IoWrite, path::Path, time::SystemTime};
 
 pub const HELP: &str = "Usage: radishflow-studio --headless inspect <project.rfproj.json>\n       radishflow-studio --headless run <request.json>\n       radishflow-studio --headless query <v3-through-v16-request.json>\n       radishflow-studio --headless execute <v3-through-v7-or-v9-through-v16-request.json>\n       radishflow-studio --headless --help\n\ninspect returns document identity, revision and variables as JSON.\nrun applies v1 SI writes or v2 create/connect/write steps in memory, solves and reads variables.\nquery reads versioned protocol records; v8 queries saved stable variable references.\nexecute applies explicit in-memory actions and checks.\nv9 queries and runs saved mixed-recycle plans. v10 supports EO product composition specifications. v11 runs project-owned single-vapor energy balances. v12 runs saved single-vapor recycle plans. v13 rates a standalone concentric-tube case. v14 rates one saved concentric-tube case from linked flow streams. v15 queries and runs saved two-region serial recycle plans. v16 extends v12 flow results with partitioned material balance failure readings.\nPaths in a run request are relative to that request file. No input files are modified.\nExit codes: 0 success, 2 request/load/step/write/read error, 3 blocked, 4 run failed, 5 output error, 6 confirmation required.\n";
@@ -110,18 +110,11 @@ fn document(app: &AppState) -> Document {
         revision: app.workspace.document.revision,
     }
 }
-fn browser(app: &AppState) -> VariableBrowser<'_> {
-    VariableBrowser::new(
-        &app.workspace.document,
-        latest_snapshot(&app.workspace).and_then(|s| s.acyclic()),
-        stale_snapshot(&app.workspace).and_then(|s| s.acyclic()),
-    )
-}
 
 fn inspect(path: &Path, response: &mut Response) -> Result<(), Failure> {
     let app = load_legacy_project_app_state(path).map_err(|e| domain_failure("project", e))?;
     response.document = Some(document(&app));
-    response.variables = browser(&app)
+    response.variables = VariableBrowser::from_workspace(&app.workspace)
         .search("")
         .into_iter()
         .map(Variable::from)
@@ -217,29 +210,25 @@ fn run_request_file(path: &Path, response: &mut Response) -> Result<(), Failure>
         ));
     };
     response.package_id = run.package_id;
-    response.diagnostic = app
-        .workspace
-        .solve_session
-        .latest_diagnostic
-        .as_ref()
-        .map(|d| Diagnostic {
-            code: d.primary_code.clone(),
-            message: d.primary_message.clone(),
-            unit_ids: d.related_unit_ids.iter().map(ToString::to_string).collect(),
-            stream_ids: d
-                .related_stream_ids
-                .iter()
-                .map(ToString::to_string)
-                .collect(),
-            ports: d
-                .related_port_targets
-                .iter()
-                .map(|p| Port {
-                    unit_id: p.unit_id.to_string(),
-                    port: p.port_name.clone(),
-                })
-                .collect(),
-        });
+    let result = app.workspace.flow_result();
+    response.diagnostic = result.diagnostic().map(|d| Diagnostic {
+        code: d.primary_code.clone(),
+        message: d.primary_message.clone(),
+        unit_ids: d.related_unit_ids.iter().map(ToString::to_string).collect(),
+        stream_ids: d
+            .related_stream_ids
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        ports: d
+            .related_port_targets
+            .iter()
+            .map(|p| Port {
+                unit_id: p.unit_id.to_string(),
+                port: p.port_name.clone(),
+            })
+            .collect(),
+    });
     match run.outcome {
         StudioWorkspaceRunOutcome::Blocked(blocked) => {
             response.status = Status::Blocked;
@@ -283,9 +272,10 @@ fn run_request_file(path: &Path, response: &mut Response) -> Result<(), Failure>
         }
         StudioWorkspaceRunOutcome::Started(_) | StudioWorkspaceRunOutcome::Background(_) => {}
     }
-    if !latest_snapshot(&app.workspace).is_some_and(|s| {
-        s.status == RunStatus::Converged && s.document_revision == app.workspace.document.revision
-    }) {
+    if !result
+        .current_snapshot()
+        .is_some_and(|s| s.status == RunStatus::Converged)
+    {
         response.status = Status::Failed;
         response.error = Some(failure(
             "run",
@@ -295,6 +285,7 @@ fn run_request_file(path: &Path, response: &mut Response) -> Result<(), Failure>
         return Ok(());
     }
     // Collect before publishing so an invalid later query never produces a partial value list.
+    let browser = VariableBrowser::from_workspace(&app.workspace);
     response.variables = request
         .reads
         .into_iter()
@@ -305,7 +296,7 @@ fn run_request_file(path: &Path, response: &mut Response) -> Result<(), Failure>
                 error.index = Some(index);
                 error
             })?;
-            browser(&app)
+            browser
                 .read(&target.variable_id(&app.workspace.document.metadata.document_id))
                 .map(Variable::from)
                 .map_err(|e| Failure {

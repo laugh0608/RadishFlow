@@ -328,7 +328,7 @@ Q1、Q3 及流程与设备关联的验收采用两组样本。一组针对已知
 
 最小验收：真实同步 / 后台执行的数值、诊断及来源一致（运行身份各自独立）；实际 payload 更换后已有结果来源保持；相同文档 ID / revision 重开及分叉拒绝旧查询 / 结果；当前失败与旧失败分开；设备输入 / 依据 / 几何变更、无关行编辑、Sizing / Rating 重算及精确取消；旧值不通过查询泄漏为当前；全部只读操作不改输入、草稿、历史、日志或运行状态。继续执行旧 CLI / FFI 与存储回归，阶段收口按正式基线，跨平台 / AF1 / I5 未验项不核销。
 
-实现入口：[`WorkspaceState::flow_result`](../../crates/rf-ui/src/result_query.rs)、[`EngineeringSession::query_case_result`](../../crates/rf-ui/src/engineering/results/query.rs)、[受保护接收与实际来源映射](../../apps/radishflow-studio/src/solver_bridge/execution.rs)。同步缓存准备失败仍保留既有状态语义：低层只返回失败，Facade 之后记录的诊断没有运行来源，明确为未记录；后台准备失败经守卫发布并保留 RunId，尚未加载到物性资产时 package 缺失。实现标识为当前组件与 crate 版本，不代表 Git 构建标识或数值准确性认证。
+流程[查询入口](../../crates/rf-ui/src/result_query.rs)委托 `rf-app` 做[资格判定](../reference/solve-snapshot-results.md#无界面资格判定)。另见[`EngineeringSession::query_case_result`](../../crates/rf-ui/src/engineering/results/query.rs)、[受保护接收与实际来源映射](../../apps/radishflow-studio/src/solver_bridge/execution.rs)。同步缓存准备失败仍保留既有状态语义：低层只返回失败，Facade 之后记录的诊断没有运行来源，明确为未记录；后台准备失败经守卫发布并保留 RunId，尚未加载到物性资产时 package 缺失。实现标识为当前组件与 crate 版本，不代表 Git 构建标识或数值准确性认证。
 
 ## AF5b 来源详情、诊断定位与输出（2026-10-26）
 

@@ -1,9 +1,11 @@
-//! Editable flowsheet documents, command history and run acceptance shared by application hosts.
+//! Editable flowsheets, input validation, command history, run acceptance and result queries shared by application hosts.
 
 mod command_history;
 mod document_session;
+mod flow_origin;
 mod flow_run;
 mod input_version;
+pub mod result_query;
 mod solve_session;
 mod stream_input;
 mod unit_input;
