@@ -11,6 +11,7 @@ pub mod result_query;
 mod solve_session;
 pub mod specification_check;
 mod stream_input;
+pub mod stream_query;
 mod unit_input;
 
 pub use command_history::{

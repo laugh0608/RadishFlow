@@ -172,6 +172,8 @@ fn at_second_failure(ctx: &egui::Context, width: f32) -> ReadyAppState {
 
 #[test]
 fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
+    use rf_ui::variable_browser::{ObjectId, ValueSource, VariableBrowser, VariableSection};
+
     let ctx = trace_context();
     let width = 400.;
     let mut app = at_second_failure(&ctx, width);
@@ -227,7 +229,25 @@ fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
                 .any(|(_, n)| n.label() == Some("查看结果")),
             can_view
         );
-        assert!(guard.is_current(&app.platform_host.modeling_inputs().workspace));
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        assert!(guard.is_current(workspace));
+        let rows = VariableBrowser::from_workspace(workspace)
+            .variables(&ObjectId::Stream(B.into()))
+            .unwrap();
+        let source = ValueSource::SolveResult {
+            snapshot: current.id.clone(),
+            revision: current.document_revision,
+            sequence: current.sequence,
+        };
+        assert!(
+            rows.iter()
+                .any(|v| v.id.section == VariableSection::Results && v.value.is_some())
+        );
+        assert!(
+            rows.iter()
+                .filter(|v| v.id.section == VariableSection::Results)
+                .all(|v| v.source == source)
+        );
         assert_eq!(
             app.platform_host
                 .snapshot()

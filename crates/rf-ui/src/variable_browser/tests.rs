@@ -621,3 +621,37 @@ fn workspace_browser_rejects_foreign_origin_and_hides_same_revision_fork_values(
     assert_eq!(valid.value, Some(VariableValue::Number(310.0)));
     assert_eq!(left, before);
 }
+
+#[test]
+fn failure_replaces_snapshot_values_and_phase_fields_in_all_stream_reads() {
+    let mut app = crate::AppState::new(document());
+    let snapshot = result(&app.workspace.document);
+    app.store_snapshot(snapshot);
+    let object = ObjectId::Stream("s".into());
+    let results = |app: &crate::AppState| {
+        VariableBrowser::from_workspace(&app.workspace)
+            .variables(&object)
+            .unwrap()
+            .into_iter()
+            .filter(|row| row.id.section == VariableSection::Results)
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        results(&app)
+            .iter()
+            .any(|v| matches!(v.id.field, VariableField::PhaseFraction(_)))
+    );
+    let revision = app.workspace.document.revision;
+    app.record_failure(
+        revision,
+        RunStatus::Error,
+        DiagnosticSummary::new(revision, DiagnosticSeverity::Error, "failed"),
+    );
+    let before = app.clone();
+    let rows = results(&app);
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().all(|v| v.source == ValueSource::NoResult
+        && v.state == ValueState::Missing
+        && v.value.is_none()));
+    assert_eq!(app, before);
+}

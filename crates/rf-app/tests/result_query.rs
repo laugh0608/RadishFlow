@@ -327,3 +327,126 @@ fn failure_requires_matching_origin_revision_and_summary_without_history_fallbac
         assert!(result.diagnostic().is_none());
     }
 }
+
+mod stream_variables {
+    use super::*;
+    use rf_app::stream_query::{
+        PhaseResultRef, StreamField, StreamResultRef, StreamResults, StreamSnapshot, StreamValue,
+        ValueSource,
+    };
+    use rf_model::{Component, MaterialStreamState, StreamId};
+
+    impl StreamSnapshot for Header {
+        fn sequence(&self) -> u64 {
+            3
+        }
+        fn stream(
+            &self,
+            id: &StreamId,
+        ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>> {
+            (id.as_str() == "s").then(|| StreamResultRef {
+                temperature_k: 315.0,
+                pressure_pa: 210_000.0,
+                total_molar_flow_mol_s: 0.0,
+                overall_mole_fractions: &[],
+                phases: std::iter::once(PhaseResultRef {
+                    label: "vapor",
+                    phase_fraction: 1.0,
+                    composition: &[],
+                    molar_enthalpy_j_per_mol: None,
+                }),
+            })
+        }
+    }
+
+    #[test]
+    fn inputs_keep_project_order_extra_components_and_the_difference_between_missing_and_zero() {
+        let mut doc = document(7);
+        let flow = &mut doc.flowsheet;
+        for id in ["b", "c"] {
+            flow.insert_component(Component::new(id, id)).unwrap();
+        }
+        let mut stream = MaterialStreamState::new("s", "feed");
+        stream.overall_mole_fractions = [("a".into(), 1.0), ("c".into(), 0.0)].into();
+        flow.insert_stream(stream).unwrap();
+        let mut fractions = vec![];
+        let results = StreamResults::<Header>::from_snapshots(7, None, None);
+        doc.visit_stream_variables(&"s".into(), &results, |field, value, source| {
+            if let StreamField::MoleFraction(component) = field {
+                fractions.push((component.to_owned(), value, source));
+            }
+        });
+        assert_eq!(
+            fractions,
+            [
+                (
+                    "b".into(),
+                    StreamValue::Unspecified,
+                    ValueSource::DocumentInput
+                ),
+                (
+                    "c".into(),
+                    StreamValue::Number(0.),
+                    ValueSource::DocumentInput
+                ),
+                (
+                    "a".into(),
+                    StreamValue::Number(1.),
+                    ValueSource::DocumentInput
+                ),
+                ("b".into(), StreamValue::Missing, ValueSource::NoResult),
+                ("c".into(), StreamValue::Missing, ValueSource::NoResult),
+            ]
+        );
+        doc.visit_stream_variables(&"absent".into(), &results, |_, _, _| {
+            panic!("absent stream")
+        });
+    }
+
+    #[test]
+    fn stale_numbers_are_withheld_while_missing_phase_enthalpy_stays_missing() {
+        let mut doc = document(7);
+        doc.flowsheet
+            .insert_stream(MaterialStreamState::new("s", "feed"))
+            .unwrap();
+        let mut owner = FlowRunAcceptance::new_session();
+        let plan = FlowPlanGeneration::fresh();
+        let current = owner.execution_qualification(&doc, &plan);
+        let history = VecDeque::from([entry(Some(FlowResultOrigin::local(current.clone())), "ok")]);
+        let mut session = SolveSessionState::<Header>::new(7);
+        session.complete_with_snapshot(&history[0]);
+        let query = |input| session.flow_result(input, &history, None, |_| true);
+        let read = |results| {
+            let mut values = Vec::new();
+            doc.visit_stream_variables(&"s".into(), &results, |_, value, source| {
+                if !matches!(source, ValueSource::DocumentInput) {
+                    values.push((value, source));
+                }
+            });
+            values
+        };
+        let source = ValueSource::SolveResult {
+            snapshot: 1,
+            revision: 7,
+            sequence: 3,
+        };
+        let live = read(StreamResults::from_view(query(&current), || unreachable!()));
+        assert_eq!(live[2], (StreamValue::Number(0.), source.clone()));
+        assert_eq!(live[3], (StreamValue::Number(1.), source.clone()));
+        assert_eq!(live[4], (StreamValue::Missing, source.clone()));
+        owner.input_changed();
+        let changed = owner.execution_qualification(&doc, &plan);
+        let stale = read(StreamResults::from_view(query(&changed), || history.back()));
+        assert_eq!(&stale[..4], vec![(StreamValue::Stale, source.clone()); 4]);
+        assert_eq!(stale[4], (StreamValue::Missing, source));
+        let reopened = FlowRunAcceptance::new_session().execution_qualification(&doc, &plan);
+        let missing = read(StreamResults::from_view(
+            query(&reopened),
+            || unreachable!(),
+        ));
+        assert_eq!(
+            missing,
+            vec![(StreamValue::Missing, ValueSource::NoResult); 3]
+        );
+    }
+}

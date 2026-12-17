@@ -14,6 +14,7 @@ pub use watch_list::{
 
 use crate::{DocumentId, FlowsheetDocument, SolveSnapshot};
 pub use rf_app::flow_objects::{ObjectDescriptor, ObjectId};
+use rf_app::stream_query::StreamResults;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrowseError {
@@ -24,26 +25,17 @@ pub enum BrowseError {
 
 pub struct VariableBrowser<'a> {
     pub document: &'a FlowsheetDocument,
-    current: Option<&'a crate::FlowSnapshotHeader>,
-    stale: Option<&'a crate::FlowSnapshotHeader>,
+    results: StreamResults<'a, crate::FlowSnapshotHeader>,
 }
 
 impl<'a> VariableBrowser<'a> {
     /// Application reads bind inputs and results to their owning workspace.
     pub fn from_workspace(workspace: &'a crate::WorkspaceState) -> Self {
-        use crate::result_query::FlowResultView;
-        let (current, stale) = match workspace.flow_result() {
-            FlowResultView::Current { snapshot, .. } => (Some(snapshot), None),
-            FlowResultView::Stale { .. } => (
-                None,
-                crate::latest_snapshot(workspace).or_else(|| crate::stale_snapshot(workspace)),
-            ),
-            _ => (None, None),
-        };
         Self {
             document: &workspace.document,
-            current: current.map(|s| &**s),
-            stale: stale.map(|s| &**s),
+            results: StreamResults::from_view(workspace.flow_result(), || {
+                crate::latest_snapshot(workspace).or_else(|| crate::stale_snapshot(workspace))
+            }),
         }
     }
 
@@ -57,13 +49,11 @@ impl<'a> VariableBrowser<'a> {
     ) -> Self {
         Self {
             document,
-            current: current
-                .filter(|s| s.document_revision == document.revision)
-                .map(|s| &s.common),
-            stale: stale
-                .filter(|s| s.document_revision != document.revision)
-                .or(current.filter(|s| s.document_revision != document.revision))
-                .map(|s| &s.common),
+            results: StreamResults::from_snapshots(
+                document.revision,
+                current.map(|s| &s.common),
+                stale.map(|s| &s.common),
+            ),
         }
     }
 

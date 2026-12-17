@@ -191,11 +191,17 @@ impl UnitNode {
         self
     }
 
+    /// All declared outlets, including unbound ports, in declaration order.
+    pub fn outlets(&self) -> impl Iterator<Item = &UnitPort> {
+        self.ports
+            .iter()
+            .filter(|port| port.direction == PortDirection::Outlet)
+    }
+
     /// In declared port order, including unbound material outlets.
     pub fn material_outlets(&self) -> impl Iterator<Item = &UnitPort> {
-        self.ports.iter().filter(|port| {
-            port.direction == PortDirection::Outlet && port.kind == PortKind::Material
-        })
+        self.outlets()
+            .filter(|port| port.kind == PortKind::Material)
     }
 }
 

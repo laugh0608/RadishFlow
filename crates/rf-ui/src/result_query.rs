@@ -1,6 +1,7 @@
 //! Bind the headless result query to the solver payloads owned by this workspace.
 use crate::{DiagnosticSummary, WorkspaceState};
 use rf_app::result_query::{FlowFailureRef, FlowResultMetadata};
+use rf_app::stream_query::{PhaseResultRef, StreamResultRef, StreamSnapshot};
 
 pub use rf_app::result_query::{
     EquationExecutionEvidence, ExecutedFlowPlan, ExecutedPropertyPackage, FlowExecutionEvidence,
@@ -14,6 +15,31 @@ pub type FlowResultView<'a> =
 impl FlowResultMetadata for crate::FlowSnapshotHeader {
     fn origin(&self) -> Option<&FlowResultOrigin> {
         self.origin.as_ref()
+    }
+}
+
+impl StreamSnapshot for crate::FlowSnapshotHeader {
+    fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    fn stream(
+        &self,
+        id: &rf_types::StreamId,
+    ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>> {
+        let stream = self.streams.iter().find(|s| &s.stream_id == id)?;
+        Some(StreamResultRef {
+            temperature_k: stream.temperature_k,
+            pressure_pa: stream.pressure_pa,
+            total_molar_flow_mol_s: stream.total_molar_flow_mol_s,
+            overall_mole_fractions: &stream.overall_mole_fractions,
+            phases: stream.phases.iter().map(|phase| PhaseResultRef {
+                label: &phase.label,
+                phase_fraction: phase.phase_fraction,
+                composition: &phase.composition,
+                molar_enthalpy_j_per_mol: phase.molar_enthalpy_j_per_mol,
+            }),
+        })
     }
 }
 

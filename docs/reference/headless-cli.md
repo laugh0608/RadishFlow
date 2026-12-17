@@ -1,6 +1,6 @@
 # 本地无界面运行接口
 
-更新时间：2026-12-16
+更新时间：2026-12-17
 
 本地脚本与适配器从这里查询 CLI v1–v16 的命令和兼容边界。v4–v6 的请求字段与回执示例集中在[固定温压求解计划参考](headless-cli-v4-v6.md)。
 
@@ -102,6 +102,8 @@ radishflow-studio --headless --help
 具体字段是否存在、可写以及数值约束由统一变量入口决定；相字段是结果，不保证所有相在每份快照中存在。优先复用查询得到的 target。结果分区不可写，不把结果作为输入模板。组成修改必须显式给足目标项，不自动补齐或归一化。
 
 写入逐条执行；若第 N 条拒绝，响应保留此前在本次内存中生效的写入 receipt、修订及从 0 开始的 `error.index`，后续写入和求解不执行。所有磁盘输入保持不变；这不是跨请求持久化事务或录制回放格式。
+
+[双进料回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)对照同一文件的 v4 `fields`、变量浏览器和工程查询。两股进料的正式流量分别是 2 和 3 mol/s。混合出口的 `inputs` 流量为 0 mol/s，来源为 `stream_template`。运行成功后 `results` 流量为 5 mol/s，来源为 `solve_result`。另起进程查询原文件，结果流量为 `missing`，模板仍为零。
 
 ## 请求版本 2：建模后运行
 

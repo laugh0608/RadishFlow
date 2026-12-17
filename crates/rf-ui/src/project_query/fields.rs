@@ -55,16 +55,23 @@ impl<'a> ProjectQuery<'a> {
         reference: &ProjectObjectRef,
     ) -> Result<Vec<ProjectFieldDescriptor<'a>>, ProjectQueryError> {
         let fields = match self.record(reference)? {
-            ProjectRecord::Flow(v) => self
-                .flow_variables()
-                .variables(&v.id)
-                .expect("validated flow object")
-                .into_iter()
-                .map(|v| ProjectField::Flow {
-                    section: v.id.section,
-                    field: v.id.field,
-                })
-                .collect(),
+            ProjectRecord::Flow(v) => {
+                let variables = self
+                    .flow_variables()
+                    .variables(&v.id)
+                    .expect("validated flow object");
+                return Ok(variables
+                    .into_iter()
+                    .map(|variable| ProjectFieldDescriptor {
+                        object: reference.clone(),
+                        field: ProjectField::Flow {
+                            section: variable.id.section,
+                            field: variable.id.field.clone(),
+                        },
+                        value: ProjectFieldValue::Flow(variable),
+                    })
+                    .collect());
+            }
             ProjectRecord::SizingCase(_) => SeparatorInput::ALL
                 .into_iter()
                 .map(ProjectField::SizingInput)

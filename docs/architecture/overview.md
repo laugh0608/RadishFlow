@@ -34,7 +34,7 @@ flowchart TD
     User[用户] --> UI[Studio 界面]
     UI --> App[共享命令与应用编排]
     CLI[CLI] --> App
-    App --> Doc[文档与历史、运行接收、结果资格、对象查询与规格会话 rf-app]
+    App --> Doc[文档与历史、运行接收、结果资格、对象与流股变量查询、规格会话 rf-app]
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
@@ -54,7 +54,7 @@ flowchart TD
 
 实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
-`rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象查询与规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
+`rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、流股变量查询与规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
 
@@ -70,7 +70,7 @@ flowchart TD
 | `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压的单撕裂与两区串联回流，单气相显热无回路与单撕裂回流 | 按显式计划执行并验收各方法的适用域 |
 | `rf-store` | 项目 v1—v4、sidecar、偏好、授权缓存、物性包与设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
-| [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象查询与规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
+| [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象、流股变量查询与规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
 | `rf-ui` | AppState、文档命令分派、草稿、共享输入事务、[离开检查点](app-session-ownership.md#第三批实施边界)、工程查询、来源与结果呈现 | 只读消费求解结果，不另算热力学 |
 | `rf-canvas` | 当前只有占位函数 | 尚未成为实际独立画布实现 |
 | `apps/radishflow-studio` | 应用组合、受控动作、CLI 消费者、GUI 渲染与平台 IO | 当前画布代码位于 Studio，而非 `rf-canvas` |
@@ -134,7 +134,13 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [Studio](../../apps/radishflow-studio/src/modeling_specifications/session.rs)仍核对选包组分，执行[检查规则](../../apps/radishflow-studio/src/modeling_specifications/checks.rs)，保管报告、问题和变化记录。失败保留旧依据，但不能发布为当前结论。[建议会话](../../apps/radishflow-studio/src/modeling_recommendations/session.rs)在输入分叉时撤销旧预览和忽略标记。见[接收回归](../../apps/radishflow-studio/src/modeling_specifications/session_tests.rs)和[建议回归](../../apps/radishflow-studio/src/modeling_recommendations/tests/lifecycle.rs)。
 
-**下一批先对照流股变量读取。** 用同一双进料工程对照[变量浏览](../../crates/rf-ui/src/variable_browser/variables.rs)、[工程查询](../../crates/rf-ui/src/project_query/mod.rs)与纯 CLI。先区分正式输入和非 Feed 出口模板，核对温压、摩尔流量与组成缺值。再核对结果的来源和可见性，覆盖未提交草稿、同修订分支、失败、重开与历史重选。确认过期值不泄漏后再迁移共享读取逻辑。单位呈现、检查器字段、内置单元规则、具体求解载荷及设备检查点留在调用侧。
+[流股变量查询](../../crates/rf-app/src/stream_query.rs)读取正式文档和经过资格判定的结果。温度、压力、摩尔流量及组成均使用 SI 数值。绑定到非 Feed 单元出口的流股按模板标记，名称仍属文档输入。先按项目组分顺序列出摩尔分数，未指定的组分不补零，再保留流股已填写的其他组分。结果仅列项目的总体组成，分相组成按快照原序读取。
+
+[工作区适配](../../crates/rf-ui/src/result_query.rs)借出快照中的流股和相字段。`StreamResults` 仅对当前结果提供数值。过期结果保留快照 ID、修订和序号，已存在的数值标为过期，缺失的相焓仍为缺失。失败或重开后不从历史补数。旧的独立文档与快照入口只检查修订，调用方仍须保证同一会话。[变量浏览器](../../crates/rf-ui/src/variable_browser/variables.rs)负责单位、约束、文案与写入入口。[工程字段列表](../../crates/rf-ui/src/project_query/fields.rs)直接复用整组变量，设备检查点和各方法求解载荷仍归调用侧。
+
+[双进料回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)用同一工程对照浏览器、工程批量与单字段查询和 CLI v4，分别核对草稿、正式提交、失败和冷重开。[历史重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return.rs)核对变量来源始终指向当前成功快照。[无界面回归](../../crates/rf-app/tests/result_query.rs)覆盖额外组分、同修订分支、过期与缺失。
+
+**下一批先对照单元变量读取。** [检查器](../../crates/rf-ui/src/state/unit_inspector.rs)按内置单元规格列出可用字段，变量浏览器经检查器字段再映射回 `UnitInputField`。先核对各类单元的字段清单、显式值、入口压力上限及分流比例。未指定时不把继承值和编辑默认值写成正式读数。用同一工程对照检查器、变量浏览和 CLI 后，再判断哪些读取逻辑可复用。保留内置单元规则、数值编辑和呈现边界。
 
 ### Rust 与 CAPE-OPEN
 

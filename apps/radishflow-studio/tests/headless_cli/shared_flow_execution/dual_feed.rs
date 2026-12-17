@@ -1,18 +1,139 @@
 use super::*;
+use rf_ui::project_query::{ProjectFieldValue, ProjectObjectId, ProjectQuery};
 use rf_ui::result_query::{FlowResultUnavailable, FlowResultView};
+use rf_ui::variable_browser::{
+    ObjectId, ValueSource, ValueState, VariableBrowser, VariableDescriptor, VariableField,
+    VariableSection, VariableValue,
+};
 
 const SAVED: &[u8] = include_bytes!("../../fixtures/dual-feed-r2.rfproj.json");
 const DOCUMENT: &str = "example-feed-mixer-flash-binary-hydrocarbon";
+
+const STREAMS: [&str; 3] = ["stream-feed-a", "stream-feed-b", "stream-mix-out"];
+
+fn assert_stream_queries(app: &AppState, reply: &Value) {
+    let before = app.clone();
+    let browser = VariableBrowser::from_workspace(&app.workspace);
+    let project = ProjectQuery::new(&app.workspace);
+    for (index, id) in STREAMS.iter().copied().enumerate() {
+        let object = ObjectId::Stream(id.into());
+        let stream = &app.workspace.document.flowsheet.streams[&id.into()];
+        let rows = browser.variables(&object).unwrap();
+        let reference = project.reference(ProjectObjectId::Flow(object));
+        let fields = project.fields(&reference).unwrap();
+        let cli = reply["queries"][index + 1]["value"].as_array().unwrap();
+        assert_eq!(rows.len(), fields.len());
+        assert_eq!(rows.len(), cli.len());
+        let template = id == "stream-mix-out";
+        // The outlet template is 0 mol/s even when the mixer produces 5 mol/s.
+        for (offset, expected) in [
+            Some(300.),
+            Some(650_000.),
+            Some([2., 3., 0.][index]),
+            stream.overall_mole_fractions.get(&"ethane".into()).copied(),
+            stream
+                .overall_mole_fractions
+                .get(&"methane".into())
+                .copied(),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let row = &rows[offset + 1];
+            assert_eq!(row.id.section, VariableSection::Inputs);
+            assert_eq!(
+                row.source,
+                if template {
+                    ValueSource::StreamTemplate
+                } else {
+                    ValueSource::DocumentInput
+                }
+            );
+            assert_eq!(row.value, expected.map(VariableValue::Number));
+            assert_eq!(
+                row.state,
+                if expected.is_some() {
+                    ValueState::Valid
+                } else {
+                    ValueState::Unspecified
+                }
+            );
+        }
+        for ((row, field), json) in rows.iter().zip(&fields).zip(cli) {
+            let ProjectFieldValue::Flow(value) = &field.value else {
+                panic!("expected a flow variable")
+            };
+            assert_eq!(value, row);
+            let single = project.read_field(&reference, &field.field).unwrap();
+            let ProjectFieldValue::Flow(single) = single.value else {
+                panic!("expected a flow variable")
+            };
+            assert_eq!(&single, row);
+            assert_cli_variable(id, row, &json["variable"]);
+            if row.id.section == VariableSection::Results {
+                if app.workspace.flow_result().current_snapshot().is_none() {
+                    assert_eq!(row.state, ValueState::Missing);
+                    assert_eq!(row.source, ValueSource::NoResult);
+                    assert_eq!(row.value, None);
+                } else if row.id.field == VariableField::MolarFlow {
+                    assert_eq!(row.value, Some(VariableValue::Number([2., 3., 5.][index])));
+                }
+            }
+        }
+    }
+    assert_eq!(app, &before);
+}
+
+fn assert_cli_variable(id: &str, row: &VariableDescriptor, wire: &Value) {
+    assert_eq!(wire["target"]["object"]["stream"], id);
+    let section = match row.id.section {
+        VariableSection::Inputs => "inputs",
+        VariableSection::Results => "results",
+    };
+    assert_eq!(wire["target"]["section"], section);
+    let state = match row.state {
+        ValueState::Valid => "valid",
+        ValueState::Unspecified => "unspecified",
+        ValueState::Missing => "missing",
+        other => panic!("unexpected state in a fresh process: {other:?}"),
+    };
+    assert_eq!(wire["state"], state);
+
+    assert_eq!(wire["unit"], row.unit_symbol());
+    assert_eq!(wire["writable"], row.write_via.is_some());
+    match row.source {
+        ValueSource::DocumentInput => assert_eq!(wire["source"]["kind"], "document_input"),
+        ValueSource::StreamTemplate => {
+            assert_eq!(wire["source"]["kind"], "stream_template")
+        }
+        ValueSource::NoResult => assert_eq!(wire["source"]["kind"], "no_result"),
+        ValueSource::SolveResult {
+            revision, sequence, ..
+        } => {
+            assert_eq!(wire["source"]["kind"], "solve_result");
+            assert_eq!(wire["source"]["revision"], revision);
+            assert_eq!(wire["source"]["sequence"], sequence);
+        }
+    }
+    match &row.value {
+        Some(VariableValue::Number(value)) => assert_si_value(wire["value"].as_f64(), Some(*value)),
+        Some(VariableValue::Text(text)) => assert_eq!(wire["value"], text.as_str()),
+        None => assert!(wire["value"].is_null()),
+    }
+}
 
 // Each v3() invocation starts an independent CLI process and checks the directory inventory.
 fn compare_saved_project(f: &Fixture, revision: u64, exit_code: i32) -> (AppState, Value) {
     let path = f.root.join(PROJECT);
     let bytes = fs::read(&path).unwrap();
     let digest = rf_store::sha256_hex(&bytes);
-    let query = json!({
-        "schema_version": 4, "project": PROJECT,
-        "queries": [{"id": "result", "query": {"kind": "results", "scope": "flow"}}]
-    });
+    let mut queries = vec![json!({"id": "result", "query": {"kind": "results", "scope": "flow"}})];
+    queries.extend(
+        STREAMS.map(
+            |id| json!({"id": id, "query": {"kind": "fields", "target": {"stream":{"id":id}}}}),
+        ),
+    );
+    let query = json!({"schema_version": 4, "project": PROJECT, "queries": queries});
     let cold_query = || {
         let (code, reply) = f.v3("query", &query);
         assert_eq!(code, 0, "{reply}");
@@ -24,6 +145,7 @@ fn compare_saved_project(f: &Fixture, revision: u64, exit_code: i32) -> (AppStat
         let flow = &reply["queries"][0]["value"];
         assert_eq!(flow["status"], "missing");
         assert!(flow.get("fields").is_none());
+        assert_stream_queries(&load_project_app_state(&path).unwrap(), &reply);
     };
     cold_query();
     let app = run_studio(f);
@@ -41,6 +163,7 @@ fn compare_saved_project(f: &Fixture, revision: u64, exit_code: i32) -> (AppStat
     assert_eq!(reply["schema_version"], 4);
     let flow = &reply["queries"][0]["value"];
     assert_eq!(flow, &reply["steps"][0]["result"]);
+    assert_stream_queries(&app, &reply);
     assert_eq!(flow["origin"]["document_id"], DOCUMENT);
     assert_eq!(flow["origin"]["revision"], revision);
     let cli = &flow["origin"]["execution"];
@@ -219,6 +342,15 @@ fn dual_feed_edit_keeps_only_the_original_provenance_until_rerun() {
         panic!("expected the original accepted result");
     };
     let original = origin.clone();
+    let read_flow = |app: &AppState, section| {
+        VariableBrowser::from_workspace(&app.workspace)
+            .variables(&ObjectId::Stream("stream-feed-a".into()))
+            .unwrap()
+            .into_iter()
+            .find(|v| v.id.field == VariableField::MolarFlow && v.id.section == section)
+            .unwrap()
+    };
+    let accepted = read_flow(&app, VariableSection::Results);
     let stream = rf_types::StreamId::new("stream-feed-a");
     let field = StreamInspectorDraftField::TotalMolarFlowMolS;
     app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
@@ -228,6 +360,11 @@ fn dual_feed_edit_keeps_only_the_original_provenance_until_rerun() {
         app.workspace.flow_result(),
         FlowResultView::Current { .. }
     ));
+    assert_eq!(
+        read_flow(&app, VariableSection::Inputs).value,
+        Some(VariableValue::Number(2.))
+    );
+    assert_eq!(read_flow(&app, VariableSection::Results), accepted);
     app.commit_stream_inspector_draft(&stream, field, UNIX_EPOCH)
         .unwrap()
         .unwrap();
@@ -243,6 +380,14 @@ fn dual_feed_edit_keeps_only_the_original_provenance_until_rerun() {
         };
         assert_eq!(origin, &original);
         assert_eq!(origin.revision(), 2);
+        assert_eq!(
+            read_flow(&app, VariableSection::Inputs).value,
+            Some(VariableValue::Number(4.))
+        );
+        let stale = read_flow(&app, VariableSection::Results);
+        assert_eq!(stale.source, accepted.source);
+        assert_eq!(stale.state, ValueState::Stale);
+        assert_eq!(stale.value, None);
     }
     assert_eq!(app, before);
     assert_eq!(fs::read(&path).unwrap(), SAVED);
