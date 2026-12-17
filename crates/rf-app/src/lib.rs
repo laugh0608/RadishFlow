@@ -31,7 +31,10 @@ pub use stream_input::{
     CompositionError, StreamInput, StreamInputError, validate_stream_composition,
 };
 
-pub use unit_input::{NumericInputBaseline, UnitInputError, UnitInputField, UnitInputRules};
+pub use unit_input::{
+    NumericInputBaseline, UnitInputError, UnitInputField, UnitInputRules, UnitInputValue,
+    unit_variables,
+};
 
 use std::fmt;
 use std::time::SystemTime;

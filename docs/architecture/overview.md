@@ -34,7 +34,7 @@ flowchart TD
     User[用户] --> UI[Studio 界面]
     UI --> App[共享命令与应用编排]
     CLI[CLI] --> App
-    App --> Doc[文档与历史、运行接收、结果资格、对象与流股变量查询、规格会话 rf-app]
+    App --> Doc[文档与历史、运行接收、结果资格、对象与变量查询、规格会话 rf-app]
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
@@ -54,7 +54,7 @@ flowchart TD
 
 实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
-`rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、流股变量查询与规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
+`rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
 
@@ -70,7 +70,7 @@ flowchart TD
 | `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压的单撕裂与两区串联回流，单气相显热无回路与单撕裂回流 | 按显式计划执行并验收各方法的适用域 |
 | `rf-store` | 项目 v1—v4、sidecar、偏好、授权缓存、物性包与设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
-| [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象、流股变量查询与规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
+| [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象与变量查询、规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
 | `rf-ui` | AppState、文档命令分派、草稿、共享输入事务、[离开检查点](app-session-ownership.md#第三批实施边界)、工程查询、来源与结果呈现 | 只读消费求解结果，不另算热力学 |
 | `rf-canvas` | 当前只有占位函数 | 尚未成为实际独立画布实现 |
 | `apps/radishflow-studio` | 应用组合、受控动作、CLI 消费者、GUI 渲染与平台 IO | 当前画布代码位于 Studio，而非 `rf-canvas` |
@@ -120,7 +120,7 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。
 
-变量查询 / 写入置于 `rf-ui`，受控创建 / 连接 / 运行调用和本地 CLI 置于 Studio 应用层。CLI 复用现有事务与运行链路。关闭默认 `desktop` 特性后不编译原生壳。接口范围见 [无界面参考](../reference/headless-cli.md)。 AF4b 的 `Studio::flow_actions`、`rf-ui::EquipmentAction` 与 `Studio::run_actions` 分别承接流程编辑、设备输入 / 检查和计算回执；各自校验领域输入上下文，编辑不需要物性缓存。GUI 复用正式事务与草稿守卫，旧 CLI 适配保持。AF5b 的 `FlowResultReview` 将共享查询投影到 GUI，结果动作与输出以领域身份重验；设备历史独立折叠，计算表输出冻结执行来源。新版 `headless::v3` 使用专用严格 DTO 和同次原始字节指纹，影响确认在隔离副本准备并按摘要重放；独立设备运行入口不接收流程缓存，仍使用相同运行资格和结果模型。
+`rf-app` 读取单元和流股数值，`rf-ui` 组织变量描述与写入，受控创建 / 连接 / 运行调用和本地 CLI 置于 Studio 应用层。CLI 复用现有事务与运行链路。关闭默认 `desktop` 特性后不编译原生壳。接口范围见 [无界面参考](../reference/headless-cli.md)。 AF4b 的 `Studio::flow_actions`、`rf-ui::EquipmentAction` 与 `Studio::run_actions` 分别承接流程编辑、设备输入 / 检查和计算回执；各自校验领域输入上下文，编辑不需要物性缓存。GUI 复用正式事务与草稿守卫，旧 CLI 适配保持。AF5b 的 `FlowResultReview` 将共享查询投影到 GUI，结果动作与输出以领域身份重验；设备历史独立折叠，计算表输出冻结执行来源。新版 `headless::v3` 使用专用严格 DTO 和同次原始字节指纹，影响确认在隔离副本准备并按摘要重放；独立设备运行入口不接收流程缓存，仍使用相同运行资格和结果模型。
 
 U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数据引用量类型。U2 已接通项目呈现保存、个人默认、数值会话及首批控件 / 视图覆盖，剩余交互与验收见 [单位专题](../topics/units-and-quantity-system.md)；CLI 保持规范 SI 契约。
 
@@ -140,7 +140,11 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [双进料回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)用同一工程对照浏览器、工程批量与单字段查询和 CLI v4，分别核对草稿、正式提交、失败和冷重开。[历史重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return.rs)核对变量来源始终指向当前成功快照。[无界面回归](../../crates/rf-app/tests/result_query.rs)覆盖额外组分、同修订分支、过期与缺失。
 
-**下一批先对照单元变量读取。** [检查器](../../crates/rf-ui/src/state/unit_inspector.rs)按内置单元规格列出可用字段，变量浏览器经检查器字段再映射回 `UnitInputField`。先核对各类单元的字段清单、显式值、入口压力上限及分流比例。未指定时不把继承值和编辑默认值写成正式读数。用同一工程对照检查器、变量浏览和 CLI 后，再判断哪些读取逻辑可复用。保留内置单元规则、数值编辑和呈现边界。
+[单元变量查询](../../crates/rf-app/src/unit_input.rs)按规格顺序读取正式 SI 参数。`UnitInputValue` 区分未指定、有效以及含原值与原因的无效输入。未指定的温压可以在[检查器](../../crates/rf-ui/src/state/unit_inspector.rs)显示继承值或编辑默认值，正式变量仍为空。分流比无默认值，零是有效输入。
+
+[内置规则适配](../../crates/rf-ui/src/state/unit_inputs.rs)把同一份字段清单交给变量浏览器、参数动作与 [Studio 检查器](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)。浏览器读取一组单元变量时，只解析一次入口压力依据，用于校验与上限显示。缺少任一必要入口时不推断上限。提交仍须依当前文档重验。七类内置单元的标签、编辑与 CLI 投影留在调用侧。见[跨入口回归](../../apps/radishflow-studio/tests/headless_cli/unit_queries.rs)。
+
+**下一批先对照稳定变量引用。** [引用解析](../../crates/rf-ui/src/variable_browser/stable_reference.rs)在读取正式字段前核对文档、对象及创建身份。[工作区身份](../../crates/rf-ui/src/state/object_identities.rs)区分本次已分配与已保存的身份。用同一工程对照观察清单、工程字段和 [CLI v8](../../apps/radishflow-studio/tests/headless_cli/v8.rs)，覆盖改名、删除重建、撤销重做、保存重开和部分失败。先验证错误顺序与结果资格，再评审哪些判断适合抽离。保持 `rfvar:1`、文件格式及依赖不变。
 
 ### Rust 与 CAPE-OPEN
 

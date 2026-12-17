@@ -5,90 +5,35 @@ pub(super) fn unit_property_fields(
     unit: &rf_model::UnitNode,
     drafts: &rf_ui::InspectorDraftState,
 ) -> Vec<StudioGuiInspectorTargetFieldSnapshot> {
-    let mut fields: Vec<_> = match unit.kind.as_str() {
-        "feed" => [
-            (
-                rf_ui::UnitInspectorDraftField::OutletTemperatureK,
-                "Source temperature (K)",
-            ),
-            (
-                rf_ui::UnitInspectorDraftField::OutletPressurePa,
-                "Source pressure (Pa)",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(field, label)| {
+    use rf_ui::UnitInspectorDraftField::*;
+    rf_ui::unit_inspector_draft_fields(unit)
+        .map(|field| {
+            let label = match field {
+                Name => {
+                    let mut name = inspector_text_field(
+                        drafts,
+                        rf_ui::unit_inspector_draft_key(&unit.id, &field),
+                        "Name",
+                        unit.name.clone(),
+                    );
+                    name.constraint_text = Some("Name cannot be blank; duplicate display names are allowed. Object ID and connections remain unchanged.".to_string());
+                    return name;
+                }
+                OutletTemperatureK => match unit.kind.as_str() {
+                    "feed" => "Source temperature (K)",
+                    "flash_drum" => "Flash temperature (K)",
+                    _ => "Outlet temperature (K)",
+                },
+                OutletPressurePa => match unit.kind.as_str() {
+                    "feed" => "Source pressure (Pa)",
+                    "flash_drum" => "Flash pressure (Pa)",
+                    _ => "Outlet pressure (Pa)",
+                },
+                OutletASplitFraction => "Outlet A split fraction (1)",
+            };
             unit_number_property_field(flowsheet, unit, drafts, field, label)
         })
-        .collect(),
-        "heater" | "cooler" => [
-            (
-                rf_ui::UnitInspectorDraftField::OutletTemperatureK,
-                "Outlet temperature (K)",
-            ),
-            (
-                rf_ui::UnitInspectorDraftField::OutletPressurePa,
-                "Outlet pressure (Pa)",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(field, label)| {
-            unit_number_property_field(flowsheet, unit, drafts, field, label)
-        })
-        .collect(),
-        "valve" => unit_number_property_field(
-            flowsheet,
-            unit,
-            drafts,
-            rf_ui::UnitInspectorDraftField::OutletPressurePa,
-            "Outlet pressure (Pa)",
-        )
-        .into_iter()
-        .collect(),
-        "splitter" => unit_number_property_field(
-            flowsheet,
-            unit,
-            drafts,
-            rf_ui::UnitInspectorDraftField::OutletASplitFraction,
-            "Outlet A split fraction (1)",
-        )
-        .into_iter()
-        .collect(),
-        "mixer" => unit_number_property_field(
-            flowsheet,
-            unit,
-            drafts,
-            rf_ui::UnitInspectorDraftField::OutletPressurePa,
-            "Outlet pressure (Pa)",
-        )
-        .into_iter()
-        .collect(),
-        "flash_drum" => [
-            (
-                rf_ui::UnitInspectorDraftField::OutletTemperatureK,
-                "Flash temperature (K)",
-            ),
-            (
-                rf_ui::UnitInspectorDraftField::OutletPressurePa,
-                "Flash pressure (Pa)",
-            ),
-        ]
-        .into_iter()
-        .filter_map(|(field, label)| {
-            unit_number_property_field(flowsheet, unit, drafts, field, label)
-        })
-        .collect(),
-        _ => Vec::new(),
-    };
-    let mut name = inspector_text_field(
-        drafts,
-        rf_ui::unit_inspector_draft_key(&unit.id, &rf_ui::UnitInspectorDraftField::Name),
-        "Name",
-        unit.name.clone(),
-    );
-    name.constraint_text = Some("Name cannot be blank; duplicate display names are allowed. Object ID and connections remain unchanged.".to_string());
-    fields.insert(0, name);
-    fields
+        .collect()
 }
 
 fn unit_number_property_field(
@@ -97,7 +42,7 @@ fn unit_number_property_field(
     drafts: &rf_ui::InspectorDraftState,
     field: rf_ui::UnitInspectorDraftField,
     label: &str,
-) -> Option<StudioGuiInspectorTargetFieldSnapshot> {
+) -> StudioGuiInspectorTargetFieldSnapshot {
     let original_value = rf_ui::unit_inspector_parameter_value(flowsheet, &unit.id, &field);
     let original = original_value.unwrap_or(0.0);
     let key = rf_ui::unit_inspector_draft_key(&unit.id, &field);
@@ -121,7 +66,7 @@ fn unit_number_property_field(
         Some(error) => format!("{error}; {constraint}"),
         None => constraint,
     });
-    Some(property_field)
+    property_field
 }
 
 fn unit_parameter_constraint_text(
@@ -167,6 +112,44 @@ mod tests {
     use super::unit_property_fields;
     use rf_model::{Flowsheet, MaterialStreamState, UnitNode, UnitPort};
     use rf_types::{PortDirection, PortKind};
+
+    #[test]
+    fn inspector_keeps_kind_specific_labels_and_leaves_an_unset_split_blank() {
+        let thermal = &["Name", "Outlet temperature (K)", "Outlet pressure (Pa)"][..];
+        for (kind, labels) in [
+            ("heater", thermal),
+            ("cooler", thermal),
+            (
+                "feed",
+                &["Name", "Source temperature (K)", "Source pressure (Pa)"],
+            ),
+            (
+                "flash_drum",
+                &["Name", "Flash temperature (K)", "Flash pressure (Pa)"],
+            ),
+            ("valve", &["Name", "Outlet pressure (Pa)"]),
+            ("mixer", &["Name", "Outlet pressure (Pa)"]),
+            ("splitter", &["Name", "Outlet A split fraction (1)"]),
+            ("unsupported", &["Name"]),
+        ] {
+            let mut flow = Flowsheet::new(kind);
+            let unit = UnitNode::new("u", "Unit", kind, vec![]);
+            let id = unit.id.clone();
+            flow.insert_unit(unit).unwrap();
+            let fields = unit_property_fields(&flow, &flow.units[&id], &Default::default());
+            assert!(
+                fields
+                    .iter()
+                    .map(|f| f.label.as_str())
+                    .eq(labels.iter().copied()),
+                "{kind}"
+            );
+            if kind == "splitter" {
+                assert!(fields[1].current_value.is_empty());
+                assert!(fields[1].commit_command_id.is_none());
+            }
+        }
+    }
 
     #[test]
     fn inherited_pressure_actions_and_limits_follow_the_feed_specification() {

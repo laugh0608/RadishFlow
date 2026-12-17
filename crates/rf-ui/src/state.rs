@@ -18,16 +18,18 @@ pub use project_presentation::{
 };
 mod unit_edit;
 pub use unit_edit::UnitCreateResult;
-pub(crate) mod unit_inspector;
+pub(crate) mod unit_inputs;
+mod unit_inspector;
 use actions::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::time::SystemTime;
+pub use unit_inputs::{inlet_pressure_limit, unit_outlet_pressure_cannot_exceed_inlet};
 pub use unit_inspector::{
     UnitInspectorDraftCommitResult, UnitInspectorDraftDiscardResult, UnitInspectorDraftField,
-    UnitInspectorDraftUpdateResult, inlet_pressure_limit, unit_inspector_draft_key,
+    UnitInspectorDraftUpdateResult, unit_inspector_draft_fields, unit_inspector_draft_key,
     unit_inspector_draft_key_parts, unit_inspector_parameter_is_explicit,
-    unit_inspector_parameter_value, unit_outlet_pressure_cannot_exceed_inlet,
+    unit_inspector_parameter_value,
 };
 
 pub use rf_app::DocumentHistoryDirection;

@@ -37,6 +37,50 @@ impl UnitInputRules for Rules {
 }
 
 #[test]
+fn unit_variables_preserve_declared_order_and_rejected_values_without_edit_hints() {
+    use rf_app::{UnitInputValue, unit_variables};
+
+    let mut unit = UnitNode::new("u", "Unit", "test", vec![]);
+    unit.parameters.outlet_pressure_pa = Some(110_000.);
+    unit.parameters.outlet_a_split_fraction = Some(0.);
+    let read = |pressure_limit| {
+        let rules = Rules { pressure_limit };
+        let flow = Flowsheet::new("query");
+        let fields = [OutletASplitFraction, OutletPressurePa, OutletTemperatureK];
+        unit_variables(&unit, fields.into_iter(), |field, value| {
+            assert_ne!(
+                field, OutletTemperatureK,
+                "defaults are not committed values"
+            );
+            rules.check(&flow, &unit, field, value)
+        })
+        .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        read(100_000.),
+        [
+            (OutletASplitFraction, UnitInputValue::Valid(0.)),
+            (
+                OutletPressurePa,
+                UnitInputValue::Invalid {
+                    value: 110_000.,
+                    violation: AboveLimit
+                }
+            ),
+            (OutletTemperatureK, UnitInputValue::Unspecified),
+        ]
+    );
+    assert_eq!(read(110_000.)[1].1, UnitInputValue::Valid(110_000.));
+    let only_split = unit_variables(&unit, std::iter::once(OutletASplitFraction), |_, _| {
+        Ok::<_, AboveLimit>(())
+    });
+    assert_eq!(
+        only_split.collect::<Vec<_>>(),
+        [(OutletASplitFraction, UnitInputValue::Valid(0.))]
+    );
+}
+
+#[test]
 fn defaults_are_only_hints_and_equal_numbers_keep_their_source() {
     let rules = Rules {
         pressure_limit: 120_000.0,

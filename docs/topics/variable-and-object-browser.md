@@ -34,7 +34,7 @@
 | --- | --- |
 | `rf-ui::project_query` | 工作区限定的流程 / 设备 / 基础 / 来源发现与字段读取，独立输入上下文检查；设备结果复用其专用资格 |
 | [`rf-app::flow_objects`](../../crates/rf-app/src/flow_objects.rs) | 枚举与查找单元、流股，按端口顺序保留悬空引用 |
-| `rf-ui::variable_browser` | 复用 [rf-app 流股变量](../architecture/overview.md#变量与规格查询迁移评审)，映射错误、查询单元变量、搜索和描述动作 |
+| `rf-ui::variable_browser` | 复用 [rf-app 单元和流股变量](../architecture/overview.md#变量与规格查询迁移评审)，映射错误、搜索和描述动作 |
 | `VariableId` | 文档、对象、Inputs / Results 分区及类型化字段共同标识；显示名称不参与身份，尚非冻结的公共路径协议 |
 | `VariableDescriptor` | 数值 / 文本、量类型、规范单位、约束、来源、有效性与写入入口；组成 / 相字段目前通过具体字段身份表达，尚非通用多维集合 |
 | `AppState::write_variable` | SI 单变量写入，检查修订和待提交草稿。实际变化经[共享提交](../architecture/app-session-ownership.md#文档提交边界)记录一次。相同有效值保留重做分支和待接收运行。结果只读，无公开跨对象批量事务 |

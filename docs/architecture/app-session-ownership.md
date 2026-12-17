@@ -329,7 +329,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 [单元输入](../../crates/rf-app/src/unit_input.rs)以 `NumericInputBaseline` 区分指定值、继承流股及数值、编辑默认值和缺值。数值相同但来源不同仍是不同基线。温压先看单元指定值，再看首个物料出口绑定的流股，最后才用编辑默认值。首个物料出口未绑定时不会跳到第二个。分流比例没有继承来源，缺值时保持空白。
 
-[检查器适配](../../crates/rf-ui/src/state/unit_inspector.rs)通过 `UnitInputRules` 提供各内置类型的编辑默认值，并调用[已有规格规则](../../crates/rf-unitops/src/specifications.rs)。入口压力上限采用[文档压力来源](../../crates/rf-flowsheet/src/pressure_context.rs)。[Studio 提示](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)、变量表、草稿、同值采用和正式写入沿用同一判断。上游正式压力优先于模板。缺少完整入口依据时不推断上限，局部校验通过也不能证明可求解。
+[内置适配](../../crates/rf-ui/src/state/unit_inputs.rs)通过 `UnitInputRules` 提供编辑默认值并调用[规格规则](../../crates/rf-unitops/src/specifications.rs)。入口压力上限采用[文档压力来源](../../crates/rf-flowsheet/src/pressure_context.rs)。[Studio](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)、变量表与参数动作共用字段清单。上游指定压力优先于模板。入口依据不全时无上限读数，局部有效不代表可求解。
 
 预览只借用流程，提交前重新校验候选。温压写入同步所有已绑定且存在的物料出口模板。分流比例只更新参数。指定值和模板均未变化时保留历史与待接收运行。继承值或默认值转指定值时记录一次正式变更。[对象模型](../../crates/rf-model/src/lib.rs)复用既有单元和流股 ID，按声明顺序枚举物料出口。应用层仍只直接依赖 `rf-model`。
 
@@ -348,5 +348,6 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 - [x] [对象枚举、查找与端口引用](../../crates/rf-app/src/flow_objects.rs)已迁入 `rf-app`，保留悬空流股 ID。
 - [x] [规格检查状态](../../crates/rf-app/src/specification_check.rs)按本次请求和正式输入接收。迟到回执不影响新检查，同修订分支不共用报告、预览与忽略标记。
 - [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、出口模板和当前结果，过期值不可读。
-- [ ] 按[查询迁移评审](overview.md#变量与规格查询迁移评审)对照单元字段、显式值与压力上限。
+- [x] 单元变量只读指定值，校验与显示共用入口上限。
+- [ ] 按[查询评审](overview.md#变量与规格查询迁移评审)对照稳定引用。
 - [ ] 用[双进料清单](#双进料重开回归清单)持续验证默认桌面及纯 CLI 构建。独立构建和共享文档事务只覆盖完整工程会话的一部分。

@@ -1,4 +1,4 @@
-use super::unit_inspector::{BuiltinInputRules, unit_input_error};
+use super::unit_inputs::{BuiltinInputRules, unit_input_error};
 use super::*;
 use rf_app::{CompositionError, InputCommandCommit, StreamInput, StreamInputError};
 

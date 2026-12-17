@@ -24,6 +24,7 @@ fn document() -> FlowsheetDocument {
         "mixer",
         "valve",
         "flash_drum",
+        "splitter",
         "unsupported",
     ] {
         flow.insert_unit(UnitNode::new(
@@ -133,24 +134,38 @@ fn result(document: &FlowsheetDocument) -> SolveSnapshot {
 fn variable_browser_reports_supported_fields_without_inventing_committed_defaults() {
     let document = document();
     let browser = VariableBrowser::new(&document, None, None);
-    for kind in [
-        "feed",
-        "heater",
-        "cooler",
-        "flash_drum",
-        "mixer",
-        "valve",
-        "unsupported",
+    use VariableField::{OutletASplitFraction, OutletPressure, OutletTemperature};
+    let both = &[OutletTemperature, OutletPressure][..];
+    for (kind, expected) in [
+        ("feed", both),
+        ("heater", both),
+        ("cooler", both),
+        ("flash_drum", both),
+        ("mixer", &[OutletPressure]),
+        ("valve", &[OutletPressure]),
+        ("splitter", &[OutletASplitFraction]),
+        ("unsupported", &[]),
     ] {
-        let rows = browser
-            .variables(&ObjectId::Unit(UnitId::new(kind)))
-            .unwrap();
-        let count = match kind {
-            "mixer" | "valve" => 2,
-            "unsupported" => 1,
-            _ => 3,
-        };
-        assert_eq!(rows.len(), count, "{kind}");
+        let object = ObjectId::Unit(UnitId::new(kind));
+        let rows = browser.variables(&object).unwrap();
+        assert_eq!(rows[0].id.field, VariableField::Name);
+        assert!(rows[1..].iter().map(|r| &r.id.field).eq(expected), "{kind}");
+        let actions = browser.actions(Some(&object)).unwrap();
+        let edit = actions
+            .iter()
+            .find(|a| a.kind == ActionKind::SetUnitParameter);
+        assert_eq!(
+            edit.map(|a| a.fields.as_slice()),
+            (!expected.is_empty()).then_some(expected)
+        );
+        let unit = &document.flowsheet.units[&kind.into()];
+        let inspector = crate::unit_inspector_draft_fields(unit).collect::<Vec<_>>();
+        assert_eq!(inspector.len(), rows.len());
+        for field in &inspector[1..] {
+            let hint = crate::unit_inspector_parameter_value(&document.flowsheet, &unit.id, field);
+            assert_eq!(hint.is_some(), kind != "splitter");
+            assert!(!crate::unit_inspector_parameter_is_explicit(unit, field));
+        }
         for row in &rows[1..] {
             assert_eq!(row.state, ValueState::Unspecified);
             assert_eq!(row.value, None);

@@ -105,6 +105,8 @@ radishflow-studio --headless --help
 
 [双进料回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)对照同一文件的 v4 `fields`、变量浏览器和工程查询。两股进料的正式流量分别是 2 和 3 mol/s。混合出口的 `inputs` 流量为 0 mol/s，来源为 `stream_template`。运行成功后 `results` 流量为 5 mol/s，来源为 `solve_result`。另起进程查询原文件，结果流量为 `missing`，模板仍为零。
 
+[单元字段回归](../../apps/radishflow-studio/tests/headless_cli/unit_queries.rs)在 v4 `fields` 下对照七类内置单元。检查器显示的继承值、编辑默认值和未提交草稿不会填入 `unspecified`。Mixer 出口压力超过两个入口的较低值时返回 `invalid`，隐藏原值，保留上限。入口依据不全时 `maximum` 为空，字段局部有效不能证明可求解。Splitter 分流比可显式为 0 或 1，超界值在 v4 工程加载时即被拒绝。
+
 ## 请求版本 2：建模后运行
 
 使用同一 `--headless run` 命令。完整示例：[建模请求](../../examples/automation/build-feed-heater-flash.request.json) 与 [已配置组分 / 物性的空流程](../../examples/flowsheets/binary-hydrocarbon-basis.rfproj.json)。先通过 `inspect` 核对工程身份和修订，并将缓存路径改为实际本地资产；不需要预先猜测新对象 ID。

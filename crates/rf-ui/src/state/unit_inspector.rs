@@ -1,9 +1,7 @@
+use super::unit_inputs::{BuiltinInputRules, unit_input_fields};
 use super::*;
-use rf_app::{NumericInputBaseline, UnitInputError, UnitInputField, UnitInputRules};
-use rf_unitops::specifications::{
-    OutletPressureRule, ParameterViolation, UnitParameter, check_parameter_value,
-    input_specification,
-};
+use rf_app::{NumericInputBaseline, UnitInputField};
+use rf_unitops::specifications::ParameterViolation;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnitInspectorDraftField {
@@ -73,26 +71,14 @@ impl AppState {
         }
 
         let unit = self.workspace.document.flowsheet.units.get(unit_id)?;
-        if !unit_inspector_draft_fields(unit).contains(&field) {
+        if !unit_inspector_draft_fields(unit).any(|supported| supported == field) {
             return None;
         }
         let raw_value = raw_value.into();
-        if field != UnitInspectorDraftField::Name {
-            let numeric_field = match field {
-                UnitInspectorDraftField::OutletTemperatureK => {
-                    crate::variable_browser::VariableField::OutletTemperature
-                }
-                UnitInspectorDraftField::OutletPressurePa => {
-                    crate::variable_browser::VariableField::OutletPressure
-                }
-                UnitInspectorDraftField::OutletASplitFraction => {
-                    crate::variable_browser::VariableField::OutletASplitFraction
-                }
-                UnitInspectorDraftField::Name => unreachable!(),
-            };
+        if let Some(input) = field.numeric() {
             let (is_dirty, validation) = self.update_numeric_inspector(
                 crate::variable_browser::ObjectId::Unit(unit_id.clone()),
-                numeric_field,
+                input.into(),
                 raw_value,
             )?;
             return Some(UnitInspectorDraftUpdateResult {
@@ -229,7 +215,7 @@ impl AppState {
         }
 
         let unit = self.workspace.document.flowsheet.units.get(unit_id)?;
-        if !unit_inspector_draft_fields(unit).contains(&field) {
+        if !unit_inspector_draft_fields(unit).any(|supported| supported == field) {
             return None;
         }
 
@@ -323,93 +309,20 @@ fn unit_command_value_from_draft(
     }
 }
 
-pub(crate) fn unit_inspector_draft_fields(unit: &UnitNode) -> Vec<UnitInspectorDraftField> {
-    let mut fields = vec![UnitInspectorDraftField::Name];
-    if let Some(kind) = BuiltinUnitKind::parse(&unit.kind) {
-        fields.extend(input_specification(kind).parameters.iter().map(
-            |parameter| match parameter {
-                UnitParameter::OutletTemperature => UnitInspectorDraftField::OutletTemperatureK,
-                UnitParameter::OutletPressure => UnitInspectorDraftField::OutletPressurePa,
-                UnitParameter::OutletASplitFraction => {
-                    UnitInspectorDraftField::OutletASplitFraction
-                }
-            },
-        ));
-    }
-    fields
+/// Name followed by the built-in numeric inputs in specification order.
+pub fn unit_inspector_draft_fields(
+    unit: &UnitNode,
+) -> impl Iterator<Item = UnitInspectorDraftField> {
+    std::iter::once(UnitInspectorDraftField::Name)
+        .chain(unit_input_fields(unit).map(UnitInspectorDraftField::from))
 }
 
-/// Adapt the built-in contracts without introducing unit-operation or solver
-/// dependencies in the document application layer.
-pub(crate) struct BuiltinInputRules;
-
-impl UnitInputRules for BuiltinInputRules {
-    type Violation = ParameterViolation;
-
-    fn default_value(&self, unit: &UnitNode, field: UnitInputField) -> Option<f64> {
-        use BuiltinUnitKind::*;
-        use UnitInputField::*;
-        match (BuiltinUnitKind::parse(&unit.kind)?, field) {
-            (Feed | FlashDrum, OutletTemperatureK) => Some(298.15),
-            (Heater, OutletTemperatureK) => Some(345.0),
-            (Cooler, OutletTemperatureK) => Some(285.0),
-            (Feed | Heater | Cooler | Mixer | FlashDrum, OutletPressurePa) => Some(101_325.0),
-            (Valve, OutletPressurePa) => Some(90_000.0),
-            _ => None,
+impl From<UnitInputField> for UnitInspectorDraftField {
+    fn from(field: UnitInputField) -> Self {
+        match field {
+            UnitInputField::OutletTemperatureK => Self::OutletTemperatureK,
+            UnitInputField::OutletPressurePa => Self::OutletPressurePa,
+            UnitInputField::OutletASplitFraction => Self::OutletASplitFraction,
         }
-    }
-
-    fn check(
-        &self,
-        flow: &Flowsheet,
-        unit: &UnitNode,
-        field: UnitInputField,
-        value: f64,
-    ) -> Result<(), ParameterViolation> {
-        let kind = BuiltinUnitKind::parse(&unit.kind).ok_or(ParameterViolation::Unsupported)?;
-        let parameter = match field {
-            UnitInputField::OutletTemperatureK => UnitParameter::OutletTemperature,
-            UnitInputField::OutletPressurePa => UnitParameter::OutletPressure,
-            UnitInputField::OutletASplitFraction => UnitParameter::OutletASplitFraction,
-        };
-        let limit = if parameter == UnitParameter::OutletPressure {
-            rf_flowsheet::pressure_context::document_pressure_context(flow, unit, kind).limit()
-        } else {
-            None
-        };
-        check_parameter_value(kind, parameter, value, limit.as_ref())
-    }
-}
-
-pub fn unit_outlet_pressure_cannot_exceed_inlet(unit: &UnitNode) -> bool {
-    BuiltinUnitKind::parse(&unit.kind).is_some_and(|kind| {
-        input_specification(kind).outlet_pressure_rule != OutletPressureRule::Unrestricted
-    })
-}
-
-pub fn inlet_pressure_limit(flowsheet: &Flowsheet, unit: &UnitNode) -> Option<f64> {
-    let kind = BuiltinUnitKind::parse(&unit.kind)?;
-    rf_flowsheet::pressure_context::document_pressure_context(flowsheet, unit, kind)
-        .limit()
-        .map(|limit| limit.pressure_pa)
-}
-
-pub(super) fn unit_input_error(
-    flow: &Flowsheet,
-    id: &UnitId,
-    parameter: &str,
-    error: UnitInputError<ParameterViolation>,
-) -> RfError {
-    match error {
-        UnitInputError::MissingUnit => RfError::missing_entity("unit", id),
-        UnitInputError::Rejected(ParameterViolation::Unsupported) => {
-            RfError::invalid_input(format!(
-                "unit `{id}` of kind `{}` does not support parameter `{parameter}`",
-                flow.units[id].kind,
-            ))
-        }
-        UnitInputError::Rejected(_) => RfError::invalid_input(format!(
-            "unit parameter `{parameter}` is outside the supported SI constraint"
-        )),
     }
 }

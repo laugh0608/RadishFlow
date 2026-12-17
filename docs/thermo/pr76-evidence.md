@@ -80,11 +80,16 @@
 
 ### 乙烷与丙烷的实验与拟合溯源
 
+- **1970 年表 I 是平滑结果。** [Djordjevich 与 Budenholzer，1970，第 10–12 页](https://pubs.acs.org/doi/10.1021/je60044a020)采用循环式与连续流式两套装置，以气相色谱分析组成。作者认为两套结果一致。[表 I 和结果讨论](https://www.electronicsandbooks.com/edt/manual/Magazine/J/Journal%20of%20Chemical%20%26%20Engineering%20Data/11-20/je60044a020.pdf#page=2)明确列出平滑后的液、汽相乙烷摩尔百分数、绝对压力及计算的平衡常数。原测量与平滑值的偏差统计不能用作逐点测量不确定度。表中压力以 psia 表示，组成需除以 100。不得把平滑行或由同一组成计算的平衡常数当作新增独立观测。
 - **1970 年实验参与了已有拟合。** [Stryjek，1989，第 1423 页及文献 34](https://list.iupac.org/publications/pac/1989/pdf/6108x1419.pdf#page=5)在核算压力偏差时明确讨论 Djordjevich 与 Budenholzer 的观测。这批数据不能用于独立验证该文拟合结果。作者怀疑两套装置的测量间有系统偏差，须保留装置分组，不能据此剔点。[式 1–11 与表 1、2、4](https://list.iupac.org/publications/pac/1989/pdf/6108x1419.pdf#page=2)采用修正的纯物质温度函数，对压力相对误差平方和等权拟合，交互参数可随温度线性变化。即使斜率为零，仍不能直接用作当前 PR76 常数。6 篇文献、29 条等温线、294 点是整个组分对的合计。
 - **1988 年实验可追到引用，尚不能逐点对应。** [Fateen 等，表 1 第 22 行](https://pmc.ncbi.nlm.nih.gov/articles/PMC4195455/pdf/#page=4)汇总了 10 组、204 点。[文献 28](https://pmc.ncbi.nlm.nih.gov/articles/PMC4195455/pdf/#page=9)列出 Blanc 与 Setier 的实验。尚无法确认其中哪些观测进入温压关联式，也不能由此确定对照常数的拟合来源。
 - **优先回查重叠温区。** [GERG TM15 表 A2.1](https://www.gerg.eu/wp-content/uploads/2019/10/TM15.pdf#page=407)列出 1970 年的 128–172 K、180–255 K 两组和 1988 年的 195–270 K 一组。195–255 K 的范围交集不能证明测点重复。汇编用于模型开发和评价，检索文本合并了总点数与采用点数两列，暂不据此计数或推断拟合归属。
 
-两篇实验仅核到出版记录、汇编和关联研究。下一步核对原表列界、装置、温标、液汽相和不确定度。汇编以丙烷为第二组分，先逐列确认组成基准，再按同相乙烷摩尔分数配对并追查拟合行号。保持联合候选为 0，暂不指定留出集。
+[GERG TM15 表 A2.7 及脚注 a–c](https://www.gerg.eu/wp-content/uploads/2019/10/TM15.pdf)可单独核对体系合计。乙烷 / 丙烷行列出 494 个可用点，其中 286 个用于 GERG-2004 开发。此处液、汽相组成均以丙烷为基准，转成乙烷时分别取同相补数。汇总范围的 0.00 与 1.00 可以来自近纯组分，不能据此剔除原始行。两列合计无法反推某篇论文的训练行或 PR76 参数来源。
+
+[2020 年二元物系基准库表 4 及补充材料说明](https://pubs.acs.org/doi/10.1021/acs.iecr.0c01734)把乙烷 / 丙烷列在文献 116–128 下。[文献 116 和 119](https://www.researchgate.net/publication/343026762_Benchmark_Database_Containing_Binary-System-High-Quality-_Certified_Data_for_Cross-Comparing_Thermodynamic_Models_and_Assessing_Their_Accuracy)分别对应上述 1970、1988 年论文。后续可查补充表 `ie0c01734_si_001.xlsx` 的来源列，并与原表核对。这里只确认索引，未取得逐行映射。再次收录不增加独立实验数，使用许可另审。
+
+本轮核到 1970 年正文、表头和汇编文本，未核对版面列界或逐行数字。下一步追查该文文献 1 所列的 1968 年学位论文，核实有无未平滑观测和装置对应关系。[1988 年论文](https://pubs.acs.org/doi/abs/10.1021/je00052a015)仍缺可逐行核对的原表。两批均须核对温标、组成、不确定度与实际拟合行号。联合候选保持为 0，暂不指定留出集。
 
 ### 丙烷与正丁烷的留出资格
 

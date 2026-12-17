@@ -518,3 +518,6 @@ mod v3;
 
 #[path = "headless_cli/shared_flow_execution.rs"]
 mod shared_flow_execution;
+
+#[path = "headless_cli/unit_queries.rs"]
+mod unit_queries;

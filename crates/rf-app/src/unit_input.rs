@@ -1,4 +1,4 @@
-//! Numeric unit edits for one document. The host supplies the existing unit
+//! Numeric unit inputs for one document. The host supplies the existing unit
 //! specification and pressure rules, without pulling a solver into rf-app.
 
 use rf_model::{
@@ -38,6 +38,34 @@ pub enum UnitInputField {
     OutletTemperatureK,
     OutletPressurePa,
     OutletASplitFraction,
+}
+
+/// Formal values in SI. Invalid entries remain visible to editors, while
+/// consumers that require valid numbers must explicitly handle rejection.
+#[derive(Debug, Clone, PartialEq)]
+pub enum UnitInputValue<E> {
+    Unspecified,
+    Valid(f64),
+    Invalid { value: f64, violation: E },
+}
+
+/// Read only the declared parameters, in specification order. The host can
+/// bind a single inlet pressure limit for both validation and display.
+pub fn unit_variables<'a, E>(
+    unit: &'a UnitNode,
+    fields: impl Iterator<Item = UnitInputField> + 'a,
+    mut check: impl FnMut(UnitInputField, f64) -> Result<(), E> + 'a,
+) -> impl Iterator<Item = (UnitInputField, UnitInputValue<E>)> + 'a {
+    fields.map(move |field| {
+        let value = match field.specified(&unit.parameters) {
+            None => UnitInputValue::Unspecified,
+            Some(value) => match check(field, value) {
+                Ok(()) => UnitInputValue::Valid(value),
+                Err(violation) => UnitInputValue::Invalid { value, violation },
+            },
+        };
+        (field, value)
+    })
 }
 
 /// Editing defaults are hints only. Validation uses the live, unmodified

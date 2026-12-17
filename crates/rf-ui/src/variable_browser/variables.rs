@@ -1,10 +1,8 @@
 use super::*;
-use crate::state::unit_inspector::{
-    BuiltinInputRules, inlet_pressure_limit, unit_inspector_draft_fields,
-    unit_outlet_pressure_cannot_exceed_inlet,
-};
-use crate::{SolveSnapshotId, UnitInspectorDraftField};
+use crate::SolveSnapshotId;
+use crate::state::unit_inputs::{unit_outlet_pressure_cannot_exceed_inlet, unit_variables};
 use rf_app::stream_query::{StreamField, StreamValue};
+use rf_app::{UnitInputField, UnitInputValue};
 use rf_types::ComponentId;
 use rf_types::units::{ConversionError, DisplayUnitSet, MeasurementUnit, QuantityKind};
 
@@ -62,6 +60,16 @@ pub enum ValueState {
 }
 
 pub type ValueSource = rf_app::stream_query::ValueSource<SolveSnapshotId>;
+
+impl From<UnitInputField> for VariableField {
+    fn from(field: UnitInputField) -> Self {
+        match field {
+            UnitInputField::OutletTemperatureK => Self::OutletTemperature,
+            UnitInputField::OutletPressurePa => Self::OutletPressure,
+            UnitInputField::OutletASplitFraction => Self::OutletASplitFraction,
+        }
+    }
+}
 
 impl From<StreamField<'_>> for VariableField {
     fn from(field: StreamField<'_>) -> Self {
@@ -168,40 +176,28 @@ impl VariableBrowser<'_> {
         match object {
             ObjectId::Unit(id) => {
                 let unit = &self.document.flowsheet.units[id];
-                for field in unit_inspector_draft_fields(unit) {
-                    let Some(input) = field.numeric() else {
-                        continue;
-                    };
-                    let metric = match input {
-                        rf_app::UnitInputField::OutletASplitFraction => {
-                            VariableField::OutletASplitFraction
+                for input in unit_variables(&self.document.flowsheet, unit) {
+                    let value = match input.value {
+                        UnitInputValue::Unspecified => None,
+                        UnitInputValue::Valid(n) | UnitInputValue::Invalid { value: n, .. } => {
+                            Some(VariableValue::Number(n))
                         }
-                        rf_app::UnitInputField::OutletTemperatureK => {
-                            VariableField::OutletTemperature
-                        }
-                        rf_app::UnitInputField::OutletPressurePa => VariableField::OutletPressure,
                     };
-                    let value = input.specified(&unit.parameters);
                     let mut row = self.row(
                         object,
                         VariableSection::Inputs,
-                        metric,
-                        value.map(VariableValue::Number),
+                        input.field.into(),
+                        value,
                         ValueSource::DocumentInput,
                     );
                     row.write_via = Some(ActionKind::SetUnitParameter);
-                    if field == UnitInspectorDraftField::OutletPressurePa
+                    if input.field == UnitInputField::OutletPressurePa
                         && unit_outlet_pressure_cannot_exceed_inlet(unit)
                     {
-                        row.constraint.as_mut().unwrap().maximum =
-                            inlet_pressure_limit(&self.document.flowsheet, unit);
+                        row.constraint.as_mut().unwrap().maximum = input.max_pressure_pa;
                         row.note = "不能高于已连接入口压力；提交同步出口模板。";
                     }
-                    if value.is_some_and(|v| {
-                        input
-                            .validate(&self.document.flowsheet, id, v, &BuiltinInputRules)
-                            .is_err()
-                    }) {
+                    if matches!(input.value, UnitInputValue::Invalid { .. }) {
                         row.state = ValueState::Invalid;
                     }
                     rows.push(row);
