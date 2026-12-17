@@ -1,6 +1,6 @@
 # 工程会话与界面状态归属
 
-更新时间：2026-12-16
+更新时间：2026-12-17
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
@@ -299,6 +299,14 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 [包配置](../../apps/radishflow-studio/Cargo.toml)默认启用 `desktop`。[入口](../../apps/radishflow-studio/src/main.rs)在关闭该特性时只编译无界面分派。普通和 macOS 专属的 `eframe`、原生选路与窗口依赖均由该特性控制。二进制名、显式 `--headless`、版本和退出码见[构建与启动](../reference/headless-cli.md#构建与启动)。
 
 [装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs)共用 `app_state_from_stored`，旧协议限制和整份只读判断留在原入口。[双进料回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)在 v2 工程中修改 A 流量、撤销、重做，再从原文件重开。新会话恢复保存值和空历史，拒绝旧确认和回执。CLI v4 冷查、执行、再冷查及目录字节检查仍独立执行。
+
+### 求解会话迁移的对照场景
+
+迁移时沿用[双进料清单](#双进料重开回归清单)，分别检查任务是否完成、回执是否被本会话接收、结果是否仍可用。对照 [AF5a](../topics/results-review-diagnostics.md#af5a-结果资格与来源查询2026-10-24) 的只读查询，不增加协议字段。
+
+- **成功后重开。** 在旧任务完成与回执接收之间重开同一文件。旧任务可显示成功，新会话须拒绝旧回执。只读查询仍为 `Missing`，不能根据相同修订或相同数值恢复旧结果。
+- **接收后再编辑。** 在已有快照的会话中提交不同的 A 进料流量。核对 `Stale` 的失效原因和原运行来源，旧数值不得进入当前结果。连续查询不能启动计算、改变历史或覆盖原始诊断。
+- **跨入口对照。** 对同一正式输入分别运行 Studio 与 CLI v4，比对实际计划与物性包指纹、结果或失败定位。运行身份各自独立，另一次 CLI 冷查仍为 `missing`。历史审阅与[持久化证据比较](../topics/engineering-basis-and-cases.md#工程变更影响与证据复核)留在各自专题。
 
 ## 接下来的事项
 

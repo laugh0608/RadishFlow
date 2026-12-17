@@ -1,6 +1,6 @@
 # RadishFlow 开发路线图
 
-更新时间：2026-12-16
+更新时间：2026-12-17
 
 ## 用途
 
@@ -191,6 +191,15 @@ V0 已接通首批数值字段。Studio 已接入 V1 和 V2 的摩尔流量、�
 G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 和目标反算须有正常 / 失败 / 未支持状态。近期做来源和适用范围提示，后续再评估不确定度传播、数据协调与现场标定，不把这些高级能力变成基础编辑的前置门禁。
 
 2026-11-14 将工程变更影响和工程差异摘要并入既有切片。Q1 补规则覆盖与独立错误样本，分离器 C3 在 C2 物理资格通过并获准实施后验证关联失效，G3／Q3 承接持久记录和交付资料复核。换热器 H3 已在 Studio 验证关联失效、解除后独立复算和混合工程重开，CLI v13／v14 各按其支持的工况复核。全局优先级仍由当前状态维护。 [工程变更影响](topics/engineering-basis-and-cases.md#工程变更影响与证据复核) · [工程差异摘要](topics/results-review-diagnostics.md#工程差异摘要规划) · [H3 接下来事项](topics/equipment/heat-exchanger-design-and-rating.md#接下来事项)
+
+[ChemE-as-Code 的工程工作流](architecture/simulation-platform.md#cheme-as-code-工程工作流参考)补充以下验收场景，沿用既有实施顺序。近期工作不依赖持久化记录或 Agent。
+
+| 对应阶段 | 可复核的目标 |
+| --- | --- |
+| 无界面应用层 | 以[双进料求解会话](architecture/app-session-ownership.md#求解会话迁移的对照场景)区分任务完成、回执接收与结果可用性。Studio 和 CLI 对同一输入能解释结果的来源或失败位置 |
+| 公开物性包与本地流程 | 用[对称交互参数](thermo/mvp-model.md#pr76-参数校验样例规划)和[撕裂绑定](topics/modeling/recycle-project-and-consumers.md#撕裂初值与绑定的对照样例规划)验证错误阶段和对象定位。单列输入合法性、数值收敛与独立物理验证 |
+| 分层检查与工程比较 | Q1 展示[实际检查范围](topics/results-review-diagnostics.md#分层检查面板)。G3／Q3 用一次上游变更核对依赖、未检查项和[局部复核](topics/engineering-basis-and-cases.md#按范围复核g3-规划)，旧交付记录保持可追溯 |
+| 固定工作流与未来自动化 | [A3／A5](topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界)复用同一动作与回执。先对照手工执行和中途失败，A5 仍未排期 |
 
 2026-12-03 将 [MetCal 的工程工作流参考](architecture/simulation-platform.md#metcal-工程工作流参考) 纳入既有切片。DS0—DS2 明确给定关系、反算目标、校核限值与优化目标。QS 继续从现有回流计划和诊断提供衡算依据。Q2 已交付首张[单次显热回流工程表](guides/review-solve-results.md#导出显热回流工程表)，持久基准记录与差异留待 Q3／G3 评审。专业模型按真实需求、数据和独立验证进入各自切片，现场联动沿下文 DT0—DT4 演进。具体实现与排期以各专题评审和当前状态为准。
 
