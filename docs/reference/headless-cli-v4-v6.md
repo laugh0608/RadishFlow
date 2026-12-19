@@ -82,6 +82,14 @@ target/debug/radishflow-studio --headless execute examples/automation/restart-re
 
 重复查询每次都返回完整内容。v4 只在[当前分块失败证据、运行身份和报错步骤一致](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)时复用失败回执。串联回流的后段若失败，前段已复核的报告只见于 `diagnostic_evidence.completed_blocks`。诊断中的试值不能用于正式结果。
 
+### 计划修订与过期来源
+
+在[同一份 r4 输入](../topics/variable-browser/stable-references.md#分块回流的计划代次)上，依次用 `configure_flow_plan` 将上限从 500 改为 48、恢复到 500、再改为 48。三步的 `plan_revision` 依次为 1、2、3。
+
+- 再应用相同配置返回 `unchanged`，其 `outputs.plan.revision` 仍为 3，后续 `run_flow` 可引用该输出。
+- 引用第一步仍解析为 1。即使配置与修订 3 相同，运行也会以 `record_conflict` 退出 2。检查 `error.details.owner = "plan"`、`expected = 1` 和 `actual = 3`。后续写入不执行，终态查询保留原来源。
+- `simulation_dirty = false` 只说明计划和保存基线相同。换代后有历史成功结果时，流程查询返回 `stale` 和 `reason = "plan_changed"`。过期查询的 `origin.execution` 保留步骤和物性包信息，省略 `plan`。按 `step` 查找本响应的对应运行，在 `steps[].result.origin.execution.plan` 读取当时的配置摘要。当前 `flow_plan` 不能代替历史计划。
+
 ### 只读取指定运行的结果
 
 只需要各次运行的结果和最终计划时，可在[回流](../../examples/automation/run-recycle-v4.request.template.json)或[调压](#连续调压与重算)请求副本中把 `queries` 改成下面的数组，省去最后一次结果的重复输出。

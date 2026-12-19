@@ -165,7 +165,7 @@ pub(super) fn assert_run_receipt(
     assert_eq!(step["id"], id);
     assert_eq!(step["execution"], json!({"scope":"request", "step":id}));
     assert_eq!(step["reception"], "applied");
-    assert_eq!(step["plan_revision"], 0);
+    assert_eq!(step["plan_revision"], app.workspace.flow_plan.revision());
     let terminal = match (code, completion.outcome) {
         (0, WorkspaceExecutionOutcome::Succeeded) => "succeeded",
         (4, WorkspaceExecutionOutcome::Failed) => "failed",

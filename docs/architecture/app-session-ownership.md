@@ -133,7 +133,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 1. 桌面从文件、示例或最近项目进入 `request_open_project`。先处理未关闭的单位设置，再捕获离开检查点。取消选路、取消确认或确认过期均不切换工程。
 2. 从 [`read_studio_project_for_review`](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 读取候选。版本探测失败、正文错误和整份只读分别处理。只读审阅有独立分支，普通只读视图分离后台任务，H3 流程审阅另有处理。两者都不走可编辑宿主替换。
 3. 可编辑候选必须成功构造 `StudioGuiPlatformHost` 并装载手动视口。正文或布局失败只更新相应提示与日志，保留当前工程、历史、草稿、快照、后台任务与最近列表。布局文件缺失和已有文件损坏分别处理。
-4. [`replace_background_host`](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) 分离旧任务、换入宿主、清理导航、挂回共享所有者。再刷新检查与界面，更新最近项目。任务运行号、工程修订、成功快照序号分别计数。运行回执只消费一次，依次检查会话和文档、输入和修订、计划代次、接收 epoch 与待接收运行 ID。
+4. [`replace_background_host`](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) 分离旧任务、换入宿主、清理导航、挂回共享所有者。再刷新检查与界面，更新最近项目。任务运行号、工程修订、成功快照序号分别计数。[回执接收](#哪些变化影响确认和回执)只结算一次。
 5. CLI 每次请求单独装配。[同一份字节](../../apps/radishflow-studio/src/headless/project_file.rs)用于摘要、版本探测和解析。[版本化入口](../../apps/radishflow-studio/src/headless/v3/mod.rs)按协议限制工程版本、计划能力和对象身份。CLI v4 只接受对应的 Sequential 范围，桌面审阅支持更宽的计划与设备能力。共享装载不能放宽旧协议，CLI 不读取桌面偏好或布局，不提交文件。
 
 ## 双进料重开回归清单
@@ -190,7 +190,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ## 离开检查与运行回执迁移评审
 
-**第二批已抽离流程运行身份、计划代次和一次性接收判断。** 同一个工程重开后，路径、文档 ID、修订甚至快照号都可能相同。离开确认要判断用户审阅过的输入是否变化，回执接收要判断这次执行能否发布。两者都要识别打开会话，但比较条件不同。
+**第二批已抽离运行身份、计划代次和一次性接收判断。** 重开后路径、文档 ID、修订和快照号都可能相同。离开确认核对用户审阅的输入，回执接收核对发布资格，两者都要识别会话。
 
 ### 各入口如何使用检查点
 
@@ -210,10 +210,10 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 | --- | --- | --- |
 | 同路径重开，文档 ID 与修订相同 | 成功换入后清除，旧会话的检查点也不匹配 | `DifferentSession`，新会话的待接收任务不受影响 |
 | 正式编辑或撤销重做 | 正式输入身份或修订变化即失效 | `InputChanged`，[同修订分支](../topics/variable-browser/stable-references.md#分块回流的同修订分支)分别核对输入身份 |
-| 应用不同计划或撤销恢复旧计划 | 已应用计划代次更新，确认失效 | `PlanChanged`，优先于同时发生的接收撤销 |
+| [应用或恢复计划](../topics/variable-browser/stable-references.md#分块回流的计划代次) | 正式配置改变才换代，旧确认失效 | `PlanChanged`，优先于同时发生的接收撤销 |
 | 检查器草稿、计划草稿、显示事务或关注清单变化 | 对应检查点改变时失效 | 这些变化本身不撤销正式运行资格。结果显示与导出仍有各自的草稿保护 |
 | 另存改变路径或保存推进基线 | 依新基线复核 | 保持原会话和正式输入资格 |
-| 仅撤销接收资格 | 其他字段相同则保留 | `AcceptanceRevoked`，既有合格快照不因撤销本身被删除 |
+| 仅撤销接收资格 | 其余字段相同则保留 | `AcceptanceRevoked`，保留合格快照 |
 | 相同输入与计划登记更新的运行 | 其他字段相同则保留 | `Superseded`，旧回执不清新任务 |
 
 [计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只核对会话、文档 ID 和已应用计划代次。输入检查点另验修订。`FlowRunQualification::same_input` 比较会话、文档 ID、输入身份和修订，完整资格还验接收代次，`FlowExecutionQualification` 再验计划代次。副本沿用身份，独立打开须新建工作区。`reset_flow_run_session` 仅重置流程接收和结果。

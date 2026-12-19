@@ -1,27 +1,8 @@
 use super::*;
-use radishflow_studio::{
-    CompletedWorkspaceSolve, StudioWorkspaceRunBlockedReason, WorkspaceRunBlock,
-    build_workspace_solve_request, complete_workspace_solve, prepare_workspace_solve,
-};
-use rf_ui::{
-    DraftValidationState, FlowRunDiscardReason as Reason, InputDiscardScope, InspectorTarget,
-    StreamInspectorDraftField,
-};
+use radishflow_studio::{StudioWorkspaceRunBlockedReason, WorkspaceRunBlock};
+use rf_ui::{DraftValidationState, InputDiscardScope, InspectorTarget, StreamInspectorDraftField};
 
-// These are alternate transactions in one open session. Each worker is idle
-// at the split. The CLI replays each branch separately from the same disk copy.
 impl RecycleSession<'_> {
-    fn fork(&self) -> Self {
-        assert!(self.owner.is_idle());
-        assert!(self.app.workspace.pending_flow_run().is_none());
-        Self {
-            fixture: self.fixture,
-            app: self.app.clone(),
-            owner: WorkspaceRunOwner::new(),
-            steps: self.steps.clone(),
-        }
-    }
-
     fn redo_stop(&mut self, second: &str, undo: &UndoneStop) {
         let redo = self.app.redo_document_command(UNIX_EPOCH).unwrap().unwrap();
         assert_eq!(redo.command, undo.command);
@@ -29,16 +10,6 @@ impl RecycleSession<'_> {
         let entry = self.app.workspace.command_history.current_entry().unwrap();
         assert_eq!(entry.revision, 2);
         self.check_write("branch", second, 0.0, undo.previous.as_ref());
-    }
-
-    fn replace_stop(&mut self, stream: &str, undo: &UndoneStop) {
-        let changed = commit_molar_flow(&mut self.app, stream, 4.0).unwrap();
-        assert_eq!(changed.revision, 4);
-        assert_ne!(changed.command, undo.command);
-        let entry = self.app.workspace.command_history.current_entry().unwrap();
-        assert_eq!(entry.revision, 4);
-        assert_eq!(entry.command, changed.command);
-        self.check_write("branch", stream, 4.0, undo.previous.as_ref());
     }
 
     fn undo_branch(&mut self, base: &AppState, stream: &str, previous: &WorkspaceRunSummary) {
@@ -94,27 +65,6 @@ fn assert_separate_results(left: &RecycleSession<'_>, right: &RecycleSession<'_>
             origin.execution().unwrap().run_id,
             b.owner.history().back().unwrap().run_id
         );
-    }
-}
-
-fn assert_supply(app: &AppState, total: f64) {
-    let Some(FlowResultRecord::Partitioned(snapshot)) = latest_snapshot(&app.workspace) else {
-        panic!("missing current recycle snapshot");
-    };
-    let feed =
-        |id: &str| app.workspace.document.flowsheet.streams[&id.into()].total_molar_flow_mol_s;
-    let methane = 0.8 * feed("s-fa") + 0.2 * feed("s-fb");
-    for (id, multiplier) in [("s-product", 1.0), ("s-recycle", 1.5)] {
-        let stream = &snapshot.result.streams[&id.into()];
-        let flow = stream.total_molar_flow_mol_s;
-        assert!((flow - total * multiplier).abs() < 1e-9, "{id}");
-        for (component, expected) in [("methane", methane), ("ethane", total - methane)] {
-            let fraction = stream.overall_mole_fractions[&component.into()];
-            assert!(
-                (flow * fraction - expected * multiplier).abs() < 1e-9,
-                "{id} {component}"
-            );
-        }
     }
 }
 
@@ -254,46 +204,11 @@ fn pending_rejected_discarded_and_unchanged_feeds_preserve_the_redo_entry() {
     assert!(base.owner.try_close().is_ok());
 }
 
-fn finish_without_publishing(fixture: &Fixture, app: &mut AppState) -> CompletedWorkspaceSolve {
-    let request = build_workspace_solve_request(app, PACKAGE).unwrap();
-    assert_eq!(request.sequence, 3);
-    let prepared = prepare_workspace_solve(app, &request).unwrap();
-    let index = rf_store::read_auth_cache_index(fixture.root.join("index.json")).unwrap();
-    let done = prepared.execute_from_auth_cache(fixture.root.join("cache"), &index);
-    assert_eq!(app.workspace.pending_flow_run(), Some(done.run_id()));
+fn expected_failure(app: &AppState) -> Option<&'static str> {
     let empty = ["s-fa", "s-fb"].into_iter().all(|id| {
         app.workspace.document.flowsheet.streams[&id.into()].total_molar_flow_mol_s == 0.0
     });
-    if empty {
-        assert_eq!(done.execution_outcome(), WorkspaceExecutionOutcome::Failed);
-        assert_eq!(
-            done.partitioned_failure_evidence()
-                .unwrap()
-                .error
-                .context()
-                .diagnostic_code(),
-            Some(NO_FEED)
-        );
-    } else {
-        assert_eq!(
-            done.execution_outcome(),
-            WorkspaceExecutionOutcome::Succeeded
-        );
-        assert!(done.partitioned_failure_evidence().is_none());
-    }
-    done
-}
-
-fn reject(app: &mut AppState, done: &mut CompletedWorkspaceSolve, reason: Reason) {
-    let before = app.clone();
-    assert_eq!(
-        complete_workspace_solve(app, done),
-        FlowRunDisposition::Discarded(reason)
-    );
-    assert_eq!(
-        *app, before,
-        "a rejected completion changed the receiving branch"
-    );
+    empty.then_some(NO_FEED)
 }
 
 fn check_late_delivery(fixture: &Fixture, source: &AppState, target: &AppState) {
@@ -302,54 +217,12 @@ fn check_late_delivery(fixture: &Fixture, source: &AppState, target: &AppState) 
         build_workspace_solve_request(source, PACKAGE).unwrap(),
         build_workspace_solve_request(target, PACKAGE).unwrap()
     );
-    // Both foreign solves finish before the recipient starts. Delay only
-    // publication, without depending on which worker thread runs first.
-    let delayed = || {
-        let mut sender = source.clone();
-        let done = finish_without_publishing(fixture, &mut sender);
-        (sender, done)
-    };
-    let (mut first, mut before) = delayed();
-    let (mut second, mut after) = delayed();
-    let mut recipient = target.clone();
-    let mut superseded = finish_without_publishing(fixture, &mut recipient);
-    let mut local = finish_without_publishing(fixture, &mut recipient);
-    assert_ne!(local.run_id(), before.run_id());
-    assert_ne!(before.run_id(), after.run_id());
-    reject(&mut recipient, &mut superseded, Reason::Superseded);
-    reject(&mut recipient, &mut before, Reason::InputChanged);
-    // A rejected receipt is spent even back in its original transaction.
-    reject(&mut first, &mut before, Reason::AlreadySettled);
-    assert_eq!(recipient.workspace.pending_flow_run(), Some(local.run_id()));
-    assert_eq!(
-        complete_workspace_solve(&mut recipient, &mut local),
-        FlowRunDisposition::Applied
+    check_cross_publication(
+        fixture,
+        (source, expected_failure(source)),
+        (target, expected_failure(target)),
+        Reason::InputChanged,
     );
-    let w = &recipient.workspace;
-    assert!(w.pending_flow_run().is_none());
-    let result = FlowResultReview::capture(w);
-    assert_eq!(
-        result.origin.unwrap().execution().unwrap().run_id,
-        *local.run_id()
-    );
-    if local.execution_outcome() == WorkspaceExecutionOutcome::Succeeded {
-        assert_eq!(latest_snapshot(w).unwrap().sequence, 3);
-        assert!(w.partitioned_failure_evidence().is_none());
-    } else {
-        assert!(latest_snapshot(w).is_none());
-        assert_eq!(w.snapshot_history.len(), 2);
-        assert_eq!(
-            w.partitioned_failure_evidence()
-                .unwrap()
-                .error
-                .context()
-                .diagnostic_code(),
-            Some(NO_FEED)
-        );
-    }
-    reject(&mut recipient, &mut after, Reason::InputChanged);
-    reject(&mut second, &mut after, Reason::AlreadySettled);
-    reject(&mut recipient, &mut local, Reason::AlreadySettled);
 }
 
 #[test]
@@ -423,7 +296,7 @@ fn an_unpublished_solve_survives_discard_and_unchanged_input_but_not_redo_or_com
     let field = StreamInspectorDraftField::TotalMolarFlowMolS;
     let pending_edit = || {
         let mut app = base.app.clone();
-        let done = finish_without_publishing(&fixture, &mut app);
+        let done = compute_pending(&fixture, &mut app, None);
         app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
         app.update_stream_inspector_draft(&stream, field.clone(), "4 mol/s")
             .unwrap();

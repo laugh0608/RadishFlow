@@ -147,6 +147,8 @@ H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复
 
 [同修订分支](../topics/variable-browser/stable-references.md#分块回流的同修订分支)可以生成同名、同序号的快照。各分支只接受自身正式输入的运行回执。撤销后即使各分支的输入值重新一致，过期字段范围也取决于各自上次成功的快照。
 
+[计划代次对照](../topics/variable-browser/stable-references.md#分块回流的计划代次)进一步固定输入和数值。两份 r4、序号 4 的结果可以分别来自恢复后的原计划和上限 48 的计划。执行复制、写入 TXT 或确认覆盖时均复核原动作所指的运行。计划撤销再重做，即使配置摘要恢复，旧动作仍然失效。
+
 ## `StreamStateSnapshot` 的稳定语义
 
 单条 `StreamStateSnapshot` 当前稳定包含：

@@ -1,13 +1,19 @@
 use super::v4_streams::*;
 use super::*;
-use radishflow_studio::{FlowResultGuard, FlowResultReview};
+use radishflow_studio::{
+    CompletedWorkspaceSolve, FlowResultGuard, FlowResultReview, build_workspace_solve_request,
+    complete_workspace_solve, prepare_workspace_solve,
+};
+use rf_solver::partitioned::{EvaluationPhase, RecycleBlockReport};
 use rf_ui::project_query::{ProjectInputContext, ProjectQuery, ProjectQueryError};
 use rf_ui::result_query::{FlowResultUnavailable, FlowResultView};
 use rf_ui::variable_browser::{ValueSource, ValueState, VariableSection};
-use rf_ui::{DiagnosticSeverity, DocumentHistoryDirection};
+use rf_ui::{DiagnosticSeverity, DocumentHistoryDirection, FlowRunDiscardReason as Reason};
 
 #[path = "recycle_history/branches.rs"]
 mod branches;
+#[path = "recycle_history/plans.rs"]
+mod plans;
 
 const PROJECT_BYTES: &[u8] = include_bytes!(
     "../../../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"
@@ -45,18 +51,41 @@ impl<'a> RecycleSession<'a> {
         }
     }
 
+    // These are alternate transactions in one open session. Each worker is idle
+    // at the split. The CLI replays each branch separately from the same disk copy.
+    fn fork(&self) -> Self {
+        assert!(self.owner.is_idle());
+        assert!(self.app.workspace.pending_flow_run().is_none());
+        Self {
+            fixture: self.fixture,
+            app: self.app.clone(),
+            owner: WorkspaceRunOwner::new(),
+            steps: self.steps.clone(),
+        }
+    }
+
+    fn replace_stop(&mut self, stream: &str, undo: &UndoneStop) {
+        let changed = commit_molar_flow(&mut self.app, stream, 4.0).unwrap();
+        assert_eq!(changed.revision, 4);
+        assert_ne!(changed.command, undo.command);
+        let entry = self.app.workspace.command_history.current_entry().unwrap();
+        assert_eq!(entry.revision, 4);
+        assert_eq!(entry.command, changed.command);
+        self.check_write("branch", stream, 4.0, undo.previous.as_ref());
+    }
+
     // v4 only queries the terminal state. Replay the same committed inputs
     // from disk in a fresh process, never a Studio command or a failure token.
-    fn replay(&self, expected_code: i32) -> Value {
+    fn execute_steps(&self, steps: &[Value], expected_code: i32) -> Value {
         let mut request: Value = serde_json::from_str(STOP_FEEDS).unwrap();
         request["project"] = json!(PROJECT);
-        if self.steps.iter().any(|s| s["action"]["kind"] == "run_flow") {
+        if steps.iter().any(|s| s["action"]["kind"] == "run_flow") {
             request["flow_resources"]["cache_root"] = json!("cache");
             request["flow_resources"]["auth_cache_index"] = json!("index.json");
         } else {
             request.as_object_mut().unwrap().remove("flow_resources");
         }
-        request["steps"] = json!(self.steps);
+        request["steps"] = json!(steps);
         let mut queries = stream_queries(&STREAMS);
         queries.push(json!({"id":"again", "query":{"kind":"results", "scope":"flow"}}));
         request["queries"] = Value::Array(queries);
@@ -67,8 +96,14 @@ impl<'a> RecycleSession<'a> {
             assert_eq!(reply["project"][key], request["expected_project"][key]);
         }
         assert_eq!(reply["project"]["flow_revision"], 0);
+        reply
+    }
+
+    fn replay(&self, expected_code: i32) -> Value {
+        let reply = self.execute_steps(&self.steps, expected_code);
         let steps = reply["steps"].as_array().unwrap();
         assert_eq!(steps.len(), self.steps.len());
+        let mut plan_revision = 0;
         for (step, expected) in steps.iter().zip(&self.steps) {
             assert_eq!(step["id"], expected["id"]);
             let revision = &expected["action"]["expected_revision"];
@@ -80,11 +115,23 @@ impl<'a> RecycleSession<'a> {
                     step["effect"]["target"]["object"]["stream"],
                     expected["action"]["target"]["object"]["stream"]["id"]
                 );
+            } else if expected["action"]["kind"] == "configure_flow_plan" {
+                assert_eq!(step["before_plan_revision"], plan_revision);
+                assert_eq!(expected["action"]["expected_plan_revision"], plan_revision);
+                match step["outcome"].as_str() {
+                    Some("committed") => plan_revision += 1,
+                    Some("unchanged") => {}
+                    _ => panic!("unexpected plan receipt: {step}"),
+                }
+                assert_eq!(step["plan_revision"], plan_revision);
+                assert_eq!(step["outputs"]["plan"]["revision"], plan_revision);
+                assert_eq!(step["plan"]["configuration"], expected["action"]["plan"]);
             } else {
+                assert_eq!(expected["action"]["kind"], "run_flow");
                 let origin = &step["result"]["origin"];
                 assert_eq!(origin["revision"], *revision);
                 assert_eq!(origin["execution"]["step"], step["id"]);
-                assert_eq!(step["plan_revision"], 0);
+                assert_eq!(step["plan_revision"], plan_revision);
             }
         }
         let (again, previous) = reply["queries"].as_array().unwrap().split_last().unwrap();
@@ -94,12 +141,21 @@ impl<'a> RecycleSession<'a> {
         let plan = previous.last().unwrap();
         assert_eq!(plan["id"], "plan");
         assert_eq!(plan["value"]["ready"], true);
-        assert_eq!(plan["value"]["plan_revision"], 0);
+        assert_eq!(plan["value"]["plan_revision"], plan_revision);
+        assert_eq!(
+            plan["value"]["simulation_dirty"],
+            self.app.workspace.flow_plan.is_dirty()
+        );
+        assert_eq!(reply["project"]["project_schema_version"], 4);
+        assert_eq!(
+            reply["project"]["in_memory_required_project_schema_version"],
+            4
+        );
         assert_eq!(
             plan["value"]["configuration"]["method"],
             "radishflow.partitioned-sm/1"
         );
-        assert_eq!(self.app.workspace.flow_plan.revision(), 0);
+        assert_eq!(self.app.workspace.flow_plan.revision(), plan_revision);
         check_recycle_fields(&self.app, &reply);
         reply
     }
@@ -141,13 +197,34 @@ impl<'a> RecycleSession<'a> {
         }
     }
 
-    fn solve(&mut self, id: &str, expected_sequence: Option<u64>) -> WorkspaceRunSummary {
-        let revision = self.app.workspace.document.revision;
+    fn run_with_receipt(&mut self, id: &str, code: i32) -> (WorkspaceRunSummary, Value) {
         let summary = run_studio_worker(self.fixture, &mut self.owner, &mut self.app);
-        self.steps.push(run_flow_step(id, revision));
-        let code = if expected_sequence.is_some() { 0 } else { 4 };
+        let mut step = run_flow_step(id, self.app.workspace.document.revision);
+        if let Some(plan) = self
+            .steps
+            .iter()
+            .rev()
+            .find(|s| s["action"]["kind"] == "configure_flow_plan")
+        {
+            step["action"]["expected_plan_revision"] = json!({"step":plan["id"], "output":"plan"});
+        }
+        self.steps.push(step);
         let reply = self.replay(code);
         assert_run_receipt(&self.app, &summary, &reply, id, code);
+        if code != 0 {
+            // A failed run ends this request. A new request can only replay
+            // its committed inputs, applied plans and previous successes.
+            assert_eq!(reply["error"]["code"], "run_failed");
+            assert_eq!(reply["error"]["step_id"], id);
+            self.steps.pop();
+        }
+        (summary, reply)
+    }
+
+    fn solve(&mut self, id: &str, expected_sequence: Option<u64>) -> WorkspaceRunSummary {
+        let revision = self.app.workspace.document.revision;
+        let code = if expected_sequence.is_some() { 0 } else { 4 };
+        let (summary, reply) = self.run_with_receipt(id, code);
         let workspace = &self.app.workspace;
         let diagnostic = workspace.solve_session.latest_diagnostic.as_ref().unwrap();
         assert_eq!(diagnostic.document_revision, revision);
@@ -181,6 +258,16 @@ impl<'a> RecycleSession<'a> {
             assert_eq!(flow["status"], "current");
             assert_eq!(flow["blocks"].as_array().unwrap().len(), 5);
             assert_eq!(flow["streams"].as_array().unwrap().len(), STREAMS.len());
+            let report = snapshot.result.blocks[3].recycle.as_ref().unwrap();
+            assert_eq!(
+                flow["costs"]["iteration_evaluations"],
+                report.iteration_evaluations
+            );
+            assert_eq!(
+                flow["costs"]["verification_evaluations"],
+                report.verification_evaluations
+            );
+            check_trace(report, &flow["blocks"][3]["recycle"]);
             for stream in flow["streams"].as_array().unwrap() {
                 let id = stream["id"].as_str().unwrap();
                 let calculated = &snapshot.result.streams[&id.into()];
@@ -190,8 +277,6 @@ impl<'a> RecycleSession<'a> {
                 );
             }
         } else {
-            assert_eq!(reply["error"]["code"], "run_failed");
-            assert_eq!(reply["error"]["step_id"], id);
             assert_eq!(diagnostic.highest_severity, DiagnosticSeverity::Error);
             assert_eq!(diagnostic.primary_code.as_deref(), Some(NO_FEED));
             let evidence = workspace.partitioned_failure_evidence().unwrap();
@@ -204,11 +289,155 @@ impl<'a> RecycleSession<'a> {
                 "initialization"
             );
             assert_eq!(flow["diagnostic_evidence"]["costs"]["local_unit_calls"], 0);
-            // Failure terminates this process. Later prefixes include only
-            // the previous successful runs and formal input changes.
-            self.steps.pop();
         }
         summary
+    }
+}
+
+// The solve is real. Hold its one-use completion until the test chooses
+// the recipient and publication order, independently of thread scheduling.
+fn compute_pending(
+    fixture: &Fixture,
+    app: &mut AppState,
+    failure: Option<&str>,
+) -> CompletedWorkspaceSolve {
+    let request = build_workspace_solve_request(app, PACKAGE).unwrap();
+    // The late-delivery cases start after two accepted snapshots. A
+    // rejected or failed run must leave the next snapshot number available.
+    assert_eq!(request.sequence, 3);
+    let prepared = prepare_workspace_solve(app, &request).unwrap();
+    let index = rf_store::read_auth_cache_index(fixture.root.join("index.json")).unwrap();
+    let done = prepared.execute_from_auth_cache(fixture.root.join("cache"), &index);
+    assert_eq!(app.workspace.pending_flow_run(), Some(done.run_id()));
+    if let Some(code) = failure {
+        assert_eq!(done.execution_outcome(), WorkspaceExecutionOutcome::Failed);
+        assert_eq!(
+            done.partitioned_failure_evidence()
+                .unwrap()
+                .error
+                .context()
+                .diagnostic_code(),
+            Some(code)
+        );
+    } else {
+        assert_eq!(
+            done.execution_outcome(),
+            WorkspaceExecutionOutcome::Succeeded
+        );
+        assert!(done.partitioned_failure_evidence().is_none());
+    }
+    done
+}
+
+fn check_cross_publication(
+    fixture: &Fixture,
+    (source, source_failure): (&AppState, Option<&str>),
+    (target, target_failure): (&AppState, Option<&str>),
+    reason: Reason,
+) -> AppState {
+    // Both foreign solves finish before the recipient starts. Delay only
+    // publication, without depending on which worker thread runs first.
+    let delayed = || {
+        let mut sender = source.clone();
+        let done = compute_pending(fixture, &mut sender, source_failure);
+        (sender, done)
+    };
+    let (mut first, mut before) = delayed();
+    let (mut second, mut after) = delayed();
+    let mut recipient = target.clone();
+    let mut superseded = compute_pending(fixture, &mut recipient, target_failure);
+    let mut local = compute_pending(fixture, &mut recipient, target_failure);
+    assert_ne!(local.run_id(), before.run_id());
+    assert_ne!(before.run_id(), after.run_id());
+    reject(&mut recipient, &mut superseded, Reason::Superseded);
+    reject(&mut recipient, &mut before, reason);
+    // A rejected receipt is spent even back in its original transaction.
+    reject(&mut first, &mut before, Reason::AlreadySettled);
+    assert_eq!(recipient.workspace.pending_flow_run(), Some(local.run_id()));
+    assert_eq!(
+        complete_workspace_solve(&mut recipient, &mut local),
+        FlowRunDisposition::Applied
+    );
+    let w = &recipient.workspace;
+    assert!(w.pending_flow_run().is_none());
+    assert_eq!(
+        w.partitioned_failure_evidence(),
+        local.partitioned_failure_evidence()
+    );
+    let result = FlowResultReview::capture(w);
+    assert_eq!(
+        result.origin.unwrap().execution().unwrap().run_id,
+        *local.run_id()
+    );
+    if local.execution_outcome() == WorkspaceExecutionOutcome::Succeeded {
+        assert_eq!(latest_snapshot(w).unwrap().sequence, 3);
+        assert!(w.partitioned_failure_evidence().is_none());
+    } else {
+        assert!(latest_snapshot(w).is_none());
+        assert_eq!(w.snapshot_history.len(), 2);
+        assert_eq!(
+            w.partitioned_failure_evidence()
+                .unwrap()
+                .error
+                .context()
+                .diagnostic_code(),
+            target_failure
+        );
+    }
+    reject(&mut recipient, &mut after, reason);
+    reject(&mut second, &mut after, Reason::AlreadySettled);
+    reject(&mut recipient, &mut local, Reason::AlreadySettled);
+    recipient
+}
+
+fn reject(app: &mut AppState, done: &mut CompletedWorkspaceSolve, reason: Reason) {
+    let before = app.clone();
+    assert_eq!(
+        complete_workspace_solve(app, done),
+        FlowRunDisposition::Discarded(reason)
+    );
+    assert_eq!(
+        *app, before,
+        "a rejected completion changed the receiving branch"
+    );
+}
+
+fn check_trace(report: &RecycleBlockReport, wire: &Value) {
+    let samples = wire["residual_trace"].as_array().unwrap();
+    assert_eq!(samples.len(), report.residual_trace.len());
+    for (row, sample) in samples.iter().zip(&report.residual_trace) {
+        let phase = match sample.phase {
+            EvaluationPhase::Iteration => "iteration",
+            EvaluationPhase::Verification => "verification",
+        };
+        assert_eq!(row["phase"], phase);
+        assert_eq!(row["evaluation"], sample.evaluation);
+        assert_si_value(
+            row["max_absolute_mol_s"].as_f64(),
+            Some(sample.max_absolute_mol_s),
+        );
+        assert_si_value(row["max_scaled"].as_f64(), Some(sample.max_scaled));
+    }
+}
+
+fn assert_supply(app: &AppState, total: f64) {
+    let Some(FlowResultRecord::Partitioned(snapshot)) = latest_snapshot(&app.workspace) else {
+        panic!("missing current recycle snapshot");
+    };
+    let feed =
+        |id: &str| app.workspace.document.flowsheet.streams[&id.into()].total_molar_flow_mol_s;
+    let methane = 0.8 * feed("s-fa") + 0.2 * feed("s-fb");
+    for (id, multiplier) in [("s-product", 1.0), ("s-recycle", 1.5)] {
+        let stream = &snapshot.result.streams[&id.into()];
+        let flow = stream.total_molar_flow_mol_s;
+        assert!((flow - total * multiplier).abs() < 1e-9, "{id}");
+        for (component, expected) in [("methane", methane), ("ethane", total - methane)] {
+            let fraction = stream.overall_mole_fractions[&component.into()];
+            assert!(
+                (flow * fraction - expected * multiplier).abs() < 1e-9,
+                "{id} {component}"
+            );
+        }
     }
 }
 

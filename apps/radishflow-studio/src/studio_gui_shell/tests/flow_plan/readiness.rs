@@ -27,15 +27,18 @@ fn replace_tear(app: &mut ReadyAppState, ctx: &egui::Context, index: usize, labe
     click_text(app, ctx, "Apply plan", 0);
 }
 
-fn edit_budget(app: &mut ReadyAppState, budget: &str) {
+pub(super) fn edit_budget(app: &mut ReadyAppState, budget: &str) {
     use rf_types::units::MeasurementUnit;
 
     let workspace = &app.platform_host.modeling_inputs().workspace;
+    let FlowPlanConfiguration::Partitioned(options) = workspace.flow_plan.current() else {
+        panic!("expected a partitioned plan");
+    };
     let mut draft = FlowPlanDraft::new(workspace, workspace.flow_plan.current().clone());
     draft
         .edit_number(
             FlowPlanNumericField::IterationBudget,
-            500.0,
+            options.max_iteration_evaluations as f64,
             MeasurementUnit::One,
         )
         .unwrap()
@@ -101,7 +104,7 @@ fn serial_app() -> ReadyAppState {
     app
 }
 
-fn plan_action(app: &mut ReadyAppState, command: FlowPlanCommand) {
+pub(super) fn plan_action(app: &mut ReadyAppState, command: FlowPlanCommand) {
     app.background_action(Action::ConfigureFlowPlan {
         expected: FlowPlanEditContext::capture(&app.platform_host.modeling_inputs().workspace),
         access: FlowEditAccess::Editable,

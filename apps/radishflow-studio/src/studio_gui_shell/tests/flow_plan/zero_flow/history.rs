@@ -10,6 +10,43 @@ use radishflow_studio::{
 use rf_ui::{RunStatus, SimulationMode, result_query::FlowResultUnavailable};
 
 mod branches;
+mod plans;
+
+fn after_undo(ctx: &egui::Context) -> (ReadyAppState, Snapshot, FlowResultGuard) {
+    let mut app = app();
+    ctx.enable_accesskit();
+    solve(&mut app, ctx);
+    set_feed(&mut app, "s-fa", 0.0);
+    solve(&mut app, ctx);
+    let single = current_snapshot(&app);
+    set_feed(&mut app, "s-fb", 0.0);
+    let failed = stopped(&mut app, ctx);
+    app.dispatch_ui_command("edit.undo");
+    check_pending(&mut app, ctx, 3, &failed, Some(&single));
+    (app, single, failed)
+}
+
+// Share the exact session and plan. Independent project opens would
+// already reject each other's output solely on the session check.
+fn fork_workspace(source: &ReadyAppState) -> ReadyAppState {
+    assert!(!source.background_busy());
+    let config = StudioRuntimeConfig {
+        project_path: source.current_project_path().unwrap().to_owned(),
+        ..synced_workspace_config()
+    };
+    let inputs = source.platform_host.modeling_inputs();
+    let host = StudioGuiPlatformHost::from_project_app(&config, inputs.clone()).unwrap();
+    let mut fork = app();
+    fork.replace_background_host(host);
+    fork.dispatch_event(StudioGuiEvent::OpenWindowRequested);
+    let other = &fork.platform_host.modeling_inputs().workspace;
+    assert_eq!(
+        inputs.workspace.flow_execution_qualification(),
+        other.flow_execution_qualification()
+    );
+    assert_eq!(inputs.workspace.command_history, other.command_history);
+    fork
+}
 
 fn output_buttons(app: &mut ReadyAppState, ctx: &egui::Context, enabled: bool) -> [NodeId; 2] {
     let frame = result_output_frame(app, ctx, vec![]);
@@ -35,6 +72,21 @@ fn copied_text(frame: &egui::FullOutput) -> Vec<&str> {
             _ => None,
         })
         .collect()
+}
+
+fn check_current_output(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    snapshot: &Snapshot,
+    path: &std::path::Path,
+) {
+    let expected = snapshot.light_text_export().unwrap();
+    let [copy, export] = output_buttons(app, ctx, true);
+    let output = result_output_frame(app, ctx, vec![click(copy)]);
+    assert_eq!(copied_text(&output), [expected.as_str()]);
+    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.to_owned())));
+    result_output_frame(app, ctx, vec![click(export)]);
+    assert_eq!(fs::read_to_string(path).unwrap(), expected);
 }
 
 fn reject_previous_output(
@@ -160,13 +212,7 @@ fn undo_and_redo_after_all_feeds_stop_require_a_new_result_for_copy_and_export()
     assert!(!failed.is_current_failure(&app.platform_host.modeling_inputs().workspace));
     reject_previous_output(&mut app, &ctx, &single, &path);
 
-    let expected = restored.light_text_export().unwrap();
-    let [copy, export] = output_buttons(&mut app, &ctx, true);
-    let output = result_output_frame(&mut app, &ctx, vec![click(copy)]);
-    assert_eq!(copied_text(&output), [expected.as_str()]);
-    app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.clone())));
-    result_output_frame(&mut app, &ctx, vec![click(export)]);
-    assert_eq!(fs::read_to_string(path).unwrap(), expected);
+    check_current_output(&mut app, &ctx, &restored, &path);
 }
 
 #[test]
