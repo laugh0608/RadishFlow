@@ -175,6 +175,11 @@ fn assert_cli_variable(id: &str, row: &VariableDescriptor, wire: &Value) {
     }
 }
 
+fn run_flow_step(id: &str, revision: u64) -> Value {
+    json!({"id": id, "action": {"kind": "run_flow",
+           "expected_revision": revision, "expected_plan_revision": 0}})
+}
+
 fn run_request(project: &str, revision: u64, digest: &str) -> Value {
     let mut queries = vec![json!({"id": "result", "query": {"kind": "results", "scope": "flow"}})];
     queries.extend(
@@ -188,8 +193,7 @@ fn run_request(project: &str, revision: u64, digest: &str) -> Value {
         "expected_project": {"document_id": DOCUMENT, "file_sha256": digest},
         "flow_resources": {"cache_root": "cache", "auth_cache_index": "index.json",
                            "package": {"kind": "preferred"}},
-        "steps": [{"id": "solve", "action": {"kind": "run_flow",
-                   "expected_revision": revision, "expected_plan_revision": 0}}]
+        "steps": [run_flow_step("solve", revision)]
     })
 }
 
@@ -732,7 +736,6 @@ fn check_feed_b_round_trip(intermediate_solve: Option<&str>) {
     let mut owner = WorkspaceRunOwner::new();
     let digest = rf_store::sha256_hex(SAVED);
     let mut request = run_request(PROJECT, 2, &digest);
-    let mut solve = request["steps"][0].clone();
     request["steps"] = json!([]);
     request["queries"].as_array_mut().unwrap().push(json!({
         "id": "again", "query": {"kind": "results", "scope": "flow"}
@@ -779,9 +782,7 @@ fn check_feed_b_round_trip(intermediate_solve: Option<&str>) {
         let Some(id) = solve_id else { continue };
         sequence += 1;
         let completion = run_studio_worker(&f, &mut owner, &mut app);
-        solve["id"] = json!(id);
-        solve["action"]["expected_revision"] = json!(revision);
-        let reply = execute_through(solve.clone(), &app);
+        let reply = execute_through(run_flow_step(id, revision), &app);
         assert_run_receipt(&app, &completion, &reply, id, 0);
         assert_dual_feed_balance(
             &app,

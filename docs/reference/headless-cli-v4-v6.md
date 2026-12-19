@@ -101,6 +101,17 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 拒绝步骤返回 `outcome=rejected`，其 `error` 与顶层首错一致。后续运行和写入不会执行，也没有回执。`queries` 仍按顺序执行，查询不存在的流股只在该项报告 `object_missing`。先前未复算时仍为 `stale`，已复算时仍能读取 `higher` 的当前结果。新请求从磁盘工程开始。详见[双进料写入被拒](../topics/variable-browser/stable-references.md#双进料写入被拒)。
 
+### 负流量被拒后重试
+
+对同一磁盘副本重新调用 v4 `execute`，B 仍为 3 mol/s，工程修订仍为 2。若第一步直接以 `expected_revision=3` 写入 10 mol/s，会得到 `record_conflict`（预期 3，实际 2），退出 2。此时 `results / flow` 返回 `missing / no_result`，没有上次请求的运行来源。
+
+要复现原来的运行顺序，从修订 2 重放首次运行、把 B 写为 7 mol/s，以及原先执行过的 `higher`。省去被拒的步骤，按需要选择后续动作。
+
+- 保留 7 mol/s，直接以修订 3 运行 `retry`。混合出口为 9 mol/s。
+- 以修订 3 把 B 写为 10 mol/s，收到 `after_revision=4` 后以修订 4 运行 `retry`。混合出口为 12 mol/s。
+
+两条路径的 `expected_plan_revision` 均为 0。成功时退出 0，顶层 `error` 为 `null`。末尾两次流程查询都与 `retry.result` 一致，原步骤回执仍描述各自运行时的结果。见[Studio 与 CLI 恢复对照](../topics/variable-browser/stable-references.md#双进料负流量被拒后的恢复)。
+
 ### 闪蒸后混合的无回路结果
 
 [工程 v2 示例](../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)使用默认无回路计划。[CLI v4 请求模板](../../examples/automation/run-feed-flash-mixer-v4.request.template.json)指定工程修订 2、计划修订 0。复制模板，将 `flow_resources` 指向有效的二元烃 Lite 缓存和索引。相对路径以请求文件所在目录为准。对照另存的文件时，用 `query` 获取该文件的工程身份、原始字节 SHA-256 和修订，再更新请求。
