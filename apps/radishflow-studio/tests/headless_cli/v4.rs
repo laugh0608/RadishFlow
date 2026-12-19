@@ -3,14 +3,26 @@ use super::*;
 const RECYCLE: &[u8] = include_bytes!(
     "../../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"
 );
+
 fn request(f: &Fixture) -> Value {
+    let mut request: Value = serde_json::from_str(include_str!(
+        "../../../../examples/automation/run-recycle-v4.request.template.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        request["expected_project"]["file_sha256"],
+        rf_store::sha256_hex(RECYCLE)
+    );
     fs::write(f.root.join("recycle.json"), RECYCLE).unwrap();
     fs::write(
         f.root.join("recycle.json.rfstudio-layout.json"),
         b"opaque sidecar sentinel",
     )
     .unwrap();
-    json!({"schema_version":4,"project":"recycle.json","expected_project":{"document_id":"example-qs1-fixed-tp-recycle","file_sha256":rf_store::sha256_hex(RECYCLE)},"flow_resources":{"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}},"steps":[{"id":"solve","action":{"kind":"run_flow","expected_revision":0,"expected_plan_revision":0}}],"queries":[{"id":"plan","query":{"kind":"results","scope":"flow_plan"}},{"id":"result","query":{"kind":"results","scope":"flow"}}]})
+    request["project"] = json!("recycle.json");
+    request["flow_resources"]["cache_root"] = json!("cache");
+    request["flow_resources"]["auth_cache_index"] = json!("index.json");
+    request
 }
 
 fn execute_project(f: &Fixture, request: &mut Value, project: &Value) -> (i32, Value) {
@@ -49,6 +61,7 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     );
     assert_eq!(executed["plan"]["method"], "radishflow.partitioned-sm/1");
     assert_eq!(result["blocks"][3]["recycle"]["iteration_evaluations"], 48);
+    assert_plan_only_recycle(&f, request.clone(), code, response);
     request["steps"].as_array_mut().unwrap().push(json!({"id":"plan","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":{"method":"radishflow.acyclic-sm/1"}}}));
     let (code, response) = f.v3("execute", &request);
     assert_eq!(code, 0, "{response}");
@@ -77,6 +90,67 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     );
     assert_eq!(result["origin"]["execution"], executed);
     assert!(result.get("fields").is_none());
+    assert_plan_only_recycle(&f, request, code, response);
+}
+
+fn assert_plan_only_recycle(f: &Fixture, mut request: Value, code: i32, mut expected: Value) {
+    assert_eq!(request["queries"][0]["query"]["scope"], "flow_plan");
+    request["queries"].as_array_mut().unwrap().truncate(1);
+    expected["queries"].as_array_mut().unwrap().truncate(1);
+    let (actual_code, mut actual) = f.v3("execute", &request);
+    assert_eq!(actual_code, code);
+
+    // Only the measured durations may differ between independent processes.
+    for response in [&mut expected, &mut actual] {
+        for step in response["steps"].as_array_mut().unwrap() {
+            let result = &mut step["result"];
+            let costs = if result["status"] == "failed" {
+                &mut result["diagnostic_evidence"]["costs"]
+            } else {
+                &mut result["costs"]
+            };
+            for key in [
+                "assembly_elapsed_s",
+                "initialization_elapsed_s",
+                "elapsed_s",
+            ] {
+                let seconds = costs[key].take().as_f64().unwrap();
+                assert!(seconds.is_finite() && seconds >= 0.0, "{key}");
+            }
+        }
+    }
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn v4_recycle_receipts_keep_each_same_revision_run_without_a_flow_query() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    for id in ["second", "third", "fourth"] {
+        let mut run = request["steps"][0].clone();
+        run["id"] = json!(id);
+        request["steps"].as_array_mut().unwrap().push(run);
+    }
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", response["error"]);
+    let steps = response["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 4);
+    for (index, step) in steps.iter().enumerate() {
+        let result = &step["result"];
+        assert_eq!(step["terminal"], "succeeded");
+        assert_eq!(result["origin"]["revision"], 0);
+        assert_eq!(
+            result["origin"]["execution"]["step"],
+            request["steps"][index]["id"]
+        );
+        assert_eq!(
+            result["fields"][0]["variable"]["source"]["sequence"],
+            index + 1
+        );
+        assert_eq!(result["costs"]["local_unit_calls"], 102);
+    }
+    assert_eq!(response["queries"][1]["value"], steps[3]["result"]);
+    assert_plan_only_recycle(&f, request, code, response);
 }
 
 #[test]

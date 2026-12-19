@@ -60,6 +60,20 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 [运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。公开工程按默认比例 0.6 运行，迭代 48 次、独立复核 1 次，局部调用 102 次。[固定温压回流对照记录](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
 
+### 只读取指定运行的结果
+
+只需要各次运行的结果和最终计划时，可在[回流](../../examples/automation/run-recycle-v4.request.template.json)或[调压](#连续调压与重算)请求副本中把 `queries` 改成下面的数组，省去最后一次结果的重复输出。
+
+```json
+[
+  {"id": "plan", "query": {"kind": "results", "scope": "flow_plan"}}
+]
+```
+
+按 `steps[].id` 找到对应的 `run_flow`，例如回流的 `solve` 或调压的 `restored`。确认 `reception=applied`、`terminal=succeeded` 且 `result.status=current` 后，读取该步的 `result.fields`。同修订复算也要核对 `result.origin.execution.step`。迭代超限时退出 4，读取该步诊断和 `result.diagnostic_evidence`，没有正式字段。
+
+步骤回执只说明运行当时的状态。如需判断所有动作完成后哪些结果仍然有效，保留 `results / flow` 查询。尤其在运行后编辑输入、更改计划或再次运行时，不能凭先前的成功回执认定结果仍然有效。
+
 ### 闪蒸后混合的无回路结果
 
 [工程 v2 示例](../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)使用默认无回路计划。[CLI v4 请求模板](../../examples/automation/run-feed-flash-mixer-v4.request.template.json)指定工程修订 2、计划修订 0。复制模板，将 `flow_resources` 指向有效的二元烃 Lite 缓存和索引。相对路径以请求文件所在目录为准。对照另存的文件时，用 `query` 获取该文件的工程身份、原始字节 SHA-256 和修订，再更新请求。

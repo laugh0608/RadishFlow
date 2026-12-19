@@ -507,13 +507,13 @@ fn cli_v4_reports_mixer_pressure_conflict_and_only_publishes_a_new_solve_after_r
 #[test]
 fn cli_v4_flash_pressure_sweep_matches_fresh_studio_runs_without_carrying_old_phases() {
     let f = Fixture::new();
-    let request = flash_mixer_request(
+    let mut request = flash_mixer_request(
         &f,
         include_str!(
             "../../../../examples/automation/sweep-feed-flash-mixer-pressure-v4.request.template.json"
         ),
     );
-    let (code, response) = f.v3("execute", &request);
+    let (code, mut response) = f.v3("execute", &request);
     assert_eq!(code, 0, "{}", response["error"]);
     let steps = response["steps"].as_array().unwrap();
     assert_eq!(
@@ -558,6 +558,14 @@ fn cli_v4_flash_pressure_sweep_matches_fresh_studio_runs_without_carrying_old_ph
         };
         assert_flash_mixer_fields(studio, result, sequence, zero_outlet);
     }
+
+    // Reading the four receipts needs no extra copy of the restored result.
+    assert_eq!(request["queries"][0]["query"]["scope"], "flow_plan");
+    request["queries"].as_array_mut().unwrap().truncate(1);
+    response["queries"].as_array_mut().unwrap().truncate(1);
+    let (code, plan_only) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", plan_only["error"]);
+    assert_eq!(plan_only, response);
 }
 
 fn assert_flash_mixer_fields(
