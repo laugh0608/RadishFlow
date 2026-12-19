@@ -1,12 +1,14 @@
 # 流程图建模与求解闭环
 
-更新时间：2026-12-14
+更新时间：2026-12-19
 
-> 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
+> 迭代与优先级见[当前状态](../status/current.md)。
 
-[基础编辑](studio-main-workflow.md#基础功能完善切片)的普通重连只提供无环候选。显式连接允许人工闭环，执行能力由已应用计划判断。动态与瞬态见[模拟平台规划](../architecture/simulation-platform.md)。
+[基础编辑](studio-main-workflow.md#基础功能完善切片)的普通重连只提供无环候选。可显式闭环，按已应用计划判断执行能力。动态与瞬态见[模拟平台规划](../architecture/simulation-platform.md)。
 
-执行计划按真实依赖分块，已支持[限定范围的回流块](modeling/recycle-and-block-execution.md)。变量浏览树与画布分组不直接决定求解树。通用[递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)和塔模型仍属后续规划。
+执行按实际依赖分块，已支持[有限回流](modeling/recycle-and-block-execution.md)。变量树与画布分组不决定求解树。通用[递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)和塔模型仍属远期规划。
+
+远期[由图纸生成的流程草稿](engineering/drawing-to-model.md#局部流程草稿)须确认边界与端口映射，采纳后沿用连接、规格与求解检查。
 
 ## 用途
 
@@ -16,13 +18,13 @@
 
 ## 专题目标
 
-- 普通空白项目在受控范围内搭建并运行小流程，而不是依赖固定 demo case gate。
+- 从空白项目搭建并运行受支持的小流程，无需固定示例。
 - readiness 只拦截确定的建模输入缺失；结构性连接、拓扑、非法旧项目或求解阶段参数失败交给正式 Run Panel 诊断 / recovery。
 - Rust Core 不引入 COM / CAPE-OPEN 语义，继续使用领域模型、单元、连接和 solver 边界表达能力。
 
 ## 子专题
 
-本专题是流程图建模与求解的一级轨道。具体单元和建模对象由二级功能专题承载：
+单元和建模对象归下列二级专题。
 
 | 子专题 | 状态与验收来源 |
 | --- | --- |
@@ -35,7 +37,7 @@
 | 模型目录、发现与运行实例 | [模型装配专题](modeling/model-catalog-and-runtime.md)；逐项状态在子专题或其附属切片文档维护 |
 | 多策略求解与问题装配 | [多策略专题](modeling/solver-strategies-and-assembly.md)；逐项状态在子专题或其附属切片文档维护 |
 
-后续涉及具体单元行为、参数、端口、结果或诊断时，应优先更新对应子专题；本文件只保留跨单元的建模 / 求解边界。
+单元行为、参数、端口、结果和诊断归各子专题，本文维护跨单元边界。
 
 ## 规划衔接与实施范围
 

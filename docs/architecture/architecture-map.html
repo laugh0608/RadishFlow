@@ -86,7 +86,7 @@ noscript {display:block;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-17</small></header>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-19</small></header>
 <main>
 <div class="intro"><div><h1>架构与进度图</h1><p>沿树查看模块归属，点选节点追踪上下游与验收依据。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
 <div class="controls" aria-label="图谱工具">
@@ -103,6 +103,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 19 日规划复核</strong>　<a href="../devlogs/2026-12/2026-W51.md#2026-12-19-工程图纸与辅助建模规划">DT0 扩展范围</a> · <a href="simulation-platform.md#工程图纸与模拟模型的关系">图纸、装置与模型</a> · <a href="../topics/engineering/drawing-to-model.md#分期与验收条件">分期与验收条件</a></p>
 <p><strong>12 月 16–17 日复核</strong>　<a href="../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核">两日提交索引</a> · <a href="../topics/variable-browser/stable-references.md#接下来的事项">稳定引用对照</a> · <a href="../thermo/pr76-evidence.md#接下来的事项">PR76 取证顺序</a></p>
 <p><strong>12 月 17 日</strong>　<a href="app-session-ownership.md#流股校验与求解会话">流股校验与求解会话</a> · <a href="app-session-ownership.md#单元规格与继承值校验">单元规格与继承值</a> · <a href="../reference/solve-snapshot-results.md#无界面资格判定">流程结果资格</a> · <a href="../reference/solve-snapshot-results.md#结果动作重验">动作守卫</a> · <a href="overview.md#变量与规格查询迁移评审">对象、单元与流股变量及规格检查会话</a> · <a href="../thermo/pr76-evidence.md">PR76 轻烃参数与实验依据</a></p>
 <p><strong>12 月 16 日</strong>　<a href="app-session-ownership.md#文档历史回放">无界面撤销与重做</a> · <a href="../devlogs/2026-12/2026-W51.md#2026-12-16-无界面文档历史回放">迁移与回归对照</a> · <a href="app-session-ownership.md#下一批应用层迁移评审">输入确认、纯 CLI 与共享事务</a> · <a href="app-session-ownership.md#接下来的事项">接下来的事项</a></p>
@@ -234,13 +235,17 @@ noscript {display:block;padding:20px}
   {"id": "batch", "parent": "dynamic", "title": "间歇与半间歇配方", "status": "规划", "stage": "P5", "note": "按阶段与条件切换，跟踪仿真时钟、加出料、能量和批次收支。", "source": "architecture/simulation-platform.md", "upstream": []},
   {"id": "transient", "parent": "future", "title": "管网与分布参数瞬态", "status": "规划", "stage": "P6", "note": "先验一维单相管段的空间 / 时间收敛与守恒，再扩热耦合及多相网络。", "source": "architecture/simulation-platform.md", "upstream": ["transport"]},
   {"id": "study", "parent": "future", "title": "敏感性、优化与工程分析", "status": "规划", "stage": "P7", "note": "参数估算、优化、数据协调和不确定度传播各有目标、约束、来源及独立结果。", "source": "architecture/simulation-platform.md", "upstream": ["result"]},
-  {"id": "twin", "parent": "future", "title": "装置工程与数字孪生", "status": "规划", "stage": "DT0–DT4", "note": "从资产组织、历史验证，到在线只读跟踪、动态情景与优化建议；各阶段独立验收。", "source": "radishflow-mvp-roadmap.md", "upstream": ["basis"]},
+  {"id": "twin", "parent": "future", "title": "装置工程与数字孪生", "status": "规划", "stage": "DT0–DT4", "note": "同一装置可关联多个模型与工况。图纸辅助建模可选，历史数据验证、在线只读跟踪、动态场景与优化建议分别验收。", "source": "radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片", "upstream": ["basis"]},
   {"id": "helpmodel", "parent": "help", "title": "方法页与上下文帮助", "status": "规划", "stage": "首条 Help 路径", "note": "建议以稳定模型名链接公式、输入单位、默认参数依据、调用示例和诊断；公开与客户增补手册各自生成。", "source": "architecture/commercial-boundary.md", "upstream": []},
   {"id": "sign", "parent": "commercial", "title": "构建、签发与客户分发", "status": "待评审", "stage": "首包之后", "note": "私有流水线锁定公共版本并依清单组包；交付签名、客户资格及更新回退按首个产品评审。", "source": "architecture/commercial-boundary.md", "upstream": ["cache", "ci"]},
   {"id": "sdk", "parent": "plugin", "title": "公开 SDK 与兼容测试", "status": "规划", "stage": "P7", "note": "至少一个真实插件经历版本演进后发布宿主约定、示例、兼容测试及独立许可。", "source": "radishflow-mvp-roadmap.md", "upstream": ["license"]},
   {"id": "clientweb", "parent": "service", "title": "控制面 Web 管理台", "status": "规划", "stage": "独立平台切片", "note": "面向运维人员管理身份、授权与资产；设计与桌面工程建模入口分别评审。", "source": "topics/platform/control-plane-web-ui.md", "upstream": ["login"]},
   {"id": "timeplot", "parent": "dynamic", "title": "轨迹、事件与检查点", "status": "规划", "stage": "N5 / V4", "note": "时间状态、运行回放、断点与恢复依赖真实动态执行记录。", "source": "topics/runtime-messages/run-control-and-watch-conditions.md", "upstream": []},
-  {"id": "dt1", "parent": "twin", "title": "历史数据与单设备验证", "status": "规划", "stage": "DT0 / DT1", "note": "确定资产、工况和模型关系，按数据权利导入历史记录，在独立时间窗验证单设备模型。", "source": "radishflow-mvp-roadmap.md", "upstream": []},
+  {"id": "dt0", "parent": "twin", "title": "工程关系与资产组织", "status": "规划", "stage": "DT0", "note": "区分装置配置、设备身份、模型、工况和运行。存量装置可从工程图纸起步，直接建模与历史数据试点均可独立推进。", "source": "architecture/simulation-platform.md#工程图纸与模拟模型的关系", "upstream": ["basis", "project"]},
+  {"id": "pid", "parent": "dt0", "title": "P&ID 图纸与装置拓扑", "status": "规划", "stage": "DT0 可选扩展 · 未排期", "note": "先评估 DEXPI 等结构化输入与 SVG 双向定位。核对管嘴、分支、旁路和仪表，保留冲突与人工确认。普通 DWG / DXF 识别另审。", "source": "topics/engineering/drawing-to-model.md#识别依据与人工确认", "upstream": ["dt0", "browser"]},
+  {"id": "pidmodel", "parent": "dt0", "title": "图纸辅助建模与流程草稿", "status": "规划", "stage": "DT0 可选扩展 · 未排期", "note": "从 P&ID 选择局部流程，核对工况、边界、端口映射与简化理由。预览保留缺项，经确认后用正式命令采纳，运行仍要检查连接与规格。", "source": "topics/engineering/drawing-to-model.md#局部流程草稿", "upstream": ["pid", "commands", "graph", "spec"]},
+  {"id": "pidchange", "parent": "dt0", "title": "图纸换版与影响复核", "status": "规划", "stage": "DT0 可选扩展 · G3 / Q3", "note": "对照 P&ID 版次与装置配置，追踪改造对模型假设、设备校核和交付表的影响。缺失映射标明未知，保留历史运行和审阅依据。", "source": "topics/engineering/drawing-to-model.md#换版与影响复核", "upstream": ["pid", "report"]},
+  {"id": "dt1", "parent": "twin", "title": "历史数据与单设备验证", "status": "规划", "stage": "DT1", "note": "确定资产、工况和模型关系，按数据权利导入历史记录，在独立时间窗验证单设备模型。可从已有文件开始，无需图纸导入或完整目录工程。", "source": "radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片", "upstream": []},
   {"id": "dt2", "parent": "twin", "title": "在线只读跟踪与运行反馈", "status": "规划", "stage": "DT2–DT4", "note": "处理迟到、缺测和失效，区分在线观测、动态试算和优化建议。现场自动下发另审。", "source": "radishflow-mvp-roadmap.md", "upstream": ["dt1"]}
 ]
 </script>

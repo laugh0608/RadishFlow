@@ -1,6 +1,6 @@
 # 开发专题索引
 
-更新时间：2026-11-24
+更新时间：2026-12-19
 
 ## 用途
 
@@ -119,6 +119,7 @@ Control Plane 复用原文档作为大专题入口，原物性 / 生命周期关
 
 | 子专题 | 主要父专题 | 启动边界与状态来源 |
 | --- | --- | --- |
+| [工程图纸数字化与模拟模型辅助构建](engineering/drawing-to-model.md) | 工程基础与工况 | DT0 可选扩展，先核对局部装置与工况。与流程建模、生命周期和 G3 / Q3 协同，[分期与验收](engineering/drawing-to-model.md#分期与验收条件)归该专题 |
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |
 

@@ -1,6 +1,6 @@
 # RadishFlow Docs
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 ## 先读什么
 
@@ -56,7 +56,7 @@ Topics 按“整体规划 → 大专题（一级轨道）→ 子专题（二级�
 | --- | --- | --- |
 | 模型发现与装配 | [模型目录、发现与运行实例](topics/modeling/model-catalog-and-runtime.md) | [当前分层](architecture/overview.md)、[CAPE-OPEN 方向与证据](capeopen/boundary.md#互操作方向与符合性证据)、[MC0—MC3](radishflow-mvp-roadmap.md#模型装配与物性上下文的配套切片)；内建目录 / 单包上下文已接通，外部模型另审 |
 | 多策略求解 | [问题装配与模型能力](topics/modeling/solver-strategies-and-assembly.md) | [QS0—QS4](radishflow-mvp-roadmap.md#多策略求解的配套切片)、[物性要求](thermo/mvp-model.md#多策略求解的热力学要求规划)、[黑箱边界](capeopen/boundary.md#黑箱组件与多策略求解)。QS4 已接通混合 DAG、固定温压单撕裂跨块回流与[两区串联回流](topics/modeling/mixed-serial-recycle.md) |
-| 装置工程与数字孪生 | [长期愿景与领域关系](architecture/simulation-platform.md#装置工程与数字孪生愿景) | [工程容器](topics/project-lifecycle-storage.md#装置工程容器规划)、[配置与场景](topics/engineering-basis-and-cases.md#装置配置与运行场景规划)、[DT0—DT4 演进](radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片)；2026-09-26 确认，尚未实现 |
+| 装置工程与数字孪生 | [长期愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景) | [工程容器](topics/project-lifecycle-storage.md#装置工程容器规划)、[配置与场景](topics/engineering-basis-and-cases.md#装置配置与运行场景规划)、[图纸与辅助建模](topics/engineering/drawing-to-model.md)、[DT0—DT4](radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片) 均为规划 |
 | 工程基础 | [设计基础、工况与数据来源](topics/engineering-basis-and-cases.md) | 共同条件、来源 / 假设、工况矩阵、位号与复现 |
 | 变量与对象浏览器 | [产品、身份与读写专题](topics/variable-and-object-browser.md) | 工程视图 / 变量树、路径引用、表格 / 关注及受控编辑；[VB0—VB3 衔接](radishflow-mvp-roadmap.md#变量与对象浏览器的配套切片)，方向已确认、新增能力待实施 |
 | 单位 | [单位总纲与四个子专题](topics/units-and-quantity-system.md) | [需求 / 验收追踪](topics/units/requirements-traceability.md)、[U2 实施切片与状态](topics/units-and-quantity-system.md#u2-实施切片与状态)、[现有 SI 约定](reference/units-and-conventions.md) |
