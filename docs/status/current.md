@@ -27,7 +27,7 @@
 
 ### 当前优先级
 
-1. 先对照[稳定变量引用](../topics/variable-browser/stable-references.md#接下来的事项)，并行核查 [PR76 原表](../thermo/pr76-evidence.md#接下来的事项)。Go 与换壳后置。
+1. 对照[关注行与正式字段](../topics/variable-browser/stable-references.md#接下来的事项)，并行核查 [PR76 原始观测](../thermo/pr76-evidence.md#接下来的事项)。Go 与换壳后置。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -53,8 +53,8 @@
 
 - [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执和[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
-- [x] [应用层迁移](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量读取和规格检查状态。
-- [ ] 对照关注清单、工程查询与 CLI v8，再评审共享判断。
+- [x] [应用层迁移](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
+- [x] 稳定引用已共享身份判断，已验 CLI v8 共读与回流保护。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。

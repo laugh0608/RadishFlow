@@ -1,6 +1,6 @@
 # PR76 轻烃参数与实验依据
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 本表追踪[首个真实物性包](mvp-model.md#首个真实物性包的证据要求)的候选来源、缺口和复核顺序。按[资料使用规则](../development/private-research-resources.md)分别审查技术适用性与使用许可。尚未冻结产品参数、拟合数据、独立留出或精度阈值。[C2-A](../../tests/thermo-validation/c2a-pr76/README.md)仍只覆盖丙烷和正丁烷的独立密度试验，原判定与门槛不变。
 
@@ -80,16 +80,31 @@
 
 ### 乙烷与丙烷的实验与拟合溯源
 
-- **1970 年表 I 是平滑结果。** [Djordjevich 与 Budenholzer，1970，第 10–12 页](https://pubs.acs.org/doi/10.1021/je60044a020)采用循环式与连续流式两套装置，以气相色谱分析组成。作者认为两套结果一致。[表 I 和结果讨论](https://www.electronicsandbooks.com/edt/manual/Magazine/J/Journal%20of%20Chemical%20%26%20Engineering%20Data/11-20/je60044a020.pdf#page=2)明确列出平滑后的液、汽相乙烷摩尔百分数、绝对压力及计算的平衡常数。原测量与平滑值的偏差统计不能用作逐点测量不确定度。表中压力以 psia 表示，组成需除以 100。不得把平滑行或由同一组成计算的平衡常数当作新增独立观测。
+- **1970 年表 I 是平滑结果。** [Djordjevich 与 Budenholzer，1970，第 10–12 页](https://pubs.acs.org/doi/10.1021/je60044a020)采用循环式与连续流式两套装置，以气相色谱分析组成。作者认为两套结果一致。[表 I 和结果讨论](https://www.electronicsandbooks.com/edt/manual/Magazine/J/Journal%20of%20Chemical%20%26%20Engineering%20Data/11-20/je60044a020.pdf#page=2)明确列出平滑后的液、汽相乙烷摩尔百分数、绝对压力及计算的平衡常数。原测量与平滑值的偏差统计不能用作逐点测量不确定度。表 I 的压力列中途从 psia 改为 mmHg，−150、−200 与 −230 °F 三段要读后一个表头。组成需除以 100。不得把平滑行或由同一组成计算的平衡常数当作新增独立观测。
 - **1970 年实验参与了已有拟合。** [Stryjek，1989，第 1423 页及文献 34](https://list.iupac.org/publications/pac/1989/pdf/6108x1419.pdf#page=5)在核算压力偏差时明确讨论 Djordjevich 与 Budenholzer 的观测。这批数据不能用于独立验证该文拟合结果。作者怀疑两套装置的测量间有系统偏差，须保留装置分组，不能据此剔点。[式 1–11 与表 1、2、4](https://list.iupac.org/publications/pac/1989/pdf/6108x1419.pdf#page=2)采用修正的纯物质温度函数，对压力相对误差平方和等权拟合，交互参数可随温度线性变化。即使斜率为零，仍不能直接用作当前 PR76 常数。6 篇文献、29 条等温线、294 点是整个组分对的合计。
-- **1988 年实验可追到引用，尚不能逐点对应。** [Fateen 等，表 1 第 22 行](https://pmc.ncbi.nlm.nih.gov/articles/PMC4195455/pdf/#page=4)汇总了 10 组、204 点。[文献 28](https://pmc.ncbi.nlm.nih.gov/articles/PMC4195455/pdf/#page=9)列出 Blanc 与 Setier 的实验。尚无法确认其中哪些观测进入温压关联式，也不能由此确定对照常数的拟合来源。
+- **1988 年实验与后续拟合的逐点关系待核。** [Fateen 等，表 1 第 22 行](https://pmc.ncbi.nlm.nih.gov/articles/PMC4195455/pdf/#page=4)汇总了 10 组、204 点。[文献 28](https://pmc.ncbi.nlm.nih.gov/articles/PMC4195455/pdf/#page=9)列出 Blanc 与 Setier 的实验。尚无法确认其中哪些观测进入温压关联式，也不能由此确定对照常数的拟合来源。
 - **优先回查重叠温区。** [GERG TM15 表 A2.1](https://www.gerg.eu/wp-content/uploads/2019/10/TM15.pdf#page=407)列出 1970 年的 128–172 K、180–255 K 两组和 1988 年的 195–270 K 一组。195–255 K 的范围交集不能证明测点重复。汇编用于模型开发和评价，检索文本合并了总点数与采用点数两列，暂不据此计数或推断拟合归属。
 
 [GERG TM15 表 A2.7 及脚注 a–c](https://www.gerg.eu/wp-content/uploads/2019/10/TM15.pdf)可单独核对体系合计。乙烷 / 丙烷行列出 494 个可用点，其中 286 个用于 GERG-2004 开发。此处液、汽相组成均以丙烷为基准，转成乙烷时分别取同相补数。汇总范围的 0.00 与 1.00 可以来自近纯组分，不能据此剔除原始行。两列合计无法反推某篇论文的训练行或 PR76 参数来源。
 
-[2020 年二元物系基准库表 4 及补充材料说明](https://pubs.acs.org/doi/10.1021/acs.iecr.0c01734)把乙烷 / 丙烷列在文献 116–128 下。[文献 116 和 119](https://www.researchgate.net/publication/343026762_Benchmark_Database_Containing_Binary-System-High-Quality-_Certified_Data_for_Cross-Comparing_Thermodynamic_Models_and_Assessing_Their_Accuracy)分别对应上述 1970、1988 年论文。后续可查补充表 `ie0c01734_si_001.xlsx` 的来源列，并与原表核对。这里只确认索引，未取得逐行映射。再次收录不增加独立实验数，使用许可另审。
+#### 低温实验与补充表逐行对照
 
-本轮核到 1970 年正文、表头和汇编文本，未核对版面列界或逐行数字。乙烷 / 丙烷联合候选保持为 0，暂不指定留出集。见[接下来的事项](#接下来的事项)。
+[1970 年文献 1](https://www.electronicsandbooks.com/edt/manual/Magazine/J/Journal%20of%20Chemical%20%26%20Engineering%20Data/11-20/je60044a020.pdf#page=3)指向 L. Djordjevich 1968 年在 Illinois Institute of Technology 的博士论文。[美国国家标准局的文献目录](https://www.govinfo.gov/content/pkg/GOVPUB-C13-9df9428a7347412457b9b3f4851e3dff/pdf/GOVPUB-C13-9df9428a7347412457b9b3f4851e3dff.pdf#page=129)给出可检索题名 *Phase equilibrium for ethane propane system at low temperatures*。尚未取得正文，未能按装置分组。
+
+[Blanc 与 Setier，1988，正文和表 I–VII](https://www.electronicsandbooks.com/edt/manual/Magazine/J/Journal%20of%20Chemical%20%26%20Engineering%20Data/31-39/je00052a015.pdf#page=1)报告 195–270 K 共七条等温线、152 个未平滑数据点。[摘要](https://pubs.acs.org/doi/abs/10.1021/je00052a015)列六个温度，另一个见[表 V，225 K](https://www.electronicsandbooks.com/edt/manual/Magazine/J/Journal%20of%20Chemical%20%26%20Engineering%20Data/31-39/je00052a015.pdf#page=3)。装置采用闭路汽相循环，组成以气相色谱分析。文中 0.015 K 的温度精度和 5 MPa 时 0.5 kPa 的压力精度不能直接当作全表逐点不确定度。纯物质压力脚注、平衡常数及关联式计算结果不另计点。
+
+[2020 年基准库表 4](https://pubs.acs.org/doi/10.1021/acs.iecr.0c01734)的[文献 116、119](https://www.researchgate.net/publication/343026762_Benchmark_Database_Containing_Binary-System-High-Quality-_Certified_Data_for_Cross-Comparing_Thermodynamic_Models_and_Assessing_Their_Accuracy)分别对应 1970 和 1988 年论文。[ACS 补充表](https://doi.org/10.1021/acs.iecr.0c01734.s001)工作表 `2_3` 的 A 列按区块列出处及 DOI，下一行 B 列是温度。数据列 A–C 依次为压力（bar）、液相和汽相乙烷摩尔分数。按来源 DOI 定位，不能按温度就近配对。以下原表行号按各等温线数据行从 1 起算，包含纯物质端点，不计表头与脚注。
+
+| 论文与原表 | 温度 / K | 来源格 | 补充表数据行 | 原表文本对应关系 |
+| --- | ---: | --- | --- | --- |
+| 1970 表 I，−230 °F | 127.59 | A10 | 13–24 | 12 行组成对应第 2–13 行平滑值，压力另核 |
+| 1988 表 V | 225 | A79 | 82–101 | 20 行对应第 1–20 行 |
+| 1988 表 III | 245 | A123 | 126–151 | 26 行对应第 1–19、22–28 行 |
+| 1988 表 II | 255.4 | A153 | 156–182 | 27 行对应第 1–22、25–29 行 |
+
+- 1970 年这组两相组成均与平滑表一致。按 [NIST 常规 mmHg 换算](https://www.nist.gov/pml/special-publication-811/nist-guide-si-appendix-b-conversion-factors/nist-guide-si-appendix-b9)，原压力乘 0.001333224 得 bar。按补充表五位有效数字比较，6 行吻合，第 13、16、19、20、21、23 行有差异。差异与先将 mmHg 保留至两位小数再换算相容，尚未证实处理流程。保留差异，不回填原表。
+- 1988 年将补充表压力除以 10 还原为 MPa，压力和两相组成均按原表四位小数对照，73 个三元组按原顺序匹配。三张表中有四行未在这些区块找到，原因待查。1970 年入选的 127.59 K 不在两篇论文重叠温区，不能用这些区块判定其余等温线有无重复。
+- 本次对照基于论文可检索文本，版面列界仍须复验。[发布页](https://acs.figshare.com/articles/dataset/Benchmark_Database_Containing_Binary-System-High-Quality-Certified_Data_for_Cross-Comparing_Thermodynamic_Models_and_Assessing_Their_Accuracy/12774161)标注 CC BY-NC 4.0。此次只读核对未归档原件，也未批准参数提取、分发或商业派生。重复收录不增加独立实验数，乙烷 / 丙烷联合候选保持为 0。
 
 ### 丙烷与正丁烷的留出资格
 
@@ -112,8 +127,8 @@
 
 ## 接下来的事项
 
-与应用层迁移并行，先补[乙烷 / 丙烷](#乙烷与丙烷的实验与拟合溯源)的逐行来源。乙烷偏心因子差异与甲烷 / 乙烷留出资格仍分别跟踪。
+与应用层迁移并行，继续核实[乙烷 / 丙烷](#低温实验与补充表逐行对照)。乙烷偏心因子差异与甲烷 / 乙烷留出资格仍分别跟踪。
 
-- [ ] 从 1970 年论文的文献 1 追到 1968 年学位论文，查找未平滑观测和两套装置的对应关系。另核[1988 年实验原表](https://pubs.acs.org/doi/abs/10.1021/je00052a015)，优先对照 195–255 K 重叠温区。
-- [ ] 核对 2020 年基准库补充表 `ie0c01734_si_001.xlsx` 的来源列与文献 116、119。按原表行号比对温标、压力单位、液汽相组成基准、装置和不确定度，分列实测、平滑和重复收录的记录。
-- [ ] 分别核实哪些行用于拟合或评价，以及复用许可。无法追到原始测量和拟合用途的记录保持待核，不增加独立实验数，不据此修改参数或 C2-A 判定。
+- [x] 定位 1968 年论文题名，核对 1988 年等温线、2020 年补充表的两篇来源及行号。
+- [ ] 查 1968 年原始记录，区分两套装置与未平滑观测。复核 1970 年低温表头、六处压力差和 1988 年表 II、III 的四处缺行，保留原文及换算层次。
+- [ ] 逐组核实测量不确定度、拟合或评价用途及复用许可。未确认独立性前不指定留出集，不修改参数或 C2-A 判定。

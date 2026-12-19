@@ -1,6 +1,6 @@
 # Architecture Overview
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 ## 用途
 
@@ -144,7 +144,9 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [内置规则适配](../../crates/rf-ui/src/state/unit_inputs.rs)把同一份字段清单交给变量浏览器、参数动作与 [Studio 检查器](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)。浏览器读取一组单元变量时，只解析一次入口压力依据，用于校验与上限显示。缺少任一必要入口时不推断上限。提交仍须依当前文档重验。七类内置单元的标签、编辑与 CLI 投影留在调用侧。见[跨入口回归](../../apps/radishflow-studio/tests/headless_cli/unit_queries.rs)。
 
-**下一批先对照[稳定变量引用](../topics/variable-browser/stable-references.md#接下来的事项)。** [引用解析](../../crates/rf-ui/src/variable_browser/stable_reference.rs)在读取正式字段前核对文档、对象及创建身份。[工作区身份](../../crates/rf-ui/src/state/object_identities.rs)区分本次已分配与已保存的身份。用同一工程对照关注清单、工程查询和 [CLI v8](../../apps/radishflow-studio/tests/headless_cli/v8.rs)，覆盖改名、删除重建、撤销重做、保存重开和部分失败。先验证错误顺序与结果资格，再评审哪些判断适合抽离。保持 `rfvar:1`、文件格式及依赖不变。
+[稳定变量查询](../../crates/rf-app/src/variable_reference.rs)共用变量标识、物理量和可引用的字段范围。按文档、类型化对象和创建标识区分当前关注、已保存复制与已有引用读取。身份通过后，[宿主](../../crates/rf-ui/src/variable_browser/stable_reference.rs)再查对象是否实际提供字段。身份分配与保存、引用文本、剪贴板和 CLI 错误映射留在原入口。依赖及工程格式不变。
+
+[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。下一步[对照关注行与单字段、批量读取](../topics/variable-browser/stable-references.md#接下来的事项)，核对同对象多条引用是否重复读取正式值。
 
 ### Rust 与 CAPE-OPEN
 

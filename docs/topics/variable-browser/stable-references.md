@@ -1,6 +1,6 @@
 # VB-D02 稳定变量引用契约
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 ## 用途与状态
 
@@ -10,7 +10,7 @@
 
 | 核对项 | 当前行为及对引用的影响 |
 | --- | --- |
-| 变量定位 | `VariableId` 由 `DocumentId`、`UnitId` / `StreamId`、输入或结果分区和 `VariableField` 组成。`ProjectQuery` 以 `ProjectObjectRef` 和 `ProjectField` 在指定工作区内读取。对象显示名可重复或修改。设备工况使用任务 ID 加工况 ID，共同几何归所属任务。见 [变量描述](../../../crates/rf-ui/src/variable_browser/variables.rs)、[工程查询](../../../crates/rf-ui/src/project_query/mod.rs)。 |
+| 变量定位 | `VariableId` 由 `DocumentId`、`UnitId` / `StreamId`、输入或结果分区和 `VariableField` 组成。`ProjectQuery` 以 `ProjectObjectRef` 和 `ProjectField` 在指定工作区内读取。对象显示名可重复或修改。设备工况使用任务 ID 加工况 ID，共同几何归所属任务。见[变量标识](../../../crates/rf-app/src/variable_reference.rs)、[变量描述](../../../crates/rf-ui/src/variable_browser/variables.rs)、[工程查询](../../../crates/rf-ui/src/project_query/mod.rs)。 |
 | 保存、另存与重开 | 现有保存链序列化同一文档 ID 和工程对象，另存成功后将工作区路径切到目标，保存失败保留原路径与基线。加载用文件内 ID 构造新的工作区及运行会话。已有 macOS 代表验收中，另存副本和原工程的完整 JSON 相等。见 [生命周期入口](../../../apps/radishflow-studio/src/document_lifecycle_driver.rs)、[另存实窗记录](../../devlogs/2026-11/2026-W46.md#2026-11-11af3-关闭与原生另存补验)。 |
 | 删除、恢复与重建 | 流程单元、流股的已分配 ID 在当前工作区保留，撤销恢复原对象。重开只用文件中仍存在的对象重建已分配集合。单元分配器从 `1` 开始寻找可用编号，已删除且未保存进文件的旧 ID 因此可能被重用。见 [工作区](../../../crates/rf-ui/src/state.rs)、[单元分配](../../../crates/rf-ui/src/state/actions.rs)。 |
 | 查询上下文 | 会话、修订和快照资格约束读取时的输入与结果。新会话会拒绝旧 `ProjectInputContext`，却仍可按当前对象身份查询。AF4c 的 `file_sha256` 绑定整份磁盘快照，内容变化即失效。见 [上下文回归](../../../crates/rf-ui/src/project_query/tests.rs)、[CLI 快照条件](../variable-and-object-browser.md#输入身份与请求结构)。 |
@@ -104,11 +104,26 @@ rfvar:1/doc-demo/unit/heater-1/b91c614d-4a7a-4d0e-82ba-09c82da255ba/inputs/outle
 
 macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节复跑代表场景。 [W46 验收证据](../../devlogs/2026-11/2026-W46.md#2026-11-15-vb3-cli-v8-实现与验收)
 
+## 应用层与宿主的分工
+
+[应用层查询](../../../crates/rf-app/src/variable_reference.rs)借用正式文档和两份创建标识表。先检查对象类型、分区和字段组合，再核对文档、身份区和对象是否仍在当前流程中。历史保留的标识不能让已删除对象通过。单元和流股分表查找，允许两类对象使用相同的 ID 文本。
+
+| 操作 | 创建身份要求 | 不满足时 |
+| --- | --- | --- |
+| 加入关注清单 | `Current` 取当前分配值 | 对象已删除时为 `ObjectMissing` |
+| 复制对外引用 | `Saved` 要求当前与最近保存的创建标识一致 | 新建未保存或身份已变时为 `ObjectNotSaved` |
+| 读取已有引用 | `Matches` 要求当前与引用携带的创建标识一致 | 同 ID 重建为 `ObjectRecreated` |
+
+[宿主](../../../crates/rf-ui/src/variable_browser/stable_reference.rs)保留 `rfvar:1` 编解码。通过身份检查后才调用[工程查询](../../../crates/rf-ui/src/project_query/fields.rs)读取正式字段。合法字段在该单元上不存在时返回 `FieldMissing`。工作区保管身份、历史和保存基线，Studio 负责显示与剪贴板，CLI 负责请求保护与回执。
+
+### 两种双进料工程的回归
+
+[组合测试](../../../apps/radishflow-studio/tests/headless_cli/v8/stable_references.rs)仅操作临时副本。两个计划都能保存为 v4，消费者还须支持各自的求解计划。
+
+- [双进料闪蒸](../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)先用独立临时物性包求解，确认出口流量有效。结束该临时环境后保存关注的进料和出口流量，重开后与[CLI v8 子进程](../../../apps/radishflow-studio/tests/headless_cli/v8.rs)核对 SI 值、来源和结果缺失状态。另加 Heater 跟踪未保存、改名、删除、撤销、重做及重开后同 ID 重建。混合请求保留首错和后续成功项，退出 2，工程、布局及目录内容不变。
+- [双进料显热回流](../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)用 Studio 的计划专用保存入口。进料草稿从 2 改为 4 mol/s 时，关注引用和批量字段仍读 2，产品结果仍为 5 mol/s。提交后产品标为过期，保留来源并撤下数值。重开后进料为 4，产品无结果。CLI v8 对整份工程返回 `unsupported_capability`，优先于引用格式错误。
+
 ## 接下来的事项
 
-用同一份[双进料工程](../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)的临时副本，建立含对象身份和关注项的 v4 存档。先记录现有行为，再按[应用层评审](../../architecture/overview.md#变量与规格查询迁移评审)决定共享范围。以下是迁移前待补的组合对照，既有 VB-A07 验收仍有效。
-
-- [ ] **区分当前与已保存身份。** 对新建且尚未保存的对象，用[关注清单](../../../crates/rf-ui/src/variable_browser/watch_list.rs)添加当前变量，核对[对外复制](../../../crates/rf-ui/src/variable_browser/stable_reference.rs)返回 `ObjectNotSaved`。保存后比较两条引用的文档、对象、创建标识和字段。
-- [ ] **沿同一条引用跟踪对象。** 改名后仍可定位。删除后报 `object_missing`，撤销恢复原身份，重做再次缺失。保存删除状态并重开，再构造同 ID、不同创建标识的对象，旧引用应报 `object_recreated`。身份匹配但该对象缺少目标字段时，单独核对 `field_missing`。
-- [ ] **对齐三个读取入口。** 将关注项与[工程查询](../../../crates/rf-ui/src/project_query/fields.rs)的正式值、SI 单位、来源及结果资格逐项对照。覆盖未提交草稿、求解成功和修改后过期。再用保存重开的 Studio 与 [CLI v8 子进程](../../../apps/radishflow-studio/tests/headless_cli/v8.rs)读取同一文件和显式引用，均不得恢复上次运行的结果数值。
-- [ ] **核对部分失败后再评审抽离。** 混排有效与失效引用，按[拒绝顺序](#拒绝顺序与验收)核对首错、后续成功项、退出码及磁盘无写入。仅评审共享的只读身份与字段判断，保留 `rfvar:1`、工程格式、CLI 协议和宿主的复制、保存及错误映射。
+- [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)及上述组合回归已覆盖当前与已保存身份、字段适用性和错误顺序。
+- [ ] 对照 [Studio 关注行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/watch_list.rs)与单字段、批量读取。当前关注行先解析再查值，单字段读取会枚举对象的变量。先验证多条同对象引用在草稿、过期、重建和局部失败下的顺序、标签及读数，再评估能否复用一次正式读取。保持结果资格与 `rfvar:1` 不变。

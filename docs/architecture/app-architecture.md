@@ -1,6 +1,6 @@
 # App Architecture
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -797,7 +797,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 - [x] `rf-app` 已接入[命令历史](app-session-ownership.md#文档命令历史迁移评审)与[回放](app-session-ownership.md#文档历史回放)，工作区保留草稿保护与界面刷新。
 - [x] 普通命令与检查器共用[文档事务](app-session-ownership.md#文档提交边界)，已验输入确认和纯 CLI。
 - [x] `rf-app` 负责结果守卫、单元与流股变量读取及规格检查状态。
-- [ ] 先[对照稳定引用](../topics/variable-browser/stable-references.md#接下来的事项)的当前与已保存身份，再评审共享范围。
+- [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共享字段范围、当前与已保存身份检查。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 

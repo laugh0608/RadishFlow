@@ -1,6 +1,6 @@
 # 工程会话与界面状态归属
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
@@ -346,6 +346,6 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 - [x] [对象枚举、查找与端口引用](../../crates/rf-app/src/flow_objects.rs)已迁入 `rf-app`，保留悬空流股 ID。
 - [x] [规格检查状态](../../crates/rf-app/src/specification_check.rs)按本次请求和正式输入接收。迟到回执不影响新检查，同修订分支不共用报告、预览与忽略标记。
 - [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
-- [ ] 按[稳定引用对照](../topics/variable-browser/stable-references.md#接下来的事项)核实改名、删除重建、撤销重做和保存重开时的创建身份。
-- [ ] 对齐关注清单、工程查询与 CLI v8 的错误顺序、来源和结果资格，再[评审共享判断](overview.md#变量与规格查询迁移评审)。
+- [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)共享字段范围与创建身份判断。工作区保留分配与保存。
+- [ ] 对照[关注行、单字段与批量读取](../topics/variable-browser/stable-references.md#接下来的事项)，核实重复查询与结果资格。
 - [ ] 用[双进料清单](#双进料重开回归清单)持续验证默认桌面及纯 CLI 构建。独立构建和共享文档事务只覆盖完整工程会话的一部分。

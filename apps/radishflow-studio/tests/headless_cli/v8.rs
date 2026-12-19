@@ -1,4 +1,7 @@
 use super::*;
+#[path = "v8/stable_references.rs"]
+mod stable_references;
+
 use radishflow_studio::{
     StudioDocumentLifecycleCommand as Lifecycle, dispatch_document_lifecycle,
     prepare_object_identity_initialization,
@@ -40,6 +43,15 @@ fn write_variable(app: &mut AppState, variable: VariableId, value: VariableValue
     .unwrap();
 }
 
+fn initialize_identities(app: &mut AppState, path: &Path) {
+    let prepared = prepare_object_identity_initialization(app, path).unwrap();
+    dispatch_document_lifecycle(
+        app,
+        Lifecycle::InitializeObjectIdentities(Box::new(prepared)),
+    )
+    .unwrap();
+}
+
 fn saved_project(f: &Fixture) -> AppState {
     let base = f.root.join(BASE);
     let path = f.root.join(PROJECT);
@@ -47,12 +59,7 @@ fn saved_project(f: &Fixture) -> AppState {
     let mut app = load_project_app_state(&base).unwrap();
     let feed = stream_flow(&app, "stream-feed-a", VariableSection::Inputs);
     write_variable(&mut app, feed.clone(), VariableValue::Number(10.0));
-    let prepared = prepare_object_identity_initialization(&app, &path).unwrap();
-    dispatch_document_lifecycle(
-        &mut app,
-        Lifecycle::InitializeObjectIdentities(Box::new(prepared)),
-    )
-    .unwrap();
+    initialize_identities(&mut app, &path);
     assert_eq!(
         app.workspace
             .edit_variable_watch_list(&VariableWatchCommand::Add(feed))
@@ -105,13 +112,30 @@ fn v8_process_reads_saved_studio_variables_in_si_and_follows_the_selected_file()
     let f = Fixture::empty();
     let mut app = saved_project(&f);
     let feed = feed_reference(&app);
-    let outlet = saved_reference(
-        &app,
-        stream_flow(&app, "stream-liquid", VariableSection::Results),
-    );
+    let result = stream_flow(&app, "stream-liquid", VariableSection::Results);
+    let outlet = stable_references::watch(&mut app, result);
+    // Keep the package outside the project directory. Neither cold reader needs it.
+    {
+        let packages = Fixture::new();
+        let index = rf_store::read_auth_cache_index(packages.root.join("index.json")).unwrap();
+        radishflow_studio::WorkspaceSolveService::new()
+            .run_from_auth_cache(
+                &mut app,
+                packages.root.join("cache"),
+                &index,
+                test_support::OFFICIAL_BINARY_HYDROCARBON_PACKAGE_ID,
+            )
+            .unwrap();
+    }
+    let solved = stable_references::compare_watched(&app, &outlet);
+    assert_eq!(solved.state, ValueState::Valid);
+    assert!(matches!(solved.source, ValueSource::SolveResult { .. }));
+    assert!(matches!(solved.value, Some(VariableValue::Number(n)) if n.is_finite()));
+    dispatch_document_lifecycle(&mut app, Lifecycle::Save).unwrap();
+    let mut app = load_project_app_state(&f.root.join(PROJECT)).unwrap();
     assert_eq!(
         app.workspace.variable_watch_list.entries(),
-        &[feed.to_string()]
+        &[feed.to_string(), outlet.to_string()]
     );
     assert_eq!(
         app.workspace
@@ -120,12 +144,12 @@ fn v8_process_reads_saved_studio_variables_in_si_and_follows_the_selected_file()
             .unit_for(QuantityKind::MolarFlow),
         MeasurementUnit::KilomolePerHour,
     );
-    let current = feed.read(&app.workspace).unwrap();
+    let current = stable_references::compare_watched(&app, &feed);
     assert_eq!(current.id, *feed.variable());
     assert_eq!(current.value, Some(VariableValue::Number(10.0)));
     assert_eq!(current.source, ValueSource::DocumentInput);
     assert_eq!(current.state, ValueState::Valid);
-    let missing = outlet.read(&app.workspace).unwrap();
+    let missing = stable_references::compare_watched(&app, &outlet);
     assert_eq!(missing.id, *outlet.variable());
     assert_eq!(missing.value, None);
     assert_eq!(missing.source, ValueSource::NoResult);

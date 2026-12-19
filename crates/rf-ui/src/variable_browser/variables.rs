@@ -1,42 +1,11 @@
 use super::*;
 use crate::SolveSnapshotId;
 use crate::state::unit_inputs::{unit_outlet_pressure_cannot_exceed_inlet, unit_variables};
-use rf_app::stream_query::{StreamField, StreamValue};
+use rf_app::stream_query::StreamValue;
 use rf_app::{UnitInputField, UnitInputValue};
-use rf_types::ComponentId;
 use rf_types::units::{ConversionError, DisplayUnitSet, MeasurementUnit, QuantityKind};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum VariableField {
-    Name,
-    OutletTemperature,
-    OutletPressure,
-    OutletASplitFraction,
-    Temperature,
-    Pressure,
-    MolarFlow,
-    MoleFraction(ComponentId),
-    PhaseFraction(String),
-    PhaseMoleFraction {
-        phase: String,
-        component: ComponentId,
-    },
-    PhaseMolarEnthalpy(String),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum VariableSection {
-    Inputs,
-    Results,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VariableId {
-    pub document: DocumentId,
-    pub object: ObjectId,
-    pub section: VariableSection,
-    pub field: VariableField,
-}
+pub use rf_app::variable_reference::{VariableField, VariableId, VariableSection};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VariableType {
@@ -60,33 +29,6 @@ pub enum ValueState {
 }
 
 pub type ValueSource = rf_app::stream_query::ValueSource<SolveSnapshotId>;
-
-impl From<UnitInputField> for VariableField {
-    fn from(field: UnitInputField) -> Self {
-        match field {
-            UnitInputField::OutletTemperatureK => Self::OutletTemperature,
-            UnitInputField::OutletPressurePa => Self::OutletPressure,
-            UnitInputField::OutletASplitFraction => Self::OutletASplitFraction,
-        }
-    }
-}
-
-impl From<StreamField<'_>> for VariableField {
-    fn from(field: StreamField<'_>) -> Self {
-        match field {
-            StreamField::Temperature => Self::Temperature,
-            StreamField::Pressure => Self::Pressure,
-            StreamField::MolarFlow => Self::MolarFlow,
-            StreamField::MoleFraction(id) => Self::MoleFraction(id.into()),
-            StreamField::PhaseFraction(label) => Self::PhaseFraction(label.into()),
-            StreamField::PhaseMolarEnthalpy(label) => Self::PhaseMolarEnthalpy(label.into()),
-            StreamField::PhaseMoleFraction { phase, component } => Self::PhaseMoleFraction {
-                phase: phase.into(),
-                component: component.into(),
-            },
-        }
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NumericConstraint {
@@ -238,7 +180,7 @@ impl VariableBrowser<'_> {
         value: Option<VariableValue>,
         source: ValueSource,
     ) -> VariableDescriptor {
-        let (label, constraint) = field.metadata();
+        let (label, constraint) = field_metadata(&field);
         let quantity = field.quantity();
         let value_type = if field == VariableField::Name {
             VariableType::Text
@@ -274,57 +216,40 @@ impl VariableBrowser<'_> {
     }
 }
 
-impl VariableField {
-    pub const fn quantity(&self) -> Option<QuantityKind> {
-        match self {
-            Self::Name => None,
-            Self::OutletASplitFraction => Some(QuantityKind::DimensionlessRatio),
-            Self::OutletTemperature | Self::Temperature => Some(QuantityKind::AbsoluteTemperature),
-            Self::OutletPressure | Self::Pressure => Some(QuantityKind::AbsolutePressure),
-            Self::MolarFlow => Some(QuantityKind::MolarFlow),
-            Self::MoleFraction(_) | Self::PhaseMoleFraction { .. } => {
-                Some(QuantityKind::MoleFraction)
-            }
-            Self::PhaseFraction(_) => Some(QuantityKind::MolarPhaseFraction),
-            Self::PhaseMolarEnthalpy(_) => Some(QuantityKind::MolarEnthalpy),
+fn field_metadata(field: &VariableField) -> (String, Option<NumericConstraint>) {
+    let positive = Some(NumericConstraint {
+        minimum: 0.,
+        minimum_inclusive: false,
+        maximum: None,
+    });
+    let fraction = Some(NumericConstraint {
+        minimum: 0.,
+        minimum_inclusive: true,
+        maximum: Some(1.),
+    });
+    match field {
+        VariableField::Name => ("名称 / Name".into(), None),
+        VariableField::OutletASplitFraction => {
+            ("出口 A 分流比 / Outlet A split fraction".into(), fraction)
         }
-    }
-
-    fn metadata(&self) -> (String, Option<NumericConstraint>) {
-        let positive = Some(NumericConstraint {
-            minimum: 0.,
-            minimum_inclusive: false,
-            maximum: None,
-        });
-        let fraction = Some(NumericConstraint {
-            minimum: 0.,
-            minimum_inclusive: true,
-            maximum: Some(1.),
-        });
-        match self {
-            Self::Name => ("名称 / Name".into(), None),
-            Self::OutletASplitFraction => {
-                ("出口 A 分流比 / Outlet A split fraction".into(), fraction)
-            }
-            Self::OutletTemperature => ("出口温度 / Outlet temperature".into(), positive),
-            Self::OutletPressure => ("出口压力 / Outlet pressure".into(), positive),
-            Self::Temperature => ("温度 / Temperature".into(), positive),
-            Self::Pressure => ("压力 / Pressure".into(), positive),
-            Self::MolarFlow => (
-                "摩尔流量 / Molar flow".into(),
-                Some(NumericConstraint {
-                    minimum: 0.,
-                    minimum_inclusive: true,
-                    maximum: None,
-                }),
-            ),
-            Self::MoleFraction(c) => (format!("摩尔分数 / Mole fraction {c}"), fraction),
-            Self::PhaseFraction(p) => (format!("相分率 / Phase fraction {p}"), fraction),
-            Self::PhaseMoleFraction { phase, component } => (
-                format!("相组成 / Phase composition {phase} {component}"),
-                fraction,
-            ),
-            Self::PhaseMolarEnthalpy(p) => (format!("摩尔焓 / Molar enthalpy {p}"), None),
-        }
+        VariableField::OutletTemperature => ("出口温度 / Outlet temperature".into(), positive),
+        VariableField::OutletPressure => ("出口压力 / Outlet pressure".into(), positive),
+        VariableField::Temperature => ("温度 / Temperature".into(), positive),
+        VariableField::Pressure => ("压力 / Pressure".into(), positive),
+        VariableField::MolarFlow => (
+            "摩尔流量 / Molar flow".into(),
+            Some(NumericConstraint {
+                minimum: 0.,
+                minimum_inclusive: true,
+                maximum: None,
+            }),
+        ),
+        VariableField::MoleFraction(c) => (format!("摩尔分数 / Mole fraction {c}"), fraction),
+        VariableField::PhaseFraction(p) => (format!("相分率 / Phase fraction {p}"), fraction),
+        VariableField::PhaseMoleFraction { phase, component } => (
+            format!("相组成 / Phase composition {phase} {component}"),
+            fraction,
+        ),
+        VariableField::PhaseMolarEnthalpy(p) => (format!("摩尔焓 / Molar enthalpy {p}"), None),
     }
 }

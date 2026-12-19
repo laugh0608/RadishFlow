@@ -5,6 +5,7 @@ use crate::{
         ProjectField, ProjectFieldValue, ProjectObjectId, ProjectObjectRef, ProjectQuery,
     },
 };
+use rf_app::variable_reference::{CreationRequirement, ReferenceTargetError};
 use rf_types::ObjectCreationId;
 use std::{fmt, str::FromStr};
 
@@ -40,35 +41,51 @@ pub enum VariableReferenceError {
     FieldMissing,
 }
 
+impl From<ReferenceTargetError> for VariableReferenceError {
+    fn from(error: ReferenceTargetError) -> Self {
+        match error {
+            ReferenceTargetError::UnsupportedField => Self::UnsupportedField,
+            ReferenceTargetError::DifferentDocument => Self::DifferentDocument,
+            ReferenceTargetError::IdentitiesUnavailable => Self::IdentitiesUnavailable,
+            ReferenceTargetError::ObjectMissing => Self::ObjectMissing,
+            ReferenceTargetError::ObjectNotSaved => Self::ObjectNotSaved,
+            ReferenceTargetError::ObjectRecreated => Self::ObjectRecreated,
+        }
+    }
+}
+
 impl StableVariableReference {
     pub(super) fn for_current_variable(
         workspace: &WorkspaceState,
         variable: VariableId,
     ) -> Result<Self, VariableReferenceError> {
-        check_target(workspace, &variable)?;
-        let creation = workspace
-            .object_creation_id(&variable.object)
-            .ok_or(VariableReferenceError::ObjectMissing)?
-            .clone();
-        read_field(workspace, &variable)?;
-        Ok(Self { variable, creation })
-    }
-
-    pub fn variable(&self) -> &VariableId {
-        &self.variable
+        Self::bind(workspace, variable, CreationRequirement::Current)
     }
 
     pub fn for_saved_variable(
         workspace: &WorkspaceState,
         variable: VariableId,
     ) -> Result<Self, VariableReferenceError> {
-        check_target(workspace, &variable)?;
+        Self::bind(workspace, variable, CreationRequirement::Saved)
+    }
+
+    fn bind(
+        workspace: &WorkspaceState,
+        variable: VariableId,
+        requirement: CreationRequirement<'_>,
+    ) -> Result<Self, VariableReferenceError> {
         let creation = workspace
-            .saved_object_creation_id(&variable.object)
-            .ok_or(VariableReferenceError::ObjectNotSaved)?
-            .clone();
+            .variable_reference_query()
+            .check_target(&variable, requirement)?;
         read_field(workspace, &variable)?;
-        Ok(Self { variable, creation })
+        Ok(Self {
+            variable,
+            creation: creation.clone(),
+        })
+    }
+
+    pub fn variable(&self) -> &VariableId {
+        &self.variable
     }
 
     pub fn resolve(
@@ -83,25 +100,14 @@ impl StableVariableReference {
         &self,
         workspace: &WorkspaceState,
     ) -> Result<VariableDescriptor, VariableReferenceError> {
-        check_target(workspace, &self.variable)?;
-        if workspace.object_creation_id(&self.variable.object) != Some(&self.creation) {
-            return Err(VariableReferenceError::ObjectRecreated);
-        }
+        workspace
+            .variable_reference_query()
+            .check_target(&self.variable, CreationRequirement::Matches(&self.creation))?;
         read_field(workspace, &self.variable)
     }
 
     pub fn supports(variable: &VariableId) -> bool {
-        use VariableField::*;
-        use VariableSection::*;
-        matches!(
-            (&variable.object, variable.section, &variable.field),
-            (
-                ObjectId::Unit(_),
-                Inputs,
-                Name | OutletTemperature | OutletPressure | OutletASplitFraction
-            ) | (ObjectId::Stream(_), Inputs, Name)
-                | (ObjectId::Stream(_), _, Temperature | Pressure | MolarFlow)
-        )
+        variable.supports_stable_reference()
     }
 }
 
@@ -110,25 +116,6 @@ fn object_ref(variable: &VariableId) -> ProjectObjectRef {
         document: variable.document.clone(),
         object: ProjectObjectId::Flow(variable.object.clone()),
     }
-}
-
-fn check_target(
-    workspace: &WorkspaceState,
-    variable: &VariableId,
-) -> Result<(), VariableReferenceError> {
-    if !StableVariableReference::supports(variable) {
-        return Err(VariableReferenceError::UnsupportedField);
-    }
-    if variable.document != workspace.document.metadata.document_id {
-        return Err(VariableReferenceError::DifferentDocument);
-    }
-    if !workspace.object_identities_enabled() {
-        return Err(VariableReferenceError::IdentitiesUnavailable);
-    }
-    ProjectQuery::new(workspace)
-        .record(&object_ref(variable))
-        .map_err(|_| VariableReferenceError::ObjectMissing)?;
-    Ok(())
 }
 
 fn read_field(
