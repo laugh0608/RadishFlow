@@ -17,13 +17,14 @@ pub fn measure(value: f64, quantity: QuantityKind) -> Value {
 pub fn flow(app: &rf_ui::AppState, executions: &Executions) -> Value {
     match app.workspace.flow_result() {
         FlowResultView::Current { origin, .. } => {
-            let fields = rf_ui::variable_browser::VariableBrowser::from_workspace(&app.workspace)
-                .search("")
-                .into_iter()
-                .filter(|v| v.id.section == rf_ui::variable_browser::VariableSection::Results)
-                .map(super::query::flow_field)
-                .collect::<Vec<_>>();
-            json!({"status":"current", "origin":flow_origin(origin,executions),"fields":fields})
+            let mut fields = Vec::new();
+            rf_ui::variable_browser::VariableBrowser::from_workspace(&app.workspace)
+                .visit_results(|row| fields.push(super::query::flow_field(row)));
+            // Move the projected values into the reply without serializing them again.
+            let mut reply = json!({"status":"current"});
+            reply["origin"] = flow_origin(origin, executions);
+            reply["fields"] = Value::Array(fields);
+            reply
         }
         FlowResultView::Stale { origin, reason } => {
             json!({"status":"stale","origin":origin.map(|v|flow_origin(v,executions)),"reason":flow_reason(reason)})

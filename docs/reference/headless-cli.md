@@ -195,6 +195,8 @@ AF4c-1 已提供 `radishflow-studio --headless query request.json`；不需要�
 | actions | scope 必填；返回领域动作描述及适配器 callable；已覆盖本批正式输入、检查、同步计算和 C1 采纳 |
 | results | scope 为 flow，或精确 task / case 对象；返回 Current / Stale / Missing / Failed 资格与实际来源，仅 Current 返回数值 |
 
+流程 [`results`](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询) 仅在 `current` 时包含 `fields`，按工程流股顺序列出各流股 `fields` 查询中 `section = results` 的字段。运行后再修改正式输入，原步骤保留执行时的结果，后续过期查询不返回 `fields`。
+
 对象 target 为单一枚举对象：`{"unit":{"id":"u"}}`、`{"stream":{"id":"s"}}`、`{"equipment":{"id":"t"}}`、`{"case":{"task":{"id":"t"},"case":{"id":"c"}}}`、`{"geometry":{"id":"t"}}`、`{"basis":{"id":"b"}}`、`{"source":{"id":"src"}}`。scope 是 `"project"`（根动作发现）、`"flow"` 或 `{"object": target}`；单独 query 不存在前序动作输出，步骤引用会明确失败。
 
 响应固定包含 schema_version、status、project、steps、queries 和 error。project 包含 document_id、project_schema_version、flow_revision、file_sha256、read_only、equipment_task_count；只读工程另有 read_only_reason。file_sha256 为同次读取原始字节的 64 位小写十六进制 SHA-256，空白变化也会改变指纹，不是签名。步骤尚未执行时 steps 为空。每项查询分别返回 value 或结构化 error；一项失败不阻止后续只读查询，顶层保留首个错误。

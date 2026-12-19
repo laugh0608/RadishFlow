@@ -74,6 +74,16 @@ fn assert_catalog_matches_direct_reads(app: &AppState) {
         }
     }
     assert_eq!(objects.next(), None);
+
+    let expected = query
+        .flow_variables()
+        .search("")
+        .into_iter()
+        .filter(|row| row.id.section == VariableSection::Results)
+        .collect::<Vec<_>>();
+    let mut actual = Vec::new();
+    query.flow_variables().visit_results(|row| actual.push(row));
+    assert_eq!(actual, expected);
 }
 
 fn temperature(app: &AppState, index: usize) -> VariableDescriptor {

@@ -125,6 +125,23 @@ impl VariableBrowser<'_> {
         self.selected_variables(object, |_, _| true)
     }
 
+    /// Same order and states as filtering a full search to Results. Currently
+    /// only streams have result fields. Skip unit inputs and stream templates.
+    pub fn visit_results(self, mut emit: impl FnMut(VariableDescriptor)) {
+        let browser = self.for_catalog();
+        browser
+            .document
+            .visit_stream_results(&browser.results, |id, field, value, source| {
+                emit(browser.stream_row(
+                    ObjectId::Stream(id.clone()),
+                    VariableSection::Results,
+                    field.into(),
+                    value,
+                    source,
+                ));
+            });
+    }
+
     /// All projections use the same order, constraints and result qualification.
     /// Filter before constructing descriptors, labels and owned variable IDs.
     pub(crate) fn selected_variables(
@@ -137,7 +154,7 @@ impl VariableBrowser<'_> {
         if include(VariableSection::Inputs, &VariableField::Name) {
             let blank = descriptor.name.trim().is_empty();
             let mut name = self.row(
-                object,
+                object.clone(),
                 VariableSection::Inputs,
                 VariableField::Name,
                 Some(VariableValue::Text(descriptor.name)),
@@ -168,7 +185,7 @@ impl VariableBrowser<'_> {
                         }
                     };
                     let mut row = self.row(
-                        object,
+                        object.clone(),
                         VariableSection::Inputs,
                         field,
                         value,
@@ -188,39 +205,55 @@ impl VariableBrowser<'_> {
                 }
             }
             ObjectId::Stream(id) => {
-                self.document.visit_stream_variables(id, &self.results, |field, value, source| {
-                    let section = match source {
-                        ValueSource::DocumentInput | ValueSource::StreamTemplate => VariableSection::Inputs,
-                        ValueSource::SolveResult { .. } | ValueSource::NoResult => VariableSection::Results,
-                    };
-                    let field = field.into();
-                    if !include(section, &field) {
-                        return;
-                    }
-                    let number = match value {
-                        StreamValue::Number(n) => Some(VariableValue::Number(n)),
-                        _ => None,
-                    };
-                    let mut row = self.row(object, section, field, number, source);
-                    match value {
-                        StreamValue::Stale => row.state = ValueState::Stale,
-                        StreamValue::Missing => row.state = ValueState::Missing,
-                        StreamValue::Number(_) | StreamValue::Unspecified => {}
-                    }
-                    if section == VariableSection::Inputs {
-                        row.write_via = Some(ActionKind::SetStreamSpecification);
-                        row.note = "组成使用摩尔分数；运行要求项目组分齐全且总和为 1。模板值不是求解结果。";
-                    }
-                    rows.push(row);
-                });
+                self.document
+                    .visit_stream_variables(id, &self.results, |field, value, source| {
+                        let section = match source {
+                            ValueSource::DocumentInput | ValueSource::StreamTemplate => {
+                                VariableSection::Inputs
+                            }
+                            ValueSource::SolveResult { .. } | ValueSource::NoResult => {
+                                VariableSection::Results
+                            }
+                        };
+                        let field = field.into();
+                        if !include(section, &field) {
+                            return;
+                        }
+                        rows.push(self.stream_row(object.clone(), section, field, value, source));
+                    });
             }
         }
         Ok(rows)
     }
 
+    fn stream_row(
+        &self,
+        object: ObjectId,
+        section: VariableSection,
+        field: VariableField,
+        value: StreamValue,
+        source: ValueSource,
+    ) -> VariableDescriptor {
+        let number = match value {
+            StreamValue::Number(n) => Some(VariableValue::Number(n)),
+            _ => None,
+        };
+        let mut row = self.row(object, section, field, number, source);
+        match value {
+            StreamValue::Stale => row.state = ValueState::Stale,
+            StreamValue::Missing => row.state = ValueState::Missing,
+            StreamValue::Number(_) | StreamValue::Unspecified => {}
+        }
+        if section == VariableSection::Inputs {
+            row.write_via = Some(ActionKind::SetStreamSpecification);
+            row.note = "组成使用摩尔分数；运行要求项目组分齐全且总和为 1。模板值不是求解结果。";
+        }
+        row
+    }
+
     fn row(
         &self,
-        object: &ObjectId,
+        object: ObjectId,
         section: VariableSection,
         field: VariableField,
         value: Option<VariableValue>,
@@ -245,7 +278,7 @@ impl VariableBrowser<'_> {
         VariableDescriptor {
             id: VariableId {
                 document: self.document_id().clone(),
-                object: object.clone(),
+                object,
                 section,
                 field,
             },

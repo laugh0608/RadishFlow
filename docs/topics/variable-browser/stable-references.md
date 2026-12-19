@@ -163,10 +163,20 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 - [快照对照](../../../crates/rf-ui/src/project_query/tests/stream_lookup.rs)逐项比较元数据与正式字段，覆盖无结果、过期、失败、重复 ID、缺失记录、同修订替换和顺序变化。
 - [后台求解回归](../../../apps/radishflow-studio/src/workspace_run_owner/tests/stream_catalog.rs)用 128 条独立进料检查相组成字段。末条进料从 2 改为 4 mol/s 后，过期结果保留相态字段和来源，撤下数值。复算后来源更新，读到 4 mol/s。
 
+### CLI v3 当前结果查询
+
+[流程结果入口](../../../apps/radishflow-studio/src/headless/v3/results.rs)先检查工作区结果资格。只有 `current` 生成 `fields`。运行回执记录执行时的结果，后续查询按查询时的正式输入判断。过期、失败和缺失都不返回字段数组。
+
+- [应用层](../../../crates/rf-app/src/stream_query.rs)按文档的流股顺序访问结果，沿用同一套组分、相态、缺项及来源处理。快照的记录顺序不决定输出顺序。额外记录不生成对象，重复 ID 取首条。
+- [变量浏览器](../../../crates/rf-ui/src/variable_browser/variables.rs)按本次查询规模选择快照查找方式。当前只有流股产生结果字段，因此跳过单元、名称和模板输入。与单对象读取共用字段描述、数值约束与状态。以后新增单元结果时须同步扩展遍历和[全量搜索对照](../../../crates/rf-ui/src/variable_browser/tests.rs)。
+- CLI 逐项调用 [`flow_field`](../../../apps/radishflow-studio/src/headless/v3/query.rs)，无效值仍隐藏。生成的 JSON 字段数组直接移入回执。[旧版 `inspect`](../../../apps/radishflow-studio/src/headless/mod.rs)继续用完整搜索返回输入和结果。
+- [进程测试](../../../apps/radishflow-studio/tests/headless_cli/v3.rs)对照公开示例四条流股的逐对象字段、运行回执和查询。求解后修改闪蒸温度，原回执不变，查询保留原来源并撤下字段。[本机测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v3-当前结果查询)单独记录字段构造、回执组装及编码，未设置时限。
+
 ## 接下来的事项
 
 - [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)、双进料工程及关注行对照通过，保留原有 `rfvar:1`、文件和 CLI 协议。
 - [x] [普通目录的可见字段读取](#普通目录的可见字段读取)已按对象合并，保留编辑提交后的重新读取。
 - [x] [目录索引与显示切换](#目录索引与显示切换)已按元数据读取。单位和语言切换不重建目录。
 - [x] [多流股快照查找](#多流股快照查找)已按目录规模选择查找方式，可见行不另建全量索引。
-- [ ] 核查 [CLI v3 当前结果查询](../../../apps/radishflow-studio/src/headless/v3/results.rs)。目前先用 [`VariableBrowser::search("")`](../../../crates/rf-ui/src/variable_browser/mod.rs) 构造全部输入和结果，再过滤出结果。用同一批流股分开测量字段构造、快照查找与回执生成。对照字段顺序、SI 值、相态、来源、过期与失败回执，并保护需要全部字段的[旧版 inspect](../../../apps/radishflow-studio/src/headless/mod.rs)。
+- [x] [CLI v3 当前结果查询](#cli-v3-当前结果查询)只生成结果字段，保留原顺序和资格判断。
+- [ ] 核查 CLI v3 整次执行的开销。对同一工程分别只保留[运行回执](../../../apps/radishflow-studio/src/headless/v3/runs.rs)、追加一次及多次[流程结果查询](../../../apps/radishflow-studio/src/headless/v3/execute.rs)。分开记录求解、回执构造、[最终编码与写出](../../../apps/radishflow-studio/src/headless/v3/mod.rs)、输出字节数和峰值内存。用运行后编辑、失败及再次求解检查每次查询的资格与来源。依据实际占比决定是否继续优化，保留现有协议和输出顺序。

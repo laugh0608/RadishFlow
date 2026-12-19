@@ -146,7 +146,7 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [稳定变量查询](../../crates/rf-app/src/variable_reference.rs)共用变量标识、物理量和可引用的字段范围。按文档、类型化对象和创建标识区分当前关注、已保存复制与已有引用读取。身份通过后，[宿主](../../crates/rf-ui/src/variable_browser/stable_reference.rs)再查对象是否实际提供字段。身份分配与保存、引用文本、剪贴板和 CLI 错误映射留在原入口。依赖及工程格式不变。
 
-[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。[普通目录](../topics/variable-browser/stable-references.md#普通目录的可见字段读取)按对象合并可见字段，保留组分、相态和编辑提交后的重新读取。[目录索引](../topics/variable-browser/stable-references.md#目录索引与显示切换)只读取字段元数据。显示单位与语言切换不重新枚举字段。[多流股目录](../topics/variable-browser/stable-references.md#多流股快照查找)先核对快照资格，再按需建立只在本次遍历中使用的位置索引。下一步核查 CLI v3 结果查询。
+[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。[普通目录](../topics/variable-browser/stable-references.md#普通目录的可见字段读取)按对象合并可见字段，保留组分、相态和编辑提交后的重新读取。[目录索引](../topics/variable-browser/stable-references.md#目录索引与显示切换)只读取字段元数据。显示单位与语言切换不重新枚举字段。[多流股目录](../topics/variable-browser/stable-references.md#多流股快照查找)先核对快照资格，再按需建立只在本次遍历中使用的位置索引。[CLI v3](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询)复用同一查找方式，按文档顺序只读取流股结果字段。旧版 `inspect` 继续返回输入和结果。
 
 ### Rust 与 CAPE-OPEN
 

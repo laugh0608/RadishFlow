@@ -278,6 +278,23 @@ fn variable_browser_identity_survives_rename_and_rejects_deleted_or_foreign_obje
 }
 
 #[test]
+fn bulk_results_match_full_search_with_units_and_an_invalid_stream_value() {
+    let doc = document();
+    let mut snapshot = result(&doc);
+    snapshot.streams[0].pressure_pa = -1.;
+    let browser = VariableBrowser::new(&doc, Some(&snapshot), None);
+    let expected = browser
+        .search("")
+        .into_iter()
+        .filter(|row| row.id.section == VariableSection::Results)
+        .collect::<Vec<_>>();
+    let mut actual = Vec::new();
+    browser.visit_results(|row| actual.push(row));
+    assert!(actual.iter().any(|row| row.state == ValueState::Invalid));
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn filtered_reads_match_the_full_catalog_including_components_and_phases() {
     let mut doc = document();
     let snapshot = result(&doc);

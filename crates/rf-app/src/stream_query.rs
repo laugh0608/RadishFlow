@@ -110,6 +110,20 @@ impl FlowsheetDocument {
         results.visit_variables(self, id, emit);
     }
 
+    /// Visit only result fields in document order. Snapshot order and extra
+    /// snapshot records never determine which streams belong to this document.
+    pub fn visit_stream_results<S: StreamSnapshot>(
+        &self,
+        results: &StreamResults<'_, S>,
+        mut emit: impl FnMut(&StreamId, StreamField<'_>, StreamValue, ValueSource<S::Id>),
+    ) {
+        for id in self.flowsheet.streams.keys() {
+            results.visit_variables(self, id, |field, value, source| {
+                emit(id, field, value, source)
+            });
+        }
+    }
+
     /// Follow the same ordered keys and snapshot selection as a value read,
     /// without resolving compositions or exposing numbers from a stale result.
     pub fn visit_stream_field_keys<S: StreamSnapshot>(
