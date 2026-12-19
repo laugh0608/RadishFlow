@@ -18,6 +18,13 @@ pub enum ProjectField {
     AxialSection(SeparatorAxialSection),
     BasisValue,
 }
+
+impl ProjectField {
+    fn matches_variable(&self, section: VariableSection, field: &VariableField) -> bool {
+        matches!(self, Self::Flow { section: s, field: f } if *s == section && f == field)
+    }
+}
+
 #[derive(Debug)]
 pub enum EngineeringQuantityState<'a> {
     Value {
@@ -165,6 +172,47 @@ impl<'a> ProjectQuery<'a> {
             value,
         })
     }
+    /// Read a viewport-sized selection on one object in request order. Each
+    /// field keeps its own error, including duplicate and unsupported requests.
+    pub fn read_fields(
+        &self,
+        reference: &ProjectObjectRef,
+        fields: &[&ProjectField],
+    ) -> Vec<Result<ProjectFieldDescriptor<'a>, ProjectQueryError>> {
+        let (ProjectObjectId::Flow(object), [_, _, ..]) = (&reference.object, fields) else {
+            // Engineering bindings already have direct, per-key lookup.
+            return fields
+                .iter()
+                .map(|field| self.read_field(reference, field))
+                .collect();
+        };
+        let variables = self.record(reference).map(|_| {
+            self.flow_variables()
+                .selected_variables(object, |section, field| {
+                    fields
+                        .iter()
+                        .any(|key| key.matches_variable(section, field))
+                })
+                .expect("validated flow object")
+        });
+        fields
+            .iter()
+            .map(|&key| {
+                let variable = variables
+                    .as_ref()
+                    .map_err(Clone::clone)?
+                    .iter()
+                    .find(|v| key.matches_variable(v.id.section, &v.id.field))
+                    .ok_or_else(|| ProjectQueryError::FieldMissing(key.clone()))?;
+                Ok(ProjectFieldDescriptor {
+                    object: reference.clone(),
+                    field: key.clone(),
+                    value: ProjectFieldValue::Flow(variable.clone()),
+                })
+            })
+            .collect()
+    }
+
     fn binding_value(
         &self,
         quantity: QuantityKind,

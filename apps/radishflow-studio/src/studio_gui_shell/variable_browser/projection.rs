@@ -168,6 +168,38 @@ impl BrowserIndex {
         self.filter = Some(key);
         self.generation += 1;
     }
+
+    /// Filtering preserves object order. Group only the visible slice, including
+    /// partially visible objects at either end. Records have no field to read.
+    pub(super) fn read_visible(
+        &self,
+        workspace: &rf_ui::WorkspaceState,
+        range: std::ops::Range<usize>,
+        locale: StudioShellLocale,
+    ) -> Vec<Option<Result<BrowserRead, String>>> {
+        let query = ProjectQuery::new(workspace);
+        let mut reads = Vec::with_capacity(range.len());
+        for group in self.visible[range]
+            .chunk_by(|&a, &b| self.entries[a].object_index == self.entries[b].object_index)
+        {
+            let object = &self.entries[group[0]].target.object;
+            let fields: Vec<_> = group
+                .iter()
+                .filter_map(|&i| self.entries[i].target.field.as_ref())
+                .collect();
+            let mut values = query.read_fields(object, &fields).into_iter();
+            for &i in group {
+                reads.push(self.entries[i].target.field.as_ref().map(|_| {
+                    project_read(
+                        workspace,
+                        values.next().expect("one read per requested field"),
+                        locale,
+                    )
+                }));
+            }
+        }
+        reads
+    }
 }
 
 fn flow_section(v: &rf_ui::variable_browser::VariableDescriptor) -> RowSection {
@@ -200,9 +232,19 @@ pub(super) fn read_selection(
     let field = selection.field.as_ref().ok_or_else(|| {
         tr(locale, "此项为对象记录。", "This item is an object record.").to_string()
     })?;
-    let row = query
-        .read_field(&selection.object, field)
-        .map_err(|e| query_error(&e, locale))?;
+    project_read(
+        workspace,
+        query.read_field(&selection.object, field),
+        locale,
+    )
+}
+
+fn project_read(
+    workspace: &rf_ui::WorkspaceState,
+    row: Result<ProjectFieldDescriptor<'_>, ProjectQueryError>,
+    locale: StudioShellLocale,
+) -> Result<BrowserRead, String> {
+    let row = row.map_err(|e| query_error(&e, locale))?;
     let v = match row.value {
         ProjectFieldValue::Flow(v) => return Ok(flow_read(workspace, &v, locale)),
         ProjectFieldValue::Engineering(v) => v,

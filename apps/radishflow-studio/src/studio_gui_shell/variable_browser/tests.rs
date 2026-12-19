@@ -1,3 +1,5 @@
+mod viewport;
+
 use super::*;
 use rf_types::{StreamId, UnitId};
 use rf_ui::project_query::{ProjectObjectId, ProjectQuery};

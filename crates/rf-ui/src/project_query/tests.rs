@@ -228,3 +228,48 @@ fn input_context_detects_equal_revision_flow_forks_but_ignores_run_cancellation(
         Err(ProjectQueryError::InputContextChanged)
     );
 }
+
+#[test]
+fn grouped_fields_preserve_single_read_order_errors_and_duplicates() {
+    use crate::variable_browser::{VariableField, VariableSection};
+    let app = app();
+    let query = ProjectQuery::new(&app.workspace);
+    let feed = query.reference(ProjectObjectId::Flow(ObjectId::Stream("feed".into())));
+    let missing = query.reference(ProjectObjectId::Flow(ObjectId::Stream("gone".into())));
+    let mut foreign = feed.clone();
+    foreign.document = "other".into();
+    let input = ProjectField::Flow {
+        section: VariableSection::Inputs,
+        field: VariableField::Temperature,
+    };
+    let result = ProjectField::Flow {
+        section: VariableSection::Results,
+        field: VariableField::Temperature,
+    };
+    let name = ProjectField::Flow {
+        section: VariableSection::Inputs,
+        field: VariableField::Name,
+    };
+    let fields = [&result, &ProjectField::BasisValue, &input, &name, &result];
+    for object in [&feed, &missing, &foreign] {
+        let rows = query.read_fields(object, &fields);
+        assert_eq!(rows.len(), fields.len());
+        for (row, field) in rows.into_iter().zip(fields) {
+            let expected = query.read_field(object, field);
+            match (row, expected) {
+                (Ok(row), Ok(expected)) => {
+                    assert_eq!(row.object, *object);
+                    assert_eq!(&row.field, field);
+                    let (ProjectFieldValue::Flow(actual), ProjectFieldValue::Flow(expected)) =
+                        (row.value, expected.value)
+                    else {
+                        panic!("expected flow values")
+                    };
+                    assert_eq!(actual, expected);
+                }
+                (Err(actual), Err(expected)) => assert_eq!(actual, expected),
+                other => panic!("inconsistent field {field:?}: {other:?}"),
+            }
+        }
+    }
+}

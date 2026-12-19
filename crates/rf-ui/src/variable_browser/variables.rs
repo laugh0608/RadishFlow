@@ -102,7 +102,7 @@ impl VariableBrowser<'_> {
 
     /// All projections use the same order, constraints and result qualification.
     /// Filter before constructing descriptors, labels and owned variable IDs.
-    pub(super) fn selected_variables(
+    pub(crate) fn selected_variables(
         &self,
         object: &ObjectId,
         include: impl Fn(VariableSection, &VariableField) -> bool,

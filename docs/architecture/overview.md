@@ -146,7 +146,7 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [稳定变量查询](../../crates/rf-app/src/variable_reference.rs)共用变量标识、物理量和可引用的字段范围。按文档、类型化对象和创建标识区分当前关注、已保存复制与已有引用读取。身份通过后，[宿主](../../crates/rf-ui/src/variable_browser/stable_reference.rs)再查对象是否实际提供字段。身份分配与保存、引用文本、剪贴板和 CLI 错误映射留在原入口。依赖及工程格式不变。
 
-[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。单字段与完整目录共用枚举规则。下一步[核查普通目录可见行](../topics/variable-browser/stable-references.md#接下来的事项)。
+[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。[普通目录](../topics/variable-browser/stable-references.md#普通目录的可见字段读取)按对象合并可见字段，保留组分、相态和编辑提交后的重新读取。下一步核查目录索引重建。
 
 ### Rust 与 CAPE-OPEN
 

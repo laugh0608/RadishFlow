@@ -133,7 +133,18 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 - [CLI v8](../../../apps/radishflow-studio/src/headless/v8.rs)每个请求独立读取。整份工程保护仍先于引用解析，逐项回执保持请求顺序。转换为只读回执时复制所需字段并移除写入动作。
 - [字段对照](../../../crates/rf-ui/src/variable_browser/tests.rs)覆盖完整目录、单字段和标量子集。[交错关注行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/watch_list/tests.rs)覆盖两个流股的输入和结果，穿插旧身份与非法引用。草稿不改变正式读数，提交后过期结果保留来源，撤下数值与复制资格。
 
+### 普通目录的可见字段读取
+
+[普通目录](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/projection.rs)按工程对象、分区和字段读取。未启用创建身份的工程也能查看组分、相分率和相组成。这里不经过稳定引用的身份检查，也不扩大可复制为 `rfvar:1` 的字段范围。
+
+- 索引只保留检索信息。筛选保持对象顺序，[列表](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/render.rs)按滚动范围截取可见行，再将同一对象的字段交给 [`ProjectQuery::read_fields`](../../../crates/rf-ui/src/project_query/fields.rs)。对象记录没有字段值。设备等工程字段沿用按键查找。
+- 列表取值时，每个可见流程对象只需遍历一次变量，按分区和字段筛选后构造所请求的描述。结果保留请求顺序、重复项和逐项错误。每次绘制结束即释放本次读数。
+- 选中行可见时，宽屏详情沿用本次绘制中最后选中的行。切到窄屏详情、选中行滚出视口或被过滤时，按原字段重新查。共享编辑器可能在本次绘制中提交，激活后须重新查询。支持稳定引用的字段单独检查加入关注的资格。复制和定位仍在执行时校验。
+
+[可见行回归](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/tests/viewport.rs)覆盖跨对象滚动、切换选中项、筛选、显示单位和快照替换。[编辑回归](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/editing/tests/keyboard.rs)覆盖草稿与提交当帧的读数。[周志](../../devlogs/2026-12/2026-W51.md#2026-12-19-普通目录可见字段)记录枚举次数和测量范围。
+
 ## 接下来的事项
 
 - [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)、双进料工程及关注行对照通过，保留原有 `rfvar:1`、文件和 CLI 协议。
-- [ ] 对照[普通变量目录的可见行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/render.rs)和详情读取。同一流股展开多个组分或相态字段时，先测每帧枚举次数，再评估按对象复用。核对滚动、筛选、草稿、显示单位、运行替换和过期结果。普通目录须能读取未启用身份的工程，不套用稳定引用的标量范围。
+- [x] [普通目录的可见字段读取](#普通目录的可见字段读取)已按对象合并，保留编辑提交后的重新读取。
+- [ ] 核查 [`BrowserIndex::refresh`](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/projection.rs) 重建检索索引时的开销。用[已有大工程测试](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/tests.rs)和带相态的流股区分首次打开、仅筛选、单位或语言切换、重新求解。分别测量字段描述构造次数与耗时，再判断是否值得单独读取元数据。保持搜索、排序、模板分区和结果资格，不跨帧缓存值。

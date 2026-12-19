@@ -73,14 +73,15 @@ fn presentation(
     Some((key, field))
 }
 
+/// Returns true if the shared editor was active and could have committed.
 pub(super) fn render(
     ui: &mut egui::Ui,
     state: &VariableBrowserState,
     app: &mut ReadyAppState,
     selection: &BrowserSelection,
-) {
+) -> bool {
     let Some((key, mut field)) = presentation(app, state, selection) else {
-        return;
+        return false;
     };
     let locale = app.locale;
     ui.separator();
@@ -93,7 +94,7 @@ pub(super) fn render(
             ),
         );
     if field.generation.is_none() {
-        return;
+        return false;
     }
     ui.label(format!(
         "{}: {} {}",
@@ -151,6 +152,7 @@ pub(super) fn render(
         "Tab、返回列表与切换视图保留草稿；Enter / 应用显式提交。",
         "Tab, Back and view changes keep drafts; Enter / Apply commits explicitly.",
     ));
+    true
 }
 
 #[cfg(test)]

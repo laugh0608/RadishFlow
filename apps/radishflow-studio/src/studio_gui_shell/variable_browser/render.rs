@@ -185,7 +185,7 @@ pub(super) fn browser(
                 egui::vec2((width - 250.0 * font_scale).max(0.0), ui.available_height()),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    rows(
+                    let visible_read = rows(
                         ui,
                         state,
                         &app.platform_host.modeling_inputs().workspace,
@@ -197,7 +197,9 @@ pub(super) fn browser(
                     egui::ScrollArea::vertical()
                         .id_salt("browser-expanded-detail")
                         .auto_shrink([false, false])
-                        .show(ui, |ui| detail(ui, state, app, locale, &mut intent));
+                        .show(ui, |ui| {
+                            detail(ui, state, app, locale, &mut intent, visible_read)
+                        });
                 },
             );
         });
@@ -211,7 +213,7 @@ pub(super) fn browser(
         egui::ScrollArea::vertical()
             .id_salt("browser-narrow-detail")
             .auto_shrink([false, false])
-            .show(ui, |ui| detail(ui, state, app, locale, &mut intent));
+            .show(ui, |ui| detail(ui, state, app, locale, &mut intent, None));
     } else {
         egui::CollapsingHeader::new(tr(locale, "对象目录", "Object directory"))
             .id_salt("browser-narrow-directory")
@@ -404,7 +406,7 @@ fn rows(
     locale: StudioShellLocale,
     wide: bool,
     height: f32,
-) {
+) -> Option<Result<BrowserRead, String>> {
     state
         .cache
         .filter(&state.query, state.section, state.scope.as_ref());
@@ -432,7 +434,7 @@ fn rows(
             "未找到匹配项。清除搜索或返回全部对象。",
             "No matches. Clear search or return to all objects.",
         ));
-        return;
+        return None;
     }
     state.row_layout.prepare(ui, &state.cache, wide, locale);
     egui::ScrollArea::vertical()
@@ -450,16 +452,13 @@ fn rows(
                 .partition_point(|y| *y < viewport.max.y)
                 .min(state.cache.visible.len());
             ui.add_space(offsets[first]);
-            for visible in first..end {
+            let mut selected_read = None;
+            let reads = state.cache.read_visible(workspace, first..end, locale);
+            for (visible, read) in (first..end).zip(reads) {
                 let row_height =
                     offsets[visible + 1] - offsets[visible] - ui.spacing().item_spacing.y;
                 let entry = &state.cache.entries[state.cache.visible[visible]];
                 let object = &state.cache.objects[entry.object_index];
-                let read = entry
-                    .target
-                    .field
-                    .as_ref()
-                    .map(|_| read_selection(workspace, &entry.target, locale));
                 let (value, status) = match &read {
                     Some(Ok(read)) => (read.value.as_str(), read.status.as_str()),
                     Some(Err(reason)) => ("—", reason.as_str()),
@@ -569,8 +568,14 @@ fn rows(
                     state.detail_page = true;
                     state.notice = None;
                 }
+                // The click may have replaced an earlier selection in this pass.
+                if state.selected.as_ref() == Some(&entry.target) {
+                    selected_read = read;
+                }
             }
-        });
+            selected_read
+        })
+        .inner
 }
 
 fn table_cells(ui: &mut egui::Ui, texts: [&str; 5], heading: bool) {
@@ -638,6 +643,7 @@ fn detail(
     app: &mut ReadyAppState,
     locale: StudioShellLocale,
     intent: &mut Option<BrowserIntent>,
+    visible_read: Option<Result<BrowserRead, String>>,
 ) {
     let Some(selected) = &state.selected else {
         ui.label(tr(
@@ -665,12 +671,15 @@ fn detail(
     ui.add(egui::Label::new(object_identity(&object.reference.object)).wrap());
     if let Some(field) = &selected.field {
         ui.strong(field_label(field, locale));
-        editing::render(ui, state, app, selected);
-        // The shared editor may dispatch; read metadata from the updated workspace.
+        let editor_active = editing::render(ui, state, app, selected);
+        // An active editor can commit during this pass. Discard its pre-edit row.
         let workspace = &app.platform_host.modeling_inputs().workspace;
         watch_list::render_add(ui, workspace, selected, locale, intent);
         references::render_copy_reference(ui, workspace, selected, locale, intent);
-        match read_selection(workspace, selected, locale) {
+        let read = visible_read
+            .filter(|_| !editor_active)
+            .unwrap_or_else(|| read_selection(workspace, selected, locale));
+        match read {
             Ok(read) => {
                 ui.add(egui::Label::new(egui::RichText::new(&read.value).heading()).wrap());
                 ui.colored_label(
