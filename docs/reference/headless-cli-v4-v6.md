@@ -60,6 +60,24 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 [运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。公开工程按默认比例 0.6 运行，迭代 48 次、独立复核 1 次，局部调用 102 次。[固定温压回流对照记录](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
 
+### 分块回流停供与恢复
+
+[停供请求](../../examples/automation/stop-recycle-feeds-v4.request.json)与[恢复请求](../../examples/automation/restart-recycle-feed-v4.request.json)使用仓库自带的二元烃 Lite 包和索引。在仓库根目录分别执行。第一条预期退出 4，第二条预期退出 0。
+
+```sh
+target/debug/radishflow-studio --headless execute examples/automation/stop-recycle-feeds-v4.request.json
+```
+
+`both` 先以两股进料运行。将 `s-fa` 设为零后，`single` 仍可用 `s-fb` 的 3 mol/s 供料。再把 `s-fb` 设为零，`empty` 在初始化时报告 `solver.partitioned.nonpositive_fresh_flow`。此时 `plan` 查询的 `value.ready` 仍为 `true`，`results / flow` 返回 `failed`。两次成功的结果只留在各自的步骤中。
+
+```sh
+target/debug/radishflow-studio --headless execute examples/automation/restart-recycle-feed-v4.request.json
+```
+
+步骤出错后，原请求内余下的动作不会执行。工程文件仍为修订 0，直接用修订 2 恢复会得到 `record_conflict`，退出 2。恢复请求从头重放前四步，在全停状态直接把 `s-fa` 改到 4 mol/s，再以修订 3 运行 `restored`。产品 4 mol/s，回流 6 mol/s。确认 `origin.execution.step` 为 `restored` 后再读取字段。
+
+重复查询每次都返回完整内容。v4 只在[当前分块失败证据、运行身份和报错步骤一致](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)时复用失败回执。串联回流的后段若失败，前段已复核的报告只见于 `diagnostic_evidence.completed_blocks`。诊断中的试值不能用于正式结果。
+
 ### 只读取指定运行的结果
 
 只需要各次运行的结果和最终计划时，可在[回流](../../examples/automation/run-recycle-v4.request.template.json)或[调压](#连续调压与重算)请求副本中把 `queries` 改成下面的数组，省去最后一次结果的重复输出。

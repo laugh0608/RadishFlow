@@ -1,8 +1,14 @@
 //! Real executable checks: no GUI/display and every byte/directory entry retained.
 use super::*;
+
+#[path = "v4/recycle_supply.rs"]
+mod recycle_supply;
+
 const RECYCLE: &[u8] = include_bytes!(
     "../../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"
 );
+const SERIAL_RECYCLE: &[u8] =
+    include_bytes!("../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json");
 
 fn request(f: &Fixture) -> Value {
     let mut request: Value = serde_json::from_str(include_str!(
@@ -100,26 +106,29 @@ fn assert_plan_only_recycle(f: &Fixture, mut request: Value, code: i32, mut expe
     let (actual_code, mut actual) = f.v3("execute", &request);
     assert_eq!(actual_code, code);
 
-    // Only the measured durations may differ between independent processes.
     for response in [&mut expected, &mut actual] {
         for step in response["steps"].as_array_mut().unwrap() {
-            let result = &mut step["result"];
-            let costs = if result["status"] == "failed" {
-                &mut result["diagnostic_evidence"]["costs"]
-            } else {
-                &mut result["costs"]
-            };
-            for key in [
-                "assembly_elapsed_s",
-                "initialization_elapsed_s",
-                "elapsed_s",
-            ] {
-                let seconds = costs[key].take().as_f64().unwrap();
-                assert!(seconds.is_finite() && seconds >= 0.0, "{key}");
-            }
+            clear_recycle_durations(&mut step["result"]);
         }
     }
     assert_eq!(actual, expected);
+}
+
+// Only the measured durations may differ between independent processes.
+fn clear_recycle_durations(result: &mut Value) {
+    let costs = if result["status"] == "failed" {
+        &mut result["diagnostic_evidence"]["costs"]
+    } else {
+        &mut result["costs"]
+    };
+    for key in [
+        "assembly_elapsed_s",
+        "initialization_elapsed_s",
+        "elapsed_s",
+    ] {
+        let seconds = costs[key].take().as_f64().unwrap();
+        assert!(seconds.is_finite() && seconds >= 0.0, "{key}");
+    }
 }
 
 #[test]
@@ -242,11 +251,16 @@ fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]
     let evidence = &result["diagnostic_evidence"];
     assert_eq!(evidence["failure_kind"], "assembly");
     assert_eq!(evidence["stage"]["stage"], "assembly_started");
+    assert_eq!(evidence["costs"]["operation_constructions"], 0);
+    assert_no_block_evaluated(evidence);
+    diagnostic
+}
+
+fn assert_no_block_evaluated(evidence: &Value) {
     assert_eq!(evidence["completed_blocks"], json!([]));
     assert_eq!(evidence["active_units"], json!([]));
     assert_eq!(evidence.get("active_recycle"), Some(&Value::Null));
     for key in [
-        "operation_constructions",
         "local_unit_calls",
         "thermo_calls",
         "flash_calls",
@@ -255,7 +269,6 @@ fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]
     ] {
         assert_eq!(evidence["costs"][key], 0, "{key}");
     }
-    diagnostic
 }
 
 fn assert_restored_recycle(restored: &Value, baseline: &Value) {
@@ -397,10 +410,7 @@ fn v4_missing_outside_and_mismatched_tears_retain_the_configured_targets_and_all
 fn v4_remaining_cycle_identifies_the_original_block_and_recovers_after_rewiring() {
     let f = Fixture::new();
     let mut request = request(&f);
-    let mut project: Value = serde_json::from_slice(include_bytes!(
-        "../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json"
-    ))
-    .unwrap();
+    let mut project: Value = serde_json::from_slice(SERIAL_RECYCLE).unwrap();
     let document_id = project["document"]["metadata"]["documentId"]
         .as_str()
         .unwrap();

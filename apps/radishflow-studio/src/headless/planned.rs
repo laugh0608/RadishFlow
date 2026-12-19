@@ -12,7 +12,6 @@ use old::{
     confirmation::Aliases,
     protocol::{
         Code, Failure, FlowReceipt, Output, QueryReply, QueryValue, Response, Scope, Stage, Status,
-        StepReceipts,
     },
     references::{Bindings, Executions},
 };
@@ -413,38 +412,60 @@ fn new_action<P: PlanProtocol>(
     receipt["outputs"] = json!(reply.outputs);
     Ok((receipt, None))
 }
-fn current_v4_flow_receipt<P: PlanProtocol>(
+fn qualified_v4_flow_receipt<P: PlanProtocol>(
     app: &AppState,
     executions: &Executions,
     steps: &[Step<P>],
-    receipts: &StepReceipts,
+    response: &Response,
 ) -> Option<FlowReceipt> {
     use rf_ui::{FlowResultRecord, flow_plan::FlowPlanConfiguration, result_query::FlowResultView};
 
     if P::VERSION != Plan::VERSION || steps.is_empty() {
         return None;
     }
-    let FlowResultView::Current { snapshot, origin } = app.workspace.flow_result() else {
-        return None;
-    };
     // Only the two v4 plans publish the projections verified for reuse. Acyclic
     // snapshots are also used by later protocols with different result fields.
-    if !matches!(
-        (app.workspace.flow_plan.current(), snapshot),
-        (FlowPlanConfiguration::Acyclic, FlowResultRecord::Acyclic(_))
-            | (
-                FlowPlanConfiguration::Partitioned(_),
-                FlowResultRecord::Partitioned(_)
-            )
-    ) {
-        return None;
-    }
+    let plan = app.workspace.flow_plan.current();
+    let (origin, failed_step) = match app.workspace.flow_result() {
+        FlowResultView::Current { snapshot, origin }
+            if matches!(
+                (plan, snapshot),
+                (FlowPlanConfiguration::Acyclic, FlowResultRecord::Acyclic(_))
+                    | (
+                        FlowPlanConfiguration::Partitioned(_),
+                        FlowResultRecord::Partitioned(_)
+                    )
+            ) =>
+        {
+            (origin, None)
+        }
+        FlowResultView::Failed { origin, .. }
+            if matches!(plan, FlowPlanConfiguration::Partitioned(_))
+                && app.workspace.partitioned_failure_evidence().is_some() =>
+        {
+            // Only the run that stopped this request can supply its failure evidence.
+            let Failure {
+                stage: Stage::Step,
+                code: Code::RunFailed,
+                step_id: Some(step_id),
+                ..
+            } = response.error.as_ref()?
+            else {
+                return None;
+            };
+            (origin, Some(step_id.as_str()))
+        }
+        _ => return None,
+    };
     let run = origin.execution()?;
     let id = executions.step(&crate::StudioRunId::Flow(run.run_id.clone()))?;
+    if failed_step.is_some_and(|failed| failed != id) {
+        return None;
+    }
     let index = steps.iter().position(|step| {
         step.id == id && matches!(step.action, Action::New(NewAction::RunFlow { .. }))
     })?;
-    receipts.flow_result(index)
+    response.steps.flow_result(index)
 }
 
 fn queries<P: PlanProtocol>(
@@ -456,7 +477,7 @@ fn queries<P: PlanProtocol>(
     response: &mut Response,
 ) {
     // The workspace and published steps are immutable throughout this query batch.
-    let current = std::cell::OnceCell::new();
+    let flow_receipt = std::cell::OnceCell::new();
     for query in queries {
         let result = match opened {
             StudioProjectOpen::Editable(app) => match &query.query {
@@ -468,8 +489,8 @@ fn queries<P: PlanProtocol>(
                     Ok(actions)
                 },
                 QueryKind::Legacy(old::protocol::QueryKind::Results { scope: Scope::Flow }) => {
-                    if let Some(receipt) = current.get_or_init(|| {
-                        current_v4_flow_receipt(app, executions, steps, &response.steps)
+                    if let Some(receipt) = flow_receipt.get_or_init(|| {
+                        qualified_v4_flow_receipt(app, executions, steps, response)
                     }) {
                         response.queries.push(QueryReply {
                             id: query.id.clone(),
@@ -573,4 +594,69 @@ pub(super) fn plan_diagnostic(error: &rf_types::RfError) -> Value {
             "port": port.port_name,
         })).collect::<Vec<_>>(),
     })
+}
+
+#[test]
+fn v4_partitioned_failure_cannot_borrow_an_unrelated_run_receipt() {
+    let mut app = crate::qs1_test_support::recycle_case(0.99);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/automation/stop-recycle-feeds-v4.request.json");
+    let request: ExecuteRequest = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let steps = [Step::<Plan> {
+        id: "limit".into(),
+        action: Action::New(NewAction::RunFlow {
+            expected_revision: old::actions::RevisionRef::Number(app.workspace.document.revision),
+            expected_plan_revision: PlanRevision::Number(app.workspace.flow_plan.revision()),
+        }),
+        confirmation: None,
+    }];
+    let mut executions = Executions::default();
+    let mut response = Response::default();
+    super::engine::steps(
+        &mut app,
+        &steps,
+        &mut response,
+        &mut Bindings::default(),
+        |app, refs, _, step| {
+            let Action::New(action) = &step.action else {
+                unreachable!()
+            };
+            new_action(
+                app,
+                step,
+                action,
+                refs,
+                &mut executions,
+                &mut BTreeMap::new(),
+                request.flow_resources.as_ref(),
+                &path,
+            )
+        },
+    );
+    assert_eq!(response.status, Status::Failed);
+    let receipt =
+        |runs: &Executions, reply: &Response| qualified_v4_flow_receipt(&app, runs, &steps, reply);
+    assert!(receipt(&executions, &response).is_some());
+
+    // Keep the same qualified failure and vary just one binding at a time.
+    assert!(receipt(&Executions::default(), &response).is_none());
+    let error = response.error.take().unwrap();
+    assert!(receipt(&executions, &response).is_none());
+    for mismatch in [
+        Failure {
+            step_id: Some("unrelated".into()),
+            ..error.clone()
+        },
+        Failure {
+            code: Code::RunStartFailed,
+            ..error.clone()
+        },
+        Failure {
+            stage: Stage::Query,
+            ..error
+        },
+    ] {
+        response.error = Some(mismatch);
+        assert!(receipt(&executions, &response).is_none());
+    }
 }
