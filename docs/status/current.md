@@ -22,20 +22,20 @@
 
 - 按专题验证模拟、物性、单元与 Studio 用户路径。
 - 修复保存恢复、句柄生命周期与结果诊断问题。
-- 按需求评审账户、控制面、发布与安装能力；进入实现前明确依赖、接口、兼容性和验收标准。
-- 维护文档、CI、仓库治理、安全基线与固定工具链。
+- 按需评审账户、控制面、发布与安装。实现前明确依赖、接口、兼容性和验收标准。
+- 维护文档、CI、治理、安全基线与固定工具链。
 
 ### 当前优先级
 
-1. 并行跟踪[CLI v4 结果复用](../topics/variable-browser/stable-references.md#接下来的事项)与 [PR76 原始观测](../thermo/pr76-evidence.md#接下来的事项)。Go 与换壳后置。
+1. 用 CLI v4 重放对照 [Studio 交错撤销输入与计划](../topics/variable-browser/stable-references.md#接下来的事项)后的结果资格。[PR76 原始观测](../thermo/pr76-evidence.md#接下来的事项)独立跟踪。Go 与换壳后置。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
 
 ### 最近进展
 
-- 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替物性参数。公开使用和商业交付仍须逐件审阅，详见 [W51](../devlogs/2026-12/2026-W51.md)。
-- [PR #23](https://github.com/laugh0608/RadishFlow/pull/23) 六项 CI 通过，`eb8364ba` 已合入 `master` 并回灌推送 `dev`。
+- 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替物性参数。公开与商用须逐件审阅。[W51](../devlogs/2026-12/2026-W51.md)
+- [PR #24](https://github.com/laugh0608/RadishFlow/pull/24) 以 `7457ceb6` 合入 `master`，已快进回灌并推送 `dev`。
 - AF4／AF5 已验 macOS 回路定位、复算与运行号、快照更换时的复制和导出，以及独立物料诊断返回与复制。
 - macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
 - [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
@@ -51,10 +51,10 @@
 
 ### 下一步
 
-- [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执和[双进料同修订往返](../architecture/app-session-ownership.md#双进料重开回归清单)。
+- [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执及[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
-- [x] [应用层迁移](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
-- [x] 关注与 CLI v8 逐条验身份。v3、v4 复用回执。v4 含分块失败，分段写出，暂不缓存编码。
+- [x] [应用层](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
+- [x] 关注与 CLI v8 逐条验身份。v3、v4 请求内复用回执。v4 含分块失败，分段写出，不缓存编码。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
@@ -109,7 +109,7 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- [macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-19-分块回流的计划代次)全仓 2,826 项、纯 CLI 1,067 项通过，另验 1 项通过。
+- [macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-19-日终复核)全仓 2,826 项、纯 CLI 1,067 项通过。另验大图测量通过。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

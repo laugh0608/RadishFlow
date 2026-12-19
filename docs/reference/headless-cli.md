@@ -1,12 +1,12 @@
 # 本地无界面运行接口
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 本地脚本与适配器从这里查询 CLI v1–v16 的命令和兼容边界。v4–v6 的请求字段与回执示例集中在[固定温压求解计划参考](headless-cli-v4-v6.md)。
 
 ## 版本与兼容边界
 
-v3–v7 使用 [`query` / `execute`](#新版-v3查询)。
+v3–v7 使用 [`query` / `execute`](#新版-v3查询)。在同一次 `execute` 中，v3 与 v4 可按运行身份复用当前成功回执。v4 另支持[有对应证据的分块失败](headless-cli-v4-v6.md#分块回流停供与恢复)。每次查询仍完整输出。只读指定运行时，v4 可[省略流程查询](headless-cli-v4-v6.md#只读取指定运行的结果)。其他计划协议未启用这项复用。
 
 v8 `query` 仅支持 `stable_variable`。`execute` 在工程 IO 前返回 `unsupported_version`。 [v8 契约](../topics/variable-browser/stable-references.md#vb3-cli-只读查询首片)
 

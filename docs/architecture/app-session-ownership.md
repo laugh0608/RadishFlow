@@ -218,7 +218,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 [计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只核对会话、文档 ID 和已应用计划代次。输入检查点另验修订。`FlowRunQualification::same_input` 比较会话、文档 ID、输入身份和修订，完整资格还验接收代次，`FlowExecutionQualification` 再验计划代次。副本沿用身份，独立打开须新建工作区。`reset_flow_run_session` 仅重置流程接收和结果。
 
-[接收](../../crates/rf-app/src/flow_run.rs)按会话和文档、输入和修订、计划代次、接收代次、待接收运行 ID 依次核对。仅通过时清除待接收项。首次处置即消费，重复提交直接报 `AlreadySettled`。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
+[接收](../../crates/rf-app/src/flow_run.rs)依次核对会话与文档、输入与修订、计划代次、接收代次及待接收运行 ID。通过才清除待接收项。重投直接报 `AlreadySettled`。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
 
 ### 第二批实施边界
 
@@ -347,5 +347,5 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 - [x] [规格检查状态](../../crates/rf-app/src/specification_check.rs)按本次请求和正式输入接收。迟到回执不影响新检查，同修订分支不共用报告、预览与忽略标记。
 - [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
 - [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)共享字段范围与创建身份判断。工作区保留分配与保存。
-- [x] 目录按需索引快照。CLI v3、[v4](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用) 复用当前回执。
-- [ ] 持续对照桌面与纯 CLI 的[双进料重开](#双进料重开回归清单)及[停供回放](../topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)，完整会话仍需分项验证。
+- [x] 桌面与 CLI v4 已对照[双进料重开](#双进料重开回归清单)、停供回放、同修订分支与计划代次。
+- [ ] 核对[输入与计划交错撤销](../topics/variable-browser/stable-references.md#接下来的事项)后的历史、接收与查询，完整会话仍需分项验证。

@@ -1,6 +1,6 @@
 # Studio UI Design Guidelines
 
-更新时间：2026-11-15
+更新时间：2026-12-19
 
 ## 用途
 
@@ -21,7 +21,7 @@ RadishFlow Studio 继续走轻量、清晰、工程化的浅色桌面应用风�
 - 流程建模任务以画布为主区域；设备、物性与结果任务以各自主要内容为主，具体分区由新 UI 计划评审。
 - 顶部只放全局身份、主路径命令和运行状态，不堆调试计数、窗口控制或完整命令清单。
 - 左右侧栏各有稳定职责，不把对象库、属性编辑、日志、授权、结果和调试信息混在同一列里。
-- 结果展示只读消费当前 revision 的最新 `SolveSnapshot`，不新增 Studio shell 私有结果缓存或第二套求解解释；文档编辑后旧快照只用于过期提示，不继续驱动结果审阅、结果表或导出。
+- 结果展示只读[工作区判定为当前的快照](../reference/solve-snapshot-results.md#无界面资格判定)，界面不另存结果。过期时显示来源和复算提示，失败时显示本次诊断。
 - MVP α 阶段优化信息层级和操作路径，不扩自由连线编辑器、完整拖拽布局、自动布线和完整报表。
 
 ## 参考图启发
@@ -120,7 +120,7 @@ UI 素材当前保存在 `docs/architecture/assets/studio-ui/`。其中 `baselin
 2026-05-17 日终截图复核后保留的两项 UI blocker 已在 2026-05-18 收口：
 
 - Canvas 中间流股标签在 `Feed -> Valve -> Flash Drum` 这类短线段空间不足时隐藏，避免被单元块或端口挤压、遮挡或裁切；这仍不是自动布线、自由连线或完整拖拽布局。
-- 右侧结果检查器的组成 / 相态摘要不再使用 `z: ...`、`phases: ...` 原始前缀，默认正文改为结构化短行，并继续只读消费 `SolveSnapshot`；不新增 shell-local 结果缓存或完整报表系统。
+- 右侧结果检查器的组成 / 相态摘要不再使用 `z: ...`、`phases: ...` 原始前缀，默认正文改为结构化短行，只从当前快照读取。
 
 下一轮优先继续人工视觉 smoke。除非是修复阻塞性错误，不应继续在现有布局上叠加零散按钮、临时说明、调试状态或一次性 smoke 面板。
 
@@ -216,7 +216,7 @@ Studio UI 设计需要同时区分“当前已实现壳”和“主设计稿目�
 - Example Cases 来自内置 `examples/flowsheets` 发现结果；打包后优先从 exe 同目录发现，开发态再使用仓库路径。
 - Environment 的 Client 摘要来自应用版本、包模式和示例目录探测；Server 摘要来自 `AuthSessionState` / `EntitlementState` 和控制面可达性；Device 摘要来自本地缓存、runtime/native 依赖和操作系统摘要。
 - Messages 消费应用级事件和环境探测摘要，不反向成为环境、授权、文档或结果的真相源。
-- Home Dashboard 不读取或解释 `SolveSnapshot`；打开项目后的结果审阅仍只在工作台中消费 `SolveSnapshot`。
+- Home Dashboard 不读取或解释流程快照。打开项目后在工作台审阅结果。
 
 动作契约：
 
@@ -354,7 +354,7 @@ Studio UI 设计需要同时区分“当前已实现壳”和“主设计稿目�
 
 - 默认 Messages 可更紧凑；无错误、无运行日志堆积时建议约 130-160 px 保持可行动摘要。Results / Diagnostics 可按内容需要更高，后续再评估用户可手动折叠 / resize。
 - Messages 放用户可行动摘要，Run Log 放较原始的运行过程。
-- 结果表格按 stream-centric / unit-centric 组织，保持和当前 `SolveSnapshot` 语义一致；当前快照复制 / 导出可包含 `Streams / Review / Units / Steps / Diagnostics` 轻量文本区，但不应设计成完整报表、模板或批量导出系统。若文档已编辑且结果过期，结果表应显示重新运行提示，而不是继续展示旧表格。
+- 结果表按流股或单元组织，读取当前 `FlowResultRecord`。复制和导出可包含 `Streams / Review / Units / Steps / Diagnostics` 轻量文本区，完整报表、模板和批量导出另行规划。输入或计划改变后，表格撤下旧值并提示复算。
 - 底部面板不应默认展示整屏原始日志；原始日志作为展开详情或复制入口。
 
 后续细化目标：
@@ -490,6 +490,6 @@ Studio UI 设计需要同时区分“当前已实现壳”和“主设计稿目�
 - `Snapshot missing`、pending、draft、unnormalized、error 是否有统一且可解释的视觉语义？
 - 禁用运行或保存时，用户是否能知道原因？
 - 选择流股或单元后，是否能自然进入检查器并看到可编辑参数、组成和端口关联？
-- 结果入口是否直接来自 `SolveSnapshot`，没有新增 shell-local 结果真相源？
-- 文档编辑后旧结果是否被明确标记为过期，并且不会继续驱动结果表、Result Inspector、Results commands 或导出？
+- 结果入口是否只读当前 `FlowResultRecord`，复制和导出是否重验原操作的运行身份？
+- 正式输入或计划变更后旧结果是否被明确标记为过期，并且不会继续驱动结果表、Result Inspector、Results commands 或导出？
 - 改动是否仍遵守 MVP α 非目标：不扩自由连线、完整拖拽布局、自动布线和完整报表？

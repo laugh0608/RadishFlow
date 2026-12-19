@@ -90,6 +90,8 @@ target/debug/radishflow-studio --headless execute examples/automation/restart-re
 - 引用第一步仍解析为 1。即使配置与修订 3 相同，运行也会以 `record_conflict` 退出 2。检查 `error.details.owner = "plan"`、`expected = 1` 和 `actual = 3`。后续写入不执行，终态查询保留原来源。
 - `simulation_dirty = false` 只说明计划和保存基线相同。换代后有历史成功结果时，流程查询返回 `stale` 和 `reason = "plan_changed"`。过期查询的 `origin.execution` 保留步骤和物性包信息，省略 `plan`。按 `step` 查找本响应的对应运行，在 `steps[].result.origin.execution.plan` 读取当时的配置摘要。当前 `flow_plan` 不能代替历史计划。
 
+过期原因相对上次成功运行判断。仅正式输入失效时为 `input_changed`。计划换代后为 `plan_changed`，即使同时改过输入、最后恢复了原值，编辑先后也不影响这个判断。旧步骤仍保留当时的结果。此时 `results / flow` 不返回 `fields`。[过期原因与运行接收](solve-snapshot-results.md#无界面资格判定)
+
 ### 只读取指定运行的结果
 
 只需要各次运行的结果和最终计划时，可在[回流](../../examples/automation/run-recycle-v4.request.template.json)或[调压](#连续调压与重算)请求副本中把 `queries` 改成下面的数组，省去最后一次结果的重复输出。

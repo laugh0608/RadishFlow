@@ -24,7 +24,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 2. “单文档工作区”不等于“单文件实现”，代码仍按职责拆分，避免单文件持续膨胀
 3. 属性编辑采用字段级草稿态，只有在语义提交时才写回文档
 4. 求解控制采用 `SimulationMode` 与 `RunStatus` 分离建模
-5. 求解结果采用独立 `SolveSnapshot`，不直接污染 `FlowsheetDocument`
+5. 成功结果按方法保存为 `FlowResultRecord`，不写入文档
 6. 结果快照保留按步展开能力，为后续结果审阅、差异比较和操作脚本留接口
 7. 撤销/重做当前采用 snapshot-backed `CommandHistory`：历史记录仍保留语义 `DocumentCommand`，执行时应用对应 `before / after` flowsheet 快照
 8. 用户可触达运行入口在求解前统一使用通用 `Flowsheet` readiness 检查真实建模输入，不使用小案例作者清单作为运行 gate
@@ -70,7 +70,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 Studio 首页、工作台分区、运行后结果视图和项目切换确认流程已落地。shell UI 边界按以下稳定入口治理：
 
-- Home 是默认首页，不读取 `SolveSnapshot` 或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
+- Home 是默认首页，不读取流程结果或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
 - `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`。最近卡片按工作区原生路径判断是否返回当前工程，打开目标取自最近列表。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
 - `StudioGuiWindowHomePreviewModel` 区分小图、计数与不可用。真实工程超过 6 单元不投影节点 / 边；独立当前卡片取快照计数。小图仅连通单向链画箭头，其余无箭头。预览最多两行，名称省略并保留完整提示 / 辅助功能文本，窄区改计数。示例沿用标题投影，未知物流数不补造；读取 / 缓存策略保持。
 - 新建、打开、关闭读取 `ProjectSaveState`。保存、另存重试与升级确认复核工程及草稿。v4 流程计划还核对清单变更代次。建模输入按已提交值保存，取消、失败或仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
@@ -159,7 +159,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - `SelectionState`
 - `CommandHistory`
 - `SolveSessionState`
-- `SolveSnapshot`
+- `FlowResultRecord`
 
 这样做的原因：
 
@@ -187,8 +187,8 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - `WorkspaceState` 拥有当前文档、交互态、撤回历史、求解会话和快照历史
 - `FlowsheetDocument` 是用户语义提交后的真相源，也是后续 `rf-store` 的主要持久化对象
 - `CommandHistory` 只记录语义化文档命令，不吞入运行控制和纯 UI 临时行为
-- `SolveSessionState` 只描述“当前文档修订号的运行意图与运行状态”，不拥有快照实体
-- `SolveSnapshot` 是不可变结果记录，由 `WorkspaceState` 的快照历史持有
+- `SolveSessionState` 持有修订、运行状态、快照引用和诊断摘要
+- `WorkspaceState` 分别保存成功快照和失败记录
 
 ### `AppState`
 
@@ -254,7 +254,8 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - `drafts: InspectorDraftState`
 - `command_history: CommandHistory`
 - `solve_session: SolveSessionState`
-- `snapshot_history: VecDeque<SolveSnapshot>`
+- `snapshot_history: VecDeque<FlowResultRecord>`
+- `flow_failure: Option<FlowFailureRecord>`
 - `run_panel: RunPanelState`
 
 冻结边界：
@@ -307,29 +308,21 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - `status` 表示针对 `observed_revision` 的最近检查或求解状态
 - `observed_revision` 明确绑定当前会话状态所描述的文档修订号，避免状态和文档脱节
 - `pending_reason` 只解释“为什么当前修订号还需要下一次检查/求解”，不承载失败详情
-- `latest_snapshot` 只保存快照引用，不直接内嵌完整 `SolveSnapshot`
-- `latest_diagnostic` 只保存摘要；完整诊断明细进入 `SolveSnapshot`
+- `latest_snapshot` 只保存快照 ID
+- `latest_diagnostic` 保存摘要。失败详情由工作区保管
 
 ### `SolveSnapshot`
 
-建议最小字段：
-
-- `id: SolveSnapshotId`
-- `document_revision: u64`
-- `sequence: u64`
-- `status: RunStatus`
-- `summary: DiagnosticSummary`
-- `diagnostics: Vec<DiagnosticSnapshot>`
-- `steps: Vec<StepSnapshot>`
+[无回路载荷](../../crates/rf-ui/src/run.rs)含共享头部、执行步骤和单元能量衡算，见[求解快照结构](#求解快照结构)。
 
 冻结边界：
 
 - `SolveSnapshot` 一旦生成即不可变
 - `document_revision` 明确绑定该快照对应的文档修订号
-- `sequence` 用于区分同一 `document_revision` 上的多次运行
+- `sequence` 只计已接收的成功快照，可在不同分支重号
 - `summary` 是结果入口摘要，完整诊断和按步执行数据分开放在 `diagnostics` / `steps`
 - 快照实体由 `WorkspaceState.snapshot_history` 持有，并按有界窗口保留
-- 当前实现允许先由内核 `rf-solver::SolveSnapshot` 生成最小求解结果，再在 `rf-ui` 中映射为 UI 层 `SolveSnapshot`，避免 UI 层直接依赖内核内部执行细节结构
+- 宿主把无回路求解结果映射为 `FlowResultRecord::Acyclic`
 
 ## 最小状态草案
 
@@ -487,6 +480,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 pub struct SolveSnapshot {
     pub common: FlowSnapshotHeader,
     pub steps: Vec<StepSnapshot>,
+    pub energy_balances: std::collections::BTreeMap<UnitId, rf_solver::UnitEnergyBalance>,
 }
 
 pub struct StepSnapshot {
@@ -501,8 +495,8 @@ pub struct StepSnapshot {
 
 结构关系：
 
-- 快照关联冻结输入与正式计划，Current 由会话 / generation / 运行接收资格共同判定
-- 快照通过 `sequence` 区分同一修订号上的多次运行
+- 快照关联冻结输入与正式计划。只撤销待接收任务不改变已发布结果的资格
+- `sequence` 只计成功快照。分支间可能重号，输出时还要重验运行来源
 - `summary` 与 `SolveSessionState.latest_diagnostic` 共享同一摘要语义
 - 仅 Acyclic 的步骤序列表示顺序执行；其他载荷通过真实最终单元 I/O 和方法证据消费，不伪造步骤
 - 步骤内部记录单元执行结果，以及结构化输入流股 `consumed_streams` 和输出流股 `streams`
@@ -535,17 +529,15 @@ pub struct StepSnapshot {
 1. 将 `SolveSessionState.observed_revision` 绑定到当前 `FlowsheetDocument.revision`
 2. 进入结构校验和自由度检查，`RunStatus = Checking`
 3. 若可解，状态进入 `Runnable`，随后进入 `Solving`
-4. 生成新的 `SolveSnapshot` 并追加到 `snapshot_history`
-5. 依据 `snapshot_history_limit` 裁剪最旧快照
-6. 更新 `latest_snapshot`、`latest_diagnostic`，清空 `pending_reason`
-7. 更新 `RunStatus`
+4. 复核回执及载荷。成功获接收时清除失败记录，按快照更新状态、引用和摘要，清空 `pending_reason`
+5. 追加 `FlowResultRecord` 到 `snapshot_history`，按上限裁剪最旧快照
 
 ### 失败转 Hold 流
 
-当求解报错或不收敛时：
+失败回执获接收后执行以下操作。
 
-1. 记录 `DiagnosticSummary`，并尽可能生成失败快照
-2. `latest_diagnostic` 更新到当前 `observed_revision`
+1. 用 `flow_failure` 记录本次来源、诊断和可用证据，不追加成功快照
+2. 清空 `latest_snapshot`，更新 `observed_revision` 和 `latest_diagnostic`
 3. `RunStatus` 置为 `Error` 或 `Unconverged`
 4. `pending_reason` 清空
 5. `SimulationMode` 自动切换到 `Hold`
@@ -704,9 +696,7 @@ Studio 打开工程时启用 `FlowPlanSupport::MixedRecycle`，并向宿主交�
 
 ## 结果快照模型
 
-求解结果当前正式规定为独立快照，而不是直接写回文档对象。
-
-建议最小结构：
+成功结果独立于文档保存。无回路载荷包括以下结构。
 
 - `SolveSnapshot`
 - `StepSnapshot`

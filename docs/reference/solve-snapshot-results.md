@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 ## 目的
 
@@ -12,8 +12,8 @@
 - source stream、非 flash 中间流股、flash outlet、step 输入/输出的正式边界是什么
 - `comparison`、`unit-centric` 和 `diagnostic action` 这些结果消费面分别依赖什么
 - `Results` command section、palette、menu、command list 和 runtime action button 如何共享同一条定位语义
-- `StudioGuiWindowModuleResultsModel` 如何从 current-revision latest `SolveSnapshot` 派生选中单元结果
-- 当前快照文本复制 / 导出和 `SolveSnapshot` 的关系
+- `StudioGuiWindowModuleResultsModel` 如何从当前合格的 `FlowResultRecord` 派生选中单元结果
+- 当前快照文本复制 / 导出如何重验来源
 - 结果消费层不应该做哪些“二次组装”或私有状态分叉
 
 它不是运行指南，也不展开 UI 操作步骤。
@@ -126,6 +126,8 @@ H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复
 | 同会话的计划已换代或输入失效 | `Stale` 保留原来源，计划换代优先报 `PlanChanged`，其余报 `InputChanged`。手动重跑请求不改变旧来源 |
 | 其他会话、当前记录缺少来源或没有可用记录 | `Missing` 不给出数值或诊断。已失效的无来源历史记录只能报 `Stale(UnqualifiedSnapshot)`，不补认身份 |
 | 失败来源属于当前输入和计划，诊断修订匹配且摘要与已接收记录一致 | `Failed` 只给出本次诊断与来源。摘要冲突时不采用旧成功记录 |
+
+**迟到回执与过期结果回答不同的问题。** 在同一会话内，若正式输入和计划代次都已改变，[接收旧回执](../../crates/rf-app/src/flow_run.rs)先发现输入身份或修订失效，首次拒收为 `InputChanged`，重投为 `AlreadySettled`。查询此前已发布的成功快照时，计划代次不符优先返回 `Stale(PlanChanged)`。只改输入才返回 `Stale(InputChanged)`。CLI v4 的 [`reason`](headless-cli-v4-v6.md#计划修订与过期来源)描述查询时的过期原因。
 
 运行面板、Studio 控制状态与 CLI 从合格结果读取摘要，求解状态和日志分别保留。画布诊断与快捷命令只借用当前快照。CLI v1、v2 通过工作区变量查询读取当前值。历史查看不改变当前资格。见[无界面边界测试](../../crates/rf-app/tests/result_query.rs)、[面板回归](../../crates/rf-ui/src/tests/run_panel.rs)、[重开拒收](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)与[双进料跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)。
 

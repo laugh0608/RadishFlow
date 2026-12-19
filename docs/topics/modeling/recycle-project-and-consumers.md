@@ -136,7 +136,8 @@ v4 新增必填 `requiredCapabilities` 和 `simulation.steadyStatePlan`。v4 明
 | 数值成功、双资格仍有效 | 才能发布 Current | 局部收敛不等于物理准确性认证 |
 | 当前任务失败 | Failed，保留诊断 / 实际来源，不返回正式流股值 | 上游或部分块只作失败证据 |
 | 取消且输入 / 计划未变 | 不创建 Failed 或新成功；既有合格结果沿原 AF3 语义保留 | 取消本身不伪装输入变更 |
-| [计划改回旧值或分支独立应用同一配置](../variable-browser/stable-references.md#分块回流的计划代次) | 每次正式变更都会产生新代次，旧回执首次拒收为 `PlanChanged`，再次提交为 `AlreadySettled` | 计划修订、配置摘要或快照序号相同均不能证明代次相同 |
+| [计划改回旧值或分支独立应用同一配置](../variable-browser/stable-references.md#分块回流的计划代次) | 每次正式变更都会产生新代次。正式输入不变时，旧回执首次拒收为 `PlanChanged`，重投为 `AlreadySettled` | 计划修订、配置摘要或快照序号相同均不能证明代次相同 |
+| 同一会话内输入和计划都已改变 | 旧回执先因 `InputChanged` 被拒。若查询已发布的旧成功结果，过期原因为 `plan_changed` | [回执接收与结果查询](../../reference/solve-snapshot-results.md#无界面资格判定)分别检查发布资格和已有来源 |
 | 原地应用相同配置或拒绝越界预算 | 保留本次结果、待接收运行和计划重做项 | 计划修订与代次不变 |
 
 资格判断与发布保持同一独占应用借用。结果查询必须同时检查输入和计划，结果载荷种类也必须与冻结计划一致；只 revoke pending 而保留旧 Current 是不完整实现。GUI / CLI / 变量浏览器 / 复制 / 导出都从同一结果资格读取，不能各建一套模式判断。

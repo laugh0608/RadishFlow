@@ -116,7 +116,7 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 
 - `rf-ui` 先在候选流程上校验输入，相同有效值跳过提交。普通命令与检查器共用 [`FlowsheetDocument::commit_command`](app-session-ownership.md#文档提交边界)，每次提交推进一次修订并记录前后快照。
 - [撤销与重做](app-session-ownership.md#文档历史回放)由 `rf-app` 替换流程、推进修订并移动游标，不追加历史。会话事务在回放成功时撤销旧运行资格。工作区在回放前保护草稿，成功后刷新界面。
-- `FlowResultRecord` 区分无回路、分块、联立模块与 EO 载荷；按输入＋计划、会话与运行接收资格判断 Current，不能仅比较 revision。UI 和导出不重算相态 / 焓值，结果不写入工程。
+- [流程结果](../reference/solve-snapshot-results.md#方法载荷与共同入口)按方法保存无回路、分块、联立、EO、Mixed 或单气相显热回流的成功快照。失败另存诊断与来源。发布前检查回执，读取时按会话、输入、计划代次和方法重验资格。UI 和导出不重算相态或焓值，结果不写入工程。
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。
 
@@ -146,7 +146,9 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [稳定变量查询](../../crates/rf-app/src/variable_reference.rs)共用变量标识、物理量和可引用的字段范围。按文档、类型化对象和创建标识区分当前关注、已保存复制与已有引用读取。身份通过后，[宿主](../../crates/rf-ui/src/variable_browser/stable_reference.rs)再查对象是否实际提供字段。身份分配与保存、引用文本、剪贴板和 CLI 错误映射留在原入口。依赖及工程格式不变。
 
-[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。[普通目录](../topics/variable-browser/stable-references.md#普通目录的可见字段读取)按对象合并可见字段，保留组分、相态和编辑提交后的重新读取。[目录索引](../topics/variable-browser/stable-references.md#目录索引与显示切换)只读取字段元数据。显示单位与语言切换不重新枚举字段。[多流股目录](../topics/variable-browser/stable-references.md#多流股快照查找)先核对快照资格，再按需建立只在本次遍历中使用的位置索引。[CLI v3](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询)复用同一查找方式，按文档顺序只读取流股结果字段。同一请求内，[运行回执复用](../topics/variable-browser/stable-references.md#cli-v3-运行回执复用)以当前资格和实际运行身份为准。[CLI v4](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)只在计划与快照匹配时复用当前运行的无回路或分块成功结果。分块失败时，还须核对当前失败证据与报错步骤，才可复用[该次失败回执](../topics/variable-browser/stable-references.md#分块回流停供与恢复)。已完成块不单独发布。旧版 `inspect` 继续返回输入和结果。
+[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。[普通目录](../topics/variable-browser/stable-references.md#普通目录的可见字段读取)按对象合并可见字段，保留组分、相态和编辑提交后的重新读取。[目录索引](../topics/variable-browser/stable-references.md#目录索引与显示切换)只读取字段元数据。显示单位与语言切换不重新枚举字段。[多流股目录](../topics/variable-browser/stable-references.md#多流股快照查找)先核对快照资格，再按需建立只在本次遍历中使用的位置索引。
+
+[CLI v3](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询)复用同一查找方式，按文档顺序只读取流股结果字段。同一请求内，[运行回执复用](../topics/variable-browser/stable-references.md#cli-v3-运行回执复用)以当前资格和实际运行身份为准。[CLI v4](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)只在计划与快照匹配时复用当前运行的无回路或分块成功结果。分块失败时，还须核对当前失败证据与报错步骤，才可复用[该次失败回执](../topics/variable-browser/stable-references.md#分块回流停供与恢复)。已完成块不单独发布。仅 [v4 `execute`](../topics/variable-browser/stable-references.md#cli-v4-编码与写出) 使用 64 KiB 编码缓冲，每条查询仍完整输出。独立 `query` 与其他计划协议未启用回执复用，旧版 `inspect` 继续返回输入和结果。
 
 ### Rust 与 CAPE-OPEN
 
