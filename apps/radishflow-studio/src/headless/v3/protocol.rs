@@ -1,6 +1,7 @@
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::Value;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
@@ -184,11 +185,52 @@ pub struct ProjectSnapshot {
     pub in_memory_required_capabilities: Option<Value>,
 }
 
+/// Published step receipts are immutable for the remainder of this response.
+#[derive(Debug, Default)]
+pub struct StepReceipts(Vec<Rc<Value>>);
+
+impl StepReceipts {
+    pub fn push(&mut self, receipt: Value) {
+        self.0.push(Rc::new(receipt));
+    }
+
+    pub(super) fn flow_result(&self, index: usize) -> Option<FlowReceipt> {
+        let receipt = self.0.get(index)?;
+        receipt.get("result")?;
+        Some(FlowReceipt(Rc::clone(receipt)))
+    }
+}
+
+impl Serialize for StepReceipts {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter().map(Rc::as_ref))
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FlowReceipt(Rc<Value>);
+
+#[derive(Debug)]
+pub enum QueryValue {
+    Owned(Value),
+    StepResult(FlowReceipt),
+}
+
+impl Serialize for QueryValue {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let value = match self {
+            Self::Owned(value) => value,
+            Self::StepResult(receipt) => &receipt.0["result"],
+        };
+        value.serialize(serializer)
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct QueryReply {
     pub id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub value: Option<Value>,
+    pub value: Option<QueryValue>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<Failure>,
 }
@@ -197,7 +239,7 @@ pub struct Response {
     pub schema_version: u32,
     pub status: Status,
     pub project: Option<ProjectSnapshot>,
-    pub steps: Vec<Value>,
+    pub steps: StepReceipts,
     pub queries: Vec<QueryReply>,
     pub error: Option<Failure>,
 }
@@ -207,7 +249,7 @@ impl Default for Response {
             schema_version: 3,
             status: Status::Ok,
             project: None,
-            steps: Vec::new(),
+            steps: StepReceipts::default(),
             queries: Vec::new(),
             error: None,
         }

@@ -195,7 +195,7 @@ AF4c-1 已提供 `radishflow-studio --headless query request.json`；不需要�
 | actions | scope 必填；返回领域动作描述及适配器 callable；已覆盖本批正式输入、检查、同步计算和 C1 采纳 |
 | results | scope 为 flow，或精确 task / case 对象；返回 Current / Stale / Missing / Failed 资格与实际来源，仅 Current 返回数值 |
 
-流程 [`results`](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询) 仅在 `current` 时包含 `fields`，按工程流股顺序列出各流股 `fields` 查询中 `section = results` 的字段。运行后再修改正式输入，原步骤保留执行时的结果，后续过期查询不返回 `fields`。
+流程 [`results`](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询) 仅在 `current` 时包含 `fields`，按工程流股顺序列出各流股 `fields` 查询中 `section = results` 的字段。运行后再修改正式输入，原步骤保留执行时的结果，后续过期查询不返回 `fields`。同一修订多次运行时，以当前结果来源中的 `execution.step` 识别运行。[重复查询](../topics/variable-browser/stable-references.md#cli-v3-运行回执复用)按请求顺序各自返回完整内容。
 
 对象 target 为单一枚举对象：`{"unit":{"id":"u"}}`、`{"stream":{"id":"s"}}`、`{"equipment":{"id":"t"}}`、`{"case":{"task":{"id":"t"},"case":{"id":"c"}}}`、`{"geometry":{"id":"t"}}`、`{"basis":{"id":"b"}}`、`{"source":{"id":"src"}}`。scope 是 `"project"`（根动作发现）、`"flow"` 或 `{"object": target}`；单独 query 不存在前序动作输出，步骤引用会明确失败。
 

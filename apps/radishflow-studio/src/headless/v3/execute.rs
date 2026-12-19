@@ -135,7 +135,22 @@ fn execute_v3(path: &Path, bytes: &[u8], response: &mut Response) -> Result<(), 
             }
         },
     );
+    // v3 publishes the same flow projection in the receipt and in results
+    // queries. Resolve it once, after all steps, while the workspace is read-only.
+    let current = std::cell::OnceCell::new();
     for q in &request.queries {
+        if matches!(q.query, QueryKind::Results { scope: Scope::Flow })
+            && let Some(receipt) = current.get_or_init(|| {
+                current_flow_receipt(&app, &executions, &request.steps, &response.steps)
+            })
+        {
+            response.queries.push(QueryReply {
+                id: q.id.clone(),
+                value: Some(QueryValue::StepResult(receipt.clone())),
+                error: None,
+            });
+            continue;
+        }
         query::push_reply(
             &q.id,
             query::editable(&app, &q.query, &refs, &executions),
@@ -144,6 +159,26 @@ fn execute_v3(path: &Path, bytes: &[u8], response: &mut Response) -> Result<(), 
     }
     Ok(())
 }
+
+fn current_flow_receipt(
+    app: &rf_ui::AppState,
+    executions: &Executions,
+    steps: &[Step],
+    receipts: &StepReceipts,
+) -> Option<FlowReceipt> {
+    let rf_ui::result_query::FlowResultView::Current { origin, .. } = app.workspace.flow_result()
+    else {
+        return None;
+    };
+    let run = origin.execution()?;
+    let id = executions.step(&crate::StudioRunId::Flow(run.run_id.clone()))?;
+    // The engine publishes an ordered prefix, with one receipt per attempted step.
+    let index = steps
+        .iter()
+        .position(|step| step.id == id && matches!(step.action, Action::RunFlow { .. }))?;
+    receipts.flow_result(index)
+}
+
 pub(in crate::headless) fn step_action(
     app: &mut rf_ui::AppState,
     step: &Step,

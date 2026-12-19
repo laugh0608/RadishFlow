@@ -172,6 +172,16 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 - CLI 逐项调用 [`flow_field`](../../../apps/radishflow-studio/src/headless/v3/query.rs)，无效值仍隐藏。生成的 JSON 字段数组直接移入回执。[旧版 `inspect`](../../../apps/radishflow-studio/src/headless/mod.rs)继续用完整搜索返回输入和结果。
 - [进程测试](../../../apps/radishflow-studio/tests/headless_cli/v3.rs)对照公开示例四条流股的逐对象字段、运行回执和查询。求解后修改闪蒸温度，原回执不变，查询保留原来源并撤下字段。[本机测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v3-当前结果查询)单独记录字段构造、回执组装及编码，未设置时限。
 
+### CLI v3 运行回执复用
+
+`execute` 中的 `run_flow` 已输出完整结果，步骤后的同一份 `results / flow` 查询可以读取该回执。复用范围只在本次 v3 请求内。
+
+1. [执行入口](../../../apps/radishflow-studio/src/headless/v3/execute.rs)完成全部已执行步骤后，首次遇到流程结果查询时检查工作区资格。只对 `Current` 且有执行证据的结果，用实际运行 ID 找到本次请求内的 `run_flow` 步骤。[执行器](../../../apps/radishflow-studio/src/headless/engine.rs)按顺序发布已尝试步骤的回执，遇到失败即停止。不能按修订号推断来源，同一修订可多次求解。
+2. [响应](../../../apps/radishflow-studio/src/headless/v3/protocol.rs)持有不可变步骤回执。后续只读查询共享已核对的回执，序列化时只读取其中的 `result`。每个查询仍有各自的 ID、位置和完整输出。普通查询保持原路径，单项报错不阻止后续成功项。
+3. 过期、失败、缺失或无法绑定本次执行时，按[工作区现状](../../../apps/radishflow-studio/src/headless/v3/results.rs)生成查询结果，早先步骤的回执保持原样。独立 `query`、设备结果与其他协议没有启用这项复用。
+
+[本机进程测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v3-运行回执复用)覆盖 0、1、4 次附加查询。共享减少内存中的重复字段，输出字节数不变。[进程回归](../../../apps/radishflow-studio/tests/headless_cli/v3.rs)覆盖同修订复算、运行后改输入、复算成功和失败、混合查询与错误顺序。
+
 ## 接下来的事项
 
 - [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)、双进料工程及关注行对照通过，保留原有 `rfvar:1`、文件和 CLI 协议。
@@ -179,4 +189,5 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 - [x] [目录索引与显示切换](#目录索引与显示切换)已按元数据读取。单位和语言切换不重建目录。
 - [x] [多流股快照查找](#多流股快照查找)已按目录规模选择查找方式，可见行不另建全量索引。
 - [x] [CLI v3 当前结果查询](#cli-v3-当前结果查询)只生成结果字段，保留原顺序和资格判断。
-- [ ] 核查 CLI v3 整次执行的开销。对同一工程分别只保留[运行回执](../../../apps/radishflow-studio/src/headless/v3/runs.rs)、追加一次及多次[流程结果查询](../../../apps/radishflow-studio/src/headless/v3/execute.rs)。分开记录求解、回执构造、[最终编码与写出](../../../apps/radishflow-studio/src/headless/v3/mod.rs)、输出字节数和峰值内存。用运行后编辑、失败及再次求解检查每次查询的资格与来源。依据实际占比决定是否继续优化，保留现有协议和输出顺序。
+- [x] [CLI v3 运行回执复用](#cli-v3-运行回执复用)已按实际运行身份对照整次执行的耗时、峰值内存和输出。
+- [ ] 核查 [CLI v4 运行回执](../../../apps/radishflow-studio/src/headless/planned.rs)。使用物性资源的运行先经 [v3 执行入口](../../../apps/radishflow-studio/src/headless/v3/runs.rs)构造旧版结果，再由 [v4](../../../apps/radishflow-studio/src/headless/v4/results.rs)覆盖。用无回路、分块回流及失败样本计数并核对输出，优先消除同一步骤内被覆盖的构造。保留输入与计划修订检查、能力拒绝、策略专有字段和诊断。其他版本按各自契约验证。

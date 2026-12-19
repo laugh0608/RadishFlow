@@ -275,7 +275,7 @@ pub(super) fn reply_queries(
         let reply = match resolve(&query.query) {
             Ok(value) => QueryReply {
                 id: query.id.clone(),
-                value: Some(value),
+                value: Some(QueryValue::Owned(value)),
                 error: None,
             },
             Err(mut error) => {

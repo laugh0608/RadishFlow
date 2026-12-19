@@ -472,7 +472,7 @@ fn queries<P: PlanProtocol>(
         };
         response.queries.push(old::protocol::QueryReply {
             id: query.id.clone(),
-            value,
+            value: value.map(old::protocol::QueryValue::Owned),
             error,
         });
     }
