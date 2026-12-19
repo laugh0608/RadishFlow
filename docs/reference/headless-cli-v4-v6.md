@@ -90,6 +90,17 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 `project.flow_revision` 仍是文件入口修订 2。写入后看该步的 `after_revision`，运行来源看 `result.origin` 和字段的 `variable.source`。若跳过 `higher`，改回后仍须复算，最终序号为 2。详见[请求内编辑对照](../topics/variable-browser/stable-references.md#双进料请求内编辑与复算)。
 
+### 进料写入被拒
+
+在上例把 B 改到 7 mol/s 后，内存修订为 3。紧接着写入或在 `higher` 之后写入，均按下表返回。修订检查先于流量校验。
+
+| 写入的 `expected_revision` | B 流量（mol/s） | 退出码与 `status` | 步骤首错 |
+| ---: | ---: | --- | --- |
+| 2 | 9 或 −1 | 2 · `error` | `record_conflict`，文档修订预期 2，实际 3 |
+| 3 | −1 | 3 · `blocked` | `action_rejected`，`details.reason=invalid_input` |
+
+拒绝步骤返回 `outcome=rejected`，其 `error` 与顶层首错一致。后续运行和写入不会执行，也没有回执。`queries` 仍按顺序执行，查询不存在的流股只在该项报告 `object_missing`。先前未复算时仍为 `stale`，已复算时仍能读取 `higher` 的当前结果。新请求从磁盘工程开始。详见[双进料写入被拒](../topics/variable-browser/stable-references.md#双进料写入被拒)。
+
 ### 闪蒸后混合的无回路结果
 
 [工程 v2 示例](../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)使用默认无回路计划。[CLI v4 请求模板](../../examples/automation/run-feed-flash-mixer-v4.request.template.json)指定工程修订 2、计划修订 0。复制模板，将 `flow_resources` 指向有效的二元烃 Lite 缓存和索引。相对路径以请求文件所在目录为准。对照另存的文件时，用 `query` 获取该文件的工程身份、原始字节 SHA-256 和修订，再更新请求。

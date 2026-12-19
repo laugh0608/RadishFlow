@@ -92,13 +92,13 @@ fn run_studio(f: &Fixture) -> AppState {
     app
 }
 
-fn run_studio_worker(
+fn submit_studio_worker(
     f: &Fixture,
     owner: &mut WorkspaceRunOwner,
     app: &mut AppState,
-) -> WorkspaceRunSummary {
+) -> WorkspaceRunSubmission {
     let index = rf_store::read_auth_cache_index(f.root.join("index.json")).unwrap();
-    let submission = owner
+    owner
         .submit_cached(
             app,
             PropertyPackageCacheRoot::persistent(f.root.join("cache")),
@@ -109,7 +109,15 @@ fn run_studio_worker(
             ),
             SystemTime::now(),
         )
-        .unwrap();
+        .unwrap()
+}
+
+fn run_studio_worker(
+    f: &Fixture,
+    owner: &mut WorkspaceRunOwner,
+    app: &mut AppState,
+) -> WorkspaceRunSummary {
+    let submission = submit_studio_worker(f, owner, app);
     let WorkspaceRunSubmission::Accepted(id) = submission else {
         panic!("expected an accepted worker, got {submission:?}");
     };

@@ -6,6 +6,9 @@ use rf_ui::variable_browser::{
     VariableSection, VariableValue,
 };
 
+#[path = "dual_feed/rejected_writes.rs"]
+mod rejected_writes;
+
 const SAVED: &[u8] = include_bytes!("../../fixtures/dual-feed-r2.rfproj.json");
 const DOCUMENT: &str = "example-feed-mixer-flash-binary-hydrocarbon";
 const RESULT_FIELD_COUNT: usize = 45;
