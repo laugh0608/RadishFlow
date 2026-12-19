@@ -359,6 +359,30 @@ mod stream_variables {
         }
     }
 
+    fn assert_catalog_matches_values(doc: &FlowsheetDocument, results: &StreamResults<'_, Header>) {
+        use rf_app::variable_reference::{VariableField, VariableSection};
+        for stream in ["s", "absent"] {
+            let id = StreamId::new(stream);
+            let mut keys = Vec::new();
+            doc.visit_stream_field_keys(&id, results, |section, field| {
+                keys.push((section, VariableField::from(field)));
+            });
+            let mut values = Vec::new();
+            doc.visit_stream_variables(&id, results, |field, _, source| {
+                let section = match source {
+                    ValueSource::DocumentInput | ValueSource::StreamTemplate => {
+                        VariableSection::Inputs
+                    }
+                    ValueSource::SolveResult { .. } | ValueSource::NoResult => {
+                        VariableSection::Results
+                    }
+                };
+                values.push((section, VariableField::from(field)));
+            });
+            assert_eq!(keys, values);
+        }
+    }
+
     #[test]
     fn inputs_keep_project_order_extra_components_and_the_difference_between_missing_and_zero() {
         let mut doc = document(7);
@@ -371,6 +395,7 @@ mod stream_variables {
         flow.insert_stream(stream).unwrap();
         let mut fractions = vec![];
         let results = StreamResults::<Header>::from_snapshots(7, None, None);
+        assert_catalog_matches_values(&doc, &results);
         doc.visit_stream_variables(&"s".into(), &results, |field, value, source| {
             if let StreamField::MoleFraction(component) = field {
                 fractions.push((component.to_owned(), value, source));
@@ -417,6 +442,7 @@ mod stream_variables {
         session.complete_with_snapshot(&history[0]);
         let query = |input| session.flow_result(input, &history, None, |_| true);
         let read = |results| {
+            assert_catalog_matches_values(&doc, &results);
             let mut values = Vec::new();
             doc.visit_stream_variables(&"s".into(), &results, |_, value, source| {
                 if !matches!(source, ValueSource::DocumentInput) {

@@ -143,8 +143,19 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 
 [可见行回归](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/tests/viewport.rs)覆盖跨对象滚动、切换选中项、筛选、显示单位和快照替换。[编辑回归](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/editing/tests/keyboard.rs)覆盖草稿与提交当帧的读数。[周志](../../devlogs/2026-12/2026-W51.md#2026-12-19-普通目录可见字段)记录枚举次数和测量范围。
 
+### 目录索引与显示切换
+
+[目录索引](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/projection.rs)只保存对象、字段、分区、物理量和搜索文本。显示与复制所用的值仍由当前工作区提供。建立索引时不构造完整变量描述，不解析设备输入绑定，也不保存字段值、写入资格或结果载荷。
+
+- [应用层](../../../crates/rf-app/src/stream_query.rs)的字段键与数值查询共用流股字段顺序和快照选择。仅取键时跳过组成数值查找。当前及可追溯的过期快照保留相态字段，失败或缺少快照时不借用旧相态。
+- [`ProjectQuery::field_catalog`](../../../crates/rf-ui/src/project_query/fields.rs)按对象顺序枚举元数据。一次遍历只收集一次非 Feed 出口绑定。流股名称始终为输入，只有对应的规格输入标为模板。设备与工程基础沿用完整查询的字段和物理量。
+- 正式输入或流程结果上下文变化时重建目录。中英文标签和 SI 符号始终可检索。切换显示单位只更新单位匹配与筛选，撤下已不用的显示符号。切换语言只更新当前标签和换行高度。用户仅改搜索词时不重新枚举字段。
+
+[索引回归](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/tests/index.rs)对照完整查询，覆盖单位与语言来回切换、结果过期及同输入再次运行。[测量记录](../../devlogs/2026-12/2026-W51.md#2026-12-19-变量目录索引重建)分开列出索引刷新和筛选耗时。
+
 ## 接下来的事项
 
 - [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)、双进料工程及关注行对照通过，保留原有 `rfvar:1`、文件和 CLI 协议。
 - [x] [普通目录的可见字段读取](#普通目录的可见字段读取)已按对象合并，保留编辑提交后的重新读取。
-- [ ] 核查 [`BrowserIndex::refresh`](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/projection.rs) 重建检索索引时的开销。用[已有大工程测试](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/tests.rs)和带相态的流股区分首次打开、仅筛选、单位或语言切换、重新求解。分别测量字段描述构造次数与耗时，再判断是否值得单独读取元数据。保持搜索、排序、模板分区和结果资格，不跨帧缓存值。
+- [x] [目录索引与显示切换](#目录索引与显示切换)已按元数据读取。单位和语言切换不重建目录。
+- [ ] 核查[多流股快照查找](../../../crates/rf-ui/src/result_query.rs)的开销。现有大工程样本没有求解结果，带相态样本只有少量流股。用同一批流股对照无结果、当前、过期与替换快照，分开记录字段键枚举和可见值读取的查找次数、耗时。只在实测有收益时考虑调整查找方式，保持缺失结果、重复 ID 和快照资格的原有语义。

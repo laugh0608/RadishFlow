@@ -284,6 +284,14 @@ fn filtered_reads_match_the_full_catalog_including_components_and_phases() {
     let check = |browser: VariableBrowser<'_>| {
         for object in browser.objects() {
             let all = browser.variables(&object.id).unwrap();
+            let mut keys = Vec::new();
+            browser.visit_field_keys(&object.id, |section, field| keys.push((section, field)));
+            assert_eq!(
+                keys,
+                all.iter()
+                    .map(|row| (row.id.section, row.id.field.clone()))
+                    .collect::<Vec<_>>()
+            );
             for row in &all {
                 assert_eq!(&browser.read(&row.id).unwrap(), row);
             }

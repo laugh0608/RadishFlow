@@ -273,3 +273,26 @@ fn grouped_fields_preserve_single_read_order_errors_and_duplicates() {
         }
     }
 }
+
+#[test]
+fn catalog_matches_object_order_and_engineering_quantities_without_resolving_bindings() {
+    let app = app();
+    let query = ProjectQuery::new(&app.workspace);
+    let objects = query.objects();
+    let catalog: Vec<_> = query.field_catalog().collect();
+    assert_eq!(catalog.len(), objects.len());
+    for ((object, metadata), expected) in catalog.into_iter().zip(objects) {
+        assert_eq!(object, expected);
+        let fields = query.fields(&object.reference).unwrap();
+        assert_eq!(metadata.len(), fields.len());
+        for (entry, row) in metadata.into_iter().zip(fields) {
+            assert_eq!(entry.field, row.field);
+            assert!(!entry.is_stream_template);
+            let quantity = match row.value {
+                ProjectFieldValue::Engineering(v) => Some(v.quantity),
+                ProjectFieldValue::Flow(v) => v.quantity,
+            };
+            assert_eq!(entry.quantity, quantity);
+        }
+    }
+}

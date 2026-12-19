@@ -1,6 +1,8 @@
 use super::*;
 use crate::SolveSnapshotId;
-use crate::state::unit_inputs::{unit_outlet_pressure_cannot_exceed_inlet, unit_variables};
+use crate::state::unit_inputs::{
+    unit_input_fields, unit_outlet_pressure_cannot_exceed_inlet, unit_variables,
+};
 use rf_app::stream_query::StreamValue;
 use rf_app::{UnitInputField, UnitInputValue};
 use rf_types::units::{ConversionError, DisplayUnitSet, MeasurementUnit, QuantityKind};
@@ -96,6 +98,29 @@ impl VariableDescriptor {
 }
 
 impl VariableBrowser<'_> {
+    /// Keys of an object from the current catalog, without building constraints,
+    /// display labels, editable values or snapshot provenance for every field.
+    pub(crate) fn visit_field_keys(
+        &self,
+        object: &ObjectId,
+        mut emit: impl FnMut(VariableSection, VariableField),
+    ) {
+        emit(VariableSection::Inputs, VariableField::Name);
+        match object {
+            ObjectId::Unit(id) => {
+                for field in unit_input_fields(&self.document.flowsheet.units[id]) {
+                    emit(VariableSection::Inputs, field.into());
+                }
+            }
+            ObjectId::Stream(id) => {
+                self.document
+                    .visit_stream_field_keys(id, &self.results, |section, field| {
+                        emit(section, field.into());
+                    });
+            }
+        }
+    }
+
     pub fn variables(&self, object: &ObjectId) -> Result<Vec<VariableDescriptor>, BrowseError> {
         self.selected_variables(object, |_, _| true)
     }

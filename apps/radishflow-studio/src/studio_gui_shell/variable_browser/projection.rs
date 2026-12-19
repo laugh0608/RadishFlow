@@ -1,5 +1,5 @@
 use super::*;
-use rf_types::units::DisplayUnitSet;
+use rf_types::units::{DisplayUnitSet, QuantityKind};
 use rf_ui::project_query::*;
 use rf_ui::result_query::{FlowResultView, ResultStatus};
 use rf_ui::variable_browser::{
@@ -31,6 +31,7 @@ pub(super) struct BrowserEntry {
     pub label: String,
     pub section: RowSection,
     search: String,
+    quantity: Option<QuantityKind>,
 }
 
 /// Only identities and searchable metadata, never a value/snapshot copy.
@@ -42,7 +43,7 @@ pub(super) struct BrowserIndex {
     pub generation: u64,
     input: Option<ProjectInputContext>,
     result: Option<radishflow_studio::FlowResultReview>,
-    units: Option<DisplayUnitSet>,
+    units: DisplayUnitSet,
     locale: Option<StudioShellLocale>,
     filter: Option<(String, SectionFilter, Option<ProjectObjectRef>)>,
     #[cfg(test)]
@@ -59,14 +60,28 @@ impl BrowserIndex {
             .as_ref()
             .is_some_and(|c| c.validate(workspace).is_ok())
             && self.result.as_ref() == Some(&result)
-            && self.units.as_ref() == Some(units)
-            && self.locale == Some(locale)
         {
+            // Both languages and canonical units are always searchable. Changing
+            // presentation cannot change the identity or order of a field.
+            if self.units != *units {
+                self.units = units.clone();
+                self.filter = None;
+            }
+            if self.locale != Some(locale) {
+                for entry in &mut self.entries {
+                    entry.label = match &entry.target.field {
+                        Some(field) => field_label(field, locale),
+                        None => tr(locale, "对象详情", "Object details").into(),
+                    };
+                }
+                self.locale = Some(locale);
+                self.generation += 1; // Wrapped row heights depend on the active labels.
+            }
             return;
         }
-        self.objects = query.objects();
+        self.objects.clear();
         self.entries.clear();
-        for (object_index, object) in self.objects.iter().enumerate() {
+        for (object_index, (object, fields)) in query.field_catalog().enumerate() {
             let identity = object_identity(&object.reference.object);
             let parent = object
                 .parent
@@ -89,28 +104,28 @@ impl BrowserIndex {
                     RowSection::Record
                 },
                 search: object_search.clone(),
+                quantity: None,
             });
-            for field in query
-                .fields(&object.reference)
-                .expect("enumerated object exists")
-            {
-                let (section, quantity) = match &field.value {
-                    ProjectFieldValue::Flow(v) => (flow_section(v), v.quantity),
-                    ProjectFieldValue::Engineering(v) => (RowSection::Input, Some(v.quantity)),
+            for field in fields {
+                let section = match &field.field {
+                    ProjectField::Flow {
+                        section: VariableSection::Results,
+                        ..
+                    } => RowSection::Result,
+                    _ if field.is_stream_template => RowSection::Template,
+                    _ => RowSection::Input,
                 };
-                let label = field_label(&field.field, locale);
-                let unit = quantity
-                    .map(|q| units.unit_for(q).definition().symbol)
-                    .unwrap_or("");
-                let canonical = quantity
+                let en = field_label(&field.field, StudioShellLocale::En);
+                let zh = field_label(&field.field, StudioShellLocale::ZhCn);
+                let canonical = field
+                    .quantity
                     .map(|q| q.definition().canonical_unit.definition().symbol)
                     .unwrap_or("");
-                let search = format!(
-                    "{object_search} {label} {} {} {unit} {canonical}",
-                    field_label(&field.field, StudioShellLocale::En),
-                    field_label(&field.field, StudioShellLocale::ZhCn)
-                )
-                .to_lowercase();
+                let search = format!("{object_search} {en} {zh} {canonical}").to_lowercase();
+                let label = match locale {
+                    StudioShellLocale::En => en,
+                    StudioShellLocale::ZhCn => zh,
+                };
                 self.entries.push(BrowserEntry {
                     target: BrowserSelection {
                         object: object.reference.clone(),
@@ -120,12 +135,14 @@ impl BrowserIndex {
                     label,
                     section,
                     search,
+                    quantity: field.quantity,
                 });
             }
+            self.objects.push(object);
         }
         self.input = Some(query.input_context());
         self.result = Some(result);
-        self.units = Some(units.clone());
+        self.units = units.clone();
         self.locale = Some(locale);
         self.filter = None;
         #[cfg(test)]
@@ -144,6 +161,20 @@ impl BrowserIndex {
         if self.filter.as_ref() == Some(&key) {
             return;
         }
+        // Resolve display symbols once per search term, not once per row.
+        let terms: Vec<_> = key
+            .0
+            .split_whitespace()
+            .map(|word| {
+                let quantities: Vec<_> = self
+                    .units
+                    .entries()
+                    .filter(|(_, unit)| unit.definition().symbol.to_lowercase().contains(word))
+                    .map(|(quantity, _)| quantity)
+                    .collect();
+                (word, quantities)
+            })
+            .collect();
         self.visible = self
             .entries
             .iter()
@@ -161,7 +192,10 @@ impl BrowserIndex {
                 };
                 in_scope
                     && in_section
-                    && key.0.split_whitespace().all(|word| e.search.contains(word))
+                    && terms.iter().all(|(word, quantities)| {
+                        e.search.contains(*word)
+                            || e.quantity.is_some_and(|q| quantities.contains(&q))
+                    })
             })
             .map(|(i, _)| i)
             .collect();
@@ -199,16 +233,6 @@ impl BrowserIndex {
             }
         }
         reads
-    }
-}
-
-fn flow_section(v: &rf_ui::variable_browser::VariableDescriptor) -> RowSection {
-    if v.id.section == VariableSection::Results {
-        RowSection::Result
-    } else if v.source == ValueSource::StreamTemplate {
-        RowSection::Template
-    } else {
-        RowSection::Input
     }
 }
 
