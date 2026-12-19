@@ -3,7 +3,7 @@ use rf_types::units::DisplayUnitSet;
 use rf_ui::project_query::*;
 use rf_ui::result_query::{FlowResultView, ResultStatus};
 use rf_ui::variable_browser::{
-    ValueSource, ValueState, VariableField, VariableSection, VariableValue,
+    ValueSource, ValueState, VariableDescriptor, VariableField, VariableSection, VariableValue,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,6 +180,7 @@ fn flow_section(v: &rf_ui::variable_browser::VariableDescriptor) -> RowSection {
     }
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct BrowserRead {
     pub value: String,
     pub status: String,
@@ -202,60 +203,28 @@ pub(super) fn read_selection(
     let row = query
         .read_field(&selection.object, field)
         .map_err(|e| query_error(&e, locale))?;
-    let units = workspace.project_presentation.display_units();
-    let mut read = BrowserRead {
-        value: String::new(),
-        status: String::new(),
-        canonical: None,
-        source: String::new(),
-        copy: None,
-        error: false,
-        explanation: String::new(),
+    let v = match row.value {
+        ProjectFieldValue::Flow(v) => return Ok(flow_read(workspace, &v, locale)),
+        ProjectFieldValue::Engineering(v) => v,
     };
-    match row.value {
-        ProjectFieldValue::Flow(v) => {
-            read.explanation = v.note.into();
-            if let Some(c) = v.constraint {
-                read.explanation.push_str(&format!(
-                    "\n{}: x {} {}{} {}",
-                    tr(locale, "约束（SI）", "Constraint (SI)"),
-                    if c.minimum_inclusive { ">=" } else { ">" },
-                    c.minimum,
-                    c.maximum.map(|m| format!(", x <= {m}")).unwrap_or_default(),
-                    v.unit_symbol()
-                ));
-            }
-            let result_status = workspace.flow_result().status();
-            let is_result = v.id.section == VariableSection::Results;
-            let current = !is_result || result_status == ResultStatus::Current;
-            read.status = if is_result && !current {
-                result_label(result_status, locale).into()
-            } else {
-                match v.state {
-                    ValueState::Valid if is_result => tr(locale, "当前", "Current"),
-                    ValueState::Valid => tr(locale, "已指定", "Specified"),
-                    ValueState::Invalid => tr(locale, "无效输入", "Invalid input"),
-                    ValueState::Unspecified => tr(locale, "未指定", "Unspecified"),
-                    ValueState::Missing => tr(locale, "缺少结果", "Missing value"),
-                    ValueState::Stale => tr(locale, "已过期", "Stale"),
-                }
-                .into()
-            };
-            read.error = v.state == ValueState::Invalid
-                || (is_result && result_status == ResultStatus::Failed);
-            let display = if current {
-                v.display_value(units)
-            } else {
-                Ok(v.quantity
-                    .map(|q| format!("— {}", units.unit_for(q).definition().symbol))
-                    .unwrap_or_else(|| "—".into()))
-            };
-            match display {
+    let units = workspace.project_presentation.display_units();
+    let mut read = BrowserRead::default();
+    let unit = units.unit_for(v.quantity);
+    match v.state {
+        EngineeringQuantityState::Value {
+            value_si,
+            source,
+            origin,
+        } => {
+            read.canonical = Some(format!(
+                "{value_si} {}",
+                v.quantity.definition().canonical_unit.definition().symbol
+            ));
+            match rf_ui::format_quantity(value_si, v.quantity, unit) {
                 Ok(value) => {
-                    if current && v.state == ValueState::Valid && v.value.is_some() {
-                        read.copy = Some(value.clone());
-                    }
+                    read.copy = Some(value.clone());
                     read.value = value;
+                    read.status = tr(locale, "已指定", "Specified").into();
                 }
                 Err(e) => {
                     read.value = tr(locale, "无法转换", "Conversion failed").into();
@@ -263,92 +232,127 @@ pub(super) fn read_selection(
                     read.error = true;
                 }
             }
-            if current && let Some(value) = &v.value {
-                read.canonical = Some(match value {
-                    VariableValue::Number(value) => format!("{value} {}", v.unit_symbol()),
-                    VariableValue::Text(value) => value.clone(),
-                });
-            }
-            read.source = match &v.source {
-                ValueSource::DocumentInput => {
-                    tr(locale, "已提交工程输入", "Committed project input").into()
+            use rf_model::engineering::BindingOrigin;
+            let origin = match origin {
+                BindingOrigin::Direct => tr(locale, "直接输入", "Direct input").to_string(),
+                BindingOrigin::Basis(b) => {
+                    format!("{}: {}", tr(locale, "工程基础", "Basis"), b.name)
                 }
-                ValueSource::StreamTemplate => tr(
-                    locale,
-                    "流股模板；不是计算结果",
-                    "Stream template; not a calculation result",
-                )
-                .into(),
-                ValueSource::SolveResult {
-                    snapshot,
-                    revision,
-                    sequence,
-                } => format!(
-                    "{} {snapshot} · r{revision} · #{sequence}",
-                    tr(locale, "快照", "Snapshot")
+                BindingOrigin::Override { basis, reason } => format!(
+                    "{}: {} · {reason}",
+                    tr(locale, "局部覆盖", "Override"),
+                    basis.name
                 ),
-                ValueSource::NoResult => tr(locale, "尚无可读快照", "No readable snapshot").into(),
             };
-            if is_result && let FlowResultView::Failed { diagnostic, .. } = workspace.flow_result()
-            {
-                read.source = diagnostic.primary_message.clone();
-            }
+            read.source = format!(
+                "{origin}\n{} · {}\n{}",
+                source.title, source.id, source.reference
+            );
         }
-        ProjectFieldValue::Engineering(v) => {
-            let unit = units.unit_for(v.quantity);
-            match v.state {
-                EngineeringQuantityState::Value {
-                    value_si,
-                    source,
-                    origin,
-                } => {
-                    read.canonical = Some(format!(
-                        "{value_si} {}",
-                        v.quantity.definition().canonical_unit.definition().symbol
-                    ));
-                    match rf_ui::format_quantity(value_si, v.quantity, unit) {
-                        Ok(value) => {
-                            read.copy = Some(value.clone());
-                            read.value = value;
-                            read.status = tr(locale, "已指定", "Specified").into();
-                        }
-                        Err(e) => {
-                            read.value = tr(locale, "无法转换", "Conversion failed").into();
-                            read.status = e.to_string();
-                            read.error = true;
-                        }
-                    }
-                    use rf_model::engineering::BindingOrigin;
-                    let origin = match origin {
-                        BindingOrigin::Direct => tr(locale, "直接输入", "Direct input").to_string(),
-                        BindingOrigin::Basis(b) => {
-                            format!("{}: {}", tr(locale, "工程基础", "Basis"), b.name)
-                        }
-                        BindingOrigin::Override { basis, reason } => format!(
-                            "{}: {} · {reason}",
-                            tr(locale, "局部覆盖", "Override"),
-                            basis.name
-                        ),
-                    };
-                    read.source = format!(
-                        "{origin}\n{} · {}\n{}",
-                        source.title, source.id, source.reference
-                    );
-                }
-                EngineeringQuantityState::Unspecified => {
-                    read.value = format!("— {}", unit.definition().symbol);
-                    read.status = tr(locale, "未指定", "Unspecified").into();
-                }
-                EngineeringQuantityState::Invalid(error) => {
-                    read.value = "—".into();
-                    read.status = tr(locale, "绑定无效", "Invalid binding").into();
-                    read.source = format!("{error:?}");
-                    read.error = true;
-                }
-            }
+        EngineeringQuantityState::Unspecified => {
+            read.value = format!("— {}", unit.definition().symbol);
+            read.status = tr(locale, "未指定", "Unspecified").into();
+        }
+        EngineeringQuantityState::Invalid(error) => {
+            read.value = "—".into();
+            read.status = tr(locale, "绑定无效", "Invalid binding").into();
+            read.source = format!("{error:?}");
+            read.error = true;
         }
     }
     Ok(read)
+}
+
+/// Format a qualified field without looking up its value again.
+pub(super) fn flow_read(
+    workspace: &rf_ui::WorkspaceState,
+    v: &VariableDescriptor,
+    locale: StudioShellLocale,
+) -> BrowserRead {
+    let units = workspace.project_presentation.display_units();
+    let mut read = BrowserRead {
+        explanation: v.note.into(),
+        ..Default::default()
+    };
+    if let Some(c) = v.constraint {
+        read.explanation.push_str(&format!(
+            "\n{}: x {} {}{} {}",
+            tr(locale, "约束（SI）", "Constraint (SI)"),
+            if c.minimum_inclusive { ">=" } else { ">" },
+            c.minimum,
+            c.maximum.map(|m| format!(", x <= {m}")).unwrap_or_default(),
+            v.unit_symbol()
+        ));
+    }
+    let result = workspace.flow_result();
+    let result_status = result.status();
+    let is_result = v.id.section == VariableSection::Results;
+    let current = !is_result || result_status == ResultStatus::Current;
+    read.status = if is_result && !current {
+        result_label(result_status, locale).into()
+    } else {
+        match v.state {
+            ValueState::Valid if is_result => tr(locale, "当前", "Current"),
+            ValueState::Valid => tr(locale, "已指定", "Specified"),
+            ValueState::Invalid => tr(locale, "无效输入", "Invalid input"),
+            ValueState::Unspecified => tr(locale, "未指定", "Unspecified"),
+            ValueState::Missing => tr(locale, "缺少结果", "Missing value"),
+            ValueState::Stale => tr(locale, "已过期", "Stale"),
+        }
+        .into()
+    };
+    read.error =
+        v.state == ValueState::Invalid || (is_result && result_status == ResultStatus::Failed);
+    let display = if current {
+        v.display_value(units)
+    } else {
+        Ok(v.quantity
+            .map(|q| format!("— {}", units.unit_for(q).definition().symbol))
+            .unwrap_or_else(|| "—".into()))
+    };
+    match display {
+        Ok(value) => {
+            if current && v.state == ValueState::Valid && v.value.is_some() {
+                read.copy = Some(value.clone());
+            }
+            read.value = value;
+        }
+        Err(e) => {
+            read.value = tr(locale, "无法转换", "Conversion failed").into();
+            read.status = e.to_string();
+            read.error = true;
+        }
+    }
+    if current && let Some(value) = &v.value {
+        read.canonical = Some(match value {
+            VariableValue::Number(value) => format!("{value} {}", v.unit_symbol()),
+            VariableValue::Text(value) => value.clone(),
+        });
+    }
+    read.source = match &v.source {
+        ValueSource::DocumentInput => {
+            tr(locale, "已提交工程输入", "Committed project input").into()
+        }
+        ValueSource::StreamTemplate => tr(
+            locale,
+            "流股模板；不是计算结果",
+            "Stream template; not a calculation result",
+        )
+        .into(),
+        ValueSource::SolveResult {
+            snapshot,
+            revision,
+            sequence,
+        } => format!(
+            "{} {snapshot} · r{revision} · #{sequence}",
+            tr(locale, "快照", "Snapshot")
+        ),
+        ValueSource::NoResult => tr(locale, "尚无可读快照", "No readable snapshot").into(),
+    };
+    if is_result && let FlowResultView::Failed { diagnostic, .. } = result {
+        read.source = diagnostic.primary_message.clone();
+    }
+    read
 }
 
 pub(super) fn query_error(error: &ProjectQueryError, locale: StudioShellLocale) -> String {

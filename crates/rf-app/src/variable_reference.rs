@@ -81,15 +81,14 @@ impl VariableField {
             Self::PhaseMolarEnthalpy(_) => Some(QuantityKind::MolarEnthalpy),
         }
     }
-}
 
-impl VariableId {
-    /// Checks the scalar vocabulary. A particular unit may still lack the field.
-    pub fn supports_stable_reference(&self) -> bool {
+    /// Tests the scalar vocabulary without allocating a document or object key.
+    /// A particular unit may still lack the field.
+    pub fn supports_stable_reference(&self, object: &ObjectId, section: VariableSection) -> bool {
         use VariableField::*;
         use VariableSection::*;
         matches!(
-            (&self.object, self.section, &self.field),
+            (object, section, self),
             (
                 ObjectId::Unit(_),
                 Inputs,
@@ -97,6 +96,13 @@ impl VariableId {
             ) | (ObjectId::Stream(_), Inputs, Name)
                 | (ObjectId::Stream(_), _, Temperature | Pressure | MolarFlow)
         )
+    }
+}
+
+impl VariableId {
+    pub fn supports_stable_reference(&self) -> bool {
+        self.field
+            .supports_stable_reference(&self.object, self.section)
     }
 }
 

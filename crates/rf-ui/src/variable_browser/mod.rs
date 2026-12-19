@@ -6,7 +6,7 @@ mod stable_reference;
 mod variables;
 mod watch_list;
 pub use actions::*;
-pub use stable_reference::{StableVariableReference, VariableReferenceError};
+pub use stable_reference::{StableVariableReads, StableVariableReference, VariableReferenceError};
 pub use variables::*;
 pub use watch_list::{
     VariableWatchCommand, VariableWatchDirection, VariableWatchList, VariableWatchOutcome,
@@ -83,10 +83,12 @@ impl<'a> VariableBrowser<'a> {
         if &id.document != self.document_id() {
             return Err(BrowseError::DifferentDocument);
         }
-        self.variables(&id.object)?
-            .into_iter()
-            .find(|v| v.id == *id)
-            .ok_or_else(|| BrowseError::VariableMissing(id.clone()))
+        self.selected_variables(&id.object, |section, field| {
+            section == id.section && field == &id.field
+        })?
+        .into_iter()
+        .next()
+        .ok_or_else(|| BrowseError::VariableMissing(id.clone()))
     }
 
     /// Search matches names, identities, labels and SI units; returned values retain provenance.

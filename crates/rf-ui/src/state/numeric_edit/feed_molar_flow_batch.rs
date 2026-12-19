@@ -1,5 +1,5 @@
 use super::*;
-use crate::variable_browser::{ObjectId, VariableField, VariableSection};
+use crate::variable_browser::{ObjectId, StableVariableReference, VariableField, VariableSection};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedFeedMolarFlowBatch {
@@ -27,12 +27,26 @@ struct PreparedBatch {
 
 impl WorkspaceState {
     pub fn supports_feed_molar_flow_batch_item(&self, variable: &VariableId) -> bool {
+        let Ok(reference) = self.watch_reference(variable.clone()) else {
+            return false;
+        };
+        self.is_watched_feed_flow(&reference)
+    }
+
+    /// Watch list eligibility needs no value or result snapshot. Every live
+    /// stream exposes its input molar flow, even if the value itself is invalid.
+    pub fn supports_feed_molar_flow_batch_reference(
+        &self,
+        reference: &StableVariableReference,
+    ) -> bool {
+        reference.check_identity(self).is_ok() && self.is_watched_feed_flow(reference)
+    }
+
+    fn is_watched_feed_flow(&self, reference: &StableVariableReference) -> bool {
+        let variable = reference.variable();
         let (ObjectId::Stream(stream), VariableSection::Inputs, VariableField::MolarFlow) =
             (&variable.object, variable.section, &variable.field)
         else {
-            return false;
-        };
-        let Some(reference) = self.watch_reference(variable.clone()).ok() else {
             return false;
         };
         if !self

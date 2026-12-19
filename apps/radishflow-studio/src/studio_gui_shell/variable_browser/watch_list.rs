@@ -3,7 +3,8 @@ use rf_ui::{
     WorkspaceState,
     project_query::ProjectQuery,
     variable_browser::{
-        VariableSection, VariableWatchCommand, VariableWatchDirection, VariableWatchOutcome,
+        StableVariableReads, VariableSection, VariableWatchCommand, VariableWatchDirection,
+        VariableWatchOutcome,
     },
 };
 
@@ -162,6 +163,32 @@ pub(super) fn render_add(
     }
 }
 
+/// Built once per render. Offscreen rows are only projected for an open detail pane.
+struct WatchRows<'a> {
+    workspace: &'a WorkspaceState,
+    locale: StudioShellLocale,
+    reads: StableVariableReads<'a>,
+    rows: std::collections::HashMap<usize, WatchRow>,
+}
+
+impl<'a> WatchRows<'a> {
+    fn new(workspace: &'a WorkspaceState, locale: StudioShellLocale) -> Self {
+        Self {
+            workspace,
+            locale,
+            reads: StableVariableReads::new(workspace),
+            rows: Default::default(),
+        }
+    }
+
+    fn get(&mut self, index: usize) -> &WatchRow {
+        self.rows.entry(index).or_insert_with(|| {
+            let text = &self.workspace.variable_watch_list.entries()[index];
+            WatchRow::read(self.workspace, text, self.locale, &mut self.reads)
+        })
+    }
+}
+
 struct WatchRow {
     object: String,
     identity: String,
@@ -177,7 +204,12 @@ struct ResolvedWatch {
 }
 
 impl WatchRow {
-    fn read(workspace: &WorkspaceState, text: &str, locale: StudioShellLocale) -> Self {
+    fn read(
+        workspace: &WorkspaceState,
+        text: &str,
+        locale: StudioShellLocale,
+        reads: &mut StableVariableReads<'_>,
+    ) -> Self {
         let reference = match text.parse::<StableVariableReference>() {
             Ok(reference) => reference,
             Err(error) => {
@@ -206,15 +238,14 @@ impl WatchRow {
                 .expect("watch references always target fields"),
             locale,
         );
-        let resolved = reference
-            .resolve(workspace)
+        let resolved = reads
+            .read(&reference)
             .map_err(|error| references::error_label(error, locale).to_owned())
-            .and_then(|_| {
+            .and_then(|value| {
                 let object = ProjectQuery::new(workspace)
                     .object(&selection.object)
                     .map_err(|error| query_error(&error, locale))?;
-                let read = read_selection(workspace, &selection, locale)?;
-                Ok((object.label, read))
+                Ok((object.label, flow_read(workspace, value, locale)))
             });
         let (object, value) = match resolved {
             Ok((name, read)) => (
@@ -252,6 +283,7 @@ pub(super) fn render(
     intent: &mut Option<BrowserIntent>,
 ) {
     let entries = workspace.variable_watch_list.entries();
+    let mut rows = WatchRows::new(workspace, locale);
     let watch = &mut state.watch;
     watch.batch.reconcile_selection(workspace);
     let wide = state.mode == BrowserMode::Expanded
@@ -280,7 +312,7 @@ pub(super) fn render(
                 egui::vec2((width - detail_width - 16.0).max(0.0), height),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
-                    render_list(ui, watch, workspace, locale, true);
+                    render_list(ui, watch, &mut rows, true);
                 },
             );
             ui.separator();
@@ -291,7 +323,7 @@ pub(super) fn render(
                     egui::ScrollArea::vertical()
                         .id_salt("watch-expanded-detail")
                         .show(ui, |ui| {
-                            render_detail(ui, watch, workspace, locale, intent);
+                            render_detail(ui, watch, &mut rows, intent);
                         });
                 },
             );
@@ -306,10 +338,10 @@ pub(super) fn render(
         egui::ScrollArea::vertical()
             .id_salt("watch-narrow-detail")
             .show(ui, |ui| {
-                render_detail(ui, watch, workspace, locale, intent);
+                render_detail(ui, watch, &mut rows, intent);
             });
     } else {
-        render_list(ui, watch, workspace, locale, false);
+        render_list(ui, watch, &mut rows, false);
     }
 }
 
@@ -318,10 +350,11 @@ const WATCH_COLUMNS: [f32; 6] = [0.09, 0.27, 0.10, 0.20, 0.17, 0.17];
 fn render_list(
     ui: &mut egui::Ui,
     state: &mut WatchViewState,
-    workspace: &WorkspaceState,
-    locale: StudioShellLocale,
+    rows: &mut WatchRows<'_>,
     wide: bool,
 ) {
+    let workspace = rows.workspace;
+    let locale = rows.locale;
     let entries = workspace.variable_watch_list.entries();
     let heading = ui.add(
         egui::Label::new(egui::RichText::new(tr(locale, "关注清单", "Watch list")).strong())
@@ -395,7 +428,7 @@ fn render_list(
     list.show_rows(ui, height, entries.len(), |ui, range| {
         for index in range {
             let reference = &entries[index];
-            let row = WatchRow::read(workspace, reference, locale);
+            let row = rows.get(index);
             let selected = state.selected.as_ref() == Some(reference);
             let response = ui
                 .push_id(("watch-row", reference), |ui| {
@@ -514,12 +547,12 @@ fn render_list(
 fn render_detail(
     ui: &mut egui::Ui,
     state: &mut WatchViewState,
-    workspace: &WorkspaceState,
-    locale: StudioShellLocale,
+    rows: &mut WatchRows<'_>,
     intent: &mut Option<BrowserIntent>,
 ) {
     use VariableWatchDirection::{Down, Up};
-    let entries = workspace.variable_watch_list.entries();
+    let locale = rows.locale;
+    let entries = rows.workspace.variable_watch_list.entries();
     let Some((index, text)) = state.selected.as_ref().and_then(|selected| {
         entries
             .iter()
@@ -533,7 +566,7 @@ fn render_detail(
         ));
         return;
     };
-    let row = WatchRow::read(workspace, text, locale);
+    let row = rows.get(index);
     ui.small(if locale == StudioShellLocale::ZhCn {
         format!("第 {} 项 / 共 {} 项", index + 1, entries.len())
     } else {
@@ -591,18 +624,18 @@ fn render_detail(
         reference,
         selection,
         read,
-    }) = row.value
+    }) = &row.value
     {
         if ui.button(locate_label).clicked() {
             *intent = Some(BrowserIntent::Navigate(BrowserNavigation::StableReference(
-                reference,
+                reference.clone(),
             )));
         }
         if ui
             .add_enabled(read.copy.is_some(), egui::Button::new(copy_label))
             .clicked()
         {
-            *intent = Some(BrowserIntent::Copy(selection));
+            *intent = Some(BrowserIntent::Copy(selection.clone()));
         }
     } else {
         ui.add_enabled(false, egui::Button::new(locate_label));
@@ -617,3 +650,6 @@ fn render_detail(
         )));
     }
 }
+
+#[cfg(test)]
+mod tests;

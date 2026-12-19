@@ -123,7 +123,17 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 - [双进料闪蒸](../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)先用独立临时物性包求解，确认出口流量有效。结束该临时环境后保存关注的进料和出口流量，重开后与[CLI v8 子进程](../../../apps/radishflow-studio/tests/headless_cli/v8.rs)核对 SI 值、来源和结果缺失状态。另加 Heater 跟踪未保存、改名、删除、撤销、重做及重开后同 ID 重建。混合请求保留首错和后续成功项，退出 2，工程、布局及目录内容不变。
 - [双进料显热回流](../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)用 Studio 的计划专用保存入口。进料草稿从 2 改为 4 mol/s 时，关注引用和批量字段仍读 2，产品结果仍为 5 mol/s。提交后产品标为过期，保留来源并撤下数值。重开后进料为 4，产品无结果。CLI v8 对整份工程返回 `unsupported_capability`，优先于引用格式错误。
 
+### 关注行与正式字段读取
+
+[变量浏览器](../../../crates/rf-ui/src/variable_browser/variables.rs)共用一套字段枚举。完整目录保留字段顺序，单字段按分区和字段筛选，稳定引用批次按[可引用范围](../../../crates/rf-app/src/variable_reference.rs)筛选。先筛选再构造描述、单位约束和标签。底层仍会遍历对象字段，组分与相态继续支持单独查询。
+
+[StableVariableReads](../../../crates/rf-ui/src/variable_browser/stable_reference.rs)只借用当前工作区。每条引用先检查身份，再按单元或流股 ID 复用该对象的正式标量。输入和结果分开查找。同一 ID 的旧引用、跨工程引用以及缺字段的错误各自返回，不污染其余行。
+
+- [Studio 关注清单](watch-list.md#列表与详情的读取)按本次绘制的可见范围和选中项取值。详情与列表共用行，动作执行时重新核对工作区。
+- [CLI v8](../../../apps/radishflow-studio/src/headless/v8.rs)每个请求独立读取。整份工程保护仍先于引用解析，逐项回执保持请求顺序。转换为只读回执时复制所需字段并移除写入动作。
+- [字段对照](../../../crates/rf-ui/src/variable_browser/tests.rs)覆盖完整目录、单字段和标量子集。[交错关注行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/watch_list/tests.rs)覆盖两个流股的输入和结果，穿插旧身份与非法引用。草稿不改变正式读数，提交后过期结果保留来源，撤下数值与复制资格。
+
 ## 接下来的事项
 
-- [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)及上述组合回归已覆盖当前与已保存身份、字段适用性和错误顺序。
-- [ ] 对照 [Studio 关注行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/watch_list.rs)与单字段、批量读取。当前关注行先解析再查值，单字段读取会枚举对象的变量。先验证多条同对象引用在草稿、过期、重建和局部失败下的顺序、标签及读数，再评估能否复用一次正式读取。保持结果资格与 `rfvar:1` 不变。
+- [x] [无界面身份检查](../../../crates/rf-app/tests/variable_reference.rs)、双进料工程及关注行对照通过，保留原有 `rfvar:1`、文件和 CLI 协议。
+- [ ] 对照[普通变量目录的可见行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/render.rs)和详情读取。同一流股展开多个组分或相态字段时，先测每帧枚举次数，再评估按对象复用。核对滚动、筛选、草稿、显示单位、运行替换和过期结果。普通目录须能读取未启用身份的工程，不套用稳定引用的标量范围。

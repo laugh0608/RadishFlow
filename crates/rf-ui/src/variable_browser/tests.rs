@@ -278,6 +278,35 @@ fn variable_browser_identity_survives_rename_and_rejects_deleted_or_foreign_obje
 }
 
 #[test]
+fn filtered_reads_match_the_full_catalog_including_components_and_phases() {
+    let mut doc = document();
+    let snapshot = result(&doc);
+    let check = |browser: VariableBrowser<'_>| {
+        for object in browser.objects() {
+            let all = browser.variables(&object.id).unwrap();
+            for row in &all {
+                assert_eq!(&browser.read(&row.id).unwrap(), row);
+            }
+            let stable = browser
+                .selected_variables(&object.id, |section, field| {
+                    field.supports_stable_reference(&object.id, section)
+                })
+                .unwrap();
+            assert_eq!(
+                stable,
+                all.into_iter()
+                    .filter(|row| row.id.supports_stable_reference())
+                    .collect::<Vec<_>>()
+            );
+        }
+    };
+    check(VariableBrowser::new(&doc, None, None));
+    check(VariableBrowser::new(&doc, Some(&snapshot), None));
+    doc.revision += 1;
+    check(VariableBrowser::new(&doc, None, Some(&snapshot)));
+}
+
+#[test]
 fn variable_browser_keeps_current_missing_and_stale_results_separate() {
     let mut document = document();
     let snapshot = result(&document);

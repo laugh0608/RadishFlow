@@ -97,28 +97,45 @@ impl VariableDescriptor {
 
 impl VariableBrowser<'_> {
     pub fn variables(&self, object: &ObjectId) -> Result<Vec<VariableDescriptor>, BrowseError> {
+        self.selected_variables(object, |_, _| true)
+    }
+
+    /// All projections use the same order, constraints and result qualification.
+    /// Filter before constructing descriptors, labels and owned variable IDs.
+    pub(super) fn selected_variables(
+        &self,
+        object: &ObjectId,
+        include: impl Fn(VariableSection, &VariableField) -> bool,
+    ) -> Result<Vec<VariableDescriptor>, BrowseError> {
         let descriptor = self.object(object)?;
-        let mut rows = vec![self.row(
-            object,
-            VariableSection::Inputs,
-            VariableField::Name,
-            Some(VariableValue::Text(descriptor.name)),
-            ValueSource::DocumentInput,
-        )];
-        rows[0].write_via = Some(match object {
-            ObjectId::Unit(_) => ActionKind::RenameUnit,
-            ObjectId::Stream(_) => ActionKind::SetStreamSpecification,
-        });
-        rows[0].note = "名称不能为空白；允许重名，身份保持不变。";
-        if let Some(VariableValue::Text(name)) = &rows[0].value
-            && name.trim().is_empty()
-        {
-            rows[0].state = ValueState::Invalid;
+        let mut rows = Vec::new();
+        if include(VariableSection::Inputs, &VariableField::Name) {
+            let blank = descriptor.name.trim().is_empty();
+            let mut name = self.row(
+                object,
+                VariableSection::Inputs,
+                VariableField::Name,
+                Some(VariableValue::Text(descriptor.name)),
+                ValueSource::DocumentInput,
+            );
+            name.write_via = Some(match object {
+                ObjectId::Unit(_) => ActionKind::RenameUnit,
+                ObjectId::Stream(_) => ActionKind::SetStreamSpecification,
+            });
+            name.note = "名称不能为空白；允许重名，身份保持不变。";
+            if blank {
+                name.state = ValueState::Invalid;
+            }
+            rows.push(name);
         }
         match object {
             ObjectId::Unit(id) => {
                 let unit = &self.document.flowsheet.units[id];
                 for input in unit_variables(&self.document.flowsheet, unit) {
+                    let field = input.field.into();
+                    if !include(VariableSection::Inputs, &field) {
+                        continue;
+                    }
                     let value = match input.value {
                         UnitInputValue::Unspecified => None,
                         UnitInputValue::Valid(n) | UnitInputValue::Invalid { value: n, .. } => {
@@ -128,7 +145,7 @@ impl VariableBrowser<'_> {
                     let mut row = self.row(
                         object,
                         VariableSection::Inputs,
-                        input.field.into(),
+                        field,
                         value,
                         ValueSource::DocumentInput,
                     );
@@ -151,11 +168,15 @@ impl VariableBrowser<'_> {
                         ValueSource::DocumentInput | ValueSource::StreamTemplate => VariableSection::Inputs,
                         ValueSource::SolveResult { .. } | ValueSource::NoResult => VariableSection::Results,
                     };
+                    let field = field.into();
+                    if !include(section, &field) {
+                        return;
+                    }
                     let number = match value {
                         StreamValue::Number(n) => Some(VariableValue::Number(n)),
                         _ => None,
                     };
-                    let mut row = self.row(object, section, field.into(), number, source);
+                    let mut row = self.row(object, section, field, number, source);
                     match value {
                         StreamValue::Stale => row.state = ValueState::Stale,
                         StreamValue::Missing => row.state = ValueState::Missing,

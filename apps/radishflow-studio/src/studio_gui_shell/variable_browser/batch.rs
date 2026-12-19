@@ -75,8 +75,7 @@ impl FeedMolarFlowBatchView {
 
 pub(super) fn eligible(workspace: &rf_ui::WorkspaceState, text: &str) -> bool {
     text.parse::<StableVariableReference>()
-        .and_then(|reference| reference.resolve(workspace))
-        .is_ok_and(|variable| workspace.supports_feed_molar_flow_batch_item(&variable))
+        .is_ok_and(|reference| workspace.supports_feed_molar_flow_batch_reference(&reference))
 }
 
 pub(super) fn render(
