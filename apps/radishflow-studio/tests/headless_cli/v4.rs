@@ -32,6 +32,8 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
         4
     );
     let result = &response["queries"][1]["value"];
+    assert_eq!(response["steps"][0]["plan_revision"], 0);
+    assert_eq!(response["steps"][0]["result"], *result);
     assert_eq!(result["status"], "current");
     assert_eq!(result["execution_kind"], "partitioned_sm");
     assert_eq!(result["costs"]["local_unit_calls"], 102);
@@ -50,6 +52,10 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     request["steps"].as_array_mut().unwrap().push(json!({"id":"plan","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":{"method":"radishflow.acyclic-sm/1"}}}));
     let (code, response) = f.v3("execute", &request);
     assert_eq!(code, 0, "{response}");
+    let original = &response["steps"][0]["result"];
+    assert_eq!(original["status"], "current");
+    assert_eq!(original["execution_kind"], "partitioned_sm");
+    assert_eq!(original["origin"]["execution"], executed);
     assert_eq!(response["queries"][1]["value"]["status"], "stale");
     assert!(response["queries"][1]["value"].get("fields").is_none());
     let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
@@ -59,6 +65,8 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     let (code, response) = execute_project(&f, &mut request, &project);
     assert_eq!(code, 4, "{response}");
     let result = &response["queries"][1]["value"];
+    assert_eq!(response["steps"][0]["result"], *result);
+    assert_eq!(response["steps"][0]["diagnostic"], result["diagnostic"]);
     assert_eq!(
         result["diagnostic_evidence"]["failure_kind"],
         "iteration_limit"
@@ -69,6 +77,34 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     );
     assert_eq!(result["origin"]["execution"], executed);
     assert!(result.get("fields").is_none());
+}
+
+#[test]
+fn v4_run_resolves_document_step_after_the_plan_and_before_loading_resources() {
+    let (f, mut request) = flow_example();
+    request["schema_version"] = json!(4);
+    find_step(&mut request, "solve")["action"]["expected_plan_revision"] = json!(0);
+    let (code, mut response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{response}");
+    let result = find_step(&mut response, "solve")["result"].clone();
+    assert_eq!(result["execution_kind"], "acyclic_sm");
+    assert_eq!(result["origin"]["execution"]["step"], "solve");
+    assert_eq!(result, response["queries"][0]["value"]);
+
+    // The flash temperature edit is one revision behind the pressure edit.
+    // Neither conflict should touch the intentionally missing cache index.
+    request["flow_resources"]["auth_cache_index"] = json!("absent.json");
+    find_step(&mut request, "solve")["action"]["expected_revision"]["step"] =
+        json!("flash_temperature");
+    for (revision, owner) in [(1, "plan"), (0, "document")] {
+        find_step(&mut request, "solve")["action"]["expected_plan_revision"] = json!(revision);
+        let (code, mut response) = f.v3("execute", &request);
+        assert_eq!(code, 2, "{response}");
+        assert_eq!(response["error"]["code"], "record_conflict");
+        assert_eq!(response["error"]["details"]["owner"], owner);
+        assert!(find_step(&mut response, "solve").get("result").is_none());
+        assert_eq!(response["queries"][0]["value"]["status"], "missing");
+    }
 }
 
 fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]) -> &'a Value {

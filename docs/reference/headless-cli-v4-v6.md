@@ -1,6 +1,6 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-12-14
+更新时间：2026-12-19
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
@@ -45,6 +45,8 @@
 初值也可为 `{"kind":"component_flows","values":[{"component_id":"methane","value_mol_s":0}]}`；尺度可为 `component_values`，同样使用 values。运行就绪时显式向量必须完整绑定项目组分，初值非负、尺度严格正，重复条目和非有限数拒绝。上述单条仅说明形状，不是二元工程的完整向量。撕裂流股和端点支持 v3 身份引用；plan revision 的前序引用使用 `{"step":"configure","output":"plan"}`，只接受已经成功且确实输出计划修订的步骤。预算为 1—500 整数，独立最终复核另计一次。
 
 入口 response.project 保留实际读取的 project_schema_version / file_sha256；另有 in_memory_required_project_schema_version，表示当前内存状态需要的保存版本，不声称已写盘。结果 `execution_kind=acyclic_sm|partitioned_sm`：Current 分块载荷包含生产者 streams、按执行顺序的 blocks / members、最终真实局部 I/O、assumed / returned、逐组分残差 / 尺度 / 固定容差、独立复核与实际 costs。来源包含实际方法 / 验收契约 / 规范配置指纹和已加载包证据；运行身份继续使用请求内 step 引用。Stale / Missing / Failed 不给正式 fields；失败试算值、残差和调用数只在 diagnostic_evidence。
+
+[运行步骤的回执](../topics/variable-browser/stable-references.md#cli-v4-运行回执)记录当时的计划修订、结果与诊断。同一请求未再修改工程、计划或重新运行时，步骤的 `result` 与随后 `results / flow` 的 `value` 一致。若后续步骤改变计划，已发布的运行回执保持原样，查询按新的计划资格返回。
 
 设备提案沿用相同领域预览与规范摘要编码；v4 使用 `headless-v4-confirm-v1:`，覆盖原文件、前序动作、正式计划及内存能力变化，旧 v3 摘要不能代用。计划改变或改回后，既有结果 / 在途任务 / 已准备输出的资格都需要重验；计划资格不并入 QS0 或普通工程编辑身份。
 

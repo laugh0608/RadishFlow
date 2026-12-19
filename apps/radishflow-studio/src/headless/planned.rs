@@ -307,32 +307,35 @@ fn new_action<P: PlanProtocol>(
                 app.workspace.flow_plan.revision(),
                 plans,
             )?;
-            let legacy = old::actions::Step {
-                id: step.id.clone(),
-                action: old::actions::Action::RunFlow {
-                    expected_revision: expected_revision.clone(),
-                },
-                confirmation: None,
-            };
-            let mut r = if app
-                .workspace
-                .flow_plan
-                .current()
-                .project_model_method()
-                .is_some()
-            {
-                if resources.is_some() {
+            let model = app.workspace.flow_plan.current().project_model_method();
+            match (model, resources) {
+                (Some(_), Some(_)) => {
                     return Err(invalid(
                         "single-vapor runs use saved project properties; omit flow_resources",
                     ));
                 }
-                let doc = &app.workspace.document;
-                refs.revision(
-                    expected_revision,
-                    Output::Document,
-                    doc.metadata.document_id.as_str(),
-                    doc.revision,
-                )?;
+                (None, None) => {
+                    return Err(invalid("flow_resources is required for this run plan"));
+                }
+                _ => {}
+            }
+            let doc = &app.workspace.document;
+            refs.revision(
+                expected_revision,
+                Output::Document,
+                doc.metadata.document_id.as_str(),
+                doc.revision,
+            )?;
+            // The selected protocol builds the result below. Avoid projecting a v3 result first.
+            let mut run = if let Some(resources) = resources {
+                old::runs::execute_flow(
+                    app,
+                    &step.id,
+                    executions,
+                    resources,
+                    path.parent().unwrap_or(Path::new(".")),
+                )
+            } else {
                 let reply = crate::StudioAppFacade::new().run_workspace_project_model(app);
                 let (mut receipt, error) = old::runs::reply_value(reply, &step.id, executions);
                 receipt["diagnostic"] = app
@@ -342,21 +345,10 @@ fn new_action<P: PlanProtocol>(
                     .map(old::results::flow_diagnostic)
                     .unwrap_or(Value::Null);
                 old::runs::RunStep { receipt, error }
-            } else {
-                let resources = resources
-                    .ok_or_else(|| invalid("flow_resources is required for this run plan"))?;
-                old::runs::execute(
-                    app,
-                    &legacy,
-                    refs,
-                    executions,
-                    Some(resources),
-                    path.parent().unwrap_or(Path::new(".")),
-                )?
             };
-            r.receipt["plan_revision"] = json!(app.workspace.flow_plan.revision());
-            r.receipt["result"] = P::flow(app, executions)?;
-            return Ok((r.receipt, r.error));
+            run.receipt["plan_revision"] = json!(app.workspace.flow_plan.revision());
+            run.receipt["result"] = P::flow(app, executions)?;
+            return Ok((run.receipt, run.error));
         }
         NewAction::CreateUnit {
             expected_revision,
