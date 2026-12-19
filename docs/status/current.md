@@ -51,7 +51,7 @@
 
 ### 下一步
 
-- [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执和[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
+- [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执和[双进料同修订往返](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
 - [x] [应用层迁移](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
 - [x] 关注与 CLI v8 逐条验身份。v3、v4 复用回执，v4 分段写出，暂不缓存编码。
@@ -109,7 +109,7 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- [12 月 17 日 macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-17-单元变量读取)全仓通过 2,755 项，纯 CLI 通过 1,022 项，各跳过 1 项。
+- [12 月 19 日 macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-19-双进料同修订重开)全仓 2,789 项、纯 CLI 1,038 项通过，1 项另验通过。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

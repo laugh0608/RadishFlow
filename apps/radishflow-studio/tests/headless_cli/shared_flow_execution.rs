@@ -1,7 +1,8 @@
 use super::*;
 use radishflow_studio::{
     PropertyPackageCacheRoot, WorkspaceExecutionOutcome, WorkspaceRunCommand, WorkspaceRunOwner,
-    WorkspaceRunPackageSelection, WorkspaceRunSubmission, WorkspaceSolveTrigger,
+    WorkspaceRunPackageSelection, WorkspaceRunSubmission, WorkspaceRunSummary,
+    WorkspaceSolveTrigger,
 };
 use rf_ffi::RfFfiStatus;
 use rf_model::MaterialStreamState;
@@ -85,11 +86,21 @@ unsafe fn read_owned_json(output: *mut std::ffi::c_char) -> Value {
 
 fn run_studio(f: &Fixture) -> AppState {
     let mut app = load_project_app_state(&f.root.join(PROJECT)).unwrap();
-    let index = rf_store::read_auth_cache_index(f.root.join("index.json")).unwrap();
     let mut owner = WorkspaceRunOwner::new();
+    run_studio_worker(f, &mut owner, &mut app);
+    assert!(owner.try_close().is_ok());
+    app
+}
+
+fn run_studio_worker(
+    f: &Fixture,
+    owner: &mut WorkspaceRunOwner,
+    app: &mut AppState,
+) -> WorkspaceRunSummary {
+    let index = rf_store::read_auth_cache_index(f.root.join("index.json")).unwrap();
     let submission = owner
         .submit_cached(
-            &mut app,
+            app,
             PropertyPackageCacheRoot::persistent(f.root.join("cache")),
             &index,
             &WorkspaceRunCommand::new(
@@ -104,7 +115,7 @@ fn run_studio(f: &Fixture) -> AppState {
     };
     let deadline = Instant::now() + Duration::from_secs(10);
     let completion = loop {
-        if let Some(completion) = owner.poll(&mut app, SystemTime::now()) {
+        if let Some(completion) = owner.poll(app, SystemTime::now()) {
             break completion;
         }
         assert!(Instant::now() < deadline, "worker did not finish");
@@ -116,8 +127,7 @@ fn run_studio(f: &Fixture) -> AppState {
         completion.outcome,
         WorkspaceExecutionOutcome::Succeeded | WorkspaceExecutionOutcome::Failed,
     ));
-    assert!(owner.try_close().is_ok());
-    app
+    completion
 }
 
 fn package_paths(f: &Fixture) -> (PathBuf, PathBuf, String) {

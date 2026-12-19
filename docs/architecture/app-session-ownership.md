@@ -138,7 +138,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 ## 双进料重开回归清单
 
-将[公开示例](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)的 A 改成纯乙烷、B 改成纯甲烷，显式补零，以 SI 显示单位固定为 [v2、r2 测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)。两股均为 300 K、650000 Pa，分别为 2、3 mol/s，使用 `binary-hydrocarbon-lite-v1`。测试只操作独立临时目录，保留工程 ID，按实际读取字节计算摘要。文件版本 v2、文档修订 r2 和 CLI 协议 v4 分别验证。
+把[公开示例](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)的 A、B 改为纯乙烷、纯甲烷，显式补零，使用 SI 显示单位，见 [v2、r2 测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)。两股均为 300 K、650000 Pa，分别为 2、3 mol/s，使用 `binary-hydrocarbon-lite-v1`。只用临时目录，保留工程 ID，按原字节计算摘要。分别验文件 v2、文档 r2 和 CLI v4。
 
 | 场景 | 必须保持的行为 | 自动化依据 |
 | --- | --- | --- |
@@ -149,11 +149,11 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | 成功载荷已产生但尚未接收 | 用通道控制线程退出时机。旧执行为 Succeeded，重开后接收为 DifferentSession，整个新 AppState 不变。新任务独立接收，快照从 1 开始 | [工作线程回执](../../apps/radishflow-studio/src/workspace_run_owner/tests.rs) |
 | 同 ID、同修订、同号快照，原路径与异路径往返 | 重开无旧步骤、诊断、快照及可撤销或重做记录。旧复制与导出请求不能复活。将 B 改成 7 mol/s 的同修订副本，混合流量应为 5 → 9 → 5 mol/s | [跨文件重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs)、[按钮按下与松开](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs) |
 | 草稿冲突下撤销、重做、删除或修复 | 取消、过期或操作失败保留原输入，成功只放弃已确认范围，显示历史独立 | [离开保护](../../apps/radishflow-studio/src/studio_gui_shell/tests/input_departure.rs)、[逐股修复](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed.rs) |
-| Studio 后台与 CLI v4 成功对照 | 独立进程冷查、执行、再冷查依次为 missing、current、missing，退出码均为 0。Studio 四步依次为 A、B、Mixer、Flash Drum。核对计划与物性包指纹、5 股物流的 45 个 SI 字段及来源。混合出口与汽相 5 mol/s，甲烷 0.6、乙烷 0.4，液相零流 | [跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)、[逐字段检查](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs) |
-| 从 v2 副本派生 r0 两股缺零、r1 只补 A | 两次执行分别定位 A、B 及对应流股，CLI 退出 4、`solver.step.execution`，无成功字段，前后冷查均 missing | [失败位置与原字节](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs) |
+| Studio 后台与 CLI v4 往返 | 同一后台管理器依次运行原件、副本、原件，每次依序执行 A、B、Mixer、Flash Drum。序号均为 1，旧回执失效。CLI 冷查、执行、再冷查为 missing、current、missing，均退出 0。对照计划和物性包指纹、5 股物流的 45 个 SI 字段与来源。混合出口和汽相 5 → 9 → 5 mol/s，液相零流。原件甲烷 0.6、乙烷 0.4 | [跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)、[逐字段检查](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs) |
+| 缺组分零值 | r0 两股缺零定位 A，r1 只补 A 定位 B，均退出 4、`solver.step.execution`。同路径 r2 缺 B 零值也无成功字段，恢复原件后复算成功。摘要错配退出 2 | [失败位置与原字节](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs) |
 | 磁盘边界 | 对照路径的工程字节在装载、重算和冷查后不变。CLI 每次请求前后比对整个临时目录，禁止新增、删除或改写。桌面成功打开按规则更新独立偏好，显式保存另计 | [进程与偏好隔离](../../apps/radishflow-studio/tests/headless_cli.rs)、[目录快照](../../apps/radishflow-studio/tests/headless_cli/v3.rs) |
 
-在仓库根目录运行以下定向组。第一条跨库、离屏壳和集成测试目标，后三条补查既有路径和共享测试工具。
+在仓库根目录运行四组定向测试，首组覆盖库、离屏壳和集成测试。
 
 ```sh
 cargo test --locked --offline -p radishflow-studio dual_feed
@@ -162,7 +162,7 @@ cargo test --locked --offline -p radishflow-studio --lib workspace_run_owner::te
 cargo test --locked --offline -p radishflow-studio --test headless_cli shared_flow_execution
 ```
 
-本组用离屏壳验证交互，用同一保存件的 Studio 后台快照和 CLI 子进程验证结果。独立进程不共享计算缓存中的会话结果。原生窗口和 TXT 逐项对照见 [12 月 14 日记录](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)。这些测试不证明物性精度、其他平台原生行为或整个应用层已脱离 GUI。
+离屏壳验证交互，Studio 后台和 CLI 子进程独立验证同一保存件。原生窗口和 TXT 逐项对照见 [12 月 14 日记录](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)。不据此认定物性精度、跨平台原生行为或应用层已整体脱离 GUI。
 
 ## 首批迁移范围评审
 
