@@ -2,19 +2,6 @@ use super::*;
 use radishflow_studio::{StudioConfirmedInputAction, StudioInputAction};
 use rf_ui::{BuiltinUnitKind, InputDiscardScope, InputEditCheckpoint, UnitInspectorDraftField};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct ProjectDepartureCheckpoint {
-    inputs: InputEditCheckpoint,
-    plan: rf_ui::flow_plan::FlowPlanEditContext,
-    plan_draft: rf_ui::flow_plan::FlowPlanGeneration,
-    presentation: rf_ui::ProjectPresentationState,
-    engineering: rf_ui::engineering::EngineeringCheckpoint,
-    equipment_editor: rf_ui::engineering::EngineeringCheckpoint,
-    watch_list: rf_ui::variable_browser::VariableWatchList,
-    saved_revision: Option<u64>,
-    project_path: Option<String>,
-}
-
 #[derive(Debug, Clone)]
 pub(super) struct PendingInputAction {
     request: StudioConfirmedInputAction,
@@ -23,49 +10,17 @@ pub(super) struct PendingInputAction {
 
 impl ReadyAppState {
     pub(super) fn input_checkpoint(&self) -> InputEditCheckpoint {
-        let document = self.platform_host.snapshot().runtime.workspace_document;
-        InputEditCheckpoint::capture(
-            document.document_id,
-            document.revision,
-            &document.input_edits,
-        )
+        self.platform_host
+            .modeling_inputs()
+            .workspace
+            .input_edit_checkpoint()
     }
 
-    pub(super) fn project_departure_checkpoint(&self) -> ProjectDepartureCheckpoint {
-        let document = self.platform_host.snapshot().runtime.workspace_document;
-        ProjectDepartureCheckpoint {
-            plan: rf_ui::flow_plan::FlowPlanEditContext::capture(
-                &self.platform_host.modeling_inputs().workspace,
-            ),
-            plan_draft: self
-                .platform_host
-                .modeling_inputs()
-                .workspace
-                .flow_plan
-                .draft_generation()
-                .clone(),
-            inputs: InputEditCheckpoint::capture(
-                document.document_id,
-                document.revision,
-                &document.input_edits,
-            ),
-            presentation: document.presentation,
-            engineering: self.platform_host.engineering_checkpoint(),
-            equipment_editor: self
-                .platform_host
-                .modeling_inputs()
-                .workspace
-                .equipment_editor
-                .checkpoint(),
-            saved_revision: document.last_saved_revision,
-            watch_list: self
-                .platform_host
-                .modeling_inputs()
-                .workspace
-                .variable_watch_list
-                .clone(),
-            project_path: document.project_path,
-        }
+    pub(super) fn project_departure_checkpoint(&self) -> rf_ui::ProjectDepartureCheckpoint {
+        self.platform_host
+            .modeling_inputs()
+            .workspace
+            .project_departure_checkpoint()
     }
 
     pub(super) fn validate_project_departure(&mut self) -> bool {
@@ -135,7 +90,7 @@ impl ReadyAppState {
         };
         let affected_keys = action
             .discard_scope()
-            .pending_keys(&snapshot.runtime.workspace_document.input_edits);
+            .pending_keys(&self.platform_host.modeling_inputs().workspace.drafts.fields);
         if affected_keys.is_empty() {
             if matches!(action, StudioInputAction::Delete(_)) {
                 self.execute_confirmed_input_action(StudioConfirmedInputAction {
@@ -196,14 +151,11 @@ impl ReadyAppState {
         let current = self.input_checkpoint();
         if pending.request.checkpoint != current {
             pending.request.checkpoint = current;
-            let keys = pending.request.action.discard_scope().pending_keys(
-                &self
-                    .platform_host
-                    .snapshot()
-                    .runtime
-                    .workspace_document
-                    .input_edits,
-            );
+            let keys = pending
+                .request
+                .action
+                .discard_scope()
+                .pending_keys(&self.platform_host.modeling_inputs().workspace.drafts.fields);
             pending.affected = self.describe_affected_inputs(&keys);
             self.pending_input_action = Some(pending);
             self.report_stale_departure();
@@ -323,8 +275,7 @@ impl ReadyAppState {
                 equipment::target_label(self.locale, &target, workspace.engineering.inputs())
             ));
         }
-        let document = self.platform_host.snapshot().runtime.workspace_document;
-        let affected = InputDiscardScope::All.pending_keys(&document.input_edits);
+        let affected = InputDiscardScope::All.pending_keys(&workspace.drafts.fields);
         if !affected.is_empty() {
             ui.label(match self.locale {
                 StudioShellLocale::ZhCn => {

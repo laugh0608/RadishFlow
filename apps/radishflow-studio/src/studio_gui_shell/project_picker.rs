@@ -180,17 +180,14 @@ fn pick_native_result_export_file(_: ResultExportFormat) -> Option<PathBuf> {
     None
 }
 
-#[cfg(any(target_os = "windows", target_os = "macos"))]
+#[cfg(any(test, target_os = "windows", target_os = "macos"))]
 fn ensure_project_file_extension(path: PathBuf) -> PathBuf {
-    let value = path.to_string_lossy();
-    if value.ends_with(rf_store::STORED_PROJECT_FILE_EXTENSION) {
-        return path;
+    let mut name = path.into_os_string();
+    let suffix = rf_store::STORED_PROJECT_FILE_EXTENSION;
+    if !name.as_encoded_bytes().ends_with(suffix.as_bytes()) {
+        name.push(suffix);
     }
-    PathBuf::from(format!(
-        "{}{}",
-        value,
-        rf_store::STORED_PROJECT_FILE_EXTENSION
-    ))
+    name.into()
 }
 
 pub(super) fn ensure_result_extension(path: PathBuf, format: ResultExportFormat) -> PathBuf {
@@ -217,5 +214,46 @@ impl super::ReadyAppState {
             detail: "当前平台尚未接入原生项目文件选择器，工作区保持不变。".to_string(),
         });
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_extension_is_appended_once_with_the_existing_case_rule() {
+        for (name, expected) in [
+            ("进料 �", "进料 �.rfproj.json"),
+            ("draft.rfproj.json", "draft.rfproj.json"),
+            ("draft.RFPROJ.JSON", "draft.RFPROJ.JSON.rfproj.json"),
+        ] {
+            assert_eq!(
+                ensure_project_file_extension(name.into()),
+                PathBuf::from(expected)
+            );
+        }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn project_extension_preserves_the_native_directory_and_file_name() {
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let name = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0x80])
+        };
+        #[cfg(windows)]
+        let name = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xd800])
+        };
+        let path = PathBuf::from(&name).join(&name);
+        let mut expected = path.clone().into_os_string();
+        expected.push(".rfproj.json");
+        let target = ensure_project_file_extension(path);
+        assert_eq!(target.as_os_str(), expected);
+        assert_eq!(ensure_project_file_extension(target).as_os_str(), expected);
     }
 }

@@ -2680,6 +2680,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "reqwest",
+ "rf-app",
  "rf-ffi",
  "rf-flash",
  "rf-flowsheet",
@@ -2835,6 +2836,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rf-app"
+version = "0.1.0"
+dependencies = [
+ "rf-model",
+]
+
+[[package]]
 name = "rf-canvas"
 version = "0.1.0"
 
@@ -2952,6 +2960,7 @@ name = "rf-ui"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
+ "rf-app",
  "rf-flash",
  "rf-flowsheet",
  "rf-model",

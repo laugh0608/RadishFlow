@@ -590,12 +590,14 @@ impl ReadyAppState {
                     {
                         self.open_project_from_picker();
                     }
-                    if let Some(path) = document.project_path.as_ref()
+                    if let Some(path) = self
+                        .current_project_path()
+                        .and_then(std::path::Path::to_str)
                         && ui
                             .button(self.locale.text(ShellText::UseCurrentPath))
                             .clicked()
                     {
-                        self.project_open.path_input = path.clone();
+                        self.project_open.path_input = path.to_owned();
                         self.project_open.notice = None;
                     }
                 });
@@ -663,13 +665,9 @@ impl ReadyAppState {
             if self.project_open.recent_projects.is_empty() {
                 ui.small(self.locale.text(ShellText::NoRecentProjects));
             } else {
-                let current_project_path =
-                    document.project_path.as_deref().map(std::path::Path::new);
                 let mut requested_recent_project = None;
                 for recent_project in self.project_open.recent_projects.clone() {
-                    let is_current = current_project_path
-                        .map(|current| paths_match(&recent_project, current))
-                        .unwrap_or(false);
+                    let is_current = self.is_current_project_path(&recent_project);
                     ui.vertical(|ui| {
                         let label = recent_project
                             .file_name()

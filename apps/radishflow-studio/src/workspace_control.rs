@@ -89,7 +89,7 @@ pub fn snapshot_workspace_control_state(app_state: &AppState) -> WorkspaceContro
         pending_reason: run_panel.pending_reason,
         latest_snapshot_id: run_panel.latest_snapshot_id.clone(),
         latest_snapshot_summary: run_panel.latest_snapshot_summary.clone(),
-        latest_diagnostic: app_state.workspace.solve_session.latest_diagnostic.clone(),
+        latest_diagnostic: app_state.workspace.flow_result().diagnostic().cloned(),
         latest_log_entry: app_state.log_feed.entries.back().cloned(),
         notice: run_panel.notice.clone(),
         can_run_manual: true,
@@ -474,6 +474,29 @@ mod tests {
         assert!(state.can_resume);
         assert!(!state.can_set_hold);
         assert!(state.can_set_active);
+    }
+
+    #[test]
+    fn control_state_exposes_only_the_accepted_diagnostic() {
+        let mut app = AppState::new(sample_document());
+        let diagnostic =
+            rf_ui::DiagnosticSummary::new(0, rf_ui::DiagnosticSeverity::Error, "failed");
+        app.record_failure(0, RunStatus::Error, diagnostic.clone());
+        assert_eq!(
+            snapshot_workspace_control_state(&app).latest_diagnostic,
+            Some(diagnostic)
+        );
+        app.workspace
+            .solve_session
+            .latest_diagnostic
+            .as_mut()
+            .unwrap()
+            .document_revision += 1;
+        app.refresh_run_panel_state();
+        let state = snapshot_workspace_control_state(&app);
+        assert_eq!(state.run_status, RunStatus::Error);
+        assert!(state.latest_diagnostic.is_none());
+        assert!(state.notice.is_none());
     }
 
     #[test]

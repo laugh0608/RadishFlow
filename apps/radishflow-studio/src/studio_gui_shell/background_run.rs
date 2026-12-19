@@ -26,7 +26,7 @@ pub(super) enum ActivityLogFocus {
 pub(super) struct PendingRunExit {
     window_id: StudioWindowHostId,
     requested_at: std::time::Instant,
-    checkpoint: input_departure::ProjectDepartureCheckpoint,
+    checkpoint: rf_ui::ProjectDepartureCheckpoint,
 }
 
 impl ReadyAppState {

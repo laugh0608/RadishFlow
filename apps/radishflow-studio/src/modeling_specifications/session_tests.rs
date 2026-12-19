@@ -223,6 +223,143 @@ fn repeated_refresh_and_localized_presentation_do_not_recheck_or_mutate_document
 }
 
 #[test]
+fn late_workspace_report_preserves_the_reopened_check_in_progress_and_after_completion() {
+    let original = rf_ui::AppState::new(document());
+    let reopened = rf_ui::AppState::new(original.workspace.document.clone());
+    let mut checks = ModelingCheckSession::new(&original.workspace.document);
+    let old = checks.begin_workspace(&original.workspace);
+    let previous =
+        check_workspace_modeling_specifications(&original.workspace, checks.identity().session);
+    checks.replace_document(&reopened.workspace.document);
+    let next = checks.begin_workspace(&reopened.workspace);
+    let report =
+        check_workspace_modeling_specifications(&reopened.workspace, checks.identity().session);
+    let pending = checks.clone();
+    assert!(!checks.finish_workspace(&old, Ok(previous.clone()), &reopened.workspace));
+    assert_eq!(checks, pending);
+    assert!(checks.finish_workspace(&next, Ok(report), &reopened.workspace));
+    let completed = checks.clone();
+    assert!(!checks.finish_workspace(&old, Ok(previous), &reopened.workspace));
+    assert_eq!(checks, completed);
+    assert!(checks.current_report().is_some());
+}
+
+#[test]
+fn late_workspace_report_cannot_revoke_a_newer_plan_or_its_pending_check() {
+    use rf_ui::flow_plan::FlowPlanConfiguration;
+    let mut app = crate::qs1_test_support::recycle_case(0.6);
+    let mut checks = ModelingCheckSession::new(&app.workspace.document);
+    let old = checks.begin_workspace(&app.workspace);
+    let previous =
+        check_workspace_modeling_specifications(&app.workspace, checks.identity().session);
+    crate::qs1_test_support::select(&mut app, FlowPlanConfiguration::Acyclic);
+    checks.refresh_workspace(&app.workspace);
+    let newer = checks.clone();
+    assert!(!checks.finish_workspace(&old, Ok(previous), &app.workspace));
+    assert_eq!(checks, newer);
+    let next = checks.begin_workspace(&app.workspace);
+    let pending = checks.clone();
+    assert!(!checks.finish_workspace(&old, Err(ModelingCheckFailure::Panicked), &app.workspace));
+    assert_eq!(checks, pending);
+    let report = check_workspace_modeling_specifications(&app.workspace, checks.identity().session);
+    assert!(checks.finish_workspace(&next, Ok(report), &app.workspace));
+}
+
+#[test]
+fn late_workspace_report_from_an_independent_owner_with_the_same_counters_is_ignored() {
+    let app = rf_ui::AppState::new(document());
+    let other = rf_ui::AppState::new(app.workspace.document.clone());
+    let mut checks = ModelingCheckSession::new(&app.workspace.document);
+    let mut foreign = ModelingCheckSession::new(&other.workspace.document);
+    let ticket = checks.begin_workspace(&app.workspace);
+    let old = foreign.begin_workspace(&other.workspace);
+    assert_eq!(checks.identity(), foreign.identity());
+    let before = checks.clone();
+    assert!(!checks.finish_workspace(&old, Err(ModelingCheckFailure::Panicked), &app.workspace));
+    assert_eq!(checks, before);
+    let report = check_workspace_modeling_specifications(&app.workspace, checks.identity().session);
+    assert!(checks.finish_workspace(&ticket, Ok(report), &app.workspace));
+}
+
+fn forked_inputs() -> (rf_ui::AppState, rf_ui::AppState) {
+    let mut document = document();
+    missing_temperature(&mut document);
+    let mut left = rf_ui::AppState::new(document);
+    let mut right = left.clone();
+    let unit_id = UnitId::new("heater-1");
+    let mut flow = left.workspace.document.flowsheet.clone();
+    flow.units
+        .get_mut(&unit_id)
+        .unwrap()
+        .parameters
+        .outlet_temperature_k = Some(345.0);
+    left.commit_document_change(
+        rf_ui::DocumentCommand::SetUnitParameter {
+            unit_id: unit_id.clone(),
+            parameter: "outlet_temperature_k".into(),
+            value: rf_ui::CommandValue::Number(345.0),
+        },
+        flow,
+        std::time::UNIX_EPOCH,
+    )
+    .unwrap();
+    let mut flow = right.workspace.document.flowsheet.clone();
+    flow.units.get_mut(&unit_id).unwrap().name = "Right".into();
+    right
+        .commit_document_change(
+            rf_ui::DocumentCommand::RenameUnit {
+                unit_id,
+                new_name: "Right".into(),
+            },
+            flow,
+            std::time::UNIX_EPOCH,
+        )
+        .unwrap();
+    assert_eq!(
+        left.workspace.document.revision,
+        right.workspace.document.revision
+    );
+    assert_eq!(
+        left.workspace.flow_plan.generation(),
+        right.workspace.flow_plan.generation()
+    );
+    (left, right)
+}
+
+#[test]
+fn workspace_refresh_rechecks_divergent_inputs_but_ignores_solve_revocation() {
+    let (left, mut right) = forked_inputs();
+    let mut checks = ModelingCheckSession::new(&left.workspace.document);
+    checks.refresh_workspace(&left.workspace);
+    assert_eq!(checks.current_count(), Some(0));
+    checks.refresh_workspace(&right.workspace);
+    assert_eq!(checks.current_count(), Some(1));
+    let checked = checks.clone();
+    right.workspace.revoke_flow_run_acceptance();
+    checks.refresh_workspace(&right.workspace);
+    assert_eq!(checks, checked);
+    checks.refresh_workspace(&left.workspace);
+    assert_eq!(checks.current_count(), Some(0));
+}
+
+#[test]
+fn active_workspace_check_tracks_formal_inputs_even_at_the_same_revision() {
+    let (left, mut right) = forked_inputs();
+    let mut checks = ModelingCheckSession::new(&left.workspace.document);
+    let old = checks.begin_workspace(&left.workspace);
+    let report =
+        check_workspace_modeling_specifications(&left.workspace, checks.identity().session);
+    assert!(!checks.finish_workspace(&old, Ok(report), &right.workspace));
+    assert_eq!(checks.phase(), &ModelingCheckPhase::Stale);
+    let next = checks.begin_workspace(&right.workspace);
+    let report =
+        check_workspace_modeling_specifications(&right.workspace, checks.identity().session);
+    right.workspace.revoke_flow_run_acceptance();
+    assert!(checks.finish_workspace(&next, Ok(report), &right.workspace));
+    assert!(checks.current_report().is_some());
+}
+
+#[test]
 fn formal_report_and_pending_check_follow_plan_generation_without_physical_edit() {
     use rf_ui::flow_plan::*;
     let mut app = crate::qs1_test_support::recycle_case(0.6);
@@ -243,6 +380,7 @@ fn formal_report_and_pending_check_follow_plan_generation_without_physical_edit(
     crate::qs1_test_support::select(&mut app, FlowPlanConfiguration::Acyclic);
     assert_eq!(app.workspace.document.revision, revision);
     assert!(!checks.finish_workspace(&ticket, Ok(report), &app.workspace));
+    assert_eq!(checks.phase(), &ModelingCheckPhase::Stale);
     checks.refresh_workspace(&app.workspace);
     assert!(
         checks

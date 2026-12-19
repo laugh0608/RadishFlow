@@ -4,7 +4,7 @@ use rf_store::{
     STORED_STUDIO_PREFERENCES_FILE_NAME, StoredStudioPreferencesFile, read_studio_preferences_file,
     write_studio_preferences_file,
 };
-use rf_types::RfResult;
+use rf_types::{RfError, RfResult};
 
 pub fn default_studio_preferences_path() -> PathBuf {
     if let Some(path) = std::env::var_os("RADISHFLOW_STUDIO_PREFERENCES_PATH") {
@@ -34,12 +34,15 @@ pub fn save_recent_project_paths(
     preferences_path: &Path,
     recent_projects: &[PathBuf],
 ) -> RfResult<()> {
-    let preferences = StoredStudioPreferencesFile::new(
-        recent_projects
-            .iter()
-            .map(|project_path| project_path.display().to_string())
-            .collect(),
-    );
+    let paths = recent_projects
+        .iter()
+        .map(|path| {
+            path.to_str().map(str::to_owned).ok_or_else(|| {
+                RfError::invalid_input("studio preferences v1 requires Unicode project paths")
+            })
+        })
+        .collect::<RfResult<_>>()?;
+    let preferences = StoredStudioPreferencesFile::new(paths);
     write_studio_preferences_file(preferences_path, &preferences)
 }
 
@@ -67,6 +70,34 @@ mod tests {
     };
 
     use super::{load_recent_project_paths, save_recent_project_paths};
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn unsupported_paths_reject_the_entire_preferences_write_without_touching_v1() {
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let name = {
+            use std::os::unix::ffi::OsStringExt;
+            OsString::from_vec(vec![0x80])
+        };
+        #[cfg(windows)]
+        let name = {
+            use std::os::windows::ffi::OsStringExt;
+            OsString::from_wide(&[0xd800])
+        };
+        let temp =
+            radishflow_studio::PropertyPackageCacheRoot::temporary("preferences-native").unwrap();
+        let preferences = temp.path().join("preferences.json");
+        let original = vec![temp.path().join("进料 �.rfproj.json")];
+        let native = temp.path().join(name).join("case.rfproj.json");
+        assert!(save_recent_project_paths(&preferences, std::slice::from_ref(&native)).is_err());
+        assert!(!preferences.exists());
+        save_recent_project_paths(&preferences, &original).unwrap();
+        let before = fs::read(&preferences).unwrap();
+        assert!(save_recent_project_paths(&preferences, &[temp.path().join("a"), native]).is_err());
+        assert_eq!(fs::read(&preferences).unwrap(), before);
+        assert_eq!(load_recent_project_paths(&preferences).unwrap(), original);
+    }
 
     #[test]
     fn preferences_store_round_trips_recent_project_paths() {

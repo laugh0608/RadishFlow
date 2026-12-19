@@ -7,8 +7,10 @@ pub use input_discard::{InputDiscardScope, InputEditCheckpoint};
 mod numeric_edit;
 mod object_identities;
 mod stream_inspector;
+use input_commands::apply_stream_specification_value;
 pub use numeric_edit::*;
-use stream_inspector::apply_stream_specification_value;
+mod project_departure;
+pub use project_departure::ProjectDepartureCheckpoint;
 mod project_presentation;
 pub use project_presentation::{
     DisplayUnitViewId, ProjectPresentationCommand, ProjectPresentationState, ProjectSaveState,
@@ -16,17 +18,22 @@ pub use project_presentation::{
 };
 mod unit_edit;
 pub use unit_edit::UnitCreateResult;
-pub(crate) mod unit_inspector;
+pub(crate) mod unit_inputs;
+mod unit_inspector;
 use actions::*;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::time::SystemTime;
+pub use unit_inputs::{inlet_pressure_limit, unit_outlet_pressure_cannot_exceed_inlet};
 pub use unit_inspector::{
     UnitInspectorDraftCommitResult, UnitInspectorDraftDiscardResult, UnitInspectorDraftField,
-    UnitInspectorDraftUpdateResult, unit_inspector_draft_key, unit_inspector_draft_key_parts,
-    unit_inspector_parameter_is_explicit, unit_inspector_parameter_value,
+    UnitInspectorDraftUpdateResult, unit_inspector_draft_fields, unit_inspector_draft_key,
+    unit_inspector_draft_key_parts, unit_inspector_parameter_is_explicit,
+    unit_inspector_parameter_value,
 };
 
+pub use rf_app::DocumentHistoryDirection;
+use rf_app::{DateTimeUtc, DocumentSessionMut, FlowRunAcceptance, FlowsheetDocument};
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
 use rf_types::{ComponentId, PortDirection, PortKind, RfError, RfResult, StreamId, UnitId};
 use rf_unitops::{BuiltinUnitKind, UnitOperationSpec, builtin_unit_spec_by_name};
@@ -41,15 +48,13 @@ use crate::canvas_interaction::{
     SuggestionSource, SuggestionStatus,
 };
 use crate::commands::{
-    CanvasPoint, CommandHistory, CommandHistoryEntry, CommandValue, DocumentCommand,
-    StreamPortBinding, StreamSpecificationValue,
+    CanvasPoint, CommandHistory, CommandValue, DocumentCommand, StreamPortBinding,
+    StreamSpecificationValue,
 };
 use crate::diagnostics::DiagnosticSummary;
-use crate::ids::{CanvasSuggestionId, DocumentId, SolveSnapshotId};
-use crate::run::{RunStatus, SimulationMode, SolvePendingReason, SolveSessionState, SolveSnapshot};
+use crate::ids::{CanvasSuggestionId, SolveSnapshotId};
+use crate::run::{RunStatus, SimulationMode, SolveSessionState, SolveSnapshot};
 use crate::run_panel::{RunPanelRecoveryAction, RunPanelRecoveryMutation, RunPanelState};
-
-pub type DateTimeUtc = SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AppTheme {
@@ -114,55 +119,6 @@ impl Default for UserPreferences {
 impl UserPreferences {
     pub fn effective_snapshot_history_limit(&self) -> usize {
         self.snapshot_history_limit.max(1)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DocumentMetadata {
-    pub document_id: DocumentId,
-    pub title: String,
-    pub schema_version: u32,
-    pub created_at: DateTimeUtc,
-    pub updated_at: DateTimeUtc,
-}
-
-impl DocumentMetadata {
-    pub fn new(
-        document_id: impl Into<DocumentId>,
-        title: impl Into<String>,
-        created_at: DateTimeUtc,
-    ) -> Self {
-        Self {
-            document_id: document_id.into(),
-            title: title.into(),
-            schema_version: 1,
-            created_at,
-            updated_at: created_at,
-        }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct FlowsheetDocument {
-    pub revision: u64,
-    pub flowsheet: Flowsheet,
-    pub metadata: DocumentMetadata,
-}
-
-impl FlowsheetDocument {
-    pub fn new(flowsheet: Flowsheet, metadata: DocumentMetadata) -> Self {
-        Self {
-            revision: 0,
-            flowsheet,
-            metadata,
-        }
-    }
-
-    pub fn replace_flowsheet(&mut self, flowsheet: Flowsheet, changed_at: DateTimeUtc) -> u64 {
-        self.revision += 1;
-        self.flowsheet = flowsheet;
-        self.metadata.updated_at = changed_at;
-        self.revision
     }
 }
 
@@ -385,12 +341,6 @@ pub struct CanvasEditCommitResult {
     pub position: CanvasPoint,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DocumentHistoryDirection {
-    Undo,
-    Redo,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocumentHistoryApplyResult {
     pub direction: DocumentHistoryDirection,
@@ -461,7 +411,7 @@ pub struct WorkspaceState {
     pub variable_watch_list: crate::variable_browser::VariableWatchList,
     pub(crate) material_balance: crate::material_balance::MaterialBalanceState,
     pub(crate) flow_failure: Option<crate::result_query::FlowFailureRecord>,
-    pub(crate) flow_run_acceptance: crate::flow_run::FlowRunAcceptance,
+    pub(crate) flow_run_acceptance: FlowRunAcceptance,
     // Retain identities across deletion and history branching for this document session.
     allocated_unit_ids: BTreeSet<UnitId>,
     allocated_stream_ids: BTreeSet<StreamId>,
@@ -492,7 +442,7 @@ impl WorkspaceState {
             flow_plan: crate::flow_plan::FlowPlanState::default(),
             variable_watch_list: crate::variable_browser::VariableWatchList::default(),
             material_balance: crate::material_balance::MaterialBalanceState::default(),
-            flow_run_acceptance: crate::flow_run::FlowRunAcceptance::new(),
+            flow_run_acceptance: FlowRunAcceptance::new_session(),
             engineering: crate::engineering::EngineeringSession::new(
                 document.metadata.document_id.clone(),
             ),
@@ -523,60 +473,48 @@ impl WorkspaceState {
         changed_at: DateTimeUtc,
     ) -> RfResult<u64> {
         self.allocate_created_object_identities(&next_flowsheet)?;
-        let before = self.document.flowsheet.clone();
-        let after = next_flowsheet.clone();
-        self.allocated_unit_ids.extend(before.units.keys().cloned());
-        self.allocated_unit_ids.extend(after.units.keys().cloned());
-        self.allocated_stream_ids
-            .extend(before.streams.keys().cloned());
-        self.allocated_stream_ids
-            .extend(after.streams.keys().cloned());
-        let revision = self.document.replace_flowsheet(next_flowsheet, changed_at);
-        self.command_history
-            .record(CommandHistoryEntry::with_snapshots(
-                revision, command, before, after,
-            ));
-        self.canvas_interaction.invalidate_all();
-        self.flow_run_acceptance.input_changed();
-        self.solve_session.mark_document_revision_advanced(revision);
+        for flowsheet in [&self.document.flowsheet, &next_flowsheet] {
+            self.allocated_unit_ids
+                .extend(flowsheet.units.keys().cloned());
+            self.allocated_stream_ids
+                .extend(flowsheet.streams.keys().cloned());
+        }
+        let revision = self.record_document_change(command, next_flowsheet, changed_at);
+        self.retain_and_refresh_numeric_edits();
+        Ok(revision)
+    }
+
+    fn retain_and_refresh_numeric_edits(&mut self) {
         self.drafts
             .fields
             .retain(|_, draft| matches!(draft, DraftValue::Numeric(_)));
         self.refresh_numeric_edits();
-        Ok(revision)
     }
 
-    fn commit_inspector_document_change(
+    fn document_session(&mut self) -> DocumentSessionMut<'_, DocumentCommand> {
+        DocumentSessionMut::new(
+            &mut self.document,
+            &mut self.command_history,
+            &mut self.flow_run_acceptance,
+        )
+    }
+
+    fn record_document_change(
         &mut self,
         command: DocumentCommand,
         next_flowsheet: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> u64 {
-        let before = self.document.flowsheet.clone();
-        let after = next_flowsheet.clone();
-        let revision = self.document.replace_flowsheet(next_flowsheet, changed_at);
-        self.command_history
-            .record(CommandHistoryEntry::with_snapshots(
-                revision, command, before, after,
-            ));
-        self.canvas_interaction.invalidate_all();
-        self.flow_run_acceptance.input_changed();
-        self.solve_session.mark_document_revision_advanced(revision);
-        self.refresh_numeric_edits();
+        let revision = self
+            .document_session()
+            .commit(command, next_flowsheet, changed_at);
+        self.document_revision_advanced(revision);
         revision
     }
 
-    fn apply_history_flowsheet(&mut self, flowsheet: Flowsheet, changed_at: DateTimeUtc) -> u64 {
-        let revision = self.document.replace_flowsheet(flowsheet, changed_at);
+    fn document_revision_advanced(&mut self, revision: u64) {
         self.canvas_interaction.invalidate_all();
-        self.flow_run_acceptance.input_changed();
         self.solve_session.mark_document_revision_advanced(revision);
-        self.prune_focus_against_document();
-        self.drafts
-            .fields
-            .retain(|_, draft| matches!(draft, DraftValue::Numeric(_)));
-        self.refresh_numeric_edits();
-        revision
     }
 
     fn prune_focus_against_document(&mut self) {
@@ -621,12 +559,14 @@ impl WorkspaceState {
     pub fn store_snapshot(&mut self, snapshot: impl Into<crate::FlowResultRecord>, limit: usize) {
         let mut snapshot = snapshot.into();
         if snapshot.origin.is_none() {
-            snapshot.origin = Some(crate::result_query::FlowResultOrigin::local(self));
+            snapshot.origin = Some(crate::result_query::FlowResultOrigin::local(
+                self.flow_execution_qualification(),
+            ));
         }
         self.flow_failure = None;
-        self.snapshot_history.push_back(snapshot.clone());
-        self.apply_snapshot_history_limit(limit);
         self.solve_session.complete_with_snapshot(&snapshot);
+        self.snapshot_history.push_back(snapshot);
+        self.apply_snapshot_history_limit(limit);
     }
 
     pub fn clear_results(&mut self) {
@@ -634,8 +574,7 @@ impl WorkspaceState {
         self.revoke_flow_run_acceptance();
         self.snapshot_history.clear();
         self.flow_failure = None;
-        self.solve_session.latest_snapshot = None;
-        self.solve_session.pending_reason = Some(SolvePendingReason::SnapshotMissing);
+        self.solve_session.clear_results();
         self.run_panel = RunPanelState::from_runtime(&self.solve_session, None, None);
     }
 }
@@ -681,40 +620,19 @@ impl AppState {
         &mut self,
         changed_at: DateTimeUtc,
     ) -> RfResult<Option<DocumentHistoryApplyResult>> {
-        if self
-            .workspace
-            .drafts
-            .fields
-            .values()
-            .any(|draft| matches!(draft, DraftValue::Numeric(session) if session.is_pending()))
-        {
-            return Err(RfError::invalid_input(
-                "finish or discard numeric edits before applying engineering history",
-            ));
-        }
-        let Some(entry) = self.workspace.command_history.undo_entry().cloned() else {
-            return Ok(None);
-        };
-        let Some(before) = entry.before.clone() else {
-            return Err(RfError::invalid_input(format!(
-                "document command history entry at revision {} cannot be undone because it has no before snapshot",
-                entry.revision
-            )));
-        };
-
-        let revision = self.workspace.apply_history_flowsheet(before, changed_at);
-        self.workspace.command_history.step_undo();
-        self.refresh_run_panel_state();
-
-        Ok(Some(DocumentHistoryApplyResult {
-            direction: DocumentHistoryDirection::Undo,
-            command: entry.command,
-            revision,
-        }))
+        self.apply_document_history(DocumentHistoryDirection::Undo, changed_at)
     }
 
     pub fn redo_document_command(
         &mut self,
+        changed_at: DateTimeUtc,
+    ) -> RfResult<Option<DocumentHistoryApplyResult>> {
+        self.apply_document_history(DocumentHistoryDirection::Redo, changed_at)
+    }
+
+    fn apply_document_history(
+        &mut self,
+        direction: DocumentHistoryDirection,
         changed_at: DateTimeUtc,
     ) -> RfResult<Option<DocumentHistoryApplyResult>> {
         if self
@@ -728,25 +646,26 @@ impl AppState {
                 "finish or discard numeric edits before applying engineering history",
             ));
         }
-        let Some(entry) = self.workspace.command_history.redo_entry().cloned() else {
+
+        let workspace = &mut self.workspace;
+        let Some(replay) = workspace
+            .document_session()
+            .replay(direction, changed_at)
+            .map_err(|error| RfError::invalid_input(error.to_string()))?
+        else {
             return Ok(None);
         };
-        let Some(after) = entry.after.clone() else {
-            return Err(RfError::invalid_input(format!(
-                "document command history entry at revision {} cannot be redone because it has no after snapshot",
-                entry.revision
-            )));
+        let result = DocumentHistoryApplyResult {
+            direction,
+            command: replay.command.clone(),
+            revision: replay.revision,
         };
-
-        let revision = self.workspace.apply_history_flowsheet(after, changed_at);
-        self.workspace.command_history.step_redo();
+        workspace.document_revision_advanced(result.revision);
+        workspace.prune_focus_against_document();
+        workspace.retain_and_refresh_numeric_edits();
         self.refresh_run_panel_state();
 
-        Ok(Some(DocumentHistoryApplyResult {
-            direction: DocumentHistoryDirection::Redo,
-            command: entry.command,
-            revision,
-        }))
+        Ok(Some(result))
     }
 
     pub fn store_snapshot(&mut self, snapshot: impl Into<crate::FlowResultRecord>) {
@@ -786,7 +705,7 @@ impl AppState {
     pub fn set_simulation_mode(&mut self, mode: SimulationMode) {
         match mode {
             SimulationMode::Active => self.workspace.solve_session.activate(),
-            SimulationMode::Hold => self.workspace.solve_session.mode = SimulationMode::Hold,
+            SimulationMode::Hold => self.workspace.solve_session.hold(),
         }
         self.refresh_run_panel_state();
     }
@@ -815,7 +734,9 @@ impl AppState {
         self.workspace.flow_failure = Some(crate::result_query::FlowFailureRecord {
             evidence: None,
             composition_stream,
-            origin: crate::result_query::FlowResultOrigin::local(&self.workspace),
+            origin: crate::result_query::FlowResultOrigin::local(
+                self.workspace.flow_execution_qualification(),
+            ),
             diagnostic: summary.clone(),
         });
         self.workspace
@@ -829,12 +750,7 @@ impl AppState {
     }
 
     pub fn refresh_run_panel_state(&mut self) {
-        let state = RunPanelState::from_runtime_with_composition(
-            &self.workspace.solve_session,
-            latest_snapshot(&self.workspace).map(|s| &**s),
-            self.log_feed.entries.back(),
-            self.workspace.failure_composition_stream(),
-        );
+        let state = RunPanelState::from_workspace(&self.workspace, self.log_feed.entries.back());
         self.sync_run_panel_state(state);
     }
 
@@ -1365,28 +1281,14 @@ pub fn latest_snapshot_id(workspace: &WorkspaceState) -> Option<&SolveSnapshotId
 }
 
 pub fn latest_snapshot(workspace: &WorkspaceState) -> Option<&crate::FlowResultRecord> {
-    let latest_snapshot_id = workspace.solve_session.latest_snapshot.as_ref()?;
-    let snapshot = workspace
-        .snapshot_history
-        .iter()
-        .rev()
-        .find(|snapshot| &snapshot.id == latest_snapshot_id)?;
-    (snapshot.document_revision == workspace.solve_session.observed_revision).then_some(snapshot)
+    workspace
+        .solve_session
+        .latest_snapshot(&workspace.snapshot_history)
 }
 
 pub fn stale_snapshot(workspace: &WorkspaceState) -> Option<&crate::FlowResultRecord> {
-    // A rerun changes the scheduling reason even while the last result remains
-    // stale. A published success or failure already has its own result state.
-    let session = &workspace.solve_session;
-    if session.latest_snapshot.is_some() || session.latest_diagnostic.is_some() {
-        return None;
-    }
-
-    workspace.snapshot_history.iter().rev().find(|snapshot| {
-        snapshot.document_revision != session.observed_revision
-            || snapshot
-                .origin
-                .as_ref()
-                .is_some_and(|origin| !origin.same_plan(workspace))
-    })
+    workspace.solve_session.stale_snapshot(
+        &workspace.snapshot_history,
+        workspace.flow_plan.generation(),
+    )
 }

@@ -11,6 +11,7 @@ members = [
     "crates/rf-flowsheet",
     "crates/rf-solver",
     "crates/rf-store",
+    "crates/rf-app",
     "crates/rf-ui",
     "crates/rf-canvas",
     "crates/rf-ffi",

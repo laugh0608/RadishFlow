@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     AppState, DiagnosticSeverity, DiagnosticSummary, DocumentMetadata, FlowRunDiscardReason,
-    FlowRunDisposition, FlowsheetDocument, SolveSnapshot,
+    FlowRunDisposition, FlowsheetDocument, RunStatus, SolveSnapshot,
     result_query::{FlowResultUnavailable, FlowResultView},
 };
 use rf_model::Flowsheet;

@@ -1,9 +1,8 @@
 use super::*;
-use crate::state::unit_inspector::{
-    inlet_pressure_limit, is_valid_unit_parameter_value_for_unit, unit_inspector_draft_fields,
-    unit_outlet_pressure_cannot_exceed_inlet,
-};
-use crate::{SolveSnapshotId, UnitInspectorDraftField};
+use crate::SolveSnapshotId;
+use crate::state::unit_inputs::{unit_outlet_pressure_cannot_exceed_inlet, unit_variables};
+use rf_app::stream_query::{StreamField, StreamValue};
+use rf_app::{UnitInputField, UnitInputValue};
 use rf_types::ComponentId;
 use rf_types::units::{ConversionError, DisplayUnitSet, MeasurementUnit, QuantityKind};
 
@@ -60,16 +59,33 @@ pub enum ValueState {
     Stale,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ValueSource {
-    DocumentInput,
-    StreamTemplate,
-    SolveResult {
-        snapshot: SolveSnapshotId,
-        revision: u64,
-        sequence: u64,
-    },
-    NoResult,
+pub type ValueSource = rf_app::stream_query::ValueSource<SolveSnapshotId>;
+
+impl From<UnitInputField> for VariableField {
+    fn from(field: UnitInputField) -> Self {
+        match field {
+            UnitInputField::OutletTemperatureK => Self::OutletTemperature,
+            UnitInputField::OutletPressurePa => Self::OutletPressure,
+            UnitInputField::OutletASplitFraction => Self::OutletASplitFraction,
+        }
+    }
+}
+
+impl From<StreamField<'_>> for VariableField {
+    fn from(field: StreamField<'_>) -> Self {
+        match field {
+            StreamField::Temperature => Self::Temperature,
+            StreamField::Pressure => Self::Pressure,
+            StreamField::MolarFlow => Self::MolarFlow,
+            StreamField::MoleFraction(id) => Self::MoleFraction(id.into()),
+            StreamField::PhaseFraction(label) => Self::PhaseFraction(label.into()),
+            StreamField::PhaseMolarEnthalpy(label) => Self::PhaseMolarEnthalpy(label.into()),
+            StreamField::PhaseMoleFraction { phase, component } => Self::PhaseMoleFraction {
+                phase: phase.into(),
+                component: component.into(),
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -160,107 +176,55 @@ impl VariableBrowser<'_> {
         match object {
             ObjectId::Unit(id) => {
                 let unit = &self.document.flowsheet.units[id];
-                for field in unit_inspector_draft_fields(unit) {
-                    let (metric, value) = match field {
-                        UnitInspectorDraftField::Name => continue,
-                        UnitInspectorDraftField::OutletASplitFraction => (
-                            VariableField::OutletASplitFraction,
-                            unit.parameters.outlet_a_split_fraction,
-                        ),
-                        UnitInspectorDraftField::OutletTemperatureK => (
-                            VariableField::OutletTemperature,
-                            unit.parameters.outlet_temperature_k,
-                        ),
-                        UnitInspectorDraftField::OutletPressurePa => (
-                            VariableField::OutletPressure,
-                            unit.parameters.outlet_pressure_pa,
-                        ),
+                for input in unit_variables(&self.document.flowsheet, unit) {
+                    let value = match input.value {
+                        UnitInputValue::Unspecified => None,
+                        UnitInputValue::Valid(n) | UnitInputValue::Invalid { value: n, .. } => {
+                            Some(VariableValue::Number(n))
+                        }
                     };
                     let mut row = self.row(
                         object,
                         VariableSection::Inputs,
-                        metric,
-                        value.map(VariableValue::Number),
+                        input.field.into(),
+                        value,
                         ValueSource::DocumentInput,
                     );
                     row.write_via = Some(ActionKind::SetUnitParameter);
-                    if field == UnitInspectorDraftField::OutletPressurePa
+                    if input.field == UnitInputField::OutletPressurePa
                         && unit_outlet_pressure_cannot_exceed_inlet(unit)
                     {
-                        row.constraint.as_mut().unwrap().maximum =
-                            inlet_pressure_limit(&self.document.flowsheet, unit);
+                        row.constraint.as_mut().unwrap().maximum = input.max_pressure_pa;
                         row.note = "不能高于已连接入口压力；提交同步出口模板。";
                     }
-                    if value.is_some_and(|v| {
-                        !is_valid_unit_parameter_value_for_unit(
-                            &self.document.flowsheet,
-                            unit,
-                            &field,
-                            v,
-                        )
-                    }) {
+                    if matches!(input.value, UnitInputValue::Invalid { .. }) {
                         row.state = ValueState::Invalid;
                     }
                     rows.push(row);
                 }
             }
             ObjectId::Stream(id) => {
-                let stream = &self.document.flowsheet.streams[id];
-                let source = if self.document.flowsheet.units.values().any(|u| {
-                    u.kind != "feed"
-                        && u.ports.iter().any(|p| {
-                            p.direction == rf_types::PortDirection::Outlet
-                                && p.stream_id.as_ref() == Some(id)
-                        })
-                }) {
-                    ValueSource::StreamTemplate
-                } else {
-                    ValueSource::DocumentInput
-                };
-                for (field, value) in [
-                    (VariableField::Temperature, stream.temperature_k),
-                    (VariableField::Pressure, stream.pressure_pa),
-                    (VariableField::MolarFlow, stream.total_molar_flow_mol_s),
-                ] {
-                    rows.push(self.row(
-                        object,
-                        VariableSection::Inputs,
-                        field,
-                        Some(VariableValue::Number(value)),
-                        source.clone(),
-                    ));
-                }
-                for component in self
-                    .document
-                    .flowsheet
-                    .components
-                    .keys()
-                    .chain(stream.overall_mole_fractions.keys())
-                {
-                    let field = VariableField::MoleFraction(component.clone());
-                    if rows.iter().any(|r| r.id.field == field) {
-                        continue;
+                self.document.visit_stream_variables(id, &self.results, |field, value, source| {
+                    let section = match source {
+                        ValueSource::DocumentInput | ValueSource::StreamTemplate => VariableSection::Inputs,
+                        ValueSource::SolveResult { .. } | ValueSource::NoResult => VariableSection::Results,
+                    };
+                    let number = match value {
+                        StreamValue::Number(n) => Some(VariableValue::Number(n)),
+                        _ => None,
+                    };
+                    let mut row = self.row(object, section, field.into(), number, source);
+                    match value {
+                        StreamValue::Stale => row.state = ValueState::Stale,
+                        StreamValue::Missing => row.state = ValueState::Missing,
+                        StreamValue::Number(_) | StreamValue::Unspecified => {}
                     }
-                    rows.push(
-                        self.row(
-                            object,
-                            VariableSection::Inputs,
-                            field,
-                            stream
-                                .overall_mole_fractions
-                                .get(component)
-                                .copied()
-                                .map(VariableValue::Number),
-                            source.clone(),
-                        ),
-                    );
-                }
-                for row in &mut rows[1..] {
-                    row.write_via = Some(ActionKind::SetStreamSpecification);
-                    row.note =
-                        "组成使用摩尔分数；运行要求项目组分齐全且总和为 1。模板值不是求解结果。";
-                }
-                self.result_rows(object, id, &mut rows);
+                    if section == VariableSection::Inputs {
+                        row.write_via = Some(ActionKind::SetStreamSpecification);
+                        row.note = "组成使用摩尔分数；运行要求项目组分齐全且总和为 1。模板值不是求解结果。";
+                    }
+                    rows.push(row);
+                });
             }
         }
         Ok(rows)
@@ -306,78 +270,6 @@ impl VariableBrowser<'_> {
             constraint,
             write_via: None,
             note: "只读查询；未提交草稿不作为正式值。",
-        }
-    }
-
-    fn result_rows(&self, object: &ObjectId, id: &StreamId, rows: &mut Vec<VariableDescriptor>) {
-        let snapshot = self.current.or(self.stale);
-        let result = snapshot.and_then(|s| s.streams.iter().find(|s| &s.stream_id == id));
-        let mut values = vec![
-            (VariableField::Temperature, result.map(|s| s.temperature_k)),
-            (VariableField::Pressure, result.map(|s| s.pressure_pa)),
-            (
-                VariableField::MolarFlow,
-                result.map(|s| s.total_molar_flow_mol_s),
-            ),
-        ];
-        for component in self.document.flowsheet.components.keys() {
-            values.push((
-                VariableField::MoleFraction(component.clone()),
-                result.and_then(|s| {
-                    s.overall_mole_fractions
-                        .iter()
-                        .find(|(c, _)| c == component.as_str())
-                        .map(|(_, v)| *v)
-                }),
-            ));
-        }
-        if let Some(stream) = result {
-            for phase in &stream.phases {
-                values.push((
-                    VariableField::PhaseFraction(phase.label.clone()),
-                    Some(phase.phase_fraction),
-                ));
-                values.push((
-                    VariableField::PhaseMolarEnthalpy(phase.label.clone()),
-                    phase.molar_enthalpy_j_per_mol,
-                ));
-                for (component, value) in &phase.composition {
-                    values.push((
-                        VariableField::PhaseMoleFraction {
-                            phase: phase.label.clone(),
-                            component: ComponentId::new(component),
-                        },
-                        Some(*value),
-                    ));
-                }
-            }
-        }
-        for (field, value) in values {
-            let source = snapshot
-                .map(|s| ValueSource::SolveResult {
-                    snapshot: s.id.clone(),
-                    revision: s.document_revision,
-                    sequence: s.sequence,
-                })
-                .unwrap_or(ValueSource::NoResult);
-            let mut row = self.row(
-                object,
-                VariableSection::Results,
-                field,
-                value.map(VariableValue::Number),
-                source,
-            );
-            if self.current.is_none() {
-                row.value = None;
-                row.state = if value.is_some() {
-                    ValueState::Stale
-                } else {
-                    ValueState::Missing
-                };
-            } else if value.is_none() {
-                row.state = ValueState::Missing;
-            }
-            rows.push(row);
         }
     }
 }

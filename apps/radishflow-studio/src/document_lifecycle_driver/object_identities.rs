@@ -228,6 +228,34 @@ mod tests {
     }
 
     #[test]
+    fn prepared_save_rejects_a_sibling_numeric_edit_before_writing() {
+        use rf_ui::{InspectorTarget, StreamInspectorDraftField};
+        let source = temp_project_path("identity-branch-source");
+        let target = temp_project_path("identity-branch-target");
+        let mut app = source_project(&source);
+        let original = fs::read(&source).unwrap();
+        let stream = rf_types::StreamId::new("stream-feed");
+        app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
+        let mut sibling = app.clone();
+        for (branch, text) in [(&mut app, "1e-"), (&mut sibling, "2e-")] {
+            branch
+                .update_stream_inspector_draft(&stream, StreamInspectorDraftField::PressurePa, text)
+                .unwrap();
+        }
+        let prepared = prepare_object_identity_initialization(&app, &target).unwrap();
+        let before = sibling.clone();
+        let error = prepared.commit(&mut sibling).unwrap_err();
+        assert_eq!(
+            error.context().diagnostic_code(),
+            Some("project.object_identity.stale_initialization")
+        );
+        assert_eq!(sibling, before);
+        assert!(!target.exists());
+        assert_eq!(fs::read(&source).unwrap(), original);
+        fs::remove_file(source).unwrap();
+    }
+
+    #[test]
     fn stale_or_failed_initialization_never_publishes_identity_or_switches_path() {
         let source = temp_project_path("identity-stale-source");
         let target = temp_project_path("identity-stale-target");

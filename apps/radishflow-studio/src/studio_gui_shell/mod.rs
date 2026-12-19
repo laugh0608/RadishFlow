@@ -267,7 +267,7 @@ struct ProjectOpenState {
     pending_authoring_blank_project: Option<AuthoringCaseKind>,
     pending_save_as_overwrite: Option<project_save::PendingSaveAs>,
     pending_close_window_confirmation: Option<project_close::PendingWindowClose>,
-    departure_checkpoint: Option<input_departure::ProjectDepartureCheckpoint>,
+    departure_checkpoint: Option<rf_ui::ProjectDepartureCheckpoint>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -281,6 +281,20 @@ struct ProjectOpenNotice {
     level: ProjectOpenNoticeLevel,
     title: String,
     detail: String,
+}
+
+impl ProjectOpenNotice {
+    fn path_not_recorded(locale: StudioShellLocale) -> Self {
+        Self {
+            level: ProjectOpenNoticeLevel::Warning,
+            title: locale::tr(locale, "未加入最近项目", "Not added to recent projects").into(),
+            detail: locale::tr(
+                locale,
+                "此路径包含无法以 Unicode 表示的字符。当前工程仍使用原路径，最近项目保持不变。",
+                "This path contains non-Unicode characters. The workspace keeps the original path and recent projects are unchanged.",
+            ).into(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -575,6 +589,11 @@ impl ReadyAppState {
         };
         if let Some(notice) = preferences_notice {
             ready.project_open.notice = Some(notice);
+        } else if ready
+            .current_project_path()
+            .is_some_and(|path| path.to_str().is_none())
+        {
+            ready.project_open.notice = Some(ProjectOpenNotice::path_not_recorded(ready.locale));
         }
         if let Err(error) = &ready.unit_settings.default_units {
             ready.project_open.notice = Some(ProjectOpenNotice {
@@ -846,7 +865,7 @@ impl ProjectOpenState {
 
     fn from_path_and_recent(path: &std::path::Path, recent_projects: Vec<PathBuf>) -> Self {
         let mut state = Self {
-            path_input: path.display().to_string(),
+            path_input: path.to_str().unwrap_or_default().to_owned(),
             recent_projects: Vec::new(),
             recent_case_tiles: Vec::new(),
             notice: None,
@@ -882,6 +901,21 @@ impl ProjectOpenState {
             .retain(|recent| !paths_match(recent, &project_path));
         self.recent_projects.insert(0, project_path);
         self.recent_projects.truncate(Self::MAX_RECENT_PROJECTS);
+    }
+}
+
+impl ReadyAppState {
+    fn current_project_path(&self) -> Option<&std::path::Path> {
+        self.platform_host
+            .modeling_inputs()
+            .workspace
+            .document_path
+            .as_deref()
+    }
+
+    fn is_current_project_path(&self, path: &std::path::Path) -> bool {
+        self.current_project_path()
+            .is_some_and(|current| paths_match(current, path))
     }
 }
 

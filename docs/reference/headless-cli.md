@@ -1,6 +1,6 @@
 # 本地无界面运行接口
 
-更新时间：2026-11-29
+更新时间：2026-12-17
 
 本地脚本与适配器从这里查询 CLI v1–v16 的命令和兼容边界。v4–v6 的请求字段与回执示例集中在[固定温压求解计划参考](headless-cli-v4-v6.md)。
 
@@ -32,6 +32,17 @@ v2 增加创建、连接和步骤引用。工程与请求独立版本化，v1／
 
 含 `radishflow.object-identity` 或 `radishflow.variable-watch-list` 的 v4 工程，v3 `query` / `execute` 拒绝装载。v4–v7 `query` 只返回安全元数据；`execute` 核对工程 ID 与指纹后返回 `read_only_project`，早于资源读取和步骤执行。 [VB-D02](../topics/variable-browser/identity-storage.md) · [VB-D03](../topics/variable-browser/watch-list.md)
 
+## 构建与启动
+
+默认的 `cargo build --locked -p radishflow-studio` 启用 `desktop`，在 GUI 初始化前分派 `--headless`。关闭默认特性可只构建 CLI。两种构建使用同一二进制名和协议。以下命令将纯 CLI 放在单独目录，避免覆盖默认桌面程序。离线构建需要已有锁定依赖缓存。
+
+```sh
+cargo build --locked --offline -p radishflow-studio --no-default-features --target-dir target/cli
+target/cli/debug/radishflow-studio --headless --help
+```
+
+Windows 可执行文件带 `.exe`。两种构建的无界面命令都以 `--headless` 开头，跳过最近项目、布局和偏好。纯 CLI 未给前缀或缺少子命令时，stdout 返回 `invalid_arguments` JSON，退出码 2。默认构建未给前缀时仍进入桌面。
+
 ## 旧协议命令
 
 使用已构建的 `radishflow-studio` 可执行文件：
@@ -41,8 +52,6 @@ radishflow-studio --headless inspect project.rfproj.json
 radishflow-studio --headless run request.json
 radishflow-studio --headless --help
 ```
-
-用 `cargo build --locked -p radishflow-studio` 构建 `target/debug/radishflow-studio`（Windows 带 `.exe`）。CLI 在 GUI 初始化前运行，跳过最近项目和偏好，构建仍链接桌面依赖。其他平台运行态按阶段验证。
 
 每条命令加载已有 `*.rfproj.json`，退出时丢弃内存修改。stdout 只含 UTF-8 JSON 响应或帮助，输出故障写入 stderr。保存响应时重定向到独立文件，避开输入项目和缓存。Cargo 编译日志属于构建输出。
 
@@ -93,6 +102,10 @@ radishflow-studio --headless --help
 具体字段是否存在、可写以及数值约束由统一变量入口决定；相字段是结果，不保证所有相在每份快照中存在。优先复用查询得到的 target。结果分区不可写，不把结果作为输入模板。组成修改必须显式给足目标项，不自动补齐或归一化。
 
 写入逐条执行；若第 N 条拒绝，响应保留此前在本次内存中生效的写入 receipt、修订及从 0 开始的 `error.index`，后续写入和求解不执行。所有磁盘输入保持不变；这不是跨请求持久化事务或录制回放格式。
+
+[双进料回归](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)对照同一文件的 v4 `fields`、变量浏览器和工程查询。两股进料的正式流量分别是 2 和 3 mol/s。混合出口的 `inputs` 流量为 0 mol/s，来源为 `stream_template`。运行成功后 `results` 流量为 5 mol/s，来源为 `solve_result`。另起进程查询原文件，结果流量为 `missing`，模板仍为零。
+
+[单元字段回归](../../apps/radishflow-studio/tests/headless_cli/unit_queries.rs)在 v4 `fields` 下对照七类内置单元。检查器显示的继承值、编辑默认值和未提交草稿不会填入 `unspecified`。Mixer 出口压力超过两个入口的较低值时返回 `invalid`，隐藏原值，保留上限。入口依据不全时 `maximum` 为空，字段局部有效不能证明可求解。Splitter 分流比可显式为 0 或 1，超界值在 v4 工程加载时即被拒绝。
 
 ## 请求版本 2：建模后运行
 

@@ -2,15 +2,15 @@
 
 > RadishFlow 自 2026-09-12 起恢复正常开发和迭代。当前阶段与优先级见 [当前状态](docs/status/current.md)，具体范围与验收要求见对应开发专题。
 
-RadishFlow 是一个以 Rust 为核心、以 Rust UI 为主界面、以 `.NET 10` 负责 CAPE-OPEN / COM 适配的可扩展流程模拟平台。当前从稳态流程起步，长期覆盖设备设计与校核、动态、瞬态及多种求解组织方式。
+RadishFlow 是一个以 Rust 为计算核心的流程模拟平台。当前从稳态流程起步，长期覆盖设备设计与校核、动态、瞬态及多种求解组织方式。
 
 ## 当前定位
 
 项目以已完成的第一阶段 MVP 为基础继续迭代，保持以下架构边界：
 
 - Rust 实现计算核心，当前为受控稳态流程，长期按领域能力扩展
-- Rust 实现桌面 UI
-- `.NET 10` 暴露自有 CAPE-OPEN Unit Operation PMC
+- 当前桌面使用 Rust `egui`。[纯 CLI](docs/reference/headless-cli.md#构建与启动) 可关闭桌面依赖独立构建。两种入口共用 [rf-app](docs/architecture/app-session-ownership.md) 的文档事务、撤销重做、输入校验、运行接收、结果资格和变量读取。[近期规划](docs/radishflow-mvp-roadmap.md#宽底座实施顺序)先核对稳定变量引用，再用公开物性包跑通本地工程，以同一工程评估 Tauri 2 原型
+- `.NET 10` 专职暴露自有 CAPE-OPEN Unit Operation PMC；私有控制面后端规划采用 Go 独立维护，主仓零 Go 依赖
 - 当前不加载第三方 CAPE-OPEN 模型
 - Rust 不直接处理 COM；Rust 与 `.NET` 边界只允许句柄、基础数值、UTF-8 字符串和 JSON
 
@@ -73,7 +73,7 @@ pwsh ./scripts/normalize-text-files.ps1
 ## 仓库结构
 
 - `apps/radishflow-studio/`: Rust 桌面应用
-- `crates/`: Rust 核心、UI、求解与 FFI crates
+- `crates/` 包含 Rust 核心、无界面应用层、UI、求解与 FFI
 - `adapters/dotnet-capeopen/`: `.NET 10` CAPE-OPEN / COM 适配层
 - `docs/`: 架构、MVP、边界、周志与迁移文档
 - `examples/`: 示例流程与 PME 验证样例

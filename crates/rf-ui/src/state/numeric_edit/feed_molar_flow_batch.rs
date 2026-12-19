@@ -3,8 +3,8 @@ use crate::variable_browser::{ObjectId, VariableField, VariableSection};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedFeedMolarFlowBatch {
-    input: crate::FlowRunQualification,
-    drafts: Vec<(VariableId, u64)>,
+    input: rf_app::DocumentInputVersion,
+    drafts: Vec<(VariableId, NumericEditVersion)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,13 +62,16 @@ impl WorkspaceState {
     ) -> Result<CheckedFeedMolarFlowBatch, FeedMolarFlowBatchError> {
         self.prepare_feed_molar_flow_batch(variables)?;
         Ok(CheckedFeedMolarFlowBatch {
-            input: self.flow_run_qualification(),
+            input: self.flow_run_acceptance.input_version(&self.document),
             drafts: variables
                 .iter()
                 .map(|id| {
                     (
                         id.clone(),
-                        self.numeric_edit(id).expect("validated draft").generation(),
+                        self.numeric_edit(id)
+                            .expect("validated draft")
+                            .version()
+                            .clone(),
                     )
                 })
                 .collect(),
@@ -131,18 +134,21 @@ mod tests;
 
 impl CheckedFeedMolarFlowBatch {
     pub fn matches(&self, workspace: &WorkspaceState, variables: &[VariableId]) -> bool {
-        self.input.same_input(&workspace.flow_run_qualification())
+        self.input
+            == workspace
+                .flow_run_acceptance
+                .input_version(&workspace.document)
             && self.drafts.len() == variables.len()
             && self
                 .drafts
                 .iter()
                 .zip(variables)
-                .all(|((id, generation), requested)| {
+                .all(|((id, version), requested)| {
                     id == requested
                         && workspace.supports_feed_molar_flow_batch_item(id)
                         && workspace
                             .numeric_edit(id)
-                            .is_ok_and(|draft| draft.generation() == *generation)
+                            .is_ok_and(|draft| draft.version() == version)
                 })
     }
 }

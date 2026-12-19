@@ -1,6 +1,5 @@
 use super::*;
-use crate::UnitInspectorDraftField;
-use crate::state::unit_inspector::unit_inspector_draft_fields;
+use crate::state::unit_inputs::unit_input_fields;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionExecution {
@@ -81,20 +80,8 @@ impl VariableBrowser<'_> {
         }
         Ok(match object {
             Some(ObjectId::Unit(id)) => {
-                let fields = unit_inspector_draft_fields(&self.document.flowsheet.units[id])
-                    .into_iter()
-                    .filter_map(|f| match f {
-                        UnitInspectorDraftField::Name => None,
-                        UnitInspectorDraftField::OutletTemperatureK => {
-                            Some(VariableField::OutletTemperature)
-                        }
-                        UnitInspectorDraftField::OutletASplitFraction => {
-                            Some(VariableField::OutletASplitFraction)
-                        }
-                        UnitInspectorDraftField::OutletPressurePa => {
-                            Some(VariableField::OutletPressure)
-                        }
-                    })
+                let fields = unit_input_fields(&self.document.flowsheet.units[id])
+                    .map(VariableField::from)
                     .collect::<Vec<_>>();
                 let mut actions = vec![action(
                     RenameUnit,

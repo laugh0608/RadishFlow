@@ -5,6 +5,7 @@ use crate::{
     RadishFlowControlPlaneClient, RadishFlowControlPlaneClientError,
     RadishFlowControlPlaneClientErrorKind, RadishFlowControlPlaneResponse,
 };
+use rf_app::{DocumentMetadata, FlowsheetDocument};
 use rf_model::Flowsheet;
 use rf_store::{
     StoredAuthCacheIndex, StoredCredentialReference, StoredEntitlementCache,
@@ -14,10 +15,10 @@ use rf_store::{
 };
 use rf_types::{ComponentId, RfError, RfResult};
 use rf_ui::{
-    AppState, AuthenticatedUser, DocumentMetadata, EntitlementSnapshot, FlowsheetDocument,
-    OfflineLeaseRefreshRequest, OfflineLeaseRefreshResponse, PropertyPackageLeaseGrant,
-    PropertyPackageLeaseRequest, PropertyPackageManifest, PropertyPackageManifestList,
-    PropertyPackageSource, SecureCredentialHandle, TokenLease,
+    AppState, AuthenticatedUser, EntitlementSnapshot, OfflineLeaseRefreshRequest,
+    OfflineLeaseRefreshResponse, PropertyPackageLeaseGrant, PropertyPackageLeaseRequest,
+    PropertyPackageManifest, PropertyPackageManifestList, PropertyPackageSource,
+    SecureCredentialHandle, TokenLease,
 };
 
 use super::StudioBootstrapEntitlementSeed;
@@ -140,7 +141,7 @@ pub(super) fn app_state_from_untitled_blank_project(
 ) -> AppState {
     let document = FlowsheetDocument::new(
         Flowsheet::new(title),
-        DocumentMetadata::new(document_id.to_string(), title.to_string(), created_at),
+        DocumentMetadata::new(document_id, title, created_at),
     );
     AppState::new(document)
 }

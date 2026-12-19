@@ -1,10 +1,10 @@
 # Open-Source References
 
-更新时间：2026-11-14
+更新时间：2026-12-17
 
 ## 文档目的
 
-用途：维护 `RadishFlow` 可参考的开源流程模拟、热力学与工程计算项目及引入边界。
+用途：维护 `RadishFlow` 可参考的开源流程模拟、热力学与工程计算项目及引入边界。本地扩展的公开数据库、工程标准、全厂基准与学术文献采集计划清单另见 `RadishFlowResearch/catalog/open-resources-acquisition-plan.md`（公开构建不依赖该本地目录）。
 读者：选择外部参考、设计领域接口或评估第三方实现的维护者。
 不包含：商业产品能力对标、已批准依赖清单和未来功能排期。
 
@@ -21,6 +21,8 @@
 - 公式、关联式与公开算法优先回到论文、标准或项目文档后自行重实现
 
 ## 当前引入规则
+
+软件实现、附带数据库、示例参数和实验数据分别审阅。公开下载链接和文件摘要只用于定位和复核。按[资料使用审阅](../development/private-research-resources.md#公开渠道资料的使用审阅)明确版本、字段和具体用途后，才可将获准内容纳入公开参数包或测试夹具。
 
 ### 允许优先考虑直接借鉴实现的许可证
 
@@ -152,10 +154,18 @@
 
 ### `ChemE-as-Code`
 
-- 项目：[`ChemE-as-Code/core`](https://github.com/ChemE-as-Code/core)；研究依据：[论文 v1](https://arxiv.org/html/2611.07947v1)。2026-11-14 核对仓库标记为 `AGPL-3.0`，属于本节仅借鉴架构与行为的范围，不复制源码或改写式移植；后续引入代码、数据或资产须另行核对具体许可。
-- 参考价值：机器可读工程文件、确定性计算工具、来源 / 输入指纹、跨文件变更影响，以及规则覆盖与独立审阅的区分。论文案例证明工作流可执行，不证明工程设计已获独立验收或已建立生产率收益。
-- 本项目落点：[工程变更影响](../topics/engineering-basis-and-cases.md#工程变更影响与证据复核)、[分层检查与工程差异](../topics/results-review-diagnostics.md#工程检查与交付规划尚未实现)。现有 JSON、稳定身份、正式事务与结果资格继续使用，不把 Git、DEXPI、外部 Agent 或多文件容器设为基础功能前置。
-- 本次仅登记参考与规划；未安装工具、引入依赖、迁移工程或启动整厂设计能力。文献转述核对与当前实施边界见 [W46](../devlogs/2026-11/2026-W46.md#2026-11-14两篇文章复核与工程变更规划吸收)。
+代尔夫特理工大学的 [ChemE-as-Code](https://github.com/ChemE-as-Code) 用机器可读文件关联工艺、设备与设计依据，由独立于语言模型的工具执行计算和检查。2026-12-17 阅读[化设之友的介绍](https://mp.weixin.qq.com/s/pkrP7moK8CohjCM4CRJjUw)并静态核对四个工程仓库。对当前工作最有用的是 `core` 的变更追踪和 `plant-formats` 的输入校验样例。
+
+| 仓库 | 上游做法与证据 | RadishFlow 可借鉴之处 |
+| --- | --- | --- |
+| [`core`](https://github.com/ChemE-as-Code/core) | [影响查询](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/src/chemeascode/project/impact.py)只读比较来源修订和输入指纹，列出待复核项。[成熟度检查](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/src/chemeascode/project/maturity.py)分开报告计算成熟度、交付物完整性和审阅状态。 | [无界面求解会话](app-session-ownership.md#求解会话迁移的对照场景)可让 Studio 和 CLI 共同解释旧结果为何失效。例如参数来源变化后，即使数值相同，也应按依赖提示复核，查询本身不触发重算。 |
+| [`plant-formats`](https://github.com/ChemE-as-Code/plant-formats) | [模拟基础草案](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/spec/simulation-basis.md)按流程对象 ID 关联物性方法、工况、规格与撕裂流股。[正反例](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/conformance/files/simulation-basis/expected.yaml)逐文件列出预期规则和位置。 | 用[重复组分对](../thermo/mvp-model.md#pr76-参数校验样例规划)与[携带初值的块外绑定](../topics/modeling/recycle-project-and-consumers.md#撕裂初值与绑定的对照样例规划)核对报错阶段、对象与字段。引用目标和物理适用性另验。 |
+| [`project-template`](https://github.com/ChemE-as-Code/project-template) | [审阅记录](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/reviews/README.md)绑定版本、范围和审阅者类型。[设计审阅规则](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/checks/checks.yaml)接受人工或独立 Agent 审阅。 | [按范围复核](../topics/engineering-basis-and-cases.md#按范围复核g3-规划)时，仅更新实际覆盖的结论。保留审阅者身份，不能从门禁通过推断已有工程师签字。 |
+| [`process-library`](https://github.com/ChemE-as-Code/process-library) | [合成氨清单](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/processes/ammonia-1/process.yaml)分别标明概念阶段和未经审阅。[醋酸乙烯案例](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/processes/vinyl-acetate-1/process.yaml)列明 DWSIM 仅交叉核对 21 步中的 8 步，未回填流程值。 | 为[分层检查与工程差异](../topics/results-review-diagnostics.md#工程检查与交付规划尚未实现)选取局部覆盖、数值冲突和待核项并存的场景。案例可启发测试设计，物性参数与验收期望值另找独立依据。 |
+
+**许可按内容区分。** [核心工具](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/NOTICE)、[模板附带的技能与脚本](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/.claude/skills/NOTICE.md)以及[案例库代码](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/NOTICE)采用 `AGPL-3.0-or-later`，案例库的 LCI 安装器单列为 MIT。工艺数据与设计默认 CC BY 4.0，逐案例核对例外。[格式仓](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/NOTICE)的代码、生成的 JSON Schema 和 `overlays/` 采用 Apache-2.0，规范、符合性测试资料与示例采用 CC BY 4.0。第三方资料另核。
+
+本条仅借鉴架构、行为和测试组织，不复制源码、改写移植或导入数据。沿用现有 JSON、稳定身份、正式事务与结果资格，基础功能不依赖 Git、DEXPI、多文件容器或外部 Agent。[论文 v1](https://arxiv.org/html/2611.07947v1) 的工程验证限制见 [W46 初审](../devlogs/2026-11/2026-W46.md#2026-11-14两篇文章复核与工程变更规划吸收)与 [W51 复核](../devlogs/2026-12/2026-W51.md#2026-12-17-cheme-as-code-参考复核)。
 
 ### `Flowstead`
 
@@ -278,6 +288,7 @@
 - [CoolProp GitHub 仓库](https://github.com/CoolProp/CoolProp)
 - [ThermoPack GitHub 仓库](https://github.com/thermotools/thermopack)
 - [DWSIM GitHub 仓库](https://github.com/DanWBR/dwsim)
+- [ChemE-as-Code GitHub 组织](https://github.com/ChemE-as-Code) 与 [Process Atlas](https://atlas.cheme-as-code.org/)
 - [Flowstead GitHub 仓库](https://github.com/HazemMancy/Flowstead)
 - [IDAES GitHub 仓库](https://github.com/IDAES/idaes-pse)
 - [Cantera GitHub 仓库](https://github.com/Cantera/cantera)

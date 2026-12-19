@@ -56,7 +56,6 @@ impl ReadyAppState {
             ),
         }) {
             Ok(_) => {
-                self.project_open.path_input = path.display().to_string();
                 let notice = self.record_and_persist_recent_project(path);
                 self.identity_save_notice(
                     ProjectOpenNoticeLevel::Info,

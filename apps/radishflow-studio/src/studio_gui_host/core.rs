@@ -6,6 +6,7 @@ mod canvas_order;
 mod numeric_fields;
 mod unit_properties;
 use canvas_order::canvas_units_in_layout_order;
+use rf_ui::{inlet_pressure_limit, unit_outlet_pressure_cannot_exceed_inlet};
 use unit_properties::unit_property_fields;
 
 use super::helpers::{
@@ -79,7 +80,6 @@ impl StudioGuiHost {
     pub fn canvas_state(&self) -> StudioGuiCanvasState {
         let canvas = self.controller.canvas_interaction();
         let control_state = self.controller.workspace_control_state();
-        let latest_solve_snapshot = self.controller.latest_solve_snapshot();
         let active_unit_id = match self.controller.active_inspector_target() {
             Some(rf_ui::InspectorTarget::Unit(unit_id)) => Some(unit_id),
             _ => None,
@@ -148,7 +148,7 @@ impl StudioGuiHost {
             })
             .collect();
         let diagnostics = canvas_diagnostics_from_runtime(
-            latest_solve_snapshot.as_ref(),
+            self.app_state().workspace.flow_result().current_snapshot(),
             control_state.latest_diagnostic.as_ref(),
             control_state.notice.as_ref(),
             self.controller.document().revision,
@@ -180,12 +180,11 @@ impl StudioGuiHost {
         ui_commands: &StudioAppHostUiCommandModel,
         canvas: &StudioGuiCanvasWidgetModel,
     ) -> StudioGuiCommandRegistry {
-        let latest_solve_snapshot = self.controller.latest_solve_snapshot();
         StudioGuiCommandRegistry::from_canvas_widget_for_platform(
             ui_commands,
             canvas,
             self.preferred_target_window_id(),
-            latest_solve_snapshot.as_ref(),
+            self.app_state().workspace.flow_result().current_snapshot(),
             StudioGuiShortcutPlatform::current(),
         )
     }
@@ -196,14 +195,8 @@ impl StudioGuiHost {
         let run_panel = self.controller.run_panel_widget();
         let workspace = &self.controller.app_state().workspace;
         let result_review = crate::FlowResultReview::capture(workspace);
-        let latest_solve_snapshot = match workspace.flow_result() {
-            rf_ui::result_query::FlowResultView::Current { snapshot, .. } => Some(snapshot.clone()),
-            _ => None,
-        };
-        let stale_solve_snapshot = (result_review.status
-            == rf_ui::result_query::ResultStatus::Stale)
-            .then(|| self.controller.stale_solve_snapshot())
-            .flatten();
+        let latest_solve_snapshot = self.controller.latest_solve_snapshot();
+        let stale_solve_snapshot = self.controller.stale_solve_snapshot();
         let latest_failure_diagnostic_context = failure_diagnostic_context_from_controller(
             &self.controller,
             &control_state,
@@ -1148,26 +1141,6 @@ fn unit_parameter_invalid_notice(
     }
 
     "Fix invalid property drafts before applying changes; invalid drafts are preserved and are not committed.".to_string()
-}
-
-fn unit_outlet_pressure_cannot_exceed_inlet(unit: &rf_model::UnitNode) -> bool {
-    matches!(unit.kind.as_str(), "mixer" | "heater" | "cooler" | "valve")
-}
-
-fn connected_inlet_pressure_limit(
-    flowsheet: &rf_model::Flowsheet,
-    unit: &rf_model::UnitNode,
-) -> Option<f64> {
-    unit.ports
-        .iter()
-        .filter(|port| {
-            port.direction == rf_types::PortDirection::Inlet
-                && port.kind == rf_types::PortKind::Material
-        })
-        .filter_map(|port| port.stream_id.as_ref())
-        .filter_map(|stream_id| flowsheet.streams.get(stream_id))
-        .map(|stream| stream.pressure_pa)
-        .reduce(f64::min)
 }
 
 fn stream_property_notices(

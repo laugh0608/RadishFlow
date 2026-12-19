@@ -1,8 +1,8 @@
 # Auth And Entitlement Architecture
 
-更新时间：2026-10-24
+更新时间：2026-12-14
 
-> 本文保留历史目标架构。当前已有客户端 DTO、HTTP transport、缓存与租约编排，但本仓库未交付控制面服务端，也没有由这些单元测试证明的真实登录、授权和资产分发完整闭环。后续实现按当前优先级与专题范围推进，见 [当前状态](../status/current.md) 与 [控制面专题](../topics/platform/control-plane-service.md)。
+> 2026-12-14 确认控制面服务端采用 Go，落位于本地商业仓 `RadishFlowCommercial/`。`.NET 10` 专职 CAPE-OPEN / COM 适配。现有 Rust 客户端为对照基线。服务端契约待双方核对，本地流程和桌面原型评估后再启动实现，见[控制面专题](../topics/platform/control-plane-service.md#双端接口矩阵)与[当前状态](../status/current.md)。
 
 未来账户规划见 [账户、登录与 Radish 联合身份专题](../topics/platform/account-and-federated-login.md)。该草案新增对 RadishMind 产品账户映射与独立业务授权做法的评估；是否引入产品账户、独立密码登录或产品会话，须经专题 M0 决策后再更新本文。本文现有“不自建第二套用户 / 账号密码体系”和桌面 Bearer 契约不因草案建立而被替换。
 
@@ -24,7 +24,7 @@
 2. Rust Studio UI
 3. .NET 10 CAPE-OPEN Bridge
 
-认证、授权与远端资产保护属于 **外部控制面**，不是 RadishFlow 桌面进程内部的新业务层；当前正式推荐该控制面采用 `ASP.NET Core / .NET 10` 实现。
+认证、授权与远端资产保护属于 **外部控制面**，不是 RadishFlow 桌面进程内部的新业务层；2026-12-14 正式确认该控制面采用 **Go** 实现，落位于本地私有仓 `RadishFlowCommercial/`。
 
 ## 软件许可、产品授权与操作权限
 
@@ -96,7 +96,7 @@ RadishFlow 虽然是桌面客户端，但后续会承载一部分高价值、不
 - RadishFlow 不自建第二套用户系统
 - RadishFlow 另建自己的 **授权与资产控制面 API**，但可以部署在 Radish 平台内
 - 当前建议把这部分能力称为 `RadishFlow Control Plane`
-- `RadishFlow Control Plane` 当前正式推荐采用 `ASP.NET Core / .NET 10`
+- `RadishFlow Control Plane` 2026-12-14 正式确认采用 **Go** 实现，落位于 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层模式
 
 控制面职责：
 
@@ -115,13 +115,13 @@ RadishFlow 虽然是桌面客户端，但后续会承载一部分高价值、不
 
 ### 2.1 控制面实现建议
 
-当前进一步冻结以下技术口径：
+2026-12-14 更新以下技术口径：
 
-- 控制面 API 优先采用 `ASP.NET Core / .NET 10`
+- 控制面 API 采用 **Go** 实现，置于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的 **仓储（Repository）→ 服务（Service）→ API（Handler/Router）** 三层分层模式（主仓零 Go 依赖）
+- `.NET 10` 专职保留在主仓负责 CAPE-OPEN / COM 适配层，不与控制面服务端混写
 - `Radish.Auth` 继续提供 OIDC / OAuth 2.0 身份源，控制面只消费已认证主体与 claims，不重做第二套登录系统
 - 物性派生包下载优先采用对象存储 / CDN / 下载网关，由控制面签发短时票据或签名 URL
 - 密钥、证书和签名材料优先托管在平台密钥设施中，不自创加密协议或自管长期明文密钥
-- 当前不额外引入 Go 作为新的控制面主语言，避免让桌面端、桥接层和控制面形成 Rust / .NET / Go 三套并行技术面
 
 ### 3. 数据分级
 
@@ -213,7 +213,7 @@ RadishFlow Studio (Desktop)
         │    └─ Radish.Auth
         │
         ├─ Entitlement / Lease / Manifest
-        │    └─ RadishFlow Control Plane (ASP.NET Core / .NET 10)
+        │    └─ RadishFlow Control Plane (Go · RadishFlowCommercial)
         │
         ├─ Derived Property Package Download
         │    └─ Object Storage / CDN / Download Gateway
@@ -283,7 +283,7 @@ RadishFlow Studio
 
 建议最小资源：
 
-- 实现形态建议为 `ASP.NET Core / .NET 10` REST API
+- 实现形态为 **Go** REST API（`RadishFlowCommercial/`，仓储 / 服务 / API 分层）
 
 - `GET /api/radishflow/entitlements/current`
   - 返回当前用户的 `EntitlementSnapshot`
@@ -496,7 +496,7 @@ RadishFlow Studio
 - 下载 DTO 当前固定为 `kind = radishflow.property-package-download`、`schemaVersion = 1`
 - 下载 DTO 是控制面 / 资产分发协议对象，不直接等同于本地 `StoredPropertyPackagePayload`
 - 当前协议映射层正式收口到 `apps/radishflow-studio`，由应用层把下载 JSON 映射为 `StoredPropertyPackagePayload` 并继续走本地缓存落盘
-- `PropertyPackageLeaseGrant.hash` / `PropertyPackageManifest.hash` 与 `sizeBytes` 当前正式绑定“协议映射后的 `StoredPropertyPackagePayload` 规范化 JSON 字节”，不绑定原始 HTTP 响应外壳
+- `PropertyPackageLeaseGrant.hash`、`PropertyPackageManifest.hash` 与 `sizeBytes` 绑定映射后 `StoredPropertyPackagePayload` 由 [`rf-store`](../../crates/rf-store/src/integrity.rs) 的 `property_package_payload_to_pretty_json` 输出的 UTF-8 字节。跨语言制包须复核字节，禁止用 HTTP 原文或 Go 默认序列化代替
 - 桌面端当前先在 `apps/radishflow-studio` 收口下载获取抽象；后续真实 HTTP 客户端只负责实现 fetcher，不再改动本地缓存 DTO 或 `rf-property-package` 装载口径
 - 当前也已补 `PropertyPackageDownloadHttpRequest` / `Response` 与 transport 端口，把原始 HTTP 请求、响应头/状态码与下载协议映射层显式分开
 - 当前仓库已补首个基于 `reqwest + rustls` 的 blocking HTTP transport，作为 `PropertyPackageDownloadHttpTransport` 的默认真实实现
@@ -875,26 +875,9 @@ scope 当前建议按“产品.资源.动作”命名，而不是继续使用过
 
 ## MVP 范围建议
 
-当前建议把 RadishFlow 的认证与授权后端能力拆成两个阶段。
+阶段与退出标准统一见[控制面专题](../topics/platform/control-plane-service.md#分阶段切片)。M1 对照 Rust 客户端和服务端契约，M2 验证授权、票据与离线刷新，M3 联调桌面与离线行为。桌面 OIDC 登录、`userinfo`、本地凭据存储、工程与缓存隔离、访问审计和过期行为须分别留证，不能用合成包测试替代。
 
-### M1：控制面最小闭环
-
-- 桌面端 OIDC 登录
-- `userinfo` 获取
-- EntitlementSnapshot 返回
-- 派生物性包 manifest 返回
-- 受控资产下载租约
-- 本地安全存储 token
-- `StoredProjectFile` / `StoredAuthCacheIndex` JSON DTO 与文件布局冻结
-
-### M2：离线与审计
-
-- 离线租约刷新
-- 本地派生包缓存
-- 关键包访问审计
-- 授权过期后的本地行为收口
-
-### M3：高级保护
+### 高级保护另行评审
 
 - 高价值远端求值能力
 - 设备绑定

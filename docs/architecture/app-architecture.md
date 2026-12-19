@@ -1,8 +1,8 @@
 # App Architecture
 
-更新时间：2026-12-13
+更新时间：2026-12-17
 
-> 本文定义应用契约与实现边界，后续迭代应保持命令、状态与 snapshot 的一致性；当前任务与优先级见 [当前状态](../status/current.md)。
+> 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
 ## 当前目标
 
@@ -31,13 +31,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-桌面应用建议固定为三层协作：
+`rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用工作区的文档、历史与运行接收状态。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)关闭 `desktop`，保留同一工作区入口。
 
-1. `apps/radishflow-studio`
-2. `crates/rf-ui`
-3. `crates/rf-canvas`
-
-并通过 `rf-model`、`rf-solver`、`rf-store` 等核心 crate 提供数据与服务。
+`rf-app` 负责[流股校验与求解状态](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和临时输入。CLI 与 `egui` 共用事务与查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -51,7 +47,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 - 窗口初始化
 - 顶层菜单与工具栏装配
 - 工作区与文档生命周期管理
-- 将 `rf-ui`、`rf-canvas`、`rf-store`、`rf-solver` 能力组装成桌面应用
+- 组装 `rf-app`、`rf-ui`、`rf-store`、`rf-solver` 等能力
 - 负责 `AuthSessionState` / `EntitlementState` 与 `StoredAuthCacheIndex` 之间的桥接与同步
 - 负责控制面 `entitlement` / `manifest` / `lease` / `offline refresh` 的协议映射、下载租约与本地缓存落盘编排
 - 桌面流程、设备校核和独立物料衡算共享一个后台计算名额。任务所有者按运行身份处理取消、接收和退出收尾。同步兼容入口沿用原调用方式。[AF3 运行契约](../topics/runtime-messages/run-control-and-watch-conditions.md)
@@ -75,7 +71,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 Studio 首页、工作台分区、运行后结果视图和项目切换确认流程已落地。shell UI 边界按以下稳定入口治理：
 
 - Home 是默认首页，不读取 `SolveSnapshot` 或编辑流程图。新建空白项目先进入 `物性`；独立设备入口创建空流程并进入 `设备`，不要求物性包；小案例入口另展示只读建模清单，不自动生成流程或写入历史。
-- `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`，不写 recent；命中当前路径的 recent 卡片沿用磁盘缓存并更新状态，点击直接返回 workspace。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
+- `StudioGuiWindowHomeCaseTileModel` 承载预览、路径 / 来源、物性包、组分及状态。独立当前卡片取 `workspace_document`。最近卡片按工作区原生路径判断是否返回当前工程，打开目标取自最近列表。`package_summary` 映射可读 label，稳定 package id 保留在内部契约。
 - `StudioGuiWindowHomePreviewModel` 区分小图、计数与不可用。真实工程超过 6 单元不投影节点 / 边；独立当前卡片取快照计数。小图仅连通单向链画箭头，其余无箭头。预览最多两行，名称省略并保留完整提示 / 辅助功能文本，窄区改计数。示例沿用标题投影，未知物流数不补造；读取 / 缓存策略保持。
 - 新建、打开、关闭读取 `ProjectSaveState`。保存、另存重试与升级确认复核工程及草稿。v4 流程计划还核对清单变更代次。建模输入按已提交值保存，取消、失败或仍有草稿时保留窗口。Home 返回只切页。[生命周期](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 - 进入 case 后，第一层只保留 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 主入口、当前项目摘要和必要状态。普通空白项目选齐 package 和至少一个项目组分前，`流程图` 入口不可用；禁用原因必须来自 Property page DTO 的同一 readiness。
@@ -99,19 +95,19 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 `studio_main` 通过 `StudioGuiWindowModel` 投影 Home、Property、四类 context toolbar、底部状态、Module Settings / Results 和结果定位；详细映射见 `docs/architecture/designs/studio-client-main-brief.md`。
 
-shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态。recent tile 由 preferences / `project_open` 映射，当前工作区 tile 来自 `workspace_document`；各入口统一从 document / choice 映射可读物性包名称，不直接显示 raw package id。
+壳只读工程、物性、结果和诊断投影。最近项目由偏好和 `project_open` 映射。各入口从文档和候选项映射可读的物性包名称。
 
 `studio_gui_shell/panels/runtime/` 按 mod、results、inspector 拆分。模块设置 / 结果变更先补正式 DTO 与定向回归，再接渲染；没有正式命令的帮助区保持空状态，不伪造功能。
 
+### `rf-app`
+
+`FlowsheetDocument::new` 从 r0 开始，`from_revision` 恢复流程、已存修订及完整元数据。[`commit_command`](app-session-ownership.md#文档提交边界) 更新文档并记录历史。[`replay_command`](app-session-ownership.md#文档历史回放) 更新文档和游标，不追加历史。[流程身份与回执](app-session-ownership.md#第二批实施边界)按会话、输入、计划、接收代次及运行 ID 一次性判定。
+
 ### `rf-ui`
 
-这是 App 的应用层和交互层。
-
-职责：
-
-- 当前文档状态
+- 工作区持有 `rf_app::FlowsheetDocument`，保留旧类型导出
 - 选择集状态
-- 命令分发
+- 文档命令定义、分发、回放前输入检查及回放后刷新
 - 面板状态
 - 属性编辑事务
 - 运行请求与结果视图状态
@@ -288,29 +284,15 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 ### `CommandHistory`
 
-建议最小字段：
+`rf_app::CommandHistory<C>` 保存 `entries: Vec<CommandHistoryEntry<C>>` 和 `cursor: usize`。`rf-ui` 的同名别名将 `C` 绑定为 `DocumentCommand`。
 
-- `entries: Vec<CommandHistoryEntry>`
-- `cursor: usize`
-
-`CommandHistoryEntry` 当前建议至少携带：
-
-- `revision: u64`
-- `command: DocumentCommand`
-- `before: Option<Flowsheet>`
-- `after: Option<Flowsheet>`
-
-冻结边界：
-
-- `entries` 只保存成功写回 `FlowsheetDocument` 的语义命令
-- `command` 保留“用户做了什么”的语义描述，`before / after` 负责执行 undo/redo 时的文档状态回放
-- `cursor` 指向“下一条可重做命令”的位置，用于 undo/redo
-- 当用户在 undo 后提交新命令时，`cursor` 之后的 redo 尾部必须被截断
-- `OpenDocument`、`SaveDocument`、`SetSimulationMode`、框选和缩放都不进入该历史栈
+- 条目保留 `revision: u64`、`command: C` 和两个 `Option<Flowsheet>` 快照 `before`、`after`。
+- 游标指向下一条可重做命令。撤销后提交新命令会截断从游标开始的分支。
+- 工作区只记录成功写回的文档命令。打开、保存、切换求解模式、框选和缩放不入栈。
 
 ### `SolveSessionState`
 
-建议最小字段：
+`rf-ui` 用 `FlowSnapshotHeader` 绑定 [rf-app 求解会话](../../crates/rf-app/src/solve_session.rs)。当前字段如下。
 
 - `mode: SimulationMode`
 - `status: RunStatus`
@@ -351,7 +333,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 ## 最小状态草案
 
-最小状态对象已在上文按 ownership 和字段清单分别冻结；这里不再重复完整 Rust 结构体草案，避免文档同时维护两份同源字段列表。实现以 `rf-ui` 当前类型定义为准，本文只保留架构边界。
+字段与职责见上文。类型定义以 `rf-app` 和 `rf-ui` 为准。
 
 这里有几条已经冻结的实现口径：
 
@@ -396,7 +378,7 @@ shell 只消费 DTO，不建立第二套项目、物性、结果或诊断状态�
 
 - 这里保存的是“用户怎么用 App”，不是“文档当前是什么状态”
 - `snapshot_history_limit` 只影响工作区内存中的快照保留窗口，不改变文档语义
-- `recent_project_paths` 属于应用级 MRU 列表，不参与项目文件序列化；当前 Studio shell 已用独立 `preferences.rfstudio-preferences.json` 持久化这一字段，但尚未把语言、主题等其他偏好并入完整偏好系统
+- 应用级 `recent_project_paths` 独立保存在 `preferences.rfstudio-preferences.json`，v1 只记录可无损表示的 Unicode 路径。语言和主题等偏好仍待整合
 
 ### `AuthSessionState`
 
@@ -534,30 +516,17 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
-实际变更才执行下列流程；输入事务先校验副本，相同有效值不改修订。写入不自动求解：
-
-1. 用户编辑字段，形成草稿态
-2. 用户触发语义提交
-3. UI 生成命令并写回 `FlowsheetDocument`
-4. `FlowsheetDocument.revision` 递增，`DocumentMetadata.updated_at` 更新
-5. 命令写入 `CommandHistory`，若此前处于 undo 状态则截断 redo 尾部
-6. `SolveSessionState.observed_revision` 更新为当前修订号，`pending_reason = DocumentRevisionAdvanced`
-7. `RunStatus` 进入 `Dirty`
-8. Active 自动派发由运行入口消费 pending request；显式调用方另行运行
+1. `rf-ui` 复核字段版本与冲突，生成候选命令。`rf-app` 校验流股和单元输入。
+2. `commit_input` 比较完整候选流程。有变化才推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
+3. `SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
+4. 写入本身不求解。Active 模式由运行入口消费待处理请求，显式调用方另行运行。
 
 ### 撤销/重做流
 
-当前 undo / redo 不把逆向逻辑散落到每一种文档命令里，而是沿 `CommandHistoryEntry.before / after` 回放文档快照。
-
-推荐事件流如下：
-
-1. 用户触发 `edit.undo` 或 `edit.redo`
-2. UI 通过正式 command surface 派发；有待提交输入时先确认放弃，绑定工程身份、revision 和编辑代次，事务前重验
-3. 应用层读取 `CommandHistory.cursor` 对应的 `before` 或 `after` 快照
-4. `FlowsheetDocument` 替换为目标快照并递增新 `revision`
-5. `CommandHistory.cursor` 前移或后移
-6. 普通领域入口仍拒绝待提交数值会话；GUI 显式确认经受控事务同时发布历史变更与草稿放弃，取消 / 失败 / 空操作不丢输入，失效目标随成功事务清理
-7. `SolveSessionState` 进入 `DocumentRevisionAdvanced / Dirty`
+1. `edit.undo` 或 `edit.redo` 经正式命令入口派发。若需放弃输入，Studio 先确认，事务前复核会话、正式输入与字段版本。
+2. `rf-ui` 先拒绝待提交数值会话。`rf-app` 撤销取游标前一条的 `before`，重做取游标处的 `after`。无条目返回空，缺目标快照返回缺失侧和条目修订，均不改变状态。
+3. `rf-app` 只复制目标快照，替换流程、推进一次修订后移动游标并使旧运行资格失效，返回借用的命令和新修订。
+4. 工作区复制返回所需的命令，标记 `DocumentRevisionAdvanced / Dirty` 并刷新焦点、草稿和运行面板。确认放弃的事务同时发布草稿和历史变更，取消、失败或空操作均保留原输入。
 
 ### 自动求解流
 
@@ -603,7 +572,7 @@ pub struct StepSnapshot {
 - 写回文档后再决定是否触发结构检查与自动求解
 - 物性包和工程组分属于文档输入，空白项目不自动补齐。流股只能从 `Flowsheet.components` 添加组分。空组成定位到添加区或选组分提示，已有组成定位到首个分数字段。定位请求当次处理，避免添加后抢焦点。
 - 流股 T/P/F 和组成分数通过草稿提交。Feed 组成为空会阻止运行。已归一但缺少包要求的组分时，可在 Feed 步骤失败。结构化组成目标用于[定位原流股](../topics/runtime-messages/diagnostic-workbench-and-navigation.md#组成错误的定位)。下游 `solver.step.stream_input` 仍携带流股与入口目标。
-- Feed 提交源温压，Flash Drum 提交闪蒸温压，Heater / Cooler 提交出口温压，Mixer、Valve 提交出口压力。`SetUnitParameter` 同步出口模板。Mixer / Heater / Cooler / Valve 出口压力不高于入口。缺显式参数时，同值也须正式提交。
+- Feed 提交源温压，Flash Drum 提交闪蒸温压，Heater 与 Cooler 提交出口温压，Mixer 与 Valve 提交出口压力。温压同步出口模板，Splitter 的分流比例只写参数。Mixer、Heater、Cooler 和 Valve 的出口压力受入口约束。继承值转同值指定也须提交。
 - 数值会话持有原文、单位与全精度候选。SI 提交结束目标会话并重验其余字段。基线变化时，按[输入重验规则](../topics/units/input-drafts-and-interactions.md#提交与重验事务)结束仅获焦的空会话，保留实际编辑及本地历史。`NumericFieldIssue::Rejected` 保留 `NumericEditError`，shell 本地化说明并保留领域诊断，不反解析字符串。
 - 流程运行、自动重算和独立物料衡算按 `InspectorDraftState::pending_count()` 判断未提交输入。字段校验失败本身不代表存在草稿。
 - `PendingInspectorDrafts` 保留当前页并提示草稿位置。若 `FlowResultView::Failed` 仍有效，面板保留原诊断与恢复动作。同步运行仅在 `Completed` 且 `applied` 时按结果切换标签。
@@ -802,41 +771,11 @@ AF5b 从领域查询投影当前结果与冻结来源，动作 / 输出使用时
 
 ## Core 与 UI 的数据边界
 
-App 不应直接操作底层求解细节，而应通过稳定的数据结构与服务入口交互。
-
-当前建议边界：
-
-- `rf-model` 提供文档级对象模型
-- `rf-store` 提供保存与加载
-- `rf-solver` 提供运行入口
-- `rf-ui` 只持有对这些能力的调用结果和展示态
-
-求解结果边界进一步补充为：
-
-- `rf-solver` 输出结果快照
-- `rf-ui` 决定如何展示快照
-- MVP 先冻结为只持久化 `StoredProjectFile` 文档真相源，不默认持久化 `snapshot_history`
-- `rf-model` 不直接吞入求解器内部态
-
-认证与授权边界进一步补充为：
-
-- `rf-ui` 持有 `AuthSessionState` / `EntitlementState`
-- `rf-store` 持久化授权缓存索引和物性包缓存元信息，但不持久化明文 token
-- `apps/radishflow-studio` 作为组合根承接两者之间的桥接，不让 `rf-ui` 直接依赖 `rf-store`
-- 项目文件继续采用用户选择路径下的单文件 `*.rfproj.json`，授权缓存与包缓存继续放在应用私有缓存根目录，不混回项目目录
-- 授权缓存索引只记录相对缓存路径和安全凭据引用，不把绝对路径和 token 明文写回项目文件
-- `rf-property-package` 装载受检包；`rf-thermo` 只消费已解析数据，不处理授权或 IO
+App 经稳定结构与服务入口消费底层：`rf-model` 提供对象模型，`rf-store` 负责项目与授权缓存持久化（不存明文 token、不把授权缓存混入单文件 `*.rfproj.json`），`rf-property-package` 装载受检包（`rf-thermo` 不做授权或 IO），`rf-solver` 输出独立 `SolveSnapshot`（默认不持久化 `snapshot_history`），`rf-ui` 持有展示态与 `AuthSessionState / EntitlementState`；由应用编排层桥接，避免 `rf-ui` 与 `rf-store` 直接互相依赖。
 
 ## 当前阶段不急着做的 UI 能力
 
-- 复杂 Dock 系统
-- 多文档标签页
-- 可停靠工具窗口
-- 复杂主题系统
-- 高级快捷键系统
-- 运行时插件化 UI
-
-这些内容未来可能需要，但当前阶段会分散地基建设注意力。
+复杂多文档标签、复杂主题、高级自定义快捷键与运行时插件化 UI 仍后置；可折叠工作区与工程表格交互随 [UI 计划](studio-ui-topic-plan.md) 新壳切片评估。
 
 ## 维护性与执行边界
 
@@ -854,11 +793,15 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
+- [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
+- [x] `rf-app` 已接入[命令历史](app-session-ownership.md#文档命令历史迁移评审)与[回放](app-session-ownership.md#文档历史回放)，工作区保留草稿保护与界面刷新。
+- [x] 普通命令与检查器共用[文档事务](app-session-ownership.md#文档提交边界)，已验输入确认和纯 CLI。
+- [x] `rf-app` 负责结果守卫、单元与流股变量读取及规格检查状态。
+- [ ] 先[对照稳定引用](../topics/variable-browser/stable-references.md#接下来的事项)的当前与已保存身份，再评审共享范围。
+
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
 
 ## 其他待细化事项
-
-优先级归 AF 与当前状态，各切片维护以下契约。
 
 - 保存失败恢复、跨平台文件选择与偏好范围见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
 - Inspector 与关注清单进料批量共用 U2 草稿和正式输入事务。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。

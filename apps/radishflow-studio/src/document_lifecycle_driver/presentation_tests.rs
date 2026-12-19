@@ -1,7 +1,7 @@
 use super::*;
 use rf_types::units::DisplayUnitSet;
 use std::fs;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 const V1: &str =
     include_str!("../../../../examples/flowsheets/feed-heater-flash-synthetic-demo.rfproj.json");
@@ -23,6 +23,37 @@ impl Drop for Fixture {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
     }
+}
+
+#[test]
+fn open_restores_the_saved_revision_and_metadata_without_an_edit() {
+    let f = Fixture::new();
+    let path = f.path("edited.rfproj.json");
+    let mut file = rf_store::parse_project_file_json(V2).unwrap();
+    let created_at: rf_ui::DateTimeUtc = file.document.metadata.created_at;
+    let updated_at = created_at + Duration::from_secs(240);
+    file.document.metadata.updated_at = updated_at;
+    write_project_file(&path, &file).unwrap();
+    let before = fs::read(&path).unwrap();
+
+    let app = load_project_app_state(&path).unwrap();
+    let document: &rf_app::FlowsheetDocument = &app.workspace.document;
+    let expected = rf_ui::FlowsheetDocument {
+        revision: file.document.revision,
+        flowsheet: file.document.flowsheet,
+        metadata: rf_ui::DocumentMetadata {
+            document_id: rf_ui::DocumentId::from(file.document.metadata.document_id),
+            title: file.document.metadata.title,
+            schema_version: file.document.metadata.schema_version,
+            created_at,
+            updated_at,
+        },
+    };
+    assert_eq!(document, &expected);
+    assert_eq!(app.workspace.last_saved_revision, Some(expected.revision));
+    assert!(!app.workspace.project_save_state().has_unsaved_changes());
+    assert!(app.workspace.command_history.is_empty());
+    assert_eq!(fs::read(&path).unwrap(), before);
 }
 
 #[test]

@@ -107,6 +107,33 @@ impl Drop for Fixture {
     }
 }
 
+#[cfg(not(feature = "desktop"))]
+#[test]
+fn cli_only_requires_the_explicit_headless_prefix_before_reading_any_files() {
+    let f = Fixture::empty();
+    for args in [
+        &[][..],
+        &["--help"],
+        &["inspect", "missing.json"],
+        &["--headless"],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_radishflow-studio"))
+            .args(args)
+            .current_dir(&f.root)
+            .env(
+                "RADISHFLOW_STUDIO_PREFERENCES_PATH",
+                f.root.join("preferences.json"),
+            )
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stderr.is_empty());
+        let reply: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(reply["error"]["code"], "invalid_arguments");
+        assert!(fs::read_dir(&f.root).unwrap().next().is_none());
+    }
+}
+
 #[test]
 fn headless_process_inspects_writes_runs_and_reads_without_mutating_files() {
     let f = Fixture::new();
@@ -491,3 +518,6 @@ mod v3;
 
 #[path = "headless_cli/shared_flow_execution.rs"]
 mod shared_flow_execution;
+
+#[path = "headless_cli/unit_queries.rs"]
+mod unit_queries;

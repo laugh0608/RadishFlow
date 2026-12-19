@@ -1,6 +1,6 @@
 # 规格分析与建模辅助
 
-更新时间：2026-12-13
+更新时间：2026-12-17
 
 ## 用途与状态
 
@@ -58,13 +58,13 @@
 
 ## UI 与未来 Agent 边界
 
-2026-09-23 [运行与诊断 N1](runtime-messages-and-diagnostics.md) 与 A1 / A2 衔接：规则产生结构化问题 / 建议，消息层关联、去重、显示及定位，不再检查一遍规格。已知依赖导致的下游阻断可归组，无证据的因果只标可能相关；忽略 / 已读不解除硬约束。修改输入后按依赖进入待重检，执行建议前重新验证身份和条件。条件监视只观察与请求停止，不能借“智能修复”偷偷截断变量或改写模型。
+[运行与诊断 N1](runtime-messages-and-diagnostics.md) 关联、去重、展示并定位 A1 / A2 产生的问题与建议，不重复检查规格。仅按已知依赖归组下游阻断，其他关联标为推测。忽略或已读不解除约束。输入变化后重检依赖，执行前复验身份与条件。条件监视只观察或请求停止，不改写变量与模型。
 
 对象附近显示相关缺项 / 冲突，工作区提供汇总和定位入口；与现有 Run Panel、诊断和候选连接统一，避免新增互相矛盾的“可运行”状态。界面区分待输入、规格冲突、未分析、不支持、求解失败、建议已失效。UI 承载位置由 [重设计计划](../architecture/studio-ui-topic-plan.md) 决定。
 
-未来 Agent 的预留能力为：发现对象 / 变量 / 单位 / 动作，读取结构化诊断与建议，提出带身份和修订的操作，调用统一命令，等待任务并查询有来源的结果。变更预览、权限、事务 / 撤销、失败回执和资源界限随真实消费者建立；可查询能力必须与实际支持一致。当前不增加聊天占位页、大模型 SDK、提示词系统、云端依赖或空 Agent 模块。
+在 A5 规划中，Agent 可 发现对象、变量、单位和动作，按结构化诊断提出带对象身份与修订的变更预览。获授权后走统一命令、事务和撤销，领域工具负责计算与校验。任务结束后按回执核对实际输入、结果来源及未检查项。缺少的证据逐项标明，审批由工程师负责。权限和资源限制随真实消费者评审，当前不引入聊天页、模型 SDK、提示词系统、云依赖或 Agent 模块。
 
-软件自动化等待任务完成，动态配方等待仿真时间 / 事件，两者不混同。建模辅助、操作录制和未来 Agent 分别是同一命令能力的消费者。
+建模辅助、录制与 Agent 共用命令。自动化等待任务完成，动态配方等待仿真时间或事件。
 
 ## 分阶段切片与退出标准
 
@@ -72,9 +72,9 @@
 | --- | --- | --- |
 | A1 输入与规格诊断 | 盘点现有六类单元，定义其真实规格契约，复用 readiness / 诊断 | GUI / CLI 对同一输入给出一致缺项及冲突；模板 / 默认显示值不冒充已提交规格 |
 | A2 可执行推荐 | 统一规则身份、依据、定位与动作；复用现有候选和修复 | 接受、忽略、过期、对象删除和冲突路径可验证；操作可追溯、遵守原事务 |
-| A3 固定工作流 | 按真实场景串接检查 / 操作 / 运行 / 结果，可参数化 | 手工与工作流得到一致工程输入和结果；部分失败与停止行为明确 |
+| A3 固定工作流 | 参数化串接检查、操作、运行和查询 | 与手工操作对照输入和结果。中途失败或停止时列明已提交、失败和未执行步骤，保留各步回执 |
 | A4 结构与数值分析 | 随模型增加方程结构、匹配、局部秩与残差分析 | 欠 / 过指定、等计数但相关方程等基准得到正确分层结论；不支持明确返回 |
-| A5 Agent 消费 | 待实际接入时确认运行时、授权与交互 | 使用同一元数据 / 命令 / 诊断，不生成第二套工程真相；当前未排期 |
+| A5 Agent 消费 | 未排期，接入前确认授权、运行时与交互 | 只列实际能力。预览后输入改变时拒绝旧操作，自动化建议与人工审阅分列 |
 
 ## 验证与后续
 
@@ -114,7 +114,7 @@
 | [readiness](../../apps/radishflow-studio/src/studio_modeling_readiness.rs)：`studio_modeling_run_blocker`、`required_unit_parameters` | 只返回首个任务；连接错误 / 循环时让正式求解给出诊断；非 Feed 必需参数以 `Option::None` 判断 | 缺少完整检查范围、结构化字段依据及统一报告；无参数值 / 压力约束的完整运行前汇总 |
 | [单元定义与执行](../../crates/rf-unitops/src/lib.rs)：`builtin_unit_spec`、`UnitOperation::run` | 六类 canonical ports；底层 Mixer 缺 P 使用最低入口 P，Flash 缺 T/P 使用入口值 | 应用“必须显式指定”属于建模策略，不能下沉后破坏底层兼容；Heater / Valve 的模板回退同理 |
 | [求解步骤](../../crates/rf-solver/src/lib.rs)：`validate_step_parameters`、`instantiate_operation` | 实际 consumed streams 上检查压力上限；Feed 参数覆盖源模板；已有结构化单位 / 流股 / 端口诊断 | 参数错误多为 `solver.step.parameter`，字段原因尚未细分；规则与 UI 存在重复，复用时须保留原失败阶段 |
-| [输入校验](../../crates/rf-ui/src/state/unit_inspector.rs)：`inlet_pressure_limit`；[变量描述](../../crates/rf-ui/src/variable_browser/variables.rs) | UI 压力上限取文档入口流股；变量区分 `DocumentInput`、`StreamTemplate`、`SolveResult` | 文档模板值不能直接视为真实上游结果；缺入口时的局部判断不能冒充完整通过 |
+| [原检查器](../../crates/rf-ui/src/state/unit_inspector.rs)与[变量描述](../../crates/rf-ui/src/variable_browser/variables.rs) | 当时上限取文档入口流股，变量区分指定值、模板与求解结果 | 模板不能等同上游结果，缺入口时局部判断不能算完整通过 |
 | [连接校验](../../crates/rf-flowsheet/src/lib.rs)：`validate_connections` | 端口签名、未绑定、失效引用、一股一源一汇、孤立流股等稳定代码 | 首批复用首个拓扑错误并标明未完成范围，不承诺一次列出全部拓扑错误；环路仍归 solver 策略限制 |
 | [创建候选](../../apps/radishflow-studio/src/studio_local_rules.rs)：`default_source_stream` | 创建 Feed 出口候选含 298.15 K、101325 Pa、1 mol/s；已有组分时给等分组成，接受候选后进入文档 | 当前没有逐字段持久化“人工确认”标记，不能从数值推断用户亲自录入或重新要求全部旧项目确认 |
 | [运行编排](../../apps/radishflow-studio/src/app_facade.rs)、[CLI](../../apps/radishflow-studio/src/headless/mod.rs) | GUI / CLI 已共用应用运行入口；CLI 返回一个 blocked error 或 failure diagnostic | 共享执行不等于已有完整规格报告；首批不增加 CLI 协议字段、命令或问题数组 |
@@ -302,7 +302,7 @@ UI 复用 Run Panel / Inspector 定位路径，增加局部可扫描问题入口
 | [`rf-flowsheet::pressure_context`](../../crates/rf-flowsheet/src/pressure_context.rs) | 从 canonical 上游连接解析 Feed 源输入 / 显式参数，保留两股输入、来源与缺口；不使用中间模板或结果。flowsheet 公开共享规格契约供已有消费者使用，未新增依赖 |
 | [`rf-solver::parameter_checks`](../../crates/rf-solver/src/parameter_checks.rs) 与 `sequential_execution_order` | 复用规则及真实 consumed streams，保留原失败代码、文案与目标顺序；只读结构检查与执行共用原求解策略 |
 | [`modeling_specifications`](../../apps/radishflow-studio/src/modeling_specifications/mod.rs) | 文档 / 调用方会话代次 / 输入修订、规则版本、SI 证据、类型化问题及检查覆盖；完整集合按稳定顺序返回。缺上游必需压力标未检查，结构 DOF / 数值可解性标未分析 |
-| [`readiness`](../../apps/radishflow-studio/src/studio_modeling_readiness.rs) 与 [`unit_inspector`](../../crates/rf-ui/src/state/unit_inspector.rs) | 旧首任务为共享事实的兼容投影；Inspector / 变量写入共用参数与有来源压力校验，缺上下文仅接受局部标量，不宣称关系通过 |
+| [运行前检查](../../apps/radishflow-studio/src/studio_modeling_readiness.rs)与[单元输入](../../crates/rf-ui/src/state/unit_inputs.rs) | 旧首任务保留共享事实的兼容投影。检查器与变量读写共用参数清单和正式入口压力依据，缺上下文时只校验局部标量 |
 
 | 验收范围 | I1 自动证据 | 仍保留的边界 |
 | --- | --- | --- |
@@ -320,7 +320,7 @@ UI 复用 Run Panel / Inspector 定位路径，增加局部可扫描问题入口
 | 实现入口 | 责任与边界 |
 | --- | --- |
 | [`identity.rs`](../../apps/radishflow-studio/src/modeling_specifications/identity.rs) | 文档 / 会话 / 规则 / 范围 / 稳定目标 / 类型化原因组成问题键；名称、文案、数值和修订不作为事实身份 |
-| [`session.rs`](../../apps/radishflow-studio/src/modeling_specifications/session.rs) | GUI 工作区持有一个会话；正式修订使报告失效并同步重检，失败保留旧依据，未完成范围保留未确认问题，删除目标单列；拒绝旧修订 / 检查代次 / 重开会话的结果 |
+| [检查状态](../../crates/rf-app/src/specification_check.rs)与 [Studio](../../apps/radishflow-studio/src/modeling_specifications/session.rs) | 先核对本次请求，再核对正式输入与计划。迟到回执无效。同修订分支不共用报告、预览和忽略标记。Studio 核对选包，失败保留旧依据，未完成范围保留未确认问题，删除目标单列 |
 | [`modeling_problems`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | 当前问题与运行页共用计数，运行诊断独立。选行同步焦点，撤销重做时焦点随原问题与解决提示切换，移焦后不抢回。支持重检、定位、窄区单编辑器、返回恢复选择与滚动、状态栏草稿入口 |
 | [`modeling_readiness`](../../apps/radishflow-studio/src/studio_gui_shell/modeling_readiness.rs) | 运行前重检并取当前报告的兼容阻断投影；未归一 blocked、拓扑 / 参数 failed 的旧分类和求解重验保持。局部无问题不改变结果 / 输出资格 |
 

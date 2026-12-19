@@ -69,6 +69,27 @@ fn ignore_persists_on_same_revision_recheck_and_never_changes_blockers() {
 }
 
 #[test]
+fn equal_revisions_on_independent_branches_cannot_share_previews_or_ignored_actions() {
+    let mut left = feed_app();
+    let mut right = left.clone();
+    formal_change(&mut left);
+    formal_change(&mut right);
+    let mut session = ModelingRecommendationSession::new(&left.workspace.document);
+    let preview = normalization(&mut session, &left);
+    left.workspace.revoke_flow_run_acceptance();
+    assert_eq!(session.validate_preview(&left, &preview), Ok(()));
+    let before = right.clone();
+    assert_eq!(
+        session.accept(&mut right, &preview, UNIX_EPOCH),
+        Err(RecommendationError::PreviewExpired)
+    );
+    assert_eq!(right, before);
+    let key = &preview.recommendation.key;
+    session.set_ignored(&right, key, true).unwrap();
+    assert!(session.prepare(&left, key).is_ok());
+}
+
+#[test]
 fn revisions_history_and_duplicate_acceptance_reject_old_previews() {
     let mut app = feed_app();
     let mut session = ModelingRecommendationSession::new(&app.workspace.document);

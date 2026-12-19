@@ -1,37 +1,53 @@
 use super::*;
 
-/// A confirmation is tied to the document and every input, including numeric edit
-/// generations. Reopening a field with identical text must invalidate old consent.
+/// A confirmation covers a particular open document, physical input and set of edits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputEditCheckpoint {
-    document_id: String,
-    revision: u64,
+    source: InputSource,
     fields: BTreeMap<String, InputEditVersion>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+enum InputSource {
+    Workspace(rf_app::DocumentInputVersion),
+    Detached { document_id: String, revision: u64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum InputEditVersion {
-    Numeric(u64),
+    Numeric(rf_app::NumericEditVersion),
     Text(FieldDraft<String>),
     Number(FieldDraft<String>),
     Choice(FieldDraft<String>),
 }
 
 impl InputEditCheckpoint {
+    /// Capture a detached snapshot for comparisons only. Identifiers and revision
+    /// alone cannot authorize discards. Use [WorkspaceState::input_edit_checkpoint]
+    /// to request confirmation for a live workspace.
     pub fn capture(
         document_id: impl Into<String>,
         revision: u64,
         fields: &BTreeMap<String, DraftValue>,
     ) -> Self {
+        Self::from_fields(
+            InputSource::Detached {
+                document_id: document_id.into(),
+                revision,
+            },
+            fields,
+        )
+    }
+
+    fn from_fields(source: InputSource, fields: &BTreeMap<String, DraftValue>) -> Self {
         Self {
-            document_id: document_id.into(),
-            revision,
+            source,
             fields: fields
                 .iter()
                 .map(|(key, value)| {
                     let version = match value {
                         DraftValue::Numeric(session) => {
-                            InputEditVersion::Numeric(session.generation())
+                            InputEditVersion::Numeric(session.version().clone())
                         }
                         DraftValue::Text(draft) => InputEditVersion::Text(draft.clone()),
                         DraftValue::Number(draft) => InputEditVersion::Number(draft.clone()),
@@ -44,12 +60,16 @@ impl InputEditCheckpoint {
     }
 
     pub fn matches(&self, workspace: &WorkspaceState) -> bool {
-        *self
-            == Self::capture(
-                workspace.document.metadata.document_id.as_str(),
-                workspace.document.revision,
-                &workspace.drafts.fields,
-            )
+        *self == workspace.input_edit_checkpoint()
+    }
+}
+
+impl WorkspaceState {
+    pub fn input_edit_checkpoint(&self) -> InputEditCheckpoint {
+        InputEditCheckpoint::from_fields(
+            InputSource::Workspace(self.flow_run_acceptance.input_version(&self.document)),
+            &self.drafts.fields,
+        )
     }
 }
 
@@ -144,18 +164,23 @@ impl AppState {
 mod tests {
     use super::*;
     use crate::variable_browser::{ObjectId, VariableField, VariableId, VariableSection};
+    use crate::{CommandHistoryEntry, DocumentMetadata};
     use rf_types::units::MeasurementUnit;
     use std::time::UNIX_EPOCH;
 
-    fn edited_app() -> (AppState, VariableId) {
+    fn new_app() -> AppState {
         let mut flowsheet = Flowsheet::new("input protection");
         flowsheet
             .insert_stream(MaterialStreamState::new("s", "Feed"))
             .unwrap();
-        let mut app = AppState::new(FlowsheetDocument::new(
+        AppState::new(FlowsheetDocument::new(
             flowsheet,
             DocumentMetadata::new("doc", "Test", UNIX_EPOCH),
-        ));
+        ))
+    }
+
+    fn edited_app() -> (AppState, VariableId) {
+        let mut app = new_app();
         let variable = VariableId {
             document: "doc".into(),
             object: ObjectId::Stream("s".into()),
@@ -174,19 +199,121 @@ mod tests {
         (app, variable)
     }
 
-    fn checkpoint(app: &AppState) -> InputEditCheckpoint {
-        InputEditCheckpoint::capture(
-            app.workspace.document.metadata.document_id.as_str(),
-            app.workspace.document.revision,
-            &app.workspace.drafts.fields,
-        )
+    fn select_package(mut app: AppState, package: &str) -> AppState {
+        app.set_flowsheet_property_package_id(Some(package.into()), UNIX_EPOCH)
+            .unwrap();
+        app
+    }
+
+    fn pressure(mut app: AppState, text: &str) -> AppState {
+        app.focus_inspector_target(InspectorTarget::Stream("s".into()));
+        app.update_stream_inspector_draft(&"s".into(), StreamInspectorDraftField::PressurePa, text)
+            .unwrap();
+        app
+    }
+
+    fn reject_foreign_undo(a: &AppState, mut b: AppState) {
+        let guard = a.workspace.input_edit_checkpoint();
+        let mut receipt = b.prepare_flow_run().into_receipt();
+        let before = b.clone();
+        let result =
+            b.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
+                candidate.undo_document_command(UNIX_EPOCH)
+            });
+        assert!(result.unwrap_err().message().contains("stale"));
+        assert_eq!(b, before);
+        assert!(!guard.matches(&b.workspace));
+        assert_ne!(guard, b.workspace.input_edit_checkpoint());
+        assert_ne!(
+            a.workspace.project_departure_checkpoint(),
+            b.workspace.project_departure_checkpoint()
+        );
+        assert_eq!(
+            b.accept_flow_run(&mut receipt),
+            crate::FlowRunDisposition::Applied
+        );
+    }
+
+    #[test]
+    fn independent_sessions_reject_consent_with_the_same_id_revision_and_generation() {
+        let a = select_package(new_app(), "a");
+        let b = select_package(new_app(), "a");
+        reject_foreign_undo(&a, b.clone());
+        let a = pressure(a, "1e-");
+        for text in ["1e-", "2e-"] {
+            reject_foreign_undo(&a, pressure(b.clone(), text));
+        }
+    }
+
+    #[test]
+    fn transaction_branches_reject_other_formal_inputs_at_the_same_revision() {
+        let base = new_app();
+        let a = select_package(base.clone(), "a");
+        let b = select_package(base, "b");
+        reject_foreign_undo(&a, b.clone());
+        reject_foreign_undo(&pressure(a, "1e-"), pressure(b, "1e-"));
+    }
+
+    #[test]
+    fn transaction_branches_with_the_same_input_reject_independent_numeric_edits() {
+        let base = pressure(select_package(new_app(), "a"), "1e-");
+        let a = pressure(base.clone(), "3e-");
+        for text in ["4e-", "3e-"] {
+            let b = pressure(base.clone(), text);
+            assert!(
+                a.flow_run_qualification()
+                    .same_input(&b.flow_run_qualification())
+            );
+            reject_foreign_undo(&a, b);
+        }
+        reject_foreign_undo(&base, a);
+    }
+
+    #[test]
+    fn detached_snapshots_are_comparable_but_cannot_authorize_a_discard() {
+        let mut app = pressure(select_package(new_app(), "a"), "1e-");
+        let before = app.clone();
+        let guard = InputEditCheckpoint::capture("doc", 1, &app.workspace.drafts.fields);
+        assert_eq!(
+            guard,
+            InputEditCheckpoint::capture("doc", 1, &before.workspace.drafts.fields)
+        );
+        assert!(!guard.matches(&app.workspace));
+        assert!(
+            app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
+                candidate.undo_document_command(UNIX_EPOCH)
+            })
+            .is_err()
+        );
+        assert_eq!(app, before);
+    }
+
+    #[test]
+    fn unchanged_transaction_keeps_consent_after_revoking_run_acceptance() {
+        let app = pressure(select_package(new_app(), "a"), "1e-");
+        let guard = app.workspace.input_edit_checkpoint();
+        let mut copy = app.clone();
+        assert!(guard.matches(&copy.workspace));
+        copy.workspace.revoke_flow_run_acceptance();
+        assert!(guard.matches(&copy.workspace));
+        assert_eq!(
+            app.workspace.project_departure_checkpoint(),
+            copy.workspace.project_departure_checkpoint()
+        );
+        copy.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
+            candidate.undo_document_command(UNIX_EPOCH)
+        })
+        .unwrap()
+        .unwrap();
+        assert_eq!(copy.workspace.document.revision, 2);
+        assert!(copy.workspace.drafts.fields.is_empty());
     }
 
     #[test]
     fn failed_or_empty_operation_preserves_input_units_history_and_document() {
         let (mut app, _) = edited_app();
         let before = app.clone();
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
         assert!(
             app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
                 candidate.delete_stream_and_connections(&"s".into(), UNIX_EPOCH)?;
@@ -204,10 +331,79 @@ mod tests {
         assert_eq!(app, before);
     }
 
+    fn edited_app_without_history_snapshots() -> AppState {
+        let (mut app, _) = edited_app();
+        app.workspace
+            .command_history
+            .record(CommandHistoryEntry::new(
+                1,
+                DocumentCommand::DeleteStream {
+                    stream_id: "s".into(),
+                },
+            ));
+        app
+    }
+
+    #[test]
+    fn pending_numeric_input_blocks_history_before_empty_or_missing_snapshot_checks() {
+        let mut app = edited_app_without_history_snapshots();
+        for cursor in [0, 1] {
+            app.workspace.command_history.cursor = cursor;
+            let before = app.clone();
+            for replay in [
+                AppState::undo_document_command,
+                AppState::redo_document_command,
+            ] {
+                let error = replay(&mut app, UNIX_EPOCH).unwrap_err();
+                assert_eq!(error.code(), rf_types::ErrorCode::InvalidInput);
+                assert_eq!(
+                    error.message(),
+                    "finish or discard numeric edits before applying engineering history"
+                );
+                assert_eq!(app, before);
+            }
+        }
+    }
+
+    #[test]
+    fn missing_history_snapshots_roll_back_confirmed_numeric_discard() {
+        let mut app = edited_app_without_history_snapshots();
+        let checkpoint = app.workspace.input_edit_checkpoint();
+        for direction in [
+            DocumentHistoryDirection::Undo,
+            DocumentHistoryDirection::Redo,
+        ] {
+            let before = app.clone();
+            let error = app
+                .apply_with_confirmed_input_discard(
+                    &checkpoint,
+                    &InputDiscardScope::All,
+                    |candidate| {
+                        assert!(candidate.workspace.drafts.fields.is_empty());
+                        match direction {
+                            DocumentHistoryDirection::Undo => {
+                                candidate.undo_document_command(UNIX_EPOCH)
+                            }
+                            DocumentHistoryDirection::Redo => {
+                                candidate.redo_document_command(UNIX_EPOCH)
+                            }
+                        }
+                    },
+                )
+                .unwrap_err();
+            assert!(error.message().contains("snapshot"));
+            assert_eq!(app, before);
+            if direction == DocumentHistoryDirection::Undo {
+                app.workspace.command_history.step_undo().unwrap();
+            }
+        }
+    }
+
     #[test]
     fn edit_then_undo_to_identical_text_invalidates_confirmation() {
         let (mut app, variable) = edited_app();
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
+        let departure = app.workspace.project_departure_checkpoint();
         for event in [
             NumericEditEvent::ReplaceText("2".into()),
             NumericEditEvent::Undo,
@@ -220,6 +416,7 @@ mod tests {
             app.workspace.numeric_edit(&variable).unwrap().raw_text(),
             "1e-"
         );
+        assert_ne!(app.workspace.project_departure_checkpoint(), departure);
         assert!(
             app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
                 candidate.delete_stream_and_connections(&"s".into(), UNIX_EPOCH)
@@ -245,7 +442,7 @@ mod tests {
         )
         .unwrap();
         let drafts = app.workspace.drafts.fields.clone();
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
         app.apply_with_confirmed_input_discard(
             &guard,
             &InputDiscardScope::Object(InspectorTarget::Stream("other".into())),
@@ -261,7 +458,7 @@ mod tests {
             MeasurementUnit::Bar
         );
         assert_eq!(app.workspace.drafts.fields.len(), drafts.len() - 1);
-        let guard = checkpoint(&app);
+        let guard = app.workspace.input_edit_checkpoint();
         app.apply_with_confirmed_input_discard(&guard, &InputDiscardScope::All, |candidate| {
             candidate.undo_document_command(UNIX_EPOCH)
         })

@@ -13,20 +13,8 @@ pub use watch_list::{
 };
 
 use crate::{DocumentId, FlowsheetDocument, SolveSnapshot};
-use rf_types::{StreamId, UnitId};
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum ObjectId {
-    Unit(UnitId),
-    Stream(StreamId),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ObjectDescriptor {
-    pub id: ObjectId,
-    pub name: String,
-    pub kind: String,
-}
+pub use rf_app::flow_objects::{ObjectDescriptor, ObjectId};
+use rf_app::stream_query::StreamResults;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BrowseError {
@@ -37,26 +25,17 @@ pub enum BrowseError {
 
 pub struct VariableBrowser<'a> {
     pub document: &'a FlowsheetDocument,
-    current: Option<&'a crate::FlowSnapshotHeader>,
-    stale: Option<&'a crate::FlowSnapshotHeader>,
+    results: StreamResults<'a, crate::FlowSnapshotHeader>,
 }
 
 impl<'a> VariableBrowser<'a> {
     /// Application reads bind inputs and results to their owning workspace.
     pub fn from_workspace(workspace: &'a crate::WorkspaceState) -> Self {
-        use crate::result_query::FlowResultView;
-        let (current, stale) = match workspace.flow_result() {
-            FlowResultView::Current { snapshot, .. } => (Some(snapshot), None),
-            FlowResultView::Stale { .. } => (
-                None,
-                crate::latest_snapshot(workspace).or_else(|| crate::stale_snapshot(workspace)),
-            ),
-            _ => (None, None),
-        };
         Self {
             document: &workspace.document,
-            current: current.map(|s| &**s),
-            stale: stale.map(|s| &**s),
+            results: StreamResults::from_view(workspace.flow_result(), || {
+                crate::latest_snapshot(workspace).or_else(|| crate::stale_snapshot(workspace))
+            }),
         }
     }
 
@@ -70,13 +49,11 @@ impl<'a> VariableBrowser<'a> {
     ) -> Self {
         Self {
             document,
-            current: current
-                .filter(|s| s.document_revision == document.revision)
-                .map(|s| &s.common),
-            stale: stale
-                .filter(|s| s.document_revision != document.revision)
-                .or(current.filter(|s| s.document_revision != document.revision))
-                .map(|s| &s.common),
+            results: StreamResults::from_snapshots(
+                document.revision,
+                current.map(|s| &s.common),
+                stale.map(|s| &s.common),
+            ),
         }
     }
 
@@ -86,71 +63,20 @@ impl<'a> VariableBrowser<'a> {
 
     /// Object enumeration does not materialize variable values or the whole tree.
     pub fn objects(&self) -> Vec<ObjectDescriptor> {
-        self.document
-            .flowsheet
-            .units
-            .values()
-            .map(|u| ObjectDescriptor {
-                id: ObjectId::Unit(u.id.clone()),
-                name: u.name.clone(),
-                kind: u.kind.clone(),
-            })
-            .chain(
-                self.document
-                    .flowsheet
-                    .streams
-                    .values()
-                    .map(|s| ObjectDescriptor {
-                        id: ObjectId::Stream(s.id.clone()),
-                        name: s.name.clone(),
-                        kind: "material_stream".into(),
-                    }),
-            )
-            .collect()
+        self.document.flow_objects().collect()
     }
 
     pub fn object(&self, id: &ObjectId) -> Result<ObjectDescriptor, BrowseError> {
-        match id {
-            ObjectId::Unit(id) => self
-                .document
-                .flowsheet
-                .units
-                .get(id)
-                .map(|u| ObjectDescriptor {
-                    id: ObjectId::Unit(id.clone()),
-                    name: u.name.clone(),
-                    kind: u.kind.clone(),
-                }),
-            ObjectId::Stream(id) => {
-                self.document
-                    .flowsheet
-                    .streams
-                    .get(id)
-                    .map(|s| ObjectDescriptor {
-                        id: ObjectId::Stream(id.clone()),
-                        name: s.name.clone(),
-                        kind: "material_stream".into(),
-                    })
-            }
-        }
-        .ok_or_else(|| BrowseError::ObjectMissing(id.clone()))
+        self.document
+            .flow_object(id)
+            .ok_or_else(|| BrowseError::ObjectMissing(id.clone()))
     }
 
     /// Unit ports reference stream objects, including missing references for diagnostics.
     pub fn stream_references(&self, id: &ObjectId) -> Result<Vec<(String, ObjectId)>, BrowseError> {
-        self.object(id)?;
-        let ObjectId::Unit(id) = id else {
-            return Ok(Vec::new());
-        };
-        Ok(self.document.flowsheet.units[id]
-            .ports
-            .iter()
-            .filter_map(|p| {
-                p.stream_id
-                    .as_ref()
-                    .map(|s| (p.name.clone(), ObjectId::Stream(s.clone())))
-            })
-            .collect())
+        self.document
+            .stream_references(id)
+            .ok_or_else(|| BrowseError::ObjectMissing(id.clone()))
     }
 
     pub fn read(&self, id: &VariableId) -> Result<VariableDescriptor, BrowseError> {

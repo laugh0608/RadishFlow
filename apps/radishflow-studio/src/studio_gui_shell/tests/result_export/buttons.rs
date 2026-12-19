@@ -141,3 +141,8 @@ fn rerun_during_recycle_csv_export_press() {
 fn reopen_reusing_snapshot_number_during_copy_press() {
     check_snapshot_replacement(None, true);
 }
+
+#[test]
+fn reopen_reusing_snapshot_number_during_txt_export_press() {
+    check_snapshot_replacement(Some(ResultExportFormat::SnapshotText), true);
+}

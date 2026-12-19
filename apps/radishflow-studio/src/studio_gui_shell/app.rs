@@ -36,7 +36,7 @@ impl ReadyAppState {
             return;
         };
 
-        self.project_open.path_input = project_path.display().to_string();
+        self.project_open.path_input = project_path.to_str().unwrap_or_default().to_owned();
         self.request_open_project(project_path, "project picker");
     }
 
@@ -341,20 +341,7 @@ impl ReadyAppState {
                 return;
             }
             Err(error) => {
-                self.project_open.notice = Some(ProjectOpenNotice {
-                    level: ProjectOpenNoticeLevel::Error,
-                    title: locale::tr(self.locale, "项目打开失败", "Project open failed").into(),
-                    detail: format!(
-                        "{} {error}",
-                        current_workspace_remains_open_notice_detail(self.locale)
-                    ),
-                });
-                self.platform_host.record_activity_line(format!(
-                    "open {source_label} failed [{}]: {} ({})",
-                    error.code().as_str(),
-                    error.message(),
-                    project_path.display()
-                ));
+                self.record_project_open_failure(source_label, &project_path, &error);
                 return;
             }
             Ok(radishflow_studio::StudioProjectOpen::Editable(app)) => *app,
@@ -395,7 +382,6 @@ impl ReadyAppState {
                 self.canvas_command_result = None;
                 self.result_inspector.reset();
                 self.component_filter.clear();
-                self.project_open.path_input = project_path.display().to_string();
                 let recent_projects_notice =
                     self.record_and_persist_recent_project(project_path.clone());
                 self.project_open.pending_confirmation = None;
@@ -441,31 +427,48 @@ impl ReadyAppState {
                     ));
                 }
             }
-            Err(error) => {
-                self.project_open.notice = Some(ProjectOpenNotice {
-                    level: ProjectOpenNoticeLevel::Error,
-                    title: "Project open failed".to_string(),
-                    detail: format!(
-                        "[{}] {} ({})",
-                        error.code().as_str(),
-                        error.message(),
-                        project_path.display()
-                    ),
-                });
-                self.platform_host.record_activity_line(format!(
-                    "open {source_label} failed [{}]: {} ({})",
-                    error.code().as_str(),
-                    error.message(),
-                    project_path.display()
-                ));
-            }
+            Err(error) => self.record_project_open_failure(source_label, &project_path, &error),
         }
+    }
+
+    fn record_project_open_failure(
+        &mut self,
+        source_label: &str,
+        project_path: &std::path::Path,
+        error: &rf_types::RfError,
+    ) {
+        self.project_open.notice = Some(ProjectOpenNotice {
+            level: ProjectOpenNoticeLevel::Error,
+            title: locale::tr(self.locale, "项目打开失败", "Project open failed").into(),
+            detail: format!(
+                "{} {error}",
+                current_workspace_remains_open_notice_detail(self.locale)
+            ),
+        });
+        self.platform_host.record_activity_line(format!(
+            "open {source_label} failed [{}]: {} (project: {})",
+            error.code().as_str(),
+            error.message(),
+            project_path.display()
+        ));
     }
 
     pub(super) fn record_and_persist_recent_project(
         &mut self,
         project_path: PathBuf,
     ) -> Option<ProjectOpenNotice> {
+        // The editable field is also an open target. A lossy rendering could
+        // name a different file, even before preferences are reloaded.
+        let Some(text) = project_path.to_str() else {
+            self.project_open.path_input.clear();
+            self.home_selected_current_workspace = true;
+            self.home_selected_recent_project = None;
+            let notice = ProjectOpenNotice::path_not_recorded(self.locale);
+            self.platform_host
+                .record_activity_line(notice.detail.clone());
+            return Some(notice);
+        };
+        self.project_open.path_input = text.to_owned();
         self.home_selected_recent_project = Some(project_path.clone());
         self.project_open.record_recent_project(project_path);
         if let Err(error) =

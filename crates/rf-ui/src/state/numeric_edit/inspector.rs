@@ -22,7 +22,7 @@ impl AppState {
         let generation = self
             .edit_numeric(&id, generation, NumericEditEvent::ReplaceText(raw))
             .ok()?;
-        if !baseline.explicit && !self.workspace.numeric_edit(&id).ok()?.is_pending() {
+        if !baseline.is_specified() && !self.workspace.numeric_edit(&id).ok()?.is_pending() {
             self.edit_numeric(&id, generation, NumericEditEvent::AdoptValue)
                 .ok()?;
         }

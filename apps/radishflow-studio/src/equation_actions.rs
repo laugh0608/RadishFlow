@@ -89,7 +89,7 @@ fn candidate(
 ) -> RfResult<(&SolvedSplitFraction, &EquationOptions, FlowResultGuard)> {
     let w = &app.workspace;
     let FlowResultView::Current {
-        snapshot: FlowResultRecord::EquationOriented(s),
+        snapshot: record @ FlowResultRecord::EquationOriented(s),
         ..
     } = w.flow_result()
     else {
@@ -114,7 +114,7 @@ fn candidate(
             "result and released parameter do not match",
         ));
     }
-    let guard = FlowResultGuard::from_snapshot(&FlowResultRecord::EquationOriented(s.clone()))
+    let guard = FlowResultGuard::from_snapshot(record)
         .ok_or_else(|| RfError::invalid_input("execution identity is missing"))?;
     Ok((solved, o, guard))
 }
@@ -172,8 +172,7 @@ pub fn adopt_equation_candidate(
     let receipt = execute_flow_action(app, access, &request(app, preview), changed_at)
         .map_err(|e| RfError::invalid_input(e.to_string()))?;
     if receipt.invalidates_flow_results() {
-        app.workspace.solve_session.pending_reason =
-            Some(rf_ui::SolvePendingReason::CandidateAdopted);
+        app.workspace.solve_session.mark_candidate_adopted();
         app.refresh_run_panel_state();
     }
     Ok(receipt)

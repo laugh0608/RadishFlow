@@ -24,10 +24,11 @@ pub use plan_save::{
 use rf_store::project_v3::EquipmentSupport;
 use std::path::{Path, PathBuf};
 
+use rf_app::{DocumentMetadata, FlowsheetDocument};
 use rf_store::project_v4::ObjectIdentitySupport;
 use rf_store::{StoredDocumentMetadata, StoredProjectFile, read_project_file, write_project_file};
 use rf_types::{RfError, RfResult};
-use rf_ui::{AppLogLevel, AppState, DocumentMetadata, FlowsheetDocument};
+use rf_ui::{AppLogLevel, AppState};
 
 pub const FILE_SAVE_COMMAND_ID: &str = "file.save";
 pub const FILE_SAVE_AS_COMMAND_ID: &str = "file.save_as";
@@ -42,11 +43,7 @@ struct ProjectDraftCheckpoint {
 impl ProjectDraftCheckpoint {
     fn capture(workspace: &rf_ui::WorkspaceState) -> Self {
         Self {
-            inspector: rf_ui::InputEditCheckpoint::capture(
-                workspace.document.metadata.document_id.as_str(),
-                workspace.document.revision,
-                &workspace.drafts.fields,
-            ),
+            inspector: workspace.input_edit_checkpoint(),
             plan: workspace.flow_plan.draft_generation().clone(),
             equipment: workspace.equipment_editor.checkpoint(),
         }
@@ -254,13 +251,17 @@ fn app_state_from_stored(
     path: &Path,
 ) -> RfResult<AppState> {
     let metadata = stored.metadata;
-    let mut document = FlowsheetDocument::new(
+    let document = FlowsheetDocument::from_revision(
         stored.flowsheet,
-        DocumentMetadata::new(metadata.document_id, metadata.title, metadata.created_at),
+        DocumentMetadata {
+            document_id: metadata.document_id.into(),
+            title: metadata.title,
+            schema_version: metadata.schema_version,
+            created_at: metadata.created_at,
+            updated_at: metadata.updated_at,
+        },
+        stored.revision,
     );
-    document.revision = stored.revision;
-    document.metadata.schema_version = metadata.schema_version;
-    document.metadata.updated_at = metadata.updated_at;
     let mut app = AppState::new(document);
     app.workspace.project_presentation =
         rf_ui::ProjectPresentationState::from_loaded(units, version);

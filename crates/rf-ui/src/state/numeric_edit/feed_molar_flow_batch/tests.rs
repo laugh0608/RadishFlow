@@ -117,6 +117,23 @@ fn invalid_draft_rejects_every_item_and_valid_batch_is_one_edit_and_undo() {
 }
 
 #[test]
+fn checked_batch_does_not_authorize_another_branch_with_the_same_generations() {
+    let (mut app, ids) = setup();
+    let batch = &ids[..2];
+    draft(&mut app, &batch[0], "8");
+    let mut other = app.clone();
+    draft(&mut app, &batch[1], "5");
+    draft(&mut other, &batch[1], "6");
+    let checked = app.workspace.check_feed_molar_flow_batch(batch).unwrap();
+    let before = other.clone();
+    assert_eq!(
+        other.apply_feed_molar_flow_batch(&checked, UNIX_EPOCH),
+        Err(FeedMolarFlowBatchError::StaleCheck)
+    );
+    assert_eq!(other, before);
+}
+
+#[test]
 fn rejects_old_checks_and_scope_changes_and_counts_only_changed_values() {
     let (mut app, ids) = setup();
     let batch = &ids[..2];

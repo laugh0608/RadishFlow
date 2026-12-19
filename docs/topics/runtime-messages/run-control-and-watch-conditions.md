@@ -1,6 +1,6 @@
 # 运行控制与条件监视
 
-更新时间：2026-12-13
+更新时间：2026-12-17
 
 ## 用途与状态
 
@@ -129,7 +129,7 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 | --- | --- | --- |
 | GUI → [Facade](../../../apps/radishflow-studio/src/app_facade.rs) → [运行命令](../../../apps/radishflow-studio/src/workspace_run_command.rs) | 草稿、Automatic skip、选包、readiness、entitlement 各有既有入口与拒绝原因；Resume 先检查再激活 | 本地操作链同步执行；新增提交 / 取消不能绕过这些入口，也不能把 Resume 改成恢复暂停的计算栈 |
 | [WorkspaceSolveService](../../../apps/radishflow-studio/src/workspace_solve_service.rs) → [solver bridge](../../../apps/radishflow-studio/src/solver_bridge.rs) | 创建 `StudioSolveRequest`，加载包、组装服务、求解、写回 AppState；`Started` 在求解结束后才返回 | 无实际后台提交回执；request 只有 package / snapshot ID / sequence，没有独立运行身份、冻结工程输入或完成接收凭据 |
-| [结果与工作区](../../../crates/rf-ui/src/state.rs)、[SolveSessionState](../../../crates/rf-ui/src/run.rs) | revision 变化使结果旧化，历史有限；Active / Hold 管理触发；失败保留既有恢复信息 | `store_solver_snapshot` 使用调用时的当前 revision，`store_snapshot` 直接推进当前状态；只有 revision / snapshot 序号不足以拒绝同 ID 重开、清结果、分叉和迟到完成。序号来自保留历史，不能当唯一 RunId |
+| [结果与工作区](../../../crates/rf-ui/src/state.rs)、[SolveSessionState](../../../crates/rf-app/src/solve_session.rs) | revision 变化使结果旧化，历史有限；Active / Hold 管理触发；失败保留既有恢复信息 | `store_solver_snapshot` 使用调用时的当前 revision，`store_snapshot` 直接推进当前状态；只有 revision / snapshot 序号不足以拒绝同 ID 重开、清结果、分叉和迟到完成。序号来自保留历史，不能当唯一 RunId |
 | [顺序求解器](../../../crates/rf-solver/src/lib.rs) | 校验图、排执行顺序、逐单元验证 / 构造 / 执行 / 物料化；最终快照有成功步骤与诊断 | `solve` 仅返回最终 `RfResult`，无协作取消或进度入口；失败时内部已完成步骤尚未独立返回，不存在后台 trace 协议 |
 | [设备请求与接收](../../../crates/rf-ui/src/engineering/results.rs) | `begin_calculation / begin_rating → execute → complete_calculation`；捕获 document、会话、任务 / case、方法、input / evidence generation、eligibility 和独立 CalculationId | 已能拒绝迟到 / 乱序 / 重开 / 清缓存结果，但 `calculate` 与 [编辑命令](../../../crates/rf-ui/src/engineering/editor/transaction.rs) 仍同步；无取消执行协议、worker 回收或按请求撤销的入口 |
 | [设备身份](../../../crates/rf-ui/src/engineering/mod.rs)与[隔离测试](../../../crates/rf-ui/src/engineering/tests.rs) | 不透明 checkpoint 使用实例身份；分叉修改即使 generation 数字相同仍拒绝跨分支完成；Undo 不恢复旧资格 | 可复用其思路，不把设备方法 / 工况资格压缩为流程 revision，也不把 `clear_results` 冒充已停止计算 |
@@ -141,11 +141,13 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 
 ### 建议职责与输入所有权
 
-**第一批使用仓库内模块和 Rust 标准线程 / 通道，不新增 crate 或外部异步依赖。** `rf-model` 和持久格式不承载任务控制；`rf-thermo / rf-flash / rf-unitops` 不接触 GUI、文档身份或取消按钮。
+AF3 首批使用仓库内模块和 Rust 标准线程与通道。2026-12-15 将[流程运行身份与接收判断](../../architecture/app-session-ownership.md#第二批实施边界)迁入 `rf-app`，线程与任务回收仍由 Studio 管理。`rf-model` 和持久格式不承载任务控制。`rf-thermo`、`rf-flash` 和 `rf-unitops` 不接触 GUI、文档身份或取消按钮。
 
 | 归属 | 建议负责内容 |
 | --- | --- |
-| `rf-ui` 工作区运行状态 | 流程会话 / 输入 checkpoint、待接收 RunId、结果接收与清结果失效；设备继续用 `EngineeringSession` 的专用 key / generation / eligibility |
+| `rf-app` 运行接收 | 定义会话、输入、计划与接收代次，签发 `FlowRunTicket`，判断一次性接收与精确撤销 |
+| `rf-app` 求解会话 | [记录状态、修订与诊断摘要](../../architecture/app-session-ownership.md#流股校验与求解会话)。撤销接收资格保留结果，清空结果才重置为 Idle / SnapshotMissing |
+| `rf-ui` 工作区运行状态 | 持有 `FlowRunAcceptance`、求解会话和完整快照历史，冻结流程与已应用计划，用 `FlowRunReceipt` 包装凭据。设备继续使用 `EngineeringSession` 的独立资格 |
 | Studio 应用任务模块 | 非 Clone 的运行协调器、提交与取消回执、单 worker 配额、资源租用、进度邮箱、完成接收和回收。宿主适配器只转发正式动作；线程句柄不放进可克隆 AppState、工程、Undo 或 GUI 展示 DTO |
 | Shell 所在应用会话 | 持有跨 `platform_host` 替换仍存活的协调器；每帧先处理任务收尾，再处理 Home / 只读视图等提前返回。换工程、最后窗口关闭与退出通过该所有者移交 / 排空任务 |
 | `rf-solver` | 提供有类型的可控执行出口；只观察协作取消、报告真实阶段 / 单元边界，保留原校验次序与数值方法。旧 `solve` 委托同一执行循环的无取消模式，保持 `RfResult<SolveSnapshot>` |
@@ -153,7 +155,7 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 
 建议流程为：入口草稿 / skip / 选包 / readiness / 授权检查 → 保留执行槽位 → 捕获正式输入和接收凭据 → 返回提交回执 → worker 加载包并计算 → 应用所有者原子判定完成归属 → 发布结果或仅留终止记录 → 回收 worker。入口失败和 Busy 不产生半登记任务；设备 `begin_*` 必须在槽位保留后执行，避免 Busy 先使 Rating 旧结果失效。
 
-流程接收凭据和状态守卫留在 `rf-ui`，含包来源与资源 guard 的实际工作请求留在 Studio，避免新增 `rf-ui → rf-property-package` 反向装配依赖；`rf-solver` 的控制接口不接收文档 / RunId，事件关联由 Studio 包装。
+Studio 保管含包来源和资源租用的工作请求，在同一次独占借用内核对接收决定并发布结果。求解器控制接口不接收文档或 RunId，事件关联由 Studio 包装。`rf-app` 只直接依赖 `rf-model`，`rf-ui` 无需依赖 `rf-property-package`。
 
 worker 仅拥有 flowsheet 副本或设备 `CalculationRequest`、选包来源快照、加载所需资源及取消句柄；不得借用活动文档、编辑器、UI、Facade 授权客户端或可变注册表，也不把整个 AppState 放入 `Arc<Mutex<_>>`。设备输入继续由既有请求捕获，不扩大为读取活动工程；两个领域只共享运行外壳，不合并结果 DTO。
 
@@ -168,26 +170,27 @@ worker 仅拥有 flowsheet 副本或设备 `CalculationRequest`、选包来源�
 | 身份 | 产生 / 变化时机 | 判定用途 |
 | --- | --- | --- |
 | 文档 DocumentId | 沿用正式文档身份 | 关联工程，但不能单独区分同 ID 重开或副本 |
-| WorkspaceSessionId | 每次实际新建、打开 / 重开、独立工作区产生新不透明身份；只读切入撤销旧会话接收 | 隔离同名、同路径、同 DocumentId 和同 revision 的不同打开实例；保存 / 另存为同一内存工作区不换身份 |
+| WorkspaceSessionId | 每次实际新建、打开 / 重开、独立工作区产生新不透明身份；普通只读切入分离旧任务，H3 流程审阅单独处理 | 隔离同名、同路径、同 DocumentId 和同 revision 的不同打开实例；保存 / 另存为同一内存工作区不换身份 |
 | InputCheckpoint + revision | 每次流程正式语义提交、Undo / Redo 产生新 checkpoint；revision 用于展示及旧协议 | 防止不同分叉在相同 revision 下互收结果；回到相同数值也不恢复旧执行凭据。视图、语言、单位显示、选择与未提交草稿不推进此 checkpoint |
+| FlowPlanGeneration | 已应用计划变更、撤销和重做均换代。草稿独立换代 | 接收与当前结果对照已应用代次，离开确认还对照草稿代次 |
 | ResultAcceptanceEpoch | 清结果、撤销执行资格、离开当前工作区时更新 | 清历史后不因 revision 未变而接收旧结果；只撤销未接收资格，不单凭 epoch 变化抹除已有有效结果；不写工程、不清脏、不进入 Undo |
 | RunId | 每次被接受的运行意图产生不可复用身份，含失败 / 取消；不从历史列表反推 | 绑定提交、控制、进度、完成及待接收槽位；重复点击 / 重发同一控制引用相同 RunId，显式重试必须是新 RunId |
 | Package selection / provenance | 捕获入口实际解析的 package ID，加载后关联真实 version / fingerprint / implementation | 显式覆盖与工程缺省保持各入口原义；执行中更换工程选包失效旧任务，缓存被替换不重写已经冻结的来源 |
 | 设备领域 key | 沿用 CalculationId、会话、task / case、方法、input / evidence generation 与 eligibility | 通用 RunId 关联控制；真正发布必须再通过 `complete_calculation`，不得只比较工作区 revision |
 
-身份由拥有者签发、字段私有；建议复用设备不透明实例标识的方式，数值序号只用于有界记录和展示，计数耗尽返回结构化失败、不回绕。事务临时 clone 保留同一会话，只有获准提交的状态才能登记任务；独立 fork / 重开要显式新会话，不能将 Clone 当作创建独立运行宿主。测试须覆盖未修改 clone 与分叉修改两种情况。
+身份由拥有者签发，字段私有。数值序号只用于有界记录和展示，计数耗尽返回结构化失败。事务副本保留同一会话，只有获准提交的状态才能登记任务。独立工作区与重开要显式创建新会话。[接收回归](../../../crates/rf-app/tests/flow_run.rs)覆盖未修改副本、同修订分叉、同文档重开以及旧凭据不能清除新任务。
 
-流程采用 `prepare / execute / complete` 三段能力，已冻结请求不含可变 AppState；完成包携带原凭据和 `Succeeded / Failed / Cancelled` 执行事实。接收时同时检查当前会话、输入 checkpoint、接收 epoch、待接收 RunId 和取消 / 授权撤销位；通过后使用捕获的 revision 构造 UI 快照，再推进当前状态。成功和失败使用同一接收门禁；迟到失败不能把新工程改成 Error / Hold，迟到进度也不能改当前运行栏。
+流程采用 `prepare / execute / complete` 三段能力，已冻结请求不含可变 AppState；完成包携带原凭据和 `Succeeded / Failed / Cancelled` 执行事实。取消和授权撤销由任务所有者撤销接收资格。接收时按顺序核对会话与文档、输入与修订、已应用计划代次、接收 epoch 和待接收 RunId。通过后使用捕获的 revision 发布结果。成功和失败使用同一接收门禁；迟到失败不能把新工程改成 Error / Hold，迟到进度也不能改当前运行栏。
 
 接收须一次性消费凭据：重复完成为 AlreadySettled，无第二次插入、日志计数、快照序号或状态变化；异会话 / 旧输入 / 已清结果分别给结构化拒绝原因，不解析文本推断。旧请求失败也不能清掉较新请求的 pending；当前输入未匹配时不得调用现有无条件 `store_solver_snapshot` 或 `record_failure`。snapshot 原显示命名与序号在同步兼容路径保持，任务身份与之独立。
 
 ### AF3a 已实现契约（2026-10-24）
 
-- [rf-ui 流程接收](../../../crates/rf-ui/src/flow_run.rs)持有私有会话、输入 checkpoint、接收 epoch 与 `FlowRunId`，身份采用不可伪造实例；显示快照序号独立，`next_solver_snapshot_sequence` 返回 `RfResult<u64>`，耗尽返回 `workspace.run.snapshot_sequence_exhausted`，不回绕。
-- `AppState::prepare_flow_run` 捕获正式 Flowsheet、DocumentId、revision 与凭据；正式提交、Inspector 提交和 Undo / Redo 更新输入 checkpoint，清结果和显式登出撤销接收 epoch。撤销本身不抹掉先前有效结果；保存 / 另存为、Hold、显示设置、未提交草稿、设备独立编辑不使流程凭据失效。
+- [rf-app 接收判断](../../../crates/rf-app/src/flow_run.rs)持有私有会话、输入身份、接收 epoch 与待接收 `FlowRunId`。[rf-ui 工作区](../../../crates/rf-ui/src/flow_run.rs)持有该状态，`FlowRunReceipt` 独占一份不可克隆的 `FlowRunTicket`。显示快照序号独立，`next_solver_snapshot_sequence` 返回 `RfResult<u64>`，耗尽返回 `workspace.run.snapshot_sequence_exhausted`，不回绕。
+- `AppState::prepare_flow_run` 捕获正式 Flowsheet、计划配置及绑定 DocumentId、revision 和已应用计划代次的凭据。正式提交、Inspector 提交和 Undo / Redo 更新输入 checkpoint，清结果和显式登出撤销接收 epoch。撤销本身不抹掉先前有效结果；保存 / 另存为、Hold、显示设置、未提交草稿、设备独立编辑不使流程凭据失效。
 - 新建 / 打开构造新的 `WorkspaceState`；事务 Clone 保留身份。独立流程拥有者使用新 WorkspaceState，或在 clone 上显式 `reset_flow_run_session`；该接口只重置流程接收与结果，不承担设备 fork 或 Shell 生命周期。正式输入必须通过已有事务入口更新；公开模型字段的初始化写入不作为运行中编辑接口。
 - [Studio 执行边界](../../../apps/radishflow-studio/src/solver_bridge/execution.rs)提供 `prepare_workspace_solve → PreparedWorkspaceSolve::execute_* → complete_workspace_solve`。准备复制选包 / 快照参数，执行只读取冻结输入、不持有 AppState；加载仍按 AF2b 开始时资格校验，完成保留实际包描述、版本、指纹和执行成功 / 失败事实。输入副本执行后释放，不留完整任务历史。
-- 完成接收以一个独占 AppState 借用串行核验并发布；成功、求解错误、包错误和日志均经过同一门禁。通过后用捕获 revision 写快照 / 诊断；拒绝返回 `DifferentSession / InputChanged / AcceptanceRevoked / Superseded / AlreadySettled`，不清较新 pending，不改变当前 Error / Hold、快照或日志。
+- 完成接收以一个独占 AppState 借用串行核验并发布；成功、求解错误、包错误和日志均经过同一门禁。通过后用捕获 revision 写快照 / 诊断；拒绝返回 `DifferentSession / InputChanged / PlanChanged / AcceptanceRevoked / Superseded / AlreadySettled`，不清较新 pending，不改变当前 Error / Hold、快照或日志。
 - prepared / completed / receipt 不实现 Clone；凭据第一次处置后即消费，重复传入同一完成对象返回 `AlreadySettled`，不靠全局可变状态或无限 settled 集合。普通事务 Clone 不共享可变消费标记；只有正式拥有者登记和接收任务，不能把 Clone 当作第二个调度宿主。
 - 原 `StudioSolveRequest` 保留同步调用参数含义；旧同步函数内部串行调用同一三段链路，Facade 的草稿 / 选包 / readiness / entitlement 检查和 Started 最终回执保持。缓存准备错误保留原诊断与状态语义，原 headless / FFI JSON 和工程格式未扩展。
 - 本层 pending 是结果资格，允许测试顺序提交 A / B 后交错交付；不代表已有队列或并发许可。worker 单槽、Ready 握手、协作取消、取消位、进度、摘要、缓存根租用与退出回收归 AF3b / AF3c，AF3a 未新增线程或 GUI 操作。
@@ -195,7 +198,7 @@ worker 仅拥有 flowsheet 副本或设备 `CalculationRequest`、选包来源�
 ### AF3b 已实现契约（2026-10-24）
 
 - [WorkspaceRunOwner](../../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)是非 Clone 的应用拥有者，提供 `submit_cached / cancel / poll / detach / begin_shutdown / try_close`。提交返回 `Accepted / AlreadyRunning / Busy / Blocked / Skipped`，不把接受请求写成已完成；与同步 Facade 共用只读草稿 / skip / 选包 / readiness 检查，槽位检查后才登记 AF3a 凭据。
-- 每个拥有者最多一个实际 worker，无等待队列。相同会话 / 输入 / epoch / 选包的未取消运行返回 AlreadyRunning，其余为 Busy，不改领域资格。终态载荷已经到达但线程未退出仍占槽；数值状态保持在 RunStatus，Preparing / Running / CancelRequested 与进度由独立运行投影提供。
+- 每个拥有者最多一个实际 worker，无等待队列。任务未取消、运行 ID 仍待接收，且会话、输入、已应用计划代次、epoch 和选包都匹配时返回 AlreadyRunning，其余为 Busy，不改领域资格。终态载荷已经到达但线程未退出仍占槽；数值状态保持在 RunStatus，Preparing / Running / CancelRequested 与进度由独立运行投影提供。
 - 凭据留在拥有者，worker 只持有不可变 Flowsheet、快照参数、缓存 index 副本与路径租用。[缓存根](../../../apps/radishflow-studio/src/property_package_cache_root.rs)沿用原临时目录创建 / 清理逻辑，增加最后租用释放后删除；加载闭包结束即释放 worker 租用，已装配上下文不再触盘。持久根的外部生命周期仍由其拥有者负责。
 - 开始加载前检查取消，加载仍按 AF2b 当时有效期校验；完成加载后经 Ready 通道等拥有者许可。拥有者用提交时身份、当前 pending 和授权事实重验；有效期在许可前检查，许可后仅时间流逝不撤回结果，显式登出、主体 / 授权模式变化或移除允许包会拒收。无授权快照的既有本地运行路径保留，不引入网络刷新或新公共 API 授权政策。
 - [受控顺序求解](../../../crates/rf-solver/src/control.rs)使用类型化进度和 `ControlFlow`，在图检查前后、每单元完整执行前后及最终完成前观察取消。旧 `solve` 使用同一循环的无取消适配；单次文件 / 单元 / Flash 调用内部不强杀，返回错误仍保留真实数值事实，取消成功不返回部分快照。

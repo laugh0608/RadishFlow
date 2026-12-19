@@ -215,6 +215,54 @@ fn source_dependencies_and_paired_conditions_round_trip_without_executing_text()
 }
 
 #[test]
+fn version_probe_errors_do_not_claim_a_project_version() {
+    for (contents, reason) in [
+        (r#"{"kind":"radishflow.project-file","#, "EOF"),
+        (
+            r#"{"kind":"radishflow.project-file"}"#,
+            "missing field `schemaVersion`",
+        ),
+        (
+            r#"{"kind":"radishflow.project-file","schemaVersion":null}"#,
+            "invalid type",
+        ),
+        (
+            r#"{"kind":"radishflow.project-file","schemaVersion":3,"schemaVersion":4}"#,
+            "duplicate field `schemaVersion`",
+        ),
+        // A version token alone is insufficient when the rest of the JSON is truncated.
+        (
+            r#"{"kind":"radishflow.project-file","schemaVersion":3,"document":"#,
+            "EOF",
+        ),
+    ] {
+        let error = probe_version(contents).unwrap_err();
+        assert_eq!(error.code().as_str(), "invalid_input");
+        assert!(
+            error
+                .message()
+                .starts_with("project JSON (version probe): "),
+            "{error}"
+        );
+        assert!(error.message().contains(reason), "{error}");
+        assert!(error.message().contains("line 1 column"), "{error}");
+        assert_eq!(parse(contents).unwrap_err().message(), error.message());
+    }
+}
+
+#[test]
+fn v3_body_errors_keep_the_identified_version_and_field() {
+    let contents = r#"{"kind":"radishflow.project-file","schemaVersion":3,"document":null}"#;
+    assert_eq!(probe_version(contents).unwrap(), VERSION);
+    let error = parse(contents).unwrap_err();
+    assert_eq!(error.code().as_str(), "invalid_input");
+    assert!(
+        error.message().starts_with("project v3 JSON: document:"),
+        "{error}"
+    );
+}
+
+#[test]
 fn versions_unknown_fields_and_original_duplicate_keys_are_rejected() {
     let text = fixture().to_string();
     for invalid in [

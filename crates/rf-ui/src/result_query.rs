@@ -1,158 +1,60 @@
-//! Session-bound result reads. Execution evidence travels with the accepted result,
-//! never with the current package selection or a second mutable result cache.
-use crate::{
-    DiagnosticSummary, DocumentId, FlowRunId, FlowRunQualification, FlowRunReceipt, WorkspaceState,
-    latest_snapshot, stale_snapshot,
+//! Bind the headless result query to the solver payloads owned by this workspace.
+use crate::{DiagnosticSummary, WorkspaceState};
+use rf_app::result_query::{FlowFailureRef, FlowResultMetadata};
+use rf_app::stream_query::{PhaseResultRef, StreamResultRef, StreamSnapshot};
+
+pub use rf_app::result_query::{
+    EquationExecutionEvidence, ExecutedFlowPlan, ExecutedPropertyPackage, FlowExecutionEvidence,
+    FlowResultOrigin, FlowResultUnavailable, MixedExecutionEvidence, ModularExecutionEvidence,
+    ResultDataOrigin, ResultStatus,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResultStatus {
-    Current,
-    Stale,
-    Missing,
-    Failed,
-}
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResultDataOrigin {
-    InMemory,
-    Cache,
-    LocalFiles,
-    Bundled,
+pub type FlowResultView<'a> =
+    rf_app::result_query::FlowResultView<'a, crate::FlowResultRecord, DiagnosticSummary>;
+
+impl FlowResultMetadata for crate::FlowSnapshotHeader {
+    fn origin(&self) -> Option<&FlowResultOrigin> {
+        self.origin.as_ref()
+    }
 }
 
-/// Application evidence, independent of resource IO and public transport DTOs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExecutedPropertyPackage {
-    pub package_id: String,
-    pub version: String,
-    pub origin: ResultDataOrigin,
-    pub manifest_schema_version: u32,
-    pub payload_schema_version: u32,
-    pub payload_fingerprint: String,
-    pub canonical_payload_size_bytes: u64,
-    pub liquid_model: &'static str,
-    pub vapor_model: &'static str,
-    pub thermo_implementation: &'static str,
-    pub flash_implementation: &'static str,
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ExecutedFlowPlan {
-    pub method: &'static str,
-    pub acceptance_contract_version: u32,
-    pub configuration_sha256: String,
-    pub modular: Option<ModularExecutionEvidence>,
-    pub equation_oriented: Option<EquationExecutionEvidence>,
-    pub mixed: Option<MixedExecutionEvidence>,
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MixedExecutionEvidence {
-    pub capability: &'static str,
-    pub capability_version: u32,
-    pub core_method: Option<&'static str>,
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct EquationExecutionEvidence {
-    pub capability: &'static str,
-    pub capability_version: u32,
-    pub equation_contract_version: u32,
-    pub core_backend: Option<&'static str>,
-}
-/// Requested contracts and actually invoked core method are separate facts.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ModularExecutionEvidence {
-    pub capability: &'static str,
-    pub capability_version: u32,
-    pub response_contract_version: u32,
-    pub core_method: Option<&'static str>,
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FlowExecutionEvidence {
-    pub plan: Option<ExecutedFlowPlan>,
-    pub run_id: FlowRunId,
-    pub solver_implementation: &'static str,
-    /// Present only when this attempt supplied trustworthy evidence of a loaded package.
-    pub package: Option<ExecutedPropertyPackage>,
-}
-impl FlowExecutionEvidence {
-    /// The attempt is known, but its terminal payload is missing or inconsistent.
-    pub const UNRECORDED_IMPLEMENTATION: &'static str = "unrecorded";
-}
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FlowResultOrigin {
-    qualification: FlowRunQualification,
-    plan_generation: crate::flow_plan::FlowPlanGeneration,
-    execution: Option<FlowExecutionEvidence>,
-    used_project_heat_capacities: bool,
-}
-impl FlowResultOrigin {
-    pub fn document_id(&self) -> &DocumentId {
-        self.qualification.document_id()
-    }
-    pub fn revision(&self) -> u64 {
-        self.qualification.revision()
-    }
-    pub fn with_plan_evidence(mut self, plan: ExecutedFlowPlan) -> Self {
-        if let Some(e) = &mut self.execution {
-            e.plan = Some(plan);
-        }
-        self
-    }
-    pub fn execution(&self) -> Option<&FlowExecutionEvidence> {
-        self.execution.as_ref()
-    }
-    pub fn used_project_heat_capacities(&self) -> bool {
-        self.used_project_heat_capacities
-    }
-    pub(crate) fn local(workspace: &WorkspaceState) -> Self {
-        Self {
-            qualification: workspace.flow_run_qualification(),
-            plan_generation: workspace.flow_plan.generation().clone(),
-            execution: None,
-            used_project_heat_capacities: false,
-        }
-    }
-    pub(crate) fn same_plan(&self, workspace: &WorkspaceState) -> bool {
-        self.plan_generation == *workspace.flow_plan.generation()
-    }
-    fn current_for(&self, workspace: &WorkspaceState) -> bool {
-        self.qualification
-            .same_input(&workspace.flow_run_qualification())
-            && self.plan_generation == *workspace.flow_plan.generation()
-    }
-    fn belongs_to(&self, workspace: &WorkspaceState) -> bool {
-        self.qualification
-            .same_session(&workspace.flow_run_qualification())
-    }
-}
-impl FlowRunReceipt {
-    pub fn project_heat_capacity_origin(
-        &self,
-        solver_implementation: &'static str,
-    ) -> FlowResultOrigin {
-        FlowResultOrigin {
-            used_project_heat_capacities: true,
-            ..self.result_origin(solver_implementation, None)
-        }
+impl StreamSnapshot for crate::FlowSnapshotHeader {
+    fn sequence(&self) -> u64 {
+        self.sequence
     }
 
-    pub fn result_origin(
+    fn stream(
         &self,
-        solver_implementation: &'static str,
-        package: Option<ExecutedPropertyPackage>,
-    ) -> FlowResultOrigin {
-        FlowResultOrigin {
-            qualification: self.qualification().clone(),
-            plan_generation: self.plan_generation().clone(),
-            execution: Some(FlowExecutionEvidence {
-                plan: None,
-                run_id: self.run_id().clone(),
-                solver_implementation,
-                package,
+        id: &rf_types::StreamId,
+    ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>> {
+        let stream = self.streams.iter().find(|s| &s.stream_id == id)?;
+        Some(StreamResultRef {
+            temperature_k: stream.temperature_k,
+            pressure_pa: stream.pressure_pa,
+            total_molar_flow_mol_s: stream.total_molar_flow_mol_s,
+            overall_mole_fractions: &stream.overall_mole_fractions,
+            phases: stream.phases.iter().map(|phase| PhaseResultRef {
+                label: &phase.label,
+                phase_fraction: phase.phase_fraction,
+                composition: &phase.composition,
+                molar_enthalpy_j_per_mol: phase.molar_enthalpy_j_per_mol,
             }),
-            used_project_heat_capacities: false,
-        }
+        })
     }
 }
+
+impl rf_app::result_query::FlowActionSnapshot for crate::FlowResultRecord {
+    type Kind = std::mem::Discriminant<Self>;
+
+    fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    fn payload_kind(&self) -> Self::Kind {
+        std::mem::discriminant(self)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum FlowFailureEvidence {
     SinglePhaseRecycle(std::sync::Arc<rf_solver::single_phase_recycle::SinglePhaseRecycleFailure>),
@@ -168,108 +70,27 @@ pub(crate) struct FlowFailureRecord {
     pub origin: FlowResultOrigin,
     pub diagnostic: DiagnosticSummary,
 }
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FlowResultUnavailable {
-    NoResult,
-    InputChanged,
-    PlanChanged,
-    DifferentSession,
-    UnqualifiedSnapshot,
-}
-/// Borrowed values exist only in Current. Stale metadata cannot be used to read numbers.
-#[derive(Debug)]
-pub enum FlowResultView<'a> {
-    Current {
-        snapshot: &'a crate::FlowResultRecord,
-        origin: &'a FlowResultOrigin,
-    },
-    Stale {
-        origin: Option<&'a FlowResultOrigin>,
-        reason: FlowResultUnavailable,
-    },
-    Missing {
-        reason: FlowResultUnavailable,
-    },
-    Failed {
-        diagnostic: &'a DiagnosticSummary,
-        origin: &'a FlowResultOrigin,
-    },
-}
-impl FlowResultView<'_> {
-    pub fn status(&self) -> ResultStatus {
-        match self {
-            Self::Current { .. } => ResultStatus::Current,
-            Self::Stale { .. } => ResultStatus::Stale,
-            Self::Missing { .. } => ResultStatus::Missing,
-            Self::Failed { .. } => ResultStatus::Failed,
-        }
-    }
-}
+
 impl WorkspaceState {
     pub fn flow_result(&self) -> FlowResultView<'_> {
-        if let Some(snapshot) = latest_snapshot(self) {
-            return match &snapshot.origin {
-                Some(origin)
-                    if origin.current_for(self)
-                        && snapshot.matches_plan(self.flow_plan.current())
-                        && snapshot.document_revision == self.document.revision =>
-                {
-                    FlowResultView::Current { snapshot, origin }
-                }
-                Some(origin) if origin.belongs_to(self) => FlowResultView::Stale {
-                    origin: Some(origin),
-                    reason: if origin.plan_generation != *self.flow_plan.generation() {
-                        FlowResultUnavailable::PlanChanged
-                    } else {
-                        FlowResultUnavailable::InputChanged
-                    },
-                },
-                Some(_) => FlowResultView::Missing {
-                    reason: FlowResultUnavailable::DifferentSession,
-                },
-                None => FlowResultView::Missing {
-                    reason: FlowResultUnavailable::UnqualifiedSnapshot,
-                },
-            };
-        }
-        if let Some(failure) = &self.flow_failure
-            && failure.origin.current_for(self)
-            && failure.diagnostic.document_revision == self.document.revision
-            && self.solve_session.latest_diagnostic.as_ref() == Some(&failure.diagnostic)
-        {
-            return FlowResultView::Failed {
-                diagnostic: &failure.diagnostic,
-                origin: &failure.origin,
-            };
-        }
-        if let Some(snapshot) = stale_snapshot(self) {
-            return match &snapshot.origin {
-                Some(origin) if origin.belongs_to(self) => FlowResultView::Stale {
-                    origin: Some(origin),
-                    reason: if origin.plan_generation != *self.flow_plan.generation() {
-                        FlowResultUnavailable::PlanChanged
-                    } else {
-                        FlowResultUnavailable::InputChanged
-                    },
-                },
-                Some(_) => FlowResultView::Missing {
-                    reason: FlowResultUnavailable::DifferentSession,
-                },
-                None => FlowResultView::Stale {
-                    origin: None,
-                    reason: FlowResultUnavailable::UnqualifiedSnapshot,
-                },
-            };
-        }
-        FlowResultView::Missing {
-            reason: FlowResultUnavailable::NoResult,
-        }
+        let failure = self.flow_failure.as_ref().map(|failure| FlowFailureRef {
+            origin: &failure.origin,
+            diagnostic: &failure.diagnostic,
+            document_revision: failure.diagnostic.document_revision,
+        });
+        self.solve_session.flow_result(
+            &self.flow_execution_qualification(),
+            &self.snapshot_history,
+            failure,
+            |snapshot| snapshot.matches_plan(self.flow_plan.current()),
+        )
     }
 }
+
 impl crate::AppState {
     /// Called by the completion publisher only after AF3 accepted its receipt.
     pub fn attach_flow_failure_origin(&mut self, origin: FlowResultOrigin) {
-        if origin.current_for(&self.workspace)
+        if origin.current_for(&self.workspace.flow_execution_qualification())
             && let Some(failure) = &mut self.workspace.flow_failure
         {
             failure.origin = origin;

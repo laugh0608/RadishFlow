@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use rf_types::{
     ComponentId, PhaseEquilibriumRegion, PhaseLabel, PortDirection, PortKind, RfError, RfResult,
-    StreamId, UnitId,
 };
+pub use rf_types::{StreamId, UnitId};
 use serde::{Deserialize, Serialize};
 
 pub type Composition = BTreeMap<ComponentId, f64>;
@@ -189,6 +189,19 @@ impl UnitNode {
     pub fn with_parameters(mut self, parameters: UnitOperationParameters) -> Self {
         self.parameters = parameters;
         self
+    }
+
+    /// All declared outlets, including unbound ports, in declaration order.
+    pub fn outlets(&self) -> impl Iterator<Item = &UnitPort> {
+        self.ports
+            .iter()
+            .filter(|port| port.direction == PortDirection::Outlet)
+    }
+
+    /// In declared port order, including unbound material outlets.
+    pub fn material_outlets(&self) -> impl Iterator<Item = &UnitPort> {
+        self.outlets()
+            .filter(|port| port.kind == PortKind::Material)
     }
 }
 

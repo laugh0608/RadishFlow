@@ -21,6 +21,38 @@ fn close_dialog_frame(
 }
 
 #[test]
+fn new_input_while_waiting_for_reaping_prevents_viewport_close() {
+    use super::background_run::{drain, flow_app, start_flow};
+
+    let mut app = flow_app();
+    start_flow(&mut app);
+    assert!(!app.close_current_window_for_viewport_request());
+    assert!(app.pending_run_exit.is_some());
+    app.dispatch_ui_command("inspector.focus_stream:stream-feed");
+    app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id("stream:stream-feed:pressure_pa"),
+        "1e-",
+    );
+    let edited = app.project_departure_checkpoint();
+    drain(&mut app);
+    let ctx = egui::Context::default();
+    let out = ctx.run(Default::default(), |ctx| {
+        assert!(app.render_background_exit(ctx));
+    });
+    assert!(app.pending_run_exit.is_none());
+    assert_eq!(app.logical_window_count(), 1);
+    assert!(!out.viewport_output.values().any(|viewport| {
+        viewport
+            .commands
+            .iter()
+            .any(|command| matches!(command, egui::ViewportCommand::Close))
+    }));
+    assert_eq!(app.project_departure_checkpoint(), edited);
+    assert!(!app.close_current_window_for_viewport_request());
+    assert!(app.project_open.pending_close_window_confirmation.is_some());
+}
+
+#[test]
 fn stale_save_and_close_preserves_the_file_until_the_new_input_is_reviewed() {
     let temp =
         radishflow_studio::PropertyPackageCacheRoot::temporary("close-input-review").unwrap();

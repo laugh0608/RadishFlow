@@ -248,8 +248,12 @@ impl StudioAppFacade {
 }
 
 pub(crate) fn flow_execution_id(app: &AppState) -> Option<StudioRunId> {
+    accepted_flow_id(&app.workspace.flow_result())
+}
+
+fn accepted_flow_id(result: &rf_ui::result_query::FlowResultView<'_>) -> Option<StudioRunId> {
     use rf_ui::result_query::FlowResultView;
-    match app.workspace.flow_result() {
+    match result {
         FlowResultView::Current { origin, .. } | FlowResultView::Failed { origin, .. } => origin
             .execution()
             .map(|e| StudioRunId::Flow(e.run_id.clone())),
@@ -276,18 +280,14 @@ pub(crate) fn normalize_flow_dispatch(
                 ),
                 _ => unreachable!(),
             };
-            match flow_execution_id(app).filter(|id| Some(id) != previous.as_ref()) {
+            let result = app.workspace.flow_result();
+            match accepted_flow_id(&result).filter(|id| Some(id) != previous.as_ref()) {
                 Some(id) => StudioRunReply::Completed(StudioRunCompletion {
                     id,
                     outcome,
                     applied: true,
                     cancellation: None,
-                    diagnostic_code: app
-                        .workspace
-                        .solve_session
-                        .latest_diagnostic
-                        .as_ref()
-                        .and_then(|d| d.primary_code.clone()),
+                    diagnostic_code: result.diagnostic().and_then(|d| d.primary_code.clone()),
                 }),
                 None => StudioRunReply::StartFailed {
                     id: None,

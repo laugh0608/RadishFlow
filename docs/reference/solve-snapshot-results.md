@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-13
+更新时间：2026-12-17
 
 ## 目的
 
@@ -52,7 +52,11 @@
 
 `FlowResultRecord` 包含 Acyclic(SolveSnapshot)、Partitioned(PartitionedFlowSnapshot)、Simultaneous(SimultaneousFlowSnapshot)、EquationOriented(EquationFlowSnapshot)、Mixed(MixedFlowSnapshot) 和 SinglePhaseRecycle(SinglePhaseRecycleSnapshot)。共同 `FlowSnapshotHeader` 保存来源、ID、输入 revision、sequence、状态、诊断和生产者流股。`unit_result()` 返回真实消费／产出。无回路方法从 `StepSnapshot` 提取单元结果，有回路或分区方法按各自的最终单元复核提供结果。
 
-TXT 的 `sequence` 只计已接收的成功快照。Studio 运行号取自会话记录，工程修订表示输入版本。路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找运行号。若记录不可用，路径摘要显示输入修订，图例显示快照序号和修订。[回路复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+TXT 的 `sequence` 只计已接收的成功快照。Studio 运行号来自运行记录，工程修订表示输入版本。路径摘要和 V2 流股图例按当前结果的 `FlowRunId` 查找运行号。若记录不可用，路径摘要显示输入修订，图例显示快照序号和修订。[回路复验](../devlogs/2026-12/2026-W50.md#2026-12-09-v2-流股图例运行号复验)
+
+[同一窗口重开原文件](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)后，运行号可继续递增，计算过程只列出本次工程会话的运行。重开前的 #4 和重开后复算的 #5 都可产生 r2、序号 1 的同名快照。复制与导出须校验当前会话的结果资格，旧操作即使快照 ID 相同也失效。
+
+[Feed B 组成草稿](../topics/unitops/mixer.md#带组成草稿重开)未提交时，复算受阻，已提交输入的 Current 快照仍可复制和导出。取消打开或读取失败保留此资格，成功重开后须重新计算。若稳态计划草稿同时阻止运行与输出，须先处理计划草稿。[输出检查](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)
 
 「查看运行」选择审阅对象，不切换当前快照。原运行移出后须另选记录才能审阅步骤，导出仍按当前结果资格判定。[双进料复验](../devlogs/2026-12/2026-W50.md#2026-12-13-双进料原失败移出与重选)中，前两次失败，随后同一修订连续成功八次。审阅 #3 或 #10 时导出的均为 r2、序号 8 的快照。
 
@@ -111,6 +115,33 @@ M3 的复核报告按实际 A→B 运行顺序记录各区入口、尺度、候�
 固定温压分块求解因物料衡算被拒绝时，已接收的 `Failed` 回执保留单元、回流区或整图在判定处的实测读数。Studio 显示该次失败的诊断，CLI v16 经 `diagnostic_evidence.material_balance` 返回同一证据。 [字段与结果资格](headless-cli.md#v16-分块物料衡算失败回执)
 
 H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复核结果及其守卫归应用层会话。保存的流股引用在新会话中从 `Missing` 起步，须重新取得流程结果及校核。显式解除并保存后，独立工况从文件读取六个 SI 入口值，原快照来源只在解除确认页展示。 [H3 解除关联](../topics/equipment/heat-exchanger-design-and-rating.md#h3-解除关联转为独立工况)
+
+### 无界面资格判定
+
+[工作区](../../crates/rf-ui/src/result_query.rs)提供当前输入与计划身份、借用的历史和失败记录，以及具体求解方法与配置的匹配检查。[求解会话查询](../../crates/rf-app/src/result_query.rs)不复制数值载荷，不读当前选包来补写旧来源。手工快照可以有本地输入身份，但没有执行记录。仅撤销待处理回执不会改变已接收结果的输入身份。
+
+| 情况 | 允许读取的内容 |
+| --- | --- |
+| 按快照 ID 逆序找到最新记录，观测修订、正式输入、计划代次、方法与文档修订都相符 | `Current` 借出快照、摘要和来源。单凭历史查找命中不能授权输出 |
+| 同会话的计划已换代或输入失效 | `Stale` 保留原来源，计划换代优先报 `PlanChanged`，其余报 `InputChanged`。手动重跑请求不改变旧来源 |
+| 其他会话、当前记录缺少来源或没有可用记录 | `Missing` 不给出数值或诊断。已失效的无来源历史记录只能报 `Stale(UnqualifiedSnapshot)`，不补认身份 |
+| 失败来源属于当前输入和计划，诊断修订匹配且摘要与已接收记录一致 | `Failed` 只给出本次诊断与来源。摘要冲突时不采用旧成功记录 |
+
+运行面板、Studio 控制状态与 CLI 从合格结果读取摘要，求解状态和日志分别保留。画布诊断与快捷命令只借用当前快照。CLI v1、v2 通过工作区变量查询读取当前值。历史查看不改变当前资格。见[无界面边界测试](../../crates/rf-app/tests/result_query.rs)、[面板回归](../../crates/rf-ui/src/tests/run_panel.rs)、[重开拒收](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)与[双进料跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)。
+
+### 结果动作重验
+
+[无界面守卫](../../crates/rf-app/src/result_guard.rs)只保存重验所需的身份与摘要。创建守卫不赋予输出资格。动作执行时，[Studio](../../apps/radishflow-studio/src/result_review.rs)从当前工作区重新查询，逐项核对。
+
+| 捕获时的结果 | 执行时的条件 |
+| --- | --- |
+| `Current` | 仍为当前结果，来源、快照 ID、序号和载荷类型均相同。具体方法由工作区核对，载荷类型只在进程内比较 |
+| `Failed` | 仍为同一次失败，来源和诊断摘要均匹配。修复还要复核恢复动作与输入确认，失败不能用于导出数值 |
+| `Stale`、`Missing` 或缺少来源 | 不生成可用守卫。需要守卫的命令缺少身份时拒绝执行 |
+
+正式运行由回执记录执行身份。本地手工快照与未取得运行身份的失败，每次发布都有独立标识，克隆保留原标识。重新发布同号快照或相同错误会使旧动作失效。该标识不写入工程，也不补造执行证据。只请求复算或浏览旧运行不替换已接收结果。
+
+[诊断定位](../../apps/radishflow-studio/src/studio_gui_window_model/result_navigation.rs)另查目标是否存在。[复制与导出](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)另查计划草稿和输出目标，覆盖确认后写盘前再验一次。设备结果和历史步骤继续按各自身份处理。见[无界面回归](../../crates/rf-app/tests/result_query.rs)、[按下后重开或重算](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs)和[历史移出与重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return.rs)。
 
 ## `StreamStateSnapshot` 的稳定语义
 

@@ -253,9 +253,8 @@ pub fn execute_flow(
     let (mut receipt, error) = reply_value(reply, step, executions);
     receipt["diagnostic"] = app
         .workspace
-        .solve_session
-        .latest_diagnostic
-        .as_ref()
+        .flow_result()
+        .diagnostic()
         .map(results::flow_diagnostic)
         .unwrap_or(Value::Null);
     RunStep { receipt, error }

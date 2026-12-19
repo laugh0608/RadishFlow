@@ -15,7 +15,7 @@ mod trace_return;
 const A: &str = "stream-feed-a";
 const B: &str = "stream-feed-b";
 
-fn dual_feed(selected: &str) -> ReadyAppState {
+fn incomplete_dual_feed() -> StoredProjectFile {
     let mut project: StoredProjectFile = serde_json::from_str(include_str!(
         "../../../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
     ))
@@ -29,8 +29,12 @@ fn dual_feed(selected: &str) -> ReadyAppState {
             .unwrap();
         feed.overall_mole_fractions = [(component.into(), 1.0)].into();
     }
+    project
+}
+
+fn dual_feed(selected: &str) -> ReadyAppState {
     let path = shell_test_project_path("dual-feed");
-    write_project_file(&path, &project).unwrap();
+    write_project_file(&path, &incomplete_dual_feed()).unwrap();
     let mut app = ready_app_state(&StudioRuntimeConfig {
         project_path: path.clone(),
         ..synced_workspace_config()

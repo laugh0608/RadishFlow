@@ -337,9 +337,8 @@ fn new_action<P: PlanProtocol>(
                 let (mut receipt, error) = old::runs::reply_value(reply, &step.id, executions);
                 receipt["diagnostic"] = app
                     .workspace
-                    .solve_session
-                    .latest_diagnostic
-                    .as_ref()
+                    .flow_result()
+                    .diagnostic()
                     .map(old::results::flow_diagnostic)
                     .unwrap_or(Value::Null);
                 old::runs::RunStep { receipt, error }

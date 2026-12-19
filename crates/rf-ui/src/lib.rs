@@ -31,6 +31,11 @@ mod state;
 pub mod variable_browser;
 pub mod variable_commands;
 
+// Keep document and run identity paths stable for clients of rf-ui.
+pub use rf_app::{
+    DateTimeUtc, DocumentId, DocumentMetadata, FlowExecutionQualification, FlowRunDiscardReason,
+    FlowRunDisposition, FlowRunId, FlowRunQualification, FlowsheetDocument,
+};
 // Public input type for canonical unit creation; re-export avoids an extra caller dependency.
 pub use rf_unitops::BuiltinUnitKind;
 
@@ -63,7 +68,7 @@ pub use entitlement_panel_view::{
     EntitlementActionProminence, EntitlementPanelViewModel, EntitlementRenderableAction,
 };
 pub use entitlement_panel_widget::{EntitlementPanelWidgetEvent, EntitlementPanelWidgetModel};
-pub use ids::{CanvasSuggestionId, DocumentId, SolveSnapshotId};
+pub use ids::{CanvasSuggestionId, SolveSnapshotId};
 pub use quantity_presentation::{format_display_number, format_quantity, format_quantity_delta};
 pub use run::{
     BubbleDewWindowSnapshot, PhaseStateSnapshot, RunStatus, SimulationMode, SolvePendingReason,
@@ -81,20 +86,21 @@ pub use run_panel_text::RunPanelTextView;
 pub use run_panel_view::{RunPanelActionProminence, RunPanelRenderableAction, RunPanelViewModel};
 pub use run_panel_widget::{RunPanelRecoveryWidgetEvent, RunPanelWidgetEvent, RunPanelWidgetModel};
 pub use state::{
-    AppLogEntry, AppLogFeed, AppLogLevel, AppState, AppTheme, CanvasEditCommitResult, DateTimeUtc,
-    DocumentHistoryApplyResult, DocumentHistoryDirection, DocumentMetadata, DraftValidationState,
-    DraftValue, FieldDraft, FlowsheetDocument, InspectorDraftState, InspectorTarget, LocaleCode,
-    PanelLayoutPreferences, ProjectPresentationCommand, ProjectPresentationState, ProjectSaveState,
-    SelectionState, StreamConnectionEditResult, StreamInspectorCompositionComponentAddResult,
+    AppLogEntry, AppLogFeed, AppLogLevel, AppState, AppTheme, CanvasEditCommitResult,
+    DocumentHistoryApplyResult, DocumentHistoryDirection, DraftValidationState, DraftValue,
+    FieldDraft, InspectorDraftState, InspectorTarget, LocaleCode, PanelLayoutPreferences,
+    ProjectPresentationCommand, ProjectPresentationState, ProjectSaveState, SelectionState,
+    StreamConnectionEditResult, StreamInspectorCompositionComponentAddResult,
     StreamInspectorCompositionComponentRemoveResult, StreamInspectorDraftBatchCommitResult,
     StreamInspectorDraftBatchDiscardResult, StreamInspectorDraftCommitResult,
     StreamInspectorDraftDiscardResult, StreamInspectorDraftField, StreamInspectorDraftUpdateResult,
     StreamReconnectEditResult, UiPanelsState, UnitCreateResult, UnitInspectorDraftCommitResult,
     UnitInspectorDraftDiscardResult, UnitInspectorDraftField, UnitInspectorDraftUpdateResult,
-    UserPreferences, WorkspaceState, latest_snapshot, latest_snapshot_id, stale_snapshot,
-    stream_inspector_draft_key, stream_inspector_draft_key_parts, unit_inspector_draft_key,
-    unit_inspector_draft_key_parts, unit_inspector_parameter_is_explicit,
-    unit_inspector_parameter_value,
+    UserPreferences, WorkspaceState, inlet_pressure_limit, latest_snapshot, latest_snapshot_id,
+    stale_snapshot, stream_inspector_draft_key, stream_inspector_draft_key_parts,
+    unit_inspector_draft_fields, unit_inspector_draft_key, unit_inspector_draft_key_parts,
+    unit_inspector_parameter_is_explicit, unit_inspector_parameter_value,
+    unit_outlet_pressure_cannot_exceed_inlet,
 };
 pub use state::{StreamReconnect, StreamReconnectOptions, stream_reconnect_options};
 
@@ -112,9 +118,6 @@ pub use state::{
 };
 
 pub use state::{DisplayUnitViewId, ViewDisplayUnits};
-pub use state::{InputDiscardScope, InputEditCheckpoint};
+pub use state::{InputDiscardScope, InputEditCheckpoint, ProjectDepartureCheckpoint};
 
-pub use flow_run::{
-    FlowExecutionQualification, FlowRunDiscardReason, FlowRunDisposition, FlowRunId,
-    FlowRunQualification, FlowRunReceipt, FrozenFlowRun,
-};
+pub use flow_run::{FlowRunReceipt, FrozenFlowRun};

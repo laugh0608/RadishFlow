@@ -175,16 +175,10 @@ pub fn parse_with_equipment_support(
     contents: &str,
     equipment_support: EquipmentSupport,
 ) -> RfResult<ProjectV3Read> {
-    let header: Header = serde_json::from_str(contents).map_err(json_error)?;
-    if header.kind != STORED_PROJECT_FILE_KIND {
-        return Err(RfError::invalid_input(
-            "kind: unsupported project file kind",
-        ));
-    }
-    if header.schema_version != VERSION {
+    let version = probe_version(contents)?;
+    if version != VERSION {
         return Err(RfError::invalid_input(format!(
-            "schemaVersion: v3 codec requires version 3, got {}",
-            header.schema_version
+            "schemaVersion: v3 codec requires version 3, got {version}"
         )));
     }
     let wire: ProjectWire = serde_json::from_str(contents).map_err(json_error)?;
@@ -278,9 +272,12 @@ fn validate_engineering(inputs: &StoredEngineeringInputs) -> RfResult<()> {
     equipment_wire::validate(inputs)
 }
 
-/// Version dispatch without a lossy JSON Value conversion. Body readers remain strict.
+/// Read the envelope for all project versions. The probe must finish before a
+/// version-specific reader can diagnose the body from the original text.
 pub fn probe_version(contents: &str) -> RfResult<u32> {
-    let header: Header = serde_json::from_str(contents).map_err(json_error)?;
+    let header: Header = serde_json::from_str(contents).map_err(|error| {
+        RfError::invalid_input(format!("project JSON (version probe): {error}"))
+    })?;
     if header.kind != STORED_PROJECT_FILE_KIND {
         return Err(RfError::invalid_input(
             "kind: unsupported project file kind",

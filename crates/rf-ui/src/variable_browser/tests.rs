@@ -4,7 +4,7 @@ use crate::{
     StreamStateSnapshot,
 };
 use rf_model::{Component, Flowsheet, MaterialStreamState, UnitNode, UnitPort};
-use rf_types::{ComponentId, PortDirection, PortKind};
+use rf_types::{ComponentId, PortDirection, PortKind, StreamId, UnitId};
 
 fn document() -> FlowsheetDocument {
     let mut flow = Flowsheet::new("browser");
@@ -24,6 +24,7 @@ fn document() -> FlowsheetDocument {
         "mixer",
         "valve",
         "flash_drum",
+        "splitter",
         "unsupported",
     ] {
         flow.insert_unit(UnitNode::new(
@@ -43,6 +44,50 @@ fn document() -> FlowsheetDocument {
         flow,
         DocumentMetadata::new("doc-browser", "Browser", std::time::UNIX_EPOCH),
     )
+}
+
+#[test]
+fn port_lookup_keeps_dangling_references_in_port_order_and_reports_missing_objects() {
+    let mut document = document();
+    let unit = UnitId::new("heater");
+    let ports = &mut document.flowsheet.units.get_mut(&unit).unwrap().ports;
+    for (name, stream) in [
+        ("unused", None),
+        ("branch", Some("deleted")),
+        ("again", Some("s")),
+    ] {
+        ports.push(UnitPort::new(
+            name,
+            PortDirection::Outlet,
+            PortKind::Material,
+            stream.map(StreamId::new),
+        ));
+    }
+    let app = crate::AppState::new(document);
+    let before = app.clone();
+    let browser = VariableBrowser::from_workspace(&app.workspace);
+    let stream = ObjectId::Stream("s".into());
+    let missing = ObjectId::Stream("deleted".into());
+    assert_eq!(
+        browser.stream_references(&ObjectId::Unit(unit)),
+        Ok(vec![
+            ("inlet".into(), stream.clone()),
+            ("branch".into(), missing.clone()),
+            ("again".into(), stream.clone())
+        ])
+    );
+    assert_eq!(browser.stream_references(&stream), Ok(vec![]));
+    for id in [missing, ObjectId::Unit("deleted".into())] {
+        assert_eq!(
+            browser.object(&id),
+            Err(BrowseError::ObjectMissing(id.clone()))
+        );
+        assert_eq!(
+            browser.stream_references(&id),
+            Err(BrowseError::ObjectMissing(id))
+        );
+    }
+    assert_eq!(app, before);
 }
 
 fn id(
@@ -89,24 +134,38 @@ fn result(document: &FlowsheetDocument) -> SolveSnapshot {
 fn variable_browser_reports_supported_fields_without_inventing_committed_defaults() {
     let document = document();
     let browser = VariableBrowser::new(&document, None, None);
-    for kind in [
-        "feed",
-        "heater",
-        "cooler",
-        "flash_drum",
-        "mixer",
-        "valve",
-        "unsupported",
+    use VariableField::{OutletASplitFraction, OutletPressure, OutletTemperature};
+    let both = &[OutletTemperature, OutletPressure][..];
+    for (kind, expected) in [
+        ("feed", both),
+        ("heater", both),
+        ("cooler", both),
+        ("flash_drum", both),
+        ("mixer", &[OutletPressure]),
+        ("valve", &[OutletPressure]),
+        ("splitter", &[OutletASplitFraction]),
+        ("unsupported", &[]),
     ] {
-        let rows = browser
-            .variables(&ObjectId::Unit(UnitId::new(kind)))
-            .unwrap();
-        let count = match kind {
-            "mixer" | "valve" => 2,
-            "unsupported" => 1,
-            _ => 3,
-        };
-        assert_eq!(rows.len(), count, "{kind}");
+        let object = ObjectId::Unit(UnitId::new(kind));
+        let rows = browser.variables(&object).unwrap();
+        assert_eq!(rows[0].id.field, VariableField::Name);
+        assert!(rows[1..].iter().map(|r| &r.id.field).eq(expected), "{kind}");
+        let actions = browser.actions(Some(&object)).unwrap();
+        let edit = actions
+            .iter()
+            .find(|a| a.kind == ActionKind::SetUnitParameter);
+        assert_eq!(
+            edit.map(|a| a.fields.as_slice()),
+            (!expected.is_empty()).then_some(expected)
+        );
+        let unit = &document.flowsheet.units[&kind.into()];
+        let inspector = crate::unit_inspector_draft_fields(unit).collect::<Vec<_>>();
+        assert_eq!(inspector.len(), rows.len());
+        for field in &inspector[1..] {
+            let hint = crate::unit_inspector_parameter_value(&document.flowsheet, &unit.id, field);
+            assert_eq!(hint.is_some(), kind != "splitter");
+            assert!(!crate::unit_inspector_parameter_is_explicit(unit, field));
+        }
         for row in &rows[1..] {
             assert_eq!(row.state, ValueState::Unspecified);
             assert_eq!(row.value, None);
@@ -576,4 +635,38 @@ fn workspace_browser_rejects_foreign_origin_and_hides_same_revision_fork_values(
         .unwrap();
     assert_eq!(valid.value, Some(VariableValue::Number(310.0)));
     assert_eq!(left, before);
+}
+
+#[test]
+fn failure_replaces_snapshot_values_and_phase_fields_in_all_stream_reads() {
+    let mut app = crate::AppState::new(document());
+    let snapshot = result(&app.workspace.document);
+    app.store_snapshot(snapshot);
+    let object = ObjectId::Stream("s".into());
+    let results = |app: &crate::AppState| {
+        VariableBrowser::from_workspace(&app.workspace)
+            .variables(&object)
+            .unwrap()
+            .into_iter()
+            .filter(|row| row.id.section == VariableSection::Results)
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        results(&app)
+            .iter()
+            .any(|v| matches!(v.id.field, VariableField::PhaseFraction(_)))
+    );
+    let revision = app.workspace.document.revision;
+    app.record_failure(
+        revision,
+        RunStatus::Error,
+        DiagnosticSummary::new(revision, DiagnosticSeverity::Error, "failed"),
+    );
+    let before = app.clone();
+    let rows = results(&app);
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().all(|v| v.source == ValueSource::NoResult
+        && v.state == ValueState::Missing
+        && v.value.is_none()));
+    assert_eq!(app, before);
 }

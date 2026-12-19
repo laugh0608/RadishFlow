@@ -7,7 +7,7 @@ use rf_ui::{AppState, DateTimeUtc, FlowsheetDocument};
 /// problems and recommendations, without a second independent problem projection.
 #[derive(Debug)]
 pub struct ModelingRecommendationSession {
-    plan_generation: Option<rf_ui::flow_plan::FlowPlanGeneration>,
+    checked_input: Option<rf_app::FlowExecutionQualification>,
     checks: ModelingCheckSession,
     identity: SpecificationReportIdentity,
     owner: Arc<()>,
@@ -25,7 +25,7 @@ impl ModelingRecommendationSession {
 
     pub fn from_checks(checks: ModelingCheckSession) -> Self {
         Self {
-            plan_generation: None,
+            checked_input: None,
             identity: checks.identity().clone(),
             checks,
             owner: Arc::new(()),
@@ -50,32 +50,31 @@ impl ModelingRecommendationSession {
     /// Required even when reopening the same persisted project at the same revision.
     pub fn replace_document(&mut self, document: &FlowsheetDocument) {
         self.checks.replace_document(document);
-        self.owner = Arc::new(());
-        self.last_receipt = None;
         self.synchronize_identity();
     }
 
     fn synchronize_identity(&mut self) {
-        let generation = self.checks.plan_generation();
-        if self.plan_generation.as_ref() != generation {
-            self.plan_generation = generation.cloned();
-            self.owner = Arc::new(());
-            self.entries.clear();
-            self.previews.clear();
-            self.ignored.clear();
-        }
         let identity = self.checks.identity();
-        if &self.identity != identity {
-            if self.identity.document_id != identity.document_id
-                || self.identity.session != identity.session
-            {
-                self.owner = Arc::new(());
-                self.last_receipt = None;
-            }
+        let input = self.checks.workspace_input();
+        let replaced = self.identity.document_id != identity.document_id
+            || self.identity.session != identity.session;
+        let previous = self.checked_input.as_ref().zip(input);
+        let plan_changed = previous.is_some_and(|(old, new)| old.plan != new.plan);
+        let input_changed = previous.is_some_and(|(old, new)| !old.same_input(new));
+        if replaced || plan_changed {
+            self.owner = Arc::new(());
+        }
+        if replaced {
+            self.last_receipt = None;
+        }
+        if &self.identity != identity || input_changed {
             self.identity = identity.clone();
             self.entries.clear();
             self.ignored.clear();
             self.previews.clear();
+        }
+        if input_changed || self.checked_input.is_some() != input.is_some() {
+            self.checked_input = input.cloned();
         }
     }
 

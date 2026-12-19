@@ -1,4 +1,5 @@
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 
 use rf_types::{RfError, RfResult};
@@ -302,19 +303,79 @@ impl StoredStudioCanvasViewport {
 
 pub fn studio_layout_path_for_project(project_path: impl AsRef<Path>) -> PathBuf {
     let project_path = project_path.as_ref();
-    let parent = project_path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_default();
-    let file_name = project_path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "project".to_string());
-
-    let layout_name = match file_name.strip_suffix(STORED_PROJECT_FILE_EXTENSION) {
-        Some(stem) => format!("{stem}{STORED_STUDIO_LAYOUT_FILE_SUFFIX}"),
-        None => format!("{file_name}{STORED_STUDIO_LAYOUT_FILE_SUFFIX}"),
+    let name = project_path.file_name().unwrap_or(OsStr::new("project"));
+    // Match the exact ASCII suffix without replacing non-Unicode parts of the
+    // stem. The bare ".rfproj.json" historically has an empty stem.
+    let stem = match name
+        .as_encoded_bytes()
+        .strip_suffix(STORED_PROJECT_FILE_EXTENSION.as_bytes())
+    {
+        None => name,
+        Some([]) => OsStr::new(""),
+        Some(_) => Path::new(name)
+            .file_stem()
+            .and_then(|base| Path::new(base).file_stem())
+            .expect("non-empty stem before .rfproj.json"),
     };
+    let mut layout_name = stem.to_os_string();
+    layout_name.push(STORED_STUDIO_LAYOUT_FILE_SUFFIX);
+    project_path
+        .parent()
+        .unwrap_or(Path::new(""))
+        .join(layout_name)
+}
 
-    parent.join(layout_name)
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_preserves_existing_unicode_names_and_only_strips_the_exact_suffix() {
+        for (name, stem) in [
+            ("进料 �.rfproj.json", "进料 �"),
+            (".rfproj.json", ""),
+            ("..rfproj.json", "."),
+            ("a.b.rfproj.json", "a.b"),
+            (".hidden.rfproj.json", ".hidden"),
+            ("a.rfproj.json.rfproj.json", "a.rfproj.json"),
+            ("a.RFPROJ.JSON", "a.RFPROJ.JSON"),
+            ("a.json", "a.json"),
+            ("a", "a"),
+        ] {
+            let parent = Path::new("测试");
+            assert_eq!(
+                studio_layout_path_for_project(parent.join(name)),
+                parent.join(format!("{stem}.rfstudio-layout.json"))
+            );
+        }
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn layout_keeps_the_native_stem_and_parent_with_or_without_a_project_suffix() {
+        use std::ffi::OsString;
+        #[cfg(unix)]
+        let names = {
+            use std::os::unix::ffi::OsStringExt;
+            [0x80, 0x81].map(|byte| OsString::from_vec(vec![byte]))
+        };
+        #[cfg(windows)]
+        let names = {
+            use std::os::windows::ffi::OsStringExt;
+            [0xd800, 0xd801].map(|unit| OsString::from_wide(&[unit]))
+        };
+        let parent = Path::new(&names[0]);
+        for name in &names {
+            let mut expected = name.clone();
+            expected.push(".rfstudio-layout.json");
+            for suffix in ["", ".rfproj.json"] {
+                let mut file = name.clone();
+                file.push(suffix);
+                assert_eq!(
+                    studio_layout_path_for_project(parent.join(file)),
+                    parent.join(&expected)
+                );
+            }
+        }
+    }
 }

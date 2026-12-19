@@ -1,4 +1,7 @@
+use super::unit_inputs::{BuiltinInputRules, unit_input_fields};
 use super::*;
+use rf_app::{NumericInputBaseline, UnitInputField};
+use rf_unitops::specifications::ParameterViolation;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnitInspectorDraftField {
@@ -68,26 +71,14 @@ impl AppState {
         }
 
         let unit = self.workspace.document.flowsheet.units.get(unit_id)?;
-        if !unit_inspector_draft_fields(unit).contains(&field) {
+        if !unit_inspector_draft_fields(unit).any(|supported| supported == field) {
             return None;
         }
         let raw_value = raw_value.into();
-        if field != UnitInspectorDraftField::Name {
-            let numeric_field = match field {
-                UnitInspectorDraftField::OutletTemperatureK => {
-                    crate::variable_browser::VariableField::OutletTemperature
-                }
-                UnitInspectorDraftField::OutletPressurePa => {
-                    crate::variable_browser::VariableField::OutletPressure
-                }
-                UnitInspectorDraftField::OutletASplitFraction => {
-                    crate::variable_browser::VariableField::OutletASplitFraction
-                }
-                UnitInspectorDraftField::Name => unreachable!(),
-            };
+        if let Some(input) = field.numeric() {
             let (is_dirty, validation) = self.update_numeric_inspector(
                 crate::variable_browser::ObjectId::Unit(unit_id.clone()),
-                numeric_field,
+                input.into(),
                 raw_value,
             )?;
             return Some(UnitInspectorDraftUpdateResult {
@@ -176,15 +167,9 @@ impl AppState {
                 .units
                 .get(unit_id)
                 .ok_or_else(|| RfError::missing_entity("unit", unit_id))?;
-            if unit_inspector_parameter_is_explicit(unit, &field) {
-                return Ok(None);
-            }
-            let Some(value) = unit_inspector_parameter_value(flowsheet, unit_id, &field) else {
+            let Ok(Some(value)) = field.adoptable_value(flowsheet, unit) else {
                 return Ok(None);
             };
-            if !is_valid_unit_parameter_value_for_unit(flowsheet, unit, &field, value) {
-                return Ok(None);
-            }
             Some(CommandValue::Number(value))
         };
         let Some(command_value) = command_value else {
@@ -230,7 +215,7 @@ impl AppState {
         }
 
         let unit = self.workspace.document.flowsheet.units.get(unit_id)?;
-        if !unit_inspector_draft_fields(unit).contains(&field) {
+        if !unit_inspector_draft_fields(unit).any(|supported| supported == field) {
             return None;
         }
 
@@ -263,35 +248,46 @@ pub fn unit_inspector_parameter_value(
     field: &UnitInspectorDraftField,
 ) -> Option<f64> {
     let unit = flowsheet.units.get(unit_id)?;
-    match field {
-        UnitInspectorDraftField::Name => None,
-        UnitInspectorDraftField::OutletASplitFraction => unit.parameters.outlet_a_split_fraction,
-        UnitInspectorDraftField::OutletTemperatureK => unit
-            .parameters
-            .outlet_temperature_k
-            .or_else(|| outlet_stream(flowsheet, unit).map(|stream| stream.temperature_k))
-            .or_else(|| default_unit_parameter_value(unit, field)),
-        UnitInspectorDraftField::OutletPressurePa => unit
-            .parameters
-            .outlet_pressure_pa
-            .or_else(|| outlet_stream(flowsheet, unit).map(|stream| stream.pressure_pa))
-            .or_else(|| default_unit_parameter_value(unit, field)),
-    }
+    field.baseline(flowsheet, unit)?.value()
 }
 
 pub fn unit_inspector_parameter_is_explicit(
     unit: &UnitNode,
     field: &UnitInspectorDraftField,
 ) -> bool {
-    match field {
-        UnitInspectorDraftField::Name => true,
-        UnitInspectorDraftField::OutletASplitFraction => {
-            unit.parameters.outlet_a_split_fraction.is_some()
-        }
-        UnitInspectorDraftField::OutletTemperatureK => {
-            unit.parameters.outlet_temperature_k.is_some()
-        }
-        UnitInspectorDraftField::OutletPressurePa => unit.parameters.outlet_pressure_pa.is_some(),
+    field
+        .numeric()
+        .is_none_or(|field| field.specified(&unit.parameters).is_some())
+}
+
+impl UnitInspectorDraftField {
+    pub(crate) fn numeric(&self) -> Option<UnitInputField> {
+        Some(match self {
+            Self::Name => return None,
+            Self::OutletTemperatureK => UnitInputField::OutletTemperatureK,
+            Self::OutletPressurePa => UnitInputField::OutletPressurePa,
+            Self::OutletASplitFraction => UnitInputField::OutletASplitFraction,
+        })
+    }
+
+    pub(super) fn baseline(
+        &self,
+        flow: &Flowsheet,
+        unit: &UnitNode,
+    ) -> Option<NumericInputBaseline> {
+        Some(self.numeric()?.baseline(flow, unit, &BuiltinInputRules))
+    }
+
+    /// Distinguish an invalid hint from a field with nothing to adopt.
+    pub fn adoptable_value(
+        &self,
+        flow: &Flowsheet,
+        unit: &UnitNode,
+    ) -> Result<Option<f64>, ParameterViolation> {
+        let Some(field) = self.numeric() else {
+            return Ok(None);
+        };
+        field.adoptable_value(flow, unit, &BuiltinInputRules)
     }
 }
 
@@ -313,179 +309,20 @@ fn unit_command_value_from_draft(
     }
 }
 
-pub(crate) fn unit_inspector_draft_fields(unit: &UnitNode) -> Vec<UnitInspectorDraftField> {
-    use rf_unitops::specifications::{UnitParameter, input_specification};
-    let mut fields = vec![UnitInspectorDraftField::Name];
-    if let Some(kind) = BuiltinUnitKind::parse(&unit.kind) {
-        fields.extend(input_specification(kind).parameters.iter().map(
-            |parameter| match parameter {
-                UnitParameter::OutletTemperature => UnitInspectorDraftField::OutletTemperatureK,
-                UnitParameter::OutletPressure => UnitInspectorDraftField::OutletPressurePa,
-                UnitParameter::OutletASplitFraction => {
-                    UnitInspectorDraftField::OutletASplitFraction
-                }
-            },
-        ));
-    }
-    fields
-}
-
-pub(super) fn apply_unit_parameter_value(
-    flowsheet: &mut Flowsheet,
-    unit_id: &UnitId,
-    field: &UnitInspectorDraftField,
-    value: &CommandValue,
-) -> RfResult<()> {
-    if field == &UnitInspectorDraftField::Name {
-        let CommandValue::Text(name) = value else {
-            return Err(RfError::invalid_input("unit name requires text"));
-        };
-        if name.trim().is_empty() {
-            return Err(RfError::invalid_input("unit name cannot be empty"));
-        }
-        flowsheet
-            .units
-            .get_mut(unit_id)
-            .ok_or_else(|| RfError::missing_entity("unit", unit_id))?
-            .name = name.clone();
-        return Ok(());
-    }
-    let outlet_stream_ids = {
-        let unit = flowsheet
-            .units
-            .get(unit_id)
-            .ok_or_else(|| RfError::missing_entity("unit", unit_id))?;
-        if !unit_inspector_draft_fields(unit).contains(field) {
-            return Err(RfError::invalid_input(format!(
-                "unit `{}` of kind `{}` does not support parameter `{}`",
-                unit.id,
-                unit.kind,
-                field.command_parameter()
-            )));
-        }
-        outlet_stream_ids(unit)
-    };
-
-    let CommandValue::Number(value) = value else {
-        return Err(RfError::invalid_input(format!(
-            "unit parameter `{}` cannot be set from value `{value:?}`",
-            field.command_parameter()
-        )));
-    };
-    let unit = flowsheet
-        .units
-        .get(unit_id)
-        .ok_or_else(|| RfError::missing_entity("unit", unit_id))?;
-    if !is_valid_unit_parameter_value_for_unit(flowsheet, unit, field, *value) {
-        return Err(RfError::invalid_input(format!(
-            "unit parameter `{}` is outside the supported SI constraint",
-            field.command_parameter()
-        )));
-    }
-
-    let unit = flowsheet
-        .units
-        .get_mut(unit_id)
-        .ok_or_else(|| RfError::missing_entity("unit", unit_id))?;
-    match field {
-        UnitInspectorDraftField::Name => {
-            unreachable!("name edit returns before numeric assignment")
-        }
-        UnitInspectorDraftField::OutletASplitFraction => {
-            unit.parameters.outlet_a_split_fraction = Some(*value);
-        }
-        UnitInspectorDraftField::OutletTemperatureK => {
-            unit.parameters.outlet_temperature_k = Some(*value);
-        }
-        UnitInspectorDraftField::OutletPressurePa => {
-            unit.parameters.outlet_pressure_pa = Some(*value);
-        }
-    }
-
-    for stream_id in outlet_stream_ids {
-        if let Some(stream) = flowsheet.streams.get_mut(&stream_id) {
-            match field {
-                UnitInspectorDraftField::Name => unreachable!("name edits never change streams"),
-                UnitInspectorDraftField::OutletASplitFraction => {}
-                UnitInspectorDraftField::OutletTemperatureK => {
-                    stream.temperature_k = *value;
-                }
-                UnitInspectorDraftField::OutletPressurePa => {
-                    stream.pressure_pa = *value;
-                }
-            }
-        }
-    }
-
-    Ok(())
-}
-
-pub(crate) fn is_valid_unit_parameter_value_for_unit(
-    flowsheet: &Flowsheet,
+/// Name followed by the built-in numeric inputs in specification order.
+pub fn unit_inspector_draft_fields(
     unit: &UnitNode,
-    field: &UnitInspectorDraftField,
-    value: f64,
-) -> bool {
-    use rf_flowsheet::pressure_context::document_pressure_context;
-    use rf_unitops::specifications::{UnitParameter, check_parameter_value};
-    let Some(kind) = BuiltinUnitKind::parse(&unit.kind) else {
-        return false;
-    };
-    let parameter = match field {
-        UnitInspectorDraftField::OutletTemperatureK => UnitParameter::OutletTemperature,
-        UnitInspectorDraftField::OutletPressurePa => UnitParameter::OutletPressure,
-        UnitInspectorDraftField::OutletASplitFraction => UnitParameter::OutletASplitFraction,
-        UnitInspectorDraftField::Name => return false,
-    };
-    let context = document_pressure_context(flowsheet, unit, kind);
-    check_parameter_value(kind, parameter, value, context.limit().as_ref()).is_ok()
+) -> impl Iterator<Item = UnitInspectorDraftField> {
+    std::iter::once(UnitInspectorDraftField::Name)
+        .chain(unit_input_fields(unit).map(UnitInspectorDraftField::from))
 }
 
-pub(crate) fn unit_outlet_pressure_cannot_exceed_inlet(unit: &UnitNode) -> bool {
-    use rf_unitops::specifications::{OutletPressureRule, input_specification};
-    BuiltinUnitKind::parse(&unit.kind).is_some_and(|kind| {
-        input_specification(kind).outlet_pressure_rule != OutletPressureRule::Unrestricted
-    })
-}
-
-pub(crate) fn inlet_pressure_limit(flowsheet: &Flowsheet, unit: &UnitNode) -> Option<f64> {
-    let kind = BuiltinUnitKind::parse(&unit.kind)?;
-    rf_flowsheet::pressure_context::document_pressure_context(flowsheet, unit, kind)
-        .limit()
-        .map(|limit| limit.pressure_pa)
-}
-
-fn outlet_stream<'a>(flowsheet: &'a Flowsheet, unit: &UnitNode) -> Option<&'a MaterialStreamState> {
-    outlet_stream_id(unit).and_then(|stream_id| flowsheet.streams.get(stream_id))
-}
-
-fn outlet_stream_ids(unit: &UnitNode) -> Vec<StreamId> {
-    unit.ports
-        .iter()
-        .filter(|port| port.direction == PortDirection::Outlet && port.kind == PortKind::Material)
-        .filter_map(|port| port.stream_id.clone())
-        .collect()
-}
-
-fn outlet_stream_id(unit: &UnitNode) -> Option<&StreamId> {
-    unit.ports
-        .iter()
-        .find(|port| port.direction == PortDirection::Outlet && port.kind == PortKind::Material)
-        .and_then(|port| port.stream_id.as_ref())
-}
-
-fn default_unit_parameter_value(unit: &UnitNode, field: &UnitInspectorDraftField) -> Option<f64> {
-    match (unit.kind.as_str(), field) {
-        (rf_unitops::FEED_KIND, UnitInspectorDraftField::OutletTemperatureK) => Some(298.15),
-        (rf_unitops::FEED_KIND, UnitInspectorDraftField::OutletPressurePa) => Some(101_325.0),
-        (rf_unitops::HEATER_KIND, UnitInspectorDraftField::OutletTemperatureK) => Some(345.0),
-        (rf_unitops::HEATER_KIND, UnitInspectorDraftField::OutletPressurePa) => Some(101_325.0),
-        (rf_unitops::COOLER_KIND, UnitInspectorDraftField::OutletTemperatureK) => Some(285.0),
-        (rf_unitops::COOLER_KIND, UnitInspectorDraftField::OutletPressurePa) => Some(101_325.0),
-        (rf_unitops::MIXER_KIND, UnitInspectorDraftField::OutletPressurePa) => Some(101_325.0),
-        (rf_unitops::VALVE_KIND, UnitInspectorDraftField::OutletPressurePa) => Some(90_000.0),
-        (rf_unitops::FLASH_DRUM_KIND, UnitInspectorDraftField::OutletTemperatureK) => Some(298.15),
-        (rf_unitops::FLASH_DRUM_KIND, UnitInspectorDraftField::OutletPressurePa) => Some(101_325.0),
-        _ => None,
+impl From<UnitInputField> for UnitInspectorDraftField {
+    fn from(field: UnitInputField) -> Self {
+        match field {
+            UnitInputField::OutletTemperatureK => Self::OutletTemperatureK,
+            UnitInputField::OutletPressurePa => Self::OutletPressurePa,
+            UnitInputField::OutletASplitFraction => Self::OutletASplitFraction,
+        }
     }
 }

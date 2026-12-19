@@ -1,5 +1,7 @@
 use super::*;
 
+mod reopen;
+
 const STEP_B: &str = "2  失败  ·  Feed B";
 const LOCATE_B: &str = "定位到流股组成 · stream-feed-b";
 const STALE_B: &str = "原目标无法在当前输入中确认 · 定位到流股组成 · stream-feed-b";
@@ -170,6 +172,8 @@ fn at_second_failure(ctx: &egui::Context, width: f32) -> ReadyAppState {
 
 #[test]
 fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
+    use rf_ui::variable_browser::{ObjectId, ValueSource, VariableBrowser, VariableSection};
+
     let ctx = trace_context();
     let width = 400.;
     let mut app = at_second_failure(&ctx, width);
@@ -185,6 +189,7 @@ fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
         .latest_solve_snapshot
         .unwrap();
     assert_eq!(current.sequence, 8);
+    let guard = radishflow_studio::FlowResultGuard::from_snapshot(&current).unwrap();
     let returned = return_to_evicted_step(&mut app, &ctx, width);
     assert!(
         returned
@@ -223,6 +228,25 @@ fn reviewing_an_older_success_after_eviction_keeps_the_latest_result() {
                 .iter()
                 .any(|(_, n)| n.label() == Some("查看结果")),
             can_view
+        );
+        let workspace = &app.platform_host.modeling_inputs().workspace;
+        assert!(guard.is_current(workspace));
+        let rows = VariableBrowser::from_workspace(workspace)
+            .variables(&ObjectId::Stream(B.into()))
+            .unwrap();
+        let source = ValueSource::SolveResult {
+            snapshot: current.id.clone(),
+            revision: current.document_revision,
+            sequence: current.sequence,
+        };
+        assert!(
+            rows.iter()
+                .any(|v| v.id.section == VariableSection::Results && v.value.is_some())
+        );
+        assert!(
+            rows.iter()
+                .filter(|v| v.id.section == VariableSection::Results)
+                .all(|v| v.source == source)
         );
         assert_eq!(
             app.platform_host

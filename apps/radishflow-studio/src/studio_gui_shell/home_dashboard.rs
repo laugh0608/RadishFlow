@@ -85,9 +85,10 @@ impl ReadyAppState {
     ) -> StudioGuiWindowModel {
         self.project_open.sync_recent_case_tiles();
         let mut window = snapshot.window_model();
-        window.home.recent_case_tiles = self
-            .project_open
-            .recent_case_tiles_for_current(&window.runtime.workspace_document);
+        window.home.recent_case_tiles = self.project_open.recent_case_tiles_for_current(
+            &window.runtime.workspace_document,
+            self.current_project_path(),
+        );
         self.project_canvas_recommendations(&mut window);
         window
     }
@@ -324,28 +325,19 @@ impl ReadyAppState {
         }
 
         for tile in window.home.recent_case_tiles.iter().take(5) {
-            let current_workspace_tile = home_tile_targets_current_workspace(tile, window);
-            let project_path = if tile.source
-                == radishflow_studio::StudioGuiWindowHomeCaseTileSource::Current
-                && window.runtime.workspace_document.project_path.is_none()
-            {
-                None
+            let current_workspace_tile = home_tile_targets_current_workspace(tile);
+            let project_path = if current_workspace_tile {
+                self.current_project_path().map(Path::to_owned)
             } else {
-                Some(PathBuf::from(&tile.path_text))
+                self.project_open.recent_tile_path(tile).map(Path::to_owned)
             };
-            let is_selected = if current_workspace_tile {
-                self.home_selected_current_workspace
-                    || self
-                        .home_selected_recent_project
-                        .as_ref()
-                        .is_some_and(|selected| paths_match(selected, Path::new(&tile.path_text)))
+            let is_selected = if self.home_selected_current_workspace {
+                current_workspace_tile
             } else {
-                !self.home_selected_current_workspace
-                    && self
-                        .home_selected_recent_project
-                        .as_ref()
-                        .zip(project_path.as_ref())
-                        .is_some_and(|(selected, project_path)| paths_match(selected, project_path))
+                self.home_selected_recent_project
+                    .as_ref()
+                    .zip(project_path.as_ref())
+                    .is_some_and(|(selected, project_path)| paths_match(selected, project_path))
             };
             let fill = if is_selected {
                 egui::Color32::from_rgb(230, 239, 252)
@@ -367,19 +359,12 @@ impl ReadyAppState {
                 });
                 render_wrapped_small(ui, &tile.detail);
                 render_home_preview(ui, &tile.preview, self.locale);
-                let location = if tile.source
-                    == radishflow_studio::StudioGuiWindowHomeCaseTileSource::Current
-                    && window.runtime.workspace_document.project_path.is_none()
-                {
-                    home_text(self.locale, HomeText::CurrentWorkspace).to_string()
-                } else {
-                    project_path
-                        .as_deref()
-                        .map(parent_display)
-                        .unwrap_or_else(|| {
-                            home_text(self.locale, HomeText::CurrentWorkspace).to_string()
-                        })
-                };
+                let location = project_path
+                    .as_deref()
+                    .map(parent_display)
+                    .unwrap_or_else(|| {
+                        home_text(self.locale, HomeText::CurrentWorkspace).to_string()
+                    });
                 render_muted_small(ui, truncate_middle(&location, 72));
                 ui.horizontal_wrapped(|ui| {
                     ui.small(home_text(self.locale, HomeText::Components));
@@ -401,13 +386,13 @@ impl ReadyAppState {
                 HomeCaseRowAction::Open => {
                     if current_workspace_tile {
                         self.open_current_workspace_from_home();
-                    } else if let Some(project_path) = project_path.clone() {
+                    } else if let Some(project_path) = project_path {
                         self.open_recent_project(project_path);
                     }
                 }
                 HomeCaseRowAction::Select => {
                     self.home_selected_current_workspace = current_workspace_tile;
-                    self.home_selected_recent_project = project_path.clone();
+                    self.home_selected_recent_project = project_path;
                 }
                 HomeCaseRowAction::None => {}
             }
@@ -502,14 +487,17 @@ impl ReadyAppState {
             .home
             .recent_case_tiles
             .iter()
-            .any(|tile| home_tile_targets_current_workspace(tile, window));
+            .any(home_tile_targets_current_workspace);
         let selected_recent_project_is_valid = self
             .home_selected_recent_project
             .as_ref()
             .is_some_and(|selected| {
                 window.home.recent_case_tiles.iter().any(|tile| {
-                    !home_tile_targets_current_workspace(tile, window)
-                        && paths_match(Path::new(&tile.path_text), selected)
+                    !home_tile_targets_current_workspace(tile)
+                        && self
+                            .project_open
+                            .recent_tile_path(tile)
+                            .is_some_and(|path| paths_match(path, selected))
                 })
             });
         if self.home_selected_current_workspace && !has_current_workspace_tile {
@@ -524,8 +512,9 @@ impl ReadyAppState {
                     .home
                     .recent_case_tiles
                     .iter()
-                    .find(|tile| !home_tile_targets_current_workspace(tile, window))
-                    .map(|tile| PathBuf::from(&tile.path_text));
+                    .find(|tile| !home_tile_targets_current_workspace(tile))
+                    .and_then(|tile| self.project_open.recent_tile_path(tile))
+                    .map(Path::to_owned);
             }
         }
 
@@ -556,7 +545,7 @@ impl ReadyAppState {
         if self.home_selected_current_workspace && self.home_current_workspace_is_available() {
             self.open_current_workspace_from_home();
         } else if let Some(project_path) = self.home_selected_recent_project.clone() {
-            if self.selected_recent_project_is_current_workspace(&project_path) {
+            if self.is_current_project_path(&project_path) {
                 self.open_current_workspace_from_home();
             } else {
                 self.open_recent_project(project_path);
@@ -597,16 +586,6 @@ impl ReadyAppState {
         } else {
             StudioShellScreen::Property
         }
-    }
-
-    fn selected_recent_project_is_current_workspace(&self, project_path: &Path) -> bool {
-        self.platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .project_path
-            .as_deref()
-            .is_some_and(|current| paths_match(project_path, Path::new(current)))
     }
 
     fn home_current_workspace_is_available(&self) -> bool {
@@ -858,6 +837,15 @@ impl ReadyAppState {
 }
 
 impl ProjectOpenState {
+    // The v1 recent list contains only exact Unicode paths. Resolve the key
+    // against that list, never through the tile's display label.
+    fn recent_tile_path(&self, tile: &StudioGuiWindowHomeCaseTileModel) -> Option<&Path> {
+        self.recent_projects
+            .iter()
+            .find(|path| path.to_str() == Some(tile.source_id.as_str()))
+            .map(PathBuf::as_path)
+    }
+
     fn sync_recent_case_tiles(&mut self) {
         if self.recent_case_tile_paths_match_recent_projects() {
             return;
@@ -878,21 +866,21 @@ impl ProjectOpenState {
                 .zip(&self.recent_projects)
                 .all(|(tile, project_path)| {
                     tile.source == radishflow_studio::StudioGuiWindowHomeCaseTileSource::Recent
-                        && tile.path_text == project_path.display().to_string()
+                        && project_path.to_str() == Some(tile.source_id.as_str())
                 })
     }
 
     fn recent_case_tiles_for_current(
         &self,
         document: &radishflow_studio::StudioGuiWorkspaceDocumentSnapshot,
+        current_project_path: Option<&Path>,
     ) -> Vec<radishflow_studio::StudioGuiWindowHomeCaseTileModel> {
-        let current_project_path = document.project_path.as_deref();
         let mut tiles = self
             .recent_case_tiles
             .iter()
             .cloned()
-            .map(|mut tile| {
-                let project_path = Path::new(&tile.path_text);
+            .zip(&self.recent_projects)
+            .map(|(mut tile, project_path)| {
                 tile.status = recent_case_tile_status(project_path, current_project_path);
                 tile.status_label = home_case_tile_status_label(tile.status);
                 tile
@@ -1105,34 +1093,21 @@ fn summarize_visible_names(names: &[String]) -> String {
 
 fn recent_case_tile_status(
     project_path: &Path,
-    current_project_path: Option<&str>,
+    current_project_path: Option<&Path>,
 ) -> radishflow_studio::StudioGuiWindowHomeCaseTileStatus {
     if !project_path.exists() {
         return radishflow_studio::StudioGuiWindowHomeCaseTileStatus::MissingFile;
     }
 
-    if current_project_path.is_some_and(|current| paths_match(project_path, Path::new(current))) {
+    if current_project_path.is_some_and(|current| paths_match(project_path, current)) {
         radishflow_studio::StudioGuiWindowHomeCaseTileStatus::Current
     } else {
         radishflow_studio::StudioGuiWindowHomeCaseTileStatus::Ready
     }
 }
 
-fn home_tile_targets_current_workspace(
-    tile: &radishflow_studio::StudioGuiWindowHomeCaseTileModel,
-    window: &StudioGuiWindowModel,
-) -> bool {
-    if tile.source == radishflow_studio::StudioGuiWindowHomeCaseTileSource::Current {
-        return true;
-    }
-
+fn home_tile_targets_current_workspace(tile: &StudioGuiWindowHomeCaseTileModel) -> bool {
     tile.status == radishflow_studio::StudioGuiWindowHomeCaseTileStatus::Current
-        && window
-            .runtime
-            .workspace_document
-            .project_path
-            .as_deref()
-            .is_some_and(|current| paths_match(Path::new(&tile.path_text), Path::new(current)))
 }
 
 fn home_case_tile_status_label(

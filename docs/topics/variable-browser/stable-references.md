@@ -1,6 +1,6 @@
 # VB-D02 稳定变量引用契约
 
-更新时间：2026-11-15
+更新时间：2026-12-17
 
 ## 用途与状态
 
@@ -103,3 +103,12 @@ rfvar:1/doc-demo/unit/heater-1/b91c614d-4a7a-4d0e-82ba-09c82da255ba/inputs/outle
 首片止于本地只读标量复核。CLI 写入、关注清单枚举、运行、多工况、COM 和录制各按对应消费者另行评审。 [CLI 现行版本契约](../../reference/headless-cli.md#版本与兼容边界)
 
 macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节复跑代表场景。 [W46 验收证据](../../devlogs/2026-11/2026-W46.md#2026-11-15-vb3-cli-v8-实现与验收)
+
+## 接下来的事项
+
+用同一份[双进料工程](../../../examples/flowsheets/two-feed-single-vapor-recycle.rfproj.json)的临时副本，建立含对象身份和关注项的 v4 存档。先记录现有行为，再按[应用层评审](../../architecture/overview.md#变量与规格查询迁移评审)决定共享范围。以下是迁移前待补的组合对照，既有 VB-A07 验收仍有效。
+
+- [ ] **区分当前与已保存身份。** 对新建且尚未保存的对象，用[关注清单](../../../crates/rf-ui/src/variable_browser/watch_list.rs)添加当前变量，核对[对外复制](../../../crates/rf-ui/src/variable_browser/stable_reference.rs)返回 `ObjectNotSaved`。保存后比较两条引用的文档、对象、创建标识和字段。
+- [ ] **沿同一条引用跟踪对象。** 改名后仍可定位。删除后报 `object_missing`，撤销恢复原身份，重做再次缺失。保存删除状态并重开，再构造同 ID、不同创建标识的对象，旧引用应报 `object_recreated`。身份匹配但该对象缺少目标字段时，单独核对 `field_missing`。
+- [ ] **对齐三个读取入口。** 将关注项与[工程查询](../../../crates/rf-ui/src/project_query/fields.rs)的正式值、SI 单位、来源及结果资格逐项对照。覆盖未提交草稿、求解成功和修改后过期。再用保存重开的 Studio 与 [CLI v8 子进程](../../../apps/radishflow-studio/tests/headless_cli/v8.rs)读取同一文件和显式引用，均不得恢复上次运行的结果数值。
+- [ ] **核对部分失败后再评审抽离。** 混排有效与失效引用，按[拒绝顺序](#拒绝顺序与验收)核对首错、后续成功项、退出码及磁盘无写入。仅评审共享的只读身份与字段判断，保留 `rfvar:1`、工程格式、CLI 协议和宿主的复制、保存及错误映射。

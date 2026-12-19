@@ -369,6 +369,73 @@ impl WorkerSpawner for GatedSpawner {
     }
 }
 
+fn finish_without_accepting(
+    owner: &mut WorkspaceRunOwner,
+    app: &mut AppState,
+) -> (FlowRunId, mpsc::SyncSender<()>) {
+    let (entered_tx, entered) = mpsc::sync_channel(1);
+    let (release, released) = mpsc::sync_channel(1);
+    let spawner = GatedSpawner {
+        entered: entered_tx,
+        release: std::sync::Mutex::new(Some(released)),
+    };
+    let id = spawn(owner, app, load(), &spawner);
+    wait_ready(owner);
+    until(|| {
+        assert!(owner.poll(app, now()).is_none());
+        owner.state().unwrap().started_at.is_some()
+    });
+    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    // The real terminal payload is ready while the worker still owns the slot.
+    (id, release)
+}
+
+#[test]
+fn dual_feed_reopen_rejects_a_finished_success_before_accepting_the_new_run() {
+    let root = PropertyPackageCacheRoot::temporary("dual-feed-receipt").unwrap();
+    let path = root.path().join("dual.rfproj.json");
+    let saved = include_bytes!("../../tests/fixtures/dual-feed-r2.rfproj.json");
+    std::fs::write(&path, saved).unwrap();
+    let mut original = crate::load_project_app_state(&path).unwrap();
+    let mut owner = WorkspaceRunOwner::new();
+    let (old, release) = finish_without_accepting(&mut owner, &mut original);
+
+    // The solver has already succeeded. Only publication in the original session is legal.
+    let mut reopened = crate::load_project_app_state(&path).unwrap();
+    assert_eq!(original.workspace.document, reopened.workspace.document);
+    assert!(
+        !original
+            .flow_run_qualification()
+            .same_session(&reopened.flow_run_qualification())
+    );
+    owner.detach(&mut original);
+    let before = reopened.clone();
+    release.send(()).unwrap();
+    let late = drain(&mut owner, &mut reopened);
+    assert_eq!(late.run_id, old);
+    assert_eq!(late.outcome, WorkspaceExecutionOutcome::Succeeded);
+    assert_eq!(late.cancellation, Some(WorkspaceRunCancelReason::Detached));
+    assert_eq!(
+        late.disposition,
+        FlowRunDisposition::Discarded(FlowRunDiscardReason::DifferentSession)
+    );
+    assert_eq!(reopened, before);
+
+    let fresh = spawn(&mut owner, &mut reopened, load(), &ThreadSpawner);
+    assert_ne!(fresh, old);
+    let next = drain(&mut owner, &mut reopened);
+    assert_eq!(next.run_id, fresh);
+    assert_eq!(next.outcome, WorkspaceExecutionOutcome::Succeeded);
+    assert_eq!(next.disposition, FlowRunDisposition::Applied);
+    assert_eq!(
+        rf_ui::latest_snapshot(&reopened.workspace)
+            .unwrap()
+            .sequence,
+        1
+    );
+    assert_eq!(std::fs::read(path).unwrap(), saved);
+}
+
 #[test]
 fn finished_payload_cancel_race_keeps_execution_success_and_discards_publication() {
     let mut app = app();
@@ -379,19 +446,7 @@ fn finished_payload_cancel_race_keeps_execution_success_and_discards_publication
         FlowRunDisposition::Applied
     );
     let prior_snapshots = app.workspace.snapshot_history.clone();
-    let (entered_tx, entered) = mpsc::sync_channel(1);
-    let (release, released) = mpsc::sync_channel(1);
-    let spawner = GatedSpawner {
-        entered: entered_tx,
-        release: std::sync::Mutex::new(Some(released)),
-    };
-    let id = spawn(&mut owner, &mut app, load(), &spawner);
-    wait_ready(&owner);
-    until(|| {
-        owner.poll(&mut app, now());
-        owner.state().unwrap().started_at.is_some()
-    });
-    entered.recv_timeout(Duration::from_secs(10)).unwrap();
+    let (id, release) = finish_without_accepting(&mut owner, &mut app);
     assert!(
         owner.poll(&mut app, now()).is_none(),
         "terminal payload alone must not free worker slot"
