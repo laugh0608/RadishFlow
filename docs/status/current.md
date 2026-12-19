@@ -54,7 +54,7 @@
 - [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执和[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
 - [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
 - [x] [应用层迁移](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
-- [x] 关注与 CLI v8 逐条验身份。v3、v4 按运行身份复用回执。
+- [x] 关注与 CLI v8 逐条验身份。v3、v4 复用回执，v4 分段写出。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。

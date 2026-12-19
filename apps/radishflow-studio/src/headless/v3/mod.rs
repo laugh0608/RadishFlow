@@ -59,6 +59,9 @@ pub(super) fn execute_args(
     if let Err(error) = result {
         response.fail(error);
     }
+    if response.schema_version == 4 {
+        return output_v4_execute(&response, stdout, stderr);
+    }
     output(&response, stdout, stderr)
 }
 
@@ -70,21 +73,45 @@ pub(super) fn query_cli(path: &Path, stdout: &mut impl Write, stderr: &mut impl 
     output(&response, stdout, stderr)
 }
 
+fn output_v4_execute(response: &Response, stdout: &mut impl Write, stderr: &mut impl Write) -> i32 {
+    // Shared results still appear in full for each query. Keep only a bounded
+    // output buffer while encoding the single, final response.
+    let mut writer = std::io::BufWriter::with_capacity(64 * 1024, stdout);
+    let code = match serde_json::to_writer_pretty(&mut writer, response) {
+        Ok(()) => finish_output(response.status, b"\n", &mut writer, stderr),
+        Err(error) if error.is_io() => super::output_error(stderr, error.into()),
+        Err(error) => serialization_error(stderr, error),
+    };
+    // Dropping a BufWriter with pending bytes could retry a failed write.
+    let _ = writer.into_parts();
+    code
+}
+
 pub(super) fn output(response: &Response, stdout: &mut impl Write, stderr: &mut impl Write) -> i32 {
-    let bytes = serde_json::to_vec_pretty(response).map(|mut bytes| {
-        bytes.push(b'\n');
-        bytes
-    });
-    match bytes {
-        Ok(bytes) => match stdout.write_all(&bytes).and_then(|_| stdout.flush()) {
-            Ok(()) => response.status.exit_code(),
-            Err(error) => super::output_error(stderr, error),
-        },
-        Err(error) => {
-            let _ = writeln!(stderr, "headless v3 serialization failed: {error}");
-            5
+    match serde_json::to_vec_pretty(response) {
+        Ok(mut bytes) => {
+            bytes.push(b'\n');
+            finish_output(response.status, &bytes, stdout, stderr)
         }
+        Err(error) => serialization_error(stderr, error),
     }
+}
+
+fn finish_output(
+    status: Status,
+    bytes: &[u8],
+    stdout: &mut impl Write,
+    stderr: &mut impl Write,
+) -> i32 {
+    match stdout.write_all(bytes).and_then(|_| stdout.flush()) {
+        Ok(()) => status.exit_code(),
+        Err(error) => super::output_error(stderr, error),
+    }
+}
+
+fn serialization_error(stderr: &mut impl Write, error: serde_json::Error) -> i32 {
+    let _ = writeln!(stderr, "headless v3 serialization failed: {error}");
+    5
 }
 
 fn read_request(path: &Path) -> Result<(u32, Vec<u8>), Failure> {

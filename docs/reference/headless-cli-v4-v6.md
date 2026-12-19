@@ -48,6 +48,8 @@
 
 [运行步骤的回执](../topics/variable-browser/stable-references.md#cli-v4-运行回执)记录当时的计划修订、结果与诊断。v4 在[同一请求内](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)按当前资格和实际运行身份复用成功结果。每次 `results / flow` 的 `value` 都完整输出。同修订复算后，`origin.execution.step` 指向当前运行。修改计划再改回，旧回执保持原样，复算前仍返回 `stale`。求解失败后查询返回该次诊断和可用的失败证据。
 
+v4 `execute` 在步骤与查询结束后[分段写出](../topics/variable-browser/stable-references.md#cli-v4-编码与写出)一份 UTF-8 JSON，末尾保留一个 LF。分段边界没有协议含义。序列化、写入或刷新失败时，诊断写入 stderr，退出码为 5。即使已收到部分或全部字节，也应丢弃本次输出。
+
 设备提案沿用相同领域预览与规范摘要编码；v4 使用 `headless-v4-confirm-v1:`，覆盖原文件、前序动作、正式计划及内存能力变化，旧 v3 摘要不能代用。计划改变或改回后，既有结果 / 在途任务 / 已准备输出的资格都需要重验；计划资格不并入 QS0 或普通工程编辑身份。
 
 可直接查询[公开回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)：

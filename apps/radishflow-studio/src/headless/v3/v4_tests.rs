@@ -1,5 +1,7 @@
 //! Cross-version CLI checks exercise the public one-shot dispatcher and disk boundary.
 use super::*;
+use std::io;
+
 pub(super) fn request(f: &Fixture, project: &Value, steps: Value) -> Value {
     let path = f.write("project.json", project);
     json!({"schema_version":4,"project":"project.json","expected_project":{"document_id":project["document"]["metadata"]["documentId"],"file_sha256":rf_store::sha256_hex(&fs::read(path).unwrap())},"steps":steps,"queries":[]})
@@ -32,15 +34,108 @@ pub(super) fn resources(f: &Fixture) -> Value {
     json!({"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}})
 }
 
-#[test]
-fn v4_acyclic_queries_stop_sharing_after_an_input_edit_or_failed_run() {
-    let f = Fixture::new();
+fn acyclic_request(f: &Fixture, steps: Value) -> Value {
     let project = serde_json::from_str(include_str!(
         "../../../../../examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json"
     ))
     .unwrap();
-    let mut r = request(&f, &project, json!([]));
-    r["flow_resources"] = resources(&f);
+    let mut r = request(f, &project, steps);
+    r["flow_resources"] = resources(f);
+    r
+}
+
+#[derive(Default)]
+struct OutputProbe {
+    bytes: Vec<u8>,
+    largest_write: usize,
+    fail_at: Option<usize>,
+    failures: usize,
+    fail_flush: bool,
+    flushes: usize,
+}
+
+impl Write for OutputProbe {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.largest_write = self.largest_write.max(bytes.len());
+        let remaining = self.fail_at.unwrap_or(usize::MAX) - self.bytes.len();
+        if remaining == 0 {
+            self.failures += 1;
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed"));
+        }
+        // Short writes may even split a UTF-8 code point.
+        let count = bytes.len().min(remaining).min(997);
+        self.bytes.extend_from_slice(&bytes[..count]);
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.flushes += 1;
+        if self.fail_flush {
+            return Err(io::Error::other("flush unavailable"));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn v4_execute_buffers_one_json_response_and_never_retries_after_output_failure() {
+    let f = Fixture::new();
+    let mut r = acyclic_request(
+        &f,
+        json!([{
+            "id":"solve","action":{"kind":"run_flow","expected_revision":0,"expected_plan_revision":0}
+        }]),
+    );
+    r["queries"] = json!([
+        {"id":"首个错误","query":{"kind":"results","scope":"project"}},
+        {"id":"查询一","query":{"kind":"results","scope":"flow"}},
+        {"id":"查询二","query":{"kind":"results","scope":"flow"}},
+        {"id":"查询三","query":{"kind":"results","scope":"flow"}},
+        {"id":"查询四","query":{"kind":"results","scope":"flow"}}
+    ]);
+    let path = f.write("execute.json", &r);
+    let mut response = Response::default();
+    execute::file(&path, &mut response).unwrap();
+    let mut expected = serde_json::to_vec_pretty(&response).unwrap();
+    expected.push(b'\n');
+    const BUFFER: usize = 64 * 1024;
+    assert!(expected.len() > 2 * BUFFER);
+    let args = [path.into_os_string()];
+    let mut out = OutputProbe::default();
+    let mut err = Vec::new();
+    assert_eq!(execute_args(&args, &mut out, &mut err), 2);
+    assert!(err.is_empty());
+    assert!(out.bytes == expected);
+    assert_eq!(out.flushes, 1);
+    assert!(out.largest_write <= BUFFER);
+
+    for fail_at in [Some(0), Some(BUFFER + 1), Some(expected.len() - 1), None] {
+        let mut out = OutputProbe {
+            fail_at,
+            fail_flush: fail_at.is_none(),
+            ..Default::default()
+        };
+        err.clear();
+        assert_eq!(execute_args(&args, &mut out, &mut err), 5);
+        assert!(out.bytes == expected[..fail_at.unwrap_or(expected.len())]);
+        assert_eq!(out.failures, usize::from(fail_at.is_some()));
+        assert_eq!(out.flushes, usize::from(fail_at.is_none()));
+        let reason = if fail_at.is_some() {
+            "pipe closed"
+        } else {
+            "flush unavailable"
+        };
+        assert_eq!(
+            std::str::from_utf8(&err).unwrap(),
+            format!("headless output failed: {reason}\n")
+        );
+    }
+}
+
+#[test]
+fn v4_acyclic_queries_stop_sharing_after_an_input_edit_or_failed_run() {
+    let f = Fixture::new();
+    let mut r = acyclic_request(&f, json!([]));
     r["queries"] = json!([{"id":"flow","query":{"kind":"results","scope":"flow"}}]);
     let solve = json!({"id":"solve","action":{
         "kind":"run_flow","expected_revision":0,"expected_plan_revision":0
