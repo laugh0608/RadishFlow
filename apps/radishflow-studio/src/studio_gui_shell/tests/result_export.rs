@@ -3,6 +3,26 @@ use super::*;
 mod buttons;
 mod overwrite_dialog;
 
+pub(super) fn result_output_frame(
+    app: &mut ReadyAppState,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+) -> egui::FullOutput {
+    let window = app.platform_host.snapshot().window_model();
+    ctx.run(
+        egui::RawInput {
+            events,
+            focused: true,
+            ..Default::default()
+        },
+        |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                app.render_result_output_actions(ui, &window);
+            });
+        },
+    )
+}
+
 pub(super) fn current_snapshot(
     app: &ReadyAppState,
 ) -> radishflow_studio::StudioGuiWindowSolveSnapshotModel {

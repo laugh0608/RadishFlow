@@ -266,7 +266,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 | 缺目标快照 | `MissingHistorySnapshot::Before` 或 `After` 携带原条目修订 | 保留 `InvalidInput` 及原文，状态不变，原回执仍可接收 |
 | 成功 | 撤销只复制 `before`，重做只复制 `after`。替换流程、推进一次修订、更新编辑时间后移动游标。会话使旧运行资格失效。返回 `ReplayedCommand`，借用历史中的命令并给出文档新修订 | 为原返回类型复制一次命令，使画布交互失效，通知求解会话，清理失去目标的选中与焦点，刷新草稿和运行面板 |
 
-应用层不要求命令实现 `Clone`。回放不追加或修改条目，不覆盖保存基线。后续正式提交才截断重做分支。[确认放弃输入](../../crates/rf-ui/src/state/input_discard.rs)仍在独立的 `AppState` 副本上执行，只有修订实际变化的成功事务才替换原值。见[文档回归](../../crates/rf-app/tests/document.rs)及[复制次数与跨层对照](../devlogs/2026-12/2026-W51.md#2026-12-16-无界面文档历史回放)。
+回放无需 `C: Clone`，不改历史条目和保存基线。正式提交才截断重做分支。[确认放弃输入](../../crates/rf-ui/src/state/input_discard.rs)在 `AppState` 副本上执行，事务成功且修订变化时才替换原值。见[文档回归](../../crates/rf-app/tests/document.rs)及[复制次数与跨层对照](../devlogs/2026-12/2026-W51.md#2026-12-16-无界面文档历史回放)。
 
 ### 文档提交边界
 
@@ -348,4 +348,4 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 - [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
 - [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)共享字段范围与创建身份判断。工作区保留分配与保存。
 - [x] 目录按需索引快照。CLI v3、[v4](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用) 复用当前回执。
-- [ ] 用[双进料清单](#双进料重开回归清单)持续验证默认桌面及纯 CLI 构建。独立构建和共享文档事务只覆盖完整工程会话的一部分。
+- [ ] 持续对照桌面与纯 CLI 的[双进料重开](#双进料重开回归清单)及[停供回放](../topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)，完整会话仍需分项验证。

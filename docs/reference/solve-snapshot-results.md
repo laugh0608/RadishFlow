@@ -143,6 +143,8 @@ H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复
 
 [诊断定位](../../apps/radishflow-studio/src/studio_gui_window_model/result_navigation.rs)另查目标是否存在。[复制与导出](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)另查计划草稿和输出目标，覆盖确认后写盘前再验一次。设备结果和历史步骤继续按各自身份处理。见[无界面回归](../../crates/rf-app/tests/result_query.rs)、[按下后重开或重算](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs)和[历史移出与重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return.rs)。
 
+[分块回流的撤销与重做](../topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)覆盖两种历史。全停失败后，首次成功回放输入就撤下当前失败证据。存在早先的成功快照时只能查到过期来源，否则为 `Missing`。重做恢复相同输入也须重新运行。旧失败可留在运行历史中供查阅。
+
 ## `StreamStateSnapshot` 的稳定语义
 
 单条 `StreamStateSnapshot` 当前稳定包含：

@@ -2,6 +2,8 @@ use super::*;
 use rf_solver::partitioned::{PartitionedFailureKind, ZeroFlowCompositionRule};
 use rf_ui::result_query::ResultStatus;
 
+mod history;
+
 fn set_feed(app: &mut ReadyAppState, stream: &str, flow: f64) {
     app.dispatch_ui_command(format!("inspector.focus_stream:{stream}"));
     let field = format!("stream:{stream}:total_molar_flow_mol_s");

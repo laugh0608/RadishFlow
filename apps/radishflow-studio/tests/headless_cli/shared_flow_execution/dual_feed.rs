@@ -1,9 +1,10 @@
+use super::v4_streams::{self, run_flow_step};
 use super::*;
-use rf_ui::project_query::{ProjectFieldValue, ProjectObjectId, ProjectQuery};
+use rf_ui::project_query::ProjectQuery;
 use rf_ui::result_query::{FlowResultUnavailable, FlowResultView};
 use rf_ui::variable_browser::{
-    ObjectId, ValueSource, ValueState, VariableBrowser, VariableDescriptor, VariableField,
-    VariableSection, VariableValue,
+    ObjectId, ValueSource, ValueState, VariableBrowser, VariableField, VariableSection,
+    VariableValue,
 };
 
 #[path = "dual_feed/rejected_writes.rs"]
@@ -22,29 +23,11 @@ const STREAMS: [&str; 5] = [
 ];
 
 fn assert_stream_queries(app: &AppState, reply: &Value) {
-    let before = app.clone();
-    let browser = VariableBrowser::from_workspace(&app.workspace);
-    let project = ProjectQuery::new(&app.workspace);
     let feed_b =
         app.workspace.document.flowsheet.streams[&"stream-feed-b".into()].total_molar_flow_mol_s;
-    let flow_fields = reply["queries"][0]["value"]["fields"].as_array();
-    assert_eq!(
-        flow_fields.is_some(),
-        app.workspace.flow_result().current_snapshot().is_some()
-    );
-    let stale = rf_ui::stale_snapshot(&app.workspace);
-    let mut checked = 0;
-    for (index, id) in STREAMS.iter().copied().enumerate() {
-        let object = ObjectId::Stream(id.into());
+    let current = latest_snapshot(&app.workspace).is_some();
+    let count = v4_streams::check_streams(app, reply, &STREAMS, |id, rows| {
         let stream = &app.workspace.document.flowsheet.streams[&id.into()];
-        let rows = browser.variables(&object).unwrap();
-        let reference = project.reference(ProjectObjectId::Flow(object));
-        let fields = project.fields(&reference).unwrap();
-        let query = &reply["queries"][index + 1];
-        assert_eq!(query["id"], id);
-        let cli = query["value"].as_array().unwrap();
-        assert_eq!(rows.len(), fields.len());
-        assert_eq!(rows.len(), cli.len());
         let (template, solved_flow) = match id {
             "stream-feed-a" => (false, 2.0),
             "stream-feed-b" => (false, feed_b),
@@ -86,108 +69,24 @@ fn assert_stream_queries(app: &AppState, reply: &Value) {
                 }
             );
         }
-        for ((row, field), json) in rows.iter().zip(&fields).zip(cli) {
-            let ProjectFieldValue::Flow(value) = &field.value else {
-                panic!("expected a flow variable")
-            };
-            assert_eq!(value, row);
-            let single = project.read_field(&reference, &field.field).unwrap();
-            let ProjectFieldValue::Flow(single) = single.value else {
-                panic!("expected a flow variable")
-            };
-            assert_eq!(&single, row);
-            assert_cli_variable(id, row, &json["variable"]);
-            if row.id.section == VariableSection::Results {
-                if let Some(results) = flow_fields {
-                    assert!(results.contains(json), "missing result for {:?}", row.id);
-                    checked += 1;
-                    if row.id.field == VariableField::MolarFlow {
-                        assert_eq!(row.value, Some(VariableValue::Number(solved_flow)));
-                    }
-                } else if let Some(snapshot) = stale {
-                    assert_eq!(row.state, ValueState::Stale);
-                    assert_eq!(row.value, None);
-                    assert_eq!(json["variable"].get("value"), Some(&Value::Null));
-                    assert_eq!(
-                        row.source,
-                        ValueSource::SolveResult {
-                            snapshot: snapshot.id.clone(),
-                            revision: snapshot.document_revision,
-                            sequence: snapshot.sequence,
-                        }
-                    );
-                    checked += 1;
-                } else {
-                    assert_eq!(row.state, ValueState::Missing);
-                    assert_eq!(row.source, ValueSource::NoResult);
-                    assert_eq!(row.value, None);
-                }
-            }
+        if current {
+            let flow = rows
+                .iter()
+                .find(|row| {
+                    row.id.section == VariableSection::Results
+                        && row.id.field == VariableField::MolarFlow
+                })
+                .unwrap();
+            assert_eq!(flow.value, Some(VariableValue::Number(solved_flow)));
         }
+    });
+    if current || rf_ui::stale_snapshot(&app.workspace).is_some() {
+        assert_eq!(count, RESULT_FIELD_COUNT);
     }
-    if stale.is_some() {
-        assert_eq!(checked, RESULT_FIELD_COUNT);
-    } else {
-        assert_eq!(checked, flow_fields.map_or(0, Vec::len));
-    }
-    assert_eq!(app, &before);
-}
-
-fn assert_cli_variable(id: &str, row: &VariableDescriptor, wire: &Value) {
-    assert_eq!(wire["target"]["object"]["stream"], id);
-    let section = match row.id.section {
-        VariableSection::Inputs => "inputs",
-        VariableSection::Results => "results",
-    };
-    assert_eq!(wire["target"]["section"], section);
-    let state = match row.state {
-        ValueState::Valid => "valid",
-        ValueState::Unspecified => "unspecified",
-        ValueState::Missing => "missing",
-        ValueState::Stale => "stale",
-        other => panic!("unexpected state in a fresh process: {other:?}"),
-    };
-    assert_eq!(wire["state"], state);
-
-    assert_eq!(wire["unit"], row.unit_symbol());
-    assert_eq!(wire["writable"], row.write_via.is_some());
-    match row.source {
-        ValueSource::DocumentInput => assert_eq!(wire["source"]["kind"], "document_input"),
-        ValueSource::StreamTemplate => {
-            assert_eq!(wire["source"]["kind"], "stream_template")
-        }
-        ValueSource::NoResult => assert_eq!(wire["source"]["kind"], "no_result"),
-        ValueSource::SolveResult {
-            ref snapshot,
-            revision,
-            sequence,
-        } => {
-            assert_eq!(wire["source"]["kind"], "solve_result");
-            assert_eq!(wire["source"]["snapshot"], snapshot.as_str());
-            assert_eq!(wire["source"]["revision"], revision);
-            assert_eq!(wire["source"]["sequence"], sequence);
-        }
-    }
-    match &row.value {
-        Some(VariableValue::Number(value)) => assert_si_value(wire["value"].as_f64(), Some(*value)),
-        Some(VariableValue::Text(text)) => assert_eq!(wire["value"], text.as_str()),
-        None => assert!(wire["value"].is_null()),
-    }
-}
-
-fn run_flow_step(id: &str, revision: u64) -> Value {
-    json!({"id": id, "action": {"kind": "run_flow",
-           "expected_revision": revision, "expected_plan_revision": 0}})
 }
 
 fn run_request(project: &str, revision: u64, digest: &str) -> Value {
-    let mut queries = vec![json!({"id": "result", "query": {"kind": "results", "scope": "flow"}})];
-    queries.extend(
-        STREAMS.map(
-            |id| json!({"id": id, "query": {"kind": "fields", "target": {"stream":{"id":id}}}}),
-        ),
-    );
-    queries.push(json!({"id": "plan", "query": {"kind": "results", "scope": "flow_plan"}}));
+    let queries = v4_streams::stream_queries(&STREAMS);
     json!({
         "schema_version": 4, "project": project, "queries": queries,
         "expected_project": {"document_id": DOCUMENT, "file_sha256": digest},
@@ -258,54 +157,8 @@ fn assert_run_receipt(
     id: &str,
     code: i32,
 ) {
-    assert_eq!(
-        completion.qualification,
-        app.workspace.flow_execution_qualification()
-    );
-    let step = reply["steps"].as_array().unwrap().last().unwrap();
-    assert_eq!(step["id"], id);
-    assert_eq!(step["execution"], json!({"scope":"request", "step":id}));
-    assert_eq!(step["reception"], "applied");
-    assert_eq!(step["plan_revision"], 0);
-    let terminal = match (code, completion.outcome) {
-        (0, WorkspaceExecutionOutcome::Succeeded) => "succeeded",
-        (4, WorkspaceExecutionOutcome::Failed) => "failed",
-        other => panic!("unexpected CLI exit code and Studio outcome: {other:?}"),
-    };
-    assert_eq!(step["terminal"], terminal);
-    let flow = &reply["queries"][0]["value"];
-    assert_eq!(flow, &step["result"]);
+    v4_streams::assert_run_receipt(app, completion, reply, id, code);
     assert_stream_queries(app, reply);
-    assert_eq!(flow["origin"]["document_id"], DOCUMENT);
-    assert_eq!(flow["origin"]["revision"], app.workspace.document.revision);
-    let cli = &flow["origin"]["execution"];
-    assert_eq!(cli["step"], id);
-    let before = app.clone();
-    for _ in 0..2 {
-        let origin = match app.workspace.flow_result() {
-            FlowResultView::Current { origin, .. } if code == 0 => origin,
-            FlowResultView::Failed { diagnostic, origin } if code == 4 => {
-                assert_eq!(
-                    Some(diagnostic),
-                    app.workspace.solve_session.latest_diagnostic.as_ref()
-                );
-                origin
-            }
-            other => panic!("unexpected Studio result: {other:?}"),
-        };
-        let execution = origin.execution().unwrap();
-        assert_eq!(execution.run_id, completion.run_id);
-        assert!(origin.current_for(&completion.qualification));
-        assert_eq!(
-            cli["plan"]["configuration_sha256"],
-            execution.plan.as_ref().unwrap().configuration_sha256
-        );
-        assert_eq!(
-            cli["package"]["payload_fingerprint"],
-            execution.package.as_ref().unwrap().payload_fingerprint
-        );
-    }
-    assert_eq!(app, &before);
 }
 
 fn assert_dual_feed_balance(
@@ -628,26 +481,11 @@ fn dual_feed_edit_keeps_only_the_original_provenance_until_rerun() {
 }
 
 fn commit_feed_b(app: &mut AppState, flow: f64) -> Option<rf_ui::StreamInspectorDraftCommitResult> {
-    use rf_ui::{InspectorTarget, StreamInspectorDraftField};
-
-    let stream = rf_types::StreamId::new("stream-feed-b");
-    let field = StreamInspectorDraftField::TotalMolarFlowMolS;
-    app.focus_inspector_target(InspectorTarget::Stream(stream.clone()));
-    let draft = app
-        .update_stream_inspector_draft(&stream, field.clone(), format!("{flow} mol/s"))
-        .unwrap();
-    assert_eq!(draft.validation, rf_ui::DraftValidationState::Valid);
-    app.commit_stream_inspector_draft(&stream, field, UNIX_EPOCH)
-        .unwrap()
+    v4_streams::commit_molar_flow(app, "stream-feed-b", flow)
 }
 
 fn write_feed_b(id: &str, revision: u64, flow: f64) -> Value {
-    json!({"id": id, "action": {
-        "kind": "write", "expected_revision": revision,
-        "target": {"object": {"stream": {"id": "stream-feed-b"}},
-                   "section": "inputs", "field": "molar_flow"},
-        "value": flow
-    }})
+    v4_streams::write_molar_flow(id, "stream-feed-b", revision, flow)
 }
 
 fn assert_unchanged_write(f: &Fixture, app: &AppState, request: &Value, reply: &Value) {
@@ -683,38 +521,7 @@ fn assert_stale_after_write(
     revision: u64,
     previous: &WorkspaceRunSummary,
 ) {
-    let steps = reply["steps"].as_array().unwrap();
-    let (write, earlier) = steps.split_last().unwrap();
-    assert_eq!(write["outcome"], "committed");
-    assert_eq!(write["before_revision"], revision - 1);
-    assert_eq!(write["after_revision"], revision);
-    assert_eq!(app.workspace.document.revision, revision);
-    let FlowResultView::Stale {
-        origin: Some(origin),
-        reason: FlowResultUnavailable::InputChanged,
-    } = app.workspace.flow_result()
-    else {
-        panic!("a committed flow change must invalidate the last solve");
-    };
-    assert!(origin.current_for(&previous.qualification));
-    assert_eq!(origin.execution().unwrap().run_id, previous.run_id);
-    let last = earlier
-        .iter()
-        .rfind(|step| step.get("result").is_some())
-        .unwrap();
-    let source = &last["result"]["origin"];
-    let flow = &reply["queries"][0]["value"];
-    assert_eq!(flow["status"], "stale");
-    assert_eq!(flow["reason"], "input_changed");
-    assert!(flow.get("fields").is_none());
-    assert_eq!(flow["origin"]["document_id"], DOCUMENT);
-    assert_eq!(flow["origin"]["revision"], origin.revision());
-    assert_eq!(flow["origin"]["revision"], source["revision"]);
-    assert_eq!(flow["origin"]["execution"]["step"], last["id"]);
-    assert_eq!(
-        flow["origin"]["execution"]["package"],
-        source["execution"]["package"]
-    );
+    v4_streams::assert_stale_after_write(app, reply, revision, previous);
     assert_stream_queries(app, reply);
 }
 

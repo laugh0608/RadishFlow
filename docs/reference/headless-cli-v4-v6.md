@@ -76,6 +76,8 @@ target/debug/radishflow-studio --headless execute examples/automation/restart-re
 
 步骤出错后，原请求内余下的动作不会执行。工程文件仍为修订 0，直接用修订 2 恢复会得到 `record_conflict`，退出 2。恢复请求从头重放前四步，在全停状态直接把 `s-fa` 改到 4 mol/s，再以修订 3 运行 `restored`。产品 4 mol/s，回流 6 mol/s。确认 `origin.execution.step` 为 `restored` 后再读取字段。
 
+若要对照 [Studio 撤销和重做](../topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)，可在新请求中重放停供请求的前四步，再将 `s-fb` 依次写回 3 和 0 mol/s。两次写入的 `expected_revision` 分别为 2 和 3。此时再恢复 `s-fa`，运行使用修订 5。这条路径使用 v4 的显式写入和运行步骤，不传入 Studio 的历史命令或上一请求的运行身份。对照中省去中途失败的运行，保留此前的成功步骤以核对过期来源。
+
 重复查询每次都返回完整内容。v4 只在[当前分块失败证据、运行身份和报错步骤一致](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)时复用失败回执。串联回流的后段若失败，前段已复核的报告只见于 `diagnostic_evidence.completed_blocks`。诊断中的试值不能用于正式结果。
 
 ### 只读取指定运行的结果

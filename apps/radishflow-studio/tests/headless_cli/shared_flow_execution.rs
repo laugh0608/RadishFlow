@@ -14,6 +14,10 @@ use std::time::{Duration, Instant};
 
 #[path = "shared_flow_execution/dual_feed.rs"]
 mod dual_feed;
+#[path = "shared_flow_execution/recycle_history.rs"]
+mod recycle_history;
+#[path = "shared_flow_execution/v4_streams.rs"]
+mod v4_streams;
 
 const PACKAGE: &str = test_support::OFFICIAL_BINARY_HYDROCARBON_PACKAGE_ID;
 const PROJECT: &str = "工程 example.rfproj.json";
