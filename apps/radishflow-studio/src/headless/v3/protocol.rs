@@ -194,7 +194,7 @@ impl StepReceipts {
         self.0.push(Rc::new(receipt));
     }
 
-    pub(super) fn flow_result(&self, index: usize) -> Option<FlowReceipt> {
+    pub(in crate::headless) fn flow_result(&self, index: usize) -> Option<FlowReceipt> {
         let receipt = self.0.get(index)?;
         receipt.get("result")?;
         Some(FlowReceipt(Rc::clone(receipt)))

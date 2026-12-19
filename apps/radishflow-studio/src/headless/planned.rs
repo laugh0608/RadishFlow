@@ -10,7 +10,10 @@ use crate::{
 };
 use old::{
     confirmation::Aliases,
-    protocol::{Code, Failure, Output, Response, Scope, Stage, Status},
+    protocol::{
+        Code, Failure, FlowReceipt, Output, QueryReply, QueryValue, Response, Scope, Stage, Status,
+        StepReceipts,
+    },
     references::{Bindings, Executions},
 };
 use rf_ui::{
@@ -48,7 +51,7 @@ pub(super) fn query_file<P: PlanProtocol>(
     response.project = Some(snapshot);
     let refs = Bindings::default();
     let executions = Executions::default();
-    queries::<P>(&opened, &request.queries, &refs, &executions, response);
+    queries::<P>(&opened, &request.queries, &[], &refs, &executions, response);
     if let StudioProjectOpen::Editable(app) = &opened {
         required_version::<P>(app, response)?;
     }
@@ -189,6 +192,7 @@ pub(super) fn execute_file<P: PlanProtocol>(
     queries::<P>(
         &StudioProjectOpen::Editable(app),
         &request.queries,
+        &request.steps,
         &refs,
         &executions,
         response,
@@ -409,13 +413,50 @@ fn new_action<P: PlanProtocol>(
     receipt["outputs"] = json!(reply.outputs);
     Ok((receipt, None))
 }
+fn current_v4_flow_receipt<P: PlanProtocol>(
+    app: &AppState,
+    executions: &Executions,
+    steps: &[Step<P>],
+    receipts: &StepReceipts,
+) -> Option<FlowReceipt> {
+    use rf_ui::{FlowResultRecord, flow_plan::FlowPlanConfiguration, result_query::FlowResultView};
+
+    if P::VERSION != Plan::VERSION || steps.is_empty() {
+        return None;
+    }
+    let FlowResultView::Current { snapshot, origin } = app.workspace.flow_result() else {
+        return None;
+    };
+    // Only the two v4 plans publish the projections verified for reuse. Acyclic
+    // snapshots are also used by later protocols with different result fields.
+    if !matches!(
+        (app.workspace.flow_plan.current(), snapshot),
+        (FlowPlanConfiguration::Acyclic, FlowResultRecord::Acyclic(_))
+            | (
+                FlowPlanConfiguration::Partitioned(_),
+                FlowResultRecord::Partitioned(_)
+            )
+    ) {
+        return None;
+    }
+    let run = origin.execution()?;
+    let id = executions.step(&crate::StudioRunId::Flow(run.run_id.clone()))?;
+    let index = steps.iter().position(|step| {
+        step.id == id && matches!(step.action, Action::New(NewAction::RunFlow { .. }))
+    })?;
+    receipts.flow_result(index)
+}
+
 fn queries<P: PlanProtocol>(
     opened: &StudioProjectOpen,
     queries: &[Query],
+    steps: &[Step<P>],
     refs: &Bindings,
     executions: &Executions,
     response: &mut Response,
 ) {
+    // The workspace and published steps are immutable throughout this query batch.
+    let current = std::cell::OnceCell::new();
     for query in queries {
         let result = match opened {
             StudioProjectOpen::Editable(app) => match &query.query {
@@ -427,6 +468,16 @@ fn queries<P: PlanProtocol>(
                     Ok(actions)
                 },
                 QueryKind::Legacy(old::protocol::QueryKind::Results { scope: Scope::Flow }) => {
+                    if let Some(receipt) = current.get_or_init(|| {
+                        current_v4_flow_receipt(app, executions, steps, &response.steps)
+                    }) {
+                        response.queries.push(QueryReply {
+                            id: query.id.clone(),
+                            value: Some(QueryValue::StepResult(receipt.clone())),
+                            error: None,
+                        });
+                        continue;
+                    }
                     P::flow(app, executions)
                 }
                 QueryKind::Legacy(old::protocol::QueryKind::Actions { scope }) => {
@@ -453,20 +504,7 @@ fn queries<P: PlanProtocol>(
                 json!({"read_only":true,"document_id":project.metadata().document_id.as_str(),"project_schema_version":project.schema_version(),"reasons":project.reason_summary()}),
             ),
         };
-        let (value, error) = match result {
-            Ok(v) => (Some(v), None),
-            Err(mut e) => {
-                e.stage = Stage::Query;
-                e.query_id = Some(query.id.clone());
-                response.fail(e.clone());
-                (None, Some(e))
-            }
-        };
-        response.queries.push(old::protocol::QueryReply {
-            id: query.id.clone(),
-            value: value.map(old::protocol::QueryValue::Owned),
-            error,
-        });
+        old::query::push_reply(&query.id, result, response);
     }
 }
 

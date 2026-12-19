@@ -31,6 +31,93 @@ pub(super) fn resources(f: &Fixture) -> Value {
     rf_store::write_auth_cache_index(f.0.join("index.json"), &index).unwrap();
     json!({"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}})
 }
+
+#[test]
+fn v4_acyclic_queries_stop_sharing_after_an_input_edit_or_failed_run() {
+    let f = Fixture::new();
+    let project = serde_json::from_str(include_str!(
+        "../../../../../examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json"
+    ))
+    .unwrap();
+    let mut r = request(&f, &project, json!([]));
+    r["flow_resources"] = resources(&f);
+    r["queries"] = json!([{"id":"flow","query":{"kind":"results","scope":"flow"}}]);
+    let solve = json!({"id":"solve","action":{
+        "kind":"run_flow","expected_revision":0,"expected_plan_revision":0
+    }});
+    let lower = json!({"id":"lower","action":{
+        "kind":"write","expected_revision":0,"value":85000.0,
+        "target":{"object":{"unit":{"id":"feed-1"}},"section":"inputs","field":"outlet_pressure"}
+    }});
+    let rerun = json!({"id":"again","action":{
+        "kind":"run_flow","expected_revision":1,"expected_plan_revision":0
+    }});
+    for (steps, status) in [
+        (json!([solve]), "current"),
+        (json!([solve, lower]), "stale"),
+        (json!([solve, lower, rerun]), "failed"),
+    ] {
+        r["steps"] = steps;
+        let mut response = Response::default();
+        execute::file(&f.write("execute.json", &r), &mut response).unwrap();
+        let shared = matches!(response.queries[0].value, Some(QueryValue::StepResult(_)));
+        assert_eq!(shared, status == "current");
+        let wire = serde_json::to_value(&response).unwrap();
+        assert_eq!(wire["steps"][0]["result"]["status"], "current");
+        let result = &wire["queries"][0]["value"];
+        assert_eq!(result["status"], status);
+        assert_eq!(result["fields"].is_array(), shared);
+        if status == "failed" {
+            assert_eq!(wire["error"]["step_id"], "again");
+            assert_eq!(result, &wire["steps"][2]["result"]);
+        }
+    }
+}
+
+#[test]
+fn only_v4_shares_current_receipts_in_the_planned_dispatcher() {
+    let f = Fixture::new();
+    let project = recycle_project(&f, 0.6);
+    let mut r = request(
+        &f,
+        &project,
+        json!([{"id":"solve","action":{
+            "kind":"run_flow","expected_revision":project["document"]["revision"],"expected_plan_revision":0
+        }}]),
+    );
+    r["flow_resources"] = resources(&f);
+    r["queries"] = json!([
+        {"id":"a","query":{"kind":"results","scope":"flow"}},
+        {"id":"plan","query":{"kind":"results","scope":"flow_plan"}},
+        {"id":"b","query":{"kind":"results","scope":"flow"}}
+    ]);
+    for version in [4, 5, 6, 7, 10, 11, 12, 16] {
+        r["schema_version"] = json!(version);
+        let mut response = Response::default();
+        execute::file(&f.write("execute.json", &r), &mut response).unwrap();
+        assert!(response.error.is_none(), "v{version}: {:?}", response.error);
+        assert!(matches!(
+            response.queries[1].value,
+            Some(QueryValue::Owned(_))
+        ));
+        for index in [0, 2] {
+            assert_eq!(
+                matches!(
+                    response.queries[index].value,
+                    Some(QueryValue::StepResult(_))
+                ),
+                version == 4,
+                "v{version}"
+            );
+        }
+        let wire = serde_json::to_value(&response).unwrap();
+        let result = &wire["steps"][0]["result"];
+        assert_eq!(result["execution_kind"], "partitioned_sm");
+        assert_eq!(wire["queries"][0]["value"], *result);
+        assert_eq!(wire["queries"][2]["value"], *result);
+    }
+}
+
 #[test]
 fn v4_real_recycle_keeps_file_identity_and_returns_typed_verified_blocks() {
     let f = Fixture::new();

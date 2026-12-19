@@ -290,7 +290,7 @@ GUI 调用入口根据当前只读视图拒绝编辑与运行事件，不能仅�
 ## 接下来事项
 
 1. VB2 组合约束和字段按工程另审，缩放、读屏与跨平台按原节点补验。[单值键盘](variable-browser/single-value-editing.md#实现与验收状态2026-11-13) · [批量验收](../architecture/designs/reviews/2026-11-14-vb2-penpot/README.md#首片验收)
-2. 大目录按需索引快照，按对象读取可见字段。核查[CLI v4 结果复用](variable-browser/stable-references.md#接下来的事项)。VB3 扩展仍由实际调用方触发。
+2. 大目录按需索引快照，按对象读取可见字段。[CLI v4 已复用当前回执](variable-browser/stable-references.md#cli-v4-请求内结果复用)。VB3 扩展仍由实际调用方触发。
 3. 保留 D03 / D04 源稿与 PNG，暂停补主稿。[新交互评审](../architecture/studio-ui-topic-plan.md#设计工具与文档规则)
 
 ## AF4c 新版 CLI 契约（2026-10-26，已确认）
