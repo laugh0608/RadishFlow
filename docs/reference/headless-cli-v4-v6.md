@@ -74,6 +74,22 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 
 步骤回执只说明运行当时的状态。如需判断所有动作完成后哪些结果仍然有效，保留 `results / flow` 查询。尤其在运行后编辑输入、更改计划或再次运行时，不能凭先前的成功回执认定结果仍然有效。
 
+### 改回进料流量与复算
+
+在[双进料示例的测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)中，A 和 B 分别为 2、3 mol/s。下表按一个 v4 `execute` 请求的步骤顺序列出结果。要观察中间状态，只发送到该步为止的步骤，再读末尾的 `queries`。计划修订始终为 0。
+
+| 最后一步 | 内存修订 | `results / flow` | 结果来源与混合出口 |
+| --- | ---: | --- | --- |
+| 初次运行 `initial` | 2 | `current` | `initial`，序号 1，5 mol/s |
+| 把 B 写为 7 mol/s | 3 | `stale` | `initial`，无当前值 |
+| 复算 `higher` | 3 | `current` | `higher`，序号 2，9 mol/s |
+| 把 B 改回 3 mol/s | 4 | `stale` | `higher`，无当前值 |
+| 复算 `restored` | 4 | `current` | `restored`，序号 3，5 mol/s |
+
+改回原值也会提交变更。复算前 `reason=input_changed`，流程查询不提供 `fields`。单独查询流股的 `fields` 时，旧结果行保留快照、修订和序号，状态为 `stale`，值为 `null`。重复写入当前值则返回 `unchanged`，修订和结果状态都不变。
+
+`project.flow_revision` 仍是文件入口修订 2。写入后看该步的 `after_revision`，运行来源看 `result.origin` 和字段的 `variable.source`。若跳过 `higher`，改回后仍须复算，最终序号为 2。详见[请求内编辑对照](../topics/variable-browser/stable-references.md#双进料请求内编辑与复算)。
+
 ### 闪蒸后混合的无回路结果
 
 [工程 v2 示例](../../examples/flowsheets/feed-flash-mixer-binary-hydrocarbon.rfproj.json)使用默认无回路计划。[CLI v4 请求模板](../../examples/automation/run-feed-flash-mixer-v4.request.template.json)指定工程修订 2、计划修订 0。复制模板，将 `flow_resources` 指向有效的二元烃 Lite 缓存和索引。相对路径以请求文件所在目录为准。对照另存的文件时，用 `query` 获取该文件的工程身份、原始字节 SHA-256 和修订，再更新请求。
