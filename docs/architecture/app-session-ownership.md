@@ -209,16 +209,16 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 | 变化 | 旧离开确认 | 旧流程回执首次提交 |
 | --- | --- | --- |
 | 同路径重开，文档 ID 与修订相同 | 成功换入后清除，旧会话的检查点也不匹配 | `DifferentSession`，新会话的待接收任务不受影响 |
-| 正式编辑或撤销重做 | 正式输入身份或修订变化即失效 | `InputChanged`，两条分支即使修订相同也分别核对输入身份 |
+| 正式编辑或撤销重做 | 正式输入身份或修订变化即失效 | `InputChanged`，[同修订分支](../topics/variable-browser/stable-references.md#分块回流的同修订分支)分别核对输入身份 |
 | 应用不同计划或撤销恢复旧计划 | 已应用计划代次更新，确认失效 | `PlanChanged`，优先于同时发生的接收撤销 |
 | 检查器草稿、计划草稿、显示事务或关注清单变化 | 对应检查点改变时失效 | 这些变化本身不撤销正式运行资格。结果显示与导出仍有各自的草稿保护 |
 | 另存改变路径或保存推进基线 | 依新基线复核 | 保持原会话和正式输入资格 |
 | 仅撤销接收资格 | 其他字段相同则保留 | `AcceptanceRevoked`，既有合格快照不因撤销本身被删除 |
 | 相同输入与计划登记更新的运行 | 其他字段相同则保留 | `Superseded`，旧回执不清新任务 |
 
-[计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只比较会话、文档 ID 和已应用计划代次。文档修订由输入检查点另行核对。`same_input` 在同会话上还比较输入身份与修订，完整运行资格再包含接收代次，`FlowExecutionQualification` 另含计划代次。事务克隆沿用身份，独立打开创建新工作区。`reset_flow_run_session` 只重置流程接收和结果，不能承担工程重开。
+[计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只核对会话、文档 ID 和已应用计划代次。输入检查点另验修订。`FlowRunQualification::same_input` 比较会话、文档 ID、输入身份和修订，完整资格还验接收代次，`FlowExecutionQualification` 再验计划代次。副本沿用身份，独立打开须新建工作区。`reset_flow_run_session` 仅重置流程接收和结果。
 
-[接收](../../crates/rf-app/src/flow_run.rs)先拒绝已处理的回执（`AlreadySettled`），首次处置即消费，依次核对会话和文档、输入和修订、计划代次、接收代次、待接收运行 ID。只有通过才清除对应待接收项。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
+[接收](../../crates/rf-app/src/flow_run.rs)按会话和文档、输入和修订、计划代次、接收代次、待接收运行 ID 依次核对。仅通过时清除待接收项。首次处置即消费，重复提交直接报 `AlreadySettled`。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
 
 ### 第二批实施边界
 
@@ -285,12 +285,12 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ### 放弃确认需要识别会话和分支
 
-[旧接口的五组对照](../devlogs/2026-12/2026-W51.md#2026-12-16-下一批应用层迁移评审)发现，不同工作区和事务副本可能具有相同文档 ID、修订和字段代次。现在由 [rf-app](../../crates/rf-app/src/input_version.rs) 提供两种只在进程内有效的版本。
+[不同工作区与事务副本](../devlogs/2026-12/2026-W51.md#2026-12-16-下一批应用层迁移评审)可有相同文档 ID、修订和字段代次。[rf-app](../../crates/rf-app/src/input_version.rs) 提供两种进程内版本。
 
 - `DocumentInputVersion` 同时比较会话、文档 ID、正式输入身份和修订。[运行资格](../../crates/rf-app/src/flow_run.rs)的 `same_input` 使用同一规则。仅撤销运行接收资格不会使编辑确认失效。
 - `NumericEditVersion` 保存字段代次及独立身份。开始编辑或[推进代次](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)时产生新身份。未改动的副本沿用原版。两个副本分别编辑，即使文本和代次相同也须重新确认。撤销回相同文本不能恢复旧确认。控件事件仍以本地代次寻址。
 
-[放弃确认](../../crates/rf-ui/src/state/input_discard.rs)、完整离开检查和保存预览都用 `WorkspaceState::input_edit_checkpoint()`。原 `InputEditCheckpoint::capture(document_id, revision, fields)` 仍可比较独立快照，缺少会话身份，不能匹配工作区或授权放弃。[批量流量预检](../../crates/rf-ui/src/state/numeric_edit/feed_molar_flow_batch.rs)只核对正式输入、所选变量的范围、顺序与对应编辑版本。
+[放弃确认](../../crates/rf-ui/src/state/input_discard.rs)、离开检查和保存预览使用 `WorkspaceState::input_edit_checkpoint()`。`InputEditCheckpoint::capture` 只供独立快照比较，缺少会话身份，不能匹配工作区或授权放弃。[批量流量预检](../../crates/rf-ui/src/state/numeric_edit/feed_molar_flow_batch.rs)只核对正式输入、所选变量的范围、顺序与对应编辑版本。
 
 工作区负责解析字段、放弃范围和失败回滚。[Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)另验删除目标与修复依据。[保存预览](../../apps/radishflow-studio/src/document_lifecycle_driver/object_identities.rs)在写盘前拒绝另一分支的同代次数值编辑。离开检查另验计划、设备、呈现、清单和保存基线。
 

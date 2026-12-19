@@ -109,7 +109,7 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- [macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-19-分块回流失败后的撤销与重做)全仓 2,809 项、纯 CLI 1,055 项通过，另验 1 项通过。
+- [macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-19-分块回流的同修订分支)全仓 2,816 项、纯 CLI 1,060 项通过，另验 1 项通过。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制

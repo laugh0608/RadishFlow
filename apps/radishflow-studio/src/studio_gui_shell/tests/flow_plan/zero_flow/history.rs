@@ -9,6 +9,8 @@ use radishflow_studio::{
 };
 use rf_ui::{RunStatus, SimulationMode, result_query::FlowResultUnavailable};
 
+mod branches;
+
 fn output_buttons(app: &mut ReadyAppState, ctx: &egui::Context, enabled: bool) -> [NodeId; 2] {
     let frame = result_output_frame(app, ctx, vec![]);
     let tree = frame.platform_output.accesskit_update.unwrap();

@@ -1,10 +1,13 @@
 use super::v4_streams::*;
 use super::*;
-use radishflow_studio::FlowResultReview;
-use rf_ui::project_query::{ProjectQuery, ProjectQueryError};
+use radishflow_studio::{FlowResultGuard, FlowResultReview};
+use rf_ui::project_query::{ProjectInputContext, ProjectQuery, ProjectQueryError};
 use rf_ui::result_query::{FlowResultUnavailable, FlowResultView};
 use rf_ui::variable_browser::{ValueSource, ValueState, VariableSection};
 use rf_ui::{DiagnosticSeverity, DocumentHistoryDirection};
+
+#[path = "recycle_history/branches.rs"]
+mod branches;
 
 const PROJECT_BYTES: &[u8] = include_bytes!(
     "../../../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"
@@ -22,16 +25,15 @@ const STREAMS: [&str; 7] = [
 ];
 const NO_FEED: &str = "solver.partitioned.nonpositive_fresh_flow";
 
-struct RecycleSession {
-    fixture: Fixture,
+struct RecycleSession<'a> {
+    fixture: &'a Fixture,
     owner: WorkspaceRunOwner,
     app: AppState,
     steps: Vec<Value>,
 }
 
-impl RecycleSession {
-    fn new() -> Self {
-        let fixture = Fixture::new();
+impl<'a> RecycleSession<'a> {
+    fn new(fixture: &'a Fixture) -> Self {
         let path = fixture.root.join(PROJECT);
         fs::write(&path, PROJECT_BYTES).unwrap();
         let app = load_project_app_state(&path).unwrap();
@@ -141,7 +143,7 @@ impl RecycleSession {
 
     fn solve(&mut self, id: &str, expected_sequence: Option<u64>) -> WorkspaceRunSummary {
         let revision = self.app.workspace.document.revision;
-        let summary = run_studio_worker(&self.fixture, &mut self.owner, &mut self.app);
+        let summary = run_studio_worker(self.fixture, &mut self.owner, &mut self.app);
         self.steps.push(run_flow_step(id, revision));
         let code = if expected_sequence.is_some() { 0 } else { 4 };
         let reply = self.replay(code);
@@ -224,6 +226,12 @@ fn check_recycle_fields(app: &AppState, reply: &Value) {
         assert!(flow.get("diagnostic").is_none());
         assert!(flow.get("diagnostic_evidence").is_none());
     }
+    let solved = snapshot.map(|record| {
+        let FlowResultRecord::Partitioned(s) = record else {
+            panic!("expected a fixed-temperature recycle snapshot")
+        };
+        &s.result.streams
+    });
     let count = check_streams(app, reply, &STREAMS, |id, rows| {
         let results: Vec<_> = rows
             .iter()
@@ -231,12 +239,7 @@ fn check_recycle_fields(app: &AppState, reply: &Value) {
             .collect();
         // Phase fields belong to the last successful solve, even when the
         // current inputs put a different feed back into service.
-        let with_phase = snapshot.is_some_and(|s| {
-            let FlowResultRecord::Partitioned(snapshot) = s else {
-                unreachable!()
-            };
-            !snapshot.result.streams[&id.into()].phases.is_empty()
-        });
+        let with_phase = solved.is_some_and(|streams| !streams[&id.into()].phases.is_empty());
         assert_eq!(results.len(), if with_phase { 9 } else { 5 }, "{id}");
         if let Some(s) = current {
             for row in results {
@@ -253,15 +256,15 @@ fn check_recycle_fields(app: &AppState, reply: &Value) {
             }
         }
     });
-    assert_eq!(
-        count,
-        match snapshot.map(|s| s.document_revision) {
-            None => 35,
-            Some(0) => 63,
-            Some(1 | 3 | 5) => 59,
-            other => panic!("unexpected snapshot revision {other:?}"),
-        }
-    );
+    // Two different inputs can have the same revision and snapshot name.
+    // Only the supplying feeds of the referenced run have phase fields.
+    let expected = solved.map_or(35, |streams| {
+        let both = ["s-fa", "s-fb"]
+            .iter()
+            .all(|id| streams[&(*id).into()].total_molar_flow_mol_s > 0.0);
+        if both { 63 } else { 59 }
+    });
+    assert_eq!(count, expected);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -287,12 +290,22 @@ fn solving_after_undo_keeps_redo_and_replaces_the_previous_source() {
     check_history("s-fb", "s-fa", RunHistory::RerunAfterUndo);
 }
 
-fn check_history(first: &str, second: &str, history: RunHistory) {
-    let with_history = history != RunHistory::NoPriorSuccess;
-    let mut session = RecycleSession::new();
+struct UndoneStop {
+    command: rf_ui::DocumentCommand,
+    stopped_context: ProjectInputContext,
+    previous: Option<WorkspaceRunSummary>,
+    failure: WorkspaceRunSummary,
+    failed: FlowResultGuard,
+}
+
+fn stop_and_undo(
+    session: &mut RecycleSession<'_>,
+    first: &str,
+    second: &str,
+    with_history: bool,
+) -> UndoneStop {
     let feed =
         session.app.workspace.document.flowsheet.streams[&second.into()].total_molar_flow_mol_s;
-    let plan = session.app.workspace.flow_plan.clone();
     if with_history {
         session.solve("both", Some(1));
     }
@@ -301,7 +314,7 @@ fn check_history(first: &str, second: &str, history: RunHistory) {
     session
         .steps
         .push(write_molar_flow("stop_first", first, 0, 0.0));
-    let mut previous = with_history.then(|| session.solve("single", Some(2)));
+    let previous = with_history.then(|| session.solve("single", Some(2)));
     let single_context = ProjectQuery::new(&session.app.workspace).input_context();
 
     let stop = commit_molar_flow(&mut session.app, second, 0.0).unwrap();
@@ -313,7 +326,7 @@ fn check_history(first: &str, second: &str, history: RunHistory) {
         .guard
         .unwrap();
     assert!(failed.is_current_failure(&session.app.workspace));
-    let mut successes = if with_history { 2 } else { 0 };
+    let successes = if with_history { 2 } else { 0 };
     assert_eq!(session.app.workspace.snapshot_history.len(), successes);
 
     let undo = session
@@ -331,6 +344,29 @@ fn check_history(first: &str, second: &str, history: RunHistory) {
     assert!(!failed.is_current_failure(&session.app.workspace));
     session.check_write("revert", second, feed, previous.as_ref());
 
+    assert!(session.app.workspace.command_history.can_redo());
+    UndoneStop {
+        command: stop.command,
+        stopped_context,
+        previous,
+        failure,
+        failed,
+    }
+}
+
+fn check_history(first: &str, second: &str, history: RunHistory) {
+    let fixture = Fixture::new();
+    let mut session = RecycleSession::new(&fixture);
+    let plan = session.app.workspace.flow_plan.clone();
+    let with_history = history != RunHistory::NoPriorSuccess;
+    let UndoneStop {
+        command,
+        stopped_context,
+        mut previous,
+        failure,
+        failed,
+    } = stop_and_undo(&mut session, first, second, with_history);
+    let mut successes = if with_history { 2 } else { 0 };
     if history == RunHistory::RerunAfterUndo {
         let recomputed = session.solve("recomputed", Some(3));
         assert_ne!(recomputed.run_id, previous.unwrap().run_id);
@@ -345,7 +381,7 @@ fn check_history(first: &str, second: &str, history: RunHistory) {
         .unwrap();
     assert_eq!(redo.direction, DocumentHistoryDirection::Redo);
     assert_eq!(redo.revision, 4);
-    assert_eq!(redo.command, stop.command);
+    assert_eq!(redo.command, command);
     assert!(matches!(
         ProjectQuery::with_context(&session.app.workspace, &stopped_context),
         Err(ProjectQueryError::InputContextChanged)
