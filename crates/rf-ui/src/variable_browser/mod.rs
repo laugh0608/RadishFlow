@@ -39,6 +39,15 @@ impl<'a> VariableBrowser<'a> {
         }
     }
 
+    pub(crate) fn for_catalog(self) -> Self {
+        Self {
+            document: self.document,
+            results: self
+                .results
+                .for_catalog(self.document.flowsheet.streams.len()),
+        }
+    }
+
     /// Snapshots must come from the same workspace as the document.
     /// Revision filtering prevents stale values being presented as current; it is not a
     /// cross-workspace identity check for legacy snapshots that have no recorded origin.

@@ -1,6 +1,7 @@
 //! Numeric stream variables in SI. Only qualified results expose numbers.
 //! Hosts keep the solver payloads, display units and edit controls.
 
+use std::collections::HashMap;
 use std::ops::Deref;
 
 use crate::result_query::FlowResultView;
@@ -61,6 +62,21 @@ pub trait StreamSnapshot: SolveSnapshotMetadata {
         &self,
         id: &StreamId,
     ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>>;
+
+    /// Bulk traversal may index positions within this immutable snapshot.
+    /// An index must select the same first match as stream(), including duplicates.
+    fn stream_positions(&self, _expected_lookups: usize) -> Option<HashMap<&StreamId, usize>> {
+        None
+    }
+
+    /// Resolve a position from stream_positions() on the same snapshot.
+    fn stream_at(
+        &self,
+        id: &StreamId,
+        _position: usize,
+    ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>> {
+        self.stream(id)
+    }
 }
 
 impl FlowsheetDocument {
@@ -142,7 +158,10 @@ impl FlowsheetDocument {
 }
 
 /// Only the query can inspect a stale snapshot, to retain field names and provenance.
-pub struct StreamResults<'a, S>(ResultSelection<'a, S>);
+pub struct StreamResults<'a, S> {
+    selection: ResultSelection<'a, S>,
+    positions: Option<HashMap<&'a StreamId, usize>>,
+}
 
 enum ResultSelection<'a, S> {
     Current(&'a S),
@@ -151,11 +170,26 @@ enum ResultSelection<'a, S> {
 }
 
 impl<'a, S: StreamSnapshot> StreamResults<'a, S> {
+    fn new(selection: ResultSelection<'a, S>) -> Self {
+        Self {
+            selection,
+            positions: None,
+        }
+    }
+
+    /// Prepare repeated reads only after qualifying the active or stale snapshot.
+    pub fn for_catalog(mut self, expected_lookups: usize) -> Self {
+        self.positions = self
+            .snapshot()
+            .and_then(|snapshot| snapshot.stream_positions(expected_lookups));
+        self
+    }
+
     pub fn from_view<R: Deref<Target = S>, D>(
         view: FlowResultView<'a, R, D>,
         stale: impl FnOnce() -> Option<&'a R>,
     ) -> Self {
-        Self(match view {
+        Self::new(match view {
             FlowResultView::Current { snapshot, .. } => ResultSelection::Current(snapshot),
             FlowResultView::Stale { .. } => {
                 stale().map_or(ResultSelection::Missing, |s| ResultSelection::Stale(s))
@@ -170,9 +204,9 @@ impl<'a, S: StreamSnapshot> StreamResults<'a, S> {
     /// from the same session as the document.
     pub fn from_snapshots(revision: u64, current: Option<&'a S>, stale: Option<&'a S>) -> Self {
         if let Some(s) = current.filter(|s| s.document_revision() == revision) {
-            return Self(ResultSelection::Current(s));
+            return Self::new(ResultSelection::Current(s));
         }
-        Self(
+        Self::new(
             stale
                 .filter(|s| s.document_revision() != revision)
                 .or(current)
@@ -180,8 +214,8 @@ impl<'a, S: StreamSnapshot> StreamResults<'a, S> {
         )
     }
 
-    fn snapshot(&self) -> Option<&S> {
-        match self.0 {
+    fn snapshot(&self) -> Option<&'a S> {
+        match self.selection {
             ResultSelection::Current(s) | ResultSelection::Stale(s) => Some(s),
             ResultSelection::Missing => None,
         }
@@ -203,7 +237,9 @@ impl<'a, S: StreamSnapshot> StreamResults<'a, S> {
         self.visit_fields(document, id, |field, number| {
             let value = match number() {
                 None => StreamValue::Missing,
-                Some(n) if matches!(self.0, ResultSelection::Current(_)) => StreamValue::Number(n),
+                Some(n) if matches!(self.selection, ResultSelection::Current(_)) => {
+                    StreamValue::Number(n)
+                }
                 Some(_) => StreamValue::Stale,
             };
             emit(field, value, source.clone());
@@ -215,43 +251,58 @@ impl<'a, S: StreamSnapshot> StreamResults<'a, S> {
         &self,
         document: &FlowsheetDocument,
         id: &StreamId,
-        mut emit: impl FnMut(StreamField<'_>, &dyn Fn() -> Option<f64>),
+        emit: impl FnMut(StreamField<'_>, &dyn Fn() -> Option<f64>),
     ) {
-        let stream = self.snapshot().and_then(|s| s.stream(id));
-        let values = stream.as_ref();
-        emit(StreamField::Temperature, &|| {
-            values.map(|s| s.temperature_k)
-        });
-        emit(StreamField::Pressure, &|| values.map(|s| s.pressure_pa));
-        emit(StreamField::MolarFlow, &|| {
-            values.map(|s| s.total_molar_flow_mol_s)
-        });
-        for component in document.flowsheet.components.keys() {
-            emit(StreamField::MoleFraction(component.as_str()), &|| {
-                values?
-                    .overall_mole_fractions
-                    .iter()
-                    .find(|(c, _)| c == component.as_str())
-                    .map(|(_, v)| *v)
-            });
+        if let Some(index) = &self.positions {
+            let stream = self
+                .snapshot()
+                .and_then(|s| s.stream_at(id, *index.get(id)?));
+            emit_result_fields(document, stream, emit);
+        } else {
+            let stream = self.snapshot().and_then(|s| s.stream(id));
+            emit_result_fields(document, stream, emit);
         }
-        if let Some(stream) = stream {
-            for phase in stream.phases {
-                emit(StreamField::PhaseFraction(phase.label), &|| {
-                    Some(phase.phase_fraction)
-                });
-                emit(StreamField::PhaseMolarEnthalpy(phase.label), &|| {
-                    phase.molar_enthalpy_j_per_mol
-                });
-                for (component, value) in phase.composition {
-                    emit(
-                        StreamField::PhaseMoleFraction {
-                            phase: phase.label,
-                            component,
-                        },
-                        &|| Some(*value),
-                    );
-                }
+    }
+}
+
+fn emit_result_fields<'a>(
+    document: &FlowsheetDocument,
+    stream: Option<StreamResultRef<'a, impl Iterator<Item = PhaseResultRef<'a>>>>,
+    mut emit: impl FnMut(StreamField<'_>, &dyn Fn() -> Option<f64>),
+) {
+    let values = stream.as_ref();
+    emit(StreamField::Temperature, &|| {
+        values.map(|s| s.temperature_k)
+    });
+    emit(StreamField::Pressure, &|| values.map(|s| s.pressure_pa));
+    emit(StreamField::MolarFlow, &|| {
+        values.map(|s| s.total_molar_flow_mol_s)
+    });
+    for component in document.flowsheet.components.keys() {
+        emit(StreamField::MoleFraction(component.as_str()), &|| {
+            values?
+                .overall_mole_fractions
+                .iter()
+                .find(|(c, _)| c == component.as_str())
+                .map(|(_, v)| *v)
+        });
+    }
+    if let Some(stream) = stream {
+        for phase in stream.phases {
+            emit(StreamField::PhaseFraction(phase.label), &|| {
+                Some(phase.phase_fraction)
+            });
+            emit(StreamField::PhaseMolarEnthalpy(phase.label), &|| {
+                phase.molar_enthalpy_j_per_mol
+            });
+            for (component, value) in phase.composition {
+                emit(
+                    StreamField::PhaseMoleFraction {
+                        phase: phase.label,
+                        component,
+                    },
+                    &|| Some(*value),
+                );
             }
         }
     }

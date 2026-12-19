@@ -1,3 +1,5 @@
+mod stream_lookup;
+
 use super::*;
 use crate::engineering::{
     EngineeringCommand, EngineeringInputs, EngineeringSession, EquipmentResultStatus,

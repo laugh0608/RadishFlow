@@ -98,12 +98,12 @@ fn engineering_fields(record: ProjectRecord<'_>) -> Vec<ProjectFieldMetadata> {
 }
 
 impl<'a> ProjectQuery<'a> {
-    /// Enumerate in the same order as objects() and fields(). Template bindings
-    /// are collected once for this traversal, never retained across changes.
+    /// Enumerate in the same order as objects() and fields(). The template
+    /// bindings and any snapshot index live only for this traversal.
     pub fn field_catalog(
         &self,
     ) -> impl Iterator<Item = (ProjectObjectDescriptor, Vec<ProjectFieldMetadata>)> + '_ {
-        let browser = self.flow_variables();
+        let browser = self.flow_variables().for_catalog();
         let templates: std::collections::HashSet<_> =
             self.workspace.document.stream_template_ids().collect();
         self.objects().into_iter().map(move |object| {

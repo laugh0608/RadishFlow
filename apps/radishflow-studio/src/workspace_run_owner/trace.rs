@@ -519,26 +519,7 @@ mod tests {
             thermo: context.thermo(),
             flash_solver: context.tp_flash(),
         };
-        let source = rf_store::parse_project_file_json(include_str!(
-            "../../../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json"
-        ))
-        .unwrap()
-        .document
-        .flowsheet;
-        let feed = &source.units[&UnitId::new("feed-a")];
-        let feed_stream = &source.streams[&StreamId::new("stream-feed-a")];
-        let mut flow = source.clone();
-        flow.units.clear();
-        flow.streams.clear();
-        for index in 1..=4_096 {
-            let mut unit = feed.clone();
-            let mut stream = feed_stream.clone();
-            unit.id = format!("feed-{index:04}").into();
-            stream.id = format!("stream-{index:04}").into();
-            unit.ports[0].stream_id = Some(stream.id.clone());
-            flow.units.insert(unit.id.clone(), unit);
-            flow.streams.insert(stream.id.clone(), stream);
-        }
+        let flow = super::super::tests::independent_feeds(4_096);
         let mut measurements = [Vec::new(), Vec::new()];
         let mut payload_upper_bound = 0;
         for attempt in 0..=8 {
