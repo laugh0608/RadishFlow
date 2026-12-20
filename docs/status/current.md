@@ -8,13 +8,13 @@
 
 ## 当前结论
 
-- 2026-12-14 确定[宽底座优先](../architecture/overview.md#2026-12-14-底座重构与路线决策)。先核查资料并抽离无界面 `rf-app`，再贯通公开真实物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。
-- 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标不表示已实现。
+- 2026-12-14 确定[宽底座优先](../architecture/overview.md#2026-12-14-底座重构与路线决策)。先核查资料并抽离无界面 `rf-app`，再贯通公开物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。
+- 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标未实现。
 - 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
-- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已有实现，进展见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
+- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已实现，详见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
-- 新交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
-- 当前尚未进入正式 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
+- 交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
+- 尚未进入 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
 
 ## 当前开发范围与优先级
 
@@ -34,7 +34,7 @@
 
 ### 最近进展
 
-- 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替物性参数。公开与商用须逐件审阅。[W51](../devlogs/2026-12/2026-W51.md)
+- 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替参数。公开与商用须逐件审阅。[W51](../devlogs/2026-12/2026-W51.md)
 - [PR #24](https://github.com/laugh0608/RadishFlow/pull/24) 以 `7457ceb6` 合入 `master`，已快进回灌并推送 `dev`。
 - AF4／AF5 已验 macOS 回路定位、复算与运行号、快照更换时的复制和导出，以及独立物料诊断返回与复制。
 - macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
@@ -72,13 +72,13 @@
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 
-- macOS 已验 v4 清单保存、VB2 双进料重选及 CLI v12 复算。VB3 CLI 只读首片已验，后续衔接 AF4，Q1 暂缓。
+- macOS 已验 v4 清单保存、VB2 双进料重选及 CLI v12 复算。VB3 CLI 只读首片已验，衔接 AF4，Q1 暂缓。
 
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
 ### 后续事项
 
-- [ ] 功能完善、准备正式发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、复算受阻后取消和撤销出口修复、Flash 端口恢复。
+- [ ] 功能完善、准备发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、复算受阻后取消和撤销出口修复、Flash 端口恢复。
 - VoiceOver 后置，实窗先告知。本机无 Windows / Linux UTM。
 - 插件运行时、具体许可政策、公共 API 与完整报告继续按独立规划推进。
 
@@ -96,15 +96,15 @@
 - 原生句柄释放与并发调用契约及验证范围见 [CAPE-OPEN 专题](../topics/capeopen-pmc-adapter.md)。
 - Windows 保存替换与回滚失败的恢复契约见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
 
-可靠性、平台证据见周志，其他边界见专题；顺序见 [迭代路线图](../radishflow-mvp-roadmap.md#后续迭代顺序)。
+可靠性与平台证据见周志，其他边界见专题；顺序见[迭代路线图](../radishflow-mvp-roadmap.md#后续迭代顺序)。
 
 ## 工具链现状
 
-workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固定 `1.96.0`（2026-09-12 锁图 469 包，已声明最高要求 `1.88.0`，不承诺未验证低版本兼容）。正式检查用 `--locked`，跨平台兼容见[工具链规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)；macOS `block 0.1.6` 仍有未来兼容性警告。
+最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固定 `1.96.0`。检查用 `--locked`，跨平台兼容见[工具链规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)；macOS `block 0.1.6` 仍有未来兼容性警告。
 
 ## 当前验证基线
 
-- 文档改动执行 `xtask` 的 `check-repository-governance`、`check-text-files`，检查篇幅与 diff。验证工具或编排变化另跑 `cargo test --locked -p xtask`。
+- 文档改动执行 `xtask` 治理、文本、篇幅和 diff；工具或编排变化另跑 `cargo test --locked -p xtask`。
 - 阶段收口或跨模块治理在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
 - `check-repo` 检查治理、文本、格式、严格 Clippy 和测试并计时。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 的完整门禁。
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
