@@ -291,3 +291,104 @@ fn rejects_reference_outside_domain_segment_gaps_seam_jumps_and_missing_componen
         Some("thermo.pr76.empty_common_cp_domain")
     );
 }
+
+#[test]
+fn nasa9_negative_power_segments_integrate_analytically_and_support_300k_reference() {
+    let r = 8.314_462_618_f64;
+    // Synthetic two-segment NASA-9 dimensionless Cp/R correlation meeting continuously at 600 K.
+    // Segment 1 [300, 600]: a = [2.5e4, -40.0, 3.8, 0.008, -1.5e-6, 0.0, 0.0]
+    let a_low = [2.5e4, -40.0, 3.8, 0.008, -1.5e-6, 0.0, 0.0];
+    let seg_low = IdealGasCpSegment::nasa9_dimensionless(300.0..=600.0, a_low, r)
+        .expect("valid dimensionless NASA9 low segment");
+
+    // Match Cp exactly at seam T = 600 K with distinct negative-power terms on [600, 1200].
+    let seam_t = 600.0;
+    let cp_at_seam = seg_low.cp_j_per_mol_k(seam_t);
+    let c_neg2_hi = 1.2e5;
+    let c_neg1_hi = -180.0;
+    let c1_hi = 0.045;
+    let c2_hi = -1.2e-5;
+    let c3_hi = 1.0e-9;
+    let c4_hi = 0.0;
+    let c0_hi = cp_at_seam
+        - (c_neg2_hi / (seam_t * seam_t)
+            + c_neg1_hi / seam_t
+            + c1_hi * seam_t
+            + c2_hi * seam_t.powi(2)
+            + c3_hi * seam_t.powi(3));
+    let seg_high = IdealGasCpSegment::nasa9_si(
+        600.0..=1200.0,
+        [c_neg2_hi, c_neg1_hi, c0_hi, c1_hi, c2_hi, c3_hi, c4_hi],
+    );
+
+    // Reference at 300.0 K (e.g., NASA CEA lower bound for heavier alkanes); 298.15 K must fail.
+    let reject_298 = ComponentIdealGasEnthalpyModel::new(
+        "comp-nasa",
+        vec![seg_low.clone(), seg_high.clone()],
+        EnthalpyReferenceState::zero_at(298.15),
+        synthetic_provenance("synthetic-nasa9"),
+    )
+    .expect_err("298.15 K reference outside [300, 1200] K must be rejected");
+    assert_eq!(
+        reject_298.context().diagnostic_code(),
+        Some("thermo.pr76.reference_temperature_outside_cp_domain")
+    );
+
+    let model = ComponentIdealGasEnthalpyModel::new(
+        "comp-nasa",
+        vec![seg_low, seg_high],
+        EnthalpyReferenceState::new(300.0, 1250.0),
+        synthetic_provenance("synthetic-nasa9"),
+    )
+    .expect("continuous NASA9 model with 300 K reference should validate");
+    assert!(model.max_seam_discontinuity_j_per_mol_k() < 1e-11);
+    assert_eq!(model.temperature_domain_k(), 300.0..=1200.0);
+
+    // Exact value at reference temperature.
+    assert!((model.molar_enthalpy_j_per_mol(300.0).expect("at 300 K") - 1250.0).abs() < 1e-12);
+
+    // Strict no-extrapolation at 298.15 K.
+    let out_err = model
+        .molar_enthalpy_j_per_mol(298.15)
+        .expect_err("298.15 K query below [300, 1200] K must be rejected");
+    assert_eq!(
+        out_err.context().diagnostic_code(),
+        Some("thermo.pr76.temperature_outside_cp_domain")
+    );
+
+    // Verify exact analytical derivative dH^ig/dT == Cp^ig(T) on both segments and near seam.
+    let dt = 1e-4;
+    for sample_t in [320.0, 450.0, 599.0, 601.0, 900.0, 1150.0] {
+        let h_plus = model.molar_enthalpy_j_per_mol(sample_t + dt).expect("h+");
+        let h_minus = model.molar_enthalpy_j_per_mol(sample_t - dt).expect("h-");
+        let dh_dt = (h_plus - h_minus) / (2.0 * dt);
+        let cp = model.cp_j_per_mol_k(sample_t).expect("cp");
+        let rel_err = (dh_dt - cp).abs() / cp.abs().max(1.0);
+        assert!(
+            rel_err < 1e-8,
+            "NASA9 derivative mismatch at {sample_t} K: dh_dt={dh_dt}, cp={cp}, rel_err={rel_err:e}"
+        );
+    }
+
+    // Reject non-finite negative-power coefficients and invalid R.
+    let bad_r = IdealGasCpSegment::nasa9_dimensionless(300.0..=600.0, a_low, 0.0)
+        .expect_err("zero gas constant must fail");
+    assert_eq!(
+        bad_r.context().diagnostic_code(),
+        Some("thermo.pr76.invalid_gas_constant")
+    );
+    let bad_neg = ComponentIdealGasEnthalpyModel::new(
+        "comp-nasa",
+        vec![IdealGasCpSegment::nasa9_si(
+            300.0..=600.0,
+            [f64::NAN, 0.0, 40.0, 0.0, 0.0, 0.0, 0.0],
+        )],
+        EnthalpyReferenceState::zero_at(300.0),
+        synthetic_provenance("synthetic-nasa9"),
+    )
+    .expect_err("NaN negative-power coefficient must fail");
+    assert_eq!(
+        bad_neg.context().diagnostic_code(),
+        Some("thermo.pr76.invalid_cp_model")
+    );
+}

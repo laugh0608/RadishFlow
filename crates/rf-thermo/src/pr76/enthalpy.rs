@@ -36,11 +36,14 @@ impl EnthalpyReferenceState {
     }
 }
 
-/// One temperature segment of an ideal-gas molar heat capacity polynomial in SI units:
-/// `Cp^ig(T) = c0 + c1*T + c2*T^2 + c3*T^3 + c4*T^4` (`J / (mol * K)`).
+/// One temperature segment of an ideal-gas molar heat capacity correlation in SI units:
+/// `Cp^ig(T) = c_{-2}*T^-2 + c_{-1}*T^-1 + c0 + c1*T + c2*T^2 + c3*T^3 + c4*T^4`
+/// (`J / (mol * K)`), covering both standard 5-term polynomials (`c_{-2} = c_{-1} = 0`)
+/// and NASA Glenn CEA 9-coefficient ideal-gas `Cp` intervals.
 #[derive(Debug, Clone, PartialEq)]
 pub struct IdealGasCpSegment {
     pub temperature_range_k: RangeInclusive<f64>,
+    pub negative_power_coefficients: [f64; 2],
     pub coefficients: [f64; 5],
 }
 
@@ -48,6 +51,7 @@ impl IdealGasCpSegment {
     pub fn polynomial(temperature_range_k: RangeInclusive<f64>, coefficients: [f64; 5]) -> Self {
         Self {
             temperature_range_k,
+            negative_power_coefficients: [0.0, 0.0],
             coefficients,
         }
     }
@@ -55,21 +59,77 @@ impl IdealGasCpSegment {
     pub fn constant(temperature_range_k: RangeInclusive<f64>, cp_j_per_mol_k: f64) -> Self {
         Self {
             temperature_range_k,
+            negative_power_coefficients: [0.0, 0.0],
             coefficients: [cp_j_per_mol_k, 0.0, 0.0, 0.0, 0.0],
         }
     }
 
+    /// Construct a NASA-9 style segment directly in SI units (`J / (mol * K)`):
+    /// `[c_{-2}, c_{-1}, c0, c1, c2, c3, c4]`.
+    pub fn nasa9_si(temperature_range_k: RangeInclusive<f64>, coefficients: [f64; 7]) -> Self {
+        let [c_neg2, c_neg1, c0, c1, c2, c3, c4] = coefficients;
+        Self {
+            temperature_range_k,
+            negative_power_coefficients: [c_neg2, c_neg1],
+            coefficients: [c0, c1, c2, c3, c4],
+        }
+    }
+
+    /// Construct a segment from dimensionless NASA Glenn CEA 9-coefficient `Cp^ig(T) / R`
+    /// parameters `[a1, a2, a3, a4, a5, a6, a7]` multiplied by a validated gas constant `R`
+    /// (`J / (mol * K)`).
+    pub fn nasa9_dimensionless(
+        temperature_range_k: RangeInclusive<f64>,
+        dimensionless_coefficients: [f64; 7],
+        gas_constant_j_per_mol_k: f64,
+    ) -> RfResult<Self> {
+        if !gas_constant_j_per_mol_k.is_finite() || gas_constant_j_per_mol_k <= 0.0 {
+            return Err(RfError::invalid_input(
+                "gas constant for dimensionless NASA9 Cp conversion must be finite and positive",
+            )
+            .with_diagnostic_code("thermo.pr76.invalid_gas_constant"));
+        }
+        let mut scaled = [0.0_f64; 7];
+        for (dst, src) in scaled.iter_mut().zip(dimensionless_coefficients) {
+            if !src.is_finite() {
+                return Err(RfError::invalid_input(
+                    "dimensionless NASA9 Cp coefficients must be finite",
+                )
+                .with_diagnostic_code("thermo.pr76.invalid_cp_model"));
+            }
+            *dst = src * gas_constant_j_per_mol_k;
+        }
+        Ok(Self::nasa9_si(temperature_range_k, scaled))
+    }
+
     pub fn cp_j_per_mol_k(&self, temperature_k: f64) -> f64 {
+        let [c_neg2, c_neg1] = self.negative_power_coefficients;
         let [c0, c1, c2, c3, c4] = self.coefficients;
-        (((c4 * temperature_k + c3) * temperature_k + c2) * temperature_k + c1) * temperature_k + c0
+        let poly = (((c4 * temperature_k + c3) * temperature_k + c2) * temperature_k + c1)
+            * temperature_k
+            + c0;
+        if c_neg2 == 0.0 && c_neg1 == 0.0 {
+            poly
+        } else {
+            let inv_t = 1.0 / temperature_k;
+            (c_neg2 * inv_t + c_neg1) * inv_t + poly
+        }
     }
 
     /// Exact analytical integral `int_{t_from}^{t_to} Cp^ig(T) dT` in `J / mol`.
     pub fn integrate_enthalpy_j_per_mol(&self, t_from_k: f64, t_to_k: f64) -> f64 {
-        self.antiderivative(t_to_k) - self.antiderivative(t_from_k)
+        let poly_integral = self.poly_antiderivative(t_to_k) - self.poly_antiderivative(t_from_k);
+        let [c_neg2, c_neg1] = self.negative_power_coefficients;
+        if c_neg2 == 0.0 && c_neg1 == 0.0 {
+            poly_integral
+        } else {
+            let neg2_integral = c_neg2 * (t_to_k - t_from_k) / (t_from_k * t_to_k);
+            let neg1_integral = c_neg1 * (t_to_k / t_from_k).ln();
+            neg2_integral + neg1_integral + poly_integral
+        }
     }
 
-    fn antiderivative(&self, t: f64) -> f64 {
+    fn poly_antiderivative(&self, t: f64) -> f64 {
         let [c0, c1, c2, c3, c4] = self.coefficients;
         t * (c0 + t * (0.5 * c1 + t * ((1.0 / 3.0) * c2 + t * (0.25 * c3 + t * (0.2 * c4)))))
     }
@@ -160,15 +220,27 @@ impl ComponentIdealGasEnthalpyModel {
                 .with_diagnostic_code("thermo.pr76.invalid_cp_model")
                 .with_related_component_id(component_id));
             }
-            if segment.coefficients.iter().any(|c| !c.is_finite()) {
+            if segment
+                .negative_power_coefficients
+                .iter()
+                .any(|c| !c.is_finite())
+                || segment.coefficients.iter().any(|c| !c.is_finite())
+            {
                 return Err(RfError::invalid_input(format!(
                     "ideal-gas Cp segment #{idx} for `{component_id}` contains non-finite coefficients"
                 ))
                 .with_diagnostic_code("thermo.pr76.invalid_cp_model")
                 .with_related_component_id(component_id));
             }
-            // Check physical positivity at endpoints and interior midpoint.
-            for sample_t in [start, 0.5 * (start + end), end] {
+            // Check physical positivity across endpoints and interior quartiles.
+            let span = end - start;
+            for sample_t in [
+                start,
+                start + 0.25 * span,
+                0.5 * (start + end),
+                start + 0.75 * span,
+                end,
+            ] {
                 let cp = segment.cp_j_per_mol_k(sample_t);
                 if !cp.is_finite() || cp <= 0.0 {
                     return Err(RfError::thermo(format!(

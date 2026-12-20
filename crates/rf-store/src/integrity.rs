@@ -3,7 +3,7 @@ use std::io::{self, Read};
 
 use rf_types::{RfError, RfResult};
 
-use crate::StoredPropertyPackagePayload;
+use crate::{StoredPr76PropertyPackagePayload, StoredPropertyPackagePayload};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredPropertyPackagePayloadIntegrity {
@@ -50,6 +50,28 @@ pub fn validate_property_package_payload_integrity(
     expected_size_bytes: u64,
 ) -> RfResult<()> {
     property_package_payload_integrity(payload)?
+        .validate_expected(expected_hash, expected_size_bytes)
+}
+
+pub fn pr76_property_package_payload_integrity(
+    payload: &StoredPr76PropertyPackagePayload,
+) -> RfResult<StoredPropertyPackagePayloadIntegrity> {
+    let canonical_json =
+        crate::pr76_package::pr76_property_package_payload_to_pretty_json(payload)?;
+    let bytes = canonical_json.as_bytes();
+
+    Ok(StoredPropertyPackagePayloadIntegrity {
+        hash: format!("sha256:{}", sha256_hex(bytes)),
+        size_bytes: bytes.len() as u64,
+    })
+}
+
+pub fn validate_pr76_property_package_payload_integrity(
+    payload: &StoredPr76PropertyPackagePayload,
+    expected_hash: &str,
+    expected_size_bytes: u64,
+) -> RfResult<()> {
+    pr76_property_package_payload_integrity(payload)?
         .validate_expected(expected_hash, expected_size_bytes)
 }
 

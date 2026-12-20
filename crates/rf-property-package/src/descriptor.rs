@@ -11,6 +11,10 @@ pub enum ThermoCapability {
     TpFlash,
     LiquidSensibleEnthalpy,
     VaporSensibleEnthalpy,
+    Pr76Eos,
+    CompositionDependentTpFlash,
+    Pr76Saturation,
+    Pr76EnthalpyAndPh,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
