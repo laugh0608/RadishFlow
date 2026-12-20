@@ -17,7 +17,9 @@ use std::path::{Path, PathBuf};
 
 use rf_flash::FlashPhaseRegion;
 use rf_flash::pr76::{
-    Pr76FlashOptions, Pr76FlashPhaseState, Pr76SinglePhaseKind, solve_pr76_tp_flash,
+    Pr76FlashOptions, Pr76FlashPhaseState, Pr76SaturationOptions, Pr76SinglePhaseKind,
+    solve_pr76_bubble_pressure, solve_pr76_bubble_temperature, solve_pr76_dew_pressure,
+    solve_pr76_dew_temperature, solve_pr76_tp_flash,
 };
 use rf_thermo::pr76::{
     ComponentIdentityMetadata, GasConstantSpec, PR76_OMEGA_A, PR76_OMEGA_B, ParameterBasisKind,
@@ -112,9 +114,21 @@ struct C2aPhaseAudits {
 }
 
 #[derive(Debug, Deserialize)]
+struct C2aPrEnvelopePoint {
+    status: String,
+    pressure_pa: f64,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    liquid_density_kg_m3: f64,
+    vapor_density_kg_m3: f64,
+}
+
+#[derive(Debug, Deserialize)]
 struct C2aPrPhaseAudit {
     consistent: bool,
     envelope_region: String,
+    bubble: Option<C2aPrEnvelopePoint>,
+    dew: Option<C2aPrEnvelopePoint>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -952,5 +966,179 @@ fn c2a_binary_tp_states_are_permutation_invariant_and_flow_scale_invariant() {
         "c2a permutation & scale invariance summary (84 states): \
          max_beta_perm_diff={max_beta_perm_diff:.3e}, max_comp_perm_diff={max_comp_perm_diff:.3e}, \
          max_rho_perm_rel={max_rho_perm_rel:.3e}"
+    );
+}
+
+#[test]
+fn c2a_binary_bubble_and_dew_envelope_matches_coolprop_pr76_same_model() {
+    let (params, reference) = load_frozen_c2a_fixtures();
+    let (binary_eos, _, propane_eos, n_butane_eos) = build_eos_models(&params);
+    let sat_opts = Pr76SaturationOptions::default();
+
+    // Collect the 13 unique binary (T, z_propane) saturation pairs from frozen CoolProp PR phase audits.
+    let mut unique_pairs: BTreeMap<
+        (u64, u64),
+        (f64, f64, &C2aPrEnvelopePoint, &C2aPrEnvelopePoint),
+    > = BTreeMap::new();
+    for state in &reference.states {
+        let key = (state.temperature_k.to_bits(), state.z_propane.to_bits());
+        unique_pairs.entry(key).or_insert_with(|| {
+            let bubble = state
+                .phase_audits
+                .pr
+                .bubble
+                .as_ref()
+                .expect("binary PR audit must include bubble point");
+            let dew = state
+                .phase_audits
+                .pr
+                .dew
+                .as_ref()
+                .expect("binary PR audit must include dew point");
+            (state.temperature_k, state.z_propane, bubble, dew)
+        });
+    }
+    assert_eq!(unique_pairs.len(), 13);
+
+    let mut max_p_rel = 0.0_f64;
+    let mut max_comp_abs = 0.0_f64;
+    let mut max_rho_rel = 0.0_f64;
+    let mut max_t_roundtrip_k = 0.0_f64;
+    let mut max_fugacity_res = 0.0_f64;
+
+    for &(t, z_c3, ref_bub, ref_dew) in unique_pairs.values() {
+        assert_eq!(ref_bub.status, "ok");
+        assert_eq!(ref_dew.status, "ok");
+        let z = [z_c3, 1.0 - z_c3];
+
+        // 1) Bubble pressure at (T, x = z)
+        let bub = solve_pr76_bubble_pressure(&binary_eos, t, &z, &sat_opts)
+            .unwrap_or_else(|e| panic!("BubbleP failed at T={t}, z={z_c3}: {e}"));
+        let bub_p_rel = rel_diff(bub.pressure_pa, ref_bub.pressure_pa);
+        let bub_y_diff = (bub.vapor_mole_fractions[0] - ref_bub.y[0]).abs();
+        let bub_x_diff = (bub.liquid_mole_fractions[0] - ref_bub.x[0]).abs();
+        let bub_rhol_rel = rel_diff(
+            bub.liquid_evaluation.mass_density_kg_per_m3,
+            ref_bub.liquid_density_kg_m3,
+        );
+        let bub_rhov_rel = rel_diff(
+            bub.vapor_evaluation.mass_density_kg_per_m3,
+            ref_bub.vapor_density_kg_m3,
+        );
+
+        max_p_rel = max_p_rel.max(bub_p_rel);
+        max_comp_abs = max_comp_abs.max(bub_y_diff).max(bub_x_diff);
+        max_rho_rel = max_rho_rel.max(bub_rhol_rel).max(bub_rhov_rel);
+        max_fugacity_res = max_fugacity_res.max(bub.max_fugacity_residual);
+
+        assert!(
+            bub_p_rel <= SAME_MODEL_DENSITY_AND_Z_REL_TOL,
+            "BubbleP (T={t}, z={z_c3}): P rel diff {bub_p_rel:e} exceeded {SAME_MODEL_DENSITY_AND_Z_REL_TOL:e}"
+        );
+        assert!(
+            bub_y_diff <= SAME_MODEL_BETA_AND_COMP_ABS_TOL
+                && bub_x_diff <= SAME_MODEL_BETA_AND_COMP_ABS_TOL,
+            "BubbleP (T={t}, z={z_c3}): comp diff exceeded {SAME_MODEL_BETA_AND_COMP_ABS_TOL:e} (y={bub_y_diff:e}, x={bub_x_diff:e})"
+        );
+        assert!(
+            bub_rhol_rel <= SAME_MODEL_DENSITY_AND_Z_REL_TOL
+                && bub_rhov_rel <= SAME_MODEL_DENSITY_AND_Z_REL_TOL,
+            "BubbleP (T={t}, z={z_c3}): density rel diff exceeded {SAME_MODEL_DENSITY_AND_Z_REL_TOL:e} (liq={bub_rhol_rel:e}, vap={bub_rhov_rel:e})"
+        );
+        assert!(bub.max_fugacity_residual <= FUGACITY_RESIDUAL_TOL);
+
+        // 2) Bubble temperature round-trip at (P_bubble, x = z)
+        let bub_t = solve_pr76_bubble_temperature(&binary_eos, bub.pressure_pa, &z, &sat_opts)
+            .unwrap_or_else(|e| panic!("BubbleT failed at P={}, z={z_c3}: {e}", bub.pressure_pa));
+        let bub_t_err = (bub_t.temperature_k - t).abs();
+        max_t_roundtrip_k = max_t_roundtrip_k.max(bub_t_err);
+        assert!(
+            bub_t_err <= 1e-7,
+            "BubbleT round-trip (T={t}, z={z_c3}): |T_rt - T| = {bub_t_err:e}"
+        );
+
+        // 3) Dew pressure at (T, y = z)
+        let dew = solve_pr76_dew_pressure(&binary_eos, t, &z, &sat_opts)
+            .unwrap_or_else(|e| panic!("DewP failed at T={t}, z={z_c3}: {e}"));
+        let dew_p_rel = rel_diff(dew.pressure_pa, ref_dew.pressure_pa);
+        let dew_x_diff = (dew.liquid_mole_fractions[0] - ref_dew.x[0]).abs();
+        let dew_y_diff = (dew.vapor_mole_fractions[0] - ref_dew.y[0]).abs();
+        let dew_rhol_rel = rel_diff(
+            dew.liquid_evaluation.mass_density_kg_per_m3,
+            ref_dew.liquid_density_kg_m3,
+        );
+        let dew_rhov_rel = rel_diff(
+            dew.vapor_evaluation.mass_density_kg_per_m3,
+            ref_dew.vapor_density_kg_m3,
+        );
+
+        max_p_rel = max_p_rel.max(dew_p_rel);
+        max_comp_abs = max_comp_abs.max(dew_x_diff).max(dew_y_diff);
+        max_rho_rel = max_rho_rel.max(dew_rhol_rel).max(dew_rhov_rel);
+        max_fugacity_res = max_fugacity_res.max(dew.max_fugacity_residual);
+
+        assert!(
+            dew_p_rel <= SAME_MODEL_DENSITY_AND_Z_REL_TOL,
+            "DewP (T={t}, z={z_c3}): P rel diff {dew_p_rel:e} exceeded {SAME_MODEL_DENSITY_AND_Z_REL_TOL:e}"
+        );
+        assert!(
+            dew_x_diff <= SAME_MODEL_BETA_AND_COMP_ABS_TOL
+                && dew_y_diff <= SAME_MODEL_BETA_AND_COMP_ABS_TOL,
+            "DewP (T={t}, z={z_c3}): comp diff exceeded {SAME_MODEL_BETA_AND_COMP_ABS_TOL:e} (x={dew_x_diff:e}, y={dew_y_diff:e})"
+        );
+        assert!(
+            dew_rhol_rel <= SAME_MODEL_DENSITY_AND_Z_REL_TOL
+                && dew_rhov_rel <= SAME_MODEL_DENSITY_AND_Z_REL_TOL,
+            "DewP (T={t}, z={z_c3}): density rel diff exceeded {SAME_MODEL_DENSITY_AND_Z_REL_TOL:e} (liq={dew_rhol_rel:e}, vap={dew_rhov_rel:e})"
+        );
+        assert!(dew.max_fugacity_residual <= FUGACITY_RESIDUAL_TOL);
+
+        // 4) Dew temperature round-trip at (P_dew, y = z)
+        let dew_t = solve_pr76_dew_temperature(&binary_eos, dew.pressure_pa, &z, &sat_opts)
+            .unwrap_or_else(|e| panic!("DewT failed at P={}, z={z_c3}: {e}", dew.pressure_pa));
+        let dew_t_err = (dew_t.temperature_k - t).abs();
+        max_t_roundtrip_k = max_t_roundtrip_k.max(dew_t_err);
+        assert!(
+            dew_t_err <= 1e-7,
+            "DewT round-trip (T={t}, z={z_c3}): |T_rt - T| = {dew_t_err:e}"
+        );
+    }
+
+    // 5) Also cross-check all 6 pure saturation points via public `solve_pr76_bubble_pressure` / `bubble_temperature`.
+    let mut pure_sat_checked = 0usize;
+    let mut max_pure_p_rel = 0.0_f64;
+    let mut max_pure_t_err = 0.0_f64;
+    for pure in &reference.pure {
+        if pure.kind != "saturation" {
+            continue;
+        }
+        pure_sat_checked += 1;
+        let eos = match pure.fluid.as_str() {
+            "Propane" => &propane_eos,
+            "n-Butane" => &n_butane_eos,
+            other => panic!("unexpected pure fluid `{other}`"),
+        };
+        let sat: C2aPureSaturationPrResult = serde_json::from_value(pure.results.pr.clone())
+            .expect("pure saturation PR record must parse");
+        let bub = solve_pr76_bubble_pressure(eos, pure.temperature_k, &[1.0], &sat_opts)
+            .unwrap_or_else(|e| panic!("pure BubbleP failed for {}: {e}", pure.id));
+        let p_rel = rel_diff(bub.pressure_pa, sat.pressure_pa);
+        max_pure_p_rel = max_pure_p_rel.max(p_rel);
+        assert!(p_rel <= PURE_SATURATION_PRESSURE_REL_TOL);
+
+        let bt = solve_pr76_bubble_temperature(eos, bub.pressure_pa, &[1.0], &sat_opts)
+            .unwrap_or_else(|e| panic!("pure BubbleT failed for {}: {e}", pure.id));
+        let t_err = (bt.temperature_k - pure.temperature_k).abs();
+        max_pure_t_err = max_pure_t_err.max(t_err);
+        assert!(t_err <= 1e-8);
+    }
+    assert_eq!(pure_sat_checked, 6);
+
+    println!(
+        "c2a bubble/dew same-model summary (26 binary + 6 pure saturation points): \
+         max_binary_p_rel={max_p_rel:.3e}, max_binary_comp_abs={max_comp_abs:.3e}, \
+         max_binary_rho_rel={max_rho_rel:.3e}, max_binary_t_roundtrip_k={max_t_roundtrip_k:.3e}, \
+         max_fugacity_res={max_fugacity_res:.3e}, max_pure_p_rel={max_pure_p_rel:.3e}, \
+         max_pure_t_roundtrip_k={max_pure_t_err:.3e}"
     );
 }
