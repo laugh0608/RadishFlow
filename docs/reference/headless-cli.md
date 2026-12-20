@@ -414,3 +414,7 @@ target/debug/radishflow-studio --headless execute examples/automation/size-adopt
 读数保留核心的数值精度。有限值为 JSON 数字，非有限值使用单键对象 `{"non_finite":"nan"}`、`{"non_finite":"positive_infinity"}` 或 `{"non_finite":"negative_infinity"}`。
 
 用[公开请求模板](../../examples/automation/run-q10-material-balance-v16.request.template.json)复现时，将 `flow_resources` 的两个路径指向现有缓存和索引，工程路径相对于请求文件。运行 `radishflow-studio --headless execute <请求文件>`。进料 B 为 180029 mol/s 时，`scope` 指向第 4 块（`block_index: 3`）和 `s-recycle`，乙烷从 `s-fresh` 到 `s-bleed` 的差额为 `-1.1641532182693481e-10 mol/s`，仅绝对项超限。把同一写入值换为 537793 或 158822 mol/s，可分别复现下游 Heater 或整图失败。[三例的判定依据](../topics/modeling/recycle-and-block-execution.md#q10-衡算失败回执评审)
+
+## v17 PR76 稳态流程（无回路与单撕裂回流）
+
+只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件并执行无回路或单撕裂回流计算；详见 [CLI v17 参考](headless-cli-v17.md)。

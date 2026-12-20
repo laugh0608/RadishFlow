@@ -218,6 +218,12 @@ pub fn flow_plan_configuration(plan: StoredFlowPlan) -> RfResult<FlowPlanConfigu
                 tears: plan.tears.into_iter().map(tear_configuration).collect(),
             })
         }
+        StoredFlowPlan::Pr76(_) | StoredFlowPlan::Pr76Recycle(_) => {
+            return Err(RfError::invalid_input(
+                "PR76 steady-state flow plans are executed via CLI v17 and are not yet editable in the legacy Studio UI",
+            )
+            .with_diagnostic_code("studio.flow_plan.pr76_unsupported_in_legacy_ui"));
+        }
     };
     value.validate_configuration()?;
     Ok(value)

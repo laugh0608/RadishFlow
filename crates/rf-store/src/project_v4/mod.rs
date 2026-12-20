@@ -8,6 +8,7 @@ mod h3_flow_association;
 mod mixed;
 mod object_identities;
 mod plan;
+mod pr76;
 mod simultaneous;
 mod single_phase;
 use crate::project::STORED_PROJECT_FILE_KIND;
@@ -21,6 +22,7 @@ pub use file_io::*;
 pub use mixed::*;
 use object_identities::ObjectIdentitiesWire;
 pub use plan::*;
+pub use pr76::*;
 use rf_types::{FlowObjectIdentities, RfError, RfResult, units::DisplayUnitSet};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,6 +63,7 @@ pub enum FlowPlanSupport {
     SinglePhase,
     SinglePhaseRecycle,
     MixedSerialRecycle,
+    Pr76,
 }
 
 impl FlowPlanSupport {
@@ -71,9 +74,10 @@ impl FlowPlanSupport {
             EQUATION_ORIENTED_METHOD => self >= Self::EquationOriented,
             MIXED_METHOD => self >= Self::Mixed,
             MIXED_RECYCLE_METHOD => self >= Self::MixedRecycle,
-            MIXED_SERIAL_RECYCLE_METHOD => self == Self::MixedSerialRecycle,
+            MIXED_SERIAL_RECYCLE_METHOD => self >= Self::MixedSerialRecycle,
             SINGLE_PHASE_METHOD => self >= Self::SinglePhase,
             SINGLE_PHASE_RECYCLE_METHOD => self >= Self::SinglePhaseRecycle,
+            PR76_METHOD | PR76_RECYCLE_METHOD => self >= Self::Pr76,
             _ => false,
         }
     }
@@ -106,6 +110,7 @@ impl FlowPlanSupport {
             MIXED_SERIAL_RECYCLE_CAPABILITY => self.supports_method(MIXED_SERIAL_RECYCLE_METHOD),
             SINGLE_PHASE_CAPABILITY => self.supports_method(SINGLE_PHASE_METHOD),
             SINGLE_PHASE_RECYCLE_CAPABILITY => self.supports_method(SINGLE_PHASE_RECYCLE_METHOD),
+            PR76_CAPABILITY => self.supports_method(PR76_METHOD),
             OBJECT_IDENTITY_CAPABILITY | VARIABLE_WATCH_LIST_CAPABILITY => {
                 identities == ObjectIdentitySupport::Supported
             }
@@ -267,6 +272,12 @@ pub fn required_capabilities(project: &StoredProjectV4) -> Vec<RequiredCapabilit
     ) {
         ids.push((SINGLE_PHASE_RECYCLE_CAPABILITY, 1));
     }
+    if matches!(
+        project.steady_state_plan,
+        StoredFlowPlan::Pr76(_) | StoredFlowPlan::Pr76Recycle(_)
+    ) {
+        ids.push((PR76_CAPABILITY, 1));
+    }
     ids.sort();
     ids.into_iter()
         .map(|(id, version)| RequiredCapability {
@@ -352,7 +363,7 @@ fn parse_with_consumer_support(
         || mixed
         || matches!(
             probe.steady_state_plan.method.id.as_str(),
-            SINGLE_PHASE_METHOD | SINGLE_PHASE_RECYCLE_METHOD
+            SINGLE_PHASE_METHOD | SINGLE_PHASE_RECYCLE_METHOD | PR76_METHOD | PR76_RECYCLE_METHOD
         ))
         && (probe.steady_state_plan.method.version == 0
             || probe.steady_state_plan.acceptance_contract_version == Some(0)
@@ -561,6 +572,8 @@ fn validate_plan_references(project: &StoredProjectV4) -> RfResult<()> {
     match &project.steady_state_plan {
         StoredFlowPlan::SinglePhase(plan) => plan.validate_references(&project.document.flowsheet),
         StoredFlowPlan::SinglePhaseRecycle(plan) => plan.validate_for(&project.document.flowsheet),
+        StoredFlowPlan::Pr76(plan) => plan.validate_references(&project.document.flowsheet),
+        StoredFlowPlan::Pr76Recycle(plan) => plan.validate_for(&project.document.flowsheet),
         _ => Ok(()),
     }
 }

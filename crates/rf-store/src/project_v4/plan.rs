@@ -1,10 +1,10 @@
 //! Versioned project configuration DTOs. They contain no solver workspace or UI identity.
 use super::{
-    EQUATION_ORIENTED_METHOD, SIMULTANEOUS_METHOD, SINGLE_PHASE_METHOD,
-    SINGLE_PHASE_RECYCLE_METHOD, StoredCouplingScale, StoredCouplingScaling, StoredEquationBinding,
-    StoredEquationPlan, StoredEquationScale, StoredEquationScaling, StoredEquationSpecification,
-    StoredEquationVariableBinding, StoredModularPlan, StoredSinglePhasePlan,
-    StoredSinglePhaseRecyclePlan,
+    EQUATION_ORIENTED_METHOD, PR76_METHOD, PR76_RECYCLE_METHOD, SIMULTANEOUS_METHOD,
+    SINGLE_PHASE_METHOD, SINGLE_PHASE_RECYCLE_METHOD, StoredCouplingScale, StoredCouplingScaling,
+    StoredEquationBinding, StoredEquationPlan, StoredEquationScale, StoredEquationScaling,
+    StoredEquationSpecification, StoredEquationVariableBinding, StoredModularPlan, StoredPr76Plan,
+    StoredPr76RecyclePlan, StoredSinglePhasePlan, StoredSinglePhaseRecyclePlan,
 };
 use rf_types::{ComponentId, RfError, RfResult, StreamId, UnitId};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -24,6 +24,8 @@ pub enum StoredFlowPlan {
     MixedSerialRecycle(Box<super::StoredMixedSerialRecyclePlan>),
     SinglePhase(StoredSinglePhasePlan),
     SinglePhaseRecycle(Box<StoredSinglePhaseRecyclePlan>),
+    Pr76(StoredPr76Plan),
+    Pr76Recycle(Box<StoredPr76RecyclePlan>),
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -206,6 +208,18 @@ struct PlanWire {
         deserialize_with = "present"
     )]
     single_phase_recycle: Option<StoredSinglePhaseRecyclePlan>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pr76: Option<StoredPr76Plan>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present"
+    )]
+    pr76_recycle: Option<StoredPr76RecyclePlan>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -264,12 +278,20 @@ impl StoredFlowPlan {
                 Self::MixedSerialRecycle(_) => super::MIXED_SERIAL_RECYCLE_METHOD,
                 Self::SinglePhase(_) => SINGLE_PHASE_METHOD,
                 Self::SinglePhaseRecycle(_) => SINGLE_PHASE_RECYCLE_METHOD,
+                Self::Pr76(_) => PR76_METHOD,
+                Self::Pr76Recycle(_) => PR76_RECYCLE_METHOD,
             }
             .into(),
             version: 1,
         }
     }
     pub fn validate(&self) -> RfResult<()> {
+        if let Self::Pr76Recycle(p) = self {
+            return p.validate();
+        }
+        if let Self::Pr76(p) = self {
+            return p.validate();
+        }
         if let Self::SinglePhaseRecycle(p) = self {
             return p.validate();
         }
@@ -348,7 +370,15 @@ impl Serialize for StoredFlowPlan {
             recycle_regions: None,
             single_phase: None,
             single_phase_recycle: None,
+            pr76: None,
+            pr76_recycle: None,
         };
+        if let Self::Pr76(plan) = self {
+            wire.pr76 = Some(plan.clone());
+        }
+        if let Self::Pr76Recycle(plan) = self {
+            wire.pr76_recycle = Some((**plan).clone());
+        }
         if let Self::SinglePhase(plan) = self {
             wire.single_phase = Some(plan.clone());
         }
@@ -437,6 +467,16 @@ impl<'de> Deserialize<'de> for StoredFlowPlan {
                 "singlePhaseRecycle requires the single-vapor recycle method",
             ));
         }
+        if w.method.id != PR76_METHOD && w.pr76.is_some() {
+            return Err(serde::de::Error::custom(
+                "pr76 requires the acyclic PR76 method",
+            ));
+        }
+        if w.method.id != PR76_RECYCLE_METHOD && w.pr76_recycle.is_some() {
+            return Err(serde::de::Error::custom(
+                "pr76Recycle requires the PR76 single-tear recycle method",
+            ));
+        }
         let result = match (w.method.id.as_str(), w.method.version) {
             (super::MIXED_SERIAL_RECYCLE_METHOD, 1)
                 if w.acceptance_contract_version == Some(1)
@@ -498,13 +538,19 @@ impl<'de> Deserialize<'de> for StoredFlowPlan {
                     .canonicalized(),
                 )
             }
-            (ACYCLIC_METHOD | SINGLE_PHASE_METHOD | SINGLE_PHASE_RECYCLE_METHOD, 1)
-                if w.acceptance_contract_version.is_none()
-                    && w.fixed_boundary.is_none()
-                    && w.max_iteration_evaluations.is_none()
-                    && w.tears.is_none()
-                    && w.response_contract_version.is_none()
-                    && w.scaling.is_none() =>
+            (
+                ACYCLIC_METHOD
+                | SINGLE_PHASE_METHOD
+                | SINGLE_PHASE_RECYCLE_METHOD
+                | PR76_METHOD
+                | PR76_RECYCLE_METHOD,
+                1,
+            ) if w.acceptance_contract_version.is_none()
+                && w.fixed_boundary.is_none()
+                && w.max_iteration_evaluations.is_none()
+                && w.tears.is_none()
+                && w.response_contract_version.is_none()
+                && w.scaling.is_none() =>
             {
                 match w.method.id.as_str() {
                     SINGLE_PHASE_METHOD => Self::SinglePhase(w.single_phase.ok_or_else(|| {
@@ -514,6 +560,15 @@ impl<'de> Deserialize<'de> for StoredFlowPlan {
                         Self::SinglePhaseRecycle(Box::new(w.single_phase_recycle.ok_or_else(
                             || serde::de::Error::custom("singlePhaseRecycle settings required"),
                         )?))
+                    }
+                    PR76_METHOD => Self::Pr76(
+                        w.pr76
+                            .ok_or_else(|| serde::de::Error::custom("pr76 settings required"))?,
+                    ),
+                    PR76_RECYCLE_METHOD => {
+                        Self::Pr76Recycle(Box::new(w.pr76_recycle.ok_or_else(|| {
+                            serde::de::Error::custom("pr76Recycle settings required")
+                        })?))
                     }
                     _ => Self::Acyclic,
                 }

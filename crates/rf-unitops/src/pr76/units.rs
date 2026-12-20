@@ -30,16 +30,18 @@ const VALVE_OUTLET_PORT: &str = "outlet";
 fn effective_ph_options(
     base: &Pr76PhFlashOptions,
     flow_mol_s: f64,
-    reference_enthalpy_j_per_mol: f64,
+    energy_scale_w: f64,
 ) -> Pr76PhFlashOptions {
     let mut tightened = base.clone();
     if flow_mol_s > 0.0 {
         let abs_budget = (ENERGY_ABSOLUTE_TOLERANCE_W * 0.05) / flow_mol_s;
-        let scaled_budget =
-            ENERGY_SCALED_TOLERANCE * 0.05 * reference_enthalpy_j_per_mol.abs().max(1.0);
-        let target = abs_budget.min(scaled_budget).max(1e-10);
+        let scaled_budget = (ENERGY_SCALED_TOLERANCE * 0.05 * energy_scale_w.max(1.0)) / flow_mol_s;
+        let target = abs_budget.min(scaled_budget).max(1e-9);
         tightened.enthalpy_tolerance_j_per_mol = tightened.enthalpy_tolerance_j_per_mol.min(target);
         tightened.temperature_tolerance_k = tightened.temperature_tolerance_k.min(1e-11);
+        tightened.tp_flash.fugacity_tolerance = tightened.tp_flash.fugacity_tolerance.min(1e-12);
+        tightened.tp_flash.material_balance_tolerance =
+            tightened.tp_flash.material_balance_tolerance.min(1e-12);
     }
     tightened
 }
@@ -105,7 +107,9 @@ impl UnitOperation for Pr76AdiabaticMixer<'_> {
         let target_h = (enthalpy_a_w + enthalpy_b_w) / total_flow_mol_s;
         let z_vec = composition_vector_for_pr76(self.model, &composition)?;
 
-        let ph_opts = effective_ph_options(self.ph_options, total_flow_mol_s, target_h);
+        let energy_scale_w =
+            enthalpy_a_w.abs() + enthalpy_b_w.abs() + (enthalpy_a_w + enthalpy_b_w).abs();
+        let ph_opts = effective_ph_options(self.ph_options, total_flow_mol_s, energy_scale_w);
         let ph_result = solve_pr76_ph_flash(self.model, pressure_pa, target_h, &z_vec, &ph_opts)
             .map_err(|error| error.with_related_stream_id(self.outlet.id.clone()))?;
 
@@ -218,7 +222,8 @@ impl UnitOperation for Pr76HeaterCooler<'_> {
                     .with_related_stream_id(inlet.id.clone()));
                 }
                 let target_h = (inlet_h_w + duty_w) / flow;
-                let ph_opts = effective_ph_options(self.ph_options, flow, target_h);
+                let energy_scale_w = inlet_h_w.abs() + (inlet_h_w + duty_w).abs() + duty_w.abs();
+                let ph_opts = effective_ph_options(self.ph_options, flow, energy_scale_w);
                 let ph_result =
                     solve_pr76_ph_flash(self.model, pressure_pa, target_h, &z_vec, &ph_opts)
                         .map_err(|error| error.with_related_stream_id(self.outlet.id.clone()))?;
@@ -290,7 +295,7 @@ impl UnitOperation for Pr76Valve<'_> {
             stream
         } else {
             let target_h = inlet_h_w / flow;
-            let ph_opts = effective_ph_options(self.ph_options, flow, target_h);
+            let ph_opts = effective_ph_options(self.ph_options, flow, 2.0 * inlet_h_w.abs());
             let ph_result =
                 solve_pr76_ph_flash(self.model, pressure_pa, target_h, &z_vec, &ph_opts)
                     .map_err(|error| error.with_related_stream_id(self.outlet.id.clone()))?;
@@ -371,7 +376,8 @@ impl UnitOperation for Pr76FlashDrum<'_> {
                     )
                 } else {
                     let target_h = inlet_h_w / flow;
-                    let ph_opts = effective_ph_options(self.ph_options, flow, target_h);
+                    let ph_opts =
+                        effective_ph_options(self.ph_options, flow, 2.0 * inlet_h_w.abs());
                     (
                         solve_pr76_ph_flash(self.model, pressure_pa, target_h, &z_vec, &ph_opts)
                             .map_err(|error| error.with_related_stream_id(inlet.id.clone()))?,

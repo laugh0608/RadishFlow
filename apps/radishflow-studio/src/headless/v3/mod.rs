@@ -236,11 +236,11 @@ pub(super) fn load_project_with_support(
 }
 fn query_file(path: &Path, response: &mut Response) -> Result<(), Failure> {
     let (version, bytes) = read_request(path)?;
-    if !matches!(version, 3..=super::v16::VERSION) {
+    if !matches!(version, 3..=super::v17::VERSION) {
         return Err(Failure::new(
             Stage::Request,
             Code::UnsupportedVersion,
-            "query requires schema_version 3 through 16",
+            "query requires schema_version 3 through 17",
         ));
     }
     response.schema_version = version;
@@ -267,6 +267,7 @@ fn query_file(path: &Path, response: &mut Response) -> Result<(), Failure> {
         super::v16::VERSION => {
             super::planned::query_file::<super::v16::Plan>(path, &bytes, response)
         }
+        super::v17::VERSION => super::v17::query_file(path, &bytes, response),
         _ => unreachable!("validated query version"),
     }
 }

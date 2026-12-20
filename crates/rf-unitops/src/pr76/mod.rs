@@ -144,11 +144,15 @@ pub fn materialize_pr76_stream_at_ph(
     let z_vec = composition_vector_for_pr76(model, &normalized)?;
     let mut tightened = ph_options.clone();
     let abs_budget = (ENERGY_ABSOLUTE_TOLERANCE_W * 0.05) / total_flow_mol_s;
-    let scaled_budget = ENERGY_SCALED_TOLERANCE * 0.05 * molar_enthalpy_j_per_mol.abs().max(1.0);
+    let energy_scale_w = (2.0 * (total_flow_mol_s * molar_enthalpy_j_per_mol).abs()).max(1.0);
+    let scaled_budget = (ENERGY_SCALED_TOLERANCE * 0.05 * energy_scale_w) / total_flow_mol_s;
     tightened.enthalpy_tolerance_j_per_mol = tightened
         .enthalpy_tolerance_j_per_mol
-        .min(abs_budget.min(scaled_budget).max(1e-10));
+        .min(abs_budget.min(scaled_budget).max(1e-9));
     tightened.temperature_tolerance_k = tightened.temperature_tolerance_k.min(1e-11);
+    tightened.tp_flash.fugacity_tolerance = tightened.tp_flash.fugacity_tolerance.min(1e-12);
+    tightened.tp_flash.material_balance_tolerance =
+        tightened.tp_flash.material_balance_tolerance.min(1e-12);
 
     let ph_result = solve_pr76_ph_flash(
         model,
