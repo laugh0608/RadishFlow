@@ -34,6 +34,7 @@ fn change_plan(app: &mut AppState, command: FlowPlanCommand) {
     let checkpoint = w.input_edit_checkpoint();
     let qualification = w.flow_execution_qualification();
     let history = w.command_history.clone();
+    let document_revision = w.document.revision;
     let revision = w.flow_plan.revision();
 
     assert!(w.apply_flow_plan(&plan, command).unwrap());
@@ -44,7 +45,7 @@ fn change_plan(app: &mut AppState, command: FlowPlanCommand) {
     assert_ne!(qualification.input, now.input);
     assert_ne!(qualification.plan, now.plan);
     assert!(!qualification.same_input(&now));
-    assert_eq!(w.document.revision, 4);
+    assert_eq!(w.document.revision, document_revision);
     assert_eq!(w.command_history, history);
     assert!(checkpoint.matches(w));
     input.validate(w).unwrap();
@@ -561,5 +562,219 @@ fn v4_rejects_the_old_plan_reference_when_the_same_budget_returns() {
     assert!(!old.guard.unwrap().is_current(w));
     assert_supply(&branch.app, 4.0);
     assert!(branch.owner.try_close().is_ok());
+    assert_eq!(fs::read(fixture.root.join(PROJECT)).unwrap(), PROJECT_BYTES);
+}
+
+#[test]
+fn interleaved_input_and_plan_changes_use_the_requested_recycle_baseline() {
+    let fixture = Fixture::new();
+    let (session, baseline, original) = interleaved_baseline(&fixture);
+
+    let reply = session.replay(0);
+    assert_eq!(
+        plan_query(&reply)["configuration"]["max_iteration_evaluations"],
+        47
+    );
+    assert_eq!(session.app.workspace.document.revision, 5);
+    assert_eq!(session.app.workspace.flow_plan.revision(), 1);
+    let FlowPlanConfiguration::Partitioned(options) = session.app.workspace.flow_plan.current()
+    else {
+        panic!("expected partitioned plan");
+    };
+    assert_eq!(options.max_iteration_evaluations, 47);
+
+    let result = session.app.workspace.flow_result();
+    assert!(matches!(result, FlowResultView::Current { .. }));
+    assert_supply(&session.app, 3.0);
+    assert_eq!(baseline.qualification.input.revision(), 4);
+    assert_eq!(original["max_iteration_evaluations"], 500);
+    assert!(session.owner.try_close().is_ok());
+    assert_eq!(fs::read(fixture.root.join(PROJECT)).unwrap(), PROJECT_BYTES);
+}
+
+fn interleaved_baseline<'a>(
+    fixture: &'a Fixture,
+) -> (RecycleSession<'a>, WorkspaceRunSummary, Value) {
+    let (mut session, _) = single_feed(fixture, "s-fa", "s-fb");
+    let baseline = session.solve("baseline", Some(3));
+    let original = plan_query(&session.replay(0))["configuration"].clone();
+
+    let changed = commit_molar_flow(&mut session.app, "s-fb", 3.0).unwrap();
+    assert_eq!(changed.revision, 5);
+    session.check_write("feed_three", "s-fb", 3.0, Some(&baseline));
+    let reply = session.configure("budget_47", budget(&session.app, 47), &original);
+    assert_eq!(session.app.workspace.document.revision, 5);
+    assert_eq!(session.app.workspace.flow_plan.revision(), 1);
+    assert_eq!(
+        plan_query(&reply)["configuration"]["max_iteration_evaluations"],
+        47
+    );
+
+    session.solve("mixed_baseline", Some(4));
+    assert_supply(&session.app, 3.0);
+    (session, baseline, original)
+}
+
+fn assert_current_replay(session: &RecycleSession<'_>, expected_revision: u64) {
+    for extra in [0, 1, 4] {
+        let reply = session.replay_with_extra_flow_queries(0, extra);
+        let flow = reply["queries"][0]["value"].clone();
+        assert_eq!(flow["status"], "current");
+        assert_eq!(flow["origin"]["revision"], expected_revision);
+        assert_eq!(flow["fields"].as_array().unwrap().len(), 59);
+    }
+}
+
+fn undo_input(
+    session: &mut RecycleSession<'_>,
+    id: &str,
+    previous: &WorkspaceRunSummary,
+    reason: FlowResultUnavailable,
+) {
+    let undone = session
+        .app
+        .undo_document_command(UNIX_EPOCH)
+        .unwrap()
+        .unwrap();
+    assert_eq!(undone.direction, DocumentHistoryDirection::Undo);
+    assert_eq!(session.app.workspace.document.revision, 6);
+    assert_eq!(
+        session.app.workspace.document.flowsheet.streams[&"s-fb".into()].total_molar_flow_mol_s,
+        4.0
+    );
+    session.check_write_with_reason(id, "s-fb", 4.0, Some(previous), reason);
+}
+
+fn redo_input(
+    session: &mut RecycleSession<'_>,
+    id: &str,
+    previous: &WorkspaceRunSummary,
+    reason: FlowResultUnavailable,
+) {
+    let redone = session
+        .app
+        .redo_document_command(UNIX_EPOCH)
+        .unwrap()
+        .unwrap();
+    assert_eq!(redone.direction, DocumentHistoryDirection::Redo);
+    assert_eq!(session.app.workspace.document.revision, 7);
+    assert_eq!(
+        session.app.workspace.document.flowsheet.streams[&"s-fb".into()].total_molar_flow_mol_s,
+        3.0
+    );
+    session.check_write_with_reason(id, "s-fb", 3.0, Some(previous), reason);
+}
+
+#[test]
+fn interleaved_input_and_plan_history_preserves_qualification_and_cli_replays() {
+    let fixture = Fixture::new();
+    let (base, baseline, original) = interleaved_baseline(&fixture);
+    let mixed = base.owner.history().back().unwrap().clone();
+
+    let mut input = base.fork();
+    undo_input(
+        &mut input,
+        "undo_input",
+        &mixed,
+        FlowResultUnavailable::InputChanged,
+    );
+    redo_input(
+        &mut input,
+        "redo_input",
+        &mixed,
+        FlowResultUnavailable::InputChanged,
+    );
+    input.solve("rerun_input", Some(5));
+    assert_supply(&input.app, 3.0);
+    assert_current_replay(&input, 7);
+
+    let mut plan = base.fork();
+    plan.configure("undo_plan", FlowPlanCommand::Undo, &original);
+    plan.configure("redo_plan", FlowPlanCommand::Redo, &original);
+    plan.solve("rerun_plan", Some(5));
+    assert_supply(&plan.app, 3.0);
+    assert_current_replay(&plan, 5);
+
+    let mut input_then_plan = base.fork();
+    undo_input(
+        &mut input_then_plan,
+        "undo_input_first",
+        &mixed,
+        FlowResultUnavailable::InputChanged,
+    );
+    input_then_plan.configure("undo_plan_second", FlowPlanCommand::Undo, &original);
+    redo_input(
+        &mut input_then_plan,
+        "redo_input_third",
+        &mixed,
+        FlowResultUnavailable::PlanChanged,
+    );
+    input_then_plan.configure("redo_plan_fourth", FlowPlanCommand::Redo, &original);
+    input_then_plan.solve("rerun_input_then_plan", Some(5));
+    assert_supply(&input_then_plan.app, 3.0);
+    assert_current_replay(&input_then_plan, 7);
+
+    let mut plan_then_input = base.fork();
+    plan_then_input.configure("undo_plan_first", FlowPlanCommand::Undo, &original);
+    undo_input(
+        &mut plan_then_input,
+        "undo_input_second",
+        &mixed,
+        FlowResultUnavailable::PlanChanged,
+    );
+    plan_then_input.configure("redo_plan_third", FlowPlanCommand::Redo, &original);
+    redo_input(
+        &mut plan_then_input,
+        "redo_input_fourth",
+        &mixed,
+        FlowResultUnavailable::PlanChanged,
+    );
+    plan_then_input.solve("rerun_plan_then_input", Some(5));
+    assert_supply(&plan_then_input.app, 3.0);
+    assert_current_replay(&plan_then_input, 7);
+
+    let mut both_changed = base.fork();
+    let mut pending = compute_pending(&fixture, &mut both_changed.app, None);
+    both_changed
+        .app
+        .undo_document_command(UNIX_EPOCH)
+        .unwrap()
+        .unwrap();
+    both_changed
+        .app
+        .workspace
+        .apply_flow_plan(
+            &FlowPlanEditContext::capture(&both_changed.app.workspace),
+            FlowPlanCommand::Undo,
+        )
+        .unwrap();
+    reject(&mut both_changed.app, &mut pending, Reason::InputChanged);
+    reject(&mut both_changed.app, &mut pending, Reason::AlreadySettled);
+
+    let mut plan_changed = base.fork();
+    let mut pending = compute_pending(&fixture, &mut plan_changed.app, None);
+    plan_changed
+        .app
+        .workspace
+        .apply_flow_plan(
+            &FlowPlanEditContext::capture(&plan_changed.app.workspace),
+            FlowPlanCommand::Undo,
+        )
+        .unwrap();
+    reject(&mut plan_changed.app, &mut pending, Reason::PlanChanged);
+    reject(&mut plan_changed.app, &mut pending, Reason::AlreadySettled);
+
+    assert_eq!(baseline.qualification.input.revision(), 4);
+    for session in [
+        input,
+        plan,
+        input_then_plan,
+        plan_then_input,
+        both_changed,
+        plan_changed,
+        base,
+    ] {
+        assert!(session.owner.try_close().is_ok());
+    }
     assert_eq!(fs::read(fixture.root.join(PROJECT)).unwrap(), PROJECT_BYTES);
 }

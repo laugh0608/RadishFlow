@@ -77,6 +77,15 @@ impl<'a> RecycleSession<'a> {
     // v4 only queries the terminal state. Replay the same committed inputs
     // from disk in a fresh process, never a Studio command or a failure token.
     fn execute_steps(&self, steps: &[Value], expected_code: i32) -> Value {
+        self.execute_steps_with_extra_flow_queries(steps, expected_code, 0)
+    }
+
+    fn execute_steps_with_extra_flow_queries(
+        &self,
+        steps: &[Value],
+        expected_code: i32,
+        extra_flow_queries: usize,
+    ) -> Value {
         let mut request: Value = serde_json::from_str(STOP_FEEDS).unwrap();
         request["project"] = json!(PROJECT);
         if steps.iter().any(|s| s["action"]["kind"] == "run_flow") {
@@ -87,6 +96,14 @@ impl<'a> RecycleSession<'a> {
         }
         request["steps"] = json!(steps);
         let mut queries = stream_queries(&STREAMS);
+        let plan = queries.pop().unwrap();
+        queries.extend((0..extra_flow_queries).map(|index| {
+            json!({
+                "id": format!("flow_repeat_{index}"),
+                "query": {"kind": "results", "scope": "flow"}
+            })
+        }));
+        queries.push(plan);
         queries.push(json!({"id":"again", "query":{"kind":"results", "scope":"flow"}}));
         request["queries"] = Value::Array(queries);
         let (code, reply) = self.fixture.v3("execute", &request);
@@ -100,7 +117,19 @@ impl<'a> RecycleSession<'a> {
     }
 
     fn replay(&self, expected_code: i32) -> Value {
-        let reply = self.execute_steps(&self.steps, expected_code);
+        self.replay_with_extra_flow_queries(expected_code, 0)
+    }
+
+    fn replay_with_extra_flow_queries(
+        &self,
+        expected_code: i32,
+        extra_flow_queries: usize,
+    ) -> Value {
+        let reply = self.execute_steps_with_extra_flow_queries(
+            &self.steps,
+            expected_code,
+            extra_flow_queries,
+        );
         let steps = reply["steps"].as_array().unwrap();
         assert_eq!(steps.len(), self.steps.len());
         let mut plan_revision = 0;
@@ -138,6 +167,18 @@ impl<'a> RecycleSession<'a> {
         let flow = &previous[0]["value"];
         assert_eq!(again["id"], "again");
         assert_eq!(again["value"], *flow);
+        let repeats = previous
+            .iter()
+            .filter(|query| {
+                query["id"]
+                    .as_str()
+                    .is_some_and(|id| id.starts_with("flow_repeat_"))
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(repeats.len(), extra_flow_queries);
+        for query in repeats {
+            assert_eq!(query["value"], *flow);
+        }
         let plan = previous.last().unwrap();
         assert_eq!(plan["id"], "plan");
         assert_eq!(plan["value"]["ready"], true);
@@ -167,6 +208,23 @@ impl<'a> RecycleSession<'a> {
         flow: f64,
         previous: Option<&WorkspaceRunSummary>,
     ) {
+        self.check_write_with_reason(
+            id,
+            stream,
+            flow,
+            previous,
+            FlowResultUnavailable::InputChanged,
+        );
+    }
+
+    fn check_write_with_reason(
+        &mut self,
+        id: &str,
+        stream: &str,
+        flow: f64,
+        previous: Option<&WorkspaceRunSummary>,
+        reason: FlowResultUnavailable,
+    ) {
         let workspace = &self.app.workspace;
         let revision = workspace.document.revision;
         assert_eq!(
@@ -181,7 +239,11 @@ impl<'a> RecycleSession<'a> {
         let reply = self.replay(0);
         let flow = &reply["queries"][0]["value"];
         if let Some(last_success) = previous {
-            assert_stale_after_write(&self.app, &reply, revision, last_success);
+            if reason == FlowResultUnavailable::InputChanged {
+                assert_stale_after_write(&self.app, &reply, revision, last_success);
+            } else {
+                assert_stale_reason(&self.app, &reply, reason, last_success);
+            }
             assert_ne!(
                 last_success.qualification,
                 workspace.flow_execution_qualification()
@@ -294,6 +356,32 @@ impl<'a> RecycleSession<'a> {
     }
 }
 
+fn assert_stale_reason(
+    app: &AppState,
+    reply: &Value,
+    expected: FlowResultUnavailable,
+    previous: &WorkspaceRunSummary,
+) {
+    let FlowResultView::Stale {
+        origin: Some(origin),
+        reason,
+    } = app.workspace.flow_result()
+    else {
+        panic!("expected a stale flow result");
+    };
+    assert_eq!(reason, expected);
+    assert!(origin.current_for(&previous.qualification));
+    let expected_wire_reason = match expected {
+        FlowResultUnavailable::InputChanged => "input_changed",
+        FlowResultUnavailable::PlanChanged => "plan_changed",
+        other => panic!("unexpected stale reason: {other:?}"),
+    };
+    let flow = &reply["queries"][0]["value"];
+    assert_eq!(flow["status"], "stale");
+    assert_eq!(flow["reason"], expected_wire_reason);
+    assert!(flow.get("fields").is_none());
+}
+
 // The solve is real. Hold its one-use completion until the test chooses
 // the recipient and publication order, independently of thread scheduling.
 fn compute_pending(
@@ -302,9 +390,13 @@ fn compute_pending(
     failure: Option<&str>,
 ) -> CompletedWorkspaceSolve {
     let request = build_workspace_solve_request(app, PACKAGE).unwrap();
-    // The late-delivery cases start after two accepted snapshots. A
-    // rejected or failed run must leave the next snapshot number available.
-    assert_eq!(request.sequence, 3);
+    // A rejected or failed run must leave the next snapshot number available.
+    let expected_sequence = app
+        .workspace
+        .snapshot_history
+        .back()
+        .map_or(1, |snapshot| snapshot.sequence + 1);
+    assert_eq!(request.sequence, expected_sequence);
     let prepared = prepare_workspace_solve(app, &request).unwrap();
     let index = rf_store::read_auth_cache_index(fixture.root.join("index.json")).unwrap();
     let done = prepared.execute_from_auth_cache(fixture.root.join("cache"), &index);
@@ -345,6 +437,12 @@ fn check_cross_publication(
     let (mut first, mut before) = delayed();
     let (mut second, mut after) = delayed();
     let mut recipient = target.clone();
+    let expected_sequence = recipient
+        .workspace
+        .snapshot_history
+        .back()
+        .map_or(1, |snapshot| snapshot.sequence + 1);
+    let prior_snapshot_count = recipient.workspace.snapshot_history.len();
     let mut superseded = compute_pending(fixture, &mut recipient, target_failure);
     let mut local = compute_pending(fixture, &mut recipient, target_failure);
     assert_ne!(local.run_id(), before.run_id());
@@ -370,11 +468,11 @@ fn check_cross_publication(
         *local.run_id()
     );
     if local.execution_outcome() == WorkspaceExecutionOutcome::Succeeded {
-        assert_eq!(latest_snapshot(w).unwrap().sequence, 3);
+        assert_eq!(latest_snapshot(w).unwrap().sequence, expected_sequence);
         assert!(w.partitioned_failure_evidence().is_none());
     } else {
         assert!(latest_snapshot(w).is_none());
-        assert_eq!(w.snapshot_history.len(), 2);
+        assert_eq!(w.snapshot_history.len(), prior_snapshot_count);
         assert_eq!(
             w.partitioned_failure_evidence()
                 .unwrap()
