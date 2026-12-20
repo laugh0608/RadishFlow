@@ -9,8 +9,8 @@ mod units;
 use std::collections::{BTreeMap, BTreeSet};
 
 use rf_flash::pr76::{
-    Pr76FlashOptions, Pr76FlashPhaseState, Pr76PhFlashResult, Pr76SinglePhaseKind,
-    evaluate_pr76_mixture_enthalpy_at_tp,
+    Pr76FlashOptions, Pr76FlashPhaseState, Pr76PhFlashOptions, Pr76PhFlashResult,
+    Pr76SinglePhaseKind, evaluate_pr76_mixture_enthalpy_at_tp, solve_pr76_ph_flash,
 };
 use rf_model::{Composition, MaterialStreamState, PhaseState};
 use rf_thermo::pr76::Pr76EnthalpyModel;
@@ -93,6 +93,77 @@ pub fn materialize_pr76_stream(
     stream.overall_mole_fractions = normalized;
     populate_stream_phases_from_ph_result(model, &mut stream, flow, &eval);
     Ok(stream)
+}
+
+/// Materialize a PR76 stream from `(P, h_molar, F_total, z)` via PH flash.
+/// When `total_flow_mol_s == 0.0`, constructs a zero-flow stream at `fallback_temperature_k`
+/// with empty phase states and zero enthalpy flow.
+#[allow(clippy::too_many_arguments)]
+pub fn materialize_pr76_stream_at_ph(
+    model: &Pr76EnthalpyModel,
+    stream_id: rf_types::StreamId,
+    stream_name: String,
+    pressure_pa: f64,
+    molar_enthalpy_j_per_mol: f64,
+    total_flow_mol_s: f64,
+    overall_mole_fractions: Composition,
+    fallback_temperature_k: f64,
+    ph_options: &Pr76PhFlashOptions,
+) -> RfResult<MaterialStreamState> {
+    if !total_flow_mol_s.is_finite() || total_flow_mol_s < 0.0 {
+        return Err(RfError::invalid_input(
+            "PR76 stream total molar flow must be finite and nonnegative",
+        )
+        .with_diagnostic_code("solver.pr76.invalid_flow")
+        .with_related_stream_id(stream_id));
+    }
+    if total_flow_mol_s == 0.0 {
+        let mut stream = MaterialStreamState::from_tpzf(
+            stream_id.clone(),
+            stream_name,
+            fallback_temperature_k,
+            pressure_pa,
+            0.0,
+            overall_mole_fractions,
+        );
+        stream.overall_mole_fractions = normalized_composition(&stream)?;
+        stream.phases.clear();
+        stream.bubble_dew_window = None;
+        return Ok(stream);
+    }
+
+    let draft = MaterialStreamState::from_tpzf(
+        stream_id.clone(),
+        stream_name.clone(),
+        fallback_temperature_k,
+        pressure_pa,
+        total_flow_mol_s,
+        overall_mole_fractions,
+    );
+    let normalized = normalized_composition(&draft)?;
+    let z_vec = composition_vector_for_pr76(model, &normalized)?;
+    let mut tightened = ph_options.clone();
+    let abs_budget = (ENERGY_ABSOLUTE_TOLERANCE_W * 0.05) / total_flow_mol_s;
+    let scaled_budget = ENERGY_SCALED_TOLERANCE * 0.05 * molar_enthalpy_j_per_mol.abs().max(1.0);
+    tightened.enthalpy_tolerance_j_per_mol = tightened
+        .enthalpy_tolerance_j_per_mol
+        .min(abs_budget.min(scaled_budget).max(1e-10));
+    tightened.temperature_tolerance_k = tightened.temperature_tolerance_k.min(1e-11);
+
+    let ph_result = solve_pr76_ph_flash(
+        model,
+        pressure_pa,
+        molar_enthalpy_j_per_mol,
+        &z_vec,
+        &tightened,
+    )
+    .map_err(|error| error.with_related_stream_id(stream_id.clone()))?;
+
+    let target = StreamTarget {
+        id: stream_id,
+        name: stream_name,
+    };
+    materialize_pr76_from_result(model, &target, total_flow_mol_s, normalized, &ph_result)
 }
 
 /// Build an outlet `MaterialStreamState` directly from a converged PR76 PH/TP result.

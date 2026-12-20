@@ -27,7 +27,7 @@
 
 ### 当前优先级
 
-1. 顺序 1 无界面应用层（`rf-app`）达成阶段性收口；顺序 2 的 PR76 全链路内核（[`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)、[`rf_flash::pr76`](../../crates/rf-flash/src/pr76/mod.rs) TP / PH / 泡露点、[`rf_unitops::pr76`](../../crates/rf-unitops/src/pr76/mod.rs) 六类单元与 `SequentialModularSolver::solve_pr76_*`）已通过自编守恒回归及冻结 CoolProp 8.0.0 PR76 离线同模型交叉验证（108 个 TP/饱和状态 + 26 个二元泡/露点；仅证实现保真度，不改动 C2-A 结论）。下一步推进 [PR76 原始观测与许可核查](../thermo/pr76-evidence.md#接下来的事项) 以解除真实轻烃数据阻塞。Go 与换壳后置。
+1. 顺序 1 无界面应用层（`rf-app`）达成阶段性收口；顺序 2 的 PR76 全链路内核（[`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)、[`rf_flash::pr76`](../../crates/rf-flash/src/pr76/mod.rs) TP / PH / 泡露点、[`rf_unitops::pr76`](../../crates/rf-unitops/src/pr76/mod.rs) 六类单元、无回路顺序求解与 [`Pr76RecycleSolver`](../../crates/rf-solver/src/pr76_recycle.rs) 单撕裂回流）已通过自编守恒回归及冻结 CoolProp 8.0.0 PR76 离线同模型交叉验证（108 个 TP/饱和状态 + 26 个二元泡/露点；仅证实现保真度，不改动 C2-A 结论）。下一步推进 [PR76 原始观测与许可核查](../thermo/pr76-evidence.md#接下来的事项) 以解除真实轻烃数据阻塞。Go 与换壳后置。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。

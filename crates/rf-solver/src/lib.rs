@@ -9,6 +9,7 @@ pub mod flow_plan;
 mod local_services;
 pub mod mixed;
 pub mod partitioned;
+pub mod pr76_recycle;
 pub mod simultaneous;
 pub mod single_phase_recycle;
 pub use control::{
