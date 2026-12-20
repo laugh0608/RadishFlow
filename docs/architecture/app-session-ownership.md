@@ -1,6 +1,6 @@
 # 工程会话与界面状态归属
 
-更新时间：2026-12-19
+更新时间：2026-12-20
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
@@ -348,4 +348,4 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 - [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
 - [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)共享字段范围与创建身份判断。工作区保留分配与保存。
 - [x] 桌面与 CLI v4 已对照[双进料重开](#双进料重开回归清单)、停供回放、同修订分支与计划代次。
-- [ ] 核对[输入与计划交错撤销](../topics/variable-browser/stable-references.md#接下来的事项)后的历史、接收与查询，完整会话仍需分项验证。
+- [x] 已完成[输入与计划交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)的历史、接收与查询对照。顺序 1 无界面应用层（`rf-app` 仅直接依赖 `rf-model`，纯 CLI 构建与跨入口回归通过）达成阶段性收口；`FlowPlanState` 与离开检查点暂留 `rf-ui` 以维持依赖边界，待顺序 3 原型按真实消费者按需下沉。
