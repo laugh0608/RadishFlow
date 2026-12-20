@@ -51,23 +51,13 @@
 
 ### 下一步
 
-- [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执及[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
-- [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
-- [x] [应用层](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
-- [x] 关注与 CLI v8 逐条验身份。v3、v4 请求内复用回执。v4 含分块失败，分段写出，不缓存编码。
-- [x] [输入与计划交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已完成同会话历史、迟到回执和 CLI v4 追加查询对照，顺序 1 达成阶段性收口；仍未扩展到 Studio 原生实窗或跨平台验收。
-- [x] 顺序 2 的 PR76 参数校验、立方 EOS、残余焓与分段理想气体 Cp、组成相关 TP / PH 闪蒸、六类核心单元与顺序求解串联已通过自编守恒回归与冻结 CoolProp 8.0.0 PR76 离线同模型交叉验证；尚未冻结真实实验参数或接入产品物性包 / UI / CLI。
-- [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
-- [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
-- [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
+- [ ] **顺位 1**：推进 [PR76 原始观测与许可核查](../thermo/pr76-evidence.md#接下来的事项)，解除真实轻烃实验数据阻塞（Go 控制面与 Tauri 换壳继续后置）。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
-- [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
-- [x] G0 / S1、S2-A、G2-B 与 [C1](../architecture/designs/studio-equipment-adoption-brief.md#接下来事项)已通过代表验证，分离器关联另审。
 - [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 两版各三轮未复现面板不可见，待现场证据。
-- [x] AF2a/b 与 AF3—AF6 已接通批准范围。[流股检查器](../topics/modeling/material-stream.md)已通过 macOS 代表验收。
-- [x] Studio R2、V1 动效与 V2 三个流股图层通过 macOS 代表验证。 [UI 计划](../architecture/studio-ui-topic-plan.md)
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。
+
+前期已完成的 13 项代表验证（`rf-app` 顺序 1 收口、PR76 全链路内核与冻结 CoolProp 8.0.0 离线同模型交叉验证、项目生命周期与 AF2–AF6、组分与双流股、显热回流与 Q2、QS3/QS4、G0/S1/S2-A/G2-B/C1、Studio R2/V1/V2）已归入 [W51 周志](../devlogs/2026-12/2026-W51.md)及对应专题。
 
 ### 相关规划
 
@@ -120,25 +110,8 @@
 - Tag、发布和部署按各自验收与发布流程推进。
 - Rust Core 不承载 COM 语义；新增抽象需服务真实领域职责与维护收益。
 
-## 按需阅读
-
-- 文档总索引与篇幅治理：`docs/README.md`
-- [协作与本机测试](../development/agent-collaboration.md#本机测试环境)
-- 开发专题与能力索引：`docs/topics/README.md`
-- 未排期账户与联合登录规划：`docs/topics/platform/account-and-federated-login.md`；实现前完成 M0 范围与架构决策。
-- 插件与许可边界：[插件系统](../architecture/simulation-platform.md#插件系统)、[授权分层](../architecture/auth-entitlement-architecture.md#软件许可产品授权与操作权限)；公共凭据、资源权限与计算限额见 [公共 API 专题](../topics/platform/public-api-and-access-control.md)。
-- MVP 冻结范围与非目标：`docs/mvp/scope.md`
-- 仓库分层与模块边界：`docs/architecture/overview.md`
-- 长期能力地图、弱耦合边界与模拟 / 求解方式：`docs/architecture/simulation-platform.md`
-- App / Canvas / UI 边界：`docs/architecture/app-architecture.md`、`docs/architecture/canvas-interaction-contract.md`
-- [热力学模型与自适应闪蒸规划](../thermo/mvp-model.md)
-- CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
-- 代码风格、命名和抽象判断：`docs/development/code-style.md`
-- 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W51](../devlogs/2026-12/2026-W51.md)。
-
 ## 更新规则
 
-- 本文只维护现状、优先级、临时基线与暂缓项。
-- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录。
+- 本文只维护现状、优先级、临时基线与暂缓项；稳定文档导航统一见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
+- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W51](../devlogs/2026-12/2026-W51.md)。
 - 先更新专题或治理文档，再同步这里的摘要。

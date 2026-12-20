@@ -36,6 +36,7 @@ const REQUIRED_FILES: &[&str] = &[
 ];
 
 const GOVERNANCE_CHECK_EXCLUDED_PREFIXES: &[&str] = &["adapters/reference/"];
+const CLAUDE_POINTER: &str = "# Claude Code Entry\n\nSee @AGENTS.md\n";
 
 pub(crate) fn check_repository_governance(
     repo_root: &Path,
@@ -360,26 +361,23 @@ fn is_governance_check_excluded_path(relative_path: &Path) -> bool {
 }
 
 fn check_agent_files(repo_root: &Path, errors: &mut Vec<String>) {
-    let agents = repo_root.join("AGENTS.md");
     let claude = repo_root.join("CLAUDE.md");
-    if agents.is_file() && claude.is_file() && fs::read(&agents).ok() != fs::read(&claude).ok() {
-        errors.push("AGENTS.md and CLAUDE.md must remain identical".to_string());
+    if claude.is_file() && fs::read(&claude).ok().as_deref() != Some(CLAUDE_POINTER.as_bytes()) {
+        errors.push("CLAUDE.md must match the @AGENTS.md pointer template".to_string());
     }
 }
 
 fn check_branch_sync_contract(repo_root: &Path, errors: &mut Vec<String>) {
-    for relative_path in ["AGENTS.md", "CLAUDE.md"] {
-        check_required_fragments(
-            repo_root,
-            relative_path,
-            &[
-                "任何 PR 合并到 `master` / `main` 后",
-                "回灌并推送到 `dev`",
-                "禁止使用 rebase、reset、force push",
-            ],
-            errors,
-        );
-    }
+    check_required_fragments(
+        repo_root,
+        "AGENTS.md",
+        &[
+            "合并到 `master` / `main` 后",
+            "回灌并推送到 `dev`",
+            "禁止使用 rebase、reset、force push",
+        ],
+        errors,
+    );
 
     check_required_fragments(
         repo_root,
@@ -537,7 +535,7 @@ fn check_workflow_contract(repo_root: &Path, errors: &mut Vec<String>) {
             "name: Candidate Quality",
             "if: always()",
             "plan-pr-checks",
-            "check-pr-results",
+            "check-doc-size.sh --include-advisory --fail-on-exceeded",
             "validate-workspace --skip-format",
             "check-repository-governance",
         ],
@@ -677,9 +675,10 @@ fn git(repo_root: &Path, args: &[&str]) -> Result<std::process::Output, io::Erro
 #[cfg(test)]
 mod tests {
     use super::{
-        markdown_link_targets, parse_inline_link_target, percent_decode,
-        repository_relative_link_target,
+        CLAUDE_POINTER, check_agent_files, markdown_link_targets, parse_inline_link_target,
+        percent_decode, repository_relative_link_target,
     };
+    use std::{env, fs, process};
 
     #[test]
     fn markdown_link_targets_skip_code_and_fences() {
@@ -739,5 +738,28 @@ mod tests {
             Ok("docs/My File.md".to_string())
         );
         assert!(percent_decode("docs/%ZZ.md").is_err());
+    }
+
+    #[test]
+    fn agent_files_require_claude_pointer_template() {
+        let name = format!("radishflow-agent-test-{}", process::id());
+        let dir = env::temp_dir().join(name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("AGENTS.md"), "# Agents\n").unwrap();
+        fs::write(dir.join("CLAUDE.md"), CLAUDE_POINTER).unwrap();
+
+        let mut errors = Vec::new();
+        check_agent_files(&dir, &mut errors);
+        assert!(errors.is_empty());
+
+        fs::write(dir.join("CLAUDE.md"), "# Agents\n").unwrap();
+        check_agent_files(&dir, &mut errors);
+        assert_eq!(
+            errors,
+            vec!["CLAUDE.md must match the @AGENTS.md pointer template".to_string()]
+        );
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

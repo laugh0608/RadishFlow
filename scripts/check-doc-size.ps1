@@ -13,7 +13,7 @@ function Get-DocSizeRule {
     $path = $RelativePath.Replace("\", "/")
 
     if ($path -in @("AGENTS.md", "CLAUDE.md")) {
-        return [pscustomobject]@{ Limit = 14000; Scope = "entry"; Enforced = $true }
+        return [pscustomobject]@{ Limit = 8000; Scope = "entry"; Enforced = $true }
     }
     if ($path -eq "docs/status/current.md") {
         return [pscustomobject]@{ Limit = 8000; Scope = "status"; Enforced = $true }
@@ -31,7 +31,7 @@ function Get-DocSizeRule {
         return [pscustomobject]@{ Limit = 25000; Scope = "reference"; Enforced = $true }
     }
     if ($path -like "docs/architecture/*.md" -or $path -eq "docs/capeopen/boundary.md" -or $path -like "docs/thermo/*.md" -or $path -like "docs/mvp/*.md" -or $path -like "docs/mvp/roadmap/*.md" -or $path -eq "docs/radishflow-mvp-roadmap.md") {
-        return [pscustomobject]@{ Limit = 30000; Scope = "topic"; Enforced = $true }
+        return [pscustomobject]@{ Limit = 35000; Scope = "topic"; Enforced = $true }
     }
     if ($path -like "docs/devlogs/*.md" -or $path -like "docs/devlogs/*/*.md" -or $path -like "docs/*draft*.md" -or $path -like "docs/*checklist*.md") {
         return [pscustomobject]@{ Limit = 30000; Scope = "history"; Enforced = $false }

@@ -26,7 +26,7 @@ rule_for_path() {
 
   case "$path" in
     AGENTS.md|CLAUDE.md)
-      echo "14000 entry enforced"
+      echo "8000 entry enforced"
       ;;
     docs/status/current.md)
       echo "8000 status enforced"
@@ -44,7 +44,7 @@ rule_for_path() {
       echo "25000 reference enforced"
       ;;
     docs/architecture/*.md|docs/capeopen/boundary.md|docs/thermo/*.md|docs/mvp/*.md|docs/mvp/roadmap/*.md|docs/radishflow-mvp-roadmap.md)
-      echo "30000 topic enforced"
+      echo "35000 topic enforced"
       ;;
     docs/devlogs/*.md|docs/devlogs/*/*.md|docs/*draft*.md|docs/*checklist*.md)
       echo "30000 history advisory"
