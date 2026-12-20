@@ -25,7 +25,7 @@
 
 分别测试缺参、显式假设 `kij = 0` 和有来源的参数。缺参不默认为零，假设要保留标记。参数值未变而依据版本改变时，对照[证据复核](../topics/engineering-basis-and-cases.md#工程变更影响与证据复核)检查旧结论的适用范围。以上只验证输入与来源，TP 精度仍按独立实验评估。
 
-2026-12-20 首批参数契约与严格校验已落地至 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)，[自编正反例回归](../../crates/rf-thermo/tests/pr76_parameters.rs)覆盖无序对对称查询、同序与逆序重复拒绝、缺参拒绝、`kij = 0` 显式假设标记与数值不变仅依据版本变化检测。同日落地 [PR76 立方状态方程内核](../../crates/rf-thermo/src/pr76/eos.rs)，[热力学恒等式与根选择回归](../../crates/rf-thermo/tests/pr76_eos.rs)以自编参数验证临界常数、亚临界多根 Gibbs 稳定选择、显式压力回算、Euler 齐次性、Gibbs–Duhem、纯组分极限、组分置换不变性、低压理想气极限与零引力极限。以上均属合成算法验证，不含真实轻烃冻结参数、TP 闪蒸接线或产品物性包变更，不改变 C2-A 原有判定。
+2026-12-20 首批参数契约与严格校验已落地至 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)，[自编正反例回归](../../crates/rf-thermo/tests/pr76_parameters.rs)覆盖无序对对称查询、同序与逆序重复拒绝、缺参拒绝、`kij = 0` 显式假设标记与数值不变仅依据版本变化检测。同日落地 [PR76 立方状态方程内核](../../crates/rf-thermo/src/pr76/eos.rs)与 [PR76 组成相关两相 TP 闪蒸及 Michelsen TPD 稳定性分析](../../crates/rf-flash/src/pr76/mod.rs)，分别通过 [EOS 恒等式回归](../../crates/rf-thermo/tests/pr76_eos.rs)与 [TP 闪蒸闭合回归](../../crates/rf-flash/tests/pr76_tp_flash.rs)验证临界常数、亚临界 Gibbs 选根、Euler / Gibbs–Duhem、逸度与逐组分物料闭合、tie-line 杠杆规则（含微相）、零组分、置换不变性与纯组分饱和不可确定拒绝。以上均属合成算法验证，不含真实轻烃冻结参数、焓 / PH 路径或产品物性包变更，不改变 C2-A 原有判定。
 
 ### 四种轻烃的参数与实验初筛
 
