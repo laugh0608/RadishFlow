@@ -5,9 +5,14 @@
 //! tracking. It does not bundle unreviewed physical datasets or modify existing
 //! placeholder thermo providers.
 
+mod eos;
 mod parameters;
 mod validation;
 
+pub use eos::{
+    PR76_OMEGA_A, PR76_OMEGA_B, Pr76Eos, Pr76PhaseEvaluation, Pr76RootCandidate,
+    PrPhaseRootPreference, pr76_kappa,
+};
 pub use parameters::{
     ComponentIdentityMetadata, ComponentPair, GasConstantSpec, ParameterBasisKind,
     ParameterProvenance, Pr76BasisDiff, PrBinaryInteractionEntry, PrBinaryInteractionRecord,
