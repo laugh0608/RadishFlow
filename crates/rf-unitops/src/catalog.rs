@@ -3,10 +3,16 @@
 
 use std::collections::BTreeMap;
 
+use rf_flash::pr76::Pr76PhFlashOptions;
 use rf_model::{MaterialStreamState, UnitNode};
 use rf_thermo::SensibleEnthalpyModel;
+use rf_thermo::pr76::Pr76EnthalpyModel;
 use rf_types::{RfError, RfResult, StreamId};
 
+use crate::pr76::{
+    Pr76AdiabaticMixer, Pr76Feed, Pr76FlashDrum, Pr76FlashSpecification, Pr76HeatSpecification,
+    Pr76HeaterCooler, Pr76Splitter, Pr76Valve,
+};
 use crate::single_phase::{
     AdiabaticMixer, HeatDutyDomain, HeatSpecification, SinglePhaseFeed, SinglePhaseHeaterCooler,
     SinglePhaseSplitter,
@@ -252,6 +258,116 @@ fn single_phase_operation<'a>(
             unit_context(unit),
         ))
         .with_diagnostic_code("solver.single_phase.unsupported_unit")
+        .with_related_unit_id(unit.id.clone())),
+    }
+}
+
+/// Construct a local operation for the explicitly selected PR76 enthalpy / flash model.
+pub fn instantiate_pr76<'a>(
+    unit: &UnitNode,
+    streams: &BTreeMap<StreamId, MaterialStreamState>,
+    model: &'a Pr76EnthalpyModel,
+    ph_options: &'a Pr76PhFlashOptions,
+) -> RfResult<Box<dyn UnitOperation + 'a>> {
+    instantiate_pr76_with_heat_duty(unit, streams, model, None, ph_options)
+}
+
+/// Construct a PR76 local operation with an optional run-time heat duty in watts for Heater/Cooler.
+pub fn instantiate_pr76_with_heat_duty<'a>(
+    unit: &UnitNode,
+    streams: &BTreeMap<StreamId, MaterialStreamState>,
+    model: &'a Pr76EnthalpyModel,
+    heat_duty_w: Option<f64>,
+    ph_options: &'a Pr76PhFlashOptions,
+) -> RfResult<Box<dyn UnitOperation + 'a>> {
+    let kind = BuiltinUnitKind::parse(&unit.kind);
+    if heat_duty_w.is_some()
+        && !matches!(
+            kind,
+            Some(BuiltinUnitKind::Heater | BuiltinUnitKind::Cooler)
+        )
+    {
+        return Err(RfError::invalid_input(format!(
+            "{} does not accept a PR76 heat duty specification",
+            unit_context(unit),
+        ))
+        .with_diagnostic_code("solver.pr76.unsupported_heat_duty_target")
+        .with_related_unit_id(unit.id.clone()));
+    }
+    match kind {
+        Some(BuiltinUnitKind::Feed) => Ok(Box::new(Pr76Feed {
+            outlet: feed_outlet_template(unit, streams)?,
+            model,
+            ph_options,
+        })),
+        Some(BuiltinUnitKind::Mixer) => Ok(Box::new(Pr76AdiabaticMixer {
+            outlet: stream_target_for_port(unit, MIXER_OUTLET_PORT, streams)?,
+            outlet_pressure_pa: unit.parameters.outlet_pressure_pa,
+            model,
+            ph_options,
+        })),
+        Some(kind @ (BuiltinUnitKind::Heater | BuiltinUnitKind::Cooler)) => {
+            let outlet = stream_target_for_port(unit, HEATER_COOLER_OUTLET_PORT, streams)?;
+            let specification = Pr76HeatSpecification::from_inputs(
+                unit.parameters.outlet_temperature_k,
+                heat_duty_w,
+            )
+            .map_err(|error| {
+                error
+                    .with_related_unit_id(unit.id.clone())
+                    .with_related_stream_id(outlet.id.clone())
+            })?;
+            Ok(Box::new(Pr76HeaterCooler {
+                kind,
+                outlet,
+                outlet_pressure_pa: unit.parameters.outlet_pressure_pa,
+                specification,
+                model,
+                ph_options,
+            }))
+        }
+        Some(BuiltinUnitKind::Valve) => Ok(Box::new(Pr76Valve {
+            outlet: stream_target_for_port(unit, HEATER_COOLER_OUTLET_PORT, streams)?,
+            outlet_pressure_pa: unit.parameters.outlet_pressure_pa,
+            model,
+            ph_options,
+        })),
+        Some(BuiltinUnitKind::FlashDrum) => {
+            let liquid_outlet = stream_target_for_port(unit, FLASH_DRUM_LIQUID_PORT, streams)?;
+            let vapor_outlet = stream_target_for_port(unit, FLASH_DRUM_VAPOR_PORT, streams)?;
+            let pressure_pa = unit.parameters.outlet_pressure_pa.ok_or_else(|| {
+                RfError::invalid_input(format!(
+                    "{} requires an explicit outlet_pressure_pa for PR76 flash",
+                    unit_context(unit),
+                ))
+                .with_diagnostic_code("solver.pr76.missing_flash_pressure")
+                .with_related_unit_id(unit.id.clone())
+            })?;
+            let specification = match unit.parameters.outlet_temperature_k {
+                Some(temperature_k) => Pr76FlashSpecification::FixedTemperaturePressure {
+                    temperature_k,
+                    pressure_pa,
+                },
+                None => Pr76FlashSpecification::AdiabaticPressure { pressure_pa },
+            };
+            Ok(Box::new(Pr76FlashDrum {
+                liquid_outlet,
+                vapor_outlet,
+                specification,
+                model,
+                ph_options,
+            }))
+        }
+        Some(BuiltinUnitKind::Splitter) => Ok(Box::new(Pr76Splitter {
+            splitter: splitter_from_node(unit, streams)?,
+            model,
+        })),
+        None => Err(RfError::invalid_input(format!(
+            "{} uses unsupported model kind `{}`",
+            unit_context(unit),
+            unit.kind,
+        ))
+        .with_diagnostic_code("solver.pr76.unsupported_unit")
         .with_related_unit_id(unit.id.clone())),
     }
 }

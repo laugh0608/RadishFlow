@@ -23,8 +23,10 @@ use parameter_checks::validate_step_parameters;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use rf_flash::TpFlashSolver;
+use rf_flash::pr76::Pr76PhFlashOptions;
 use rf_flowsheet::dependencies::material_dependencies;
 use rf_model::{Flowsheet, MaterialStreamState, UnitNode, UnitPort};
+use rf_thermo::pr76::Pr76EnthalpyModel;
 use rf_thermo::{SensibleEnthalpyModel, ThermoProvider};
 use rf_types::{
     DiagnosticPortTarget, ErrorCode, PortDirection, RfError, RfResult, StreamId, UnitId,
@@ -219,6 +221,11 @@ enum SequentialProperties<'a> {
         model: &'a SensibleEnthalpyModel,
         heat_duties_w: &'a BTreeMap<UnitId, f64>,
     },
+    Pr76 {
+        model: &'a Pr76EnthalpyModel,
+        heat_duties_w: &'a BTreeMap<UnitId, f64>,
+        ph_options: &'a Pr76PhFlashOptions,
+    },
 }
 
 impl FlowsheetSolver for SequentialModularSolver {
@@ -286,6 +293,43 @@ impl SequentialModularSolver {
         )
     }
 
+    /// Execute an acyclic flowsheet with a caller-selected PR76 enthalpy / flash model.
+    pub fn solve_pr76_controlled(
+        &self,
+        model: &Pr76EnthalpyModel,
+        flowsheet: &Flowsheet,
+        control: &mut impl SolverControl,
+    ) -> RfResult<ControlledSolveOutcome> {
+        let ph_options = Pr76PhFlashOptions::default();
+        self.solve_pr76_with_options_controlled(
+            model,
+            flowsheet,
+            &BTreeMap::new(),
+            &ph_options,
+            control,
+        )
+    }
+
+    /// Execute an acyclic PR76 run with optional Heater/Cooler heat duties (W) and PH flash options.
+    pub fn solve_pr76_with_options_controlled(
+        &self,
+        model: &Pr76EnthalpyModel,
+        flowsheet: &Flowsheet,
+        heat_duties_w: &BTreeMap<UnitId, f64>,
+        ph_options: &Pr76PhFlashOptions,
+        control: &mut impl SolverControl,
+    ) -> RfResult<ControlledSolveOutcome> {
+        self.solve_with_properties(
+            SequentialProperties::Pr76 {
+                model,
+                heat_duties_w,
+                ph_options,
+            },
+            flowsheet,
+            control,
+        )
+    }
+
     fn solve_with_properties(
         &self,
         properties: SequentialProperties<'_>,
@@ -305,8 +349,12 @@ impl SequentialModularSolver {
         }
         control.observe_sequential(SequentialExecutionEvent::Validating);
         let execution_order = sequential_execution_order(flowsheet)?;
-        if let SequentialProperties::SinglePhase { heat_duties_w, .. } = properties {
-            validate_heat_duty_targets(flowsheet, heat_duties_w)?;
+        match properties {
+            SequentialProperties::SinglePhase { heat_duties_w, .. }
+            | SequentialProperties::Pr76 { heat_duties_w, .. } => {
+                validate_heat_duty_targets(flowsheet, heat_duties_w)?;
+            }
+            SequentialProperties::Legacy(_) => {}
         }
         control.observe_sequential(SequentialExecutionEvent::Planned(&execution_order));
         let total_units = execution_order.len();
@@ -484,6 +532,17 @@ fn execute_sequential_step(
             model,
             heat_duties_w.get(unit_id).copied(),
         ),
+        SequentialProperties::Pr76 {
+            model,
+            heat_duties_w,
+            ph_options,
+        } => rf_unitops::catalog::instantiate_pr76_with_heat_duty(
+            unit,
+            &flowsheet.streams,
+            model,
+            heat_duties_w.get(unit_id).copied(),
+            ph_options,
+        ),
     }?;
     evaluate_unit_step(
         step_index,
@@ -506,7 +565,9 @@ fn evaluate_unit_step(
     let step_number = step_index + 1;
     let unit_services = match properties {
         SequentialProperties::Legacy(services) => services,
-        SequentialProperties::SinglePhase { .. } => UnitOperationServices::default(),
+        SequentialProperties::SinglePhase { .. } | SequentialProperties::Pr76 { .. } => {
+            UnitOperationServices::default()
+        }
     };
 
     let mut inputs = UnitOperationInputs::new();
@@ -538,7 +599,9 @@ fn evaluate_unit_step(
             SequentialProperties::Legacy(_) => {
                 solver_step_execution_error(step_number, unit, &consumed_stream_ids, error)
             }
-            SequentialProperties::SinglePhase { .. } => error.with_related_unit_id(unit.id.clone()),
+            SequentialProperties::SinglePhase { .. } | SequentialProperties::Pr76 { .. } => {
+                error.with_related_unit_id(unit.id.clone())
+            }
         })?;
     let mut produced_streams = Vec::new();
 

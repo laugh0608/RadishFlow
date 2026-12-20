@@ -39,9 +39,9 @@ impl Default for Pr76PhFlashOptions {
         Self {
             tp_flash: Pr76FlashOptions::default(),
             temperature_bounds_k: None,
-            max_outer_iterations: 100,
-            enthalpy_tolerance_j_per_mol: 1e-4,
-            temperature_tolerance_k: 1e-8,
+            max_outer_iterations: 120,
+            enthalpy_tolerance_j_per_mol: 1e-7,
+            temperature_tolerance_k: 1e-11,
         }
     }
 }
