@@ -306,3 +306,61 @@ fn saturation_solvers_are_permutation_invariant_and_reject_trivial_or_invalid_in
         Some("flash.pr76.invalid_options")
     );
 }
+
+#[test]
+fn bubble_pressure_recovers_near_critical_states_with_supercritical_light_component() {
+    // Synthetic light/heavy binary where T = 245 K is well above the light component's Tc (190 K),
+    // so Wilson's initial linear bubble-pressure estimate overshoots above the mixture critical
+    // pressure. The solver must recover the genuine non-trivial bubble boundary without collapsing.
+    let prov = synthetic_provenance();
+    let comps = vec![
+        PrPureComponentParameters::new("light", "Light", 190.0, 4.6e6, 0.012, 0.016, prov.clone()),
+        PrPureComponentParameters::new("heavy", "Heavy", 305.0, 4.85e6, 0.100, 0.030, prov.clone()),
+    ];
+    let pair = PrBinaryInteractionRecord::explicit_zero_assumption(
+        "light",
+        "heavy",
+        "synthetic near-critical recovery test",
+        "v1",
+    );
+    let set = Pr76ParameterSet::new(
+        PrEquationVariant::Pr1976,
+        PrMixingRule::ClassicVanDerWaals,
+        gas_constant(),
+        comps,
+        vec![pair],
+    )
+    .expect("synthetic binary parameter set must validate");
+    let eos = Pr76Eos::new(set).expect("synthetic binary EOS must construct");
+    let opts = Pr76SaturationOptions::default();
+    let flash_opts = Pr76FlashOptions::default();
+
+    for x_light in [0.45, 0.55, 0.60] {
+        let x = [x_light, 1.0 - x_light];
+        let res = solve_pr76_bubble_pressure(&eos, 245.0, &x, &opts)
+            .unwrap_or_else(|e| panic!("near-critical BubbleP failed at x_light={x_light}: {e}"));
+        assert!(res.max_fugacity_residual <= 1e-10);
+        assert!(res.incipient_sum_residual <= 1e-10);
+        assert!(res.vapor_mole_fractions[0] > x_light);
+        assert!(
+            res.liquid_evaluation.molar_density_mol_per_m3
+                > res.vapor_evaluation.molar_density_mol_per_m3
+        );
+
+        let slightly_above =
+            solve_pr76_tp_flash(&eos, 245.0, res.pressure_pa * 1.005, &x, &flash_opts)
+                .expect("flash above near-critical bubble pressure");
+        let slightly_below =
+            solve_pr76_tp_flash(&eos, 245.0, res.pressure_pa * 0.995, &x, &flash_opts)
+                .expect("flash below near-critical bubble pressure");
+        // Above the near-critical bubble pressure the fluid is a stable single phase
+        // (liquid-like or dense supercritical fluid when T > pseudo-Tc and P > pseudo-Pc),
+        // while immediately below it splits into two phases.
+        assert!(matches!(
+            slightly_above.phase_state,
+            Pr76FlashPhaseState::SinglePhase(_)
+        ));
+        assert!(slightly_above.stability.is_stable);
+        assert_eq!(slightly_below.phase_region, FlashPhaseRegion::TwoPhase);
+    }
+}

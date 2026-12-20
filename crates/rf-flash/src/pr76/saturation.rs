@@ -566,46 +566,103 @@ fn solve_multicomponent_saturation_pressure(
     let is_bubble = matches!(kind, Pr76SaturationKind::BubblePressure);
     let components = eos.parameters().components();
 
-    let mut pressure_pa = options.initial_pressure_pa.unwrap_or_else(|| {
-        if is_bubble {
-            active_indices
-                .iter()
-                .map(|&i| {
-                    known_composition[i]
-                        * wilson_vapor_pressure_pa(
-                            components[i].critical_temperature_k,
-                            components[i].critical_pressure_pa,
-                            components[i].acentric_factor,
-                            temperature_k,
-                        )
-                })
-                .sum::<f64>()
-                .clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA)
-        } else {
-            let inv_p: f64 = active_indices
-                .iter()
-                .map(|&i| {
-                    known_composition[i]
-                        / wilson_vapor_pressure_pa(
-                            components[i].critical_temperature_k,
-                            components[i].critical_pressure_pa,
-                            components[i].acentric_factor,
-                            temperature_k,
-                        )
-                })
-                .sum();
-            (1.0 / inv_p).clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA)
+    let wilson_p = if is_bubble {
+        active_indices
+            .iter()
+            .map(|&i| {
+                known_composition[i]
+                    * wilson_vapor_pressure_pa(
+                        components[i].critical_temperature_k,
+                        components[i].critical_pressure_pa,
+                        components[i].acentric_factor,
+                        temperature_k,
+                    )
+            })
+            .sum::<f64>()
+            .clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA)
+    } else {
+        let inv_p: f64 = active_indices
+            .iter()
+            .map(|&i| {
+                known_composition[i]
+                    / wilson_vapor_pressure_pa(
+                        components[i].critical_temperature_k,
+                        components[i].critical_pressure_pa,
+                        components[i].acentric_factor,
+                        temperature_k,
+                    )
+            })
+            .sum();
+        (1.0 / inv_p).clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA)
+    };
+
+    if let Some(caller_p) = options.initial_pressure_pa {
+        return solve_multicomponent_saturation_pressure_from_seed(
+            eos,
+            temperature_k,
+            known_composition,
+            active_indices,
+            kind,
+            options,
+            caller_p,
+        );
+    }
+
+    // For mixtures containing supercritical light components (e.g., CH4 above Tc),
+    // Wilson's linear pressure estimate can overshoot above the mixture critical
+    // pressure and collapse onto a trivial single-phase root. Retry from progressively
+    // lower subcritical pressures before declaring a trivial/supercritical state.
+    let mut last_err = None;
+    for &scale in &[1.0_f64, 0.80, 0.70, 0.55, 0.35, 0.15] {
+        let seed_p = (wilson_p * scale).clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA);
+        match solve_multicomponent_saturation_pressure_from_seed(
+            eos,
+            temperature_k,
+            known_composition,
+            active_indices,
+            kind,
+            options,
+            seed_p,
+        ) {
+            Ok(result) => return Ok(result),
+            Err(err) => {
+                let retryable = matches!(
+                    err.context().diagnostic_code(),
+                    Some("flash.pr76.saturation_trivial_root")
+                        | Some("flash.pr76.saturation_not_converged")
+                );
+                last_err = Some(err);
+                if !retryable {
+                    break;
+                }
+            }
         }
-    });
+    }
+
+    Err(last_err.expect("at least one saturation pressure attempt must run"))
+}
+
+fn solve_multicomponent_saturation_pressure_from_seed(
+    eos: &Pr76Eos,
+    temperature_k: f64,
+    known_composition: &[f64],
+    active_indices: &[usize],
+    kind: Pr76SaturationKind,
+    options: &Pr76SaturationOptions,
+    initial_pressure_pa: f64,
+) -> RfResult<Pr76SaturationResult> {
+    let is_bubble = matches!(kind, Pr76SaturationKind::BubblePressure);
+    let mut pressure_pa = initial_pressure_pa.clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA);
 
     // Seed incipient composition from Wilson K-values at initial pressure estimate.
     let wilson_k = wilson_k_values(eos, temperature_k, pressure_pa)?;
     let mut incipient =
         normalize_incipient_from_k(known_composition, active_indices, &wilson_k, is_bubble)?;
 
-    let mut prev_secant: Option<(f64, f64)> = None; // (ln P, ln S)
+    let mut prev_secant: Option<(f64, f64)> = None; // (ln P, g)
     let mut bracket_low: Option<f64> = None; // P where objective implies P is too low
     let mut bracket_high: Option<f64> = None; // P where objective implies P is too high
+    let mut last_nontrivial: Option<(f64, Vec<f64>)> = None;
     let mut trivial_streak = 0usize;
 
     for iteration in 1..=options.max_iterations {
@@ -645,9 +702,39 @@ fn solve_multicomponent_saturation_pressure(
                 )
                 .with_diagnostic_code("flash.pr76.saturation_trivial_root"));
             }
-        } else {
-            trivial_streak = 0;
+            // Distinguish high-pressure dense-fluid collapse (P too high) from
+            // low-pressure vapor-like collapse (P too low) using the covolume ratio Z / B.
+            let is_dense_side = eval_l.compressibility_factor < 3.5 * eval_l.dimensionless_b;
+            prev_secant = None;
+            if is_dense_side {
+                bracket_high = Some(bracket_high.map_or(pressure_pa, |cur| cur.min(pressure_pa)));
+                pressure_pa = match (bracket_low, last_nontrivial.as_ref()) {
+                    (_, Some((good_p, _))) if *good_p < pressure_pa => {
+                        (good_p * pressure_pa).sqrt()
+                    }
+                    (Some(lo), _) if lo < pressure_pa => (lo * pressure_pa).sqrt(),
+                    _ => (pressure_pa * 0.75).max(MIN_SEARCH_PRESSURE_PA),
+                };
+            } else {
+                bracket_low = Some(bracket_low.map_or(pressure_pa, |cur| cur.max(pressure_pa)));
+                pressure_pa = match (bracket_high, last_nontrivial.as_ref()) {
+                    (_, Some((good_p, _))) if *good_p > pressure_pa => {
+                        (good_p * pressure_pa).sqrt()
+                    }
+                    (Some(hi), _) if hi > pressure_pa => (pressure_pa * hi).sqrt(),
+                    _ => (pressure_pa * 1.25).min(MAX_SEARCH_PRESSURE_PA),
+                };
+            }
+            incipient = if let Some((_, ref good_incipient)) = last_nontrivial {
+                good_incipient.clone()
+            } else {
+                let retry_k = wilson_k_values(eos, temperature_k, pressure_pa)?;
+                normalize_incipient_from_k(known_composition, active_indices, &retry_k, is_bubble)?
+            };
+            continue;
         }
+        trivial_streak = 0;
+        last_nontrivial = Some((pressure_pa, next_incipient.clone()));
 
         let fug_res = compute_max_fugacity_residual(
             active_indices,
@@ -663,7 +750,7 @@ fn solve_multicomponent_saturation_pressure(
         let ln_s = incipient_sum.ln();
         let g = if is_bubble { ln_s } else { -ln_s };
 
-        if !is_trivial && comp_step < 1e-4 {
+        if comp_step < 1e-4 {
             if g > 0.0 {
                 bracket_low = Some(bracket_low.map_or(pressure_pa, |cur| cur.max(pressure_pa)));
             } else {
@@ -672,26 +759,31 @@ fn solve_multicomponent_saturation_pressure(
         }
 
         let ln_p = pressure_pa.ln();
-        let d_ln_p = if !is_trivial
-            && comp_step < 1e-2
+        let d_ln_p = if comp_step < 1e-2
             && let Some((prev_ln_p, prev_g)) = prev_secant
             && (g - prev_g).abs() > 1e-14
             && (ln_p - prev_ln_p).abs() > 1e-14
         {
             let slope = (g - prev_g) / (ln_p - prev_ln_p);
-            if slope < -1e-4 {
+            if slope < -1e-6 {
                 (-g / slope).clamp(-MAX_LN_P_STEP, MAX_LN_P_STEP)
             } else {
-                g.clamp(-MAX_LN_P_STEP, MAX_LN_P_STEP)
+                (0.5 * g).clamp(-0.25, 0.25)
             }
         } else {
-            // Ideal-like slope dg/d(ln P) ~ -1.
-            g.clamp(-MAX_LN_P_STEP, MAX_LN_P_STEP)
+            // While incipient composition is still settling (especially near-critical
+            // with supercritical light components), damp pressure moves to avoid
+            // overshooting into the single-phase supercritical dome.
+            let step_limit = if comp_step >= 1e-2 {
+                0.20
+            } else {
+                MAX_LN_P_STEP
+            };
+            (0.5 * g).clamp(-step_limit, step_limit)
         };
 
         let rel_p_step = (d_ln_p.exp() - 1.0).abs();
-        if !is_trivial
-            && fug_res <= options.equilibrium_tolerance
+        if fug_res <= options.equilibrium_tolerance
             && sum_res <= options.equilibrium_tolerance
             && comp_step
                 <= options
@@ -715,7 +807,7 @@ fn solve_multicomponent_saturation_pressure(
             });
         }
 
-        prev_secant = if !is_trivial { Some((ln_p, g)) } else { None };
+        prev_secant = Some((ln_p, g));
 
         let mut next_p = (ln_p + d_ln_p).exp();
         if let (Some(lo), Some(hi)) = (bracket_low, bracket_high)
