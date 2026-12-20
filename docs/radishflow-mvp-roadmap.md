@@ -1,6 +1,6 @@
 # RadishFlow 开发路线图
 
-更新时间：2026-12-19
+更新时间：2026-12-20
 
 ## 用途
 
@@ -19,7 +19,8 @@
 - **应用层。** [工程文档](architecture/app-session-ownership.md#首批迁移范围评审)、[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)、[文档提交](architecture/app-session-ownership.md#文档提交边界)和[撤销重做](architecture/app-session-ownership.md#文档历史回放)已迁入 `rf-app`。`rf-ui` 工作区负责输入保护、界面刷新与[离开检查](architecture/app-session-ownership.md#第三批实施边界)。会话事务统一处理旧回执与相同输入。[纯 CLI](reference/headless-cli.md#构建与启动)可独立构建。[流股校验与求解状态转换](architecture/app-session-ownership.md#流股校验与求解会话)、[单元规格校验](architecture/app-session-ownership.md#单元规格与继承值校验)、[结果资格及动作守卫](reference/solve-snapshot-results.md#结果动作重验)、[对象、单元与流股变量查询及规格检查状态](architecture/overview.md#变量与规格查询迁移评审)已接入应用层。
 - **变量读取。** [稳定引用](topics/variable-browser/stable-references.md#应用层与宿主的分工)已共享变量标识和创建身份判断。关注清单和 CLI v8 在各自的读取范围内复用同对象标量。普通目录按元数据建索引，大目录与 [CLI v3 当前结果查询](topics/variable-browser/stable-references.md#cli-v3-当前结果查询)按需索引流股位置。
 - **运行回执。** CLI v3 与 [CLI v4](topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)已按当前运行身份复用回执。[CLI v4 执行响应](topics/variable-browser/stable-references.md#cli-v4-编码与写出)已分段写出。根据[重复编码评估](topics/variable-browser/stable-references.md#cli-v4-重复编码评估)暂不缓存编码。CLI v4 已验[分块回流停供与恢复](topics/variable-browser/stable-references.md#分块回流停供与恢复)。当前分块失败证据、实际运行和报错步骤一致才复用失败回执。
-- **跨入口验证。** Studio 与 CLI v4 已对照[双进料同修订重开](topics/variable-browser/stable-references.md#双进料同修订重开)、[请求内编辑与复算](topics/variable-browser/stable-references.md#双进料请求内编辑与复算)、[写入被拒](topics/variable-browser/stable-references.md#双进料写入被拒)和[重试恢复](topics/variable-browser/stable-references.md#双进料负流量被拒后的恢复)时的回执与字段来源。另已核对[停供的撤销重做](topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)、[同修订分支](topics/variable-browser/stable-references.md#分块回流的同修订分支)、[计划代次和输出资格](topics/variable-browser/stable-references.md#分块回流的计划代次)及[输入与计划交错撤销](topics/variable-browser/stable-references.md#输入与计划交错撤销)。
+- **跨入口验证。** Studio 与 CLI v4 已对照[双进料同修订重开](topics/variable-browser/stable-references.md#双进料同修订重开)、[请求内编辑与复算](topics/variable-browser/stable-references.md#双进料请求内编辑与复算)、[写入被拒](topics/variable-browser/stable-references.md#双进料写入被拒)和[重试恢复](topics/variable-browser/stable-references.md#双进料负流量被拒后的恢复)时的回执与字段来源。另已核对[停供的撤销重做](topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)、[同修订分支](topics/variable-browser/stable-references.md#分块回流的同修订分支)、[计划代次和输出资格](topics/variable-browser/stable-references.md#分块回流的计划代次)及[输入与计划交错撤销](topics/variable-browser/stable-references.md#输入与计划交错撤销)。顺序 1 无界面应用层已于 2026-12-20 达成阶段性收口。
+- **PR76 全链路内核与 CLI v17（2026-12-20）。** 顺序 2 已落地 PR76 参数契约、立方 EOS、残余焓与 NASA9/多项式理想气体 Cp、组成相关 TP / PH / 泡露点闪蒸、六类守恒单元、单撕裂回流求解器、v2 物性包载荷与本地上下文装配、v4 `radishflow.pr76-steady-state` 工程能力及只读磁盘 [CLI v17](reference/headless-cli-v17.md)，并通过冻结 CoolProp 8.0.0 134 点离线同模型对照与 221 点 C1–C4 ThermoML 显式 `k_ij = 0` 初评；下一步推进研究仓 `O-001` / `O-004` / `O-010` 许可签核以分期解封首个公开轻烃包。
 
 | 顺序 | 交付目标 | 退出条件 |
 | --- | --- | --- |

@@ -62,13 +62,13 @@ flowchart TD
 | --- | --- | --- |
 | `rf-types` | ID、相标签、错误与诊断上下文、相区容差及量 / 单位目录与转换 | 单位基础无 UI、IO 或 COM 语义；规范 SI 不变 |
 | `rf-model` | 组分、流股、单元、端口、flowsheet 及工程基础 / 来源、独立设备任务、有限工况矩阵与固定几何采纳证据 | 不负责求解调度；工程结构解析不证明方法有效性 |
-| `rf-thermo` | Antoine、理想 K 值、常热容相焓、泡露点估算、物性 provider | 只接收已解析数值数据，不依赖 store |
-| `rf-property-package` | 包发现、资源资格、stored 转换、冻结数据、本地服务装配和来源描述 | Studio / FFI 共享；不拥有应用选包 / 授权与结果发布 |
-| `rf-flash` | TP Flash、固定 K 的 Rachford–Rice 可信括区、相分率与相组成 | 分别保留汽、液分率并报告退化与数值不确定。[数值边界](../thermo/mvp-model.md#固定-k-tp-求解与返回约定) |
-| `rf-unitops` | 七类内建单元 / 工厂、规格规则、组分衡算 / 响应 / 方程能力，以及独立设备计算 | 各模型分别声明支持的能力；Mixer、Valve 和焓模型仍有简化假设 |
+| `rf-thermo` | Antoine、理想 K 值、常热容相焓、泡露点估算、物性 provider，以及 `pr76` 参数契约、立方 EOS、残余焓与分段多项式/NASA9 理想气体 Cp 模型 | 只接收已解析数值数据，不依赖 store |
+| `rf-property-package` | 包发现、资源资格、stored 转换、冻结数据、本地服务装配（v1 演示包与 PR76 v2 本地上下文）和来源描述 | Studio / CLI / FFI 共享；不拥有应用选包 / 授权与结果发布 |
+| `rf-flash` | TP Flash、固定 K 的 Rachford–Rice 可信括区、相分率与相组成，以及 `pr76` 组成相关 TP / PH / 泡露点与 Michelsen TPD 稳定性分析 | 分别保留汽、液分率并报告退化与数值不确定。[数值边界](../thermo/mvp-model.md#固定-k-tp-求解与返回约定) |
+| `rf-unitops` | 七类内建单元 / 工厂（含演示路径、单相显热路径与 PR76 守恒单元路径）、规格规则、组分衡算 / 响应 / 方程能力，以及独立设备计算 | 各模型分别声明支持的能力；演示路径的 Mixer、Valve 和焓模型仍保留简化假设 |
 | `rf-flowsheet` | 端口、流股引用、一源一汇校验及文档侧有来源的入口压力上下文 | 终端产品流可没有 sink；不借用未运行模板伪造压力依据 |
-| `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压的单撕裂与两区串联回流，单气相显热无回路与单撕裂回流 | 按显式计划执行并验收各方法的适用域 |
-| `rf-store` | 项目 v1—v4、sidecar、偏好、授权缓存、物性包与设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
+| `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压单撕裂与两区串联回流，单气相显热无回路/回流，以及 PR76 无回路、单撕裂回流与 `pr76_execution` 共享入口 | 按显式计划执行并验收各方法的适用域 |
+| `rf-store` | 项目 v1—v4（含 `radishflow.pr76-steady-state` 能力）、sidecar、偏好、授权缓存、v1 与 PR76 v2 物性包载荷及设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
 | [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象与变量查询、规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
 | `rf-ui` | AppState、文档命令分派、草稿、共享输入事务、[离开检查点](app-session-ownership.md#第三批实施边界)、工程查询、来源与结果呈现 | 只读消费求解结果，不另算热力学 |
