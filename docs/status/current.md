@@ -71,7 +71,6 @@
 ### 相关规划
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
-
 - macOS 已验 v4 清单保存、VB2 双进料重选及 CLI v12 复算。VB3 CLI 只读首片已验，衔接 AF4，Q1 暂缓。
 
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
@@ -100,7 +99,7 @@
 
 ## 工具链现状
 
-最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固定 `1.96.0`。检查用 `--locked`，跨平台兼容见[工具链规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)；macOS `block 0.1.6` 仍有未来兼容性警告。
+最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固定 `1.96.0`。检查用 `--locked`，跨平台兼容见[工具链规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)；macOS `block 0.1.6` 已由本地兼容副本消除警告。
 
 ## 当前验证基线
 

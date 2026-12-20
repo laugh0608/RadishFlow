@@ -19,6 +19,9 @@ members = [
     "xtask",
 ]
 
+[patch.crates-io]
+block = { path = "third_party/rust/block" }
+
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
