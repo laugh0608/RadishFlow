@@ -100,6 +100,92 @@ impl Pr76Eos {
         &self.parameters
     }
 
+    /// Evaluate the PR76 residual molar enthalpy `h^res(T, P, x; Z)` in `J / mol`
+    /// for an already evaluated phase state at `(eval.temperature_k, eval.pressure_pa)`.
+    ///
+    /// Uses the analytical temperature derivative `da_m / dT` without `1 / sqrt(a_i)`
+    /// singularities:
+    /// `h^res = R * T * (Z - 1) + (T * da_m/dT - a_m) / (2 * sqrt(2) * b_m) * ln((Z + (1 + sqrt(2)) B) / (Z + (1 - sqrt(2)) B))`.
+    pub fn evaluate_residual_enthalpy(
+        &self,
+        eval: &Pr76PhaseEvaluation,
+        mole_fractions: &[f64],
+    ) -> RfResult<f64> {
+        validate_tp_composition(
+            eval.temperature_k,
+            eval.pressure_pa,
+            mole_fractions,
+            self.parameters.components().len(),
+        )?;
+
+        let r = self.parameters.gas_constant().value_j_per_mol_k;
+        let t = eval.temperature_k;
+        let components = self.parameters.components();
+        let count = components.len();
+
+        let mut s_values = Vec::with_capacity(count);
+        let mut ds_dt_values = Vec::with_capacity(count);
+
+        for component in components {
+            let kappa = pr76_kappa(component.acentric_factor);
+            let sqrt_ac = (PR76_OMEGA_A / component.critical_pressure_pa).sqrt()
+                * r
+                * component.critical_temperature_k;
+            let sqrt_tr = (t / component.critical_temperature_k).sqrt();
+            let alpha_root = 1.0 + kappa * (1.0 - sqrt_tr);
+            let s_i = sqrt_ac * alpha_root.abs();
+            let raw_ds_dt =
+                -sqrt_ac * kappa / (2.0 * (t * component.critical_temperature_k).sqrt());
+            let ds_dt_i = if alpha_root >= 0.0 {
+                raw_ds_dt
+            } else {
+                -raw_ds_dt
+            };
+            if !s_i.is_finite() || !ds_dt_i.is_finite() {
+                return Err(RfError::thermo(format!(
+                    "PR76 temperature derivative da_i/dT became non-finite for `{}`",
+                    component.id
+                ))
+                .with_diagnostic_code("thermo.pr76.non_finite_evaluation")
+                .with_related_component_id(component.id.clone()));
+            }
+            s_values.push(s_i);
+            ds_dt_values.push(ds_dt_i);
+        }
+
+        let mut da_mix_dt = 0.0;
+        for i in 0..count {
+            let x_i = mole_fractions[i];
+            if x_i == 0.0 {
+                continue;
+            }
+            for j in 0..count {
+                let x_j = mole_fractions[j];
+                if x_j == 0.0 {
+                    continue;
+                }
+                let k_ij = self.k_ij_matrix[i * count + j];
+                da_mix_dt += x_i
+                    * x_j
+                    * (1.0 - k_ij)
+                    * (ds_dt_values[i] * s_values[j] + s_values[i] * ds_dt_values[j]);
+            }
+        }
+
+        let log_term = log_root_term(eval.compressibility_factor, eval.dimensionless_b)?;
+        let h_res = r * t * (eval.compressibility_factor - 1.0)
+            + ((t * da_mix_dt - eval.mixture_a_pa_m6_per_mol2)
+                / (2.0 * SQRT_2 * eval.mixture_b_m3_per_mol))
+                * log_term;
+        if !h_res.is_finite() {
+            return Err(
+                RfError::thermo("PR76 residual molar enthalpy became non-finite")
+                    .with_diagnostic_code("thermo.pr76.non_finite_evaluation"),
+            );
+        }
+        Ok(h_res)
+    }
+
     /// Evaluate the PR76 cubic EOS at `(temperature_k, pressure_pa, mole_fractions)`
     /// using the requested root selection rule.
     pub fn evaluate_phase(

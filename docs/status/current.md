@@ -27,7 +27,7 @@
 
 ### 当前优先级
 
-1. 顺序 1 无界面应用层（`rf-app`）达成阶段性收口；顺序 2 的 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs) 参数校验与立方 EOS 内核及 [`rf_flash::pr76`](../../crates/rf-flash/src/pr76/mod.rs) 组成相关 TP 闪蒸 / TPD 稳定性均已通过自编算法与闭合回归。下一步推进变热容 / 残余焓与 PH 路径，[PR76 原始观测](../thermo/pr76-evidence.md#接下来的事项)继续独立跟踪。Go 与换壳后置。
+1. 顺序 1 无界面应用层（`rf-app`）达成阶段性收口；顺序 2 的 PR76 算法底座（[`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs) 参数校验 / 立方 EOS / 残余焓与分段理想气体 Cp，[`rf_flash::pr76`](../../crates/rf-flash/src/pr76/mod.rs) TP / PH 闪蒸与 TPD 稳定性）均已通过自编算法与闭合回归。下一步对接 [PR76 原始观测与许可核查](../thermo/pr76-evidence.md#接下来的事项) 并评估单元 / 物性包接入契约。Go 与换壳后置。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -56,7 +56,7 @@
 - [x] [应用层](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量、规格检查。
 - [x] 关注与 CLI v8 逐条验身份。v3、v4 请求内复用回执。v4 含分块失败，分段写出，不缓存编码。
 - [x] [输入与计划交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已完成同会话历史、迟到回执和 CLI v4 追加查询对照，顺序 1 达成阶段性收口；仍未扩展到 Studio 原生实窗或跨平台验收。
-- [x] 顺序 2 的 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs) 参数校验 / 立方 EOS 及 [`rf_flash::pr76`](../../crates/rf-flash/src/pr76/mod.rs) 组成相关 TP 闪蒸 / TPD 稳定性已通过自编算法与闭合验证；尚未冻结真实实验参数或接入焓 / PH 与产品物性包。
+- [x] 顺序 2 的 PR76 参数校验、立方 EOS、残余焓与分段理想气体 Cp、组成相关 TP / PH 闪蒸与 TPD 稳定性已通过自编算法与热力学闭合验证；尚未冻结真实实验参数或接入产品物性包与单元。
 - [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
 - [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
 - [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
