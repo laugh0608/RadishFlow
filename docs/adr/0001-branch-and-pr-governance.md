@@ -92,7 +92,7 @@ Accepted
 - 文本编码与文件格式检查脚本
   - 正式实现源收口到 Rust `xtask`，`.ps1` 与 `.sh` 仅作为平台包装层
 - 仓库治理检查
-  - Rust `xtask` 统一检查必需治理文件、仓库自有 Markdown 相对链接、JSON、`AGENTS.md` / `CLAUDE.md` 同步、Issue / ruleset / workflow / PR 模板契约和 `git diff --check`
+  - Rust `xtask` 统一检查必需治理文件、[文档元数据](../STANDARDS.md)、仓库自有 Markdown 相对链接与章节、架构图节点及关系和依据链接、JSON、`AGENTS.md` / `CLAUDE.md` 同步、Issue / ruleset / workflow / PR 模板契约和 `git diff --check`
   - 本地 `check-repo` 检查工作区与暂存区差异；PR 的 `Repo Hygiene` 使用 base ref 检查完整 PR 差异
   - `adapters/reference/` 下的外部参考资料保留上游状态，不纳入 Markdown 链接与 JSON 治理检查
 - Rust workspace 基础校验入口
@@ -102,12 +102,15 @@ Accepted
 
 ### PR 检查的影响范围（2026-10-26）
 
-`Repo Hygiene` 始终执行治理、文本、文档篇幅强制检查（历史超限仅提示）和 Rust 格式。`xtask plan-pr-checks` 使用 PR base 的 merge-base 到当前验证 HEAD 的完整差异；关闭 rename 折叠，同时考虑删除与新增路径。无法解析 base / 差异时失败，空差异从严执行全部检查。
+[PR](../../.github/workflows/pr-check.yml) 与[手动 Release](../../.github/workflows/release-check.yml) 的 `Repo Hygiene` 均执行治理、文本和 Rust 格式检查。PR 另强制检查文档篇幅（历史超限仅提示）并运行[分类回归](../../scripts/test-doc-size.sh)。手动 Release 仅报告篇幅，未运行该分类回归。
+
+`xtask plan-pr-checks` 使用 PR base 的 merge-base 到当前验证 HEAD 的完整差异。关闭 rename 折叠，同时考虑删除与新增路径。无法解析 base / 差异时失败，空差异从严执行全部检查。
 
 | 目标与改动 | 必需的附加检查 |
 | --- | --- |
 | `master` / `main` PR；手动 Release | Linux amd64 与 Windows Rust、Windows .NET、Windows Release 打包 |
-| `dev`：仅 `docs/**/*.md` 或已列举的根协作文档 | 无；治理与格式仍必需 |
+| `dev`：仅 `docs/` 下的 Markdown 或已列举的根协作文档 | 无附加检查，仍执行 `Repo Hygiene` |
+| `dev`：含 `docs/architecture/architecture-map.html` | HTML 不在 Markdown 清单内，执行全部附加检查 |
 | `dev`：Studio、`rf-ui`、`rf-canvas` | Linux amd64 与 Windows Rust、Windows Release 打包 |
 | `dev`：`tests/rust-integration` | Linux amd64 与 Windows Rust |
 | `dev`：`.NET` 适配层 | Windows .NET（含 native build、contract 与 smoke） |

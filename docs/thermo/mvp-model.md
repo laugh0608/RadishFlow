@@ -21,7 +21,7 @@ maintenance: normative
 1. 先核对甲烷、乙烷、丙烷和正丁烷的身份与摩尔质量。PR76 的 `Tc`（K）、`Pc`（Pa）、偏心因子和二元交互参数逐项记录来源、版本、单位、温区、混合规则和公开使用依据。`kij = 0` 须显式标为假设。组分目录不提供这些证据。
 2. 先核对纯物质极限与根选择，再对甲烷 / 乙烷 TP 案例检查相态、两相逸度一致性、相组成归一和逐组分物料闭合。按独立资料实际给出的压力或相组成比较，登记 DOI、数据组、温压、组成基准和不确定度。拟合与留出按来源隔离，事前确定误差限和域外行为。现有固定 K 演示点不能充当实验值。
 3. 焓路径须标明理想气体 Cp(T) 分段与积分、参考温压与焓零点、残余焓和单位。核对温区接缝、相间焓差和独立焓数据，再做 PH 回算与能量闭合。往返一致性单列为内部检查。
-4. 先验证指定 TP 的 Feed → Flash Drum。现有求解路径要求物化相焓和泡露点，接入前须单独审查缺失性质与接口兼容性，禁止用演示参数补值。焓与 PH 验证完成后，逐台核对 Feed、Mixer、Heater、Flash、Valve 的规格、组分收支和热负荷。合成回归、公开基准初验及商业留出资格分列。C2-A 的密度证据与原有失败结论保持独立。该规划不放行 C2-B 相密度与流量产品链或 C3 设备关联。
+4. 先验证指定 TP 的 Feed → Flash Drum。[演示 TP 结果](../../crates/rf-flash/src/lib.rs)包含泡露点温压。[PR76 流股物化](../../crates/rf-unitops/src/pr76/mod.rs)需要焓模型，`bubble_dew_window` 保持为空。PR76 泡露点由独立求解入口计算，禁止借用演示参数补值。焓与 PH 验证完成后，逐台核对 Feed、Mixer、Heater、Flash、Valve 的规格、组分收支和热负荷。合成回归、公开基准初验及商业留出资格分列。C2-A 的密度证据与原有失败结论保持独立。该规划不放行 C2-B 相密度与流量产品链或 C3 设备关联。
 
 <a id="pr76-参数校验样例规划"></a>
 
@@ -34,6 +34,8 @@ maintenance: normative
 2026-12-20 首批参数契约与严格校验已落地至 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)，[自编正反例回归](../../crates/rf-thermo/tests/pr76_parameters.rs)覆盖无序对对称查询、同序与逆序重复拒绝、缺参拒绝、`kij = 0` 显式假设标记与数值不变仅依据版本变化检测。同日落地 [PR76 立方 EOS](../../crates/rf-thermo/src/pr76/eos.rs)、[残余焓与分段理想气体 Cp 积分](../../crates/rf-thermo/src/pr76/enthalpy.rs)（支持标准 5 项多项式及 NASA9 `T^-2 / T^-1` 负幂项与 `300 K` 等多参考态，严禁外推）、[PR76 TP / PH / 泡露点闪蒸与 TPD 稳定性](../../crates/rf-flash/src/pr76/mod.rs)、[PR76 六类核心单元](../../crates/rf-unitops/src/pr76/mod.rs)、`SequentialModularSolver::solve_pr76_*` 无回路入口、[`Pr76RecycleSolver`](../../crates/rf-solver/src/pr76_recycle.rs) 单撕裂稳态回流求解器，以及与 v1 零破坏并存的 [PR76 v2 持久化载荷](../../crates/rf-store/src/pr76_package.rs) 与 [本地物性包运行上下文装配](../../crates/rf-property-package/src/pr76.rs)（缺 Cp 时如实省略 `Pr76EnthalpyAndPh` 能力而不虚构回退），以及 v4 工程能力 `radishflow.pr76-steady-state`（[pr76.rs](../../crates/rf-store/src/project_v4/pr76.rs)）、共享执行入口（[pr76_execution.rs](../../crates/rf-solver/src/pr76_execution.rs)）与只读磁盘 [CLI v17](../reference/headless-cli-v17.md)；分别通过 [EOS](../../crates/rf-thermo/tests/pr76_eos.rs)、[焓](../../crates/rf-thermo/tests/pr76_enthalpy.rs)、[TP](../../crates/rf-flash/tests/pr76_tp_flash.rs)、[PH](../../crates/rf-flash/tests/pr76_ph_flash.rs)、[泡/露点](../../crates/rf-flash/tests/pr76_saturation.rs)、[单元](../../crates/rf-unitops/tests/pr76_unitops.rs)、[无回路流程](../../crates/rf-solver/tests/pr76_flowsheet.rs)、[单撕裂回流](../../crates/rf-solver/tests/pr76_recycle.rs)、[v2 存储](../../crates/rf-store/tests/pr76_package.rs) 与 [PR76 物性包装配](../../crates/rf-property-package/tests/pr76_package.rs) 回归验证。
 
 同日以只读方式对接冻结的 [C2-A CoolProp 8.0.0 PR76 参考输出](../../tests/thermo-validation/c2a-pr76/reference-results.json) 完成 [同模型独立实现对照](../../crates/rf-flash/tests/pr76_c2a_same_model.rs)（84 个二元 TP、18 个纯组分 TP、26 个二元泡/露点、6 个纯组分饱和状态）：二元 TP `Z` / 密度 / 实际体积流量最大相对差 `4.91e-11` / `1.73e-10` / `9.64e-7`，`β` 与组成最大绝对差 `2.73e-9` / `6.29e-10`；二元泡/露点压力、密度与相组成最大误差分别为 `1.49e-12` / `9.94e-11` / `5.82e-10`，温压互逆误差 ≤ `1.29e-9 K`，全部满足拟议 `1e-6` / `1e-7` 同模型判据并全部修正 CoolProp 的 18 个二元与 9 个纯组分相态标签异常；组分置换与缩放漂移为 `0`。上述结果证明 PR76 算法实现保真度，不替代独立物理精度验证，不含真实轻烃冻结参数或产品物性包变更，亦不改变 C2-A 液相密度超限结论或放行 C2-B / C3。
+
+12 月 21 日的 [PH 合成回归](pr76-evidence.md#焓差与等焓节流的证据)另用 Clapeyron 关系核对纯组分潜热与分相，用体积积分核对二元气体等压焓增量和等焓节流。上述 134 点 CoolProp 对照不含 PH 出口。两类检查都不能代替独立量热实验。
 
 ### 四种轻烃的参数与实验初筛
 

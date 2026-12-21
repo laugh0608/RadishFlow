@@ -64,6 +64,8 @@ maintenance: normative
 
 ### 工程身份的复核
 
+进程测试在临时目录写入二元合成包。另有[四组分装配测试](../../crates/rf-property-package/tests/pr76_package.rs)在内存中核对 v2 载荷，未通过 CLI 进程执行该包。真实四组分样例的交付条件见 [D3 清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。
+
 [进程测试](../../apps/radishflow-studio/tests/headless_cli/v17.rs)直接使用查询回执中的两项字段。将同一请求改指另一工程时，即使两项都不同，也先报 `different_document`。同一工程只改标题，流程修订不变，原文件摘要仍会失效并报 `project_conflict`。两次均在工程检查阶段退出，`steps` 和 `queries` 为空。核对目标后重新查询，用新回执执行。此保护不授予磁盘写权限，也不覆盖物性包本身的完整性校验。
 
 ## 旧协议查询
