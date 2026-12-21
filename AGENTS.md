@@ -24,6 +24,7 @@
 | CAPE-OPEN / COM 边界与验证 | [docs/capeopen/boundary.md](docs/capeopen/boundary.md)、[docs/capeopen/pme-validation.md](docs/capeopen/pme-validation.md) |
 | 分支、PR、合并与回灌治理 | [docs/adr/0001-branch-and-pr-governance.md](docs/adr/0001-branch-and-pr-governance.md) |
 | 文档分类、索引和篇幅 | [docs/README.md](docs/README.md) |
+| 文档编写标准、元数据与 A/B/C 同步 | [docs/STANDARDS.md](docs/STANDARDS.md) |
 | 外部参考与许可边界 | [docs/architecture/open-source-references.md](docs/architecture/open-source-references.md)、根 `LICENSE` |
 
 ## 协作与推进规则

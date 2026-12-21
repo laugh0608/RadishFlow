@@ -1,6 +1,6 @@
 use serde_json::Value;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs, io,
     path::{Path, PathBuf},
     process::Command,
@@ -27,6 +27,7 @@ const REQUIRED_FILES: &[&str] = &[
     "README.md",
     "SECURITY.md",
     "docs/README.md",
+    "docs/STANDARDS.md",
     "docs/adr/0001-branch-and-pr-governance.md",
     "docs/status/current.md",
     "rust-toolchain.toml",
@@ -50,6 +51,7 @@ pub(crate) fn check_repository_governance(
     check_required_files(repo_root, &mut errors);
     check_json_files(repo_root, &paths, &mut errors);
     check_markdown_links(repo_root, &paths, &mut errors);
+    check_doc_frontmatter(repo_root, &paths, &mut errors);
     check_agent_files(repo_root, &mut errors);
     check_branch_sync_contract(repo_root, &mut errors);
     check_issue_template_contract(repo_root, &mut errors);
@@ -358,6 +360,118 @@ fn is_governance_check_excluded_path(relative_path: &Path) -> bool {
     GOVERNANCE_CHECK_EXCLUDED_PREFIXES
         .iter()
         .any(|prefix| normalized.starts_with(prefix))
+}
+
+fn check_doc_frontmatter(repo_root: &Path, paths: &[PathBuf], errors: &mut Vec<String>) {
+    for relative_path in paths {
+        if is_governance_check_excluded_path(relative_path)
+            || !relative_path.starts_with("docs")
+            || relative_path.extension().and_then(|value| value.to_str()) != Some("md")
+        {
+            continue;
+        }
+
+        let full_path = repo_root.join(relative_path);
+        if !full_path.is_file() {
+            continue;
+        }
+
+        let content = match fs::read_to_string(&full_path) {
+            Ok(content) => content,
+            Err(error) => {
+                errors.push(format!(
+                    "failed to read Markdown file {}: {error}",
+                    relative_path.display()
+                ));
+                continue;
+            }
+        };
+
+        validate_doc_frontmatter(relative_path, &content, errors);
+    }
+}
+
+fn validate_doc_frontmatter(relative_path: &Path, content: &str, errors: &mut Vec<String>) {
+    let Some(fields) = parse_doc_frontmatter(content) else {
+        return;
+    };
+    let path = relative_path.display();
+
+    match fields.get("maintenance").map(String::as_str) {
+        None | Some("frozen" | "living" | "normative") => {}
+        Some(value) => errors.push(format!("invalid maintenance in {path}: {value:?}")),
+    }
+
+    let status = fields.get("status").map(String::as_str);
+    match status {
+        None | Some("open" | "partial" | "done" | "blocked" | "closed") => {}
+        Some(value) => errors.push(format!("invalid status in {path}: {value:?}")),
+    }
+
+    let needs_status_note = matches!(status, Some("partial" | "blocked"));
+    if needs_status_note && fields.get("statusNote").is_none_or(String::is_empty) {
+        let value = status.unwrap_or_default();
+        errors.push(format!(
+            "status {value} in {path} requires non-empty statusNote"
+        ));
+    }
+
+    if let Some(status_note) = fields.get("statusNote") {
+        if status.is_none() {
+            errors.push(format!("frontmatter statusNote in {path} requires status"));
+        }
+        if status_note.is_empty() && !needs_status_note {
+            errors.push(format!(
+                "frontmatter statusNote in {path} must be non-empty"
+            ));
+        }
+    }
+
+    match fields.get("authority").map(String::as_str) {
+        None | Some("reference") => {}
+        Some(value) => errors.push(format!("invalid authority in {path}: {value:?}")),
+    }
+}
+
+fn parse_doc_frontmatter(content: &str) -> Option<HashMap<String, String>> {
+    let rest = content
+        .strip_prefix("---\n")
+        .or_else(|| content.strip_prefix("---\r\n"))?;
+    let mut fields = HashMap::new();
+    let mut closed = false;
+
+    for line in rest.lines() {
+        if line == "---" {
+            closed = true;
+            break;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') || line.starts_with([' ', '\t']) {
+            continue;
+        }
+        let Some((key, raw_value)) = line.split_once(':') else {
+            continue;
+        };
+        let key = key.trim();
+        if !key.is_empty() {
+            fields.insert(key.to_string(), unquote_frontmatter_value(raw_value));
+        }
+    }
+
+    closed.then_some(fields)
+}
+
+fn unquote_frontmatter_value(raw_value: &str) -> String {
+    let trimmed = raw_value.trim();
+    for quote in ['"', '\''] {
+        let unquoted = trimmed
+            .strip_prefix(quote)
+            .and_then(|value| value.strip_suffix(quote));
+        if let Some(inner) = unquoted {
+            return inner.trim().to_string();
+        }
+    }
+    trimmed.to_string()
 }
 
 fn check_agent_files(repo_root: &Path, errors: &mut Vec<String>) {
@@ -675,10 +789,10 @@ fn git(repo_root: &Path, args: &[&str]) -> Result<std::process::Output, io::Erro
 #[cfg(test)]
 mod tests {
     use super::{
-        CLAUDE_POINTER, check_agent_files, markdown_link_targets, parse_inline_link_target,
-        percent_decode, repository_relative_link_target,
+        CLAUDE_POINTER, check_agent_files, check_doc_frontmatter, markdown_link_targets,
+        parse_inline_link_target, percent_decode, repository_relative_link_target,
     };
-    use std::{env, fs, process};
+    use std::{env, fs, path::PathBuf, process};
 
     #[test]
     fn markdown_link_targets_skip_code_and_fences() {
@@ -759,6 +873,63 @@ mod tests {
             errors,
             vec!["CLAUDE.md must match the @AGENTS.md pointer template".to_string()]
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doc_frontmatter_validates_controlled_values_and_ignores_plain_docs() {
+        let name = format!("radishflow-frontmatter-test-{}", process::id());
+        let dir = env::temp_dir().join(name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("docs")).unwrap();
+
+        let valid = concat!(
+            "---\n",
+            "maintenance: living\n",
+            "status: partial\n",
+            "statusNote: waiting\n",
+            "authority: reference\n",
+            "---\n",
+        );
+        let invalid = concat!(
+            "---\n",
+            "maintenance: draft\n",
+            "status: blocked\n",
+            "authority: custom\n",
+            "---\n",
+        );
+        fs::write(dir.join("README.md"), "---\nmaintenance: draft\n---\n").unwrap();
+        fs::write(dir.join("docs/plain.md"), "# Plain doc\n").unwrap();
+        fs::write(dir.join("docs/unclosed.md"), "---\nmaintenance: draft\n").unwrap();
+        fs::write(dir.join("docs/valid.md"), valid).unwrap();
+        fs::write(dir.join("docs/invalid.md"), invalid).unwrap();
+        fs::write(
+            dir.join("docs/orphan-note.md"),
+            "---\nstatusNote: \"\"\n---\n",
+        )
+        .unwrap();
+        fs::write(dir.join("docs/bad-status.md"), "---\nstatus: wip\n---\n").unwrap();
+
+        let paths = vec![
+            PathBuf::from("README.md"),
+            PathBuf::from("docs/plain.md"),
+            PathBuf::from("docs/unclosed.md"),
+            PathBuf::from("docs/valid.md"),
+            PathBuf::from("docs/invalid.md"),
+            PathBuf::from("docs/orphan-note.md"),
+            PathBuf::from("docs/bad-status.md"),
+        ];
+        let mut errors = Vec::new();
+        check_doc_frontmatter(&dir, &paths, &mut errors);
+
+        assert_eq!(errors.len(), 6, "unexpected errors: {errors:?}");
+        assert!(errors.iter().any(|e| e.contains("invalid maintenance")));
+        assert!(errors.iter().any(|e| e.contains("invalid status")));
+        assert!(errors.iter().any(|e| e.contains("status blocked")));
+        assert!(errors.iter().any(|e| e.contains("invalid authority")));
+        assert!(errors.iter().any(|e| e.contains("requires status")));
+        assert!(errors.iter().any(|e| e.contains("must be non-empty")));
 
         let _ = fs::remove_dir_all(&dir);
     }

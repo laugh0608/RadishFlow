@@ -14,17 +14,9 @@
 
 [打开单文件架构与进度图](architecture/architecture-map.html)，可按模块展开、按状态筛选并追踪上下游，按[同步约定](development/agent-collaboration.md#架构进度图同步)随切片及每周复核；商业扩展的仓库划分与接入步骤见[公私边界方案](architecture/commercial-boundary.md)。
 
-阅读原则：
+阅读原则：状态与下一步看 `status/current.md`，协作与授权看 `development/agent-collaboration.md`，编写标准看 `STANDARDS.md`，专题看 `topics/README.md`，操作看 `guides/`，口径查 `reference/`，架构看 `architecture/`。
 
-- 想知道“今天做什么”或“当前阶段到哪了”，先读 `status/current.md`
-- 想知道 Agent 怎么协作、哪些操作要授权、如何选择验证，读 `development/agent-collaboration.md`
-- 想知道“某个功能或开发目标怎么做、做到哪、怎么验收”，先读 `topics/README.md`
-- 想知道“现在怎么用 Studio”，先读 `guides/`
-- 想知道“字段、单位、结果是什么意思”，先读 `reference/`
-- 想知道“为什么这样分层、边界怎么定”，再读 `architecture/`
-- 想知道长期能力地图、弱耦合与多模式计算边界，读 `architecture/simulation-platform.md`；阶段顺序见 `radishflow-mvp-roadmap.md`
-
-`AGENTS.md` / `CLAUDE.md` 只保留启动即生效的长期约束，不承担当前说明书、命令手册或历史记录职责。
+`AGENTS.md` 只保留启动即生效的长期约束，`CLAUDE.md` 为 `@AGENTS.md` 指针。
 
 ## Development Topics
 
@@ -71,6 +63,7 @@ Topics 按“整体规划 → 大专题（一级轨道）→ 子专题（二级�
 
 | 文档 | 说明 |
 | --- | --- |
+| [STANDARDS.md](STANDARDS.md) | 文档编写标准、元数据与 A/B/C 同步 |
 | `development/agent-collaboration.md` | Agent 任务推进、操作授权、环境边界、验证选择和文档归位规则 |
 | `development/code-style.md` | 跨语言代码风格、命名、抽象和 review 判断标准 |
 | `development/private-research-resources.md` | 本地资料仓与商业实现仓、资料索引、主仓提交与打包隔离 |
