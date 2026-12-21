@@ -8,6 +8,7 @@ license-file.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 getrandom = "0.3.4"
@@ -22,3 +23,7 @@ rf-unitops = { path = "../rf-unitops" }
 rf-flash = { path = "../rf-flash" }
 rf-store = { path = "../rf-store" }
 rf-thermo = { path = "../rf-thermo" }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

@@ -225,8 +225,7 @@ fn rejected_read_and_write_leave_original_bytes_unchanged() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
-#[path = "fixtures/project_v1_version_gate.rs"]
-mod frozen_v1;
+use crate::frozen_v1;
 
 #[test]
 fn frozen_old_version_gate_accepts_v1_and_rejects_actual_v2_writer_output() {
