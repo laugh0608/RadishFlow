@@ -11,15 +11,16 @@ use rf_flash::pr76::{
     solve_pr76_ph_flash, solve_pr76_tp_flash,
 };
 use rf_property_package::{
-    LoadedPr76PropertyPackage, PackageDataOrigin, PackageFailureKind, ThermoCapability,
-    load_pr76_property_package_files, prepare_local_pr76_context,
+    LoadedPr76PropertyPackage, PackageDataOrigin, PackageFailureKind, PackageResult,
+    ThermoCapability, load_pr76_property_package_files, prepare_local_pr76_context,
 };
 use rf_store::{
     StoredComponentIdealGasEnthalpy, StoredEnthalpyReferenceState, StoredGasConstantSpec,
     StoredIdealGasCpSegment, StoredParameterBasisKind, StoredParameterProvenance,
     StoredPr76BinaryInteraction, StoredPr76Component, StoredPr76PropertyPackagePayload,
     StoredPropertyPackageManifest, StoredPropertyPackageSource,
-    pr76_property_package_payload_integrity, write_pr76_property_package_payload,
+    parse_pr76_property_package_payload_json, pr76_property_package_payload_integrity,
+    pr76_property_package_payload_to_pretty_json, write_pr76_property_package_payload,
     write_property_package_manifest,
 };
 
@@ -328,4 +329,173 @@ fn rejects_missing_binary_pair_expired_remote_only_tampered_and_discontinuous_cp
     )
     .expect_err("discontinuous Cp seam must be rejected");
     assert_eq!(err.kind, PackageFailureKind::InvalidData);
+}
+
+fn synthetic_quaternary_payload() -> StoredPr76PropertyPackagePayload {
+    // Separate components constrain the lower and upper ends of the common Cp interval.
+    let components: Vec<_> = [
+        ("synthetic-a", 275.0, 1250.0, 2.0),
+        ("synthetic-b", 260.0, 1200.0, 3.0),
+        ("synthetic-c", 250.0, 1000.0, 4.0),
+        ("synthetic-d", 300.0, 1100.0, 5.0),
+    ]
+    .into_iter()
+    .map(|(id, low, high, offset)| {
+        StoredPr76Component::new(
+            id,
+            id,
+            325.0,
+            4_000_000.0,
+            0.1,
+            0.025,
+            synthetic_provenance("synthetic-pure"),
+        )
+        .with_ideal_gas_enthalpy(StoredComponentIdealGasEnthalpy::new(
+            vec![StoredIdealGasCpSegment::nasa9_dimensionless(
+                low,
+                high,
+                [90_000.0, 0.0, offset, 0.001, 0.0, 0.0, 0.0],
+            )],
+            StoredEnthalpyReferenceState::new(300.0, 120.0),
+            synthetic_provenance("synthetic-nasa9"),
+        ))
+    })
+    .collect();
+    let mut pairs = Vec::new();
+    for (i, a) in components.iter().enumerate() {
+        for b in &components[i + 1..] {
+            pairs.push(StoredPr76BinaryInteraction::explicit_zero_assumption(
+                a.id.clone(),
+                b.id.clone(),
+                "synthetic explicit zero baseline",
+                "synthetic-v2",
+            ));
+        }
+    }
+    StoredPr76PropertyPackagePayload::new(
+        "synthetic-pr76-quaternary",
+        "2026.12.1",
+        StoredGasConstantSpec::new(8.0, synthetic_provenance("synthetic-r")),
+        components,
+        pairs,
+    )
+}
+
+fn load_v2_json(
+    payload: &StoredPr76PropertyPackagePayload,
+) -> PackageResult<LoadedPr76PropertyPackage> {
+    let manifest = manifest_for_payload(payload, StoredPropertyPackageSource::LocalBundled);
+    let json = pr76_property_package_payload_to_pretty_json(payload).expect("serialize v2");
+    let parsed = parse_pr76_property_package_payload_json(&json).expect("parse v2");
+    LoadedPr76PropertyPackage::from_stored(manifest, parsed, PackageDataOrigin::InMemory, ts(100))
+}
+
+#[test]
+fn quaternary_v2_uses_package_gas_constant_reference_and_common_cp_interval() {
+    let loaded = load_v2_json(&synthetic_quaternary_payload()).expect("load all six pairs");
+    assert_eq!(loaded.provenance().payload_schema_version, 2);
+    let parameters = loaded.eos().parameters();
+    assert_eq!(parameters.components().len(), 4);
+    assert_eq!(parameters.binary_interactions().len(), 6);
+    assert!(
+        parameters
+            .binary_interactions()
+            .values()
+            .all(|pair| pair.is_explicit_zero_assumption() && pair.k_ij() == 0.0)
+    );
+    let model = loaded.enthalpy_model().expect("all four Cp models");
+    assert_eq!(model.common_temperature_domain_k(), 300.0..=1000.0);
+
+    // Component D has Cp/R = 90000/T² + 5 + 0.001T. The synthetic package sets R = 8.
+    let d = &model.ideal_gas_models()[3];
+    assert!((d.cp_j_per_mol_k(300.0).unwrap() - 50.4).abs() < 1e-12);
+    assert!((d.cp_j_per_mol_k(1000.0).unwrap() - 48.72).abs() < 1e-12);
+    let enthalpy = |t| model.ideal_gas_molar_enthalpy_j_per_mol(t, &[0.25; 4]);
+    assert_eq!(enthalpy(300.0).unwrap(), 120.0);
+    // Equimolar h(1000) = h(300) + R * (210 + 3.5 * 700 + 455) J/mol.
+    assert!((enthalpy(1000.0).unwrap() - 25_040.0).abs() < 1e-9);
+    for (temperature, component) in [(298.15, "synthetic-d"), (1000.1, "synthetic-c")] {
+        let err = enthalpy(temperature).expect_err("no extrapolation");
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("thermo.pr76.temperature_outside_cp_domain")
+        );
+        assert_eq!(err.context().related_component_ids(), &[component.into()]);
+    }
+}
+
+#[test]
+fn quaternary_v2_checks_reference_before_storage_and_bounds_ph_by_the_cp_intersection() {
+    let mut payload = synthetic_quaternary_payload();
+    let loaded = load_v2_json(&payload).unwrap();
+    let model = loaded.enthalpy_model().unwrap();
+    let z = [0.1, 0.2, 0.3, 0.4];
+    let p_pa = 100_000.0;
+    let t_k = 410.0;
+    let target =
+        evaluate_pr76_mixture_enthalpy_at_tp(model, t_k, p_pa, &z, &Pr76FlashOptions::default())
+            .unwrap()
+            .computed_molar_enthalpy_j_per_mol;
+    let solve = |bounds| {
+        let options = Pr76PhFlashOptions {
+            temperature_bounds_k: Some(bounds),
+            ..Default::default()
+        };
+        solve_pr76_ph_flash(model, p_pa, target, &z, &options)
+    };
+    // A wider request must be intersected with the package domain before evaluation.
+    let result = solve(280.0..=1050.0).expect("PH round trip inside the intersection");
+    assert!((result.temperature_k - t_k).abs() < 1e-4);
+    for bounds in [280.0..=300.0, 1000.0..=1050.0] {
+        let err = solve(bounds).expect_err("one shared endpoint is not a search interval");
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("flash.pr76.ph_search_domain_empty")
+        );
+    }
+
+    let d = payload.components[3].ideal_gas_enthalpy.as_mut().unwrap();
+    d.reference = StoredEnthalpyReferenceState::zero_at(298.15);
+    let err = pr76_property_package_payload_to_pretty_json(&payload)
+        .expect_err("component D has no Cp below 300 K");
+    assert!(err.to_string().contains("synthetic-d"), "{err}");
+    assert!(
+        err.to_string().contains("outside declared Cp domain"),
+        "{err}"
+    );
+}
+
+#[test]
+fn quaternary_v2_rejects_each_missing_pair_but_exposes_tp_for_partial_cp() {
+    let full = synthetic_quaternary_payload();
+    for index in 0..6 {
+        let mut incomplete = full.clone();
+        let pair = incomplete.binary_interactions.remove(index);
+        let err = load_v2_json(&incomplete).expect_err("missing pair cannot default to zero");
+        assert_eq!(err.kind, PackageFailureKind::InvalidData);
+        assert_eq!(
+            err.source.context().diagnostic_code(),
+            Some("thermo.pr76.missing_binary_parameter")
+        );
+        assert_eq!(
+            err.source.context().related_component_ids(),
+            &[pair.component_a, pair.component_b]
+        );
+    }
+    let mut partial = full;
+    partial.components[3].ideal_gas_enthalpy = None;
+    let loaded = load_v2_json(&partial).expect("three Cp models still allow TP");
+    assert_eq!(
+        loaded.descriptor().components[3].ideal_gas_temperature_domain_k,
+        None
+    );
+    assert_eq!(
+        loaded.descriptor().implemented_capabilities,
+        vec![
+            ThermoCapability::Pr76Eos,
+            ThermoCapability::CompositionDependentTpFlash,
+            ThermoCapability::Pr76Saturation,
+        ]
+    );
+    assert!(loaded.enthalpy_model().is_none());
 }

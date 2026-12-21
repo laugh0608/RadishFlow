@@ -62,6 +62,10 @@ maintenance: normative
   - 物性包载荷哈希或字节长度篡改返回退出码 `4`（`failure_kind: "integrity_mismatch"`）。
   - 文档 ID 不同（`different_document`）或同 ID 文件指纹不符（`project_conflict`）时退出码为 `2`。身份与指纹匹配后，若工程因未知能力只读，执行返回退出码 `3`（`read_only_project`）。
 
+### 工程身份的复核
+
+[进程测试](../../apps/radishflow-studio/tests/headless_cli/v17.rs)直接使用查询回执中的两项字段。将同一请求改指另一工程时，即使两项都不同，也先报 `different_document`。同一工程只改标题，流程修订不变，原文件摘要仍会失效并报 `project_conflict`。两次均在工程检查阶段退出，`steps` 和 `queries` 为空。核对目标后重新查询，用新回执执行。此保护不授予磁盘写权限，也不覆盖物性包本身的完整性校验。
+
 ## 旧协议查询
 
 同一份含 PR76 能力的 v4 工程，读者支持的外层版本与具体能力分别决定行为。

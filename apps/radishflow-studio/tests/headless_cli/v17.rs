@@ -508,6 +508,80 @@ fn cli_v17_queries_and_executes_acyclic_pr76_project_read_only_and_v16_sees_read
 }
 
 #[test]
+fn cli_v17_execute_requires_the_queried_document_and_file_bytes() {
+    const ACYCLIC: &str = "acyclic.rfproj.json";
+    const RECYCLE: &str = "recycle.rfproj.json";
+    let f = Fixture::empty();
+    save_v4_pr76(&f.root, ACYCLIC, acyclic_pr76_project());
+    save_v4_pr76(&f.root, RECYCLE, recycle_pr76_project());
+    let (manifest, payload, _) = write_pr76_package(&f.root, "full", &synthetic_pr76_payload(true));
+
+    // Fixture::v3 compares all directory entries and file bytes around each CLI process.
+    let query_and_run = |project: &str| {
+        let mut request = json!({
+            "schema_version": 17,
+            "project": project,
+            "property_package_manifest": manifest,
+            "property_package_payload": payload,
+            "queries": [{"id": "q-flow", "query": {"kind": "results", "scope": "flow"}}]
+        });
+        let (code, query) = f.v3("query", &request);
+        assert_eq!(code, 0, "{query}");
+        assert_eq!(query["project"]["read_only"], false);
+        assert_eq!(query["project"]["flow_revision"], 1);
+        assert_eq!(
+            query["project"]["file_sha256"],
+            rf_store::sha256_hex(&fs::read(f.root.join(project)).unwrap())
+        );
+        assert_eq!(query["queries"][0]["value"]["status"], "not_run");
+        request["expected_project"] = json!({
+            "document_id": query["project"]["document_id"],
+            "file_sha256": query["project"]["file_sha256"]
+        });
+        request["steps"] = json!([{"id": "s-run", "action": {"kind": "run_pr76_flow"}}]);
+        let (code, reply) = f.v3("execute", &request);
+        assert_eq!(code, 0, "{reply}");
+        assert_eq!(reply["project"], query["project"]);
+        assert_eq!(reply["steps"][0]["result"]["status"], "converged");
+        assert_eq!(reply["queries"][0]["value"], reply["steps"][0]["result"]);
+        request
+    };
+    let original = query_and_run(ACYCLIC);
+    let reject = |request: &Value, error: &str, current_id: &str| {
+        let (code, reply) = f.v3("execute", request);
+        assert_eq!(code, 2, "{reply}");
+        assert_eq!(reply["error"]["stage"], "project");
+        assert_eq!(reply["error"]["code"], error);
+        assert_eq!(reply["project"]["document_id"], current_id);
+        assert_eq!(reply["project"]["flow_revision"], 1);
+        let path = f.root.join(request["project"].as_str().unwrap());
+        let current_sha = rf_store::sha256_hex(&fs::read(path).unwrap());
+        assert_ne!(request["expected_project"]["file_sha256"], current_sha);
+        assert_eq!(reply["project"]["file_sha256"], current_sha);
+        assert_eq!(reply["steps"], json!([]));
+        assert_eq!(reply["queries"], json!([]));
+    };
+
+    // Both identity and bytes differ. The document mismatch takes precedence.
+    let mut redirected = original.clone();
+    redirected["project"] = json!(RECYCLE);
+    reject(&redirected, "different_document", "doc-pr76-recycle");
+    query_and_run(RECYCLE);
+
+    // Changing only the title preserves both the document ID and flow revision.
+    let mut renamed = acyclic_pr76_project();
+    renamed.document.metadata.title.push_str(" (renamed)");
+    let bytes = store_v4::to_pretty_json_with_support(
+        &ProjectV4Read::Editable(Box::new(renamed)),
+        FlowPlanSupport::Pr76,
+    )
+    .unwrap();
+    fs::write(f.root.join(ACYCLIC), bytes).unwrap();
+    reject(&original, "project_conflict", "doc-pr76-acyclic");
+    query_and_run(ACYCLIC);
+}
+
+#[test]
 fn cli_v17_executes_pr76_single_tear_recycle_and_rejects_tp_only_or_tampered_packages() {
     let f = Fixture::empty();
     let project_sha = save_v4_pr76(&f.root, "recycle.rfproj.json", recycle_pr76_project());
