@@ -44,6 +44,10 @@ fn synthetic_component(
 }
 
 fn binary_enthalpy_model() -> Pr76EnthalpyModel {
+    binary_enthalpy_model_at(298.15)
+}
+
+fn binary_enthalpy_model_at(reference_temperature_k: f64) -> Pr76EnthalpyModel {
     let eos = Pr76Eos::new(
         Pr76ParameterSet::new(
             PrEquationVariant::Pr1976,
@@ -84,7 +88,7 @@ fn binary_enthalpy_model() -> Pr76EnthalpyModel {
             IdealGasCpSegment::polynomial(150.0..=350.0, [28.0, 0.03, 0.0, 0.0, 0.0]),
             IdealGasCpSegment::polynomial(350.0..=600.0, [21.0, 0.05, 0.0, 0.0, 0.0]),
         ],
-        EnthalpyReferenceState::zero_at(298.15),
+        EnthalpyReferenceState::zero_at(reference_temperature_k),
         synthetic_provenance("synthetic-cp"),
     )
     .expect("valid light Cp");
@@ -95,7 +99,7 @@ fn binary_enthalpy_model() -> Pr76EnthalpyModel {
             IdealGasCpSegment::polynomial(150.0..=350.0, [42.0, 0.10, 0.0, 0.0, 0.0]),
             IdealGasCpSegment::polynomial(350.0..=600.0, [28.0, 0.14, 0.0, 0.0, 0.0]),
         ],
-        EnthalpyReferenceState::zero_at(298.15),
+        EnthalpyReferenceState::zero_at(reference_temperature_k),
         synthetic_provenance("synthetic-cp"),
     )
     .expect("valid heavy Cp");
@@ -153,6 +157,85 @@ fn binary_tp_to_ph_round_trip_recovers_temperature_phase_and_energy_across_all_r
             );
         }
     }
+}
+
+#[test]
+fn binary_gas_heating_and_finite_throttling_match_pressure_integrals_of_volume() {
+    let model = binary_enthalpy_model_at(300.0);
+    let z = [0.65, 0.35];
+    let (cold, hot) = (390.0, 450.0);
+    let (high, low) = (6_000_000.0, 500_000.0);
+    // J/mol. Leave room for both endpoint integrals and the PH solve.
+    let drift_limit = 1e-6;
+    let energy_limit = 10.0 * drift_limit;
+
+    // At fixed composition, dH/dP|T = V - T dV/dT|P. Integrate from the
+    // ideal-gas limit using two Gauss nodes per panel to avoid P = 0.
+    let departure = |t: f64, p: f64, panels: u32, dt: f64| {
+        let width = p / f64::from(panels);
+        let integrand = |pressure| {
+            let volume = |temp| {
+                let state = model
+                    .eos()
+                    .evaluate_phase(temp, pressure, &z, PrPhaseRootPreference::VaporLike)
+                    .expect("single gas root on pressure path");
+                assert_eq!(state.physical_roots.len(), 1);
+                state.molar_volume_m3_per_mol
+            };
+            let slope = |h| (volume(t + h) - volume(t - h)) / (2.0 * h);
+            volume(t) - t * (4.0 * slope(dt / 2.0) - slope(dt)) / 3.0
+        };
+        let offset = width / (2.0 * 3.0_f64.sqrt());
+        (0..panels)
+            .map(|i| {
+                let mid = (f64::from(i) + 0.5) * width;
+                (integrand(mid - offset) + integrand(mid + offset)) * width / 2.0
+            })
+            .sum::<f64>()
+    };
+
+    let reference_h = |t: f64, p: f64| {
+        assert!((cold..=hot).contains(&t));
+        // Exact integrals of both linear Cp segments from 300 K, split at 350 K.
+        let light = 50.0 * (28.0 + 0.03 * 325.0) + (t - 350.0) * (21.0 + 0.025 * (t + 350.0));
+        let heavy = 50.0 * (42.0 + 0.10 * 325.0) + (t - 350.0) * (28.0 + 0.07 * (t + 350.0));
+        let residual = departure(t, p, 32, 0.5);
+        // Refine pressure and temperature independently before comparing enthalpies.
+        let dp_drift = (residual - departure(t, p, 16, 0.5)).abs();
+        let dt_drift = (residual - departure(t, p, 32, 1.0)).abs();
+        println!(
+            "T={t} K, P={p} Pa, pressure drift={dp_drift:e}, temperature drift={dt_drift:e} J/mol"
+        );
+        assert!(dp_drift < drift_limit && dt_drift < drift_limit);
+        z[0] * light + z[1] * heavy + residual
+    };
+    let gas_h = |t| {
+        let tp =
+            evaluate_pr76_mixture_enthalpy_at_tp(&model, t, high, &z, &Pr76FlashOptions::default())
+                .expect("isobaric heating");
+        assert_eq!(tp.phase_region, FlashPhaseRegion::VaporOnly);
+        tp.computed_molar_enthalpy_j_per_mol
+    };
+    let inlet_h = reference_h(hot, high);
+    let increment = inlet_h - reference_h(cold, high);
+    assert!(increment > 0.0);
+    let hot_h = gas_h(hot);
+    assert!((hot_h - inlet_h).abs() < energy_limit);
+    let increment_error = hot_h - gas_h(cold) - increment;
+    assert!(increment_error.abs() < energy_limit);
+
+    let options = Pr76PhFlashOptions::default();
+    let outlet = solve_pr76_ph_flash(&model, low, inlet_h, &z, &options).expect("gas throttle");
+    assert_eq!(outlet.phase_region, FlashPhaseRegion::VaporOnly);
+    assert_eq!(outlet.pressure_pa, low);
+    assert!(outlet.temperature_k < hot);
+    assert!(outlet.enthalpy_residual_j_per_mol.abs() <= options.enthalpy_tolerance_j_per_mol);
+    let closure = reference_h(outlet.temperature_k, low) - inlet_h;
+    println!(
+        "increment={increment} J/mol, difference={increment_error:e} J/mol, outlet={} K, closure={closure:e} J/mol",
+        outlet.temperature_k
+    );
+    assert!(closure.abs() < energy_limit);
 }
 
 #[test]
