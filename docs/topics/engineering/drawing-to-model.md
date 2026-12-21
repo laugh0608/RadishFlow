@@ -1,3 +1,8 @@
+---
+maintenance: living
+status: open
+---
+
 # 工程图纸数字化与模拟模型辅助构建
 
 更新时间：2026-12-19

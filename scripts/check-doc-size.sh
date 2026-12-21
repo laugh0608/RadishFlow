@@ -46,7 +46,8 @@ rule_for_path() {
     docs/architecture/*.md|docs/capeopen/boundary.md|docs/thermo/*.md|docs/mvp/*.md|docs/mvp/roadmap/*.md|docs/radishflow-mvp-roadmap.md)
       echo "35000 topic enforced"
       ;;
-    docs/devlogs/*.md|docs/devlogs/*/*.md|docs/*draft*.md|docs/*checklist*.md)
+    # Only known historical files are advisory. Input drafts are a live UI topic.
+    docs/devlogs/*.md|docs/radishflow-architecture-draft.md|docs/radishflow-startup-checklist.md|docs/radishflow-capeopen-asset-checklist.md)
       echo "30000 history advisory"
       ;;
     *)

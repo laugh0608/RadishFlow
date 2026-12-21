@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Heater / Cooler 换热器专题
 
-更新时间：2026-11-23
+更新时间：2026-12-21
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -27,6 +31,8 @@
 2026-09-16 已将双侧热平衡、面积、几何及热力／水力设计纳入设备工程规划，由 [换热器设计与性能校核](../equipment/heat-exchanger-design-and-rating.md) 管理。单侧物料调节和显热衡算按所需物性依赖推进。
 
 ## 当前实现快照
+
+PR76 中 Heater 与 Cooler 共用计算实现，使用指定出口温度或热负荷（W）规格。热负荷路径按焓目标求解，区别于下文的单气相显热模型。 见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。此路径接入 [CLI v17](../../reference/headless-cli-v17.md)，下文 Studio 交互仍限既有计划。
 
 已完成：
 

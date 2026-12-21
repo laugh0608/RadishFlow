@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # Rust 工具链与仓库验证细则
 
 用途：说明 RadishFlow 的本地与 CI 验证归属、耗时统计口径、Rust 工具链锁定策略与跨平台兼容性检查流程。

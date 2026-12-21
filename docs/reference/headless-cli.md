@@ -1,12 +1,16 @@
+---
+maintenance: normative
+---
+
 # 本地无界面运行接口
 
-更新时间：2026-12-19
+更新时间：2026-12-21
 
-本地脚本与适配器从这里查询 CLI v1–v16 的命令和兼容边界。v4–v6 的请求字段与回执示例集中在[固定温压求解计划参考](headless-cli-v4-v6.md)。
+供脚本与适配器作者查询 CLI v1–v17 命令和兼容边界，不定义公共传输协议。
 
 ## 版本与兼容边界
 
-v3–v7 使用 [`query` / `execute`](#新版-v3查询)。在同一次 `execute` 中，v3 与 v4 可按运行身份复用当前成功回执。v4 另支持[有对应证据的分块失败](headless-cli-v4-v6.md#分块回流停供与恢复)。每次查询仍完整输出。只读指定运行时，v4 可[省略流程查询](headless-cli-v4-v6.md#只读取指定运行的结果)。其他计划协议未启用这项复用。
+[v3](#新版-v3查询)、[v4–v6](headless-cli-v4-v6.md)、[v7](headless-cli-v7.md) 支持 `query` / `execute`。在同一次 `execute` 中，v3 与 v4 可按运行身份复用当前成功回执。v4 另支持[有对应证据的分块失败](headless-cli-v4-v6.md#分块回流停供与恢复)。每次查询仍完整输出。只读指定运行时，v4 可[省略流程查询](headless-cli-v4-v6.md#只读取指定运行的结果)。其他计划协议未启用这项复用。
 
 v8 `query` 仅支持 `stable_variable`。`execute` 在工程 IO 前返回 `unsupported_version`。 [v8 契约](../topics/variable-browser/stable-references.md#vb3-cli-只读查询首片)
 
@@ -24,17 +28,19 @@ v15 查询并显式运行 v4 保存的 M3 串联回流计划。每个独立查�
 
 v16 沿用 v12 通用计划的请求和工程读取能力，向脚本提供固定温压分块求解的定量失败读数。[v16 衡算失败回执](#v16-分块物料衡算失败回执)
 
-v2 增加创建、连接和步骤引用。工程与请求独立版本化，v1／v2 按 SI 读写。 [单位存储](../topics/units/unit-sets-and-persistence.md#u2-存储接口)
+[v17](headless-cli-v17.md) 只读加载 PR76 工程与本地物性包，查询或执行已保存的稳态计划。
+
+[工程版本与能力](../topics/project-lifecycle-storage.md#工程版本与能力兼容矩阵)独立于请求版本。v1／v2 按 [SI](../topics/units/unit-sets-and-persistence.md#u2-存储接口) 读写，v2 增加创建、连接和步骤引用。
 
 旧 `inspect`、v1 `run` 与 v2 workflow 在建模前拒绝工程 v3 及以上、缺失或空工程区。 [v3 生命周期](../topics/project-lifecycle-storage.md#完整设备保存与最小-studio-生命周期2026-10-15)
 
-流程 Run 使用[共享执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
+常规流程走[共享执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)，v17 走 `pr76_execution`。
 
 含 `radishflow.object-identity` 或 `radishflow.variable-watch-list` 的 v4 工程，v3 `query` / `execute` 拒绝装载。v4–v7 `query` 只返回安全元数据；`execute` 核对工程 ID 与指纹后返回 `read_only_project`，早于资源读取和步骤执行。 [VB-D02](../topics/variable-browser/identity-storage.md) · [VB-D03](../topics/variable-browser/watch-list.md)
 
 ## 构建与启动
 
-默认的 `cargo build --locked -p radishflow-studio` 启用 `desktop`，在 GUI 初始化前分派 `--headless`。关闭默认特性可只构建 CLI。两种构建使用同一二进制名和协议。以下命令将纯 CLI 放在单独目录，避免覆盖默认桌面程序。离线构建需要已有锁定依赖缓存。
+`cargo build --locked -p radishflow-studio` 默认启用 `desktop`，在 GUI 初始化前分派 `--headless`。纯 CLI 名称和协议相同。以下离线构建使用已有依赖缓存，单独输出以免覆盖桌面程序。
 
 ```sh
 cargo build --locked --offline -p radishflow-studio --no-default-features --target-dir target/cli
@@ -153,7 +159,7 @@ source / sink 为设备引用和精确端口名。sink 省略或 null 表示创�
 
 ## 响应与退出码
 
-响应始终包含 `schema_version`、`status`、`document`、`package_id`、`writes`、`variables`、`diagnostic`、`error`。尚未到达的单值阶段为 null，未产生的列表为空数组。
+旧版 inspect / run 响应包含 `schema_version`、`status`、`document`、`package_id`、`writes`、`variables`、`diagnostic`、`error`。尚未到达的单值阶段为 null，未产生的列表为空数组。
 
 | 退出码 | status | 意义 |
 | --- | --- | --- |
@@ -341,8 +347,6 @@ target/debug/radishflow-studio --headless execute examples/automation/size-adopt
 
 [查询方程预览、运行反算并采纳分流比例](headless-cli-v4-v6.md#qs3-cli-v62026-10-31已实现)。
 
-新增协议：[QS4 CLI v7 契约](headless-cli-v7.md)。
-
 ## H3 同心套管校核 CLI v13
 
 `--headless query`／`execute` 使用 `schema_version: 13` 复核 v3／v4 已保存的独立 H3 工况。工程相对路径以请求文件目录为基准。严格 JSON 拒绝未知或重复键、步骤引用及流程资源参数。工程、缓存、偏好、布局和结果文件保持原状。 [H3 数据与能力](../topics/equipment/heat-exchanger-design-and-rating.md#h3-cli-只读复核)
@@ -417,4 +421,4 @@ target/debug/radishflow-studio --headless execute examples/automation/size-adopt
 
 ## v17 PR76 稳态流程（无回路与单撕裂回流）
 
-只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件并执行无回路或单撕裂回流计算；详见 [CLI v17 参考](headless-cli-v17.md)。
+[v4 工程、PR76 v2 物性包与同工程执行示例](headless-cli-v17.md)。

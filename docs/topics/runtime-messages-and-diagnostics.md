@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # 运行、消息与诊断
 
-更新时间：2026-11-25
+更新时间：2026-12-21
 
 ## 用途与状态
 
@@ -9,14 +13,14 @@
 不包含：完整调试器、具体持久化 schema、任意脚本执行、工程算法、完整报告及远端审计服务。
 
 - 层级：一级轨道；上位为 [平台规划](../architecture/simulation-platform.md)，阶段顺序见 [路线图](../radishflow-mvp-roadmap.md#运行消息与诊断的配套切片)。
-- 状态：Draft / 2026-09-23 方案已确认；N0 设计衔接 U2 / V0 / R0—R1；N1 的 A1 / A2 子集、AF3 后台 / 取消与 AF4b 运行回执已实现；Studio 无回路稳态已接通 N2 步骤审阅和 [N3 暂停／单步](runtime-messages/scenarios-and-acceptance.md#n3-无回路稳态首批验收)，以及 [N4 单出口温度监视](runtime-messages/scenarios-and-acceptance.md#n4-出口温度监视首批验收)。完整 N1 与循环残差观察待续。
+- 状态：2026-09-23 方案已确认；N0 设计衔接 U2 / V0 / R0—R1；N1 的 A1 / A2 子集、AF3 后台 / 取消与 AF4b 运行回执已实现；Studio 无回路稳态已接通 N2 步骤审阅和 [N3 暂停／单步](runtime-messages/scenarios-and-acceptance.md#n3-无回路稳态首批验收)，以及 [N4 单出口温度监视](runtime-messages/scenarios-and-acceptance.md#n4-出口温度监视首批验收)。完整 N1 与循环残差观察待续。
 - 本专题拥有消息生命周期、执行追踪、停止语义与跨消费者一致性；[结果专题](results-review-diagnostics.md) 拥有结果有效性、工程检查与输出，[辅助专题](modeling-assistance-and-specifications.md) 拥有规则 / 建议，[颜色与状态专题](color-and-state-system.md) 拥有呈现映射，[UI 计划](../architecture/studio-ui-topic-plan.md) 拥有布局与画板。
 
 ## 目标与当前基础
 
 用户在建模、运行和审阅时能回答：缺什么、正在算什么、哪里有问题、结果能否使用、下一步能做什么。通过同一问题记录连接全局摘要、画布图标、模块面板、问题列表与计算过程，不在各页面建立独立错误状态。
 
-当前可复用：`rf-ui::diagnostics` 的严重程度 / 代码 / 对象定位，`RunPanel` 的 recovery action，`SolveSnapshot` / `StepSnapshot` 的步骤与修订，变量 / 动作元数据、单位目录及正式事务。现有 `AppLogEntry` 主要为级别与文本，尚非完整运行事件；桌面 GUI 已接 AF3 后台流程 / 设备计算与协作取消，兼容入口仍同步。`Active / Hold` 不表示暂停在途求解；失败恢复与快照门禁继续有效，循环 trace、实时断点和部分结果查询尚未实现。
+当前可复用：`rf-ui::diagnostics` 的严重程度 / 代码 / 对象定位，`RunPanel` 的 recovery action，`SolveSnapshot` / `StepSnapshot` 的步骤与修订，变量 / 动作元数据、单位目录及正式事务。现有 `AppLogEntry` 主要为级别与文本，尚非完整运行事件；桌面 GUI 已接 AF3 后台流程 / 设备计算与协作取消，兼容入口仍同步。`Active / Hold` 不表示暂停在途求解；失败恢复与快照门禁继续有效，循环 trace、任意实时断点和部分结果查询尚未实现。
 
 ## 子专题与按任务阅读
 
@@ -56,9 +60,9 @@
 2026-10-24 已基于 AF2b 完成 [AF3 现状盘点与提案](runtime-messages/run-control-and-watch-conditions.md#af3-任务身份取消与完成接收方案)，包含会话 / 输入 / RunId、单 worker、取消竞争、迟到成功 / 失败、资源与退出收尾；[专项验收矩阵](runtime-messages/scenarios-and-acceptance.md#af3-专项验收边界)单列确定性竞争、真实后台、UI 与跨端门槛。方案已确认，AF3a / AF3b 与 AF3c GUI、设备及产品生命周期已接通；具体覆盖与未验项以验收矩阵为准。AF1 独立跟踪。AF3 的范围限于后台与取消。
 
 
-AF4b 已补 [类型化运行回执](variable-and-object-browser.md#af4b-2—4-批次契约2026-10-24)：流程 / 设备共用受理、重复、Busy、Closing、跳过 / 拒绝、启动失败及终态投影；同步完成与后台受理分开，取消返回精确目标的请求 / 重复 / 已结束 / 未知状态。GUI / runtime 保留这些事实，结果当前资格仍独立查询，不因此扩展暂停或单步。
+AF4b 已补 [类型化运行回执](variable-and-object-browser.md#af4b-24-批次契约2026-10-24)：流程 / 设备共用受理、重复、Busy、Closing、跳过 / 拒绝、启动失败及终态投影；同步完成与后台受理分开，取消返回精确目标的请求 / 重复 / 已结束 / 未知状态。GUI / runtime 保留这些事实，结果当前资格仍独立查询，不因此扩展暂停或单步。
 
-2026-10-31 [QS2-C / D06-03](modeling/simultaneous-project-and-consumers.md)已按批准范围复用 QS1-C 的冻结图 / 配置、输入＋计划双资格及既有 Ready / 单 worker / join，增加 Modular 控制、阶段与终态证据；计划改变撤销旧 Flow 接收但不误取消 QS0。进度不伪造迭代，取消不创建 Failed，未退出不释放名额。共享 worker 接线与定向取消 / 迟到接收验证已完成，GUI 呈现待画板；不扩大暂停或后台 CLI 能力。
+2026-10-31 [QS2-C / D06-03](modeling/simultaneous-project-and-consumers.md)已按批准范围复用 QS1-C 的冻结图 / 配置、输入＋计划双资格及既有 Ready / 单 worker / join，增加 Modular 控制、阶段与终态证据；计划改变撤销旧 Flow 接收但不误取消 QS0。进度不伪造迭代，取消不创建 Failed，未退出不释放名额。共享 worker 接线与定向取消 / 迟到接收验证已完成。局部画板已获认可，GUI 接线和 macOS 代表场景见 [QS2-C 实施与验证](modeling/simultaneous-project-and-consumers.md#本轮实现与验证落点2026-10-31)。该批未扩大暂停或后台 CLI 能力，Windows / Linux 原生及 OS 200% 缩放仍待验。
 
 ## 实施与验收入口
 

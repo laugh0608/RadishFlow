@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # ADR 0001: Branch And PR Governance
 
-更新时间：2026-10-26
+更新时间：2026-12-21
 
 ## 状态
 
@@ -98,7 +102,7 @@ Accepted
 
 ### PR 检查的影响范围（2026-10-26）
 
-`Repo Hygiene` 始终执行治理、文本、文档篇幅提示和 Rust 格式。`xtask plan-pr-checks` 使用 PR base 的 merge-base 到当前验证 HEAD 的完整差异；关闭 rename 折叠，同时考虑删除与新增路径。无法解析 base / 差异时失败，空差异从严执行全部检查。
+`Repo Hygiene` 始终执行治理、文本、文档篇幅强制检查（历史超限仅提示）和 Rust 格式。`xtask plan-pr-checks` 使用 PR base 的 merge-base 到当前验证 HEAD 的完整差异；关闭 rename 折叠，同时考虑删除与新增路径。无法解析 base / 差异时失败，空差异从严执行全部检查。
 
 | 目标与改动 | 必需的附加检查 |
 | --- | --- |

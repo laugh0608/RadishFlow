@@ -15,7 +15,8 @@
 - [单相显热双进料](two-feed-single-vapor-sensible.rfproj.json) 使用 v4 和工程自带的合成气相热容。绝热混合后加热到 380 K，带符号热负荷为 +7800 W。可用 Studio 或 CLI v11 运行并审阅能量残差。
 - [双进料显热回流](two-feed-single-vapor-recycle.rfproj.json)的 [Q2 工程表示例](two-feed-single-vapor-recycle-q2.csv)并列 60% 和 50% 回流时的流股、端口、物料与显热收支及撕裂残差。[字段来源与失败工况](../../docs/topics/results-review-diagnostics.md#回流混配轻量工程表候选)
 - H3 同心套管算例在各自 v4 工程中保存冷热侧纯水流股关联。冷侧 [40 mol/s](h3-linked-water-40.rfproj.json) 三项通过，[50 mol/s](h3-linked-water-50.rfproj.json) 仅环隙压降超限。两档均可用 CLI v14 或 Studio 复核。 [请求与基准](../../docs/topics/equipment/heat-exchanger-design-and-rating.md#h3-流程关联-cli-v14)
-- PME 验证示例：`feed-heater-flash-water-ethanol.rfproj.json`
+- [真实 PME 正向复验](capeopen-feed-heater-water-ethanol.rfproj.json)使用单入口、单出口的水 / 乙醇 Feed → Heater，Windows x64 宿主待验。本地 contract、smoke 和 SampleHost 默认使用[二元烃 Feed → Heater](capeopen-feed-heater-binary-hydrocarbon.rfproj.json)。
+- [水 / 乙醇 Flash](feed-heater-flash-water-ethanol.rfproj.json) 和[二元烃 Flash](feed-heater-flash-binary-hydrocarbon.rfproj.json) 在 PMC 中均为双出口反例，预期 `Validate()` 无效。参见[单入口单出口复验矩阵](../../docs/capeopen/pme-validation.md#单入口单出口复验矩阵)。
 
 其中，official hydrocarbon 示例使用 methane / ethane，并在项目文件的 `flowsheet.thermo.property_package_id` 中持久化 `binary-hydrocarbon-lite-v1`。Studio 的 Home、独立物性页、左侧项目输入和运行路径读取同一物性包状态；界面主展示会把该稳定 id 映射为可读 label `二元烃 Lite`，项目文件和命令边界仍保留稳定 id。
 

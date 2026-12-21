@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # Thermo MVP Model
 
-更新时间：2026-12-20
+更新时间：2026-12-21
 
 ## 用途与维护状态
 
@@ -19,13 +23,17 @@
 3. 焓路径须标明理想气体 Cp(T) 分段与积分、参考温压与焓零点、残余焓和单位。核对温区接缝、相间焓差和独立焓数据，再做 PH 回算与能量闭合。往返一致性单列为内部检查。
 4. 先验证指定 TP 的 Feed → Flash Drum。现有求解路径要求物化相焓和泡露点，接入前须单独审查缺失性质与接口兼容性，禁止用演示参数补值。焓与 PH 验证完成后，逐台核对 Feed、Mixer、Heater、Flash、Valve 的规格、组分收支和热负荷。合成回归、公开基准初验及商业留出资格分列。C2-A 的密度证据与原有失败结论保持独立。该规划不放行 C2-B 相密度与流量产品链或 C3 设备关联。
 
-### PR76 参数校验样例（规划）
+<a id="pr76-参数校验样例规划"></a>
+
+### PR76 参数校验样例与实现
 
 参考[模拟基础的正反例组织](../architecture/open-source-references.md#cheme-as-code)，用自编数据先核对参数选择。对称混合规则下，按稳定组分 ID 识别无序对。单独交换甲烷、乙烷的登记顺序应选中同一条记录。同一参数集、同一适用条件下又以逆序登记该对时，即使数值相同也应指出两条记录及冲突字段，禁止按读取顺序覆盖。
 
 分别测试缺参、显式假设 `kij = 0` 和有来源的参数。缺参不默认为零，假设要保留标记。参数值未变而依据版本改变时，对照[证据复核](../topics/engineering-basis-and-cases.md#工程变更影响与证据复核)检查旧结论的适用范围。以上只验证输入与来源，TP 精度仍按独立实验评估。
 
-2026-12-20 首批参数契约与严格校验已落地至 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)，[自编正反例回归](../../crates/rf-thermo/tests/pr76_parameters.rs)覆盖无序对对称查询、同序与逆序重复拒绝、缺参拒绝、`kij = 0` 显式假设标记与数值不变仅依据版本变化检测。同日落地 [PR76 立方 EOS](../../crates/rf-thermo/src/pr76/eos.rs)、[残余焓与分段理想气体 Cp 积分](../../crates/rf-thermo/src/pr76/enthalpy.rs)（支持标准 5 项多项式及 NASA9 `T^-2 / T^-1` 负幂项与 `300 K` 等多参考态，严禁外推）、[PR76 TP / PH / 泡露点闪蒸与 TPD 稳定性](../../crates/rf-flash/src/pr76/mod.rs)、[PR76 六类核心单元](../../crates/rf-unitops/src/pr76/mod.rs)、`SequentialModularSolver::solve_pr76_*` 无回路入口、[`Pr76RecycleSolver`](../../crates/rf-solver/src/pr76_recycle.rs) 单撕裂稳态回流求解器，以及与 v1 零破坏并存的 [PR76 v2 持久化载荷](../../crates/rf-store/src/pr76_package.rs) 与 [本地物性包运行上下文装配](../../crates/rf-property-package/src/pr76.rs)（缺 Cp 时如实省略 `Pr76EnthalpyAndPh` 能力而不虚构回退），以及 v4 工程能力 `radishflow.pr76-steady-state`（[pr76.rs](../../crates/rf-store/src/project_v4/pr76.rs)）、共享执行入口（[pr76_execution.rs](../../crates/rf-solver/src/pr76_execution.rs)）与只读磁盘 [CLI v17](../reference/headless-cli-v17.md)；分别通过 [EOS](../../crates/rf-thermo/tests/pr76_eos.rs)、[焓](../../crates/rf-thermo/tests/pr76_enthalpy.rs)、[TP](../../crates/rf-flash/tests/pr76_tp_flash.rs)、[PH](../../crates/rf-flash/tests/pr76_ph_flash.rs)、[泡/露点](../../crates/rf-flash/tests/pr76_saturation.rs)、[单元](../../crates/rf-unitops/tests/pr76_unitops.rs)、[无回路流程](../../crates/rf-solver/tests/pr76_flowsheet.rs)、[单撕裂回流](../../crates/rf-solver/tests/pr76_recycle.rs)、[v2 存储](../../crates/rf-store/tests/pr76_package.rs) 与 [PR76 物性包装配](../../crates/rf-property-package/tests/pr76_package.rs) 回归验证。同日以只读方式对接冻结的 [C2-A CoolProp 8.0.0 PR76 参考输出](../../tests/thermo-validation/c2a-pr76/reference-results.json) 完成 [同模型独立实现对照](../../crates/rf-flash/tests/pr76_c2a_same_model.rs)（84 个二元 TP、18 个纯组分 TP、26 个二元泡/露点、6 个纯组分饱和状态）：二元 TP `Z` / 密度 / 实际体积流量最大相对差 `4.91e-11` / `1.73e-10` / `9.64e-7`，`β` 与组成最大绝对差 `2.73e-9` / `6.29e-10`；二元泡/露点压力、密度与相组成最大误差分别为 `1.49e-12` / `9.94e-11` / `5.82e-10`，温压互逆误差 ≤ `1.29e-9 K`，全部满足拟议 `1e-6` / `1e-7` 同模型判据并全部修正 CoolProp 的 18 个二元与 9 个纯组分相态标签异常；组分置换与缩放漂移为 `0`。上述结果证明 PR76 算法实现保真度，不替代独立物理精度验证，不含真实轻烃冻结参数或产品物性包变更，亦不改变 C2-A 液相密度超限结论或放行 C2-B / C3。
+2026-12-20 首批参数契约与严格校验已落地至 [`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs)，[自编正反例回归](../../crates/rf-thermo/tests/pr76_parameters.rs)覆盖无序对对称查询、同序与逆序重复拒绝、缺参拒绝、`kij = 0` 显式假设标记与数值不变仅依据版本变化检测。同日落地 [PR76 立方 EOS](../../crates/rf-thermo/src/pr76/eos.rs)、[残余焓与分段理想气体 Cp 积分](../../crates/rf-thermo/src/pr76/enthalpy.rs)（支持标准 5 项多项式及 NASA9 `T^-2 / T^-1` 负幂项与 `300 K` 等多参考态，严禁外推）、[PR76 TP / PH / 泡露点闪蒸与 TPD 稳定性](../../crates/rf-flash/src/pr76/mod.rs)、[PR76 六类核心单元](../../crates/rf-unitops/src/pr76/mod.rs)、`SequentialModularSolver::solve_pr76_*` 无回路入口、[`Pr76RecycleSolver`](../../crates/rf-solver/src/pr76_recycle.rs) 单撕裂稳态回流求解器，以及与 v1 零破坏并存的 [PR76 v2 持久化载荷](../../crates/rf-store/src/pr76_package.rs) 与 [本地物性包运行上下文装配](../../crates/rf-property-package/src/pr76.rs)（缺 Cp 时如实省略 `Pr76EnthalpyAndPh` 能力而不虚构回退），以及 v4 工程能力 `radishflow.pr76-steady-state`（[pr76.rs](../../crates/rf-store/src/project_v4/pr76.rs)）、共享执行入口（[pr76_execution.rs](../../crates/rf-solver/src/pr76_execution.rs)）与只读磁盘 [CLI v17](../reference/headless-cli-v17.md)；分别通过 [EOS](../../crates/rf-thermo/tests/pr76_eos.rs)、[焓](../../crates/rf-thermo/tests/pr76_enthalpy.rs)、[TP](../../crates/rf-flash/tests/pr76_tp_flash.rs)、[PH](../../crates/rf-flash/tests/pr76_ph_flash.rs)、[泡/露点](../../crates/rf-flash/tests/pr76_saturation.rs)、[单元](../../crates/rf-unitops/tests/pr76_unitops.rs)、[无回路流程](../../crates/rf-solver/tests/pr76_flowsheet.rs)、[单撕裂回流](../../crates/rf-solver/tests/pr76_recycle.rs)、[v2 存储](../../crates/rf-store/tests/pr76_package.rs) 与 [PR76 物性包装配](../../crates/rf-property-package/tests/pr76_package.rs) 回归验证。
+
+同日以只读方式对接冻结的 [C2-A CoolProp 8.0.0 PR76 参考输出](../../tests/thermo-validation/c2a-pr76/reference-results.json) 完成 [同模型独立实现对照](../../crates/rf-flash/tests/pr76_c2a_same_model.rs)（84 个二元 TP、18 个纯组分 TP、26 个二元泡/露点、6 个纯组分饱和状态）：二元 TP `Z` / 密度 / 实际体积流量最大相对差 `4.91e-11` / `1.73e-10` / `9.64e-7`，`β` 与组成最大绝对差 `2.73e-9` / `6.29e-10`；二元泡/露点压力、密度与相组成最大误差分别为 `1.49e-12` / `9.94e-11` / `5.82e-10`，温压互逆误差 ≤ `1.29e-9 K`，全部满足拟议 `1e-6` / `1e-7` 同模型判据并全部修正 CoolProp 的 18 个二元与 9 个纯组分相态标签异常；组分置换与缩放漂移为 `0`。上述结果证明 PR76 算法实现保真度，不替代独立物理精度验证，不含真实轻烃冻结参数或产品物性包变更，亦不改变 C2-A 液相密度超限结论或放行 C2-B / C3。
 
 ### 四种轻烃的参数与实验初筛
 
@@ -35,6 +43,14 @@
 
 ## 职责与实际实现
 
+| 路径 | 计算与消费范围 | 验证边界 |
+| --- | --- | --- |
+| Studio 演示 | 下文原序贯入口使用理想 K、TP 和简化单元 | 示例与 golden 验证软件回归 |
+| [显热](#单相稳态显热模型rust-core) | 固定压力、单气相，限计划声明的 Cp、规格和回流范围 | 不含相变或汽液平衡的焓验证 |
+| PR76 | 立方 EOS、残余焓与分段 Cp、组成相关 TP / PH、两相 TPD、泡露点。经[独立执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)供 CLI v17 使用 | 合成执行、同模型对照和[实验初评](pr76-evidence.md#d3-公开轻烃包准备)各自独立。未接入 Studio 主路径，未冻结公开包 |
+
+### 原序贯入口
+
 - `rf-thermo` 定义 `ThermoComponent / ThermoSystem / ThermoProvider`，计算关联式、K 值、相焓和泡露点。
 - `rf-flash` 定义 `TpFlashInput / TpFlashResult / TpFlashSolver`，执行 TP Flash 与相组成求解。
 - `rf-model` 承载 `MaterialStreamState / PhaseState / BubbleDewWindow`，供单元、solver 和 UI 传递。
@@ -42,9 +58,9 @@
 
 计算与 `ThermoProvider` 接口不承担文件缓存、授权索引或网络编排。2026-10-24 AF2b 已将缓存 provider、DTO 转换和本地服务装配迁入 `rf-property-package`，`rf-thermo` 移除 `rf-store` 依赖。应用提供已校验、冻结的数据，数值方法不读磁盘或时钟；详见 [架构总览](../architecture/overview.md#core-与持久化) 与 [AF2b](../topics/property-basis-and-components.md#af2b-物性装配与运行上下文)。
 
-物性配置、包数据与运行上下文的规划归 [物性专题](../topics/property-basis-and-components.md#物性配置与运行上下文规划)。本篇继续拥有公式、近似和物理验证事实；替换装载器、建立工厂或通过 CAPE-OPEN 接口验收不会自动改善数值准确性。后续 PH / PS、焓基准、真实物性和守恒按 P3 的具体单元工况实施，不以先完成通用插件系统为前置。
+物性配置、包数据与运行上下文的规划归 [物性专题](../topics/property-basis-and-components.md#物性配置与运行上下文规划)。本篇继续拥有公式、近似和物理验证事实；替换装载器、建立工厂或通过 CAPE-OPEN 接口验收不会自动改善数值准确性。PR76 的独立焓与 PH 验证、后续 PS 规格按 P3 的具体工况推进，不以先完成通用插件系统为前置。
 
-现有具体实现仍命名为 `PlaceholderThermoProvider` 与 `PlaceholderTpFlashSolver`，但已执行以下算法；名称既不表示完全未实现，也不表示通用物性实现已经完成。
+该演示路径的具体实现仍命名为 `PlaceholderThermoProvider` 与 `PlaceholderTpFlashSolver`，但已执行以下算法；名称既不表示完全未实现，也不表示通用物性实现已经完成。
 
 ## 已实现公式与输入约定
 
@@ -129,11 +145,11 @@ golden 中的小数位数和数值容差属于实现回归条件，不是物性�
 
 ## 尚未实现与后续决策
 
-完整焓参考态、潜热、PH / PS Flash、真实 EOS、更复杂多组分与 phase envelope tracing 仍未实现。对应数值切片按目标体系与工况选择模型，建立物性来源、能量闭环与独立基准；这些前提不阻塞编辑、配置、保存等基础功能完善。总体顺序见 [迭代路线图](../radishflow-mvp-roadmap.md#后续迭代顺序)，独立物性分析、估算及多模式计算的长期边界见 [模拟平台规划](../architecture/simulation-platform.md)。
+[PR76](#pr76-参数校验样例规划)已接通真实 EOS 与 PH 闪蒸。PS 闪蒸、汽液液三相和完整相包络追踪仍待实现。焓参考态、相变和 PH 的独立物理验证按具体物系补证。对应数值切片按目标体系与工况选择模型，建立物性来源、能量闭环与独立基准；这些前提不阻塞编辑、配置、保存等基础功能完善。总体顺序见 [迭代路线图](../radishflow-mvp-roadmap.md#后续迭代顺序)，独立物性分析、估算及多模式计算的长期边界见 [模拟平台规划](../architecture/simulation-platform.md)。
 
 ## 自适应闪蒸规划
 
-目标是让用户指定已知条件，由 `rf-flash` 在所选物性模型支持的范围内确定平衡相、选择数值方法，并给出接受结果的依据。先研究当前 TP 路径的相分率精度。真实物系的稳定性、多相和多组分加速各按下列条件进入评审。
+目标是让用户指定已知条件，由 `rf-flash` 在所选物性模型支持的范围内确定平衡相、选择数值方法，并给出接受结果的依据。固定 K 路径已有相分率误差研究，PR76 已有两相稳定性分析。更广物系、多相和多组分加速按下列条件进入评审。
 
 | 谁作决定 | 依据与结果 |
 | --- | --- |
@@ -191,7 +207,7 @@ Rust 离线候选取直接残差和重排残差的舍入包络交集。露点难
 
 ### 相稳定性与多相求解
 
-进入条件是选定物系、能表达候选相的模型及参数，并取得独立相平衡基准。先在给定 T、P、z 下检验候选平衡。以切平面距离（TPD）为例，找到负值意味着形成试探相可以降低 Gibbs 自由能。仅从一个初值找到非负驻点，仍可能漏掉其他相。物料特征可以提示搜索第二液相，实际相数由稳定性与分相计算确定。[Michelsen 相稳定性分析](https://www.sciencedirect.com/science/article/pii/0378381282850012)
+[PR76 两相实现](../../crates/rf-flash/src/pr76/mod.rs)已使用 Michelsen TPD 检查。扩展相集及判定物理资格还要选定物系、能表达候选相的模型及参数，并取得独立相平衡基准。先在给定 T、P、z 下检验候选平衡。以切平面距离（TPD）为例，找到负值意味着形成试探相可以降低 Gibbs 自由能。仅从一个初值找到非负驻点，仍可能漏掉其他相。物料特征可以提示搜索第二液相，实际相数由稳定性与分相计算确定。[Michelsen 相稳定性分析](https://www.sciencedirect.com/science/article/pii/0378381282850012)
 
 对于组成相关的 K，要随相组成迭代更新。得到候选分相后，复核各相非负与归一、逐组分物料守恒、有效组分在共存相中的逸度一致性，并在允许的相集中重新检验稳定性。相出现、相消失、相界和不同初值须单独覆盖。先用同模型独立实现核对算法，再用独立物理数据核对相数、相分率与组成。C2-B 仍依 C2-A 的数据与物理资格另审。汽液液三相还需要能区分两个液相的基准与单元出口设计。[C2 验证矩阵](#验证矩阵与拟议判据)
 

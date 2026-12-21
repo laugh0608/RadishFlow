@@ -1,25 +1,18 @@
 # 开发专题索引
 
-更新时间：2026-12-19
+更新时间：2026-12-21
 
-## 用途
+<a id="用途"></a><a id="总进度关系"></a>
 
-用途：连接整体规划、大专题（一级轨道）、子专题（二级功能）和任务 / 验收来源。
-读者：需要了解能力边界、近期范围与状态来源的项目所有者、开发者及 AI / Agent。
-不包含：任务状态副本、历史批次流水、完整设计正文或发布承诺。
+[当前重点](../status/current.md) · [平台能力](../architecture/simulation-platform.md) · [阶段与依赖](../radishflow-mvp-roadmap.md) · [首版范围](../mvp/scope.md) · [周志](../devlogs/README.md)
 
-## 组织原则
+<a id="组织原则"></a><a id="专题状态定义"></a><a id="状态来源与验收归属"></a><a id="新增专题规则"></a>
 
-- 整体目标与能力地图见[模拟平台长期规划](../architecture/simulation-platform.md)，MVP 范围见[scope](../mvp/scope.md)，阶段、依赖与出口见[路线图](../radishflow-mvp-roadmap.md)。
-- 大专题定义能力边界、权威设计、依赖、子专题清单和目标版本完成条件；子专题定义具体功能或工作包的场景、设计、失败行为与分期交付。
-- 阶段与专题分别管理；AF、QS、U、N 等既有阶段 / 切片 / 要求编号保留，不因整理重新编号。每个子专题只有一个主要父专题，其余是协同关系。
-- 子专题内部可分切片；复杂切片的附属文档继续保留，不另建递归专题层级。小子专题可由大专题内的稳定章节承载，远期只登记范围与启动条件。
-- 日常先读[current](../status/current.md)，再读活跃子专题、任务状态来源与验收；全局阅读由整体规划进入本索引。设计正文仍在现有 topics、architecture、reference、capeopen、thermo 中维护。
-- 统一规则、最小内容与收口要求见[协作规则](../development/agent-collaboration.md#三级规划与进度组织)，写作入口见[专题模板](topic-template.md)。
+[三级规划、状态定义与验收归属](../development/agent-collaboration.md#三级规划与进度组织) · [新增专题模板](topic-template.md) · [文档标准](../STANDARDS.md)
 
 ## 一级轨道专题
 
-本表列能力与来源，不另维护 Active、Draft 或“首批已实现”快照。专题文档的完成声明须限定版本 / 切片；详细任务状态按下方归属表读取。
+每项二级功能仅一个牵头专题。执行状态取下列追踪表或所属切片，协同方只引用。
 
 | 大专题 / 正式入口 | 能力边界 | 子专题或执行入口 |
 | --- | --- | --- |
@@ -37,7 +30,7 @@
 | [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 |
 | [Control Plane 后端服务](platform/control-plane-service.md) | 身份消费、授权、租约与资产分发 | Web 管理台、账户、公共 API；尚未进入近期实施 |
 
-Control Plane 复用原文档作为大专题入口，原物性 / 生命周期关系明确为协同，其子专题范围与未排期边界不变。UI 跨专题设计仍由 [Studio UI 计划](../architecture/studio-ui-topic-plan.md)承载；设计验收不能替代功能验收。
+跨专题 UI 见 [Studio 计划](../architecture/studio-ui-topic-plan.md)，控制面与物性、存储协同。
 
 ## 二级功能专题
 
@@ -45,9 +38,11 @@ Control Plane 复用原文档作为大专题入口，原物性 / 生命周期关
 
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
-| [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 范围及证据在该专题。VB1 已接通浏览、稳定引用与工程关注；VB2 已接通受控单值与进料流量批量首片 |
+| [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、稳定身份与引用、读写和工程关注 |
 
 ### 物性系统
+
+[D3 首包证据与待核条件](../thermo/pr76-evidence.md#d3-公开轻烃包准备)由物性系统牵头，协同[计划执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)、[存储](project-lifecycle-storage.md#工程版本与能力兼容矩阵)与 [CLI v17](../reference/headless-cli-v17.md)。
 
 [组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)，各自的实现与研究状态由表中指定的文档维护。
 
@@ -81,6 +76,7 @@ Control Plane 复用原文档作为大专题入口，原物性 / 生命周期关
 | [Flash Drum](unitops/flash-drum.md) | 流程图建模与求解 | 同上 |
 | [Mixer](unitops/mixer.md) | 流程图建模与求解 | 同上 |
 | [Valve](unitops/valve.md) | 流程图建模与求解 | 同上 |
+| [Splitter](modeling/model-catalog-and-runtime.md#qs1-分流模型扩展2026-10-31核心已实现) | 流程图建模与求解 | [分流与回流核心](modeling/recycle-and-block-execution.md) · [保存与验收](modeling/recycle-project-and-consumers.md) |
 
 ### 设备工程
 
@@ -124,37 +120,3 @@ Control Plane 复用原文档作为大专题入口，原物性 / 生命周期关
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |
 
 长期递归分块、动态 / 瞬态、间歇 / 半间歇、插件、COM 自动化、录制 / 回放和装置数字孪生继续由整体规划承载；不因索引整理提前激活。基础架构优先及当前停止线仍见 current。
-
-## 专题状态定义
-
-方案、执行、验证事实分别记录，统一语义见[协作规则](../development/agent-collaboration.md#三级规划与进度组织)。既有英文标记保留，不据此自动迁移完成状态：
-
-| 标记 | 解释与完成边界 |
-| --- | --- |
-| Draft | 尚有待收敛设计；可能已有独立切片完成，须分别列出方案与执行事实 |
-| Active | 持续迭代的能力主线，不表示其全部范围已实现 |
-| Blocked | 指定范围受阻，记录原因与解除条件 |
-| Done | 指定版本 / 切片满足验收，不代表未来扩展或全部平台完成 |
-| Frozen | 已明确冻结，按原停止线处理，不能自动恢复实施 |
-| Backlog | 已登记但未纳入近期执行；规划存在不代表已获实施授权 |
-
-## 状态来源与验收归属
-
-- 运行消息、单位、颜色的逐项任务 / 要求状态与证据归各自追踪表；子专题只拥有规则与验收场景，其他位置保留有链接的范围摘要。
-- 其余专题的任务或切片状态归对应专题中的实施表 / 章节；独立附属切片文档已有状态时，以该文档为准，主专题不复制完整清单。
-- 验收标准在对应正式专题 / 场景矩阵中维护，实际结果引用周志或验收记录；current 汇总活跃范围、阻塞与下一步，不另设任务表。
-- 跨专题任务指定一个状态维护位置，其他参与方引用；同一要求与其实施任务可以不同编号，但应相互关联，不能把“任务结束”直接当作“要求验收通过”。
-- 完成声明说明版本、切片、平台和未验证面。大专题按当前目标版本要求及跨专题主路径判断，不用文件数或任务勾选数计算完成率。
-
-## 新增专题规则
-
-优先沿用已有专题，按[模板](topic-template.md)补齐归属、场景、范围、设计依据、输入输出、正常 / 失败 / 恢复行为、切片、任务、状态来源与验收。大专题可引用既有设计，子专题可用稳定章节承载；不为远期清单创建空文件。
-
-新增、调整或完成范围时，核对本索引、路线图对应关系、唯一状态来源、current 和实际证据；产品、接口或授权范围变化仍按既有协作规则处理。历史状态按时点解释，不把旧批次重新标成本次验收。
-
-## 总进度关系
-
-- 当前重点：[current](../status/current.md)。
-- 总体能力：[模拟平台](../architecture/simulation-platform.md)；首版范围：[MVP](../mvp/scope.md)。
-- 阶段与依赖：[路线图](../radishflow-mvp-roadmap.md)。
-- 历史证据：[周志索引](../devlogs/README.md)。

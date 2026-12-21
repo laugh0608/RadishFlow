@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # 模型目录、发现与运行实例
 
-更新时间：2026-10-31
+更新时间：2026-12-21
 
 ## 用途与状态
 
@@ -168,6 +172,8 @@ MC0—MC3 是细化模型装配的切片，不另建平行插件路线；与 P2 
 
 
 ## QS1 分流模型扩展（2026-10-31，核心已实现）
+
+通用目录计七类，Heater 与 Cooler 分列。另按 [PR76 计算实现](../../../crates/rf-unitops/src/pr76/mod.rs)计六类，Heater / Cooler 共用实现，包含 Splitter。目录可发现性和具体执行计划的支持范围须分别核对。[分块核心](recycle-and-block-execution.md) · [保存与消费者](recycle-project-and-consumers.md) · [PR76 执行边界](solver-strategies-and-assembly.md#共享稳态执行契约)
 
 [QS1-D01 / D05](recycle-and-block-execution.md#模型与接口决策)已获批准并实施：非选择性 Splitter 具有规范一入两出、唯一物理分流比例、目录 / 工厂和局部执行；比例属于工程模型，数值计划只选择回流边与求解选项。核心目录现有七类，QS1-C 已按确认契约接通正式创建 / 字段 / 历史，使用工程 v4 保存新能力。
 

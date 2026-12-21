@@ -33,7 +33,12 @@ function Get-DocSizeRule {
     if ($path -like "docs/architecture/*.md" -or $path -eq "docs/capeopen/boundary.md" -or $path -like "docs/thermo/*.md" -or $path -like "docs/mvp/*.md" -or $path -like "docs/mvp/roadmap/*.md" -or $path -eq "docs/radishflow-mvp-roadmap.md") {
         return [pscustomobject]@{ Limit = 35000; Scope = "topic"; Enforced = $true }
     }
-    if ($path -like "docs/devlogs/*.md" -or $path -like "docs/devlogs/*/*.md" -or $path -like "docs/*draft*.md" -or $path -like "docs/*checklist*.md") {
+    # Keep the explicit history list aligned with check-doc-size.sh.
+    if ($path -like "docs/devlogs/*.md" -or $path -in @(
+        "docs/radishflow-architecture-draft.md",
+        "docs/radishflow-startup-checklist.md",
+        "docs/radishflow-capeopen-asset-checklist.md"
+    )) {
         return [pscustomobject]@{ Limit = 30000; Scope = "history"; Enforced = $false }
     }
 

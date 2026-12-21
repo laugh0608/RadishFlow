@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Mixer 混合器专题
 
-更新时间：2026-12-19
+更新时间：2026-12-21
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -24,9 +28,11 @@
 
 ## 规划衔接（尚未实现）
 
-2026-09-16：Mixer 的参数单位与规格提示分别复用 [单位系统](../units-and-quantity-system.md) 和 [建模辅助](../modeling-assistance-and-specifications.md)。当前混合温度近似与已验证主路径保持原边界，后续工程能量模型在 P3 建立，不能因推荐功能增加而声称已完成焓平衡。
+2026-09-16：Mixer 的参数单位与规格提示分别复用 [单位系统](../units-and-quantity-system.md) 和 [建模辅助](../modeling-assistance-and-specifications.md)。当前混合温度近似与已验证主路径保持原边界，各模型的工程精度由 P3 独立验证，不能因推荐功能增加而声称已完成焓平衡。
 
 ## 当前实现快照
+
+PR76 计划使用绝热混合器，按组分和焓流衡算求出口状态。显热和演示路径沿用各自模型。 见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。此路径接入 [CLI v17](../../reference/headless-cli-v17.md)，下文 Studio 交互仍限既有计划。
 
 已完成：
 
@@ -41,7 +47,7 @@
 
 - 当前不支持任意数量入口。
 - 不做反应、热损失或复杂压降网络。
-- 既有工程的 Mixer 按摩尔流量加权入口温度。显式单相模型的工程保存与消费者接入待实施。 [热力学模型](../../thermo/mvp-model.md#单元近似与能量解释)
+- 演示工程的 Mixer 按摩尔流量加权入口温度。显式单气相显热工程已接通 v4、Studio 与 CLI v11，显热回流见 v12。[显热规格](heater-cooler.md#rust-core-单相显热规格) · [示例](../../../examples/flowsheets/README.md)
 
 ## 范围
 

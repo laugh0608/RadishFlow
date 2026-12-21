@@ -1,10 +1,16 @@
+---
+maintenance: living
+---
+
 # 工程会话与界面状态归属
 
-更新时间：2026-12-20
+更新时间：2026-12-21
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
 范围不含新接口承诺、工程格式变化、求解算法验证或桌面壳选型。现行分层见 [App 架构](app-architecture.md)，实施顺序见[路线图](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+
+[顺序 1 退出依据](#接下来的事项) · [重开回归清单](#双进料重开回归清单) · [提交与回放](#文档命令历史迁移评审)
 
 ## 现行写入路径
 
@@ -341,11 +347,10 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ## 接下来的事项
 
-- [x] `rf-app` 已接入流股与单元输入校验、出口温压同步和求解状态转换。
-- [x] 已按[对照场景](#求解会话迁移的对照场景)验证结果来源、诊断与[动作守卫](../reference/solve-snapshot-results.md#结果动作重验)。重开、结果替换或重复失败拒绝旧动作。
-- [x] [对象枚举、查找与端口引用](../../crates/rf-app/src/flow_objects.rs)已迁入 `rf-app`，保留悬空流股 ID。
-- [x] [规格检查状态](../../crates/rf-app/src/specification_check.rs)按本次请求和正式输入接收。迟到回执不影响新检查，同修订分支不共用报告、预览与忽略标记。
-- [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
-- [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)共享字段范围与创建身份判断。工作区保留分配与保存。
-- [x] 桌面与 CLI v4 已对照[双进料重开](#双进料重开回归清单)、停供回放、同修订分支与计划代次。
-- [x] 已完成[输入与计划交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)的历史、接收与查询对照。顺序 1 无界面应用层（`rf-app` 仅直接依赖 `rf-model`，纯 CLI 构建与跨入口回归通过）达成阶段性收口；`FlowPlanState` 与离开检查点暂留 `rf-ui` 以维持依赖边界，待顺序 3 原型按真实消费者按需下沉。
+2026-12-20 [顺序 1 评审](../devlogs/2026-12/2026-W51.md#2026-12-20-顺序-1-收口评审与-pr76-参数校验首片)达到本阶段出口。`rf-app` 仅直接依赖 `rf-model`，纯 CLI 构建与跨入口回归通过。
+
+- 正式输入、温压同步、求解状态及[动作守卫](../reference/solve-snapshot-results.md#结果动作重验)共用文档身份和结果资格；旧回执不得改变当前会话。
+- [对象与端口枚举](../../crates/rf-app/src/flow_objects.rs)、[流股](../../crates/rf-app/src/stream_query.rs)及[单元](../../crates/rf-app/src/unit_input.rs)读取、[规格检查](../../crates/rf-app/src/specification_check.rs)和[稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共用校验。创建身份的分配与保存留在工作区。
+- [双进料重开](#双进料重开回归清单)、停供、同修订分支、计划代次及[交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已按对应离屏与 CLI 范围核对。
+
+`FlowPlanState` 依赖求解器配置，离开检查点依赖呈现与设备状态，均暂留 `rf-ui`。到顺序 3 原型时再按真实消费者评审归属。

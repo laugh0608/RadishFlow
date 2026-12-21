@@ -1,10 +1,14 @@
+---
+maintenance: living
+---
+
 # 当前状态
 
-更新时间：2026-12-20
+更新时间：2026-12-21
 
 ## 用途
 
-设计与验收见[专题索引](../topics/README.md)。
+供维护者确认近期目标、暂停项和验证边界。设计与逐项验收见[专题索引](../topics/README.md)，历史结果见[周志](../devlogs/README.md)。
 
 ## 当前结论
 
@@ -27,43 +31,31 @@
 
 ### 当前优先级
 
-1. 顺序 1 无界面应用层（`rf-app`）达成阶段性收口；顺序 2 的 PR76 全链路内核（[`rf_thermo::pr76`](../../crates/rf-thermo/src/pr76/mod.rs) 含 NASA9 负幂项 Cp、[`rf_flash::pr76`](../../crates/rf-flash/src/pr76/mod.rs) TP / PH / 泡露点、[`rf_unitops::pr76`](../../crates/rf-unitops/src/pr76/mod.rs) 六类单元、无回路顺序求解、[`Pr76RecycleSolver`](../../crates/rf-solver/src/pr76_recycle.rs) 单撕裂回流、[PR76 v2 物性包装配](../../crates/rf-property-package/src/pr76.rs)、v4 `radishflow.pr76-steady-state` 能力与 [CLI v17](../reference/headless-cli-v17.md)）已通过自编守恒回归及冻结 CoolProp 8.0.0 PR76 离线同模型交叉验证（108 个 TP/饱和状态 + 26 个二元泡/露点；仅证实现保真度，不改动 C2-A 结论）。下一步推进 [PR76 原始观测与许可核查](../thermo/pr76-evidence.md#接下来的事项) 以分期解封首个公开 PR76 包，并筹备 Tauri 2 原型验证。Go 控制面继续后置。
-2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
+1. 顺序 1 无界面应用层已[阶段性收口](../architecture/app-session-ownership.md#接下来的事项)。顺序 2 的内核与 CLI 已接通，当前推进 [D3 公开轻烃包准备](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。先验证公开包与本地流程，随后用同一工程评估 Tauri 2 原型，私有 Go 服务仍后置。
+2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 [QS0—QS4](../topics/flowsheet-modeling-and-solve.md) 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
 
 ### 最近进展
 
-- 2026-12-20 顺序 1（`rf-app`）达成阶段性收口；顺序 2 完成 PR76 全链路内核（参数契约、EOS、TP / PH / 泡露点、六类单元、单撕裂回流、NASA9 负幂项 Cp）、CoolProp 8.0.0 134 点同模型交叉验证、221 点 C1–C4 ThermoML 离线 `k_ij = 0` 基线、PR76 v2 物性包载荷、v4 `radishflow.pr76-steady-state` 能力与只读磁盘 [CLI v17](../reference/headless-cli-v17.md)。[W51 日终复核](../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)
-- 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替参数。公开与商用须逐件审阅。[W51](../devlogs/2026-12/2026-W51.md)
-- [PR #24](https://github.com/laugh0608/RadishFlow/pull/24) 以 `7457ceb6` 合入 `master`，已快进回灌并推送 `dev`。
-- AF4／AF5 已验 macOS 回路定位、复算与运行号、快照更换时的复制和导出，以及独立物料诊断返回与复制。
-- macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
-- [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
-- [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
-- [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂纠错、串联恢复、零流、初值与尺度草稿、高回流与失败恢复。已验同股重复被拒后保留原快照及失效 ID 改绑。
-- Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
-- S-09、Q7、Q9 已验。Q8 已验全汽、全液、两相恢复、降压纠错、撤销重做及复算受阻后返回草稿和原诊断。Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
-- macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
-- macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
-- [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
-- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-接下来事项)已验 Studio 微相与失败恢复，以及 Linux GNU／musl、Windows MSVC 无界面回归。
+- 12 月 20 日完成 PR76 参数、EOS、TP / PH、泡露点、六类单元及单撕裂回流的内核接入。物性包 v2、工程 v4 能力与只读磁盘 [CLI v17](../reference/headless-cli-v17.md) 已有合成回归。[W51 日终复核](../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)
+- 同模型 134 点核对实现，另有四个二元对共 221 点显式零假设的离线泡点初评。二者均不代表独立物理精度通过，公开包未冻结。[证据与缺口](../thermo/pr76-evidence.md#接下来的事项)
+- 12 月 21 日复核文档与架构图，勘误 D3 资料编号，既有验收和产品顺序不变。[整改记录](../devlogs/2026-12/2026-W52.md)
 
 ### 下一步
 
-- [ ] **顺位 1（D3 首个公开轻烃 PR76 包解封准备）**：对本地研究仓 `O-001`（CODATA 2022）、`O-004`（NASA CEA）与 `O-010`（NIST ThermoML）做只读许可签核复核，明确可从 `L-Pending` 解封条目，规划并落地首个公开 PR76 v2 轻烃基线包（显式 `k_ij = 0` 假设 + 声明 `300–1000 K` 有效 Cp 温区 + 实测误差披露）与 CLI v17 样例工程端到端验收；1968 年学位论文扫描件不阻塞公开首包，与乙烷/丙烷原表继续作为独立精度复核项跟踪，见 [PR76 接下来的事项](../thermo/pr76-evidence.md#接下来的事项)（Go 控制面与 Tauri 2 原型继续按顺序衔接）。
+- [ ] **顺位 1 · D3**　按[唯一核查清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)先复核来源和使用依据，逐件签核后推进公开 PR76 v2 轻烃基线包、实测误差披露及 CLI v17 样例。1968 年论文扫描与原表独立跟踪，不阻塞首包准备。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
-- [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 两版各三轮未复现面板不可见，待现场证据。
+- [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 11 月 V-202 两版各三轮未复现面板不可见。12 月另有一次取消后回到 Home，待现场证据。
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。
 
-前期已完成的 13 项代表验证（`rf-app` 顺序 1 收口、PR76 全链路内核与冻结 CoolProp 8.0.0 离线同模型交叉验证、项目生命周期与 AF2–AF6、组分与双流股、显热回流与 Q2、QS3/QS4、G0/S1/S2-A/G2-B/C1、Studio R2/V1/V2）已归入 [W51 周志](../devlogs/2026-12/2026-W51.md)及对应专题。
+前期代表验证及平台缺口按[专题索引](../topics/README.md)查阅。已接通的能力不自动取得跨平台、工程精度或发布资格。
 
 ### 相关规划
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
-- macOS 已验 v4 清单保存、VB2 双进料重选及 CLI v12 复算。VB3 CLI 只读首片已验，衔接 AF4，Q1 暂缓。
+- [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
@@ -78,7 +70,7 @@
 - 受控流程覆盖无回路示例、固定温压分块回流、仿射联立、物料 EO 正向／单比例反算及固定压力单气相显热回流。计划、运行、保存重开与审阅已接通，采纳按方法显式执行。
 - Studio 主路径覆盖 Home、物性、独立设备、流程图、流程运行和流程结果。独立设备支持尺寸、逐行校核及有限矩阵 CSV / JSON。
 - Rust Core 与 `.NET 10` 适配层保持隔离；CAPE-OPEN / COM 语义不进入 Rust Core。
-- 数值实现在现行 Studio 主路径仍使用演示物性、常热容显热和简化单元行为；PR76 真实 EOS、组成相关 TP / PH / 泡露点、六类单元、单撕裂回流、v2 物性包与 CLI v17 已在内核与无界面 CLI 接通（仅含合成回归与 CoolProp 8.0.0 同模型对照），尚未冻结首个公开真实物性包。golden、同模型对照、结果透传与用户路径验收均不等于独立物理准确性证明，见 [热力学模型](../thermo/mvp-model.md)。
+- Studio 主路径使用演示物性、常热容显热和简化单元。PR76 仅在内核与无界面 CLI 接通。各入口适用范围见[热力学模型](../thermo/mvp-model.md#职责与实际实现)和[工程版本与能力兼容矩阵](../topics/project-lifecycle-storage.md#工程版本与能力兼容矩阵)。
 - 能力与命令见[文档索引](../README.md)。
 
 ## 已知差异与风险路由
@@ -101,7 +93,7 @@
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- [macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-19-日终复核)全仓 2,826 项、纯 CLI 1,067 项通过。另验大图测量通过。
+- [12 月 19 日 `40f92242`](../devlogs/2026-12/2026-W51.md#2026-12-19-日终复核) 的 macOS 全仓 2,826 项、纯 CLI 1,067 项通过。[12 月 20 日 PR76 切片](../devlogs/2026-12/2026-W51.md#2026-12-20-pr76-v4-工程能力共享执行入口与只读-cli-v17d1-s2)另验 headless_cli 142 项、六个核心 crate 546 项。两批范围不同，不能相加或当作当前 HEAD 的结果。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
@@ -114,5 +106,5 @@
 ## 更新规则
 
 - 本文只维护现状、优先级、临时基线与暂缓项；稳定文档导航统一见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
-- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W51](../devlogs/2026-12/2026-W51.md)。
+- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W52](../devlogs/2026-12/2026-W52.md)。
 - 先更新专题或治理文档，再同步这里的摘要。

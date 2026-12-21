@@ -1,8 +1,12 @@
+---
+maintenance: normative
+---
+
 # Headless CLI v17：PR76 稳态流程
 
-更新时间：2026-12-20
+更新时间：2026-12-21
 
-本地脚本与无界面集成测试通过 `schema_version: 17` 只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件（manifest + payload），调用 `rf-solver::pr76_execution` 执行无回路（`radishflow.acyclic-pr76/1`）或单撕裂回流（`radishflow.pr76-single-tear-recycle/1`）稳态计算。通用退出码、严格 JSON 校验与项目指纹约定见 [CLI 总参考](headless-cli.md)。
+本文供本地脚本和集成测试作者查询 v17 请求、回执与兼容边界，不定义 Studio 能力或工程精度。通过 `schema_version: 17` 只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件（manifest + payload），调用 `rf-solver::pr76_execution` 执行无回路（`radishflow.acyclic-pr76/1`）或单撕裂回流（`radishflow.pr76-single-tear-recycle/1`）稳态计算。通用退出码、严格 JSON 校验与项目指纹约定见 [CLI 总参考](headless-cli.md)。
 
 ## 磁盘只读与资源边界
 
@@ -12,12 +16,14 @@
 
 ## `query` 请求
 
+下列文件名取自[合成进程测试](../../apps/radishflow-studio/tests/headless_cli/v17.rs)。测试在临时目录构造工程和包，仓库没有随这两段示例提供可直接运行的真实物性包。使用自己的文件时，两份请求放在同一目录，并替换为同一份工程、清单和载荷路径。先执行 `radishflow-studio --headless query query-v17.json`。
+
 ```json
 {
   "schema_version": 17,
   "project": "acyclic.rfproj.json",
-  "property_package_manifest": "pr76-manifest.json",
-  "property_package_payload": "pr76-payload.json",
+  "property_package_manifest": "full-manifest.json",
+  "property_package_payload": "full-payload.json",
   "queries": [
     {"id": "q-plan", "query": {"kind": "plan"}},
     {"id": "q-pkg", "query": {"kind": "property_package"}},
@@ -33,16 +39,18 @@
 
 ## `execute` 请求与结果
 
+查询成功且 `project.read_only` 为 `false` 时，将响应的 `project.document_id` 和 `project.file_sha256` 分别填入以下 `expected_project`，执行 `radishflow-studio --headless execute execute-v17.json`。只允许一个 `run_pr76_flow` 步骤。换为回流工程或修改工程文件后，先对新文件重新查询。
+
 ```json
 {
   "schema_version": 17,
-  "project": "recycle.rfproj.json",
+  "project": "acyclic.rfproj.json",
   "expected_project": {
     "document_id": "<from query>",
     "file_sha256": "<from query>"
   },
-  "property_package_manifest": "pr76-manifest.json",
-  "property_package_payload": "pr76-payload.json",
+  "property_package_manifest": "full-manifest.json",
+  "property_package_payload": "full-payload.json",
   "steps": [{"id": "s-run", "action": {"kind": "run_pr76_flow"}}],
   "queries": [{"id": "q-flow", "query": {"kind": "results", "scope": "flow"}}]
 }
@@ -52,5 +60,11 @@
 - **失败与保护**：
   - 纯 TP 物性包（缺少理想气体 Cp）返回退出码 `4`（`code: "run_start_failed"`，`diagnostic.code: "property_package.pr76.missing_enthalpy_model"`），绝不虚构默认 Cp。
   - 物性包载荷哈希或字节长度篡改返回退出码 `4`（`failure_kind: "integrity_mismatch"`）。
-  - 工程文件指纹不符返回退出码 `2`（`code: "project_conflict"`）；未知更高能力导致只读返回退出码 `3`（`code: "read_only_project"`）。
-  - 旧版 CLI（含 v16）查询含 `radishflow.pr76-steady-state` 的 v4 工程时标记 `read_only: true`（`unsupported_capability`），原文件保持不变。
+  - 文档 ID 不同（`different_document`）或同 ID 文件指纹不符（`project_conflict`）时退出码为 `2`。身份与指纹匹配后，若工程因未知能力只读，执行返回退出码 `3`（`read_only_project`）。
+
+## 旧协议查询
+
+同一份含 PR76 能力的 v4 工程，读者支持的外层版本与具体能力分别决定行为。
+
+- [v3](../../apps/radishflow-studio/src/headless/v3/mod.rs) 在工程版本检查阶段拒绝 v4（`unsupported_capability`）。
+- v16 能识别 v4。上述合成测试用 `queries: []` 核对到退出码 `0`、`project.read_only: true` 和 `project.read_only_reason: "unsupported_capability"`。该结果仅说明可以查询只读元数据，不授予执行或保存能力。

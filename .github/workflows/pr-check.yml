@@ -64,6 +64,9 @@ jobs:
       - name: Check document size
         run: bash scripts/check-doc-size.sh --include-advisory --fail-on-exceeded
 
+      - name: Test document size classification
+        run: bash scripts/test-doc-size.sh
+
   rust-baseline:
     needs: repo-hygiene
     if: needs.repo-hygiene.outputs.rust == 'true'

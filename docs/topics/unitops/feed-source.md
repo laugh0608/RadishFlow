@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Feed / 进料源专题
 
-更新时间：2026-12-13
+更新时间：2026-12-21
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -27,6 +31,8 @@
 项目用 SI 存储温压和流量，输入与回显遵循[单位系统](../units-and-quantity-system.md)。[规格检查](../modeling-assistance-and-specifications.md#六类单元的真实契约)优先使用已提交的单元温压，未覆盖项取出口流股。总摩尔流量与组成取自出口流股。
 
 ## 当前实现快照
+
+PR76 计划按进料温压、流量和组成建立计算入口，结合本次装配的焓模型求值。工程选包和参数可用性须独立校验。 见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。此路径接入 [CLI v17](../../reference/headless-cli-v17.md)，下文 Studio 交互仍限既有计划。
 
 已完成：
 

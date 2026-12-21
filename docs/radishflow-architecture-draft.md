@@ -1,4 +1,11 @@
+---
+maintenance: frozen
+status: closed
+---
+
 # RadishFlow 架构草案
+
+> **历史留档，已退出实施入口。** 此稿中的 ASP.NET 控制面设想已由[私有 Go 路线](topics/platform/control-plane-service.md)替代。现行分层见[架构总览](architecture/overview.md)，.NET 10 专职 CAPE-OPEN / COM。以下保留原始时点与内容。
 
 更新时间：2026-05-28
 

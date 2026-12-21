@@ -1,26 +1,13 @@
 # RadishFlow
 
-> RadishFlow 自 2026-09-12 起恢复正常开发和迭代。当前阶段与优先级见 [当前状态](docs/status/current.md)，具体范围与验收要求见对应开发专题。
-
 RadishFlow 是一个以 Rust 为计算核心的流程模拟平台。当前从稳态流程起步，长期覆盖设备设计与校核、动态、瞬态及多种求解组织方式。
 
 ## 当前定位
 
-项目以已完成的第一阶段 MVP 为基础继续迭代，保持以下架构边界：
-
-- Rust 实现计算核心，当前为受控稳态流程，长期按领域能力扩展
-- 当前桌面使用 Rust `egui`。[纯 CLI](docs/reference/headless-cli.md#构建与启动) 可关闭桌面依赖独立构建。两种入口共用 [rf-app](docs/architecture/app-session-ownership.md) 的文档事务、撤销重做、输入校验、运行接收、结果资格和变量读取。[近期规划](docs/radishflow-mvp-roadmap.md#宽底座实施顺序)先核对稳定变量引用，再用公开物性包跑通本地工程，以同一工程评估 Tauri 2 原型
-- `.NET 10` 专职暴露自有 CAPE-OPEN Unit Operation PMC；私有控制面后端规划采用 Go 独立维护，主仓零 Go 依赖
-- 当前不加载第三方 CAPE-OPEN 模型
-- Rust 不直接处理 COM；Rust 与 `.NET` 边界只允许句柄、基础数值、UTF-8 字符串和 JSON
-
-更具体的开发状态、已有能力与限制，见 [当前状态](docs/status/current.md)、[MVP 范围](docs/mvp/scope.md) 和 [CAPE-OPEN 边界](docs/capeopen/boundary.md)。
-
-近期先完善基础功能与使用闭环；长期建设可独立组合的组分、物性与分析、画布、单元与反应、模拟、算法、报告及对外 API 系统，包含递归分块求解、间歇操作、变量浏览树、COM 自动化和脚本录制 / 回放。领域边界见 [模拟平台长期规划](docs/architecture/simulation-platform.md)，阶段与验收见 [开发路线图](docs/radishflow-mvp-roadmap.md)。目标能力按阶段实现，不代表现有产品已具备。
-
-单位转换、规格检查与确定性建模辅助已接通首批；独立分离器已支持条件式尺寸、已有几何校核、有限工况矩阵及 CSV / JSON 输出；候选采纳的预览 / 确认、固定证据、保存及证据输出已接通。分离器流程关联待审。同心套管 H3 已支持纯水流程关联复核及 Studio 保存重开。未来 AI Agent 复用统一变量 / 动作 / 诊断接口，当前不接入大模型。Studio 功能分区进入重新设计评审，旧 `.pen` 保留为既有设计基线，不代表新增功能已定稿。
-
-现有模型使用简化物性与单元假设，内置样例用于演示和软件回归；求解收敛、α / β 验收和跨层一致性不构成工程工况准确性证明。模型假设、样例来源限制及独立验证缺口统一见 [热力学 MVP 模型](docs/thermo/mvp-model.md)。
+- Rust Core 提供本地计算。桌面端采用 `egui`，[纯 CLI](docs/reference/headless-cli.md#构建与启动) 可独立构建。两种入口共用 [rf-app](docs/architecture/app-session-ownership.md) 的文档事务、撤销重做、输入校验、运行接收、结果资格和变量读取。
+- Studio 主路径使用演示物性或限定的显热模型。[PR76 稳态计算](docs/reference/headless-cli-v17.md)已有独立内核和无界面入口。求解收敛与软件回归不能证明真实工况的准确性，适用范围及验证缺口见[热力学模型](docs/thermo/mvp-model.md)。
+- `.NET 10` 专职适配自有 CAPE-OPEN Unit Operation PMC，当前不加载第三方模型。Rust Core 不处理 COM，跨语言边界只允许句柄、基础数值、UTF-8 字符串和 JSON。
+- [私有控制面](docs/topics/platform/control-plane-service.md)独立规划，公开构建与本地计算无需 Go。
 
 ## 当前状态入口
 
@@ -31,11 +18,9 @@ RadishFlow 是一个以 Rust 为计算核心的流程模拟平台。当前从稳
 - [社区交流规范](CODE_OF_CONDUCT.md)
 - [漏洞私下报告与处理边界](SECURITY.md)
 
-根 `README.md` 只保留稳定入口信息，不再重复维护易过期的阶段进度。
-
 ## 快速开始
 
-仓库通过 `rust-toolchain.toml` 固定 Rust 工具链，通过 `Cargo.lock` 与 `--locked` 保持正式检查的依赖组合；支持版本见 [当前状态](docs/status/current.md)，升级与兼容性检查方式见 [工具链维护规则](docs/development/agent-collaboration.md#rust-工具链与锁定依赖)。
+初次使用请从 [Studio 启动指南](docs/guides/studio-quick-start.md) 和[首次求解](docs/guides/run-first-flowsheet.md)开始。开发环境使用 `rust-toolchain.toml` 和 `Cargo.lock` 固定工具链与依赖。版本见[当前状态](docs/status/current.md)，本地检查和 CI 范围见[工具链与验证细则](docs/development/toolchain-and-validation.md)。
 
 默认仓库级验证入口：
 
@@ -51,14 +36,13 @@ pwsh ./scripts/check-repo.ps1
 
 ```powershell
 pwsh ./scripts/check-text-files.ps1
-pwsh ./scripts/normalize-text-files.ps1
 ```
 
 ```bash
 ./scripts/check-text-files.sh
 ```
 
-`check-repo` 会统一执行仓库治理与文本门禁、`cargo fmt --all --check`、`cargo check --locked --workspace`、`cargo test --locked --workspace` 与 `cargo clippy --locked --workspace --all-targets -- -D warnings`。治理门禁覆盖必需文件、Markdown 相对链接、JSON、协作文件同步、GitHub 配置契约和 `git diff --check`。
+`check-repo` 默认执行仓库治理、文本、格式、严格 Clippy 和工作区测试。显式跳过 Clippy 时才单独执行 `cargo check`，这只覆盖部分验证。
 
 ## 文本与格式约束
 
@@ -83,17 +67,9 @@ pwsh ./scripts/normalize-text-files.ps1
 
 ## 关键文档
 
-- `docs/status/current.md`: 当前阶段、当前重点、验证基线和下一步建议
-- `docs/README.md`: 文档总索引
-- `docs/architecture/overview.md`: 当前仓库分层与模块边界
-- `docs/architecture/app-architecture.md`: 桌面 App 架构规划
-- `docs/architecture/auth-entitlement-architecture.md`: 桌面登录、授权与远端物性资产架构
-- `docs/mvp/scope.md`: 已保留的 MVP 范围、模型限制与验收含义
-- `docs/thermo/mvp-model.md`: 热力学与闪蒸的当前契约
-- `docs/capeopen/boundary.md`: Rust 与 `.NET 10` 的 CAPE-OPEN 边界
-- `docs/adr/0001-branch-and-pr-governance.md`: 分支与 PR 治理策略
-- `docs/architecture/versioning.md`: 项目版本命名、tag 与发布轨道约定
-- `docs/devlogs/README.md`: 周志规范与索引
+- [平台规划](docs/architecture/simulation-platform.md) · [路线图与阶段出口](docs/radishflow-mvp-roadmap.md) · [MVP 回归范围](docs/mvp/scope.md)
+- [架构总览](docs/architecture/overview.md) · [桌面 App](docs/architecture/app-architecture.md) · [授权与资产](docs/architecture/auth-entitlement-architecture.md) · [CAPE-OPEN 边界](docs/capeopen/boundary.md)
+- [分支与 PR 治理](docs/adr/0001-branch-and-pr-governance.md) · [版本与发布轨道](docs/architecture/versioning.md) · [周志](docs/devlogs/README.md)
 
 ## 许可
 
@@ -105,7 +81,7 @@ pwsh ./scripts/normalize-text-files.ps1
 
 ## 参考仓库
 
-- [CapeOpenCore](https://github.com/laugh0608/CapeOpenCore): 当前用于提取 CAPE-OPEN 接口、GUID、异常语义与注册语义的参考仓库
+- [CapeOpenCore](https://github.com/laugh0608/CapeOpenCore): 用于核对 CAPE-OPEN 接口、GUID、异常与注册语义
 - [Radish](https://github.com/laugh0608/Radish): 当前用于参考 OIDC / Auth / Client Registration 能力的统一平台仓库
 - [DWSIM](https://github.com/DanWBR/dwsim): 当前用于参考模块拆分、求解组织和自动化入口的工程经验，不直接迁移源码
 

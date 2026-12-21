@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # App Architecture
 
-更新时间：2026-12-19
+更新时间：2026-12-21
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -783,13 +787,9 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-- [x] [离开检查点](app-session-ownership.md#第三批实施边界)由 `rf-ui` 捕获。确认与普通保存沿用工作区原生路径。
-- [x] `rf-app` 已接入[命令历史](app-session-ownership.md#文档命令历史迁移评审)与[回放](app-session-ownership.md#文档历史回放)，工作区保留草稿保护与界面刷新。
-- [x] 普通命令与检查器共用[文档事务](app-session-ownership.md#文档提交边界)，已验输入确认和纯 CLI。
-- [x] `rf-app` 负责结果守卫、单元与流股变量读取及规格检查状态。
-- [x] [稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共享字段范围、当前与已保存身份检查。
+[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合，后续按实际消费者评审。
 
-[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)继续跟踪原生回执与退出证据。[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)、方法和平台补验各自跟踪。
+[AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)跟踪原生回执与退出证据，[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪原生面板。
 
 ## 其他待细化事项
 

@@ -1,3 +1,6 @@
+mod architecture_map;
+mod document_links;
+
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -50,8 +53,9 @@ pub(crate) fn check_repository_governance(
 
     check_required_files(repo_root, &mut errors);
     check_json_files(repo_root, &paths, &mut errors);
-    check_markdown_links(repo_root, &paths, &mut errors);
-    check_doc_frontmatter(repo_root, &paths, &mut errors);
+    document_links::check_document_links(repo_root, &paths, &mut errors);
+    let baseline = baseline_docs(repo_root, base_ref)?;
+    check_doc_frontmatter(repo_root, &paths, &baseline, &mut errors);
     check_agent_files(repo_root, &mut errors);
     check_branch_sync_contract(repo_root, &mut errors);
     check_issue_template_contract(repo_root, &mut errors);
@@ -142,111 +146,31 @@ fn check_json_files(repo_root: &Path, paths: &[PathBuf], errors: &mut Vec<String
     }
 }
 
-fn check_markdown_links(repo_root: &Path, paths: &[PathBuf], errors: &mut Vec<String>) {
-    let canonical_root = match fs::canonicalize(repo_root) {
-        Ok(path) => path,
-        Err(error) => {
-            errors.push(format!("failed to resolve repository root: {error}"));
-            return;
-        }
-    };
-
-    for relative_path in paths {
-        if is_governance_check_excluded_path(relative_path)
-            || relative_path.extension().and_then(|value| value.to_str()) != Some("md")
-        {
-            continue;
-        }
-
-        let full_path = repo_root.join(relative_path);
-        if !full_path.is_file() {
-            continue;
-        }
-
-        let content = match fs::read_to_string(&full_path) {
-            Ok(content) => content,
-            Err(error) => {
-                errors.push(format!(
-                    "failed to read Markdown file {}: {error}",
-                    relative_path.display()
-                ));
-                continue;
-            }
-        };
-
-        for (line_number, target) in markdown_link_targets(&content) {
-            let Some(target) = repository_relative_link_target(&target) else {
-                continue;
-            };
-
-            let decoded_target = match percent_decode(&target) {
-                Ok(value) => value,
-                Err(error) => {
-                    errors.push(format!(
-                        "invalid percent encoding in Markdown link {}:{line_number}: {error}",
-                        relative_path.display()
-                    ));
-                    continue;
+fn markdown_prose(content: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut fence_marker: Option<(char, usize)> = None;
+    content.lines().enumerate().filter(move |(_, line)| {
+        let trimmed = line.trim_start();
+        if let Some(marker @ ('~' | '`')) = trimmed.chars().next() {
+            let length = trimmed.bytes().take_while(|&b| b == marker as u8).count();
+            if let Some((opening, min_length)) = fence_marker {
+                if marker == opening && length >= min_length && trimmed[length..].trim().is_empty()
+                {
+                    fence_marker = None;
                 }
-            };
-
-            let resolved = full_path.parent().unwrap_or(repo_root).join(decoded_target);
-            if !resolved.exists() {
-                errors.push(format!(
-                    "broken relative Markdown link {}:{line_number} -> {target}",
-                    relative_path.display()
-                ));
-                continue;
+                return false;
             }
-
-            let canonical_target = match fs::canonicalize(&resolved) {
-                Ok(path) => path,
-                Err(error) => {
-                    errors.push(format!(
-                        "failed to resolve Markdown link {}:{line_number} -> {target}: {error}",
-                        relative_path.display()
-                    ));
-                    continue;
-                }
-            };
-
-            if !canonical_target.starts_with(&canonical_root) {
-                errors.push(format!(
-                    "relative Markdown link escapes repository {}:{line_number} -> {target}",
-                    relative_path.display()
-                ));
+            if length >= 3 {
+                fence_marker = Some((marker, length));
+                return false;
             }
         }
-    }
+        fence_marker.is_none()
+    })
 }
 
 fn markdown_link_targets(content: &str) -> Vec<(usize, String)> {
     let mut targets = Vec::new();
-    let mut fence_marker: Option<char> = None;
-
-    for (line_index, line) in content.lines().enumerate() {
-        let trimmed = line.trim_start();
-        let line_fence = if trimmed.starts_with("```") {
-            Some('`')
-        } else if trimmed.starts_with("~~~") {
-            Some('~')
-        } else {
-            None
-        };
-
-        if let Some(marker) = line_fence {
-            if fence_marker == Some(marker) {
-                fence_marker = None;
-            } else if fence_marker.is_none() {
-                fence_marker = Some(marker);
-            }
-            continue;
-        }
-
-        if fence_marker.is_some() {
-            continue;
-        }
-
+    for (line_index, line) in markdown_prose(content) {
         let visible_line = without_inline_code(line);
         let mut remaining = visible_line.as_str();
         while let Some(link_start) = remaining.find("](") {
@@ -362,7 +286,58 @@ fn is_governance_check_excluded_path(relative_path: &Path) -> bool {
         .any(|prefix| normalized.starts_with(prefix))
 }
 
-fn check_doc_frontmatter(repo_root: &Path, paths: &[PathBuf], errors: &mut Vec<String>) {
+// Compare the working tree (including new untracked docs) with the same baseline
+// used by PR governance. A renamed document at a new path is a new entry.
+fn baseline_docs(repo_root: &Path, base_ref: Option<&str>) -> io::Result<HashSet<PathBuf>> {
+    let base = if let Some(base_ref) = base_ref {
+        let output = git(repo_root, &["merge-base", "--", base_ref, "HEAD"])?;
+        if !output.status.success() {
+            return Err(io::Error::other(format!(
+                "cannot resolve documentation merge base for {base_ref}"
+            )));
+        }
+        String::from_utf8(output.stdout).map_err(|_| io::Error::other("invalid merge base"))?
+    } else {
+        String::from("HEAD")
+    };
+    let tree = git(
+        repo_root,
+        &[
+            "ls-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            base.trim(),
+            "--",
+            "docs",
+        ],
+    )?;
+    if !tree.status.success() {
+        return Err(io::Error::other(format!(
+            "cannot inspect documentation tree at {}",
+            base.trim()
+        )));
+    }
+    let paths = std::str::from_utf8(&tree.stdout)
+        .map_err(|_| io::Error::other("git returned a non-UTF-8 documentation path"))?;
+    Ok(paths.split_terminator('\0').map(PathBuf::from).collect())
+}
+
+fn requires_maintenance(path: &Path) -> bool {
+    !matches!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("AGENTS.md" | "CLAUDE.md" | "README.md" | "CHANGELOG.md" | "SKILL.md")
+    ) && !["docs/third-party", "docs/third_party", "docs/generated"]
+        .iter()
+        .any(|dir| path.starts_with(dir))
+}
+
+fn check_doc_frontmatter(
+    repo_root: &Path,
+    paths: &[PathBuf],
+    baseline: &HashSet<PathBuf>,
+    errors: &mut Vec<String>,
+) {
     for relative_path in paths {
         if is_governance_check_excluded_path(relative_path)
             || !relative_path.starts_with("docs")
@@ -387,15 +362,28 @@ fn check_doc_frontmatter(repo_root: &Path, paths: &[PathBuf], errors: &mut Vec<S
             }
         };
 
-        validate_doc_frontmatter(relative_path, &content, errors);
+        validate_doc_frontmatter(
+            relative_path,
+            &content,
+            !baseline.contains(relative_path),
+            errors,
+        );
     }
 }
 
-fn validate_doc_frontmatter(relative_path: &Path, content: &str, errors: &mut Vec<String>) {
-    let Some(fields) = parse_doc_frontmatter(content) else {
-        return;
-    };
+fn validate_doc_frontmatter(
+    relative_path: &Path,
+    content: &str,
+    is_new: bool,
+    errors: &mut Vec<String>,
+) {
+    let fields = parse_doc_frontmatter(content).unwrap_or_default();
     let path = relative_path.display();
+    if is_new && requires_maintenance(relative_path) && !fields.contains_key("maintenance") {
+        errors.push(format!(
+            "new Markdown document {path} requires maintenance in frontmatter"
+        ));
+    }
 
     match fields.get("maintenance").map(String::as_str) {
         None | Some("frozen" | "living" | "normative") => {}
@@ -878,6 +866,90 @@ mod tests {
     }
 
     #[test]
+    fn maintenance_baseline_includes_prior_pr_commits_and_untracked_documents() {
+        let repo = env::temp_dir().join(format!("rf-doc-baseline-{}", process::id()));
+        fs::create_dir(&repo).unwrap();
+        fs::create_dir(repo.join("docs")).unwrap();
+        let git = |args: &[&str]| {
+            let output = process::Command::new("git")
+                .current_dir(&repo)
+                .env_remove("GIT_INDEX_FILE")
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_WORK_TREE")
+                .args([
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=docs@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "core.hooksPath=disabled-hooks",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        };
+        git(&["init", "--quiet"]);
+        for document in ["legacy", "added"] {
+            fs::write(repo.join(format!("docs/{document}.md")), "# Plain\n").unwrap();
+            git(&["add", "docs"]);
+            git(&["commit", "--quiet", "-m", document]);
+        }
+        fs::write(repo.join("docs/local.md"), "# Untracked\n").unwrap();
+        let paths = super::repository_files(&repo).unwrap();
+        for (base_ref, expected) in [(None, 1), (Some("HEAD~1"), 2)] {
+            let baseline = super::baseline_docs(&repo, base_ref).unwrap();
+            let mut errors = Vec::new();
+            check_doc_frontmatter(&repo, &paths, &baseline, &mut errors);
+            assert_eq!(errors.len(), expected, "{errors:?}");
+            assert!(errors.iter().any(|e| e.contains("local.md")));
+            assert_eq!(
+                errors.iter().any(|e| e.contains("added.md")),
+                base_ref.is_some()
+            );
+            assert!(!errors.iter().any(|e| e.contains("legacy.md")));
+        }
+        assert!(super::baseline_docs(&repo, Some("missing-ref")).is_err());
+        fs::remove_dir_all(repo).unwrap();
+    }
+
+    #[test]
+    fn new_docs_require_maintenance_except_named_entries_and_generated_or_third_party_paths() {
+        let mut errors = Vec::new();
+        for exempt in [
+            "docs/topics/README.md",
+            "docs/generated/api.md",
+            "docs/third-party/notes.md",
+        ] {
+            super::validate_doc_frontmatter(exempt.as_ref(), "# Plain", true, &mut errors);
+        }
+        let path = std::path::Path::new("docs/reference/contract.md");
+        super::validate_doc_frontmatter(path, "# Pre-existing", false, &mut errors);
+        super::validate_doc_frontmatter(
+            path,
+            "---\r\nmaintenance: normative\r\n---\r\n",
+            true,
+            &mut errors,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        for invalid in [
+            "# New",
+            "---\nstatus: open\n---\n",
+            "---\nmaintenance: living\n",
+        ] {
+            super::validate_doc_frontmatter(path, invalid, true, &mut errors);
+        }
+        assert_eq!(errors.len(), 3);
+        assert!(errors.iter().all(|e| e.contains("requires maintenance")));
+    }
+
+    #[test]
     fn doc_frontmatter_validates_controlled_values_and_ignores_plain_docs() {
         let name = format!("radishflow-frontmatter-test-{}", process::id());
         let dir = env::temp_dir().join(name);
@@ -921,7 +993,7 @@ mod tests {
             PathBuf::from("docs/bad-status.md"),
         ];
         let mut errors = Vec::new();
-        check_doc_frontmatter(&dir, &paths, &mut errors);
+        check_doc_frontmatter(&dir, &paths, &paths.iter().cloned().collect(), &mut errors);
 
         assert_eq!(errors.len(), 6, "unexpected errors: {errors:?}");
         assert!(errors.iter().any(|e| e.contains("invalid maintenance")));

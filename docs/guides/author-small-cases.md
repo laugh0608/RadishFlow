@@ -1,12 +1,14 @@
+---
+maintenance: living
+---
+
 # Author Small Cases
 
-更新时间：2026-12-13
-
-> 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
+更新时间：2026-12-21
 
 ## 用途
 
-跑通内置示例后，可从 Studio 首页按任务清单搭建 [Mixer-Flash](#mixer-flash-小案例) 和 [Heater-Flash](#heater-flash-小案例)，或用「新建项目」手工搭建[固定温压回流](#从空白工程搭建固定温压回流)。
+供已跑通[内置示例](run-first-flowsheet.md)的 Studio 用户手工搭建 [Mixer-Flash](#mixer-flash-小案例)、[Heater-Flash](#heater-flash-小案例) 或[固定温压回流](#从空白工程搭建固定温压回流)，并修复输入和连接问题。练习只核对演示模型的建模路径，精度边界见[模型说明](../thermo/mvp-model.md)。
 
 ## 作者入口是什么
 
@@ -22,69 +24,29 @@
 
 ## 建模输入前置项
 
-空白项目不会预写默认物性包或默认组分。开始放置单元前，先完成项目级输入选择：
-
-- 在顶部「物性」页选择内置包，在「项目组分」按名称、分子式或 ID 搜索。例如输入 `CH4` 可找到甲烷。选择包和至少一个工程组分后可进入流程图建模。
-- 左侧「项目」显示物性包与组分摘要，编辑请到「物性」页。
-- 界面中选择 `二元烃 Lite` 会写入稳定 id `Flowsheet.thermo.property_package_id = "binary-hydrocarbon-lite-v1"`。
-- 所选组分写入 `Flowsheet.components`，供流股检查器添加组成条目。移除工程组分前，可在物性页查看仍引用它的流股。已提交的零摩尔分数也算引用。
-- Feed composition 的数值修改仍在选中对应 stream 后，通过右侧 `检查器` 的字段草稿、`Normalize composition` 和提交命令完成。
-
-选好物性包和组分后，点「进入流程图建模」或「流程图」返回工作台。
+1. 空白项目不预选物性。先在「物性」页选「二元烃 Lite」及甲烷、乙烷。可按名称、化学式（如 `CH4`）或 ID 搜索。所选包与组分分别写入 `Flowsheet.thermo.property_package_id`（`binary-hydrocarbon-lite-v1`）和 `Flowsheet.components`。
+2. 选包并选入至少一个组分即可点「进入流程图建模」。从「模块」选择单元，点击画布落点，核对连接建议的端点，再显式接受。必要入口绑定后才会出现对应出口建议。
+3. 选中进料流股，在「检查器」添加组成。只能添加工程组分，首项初值为 1，后续为 0。`Draft` 需要提交，`Unnormalized` 需要修正或用 `Normalize composition` 显式归一化。移除工程组分前，在物性页核对引用它的流股，已提交的零分数也算引用。
 
 只选甲烷的工程可以保存、重开并继续编辑。使用「二元烃 Lite」运行无回路序贯流程时，每股 Feed 的出口组成都需要甲烷和乙烷两项。若拓扑有效且包清单可用，「流程运行」会显示有差异的进料股数。点击后可定位到具体流股。对于纯甲烷进料，先在工程中选入乙烷，再逐股显式添加零分数乙烷。修正后手动运行即可核对结果。[求解前核对进料组成](../topics/property/component-catalog-and-selection.md#求解前核对进料组成)
 
 ## β 第二刀验收口径
 
-以下两例验证能否手工复现内置示例。
-
-- 项目级输入必须显式选择 `二元烃 Lite`、methane、ethane；项目文件中对应稳定 id 为 `binary-hydrocarbon-lite-v1`。
-- Feed composition 和 Unit 参数必须通过 Inspector draft / commit / normalize 进入项目。
-- 保存 / 重开后再次运行必须收敛。
-- 结果核对必须来自最新 `SolveSnapshot`，而不是读取静态示例文件。
+以下两例保留 β 手工建模的验收方法。显式选包和组分，在检查器填写并提交组成和单元参数，运行后[保存、重开并复算](run-first-flowsheet.md#5-保存并重新打开)。核对连接、绑定和正式参数仍在，两次运行均应收敛。只看工程文件不能确认结果。
 
 ## 结果核对与案例说明 v0
 
-运行成功后，可对照以下内置示例核查流股、相态和焓值。
-
-- `examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json`
-- `examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json`
-
-空白项目的流股 ID 由画布生成，例如 `stream-feed-1-outlet`、`stream-heater-1-outlet`、`stream-mixer-1-outlet`。ID 可能与示例不同。按对象和连接核对同一次 `SolveSnapshot`。
-
-- `Streams`：关键输入流股、非 flash 中间流股、flash outlet 的 `T / P / F / H / composition / phases / bubble_dew_window`
-- `Review`：按 source / intermediate / terminal stream 分组，并汇总 latest unit results 的消费 / 产出流股
-- `Units` / `Steps`：每个单元实际消费和产出的流股引用
-- `Flash Drum`：flash inlet 是否来自上游中间流股，以及 liquid / vapor outlet 的流量分割和相态
-- `复制当前结果` / `导出当前结果...`：应包含同一份快照里的 `Streams / Review / Units / Steps / Diagnostics`，不写项目文件，也不重新求解
+手工练习和内置工程的输入不同。画布生成的流股 ID 也可能不同，例如 `stream-heater-1-outlet`。按端口与流向核对同一份 `SolveSnapshot`。内置案例的预期值与单元步骤见[结果核对](review-solve-results.md#小案例作者路径的结果核对)，交付文本见[复制与导出](review-solve-results.md#当前快照复制--导出)。
 
 ## Mixer-Flash 小案例
 
-目标流程：
-
-```text
-Feed 1 -> Mixer.inlet_a
-Feed 2 -> Mixer.inlet_b
-Mixer.outlet -> Flash Drum.inlet
-Flash Drum -> liquid / vapor
-```
-
-建议步骤：
-
-1. 在 Home 点击 `创建 Mixer-Flash 小案例`。
-2. 打开顶部 `物性` 页，选择 `二元烃 Lite` 与 methane / ethane；`进入流程图建模` 可用后返回 `流程图`。
-3. 在左侧 `模块` 面板依次放置两个 `Feed`、一个 `Mixer`、一个 `Flash Drum`。
-4. 为两个 `Feed` 分别接受 `Create stream` suggestion，创建出口流股。
-5. 为 `Mixer` 接受两个 `Connect stream` suggestion，把两个 Feed outlet 接到 `inlet_a / inlet_b`。
-6. 接受 `Mixer` 的 `Create stream` suggestion，创建 mixer outlet。
-7. 为 `Flash Drum` 接受 `Connect stream` suggestion，把 mixer outlet 接到 flash inlet。
-8. 接受 `Flash Drum` 的 liquid / vapor 两个 outlet suggestion。
-9. 在右侧 `检查器` 中提交这组 SI 输入：
+1. 从「创建 Mixer-Flash 小案例」进入，按[前置项](#建模输入前置项)选择物性包与两个组分。依次放置两个 Feed、一个 Mixer 和一个 Flash Drum。
+2. 为两个 Feed 分别接受 `Create stream`，再接受 `Connect stream`，将出口分别接到 Mixer 的 `inlet_a` 与 `inlet_b`。
+3. 创建 Mixer 出口，接到 Flash Drum 的 `inlet`，再创建 `liquid` 和 `vapor` 两条出口流股。
+4. 在检查器按下表提交参数。模板值即使相同，仍须提交尚未写入的[必填参数](../reference/units-and-conventions.md#studio-运行前必填输入)。
 
 | 对象 | 字段 | 输入 |
 | --- | --- | ---: |
-| 物性包 | package | `二元烃 Lite`，项目文件保存 `binary-hydrocarbon-lite-v1` |
-| 项目组分 | components | methane, ethane |
 | Feed 1 outlet composition | methane / ethane | draft `0.2 / 0.6`，Normalize 后 `0.25 / 0.75` |
 | Feed 2 outlet composition | methane / ethane | draft `0.7 / 0.1`，Normalize 后 `0.875 / 0.125` |
 | Feed 1 | source temperature / pressure / molar flow | `305 K` / `130000 Pa` / 默认 `1 mol/s`，可按需显式修改 |
@@ -92,90 +54,31 @@ Flash Drum -> liquid / vapor
 | Mixer | outlet pressure | `90000 Pa` |
 | Flash Drum | flash temperature / pressure | `300 K` / `85000 Pa` |
 
-检查器显示的模板值或默认值可能尚未写入工程。即使数值不变，也要提交尚未写入的必填参数。见[运行前必填输入](../reference/units-and-conventions.md#studio-运行前必填输入)。
-
-10. 在 `流程图` 或 `流程运行` 上下文工具栏点击 `运行当前流程`。
-11. 在顶部 `流程结果` screen、右侧 `模块结果` 和底部 `结果表` 检查收敛结果；底部表应同时显示流股结果和单元最新步骤。
-12. 保存项目，重开后再次运行，确认结果仍可复现。
-13. 需要交付文本结果时，在结果审阅区复制当前 `SolveSnapshot` 或导出 `.txt`；先看 `Review` section，再看 `Streams / Units / Steps` 明细。
-
-当前可用的最小核对点：
-
-- `stream-mixer-1-outlet` 总摩尔流量应为两股 Feed 入口之和。
-- `stream-mixer-1-outlet` methane / ethane 组成应为 `0.5625 / 0.4375`。
-- `stream-mixer-1-outlet` pressure 应为 `90000 Pa`。
-- flash liquid outlet 的 temperature / pressure 应为 `300 K` / `85000 Pa`。
-- `Flash Drum` 应有 liquid / vapor 两个出口结果。
-- 保存重开后，unit / stream / port 绑定和已提交单元参数应保持。
-
-Official demo case 的结果核对路径：
-
-| 核对对象 | 预期 |
-| --- | --- |
-| 输入流股 | `stream-feed-a` 为 `300 K / 650000 Pa / 2 mol/s / z=0.2 methane, 0.8 ethane`；`stream-feed-b` 为 `300 K / 650000 Pa / 3 mol/s / z=0.2 methane, 0.8 ethane` |
-| Mixer step | `mixer-1` 消费 `stream-feed-a`、`stream-feed-b`，产出 `stream-mix-out` |
-| 中间流股 | `stream-mix-out` 为 `300 K / 650000 Pa / 5 mol/s / z=0.2 methane, 0.8 ethane`，并带有已物化 `H` 与 `bubble_dew_window` |
-| Flash step | `flash-1` 消费 `stream-mix-out`，产出 `stream-liquid`、`stream-vapor` |
-| Flash 分割 | liquid 与 vapor 均为非零流量，二者总摩尔流量之和等于 `stream-mix-out` |
-| 相态 / 焓值 | liquid outlet 应有 Liquid phase row，vapor outlet 应有 Vapor phase row；两股 flowing outlet 都应带 `H`，窗口 `phase_region` 为 two-phase |
+按 F5。两股进料各为 1 mol/s 时，`stream-mixer-1-outlet` 应为 2 mol/s、90000 Pa，甲烷与乙烷摩尔分数为 0.5625 与 0.4375。检查 Flash 的两个出口和液相出口的 300 K、85000 Pa。改变任一进料流量后，须按新流量加权核对组成。
 
 若要把 Flash 的液、汽出口分别接入下游同一 Mixer，见[闪蒸后混合](../topics/unitops/mixer.md#闪蒸后混合)。
 
 ## Heater-Flash 小案例
 
-目标流程：
-
-```text
-Feed -> Heater.inlet
-Heater.outlet -> Flash Drum.inlet
-Flash Drum -> liquid / vapor
-```
-
-建议步骤：
-
-1. 在 Home 点击 `创建 Heater-Flash 小案例`。
-2. 打开顶部 `物性` 页，选择 `二元烃 Lite` 与 methane / ethane；`进入流程图建模` 可用后返回 `流程图`。
-3. 在左侧 `模块` 面板依次放置一个 `Feed`、一个 `Heater`、一个 `Flash Drum`。
-4. 为 `Feed` 接受 `Create stream` suggestion，创建出口流股。
-5. 为 `Heater` 接受 `Connect stream` suggestion，把 Feed outlet 接到 heater inlet。
-6. 接受 `Heater` 的 `Create stream` suggestion，创建 heater outlet。
-7. 为 `Flash Drum` 接受 `Connect stream` suggestion，把 heater outlet 接到 flash inlet。
-8. 接受 `Flash Drum` 的 liquid / vapor 两个 outlet suggestion。
-9. 在右侧 `检查器` 中提交这组 SI 输入：
+1. 从「创建 Heater-Flash 小案例」进入，按[前置项](#建模输入前置项)选择物性包与两个组分。依次放置 Feed、Heater 和 Flash Drum。
+2. 创建 Feed 出口，接到 Heater 入口。创建 Heater 出口，接到 Flash Drum 入口，再为 Flash 创建 `liquid` 和 `vapor` 两个出口。
+3. 在检查器提交下表输入，尤其要将 Heater 的出口温压写入正式参数。
 
 | 对象 | 字段 | 输入 |
 | --- | --- | ---: |
-| 物性包 | package | `二元烃 Lite`，项目文件保存 `binary-hydrocarbon-lite-v1` |
-| 项目组分 | components | methane, ethane |
 | Feed outlet composition | methane / ethane | draft `0.2 / 0.6`，Normalize 后 `0.25 / 0.75` |
 | Feed | source temperature / pressure / molar flow | `310 K` / `130000 Pa` / 默认 `1 mol/s`，可按需显式修改 |
 | Heater | outlet temperature / pressure | `358.5 K` / `90000 Pa` |
 | Flash Drum | flash temperature / pressure | `300 K` / `85000 Pa` |
 
-如果单元检查器里已经显示 heater outlet stream 模板值或内置默认值，但对应 unit parameter 还没有显式写入项目，仍需要提交一次 `Heater` 的 outlet temperature / pressure；同值提交也会写入正式单元参数。字段来源与 readiness 关系见 `docs/reference/units-and-conventions.md`。
+按 F5。先核对 Feed 的温压与组成，再看 Heater 出口是否反映所填温压。Flash 入口应来自 Heater。两个出口均为 300 K、85000 Pa，流量和等于 Feed 流量。
 
-10. 在 `流程图` 或 `流程运行` 上下文工具栏点击 `运行当前流程`。
-11. 在顶部 `流程结果` screen 或右侧 `模块结果` 中先看 heater outlet，再看 flash liquid / vapor outlet；底部 `结果表` 可同时核对 Heater 与 Flash Drum 的消费 / 产出流股。
-12. 保存项目，重开后再次运行。
+## 修复参数和连接
 
-当前可用的最小核对点：
-
-- Feed outlet 结果中 methane / ethane 组成应为 `0.25 / 0.75`，temperature / pressure 应为 `310 K` / `130000 Pa`。
-- `Heater` outlet 结果应反映已提交的 outlet temperature / outlet pressure。
-- `Flash Drum` 的 inlet 应消费 heater outlet，而不是 Feed source stream。
-- flash liquid / vapor outlet 的 temperature / pressure 应为 `300 K` / `85000 Pa`，两股 outlet 的总摩尔流量之和应等于 Feed outlet 总摩尔流量。
-- 若 heater outlet pressure 高于已连接 inlet pressure，草稿会保持 invalid，不写回项目。
-
-Official demo case 的结果核对路径：
-
-| 核对对象 | 预期 |
-| --- | --- |
-| 输入流股 | `stream-feed` 为 `300 K / 120000 Pa / 5 mol/s / z=0.35 methane, 0.65 ethane`，并带有已物化 `H` 与窗口 |
-| Heater step | `heater-1` 消费 `stream-feed`，产出 `stream-heated` |
-| 中间流股 | `stream-heated` 为 `345 K / 95000 Pa / 5 mol/s / z=0.35 methane, 0.65 ethane`，并带有已物化 `H` 与 `bubble_dew_window` |
-| Flash step | `flash-1` 消费 `stream-heated`，产出 `stream-liquid`、`stream-vapor` |
-| Flash 分割 | 当前 official hydrocarbon 条件为 vapor-only：`stream-liquid` 总摩尔流量为 `0`，`stream-vapor` 总摩尔流量等于 `stream-heated` |
-| 相态 / 焓值 | `stream-liquid` 允许缺席 phase rows、`H` 和窗口；`stream-vapor` 应有 Vapor phase row、已物化 `H`，窗口 `phase_region` 为 vapor-only |
+- Heater、Cooler、Valve 的出口压力不得高于已知入口压力，Mixer 取两股入口压力中较低者。检查器以有效 Feed 压力或上游显式出口压力为依据，无可靠依据时保留待检查。越界草稿不会写回或同步出口模板。Flash Drum 温压须为有限正值，不施加此入口压力上限。
+- 选中流股后，`Disconnect source` 或 `Disconnect sink` 只解除唯一的一端。`Disconnect stream` 解除所有端口绑定并保留流股规格。`Delete stream` 还会删除该股。
+- 单端流股只有一个合法候选时，「重连流股」直接提交。有多个时，点「选择源端口…」或「选择目标端口…」，选择后核对虚线并点「确认重连」。无候选时看悬停提示。普通候选只允许无环连接，回流见[显式连接](#接回断开的撕裂流股)。
+- 单元改名可重名但不能全空白，应用后保留 ID、流股名称与绑定。删除单元前核对名称、ID 和关联流股。确认后相邻设备和流股保留，断开的端口须手动处理。已提交的删除、断开和重连可撤销或重做。
 
 ## 从空白工程搭建固定温压回流
 
@@ -336,11 +239,7 @@ Official demo case 的结果核对路径：
 - 本文“接受 `Connect stream` / `Create stream`”均指先打开预览、核对端点或完整模板，再显式接受。Canvas 点击或 Tab 只进入预览；有草稿或预览已过期时不能提交。接受后经正式文档命令写回一次，忽略不消除输入问题，也不自动运行。
 - 单元参数必须显式提交；仅在输入框中修改草稿不会改变运行结果。
 - 如果拓扑已完成但 Feed composition 未提交，普通 Studio 入口会先以“模型输入未完成”阻断，并聚焦到该 Feed outlet stream；`solver.step.stream_input` 仍保留给已经进入求解阶段的流股输入失败或外部不一致项目诊断。
-- 结果复制 / 导出只消费当前 `SolveSnapshot`，不写项目，也不是完整报表系统；其中 `Review` 只是对同一份快照的 case-level 摘要，不是第二套结果。
 
 ## 相关文档
 
-- `docs/guides/studio-quick-start.md`
-- `docs/guides/run-first-flowsheet.md`
-- `docs/guides/review-solve-results.md`
-- `docs/architecture/canvas-interaction-contract.md`
+[启动 Studio](studio-quick-start.md) · [保存与重开](run-first-flowsheet.md#5-保存并重新打开) · [审阅结果](review-solve-results.md) · [画布交互契约](../architecture/canvas-interaction-contract.md)

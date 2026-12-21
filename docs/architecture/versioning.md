@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # Versioning And Release
 
-更新时间：2026-09-06
+更新时间：2026-12-21
 
 > 当前不推进 tag、发布包刷新或对外发布。本文保留命名与打包历史规则；既有 CI 行为不代表恢复发布，维护范围见 [当前状态](../status/current.md)。
 
@@ -100,24 +104,11 @@ vYY.M.RELEASE.DDXX
 
 ## 当前 CI 响应规则
 
-当前仓库自动化口径冻结为：
+PR 的分支选择、检查范围与聚合条件以 [ADR 0001](../adr/0001-branch-and-pr-governance.md) 和 [PR Checks](../../.github/workflows/pr-check.yml) 为准。
 
-- `pull_request -> dev/master/main`
-  - 由 `PR Checks` workflow 执行 `Repo Hygiene`、Linux amd64 和 Windows 的 `Rust Baseline`、Windows `.NET Adapter Baseline` 与 `Windows Staging Package`
-  - 目标为 `dev` 的 PR 为其他开发者和隔离分支提供合并前反馈，但 `dev` 当前不启用 required checks 或 branch protection
-  - 目标为 `master` / `main` 的 PR 面向阶段稳定化合并，并由远端 ruleset 强制 required checks
-- `workflow_dispatch`
-  - 允许手动触发 `Release Checks` 补跑同一组 staging preflight，并可指定 staging package version
-
-当前补充口径：
-
-- `master` / `main` ruleset 只要求聚合检查 `Candidate Quality`，其中五个组件均须成功。配置真相源见 [分支治理 ADR](../adr/0001-branch-and-pr-governance.md) 与 [ruleset 模板](../../.github/rulesets/master-protection.json)
-- GitHub 对 Actions required status checks 当前按 job 名匹配，不看 workflow 前缀或事件后缀
-- 组件分开执行，稳定主线通过单一 `Candidate Quality` context 收口；不引入 `Frontend Lint`，也不把目标为 `dev` 的 PR 检查提升为强制门禁
-- 仓库检查正式由 Rust `xtask` 实现，`.ps1` 与 `.sh` 只保留为调用包装层
-- `.NET Adapter Baseline` 通过 `scripts/check-dotnet-capeopen.ps1` 在 Windows runner 上验证 `rf-ffi` native build、`.NET` solution build、contract tests 和 smoke tests，不执行 COM 注册或注册表写入
-- `Windows Staging Package` 通过 `scripts/package.ps1` 产出内部 workflow artifact，属于既有 CI 验证行为，不创建 GitHub Release，不构成持续刷新公开交付包的承诺。若调整该行为，应按 ADR 同步 workflow、聚合检查和 ruleset；本次仅校准说明，不修改 CI
-- 不再让 PR 检查与手动 staging 检查共用同一个 workflow 名称，避免 required check 名称与实际上报名漂移
+- `dev` PR 按 merge-base 全部差异选取组件，Repo Hygiene 必跑，只有明确不适用的组件允许跳过。`dev` 不启用强制检查。
+- `master` / `main` PR 跑完整基线，主线要求聚合的 `Candidate Quality`。Windows 适配器检查不执行 COM 注册；Windows staging artifact 仅用于内部预检。
+- 手动 [Release Checks](../../.github/workflows/release-check.yml) 复跑完整预检并可指定 staging 版本。浮动 stable 兼容性另行手动验证。均不自动创建 Release，工具链口径见[验证细则](../development/toolchain-and-validation.md)。
 
 当前明确不做：
 

@@ -6,6 +6,8 @@ maintenance: normative
 
 本规范对齐 [RadishIntelligence/.github `agent-policy/v1`](https://github.com/RadishIntelligence/.github/tree/main/agent-policy/v1)，定义 `docs/` 下文档的元数据、同步分级、导航索引与生命周期约定。文档变更历史由 Git 维护，不在 Markdown 内手工维护语义版本号或文末版本表。
 
+供文档作者与评审者确定落位和验证方式。具体开发顺序及临时门禁见[当前状态](status/current.md)。
+
 ## 1. 极简 Frontmatter 元数据
 
 新建文档或对存量文档做实质性改写时，在文件顶部声明 YAML frontmatter；存量未触碰文档不要求批量补写，触碰时顺手补齐。
@@ -27,9 +29,9 @@ statusNote: 等待上游契约确认（仅 partial / blocked 时必填）
 | `statusNote` | 对当前状态的简短补充说明 | 非空单行文本 | `status` 为 `partial` 或 `blocked` 时必填；无补充则省略整行，不可留空字符串 |
 | `authority` | 这份文档能否作为本仓开发依据？ | 缺省或 `reference` | 缺省即本仓权威；仅外来材料、个人笔记或外部调研标 `reference`（仅参考，不据此排期或改代码） |
 
-- **判定顺序**：目录级参考/归档分区（如 `reference/`、`third-party/`、`archive/`、`deprecated/`）优先于单文件字段。外来参考材料如需升级为正式规范，必须按本规范完成内容改造后再移出，禁止只删 `authority` 的“假提级”。
+- **权威范围**：本仓 [docs/reference/](README.md#契约与互操作) 保存第一方协议、格式和单位契约。外来材料用 `authority: reference` 或专门的第三方分区。`third-party/`、`third_party/`、`archive/`、`deprecated/` 的隔离用途优先于文件字段。外部材料不能仅删除标记即转为正式规范。
 - **豁免文件**：`AGENTS.md`、`CLAUDE.md`、`README.md`、`CHANGELOG.md`、`SKILL.md`、第三方原件与自动生成产物不加上述 frontmatter。
-- **机械校验**：仓库检查脚本对所有包含 frontmatter 的文档校验受控枚举值与 `statusNote` 约束，确保机器与人工口径一致。
+- **机械校验**：对 `docs/` 下已有头部校验枚举和 `statusNote`。新增非豁免 Markdown 须有 `maintenance`，默认相对 HEAD，指定 `--base-ref` 时按合并基点识别，包含非忽略的未跟踪文件。`docs/third-party/`、`docs/third_party/`、`docs/generated/` 的原件与生成物豁免新增必填检查。实质改写由评审判定，不批量迁移未触碰的旧文。
 
 ## 2. 三类文档入口与职责分离
 
@@ -43,15 +45,36 @@ statusNote: 等待上游契约确认（仅 partial / blocked 时必填）
 
 | 分级 | 触发条件 | 必需同步动作 |
 | --- | --- | --- |
-| **A 级** | 改变架构分层、公开契约、安全/隐私边界、数据格式或他人按文档做事的方式 | 同批更新对应专题正文与 `docs/status/current.md` |
-| **B 级** | 推进既有计划进度、完成阶段验收或切换活跃阻塞 | 仅更新 `docs/status/current.md`（必要时补周志或记录） |
+| **A 级** | 架构分层、公开契约、安全与隐私、数据格式或操作方式发生变化 | 同批更新权威正文与 [current](status/current.md)，核对受影响的调用者、指南与证据 |
+| **B 级** | 实施进度、阶段验收或阻塞变化 | 先更新[唯一任务状态](development/agent-collaboration.md#三级规划与进度组织)和必要证据，活跃范围、下一步或门禁变化才同步 current，不在索引另做台账 |
 | **C 级** | 纯内部实现微调、局部修缺陷、不影响既有文档口径 | 仅写清晰的 Conventional Commit，不制造冗余文档改动 |
+
+A / B 级如影响模块归属、依赖、实施阶段、验证或门禁，同批按[架构进度图同步](development/agent-collaboration.md#架构进度图同步)更新派生节点。例：MSG 场景的实际结果归[消息追踪表](topics/runtime-messages/requirements-traceability.md)，QS1-C 的执行状态归[回流工程与消费者](topics/modeling/recycle-project-and-consumers.md)。
 
 ## 4. 纯导航索引、`deprecated/` 留档与方案写法
 
-- **纯导航 `README.md`**：`docs/README.md` 及各子目录 `README.md` 仅承担导航职责（链接 + 简短标题），不在索引内堆叠长摘要、历史流水或易漂移的文档篇数；子目录已有独立 `README.md` 时，上级索引收敛为一行指针。
+- **导航索引**：总索引只列任务入口，子目录有索引时直接指向该页。专题索引保留职责、协同关系与状态 / 验收链接，不抄写进度、历史或篇数。设计评审包、示例和测试目录中承担实质说明的 README 保留场景、操作、版本与证据，不当成纯目录页。
 - **`deprecated/` 留档区**：已评估并明确决定不再实施、但保留了有价值实测数据或排错证据的方案，归入 `docs/deprecated/`（若尚未建立则按需新建）并标注 `status: closed` 与 `maintenance: frozen`，避免留在活跃规划目录误导后续会话。
 - **方案与 ADR 写法**：
   - 待执行的实施计划直接给出唯一最优方案（不并列多方案推给执行者），写清**契约、边界、数据流与可验证验收标准**，不写死易过期的源码行号与整段改前改后代码；
   - ADR（架构决策记录）保持“结论前置 + 简述被否决替代方案及取舍理由”，防止后续重复踩坑。
 - **坚守证据与测试底线**：文档中的验收口径必须与真实可执行测试/运行证据挂钩，严格区分静态检查、合成测试与真实环境验证，不以“静态复核”替代必要的运行测试。
+
+## 5. 文档落位与篇幅
+
+- 新建及实质改写文档开头交代用途、读者和范围外事项，可合并成导语。优先修改现有权威正文。遇到代码与文档不符先判断哪一侧过期。
+- 操作步骤放 `guides/`，字段、单位、版本和响应放 `reference/`，设计与分层放 `architecture/`，协作、工具链放 `development/`。按[专题归属](topics/README.md)组织能力和验收，首版边界留在 `mvp/`。
+- 周志使用 `devlogs/YYYY-MM/YYYY-Www.md`，一周一篇，追加目标、关键决定、提交与用途、实际结果、未验项和后续条件。长记录须有摘要和索引。可用证据附录保存大段原始矩阵，原处保留稳定锚点与去向。阶段性完成、受控延期和历史失败均不自动归为废弃。
+- 正文先去掉重复进度，再按可独立查阅的职责拆分。优先将指南控制在 15,000 字符以内、专题在 15,000–25,000、架构和边界在 25,000–30,000。以下是脚本强制上限，与编辑目标分开。
+
+| 匹配范围 | 字符上限 | 处理 |
+| --- | ---: | --- |
+| 根 AGENTS / CLAUDE、`docs/status/current.md` | 8,000 | 强制。AGENTS 还受 300 行 / 20 KB 限制，CLAUDE 固定三行 |
+| `docs/README.md` | 10,000 | 强制 |
+| ADR | 12,000 | 强制 |
+| guides、agent-collaboration、PME 手册 | 15,000 | 强制 |
+| architecture、thermo、mvp、CAPE-OPEN boundary、总体路线图 | 35,000 | 强制 |
+| devlogs、历史架构草案与启动 / CAPE-OPEN 资产清单 | 30,000 | 仅提示。现行专题名含 drafts 或 checklist 仍属普通正文 |
+| 其余受检 Markdown（含 topics、reference、根 README） | 25,000 | 强制 |
+
+[脚本](../scripts/check-doc-size.sh)及 [PowerShell 入口](../scripts/check-doc-size.ps1)默认报告，PR 使用 `--include-advisory --fail-on-exceeded`。分类回归运行 `bash scripts/test-doc-size.sh`，有 pwsh 时同时比对两端。治理检查同时校验本地 Markdown 章节与[架构图](architecture/architecture-map.html)节点、关系和依据链接。检查器覆盖仓内常用写法，特殊标题和浏览器交互另验。

@@ -1,6 +1,12 @@
+---
+maintenance: living
+status: partial
+statusNote: 顺序 1 阶段性收口，顺序 2 的首个公开物性包及独立证据待补。
+---
+
 # RadishFlow 开发路线图
 
-更新时间：2026-12-20
+更新时间：2026-12-21
 
 ## 用途
 
@@ -10,23 +16,21 @@
 
 ## 维护状态
 
-自 2026-09-12 起恢复正常开发和迭代。2026-09-13 项目所有者确定：先完善基础功能与使用闭环，再集中深化算法、数值准确性与鲁棒性；基本正确性和可靠性贯穿各阶段。长期扩展到稳态、动态、瞬态、间歇及多种求解组织方式，统一变量 / 动作树、COM 自动化和操作录制作为扩展目标，领域边界见 [模拟平台长期规划](architecture/simulation-platform.md)。当前优先级与下一切片以 [当前状态](status/current.md) 为准；旧 Sprint 保留为历史记录。
+[当前状态](status/current.md)决定今天的优先级与暂缓项。[模拟平台](architecture/simulation-platform.md)定义长期目标。2026-09-13 确认的基础使用闭环、正确性和可靠性要求贯穿各阶段。
 
 ### 宽底座实施顺序
 
-2026-12-14 确认先贯通再精磨。沿用后文 P1–P7 长期阶段，先做可脱离网络和私仓验收的本地流程，商业能力按需叠加。资料治理已启动，并行核实 [PR76 原始观测、压力单位和拟合用途](thermo/pr76-evidence.md#接下来的事项)。
+2026-12-14 确认先贯通可脱离网络与私仓的本地流程。按三种问题读本页：
 
-- **应用层。** [工程文档](architecture/app-session-ownership.md#首批迁移范围评审)、[流程运行身份和接收判断](architecture/app-session-ownership.md#第二批实施边界)、[文档提交](architecture/app-session-ownership.md#文档提交边界)和[撤销重做](architecture/app-session-ownership.md#文档历史回放)已迁入 `rf-app`。`rf-ui` 工作区负责输入保护、界面刷新与[离开检查](architecture/app-session-ownership.md#第三批实施边界)。会话事务统一处理旧回执与相同输入。[纯 CLI](reference/headless-cli.md#构建与启动)可独立构建。[流股校验与求解状态转换](architecture/app-session-ownership.md#流股校验与求解会话)、[单元规格校验](architecture/app-session-ownership.md#单元规格与继承值校验)、[结果资格及动作守卫](reference/solve-snapshot-results.md#结果动作重验)、[对象、单元与流股变量查询及规格检查状态](architecture/overview.md#变量与规格查询迁移评审)已接入应用层。
-- **变量读取。** [稳定引用](topics/variable-browser/stable-references.md#应用层与宿主的分工)已共享变量标识和创建身份判断。关注清单和 CLI v8 在各自的读取范围内复用同对象标量。普通目录按元数据建索引，大目录与 [CLI v3 当前结果查询](topics/variable-browser/stable-references.md#cli-v3-当前结果查询)按需索引流股位置。
-- **运行回执。** CLI v3 与 [CLI v4](topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)已按当前运行身份复用回执。[CLI v4 执行响应](topics/variable-browser/stable-references.md#cli-v4-编码与写出)已分段写出。根据[重复编码评估](topics/variable-browser/stable-references.md#cli-v4-重复编码评估)暂不缓存编码。CLI v4 已验[分块回流停供与恢复](topics/variable-browser/stable-references.md#分块回流停供与恢复)。当前分块失败证据、实际运行和报错步骤一致才复用失败回执。
-- **跨入口验证。** Studio 与 CLI v4 已对照[双进料同修订重开](topics/variable-browser/stable-references.md#双进料同修订重开)、[请求内编辑与复算](topics/variable-browser/stable-references.md#双进料请求内编辑与复算)、[写入被拒](topics/variable-browser/stable-references.md#双进料写入被拒)和[重试恢复](topics/variable-browser/stable-references.md#双进料负流量被拒后的恢复)时的回执与字段来源。另已核对[停供的撤销重做](topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)、[同修订分支](topics/variable-browser/stable-references.md#分块回流的同修订分支)、[计划代次和输出资格](topics/variable-browser/stable-references.md#分块回流的计划代次)及[输入与计划交错撤销](topics/variable-browser/stable-references.md#输入与计划交错撤销)。顺序 1 无界面应用层已于 2026-12-20 达成阶段性收口。
-- **PR76 全链路内核与 CLI v17（2026-12-20）。** 顺序 2 已落地 PR76 参数契约、立方 EOS、残余焓与 NASA9/多项式理想气体 Cp、组成相关 TP / PH / 泡露点闪蒸、六类守恒单元、单撕裂回流求解器、v2 物性包载荷与本地上下文装配、v4 `radishflow.pr76-steady-state` 工程能力及只读磁盘 [CLI v17](reference/headless-cli-v17.md)，并通过冻结 CoolProp 8.0.0 134 点离线同模型对照与 221 点 C1–C4 ThermoML 显式 `k_ij = 0` 初评；下一步推进研究仓 `O-001` / `O-004` / `O-010` 许可签核以分期解封首个公开轻烃包。
+- **近期先做什么**看下表 0–5 的依赖与出口。顺序 1 已[阶段性收口](architecture/app-session-ownership.md#接下来的事项)，完整会话和后台调度仍有宿主职责。顺序 2 在[物性系统](topics/property-basis-and-components.md#子专题关系)下推进 [D3 公开轻烃包准备](thermo/pr76-evidence.md#d3-公开轻烃包准备)。
+- **长期建设什么**看 [P1–P7](#后续迭代顺序)。它们按能力划分，可以交叉推进。PR76 的工程可信度归 P3，周志中的 [PR76 批次 P2-S1 至 S9](devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)不表示平台 P2 已完成。
+- **如何验证**看[专题归属](topics/README.md)。AF、QS、VB、U、N 等沿用各自编号。引用 M1 等重名阶段时带上 MVP、QS4 或控制面等所属范围。已完成的 [CLI 与 Studio 对照](topics/variable-browser/stable-references.md#输入与计划交错撤销)、[内核与协议接入](thermo/mvp-model.md#pr76-参数校验样例规划)和独立物理验证分别留证。
 
 | 顺序 | 交付目标 | 退出条件 |
 | --- | --- | --- |
 | 0 | [研究资料治理](development/private-research-resources.md) | 固定逐件来源、原始字节与校验值，隔离未取得和受限项。使用前按字段、版本与用途审阅许可，缺口只阻止受影响的数据进入产品 |
 | 1 | [无界面应用层](architecture/app-architecture.md#顶层分层) | 继续从 Studio 和 `rf-ui` 抽离应用逻辑。CLI 与现有 `egui` 共享会话、命令和查询。无界面构建不带 GUI，工程重开、撤销重做、草稿保护、取消和结果归属、CLI 协议与磁盘边界复验通过 |
-| 2 | [首个公开真实物性包](thermo/mvp-model.md#首个真实物性包的证据要求) | 以甲烷、乙烷、丙烷、正丁烷起步。先用独立实验核对 PR76 与 TP 闪蒸，再验证变热容、残余焓与 PH。记录来源、适用域、误差和守恒，未通过的工况明示限制 |
+| 2 | [首个公开真实物性包](thermo/mvp-model.md#首个真实物性包的证据要求) | 以甲烷、乙烷、丙烷、正丁烷起步。逐项核准公开用途，交付可复现的 [CLI v17 样例](reference/headless-cli-v17.md)。按[证据要求](thermo/mvp-model.md#首个真实物性包的证据要求)先用独立实验核对 PR76 与 TP 闪蒸，再验证变热容、残余焓与 PH。记录来源、适用域、误差和守恒，未通过的工况明示限制 |
 | 3 | [本地流程与 Tauri 2 原型](architecture/studio-ui-topic-plan.md#2026-12-14-客户端技术路线与交互重构决策尚未开工) | 先由 CLI 和 `egui` 离线跑通 Feed、Mixer、Heater、Flash、Valve，核对物料和能量收支。新壳用同一工程验证建模、运行、诊断、保存重开与性能。依据实测决定迁移，保留现行入口 |
 | 4 | [私有 Go 控制面](topics/platform/control-plane-service.md#分阶段切片) | 本地流程与原型评估完成后，才在 `RadishFlowCommercial/` 开始 M1。四个接口与 Rust 客户端通过契约对照，授权、下载、离线、过期拒绝和公共路径互不干扰 |
 | 5 | 扩展模型与独立验收 | 按场景扩至更多组分、SRK、PVF、水蒸气、回流与设备。分开记录合成演示、公开基准初验与商业留出验证，沿用原有专项门槛 |
@@ -82,8 +86,8 @@ P2 的自动化按可交付切片展开：先做变量 / 动作描述和只读�
 | 切片 | 依赖与顺序 | 实施范围 / 交付物 | 最小退出证据 |
 | --- | --- | --- | --- |
 | AF0 现状与边界 | 本轮完成；其余切片共同输入 | 已有链路、断点、代码入口和非目标清单；明确工程对象、运行输入与结果的所有权 | 文档可定位到实际代码；区分已实现、已知故障、待验证与未来能力，不将规划冒充实现 |
-| AF1 工程生命周期可靠性 | 首个实施优先项；不以 C2-A 为前置 | 原生保存 / 导出面板、取消、关闭、重复调用与迟到返回；复用现有格式升级、脏状态和 staged write。先在当前构建受控复现，再依据证据选修复 | 连续保存 / 取消及 CSV / JSON / 工程另存的原生路径通过；失败不丢输入、不误标已保存、不覆盖错误工程；已知 v3 与只读工程保持兼容；未验平台继续列明 |
-| AF2 内建模型与物性装配 | AF0 后可独立设计；2026-10-24 已确认 AF2a 不受 AF1 故障跟踪阻塞。AF2a / AF2b 无强制串行依赖 | AF2a 对应 MC0 / MC1：以现有六类模型整理描述、能力与工厂，移出 solver 中的模型构造职责。AF2b 对应 MC2：分离资源加载 / 资格检查和数值求值，形成可冻结的单包上下文与可供界面发现的组分身份 / 能力描述；暂不引入新 EOS、插件 ABI 或多包系统 | 现有模型与输入结果回归；目录身份与包支持范围一致，缺包、缺模型、能力不足显式拒绝；计算服务不承担缓存 IO；模型 / 参数来源可追溯；旧工程选择语义不静默改变 |
+| AF1 工程生命周期可靠性 | 原首修项，待[现场证据](topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)，独立跟踪 | 原生保存 / 导出面板、取消、关闭、重复调用与迟到返回；复用现有格式升级、脏状态和 staged write。先在当前构建受控复现，再依据证据选修复 | 连续保存 / 取消及 CSV / JSON / 工程另存的原生路径通过；失败不丢输入、不误标已保存、不覆盖错误工程；已知 v3 与只读工程保持兼容；未验平台继续列明 |
+| AF2 内建模型与物性装配 | AF0 后可独立设计；2026-10-24 已确认 AF2a 不受 AF1 故障跟踪阻塞。AF2a / AF2b 无强制串行依赖 | AF2a 对应 MC0 / MC1：以当时的六类模型整理描述、能力与工厂，移出 solver 中的模型构造职责。AF2b 对应 MC2：分离资源加载 / 资格检查和数值求值，形成可冻结的单包上下文与可供界面发现的组分身份 / 能力描述；暂不引入新 EOS、插件 ABI 或多包系统 | 现有模型与输入结果回归；目录身份与包支持范围一致，缺包、缺模型、能力不足显式拒绝；计算服务不承担缓存 IO；模型 / 参数来源可追溯；旧工程选择语义不静默改变 |
 | AF3 运行任务与结果接收 | AF0 身份边界；使用 AF2 所需最小装配成果，不等待完整模型目录或第三方插件 | 先确定文档 / 会话 / 运行身份与不可变输入，再接后台执行、进度、取消请求和完成回传。复用设备 `CalculationRequest` / generation 的经验，保留各领域自己的资格规则 | 运行中编辑、切换 / 重开工程、取消后完成、旧任务晚到均不发布为当前结果；GUI 可响应；取消请求与停止完成可区分；失败和资源释放有明确终态，不把 Hold 当暂停 |
 | AF4 应用命令与跨端覆盖 | 编辑 / 查询部分在 AF0 后设计；模型发现依赖 AF2，运行消费依赖 AF3；与 AF5 可分部分交付 | 盘点并补齐 GUI / CLI 的同源查询和正式动作，优先解决 v3 工程 / 设备任务覆盖差距；扩展变量 / 动作描述。版本化协议先定兼容策略；保留旧 CLI 的磁盘只读契约。COM / 录制后续接同一入口 | 代表任务在 GUI 与受支持的无界面协议中有相同身份、输入、拒绝原因和结果；草稿 / revision 冲突不越权写入；旧协议 golden 保持；不声称已交付录制或 COM 自动化 |
 | AF5 结果、诊断与功能联动 | AF3 运行来源；AF2 方法来源；消费既有单位 / 设备结果，AF4 按入口逐项接入 | 在现有快照与设备资格之上补来源、Current / Stale / Missing / Failed 的一致查询和呈现、诊断对象定位及导出证据。保持流程与设备各自结果模型，不强行统一为一个巨大 DTO | 输入改变后界面、查询和导出同样拒绝旧结果；失败可定位到原工程对象；单位转换一致；打开 / 导出不暗算物性；分离器关联沿用 C3 门禁 |
@@ -99,13 +103,13 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 2026-11-14 已接通 [Studio／CLI／FFI 共享稳态执行](topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。本片承接 AF2 的物性装配、AF3 的任务边界及 AF6 的计划执行复核。工程格式、CLI 协议和 C ABI 保持原能力。
 
-原默认次序为 **AF1 → AF2 必要装配 → AF3 → AF4 / AF5 → AF6 收口**；2026-10-24 确认实施 AF2a / AF2b，AF1 保留独立故障跟踪。这表示优先级而非全部硬依赖：AF2a 与 AF2b、AF4 的只读发现与 AF5 的展示盘点可以分别推进；AF6 的领域边界审查从早期开始。AF1 是当前已知用户路径故障的首修项，不要求所有平台验收结束后才能设计其他切片。跨平台与 I5 仍按既定节点补验，不能因本排序取消。
+原默认次序为 **AF1 → AF2 必要装配 → AF3 → AF4 / AF5 → AF6 收口**；2026-10-24 确认实施 AF2a / AF2b，AF1 保留独立故障跟踪。这表示优先级而非全部硬依赖：AF2a 与 AF2b、AF4 的只读发现与 AF5 的展示盘点可以分别推进；AF6 的领域边界审查从早期开始。AF1 出现新现场证据再复核，不要求所有平台验收结束后才能设计其他切片。跨平台与 I5 仍按既定节点补验，不能因本排序取消。
 
 每个实施切片以一条真实用户链路验收，并同步其所属专题；示例包括“空白工程建模 → 保存重开 → 运行 → 审阅 / 导出”和“独立设备工况 → 计算 → 固定几何采纳 → 保存重开”。允许使用现有受控模型检查软件行为，必须保留简化模型身份；物理精度另按所用模型验收。新增 UI 按既有局部设计评审进入，不借基础整理批准全局 UI 重写。
 
 ### 与数值研究和 C2 的关系
 
-- P3 的[固定 K TP](thermo/mvp-model.md#固定-k-tp-求解与返回约定)已接入可信括区、微相和结构化失败诊断。二元解析基准、Flash Drum 及 Studio／CLI／C ABI 代表工况已有验证。组成相关 K、稳定性与多相分配按所选物系的参数及独立相平衡数据另行评审。多组分约简或 PCA 初值须有全维基线和留出工况后方可评价收益。[自适应闪蒸规划](thermo/mvp-model.md#自适应闪蒸规划)
+- P3 的[固定 K TP](thermo/mvp-model.md#固定-k-tp-求解与返回约定)已接入可信括区、微相和结构化失败诊断。二元解析基准、Flash Drum 及 Studio／CLI／C ABI 代表工况已有验证。PR76 已实现组成相关 TP 和两相稳定性分析，独立物理精度及更多相的分配另审。多组分约简或 PCA 初值须有全维基线和留出工况后方可评价收益。[自适应闪蒸规划](thermo/mvp-model.md#自适应闪蒸规划)
 - C2-A 液体方法对比、技术审阅及已批准的统一广义 Pcm 独立候选数值验证已完成；优先研究 COSTALD、保留 Rackett＋Tait 对照，结果与物理资格待审，后续补合法留出点。实施顺序服从基础主线。参数依据、原失败及 VLE / 气相缺口归 [热力学专题](thermo/mvp-model.md#接下来事项)，不作为 AF1—AF6 的统一前置。
 - **C2-B / C3 暂不实施。** AF2 只整理现有模型装配；AF3 / AF5 的任务身份与来源契约不包含新 PR 内核、相密度 / 流量产品链或流程到设备的物理关联。共享基础不能用于变相开工这些切片。
 - 物性、单元、数值策略和时间相关模型在基础接口内逐步充实；每个能力保留独立适用域、守恒、精度和鲁棒性门禁。方法欠缺不阻塞无关编辑 / 存储功能，也不允许用假数据让工程计算看似通过。
@@ -113,7 +117,7 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 ### 单位、辅助、设备与 UI 的实施顺序
 
-以下各领域表保留原切片范围和历史确认背景；2026-10-23 之后的近期跨领域排序以 AF 表及当前状态为准，原文中的 U2 / U3 衔接不再表示重复实施已完成的基础。
+以下表格保留当时的依赖与验收出口。跨专题顺序见[宽底座实施顺序](#宽底座实施顺序)，已完成的 U2 / U3 等首批能力无需再次排期。
 
 下表细化 P1—P3 的近期与工程切片，不另建替代总路线。U / A / E / S / H 编号的完整验收由各专题拥有；R 编号由 UI 专题拥有。
 
@@ -126,7 +130,7 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 | 5 | E2—E3 设备深化与流程关联 | 推荐采纳、几何校核、源结果过期、多工况及热力 / 水力细化；与动态按真实依赖衔接 |
 | 后续 | A3—A5 工作流 / 结构分析 / Agent | 固定工作流随运行能力交付；结构分析随方程模型推进；Agent 未排期且复用统一入口 |
 
-2026-10-11 [A1—A2 首批](topics/modeling-assistance-and-specifications.md#a2-i2--i3-实现与验收状态2026-10-11)已完成共享规格检查、当前问题闭环及推荐预览 / 接受；Pencil 静态、自动基线与 macOS 代表路径通过。N1 仅完成相关子集，I5 沿用既定补验与发布限制。下一步 [G0 + E0/S0 首批方案](topics/equipment-design-and-rating.md#首批方案审定入口2026-10-11)已认可；单位兼容、G0 数据及 v3 基础存储三批已完成。S0-B04 方法门禁已核销，Pencil 六图静态复核通过并获认可；2026-10-15 已完成 G1 / S1 数据与纯计算、正式事务 / 结果资格、完整设备保存与 Studio v3 生命周期，以及独立单工况设备 UI / 设备页 Undo / Redo。2026-10-20 [当前计算表 CSV / JSON 导出](topics/equipment/separator-sizing-and-rating.md#当前计算表导出契约2026-10-20)及自动 / macOS 代表验证已完成，[S2 / G2 方案](topics/equipment/separator-sizing-and-rating.md#s2--g2-实施方案2026-10-20已确认)已确认：S2-A1—A3 计算、事务 / 保存、单行 UI / 导出及代表验证完成；G2-B1—B3 有限矩阵、成员资格 / 草稿、保存 / 输出及代表验收完成；C-D01—06 已确认，C1 数据 / 事务 / 保存、采纳 UI / 证据输出及代表验收完成；C2 / C3 暂不实施，I5 与未验原生组合保持。
+2026 年 10 月已完成 [A1 / A2 首批](topics/modeling-assistance-and-specifications.md#a2-i2--i3-实现与验收状态2026-10-11)、[G0 与首个设备任务](topics/equipment-design-and-rating.md#首批方案审定入口2026-10-11)、[计算表导出](topics/equipment/separator-sizing-and-rating.md#当前计算表导出契约2026-10-20)、[S2 / G2](topics/equipment/separator-sizing-and-rating.md#s2--g2-实施方案2026-10-20已确认)和 C1 的限定范围。N1 仅涵盖相关子集，I5 仍待补验；C2-A 独立跟踪，C2-B / C3 另审。
 
 [R0—R2 UI 重设计](architecture/studio-ui-topic-plan.md) 与上述顺序衔接：先整理任务与信息架构，优先评审单位输入 / 显示、规格检查、设备任务三类代表路径，再按 [当前设计工具安排](architecture/studio-ui-topic-plan.md#设计工具与文档规则)更新对应画板。影响用户入口、布局或字段交互的切片需先评审其相关设计；B3-5 和纯单位转换逻辑不等待整套 UI 完成。旧 `.pen` 的既有定稿仅保留历史范围，新功能分区尚未定稿，不据此直接进行全界面代码重写。
 
@@ -237,7 +241,7 @@ G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 �
 
 ### 多策略求解的配套切片
 
-2026-09-29 确认 [多策略求解与问题装配](topics/modeling/solver-strategies-and-assembly.md)，在同一工程、物性和结果体系中区分 SM、联立模块、EO 及混合分区。以下细化 P3 / P4，不改变 U2 / U3 优先级；不预先选定数值库、Rust 接口、项目格式或自动策略选择算法。
+2026-09-29 确认 [多策略求解与问题装配](topics/modeling/solver-strategies-and-assembly.md)，在同一工程、物性和结果体系中区分 SM、联立模块、EO 及混合分区。以下细化 P3 / P4，保留当时 U2 / U3 的依赖关系；不预先选定数值库、Rust 接口、项目格式或自动策略选择算法。
 
 | 切片 | 依赖与阶段 | 退出依据 |
 | --- | --- | --- |
@@ -253,7 +257,7 @@ QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也�
 
 ### 模型装配与物性上下文的配套切片
 
-2026-09-29 确认保留现有职责分层，补强模型定义 / 工程实例 / 运行实例、目录工厂和物性上下文。详细范围与验收归 [模型装配专题](topics/modeling/model-catalog-and-runtime.md)，当前 U2 / U3 顺序不变；以下是既有扩展计划的细化，不增加 P1 的统一前置门禁。
+2026-09-29 确认保留现有职责分层，补强模型定义 / 工程实例 / 运行实例、目录工厂和物性上下文。详细范围与验收归 [模型装配专题](topics/modeling/model-catalog-and-runtime.md)，沿用当时 U2 / U3 的依赖关系；以下是既有扩展计划的细化，不增加 P1 的统一前置门禁。
 
 | 切片 | 衔接位置 | 退出依据 |
 | --- | --- | --- |
@@ -288,7 +292,7 @@ QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也�
 - 流程图基础编辑与连接管理已通过 B0 形成分层台账，并完成单元删除、重命名、导航修复和 macOS 原生项目保存切片；这不表示 P1 全部验收完成。后续切片与待补证路径见建模专题和当前状态；扩展端口选择或连接规则前先明确边界，不将自动布线和完整多文档同时并入。
 - 双进料 Mixer 的双向多候选重连与[画布端口联动](topics/flowsheet-modeling-and-solve.md#重连候选与画布端口联动)已通过 macOS Studio 验收，两个方向均已核对第二项的画布预览、另存和新进程重开。
 - [双流股端口对照与缺值回归](topics/results-review-diagnostics.md#双流股端口对照与缺值回归)已通过 macOS Studio 验收，覆盖 Mixer 入口对调及 Flash 空出口在两套单位下的结果审阅与输出。[物性参数来源试查](thermo/mvp-model.md#物性参数来源试查)归 C2-A 独立数据冻结后的评估。[ChemFlow V191 交互参考](architecture/simulation-platform.md#chemflow-v191-交互参考)
-- [物性系统](topics/property-basis-and-components.md#子专题关系)按组分、数据、方法、闪蒸、装配与验证分工。[组分查询、引用保护与求解前核对进料组成](topics/property/component-catalog-and-selection.md)已通过 macOS 双进料 Mixer 验收。物性数据与参数来源的后续工作按 C2-A 独立证据推进。
+- [物性系统](topics/property-basis-and-components.md#子专题关系)按组分、数据、方法、闪蒸、装配与验证分工。[组分查询、引用保护与求解前核对进料组成](topics/property/component-catalog-and-selection.md)已通过 macOS 双进料 Mixer 验收。[D3 首包证据](thermo/pr76-evidence.md#d3-公开轻烃包准备)与 C2-A 密度研究分开推进。
 - 新增基础动作时明确稳定对象身份、变量单位 / 读写条件、命令事务和失败语义，为变量浏览器与录制器复用；不要求先完成全量自动化系统才能交付基础编辑功能。
 - P1 可继续使用明确标注的演示物性验证软件行为；真实工况、物性来源与独立误差要求，在对应数值模型切片实施前确定。既有 golden 和跨层回归继续保留，限制见 [热力学模型](thermo/mvp-model.md)。
 - 每个切片包含目标、非目标、输入与状态所有权、接口影响、兼容性、成功 / 失败路径和退出标准。完成一次可独立验证的闭环后再扩展。
