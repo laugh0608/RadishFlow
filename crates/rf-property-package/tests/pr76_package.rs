@@ -7,8 +7,8 @@ use std::fs;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rf_flash::pr76::{
-    Pr76FlashOptions, Pr76PhFlashOptions, evaluate_pr76_mixture_enthalpy_at_tp,
-    solve_pr76_ph_flash, solve_pr76_tp_flash,
+    Pr76FlashOptions, Pr76FlashPhaseState, Pr76PhFlashOptions,
+    evaluate_pr76_mixture_enthalpy_at_tp, solve_pr76_ph_flash, solve_pr76_tp_flash,
 };
 use rf_property_package::{
     LoadedPr76PropertyPackage, PackageDataOrigin, PackageFailureKind, PackageResult,
@@ -388,6 +388,152 @@ fn load_v2_json(
     let json = pr76_property_package_payload_to_pretty_json(payload).expect("serialize v2");
     let parsed = parse_pr76_property_package_payload_json(&json).expect("parse v2");
     LoadedPr76PropertyPackage::from_stored(manifest, parsed, PackageDataOrigin::InMemory, ts(100))
+}
+
+#[test]
+fn zero_ideal_reference_keeps_phase_departures_and_mass_changes_only_density() {
+    let mut payload = full_binary_pr76_payload();
+    let original = load_v2_json(&payload).unwrap();
+    // Synthetic perturbation, with z in mole fractions and all other inputs fixed.
+    let delta_kg_per_mol = 0.000_002;
+    payload.components[0].molar_mass_kg_per_mol += delta_kg_per_mol;
+    let changed = load_v2_json(&payload).unwrap();
+    let flash = |pkg: &LoadedPr76PropertyPackage| {
+        evaluate_pr76_mixture_enthalpy_at_tp(
+            pkg.enthalpy_model().unwrap(),
+            300.0,
+            4_000_000.0,
+            &[0.45, 0.55],
+            &Pr76FlashOptions::default(),
+        )
+        .unwrap()
+    };
+    let before = flash(&original);
+    let after = flash(&changed);
+    let (Pr76FlashPhaseState::TwoPhase(a), Pr76FlashPhaseState::TwoPhase(b)) =
+        (&before.phase_state, &after.phase_state)
+    else {
+        panic!("the 300 K reference point must contain both phases");
+    };
+    assert_eq!(a.vapor_fraction, b.vapor_fraction);
+    assert_eq!(
+        before.computed_molar_enthalpy_j_per_mol,
+        after.computed_molar_enthalpy_j_per_mol
+    );
+    let mut bulk_residual = 0.0;
+    for (phase, changed_phase, fraction, reported) in [
+        (
+            &a.liquid,
+            &b.liquid,
+            a.liquid_fraction,
+            before.liquid_molar_enthalpy_j_per_mol,
+        ),
+        (
+            &a.vapor,
+            &b.vapor,
+            a.vapor_fraction,
+            before.vapor_molar_enthalpy_j_per_mol,
+        ),
+    ] {
+        assert!(fraction > 0.0);
+        assert_eq!(phase.mole_fractions, changed_phase.mole_fractions);
+        let eos = &phase.eos_evaluation;
+        let other = &changed_phase.eos_evaluation;
+        assert_eq!(eos.molar_density_mol_per_m3, other.molar_density_mol_per_m3);
+        assert_eq!(eos.fugacity_coefficients, other.fugacity_coefficients);
+        let delta = eos.molar_density_mol_per_m3 * phase.mole_fractions[0] * delta_kg_per_mol;
+        assert!((other.mass_density_kg_per_m3 - eos.mass_density_kg_per_m3 - delta).abs() < 1e-10);
+
+        let h = original
+            .enthalpy_model()
+            .unwrap()
+            .total_molar_enthalpy_from_eos_evaluation(eos, &phase.mole_fractions)
+            .unwrap();
+        assert_eq!(h.ideal_gas_molar_enthalpy_j_per_mol, 0.0);
+        assert!(h.residual_molar_enthalpy_j_per_mol.abs() > 1.0);
+        assert_eq!(reported, Some(h.residual_molar_enthalpy_j_per_mol));
+        bulk_residual += fraction * h.residual_molar_enthalpy_j_per_mol;
+    }
+    assert!((before.computed_molar_enthalpy_j_per_mol - bulk_residual).abs() < 1e-9);
+}
+
+#[test]
+fn binary_reference_shifts_preserve_phase_split_enthalpy_rise_and_ph_solution() {
+    let mut payload = full_binary_pr76_payload();
+    let original = load_v2_json(&payload).unwrap();
+    let shifts = [1200.0, -400.0]; // J/mol, applied at fixed reference temperatures
+    for (component, shift) in payload.components.iter_mut().zip(shifts) {
+        let cp = component.ideal_gas_enthalpy.as_mut().unwrap();
+        cp.reference.reference_enthalpy_j_per_mol += shift;
+    }
+    let shifted = load_v2_json(&payload).unwrap();
+
+    let z = [0.45, 0.55];
+    let t_k = 310.0;
+    let p_pa = 4_000_000.0;
+    let options = Pr76PhFlashOptions::default();
+    let at_tp = |package: &LoadedPr76PropertyPackage, temperature| {
+        evaluate_pr76_mixture_enthalpy_at_tp(
+            package.enthalpy_model().unwrap(),
+            temperature,
+            p_pa,
+            &z,
+            &options.tp_flash,
+        )
+        .unwrap()
+    };
+    let before = at_tp(&original, t_k);
+    let after = at_tp(&shifted, t_k);
+    assert_eq!(before.phase_state, after.phase_state);
+    let Pr76FlashPhaseState::TwoPhase(split) = &before.phase_state else {
+        panic!("fixture must separate into two phases");
+    };
+    assert!(split.liquid_fraction > 0.0 && split.vapor_fraction > 0.0);
+    assert!(split.liquid.mole_fractions[0] < z[0] && z[0] < split.vapor.mole_fractions[0]);
+
+    // Each phase shifts according to its own composition. Only the bulk shift uses z.
+    let shift_at = |x: &[f64]| x[0] * shifts[0] + x[1] * shifts[1];
+    let liquid_shift = after.liquid_molar_enthalpy_j_per_mol.unwrap()
+        - before.liquid_molar_enthalpy_j_per_mol.unwrap();
+    let vapor_shift = after.vapor_molar_enthalpy_j_per_mol.unwrap()
+        - before.vapor_molar_enthalpy_j_per_mol.unwrap();
+    assert!((liquid_shift - shift_at(&split.liquid.mole_fractions)).abs() < 1e-9);
+    assert!((vapor_shift - shift_at(&split.vapor.mole_fractions)).abs() < 1e-9);
+    let target = before.computed_molar_enthalpy_j_per_mol + shift_at(&z);
+    let tolerance = options.enthalpy_tolerance_j_per_mol;
+    assert!((after.computed_molar_enthalpy_j_per_mol - target).abs() <= tolerance);
+
+    let enthalpy_rise = |package: &LoadedPr76PropertyPackage, inlet_h| {
+        at_tp(package, 410.0).computed_molar_enthalpy_j_per_mol - inlet_h
+    };
+    let rise = enthalpy_rise(&original, before.computed_molar_enthalpy_j_per_mol);
+    let shifted_rise = enthalpy_rise(&shifted, after.computed_molar_enthalpy_j_per_mol);
+    assert!(rise > 0.0 && (shifted_rise - rise).abs() <= tolerance);
+
+    let ph = solve_pr76_ph_flash(
+        shifted.enthalpy_model().unwrap(),
+        p_pa,
+        target,
+        &z,
+        &options,
+    )
+    .expect("PH target shifted independently using the feed composition");
+    assert!((ph.computed_molar_enthalpy_j_per_mol - target).abs() <= tolerance);
+    assert!((ph.temperature_k - t_k).abs() < 1e-6);
+    let Pr76FlashPhaseState::TwoPhase(recovered) = ph.phase_state else {
+        panic!("PH flash must recover both phases");
+    };
+    assert!((recovered.vapor_fraction - split.vapor_fraction).abs() < 1e-8);
+    assert!((recovered.liquid_fraction - split.liquid_fraction).abs() < 1e-8);
+    for (actual, expected) in [
+        (&recovered.liquid, &split.liquid),
+        (&recovered.vapor, &split.vapor),
+    ] {
+        assert_eq!(actual.mole_fractions.len(), z.len());
+        for (i, &fraction) in actual.mole_fractions.iter().enumerate() {
+            assert!((fraction - expected.mole_fractions[i]).abs() < 1e-8);
+        }
+    }
 }
 
 #[test]
