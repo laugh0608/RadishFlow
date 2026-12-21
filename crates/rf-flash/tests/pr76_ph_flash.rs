@@ -6,8 +6,8 @@
 
 use rf_flash::FlashPhaseRegion;
 use rf_flash::pr76::{
-    Pr76FlashOptions, Pr76FlashPhaseState, Pr76PhFlashOptions,
-    evaluate_pr76_mixture_enthalpy_at_tp, solve_pr76_ph_flash,
+    Pr76FlashOptions, Pr76FlashPhaseState, Pr76PhFlashOptions, Pr76SaturationOptions,
+    evaluate_pr76_mixture_enthalpy_at_tp, solve_pr76_bubble_pressure, solve_pr76_ph_flash,
 };
 use rf_thermo::pr76::{
     ComponentIdealGasEnthalpyModel, EnthalpyReferenceState, GasConstantSpec, IdealGasCpSegment,
@@ -227,8 +227,7 @@ fn heater_duty_sweep_increases_temperature_monotonically_through_phase_change() 
     assert!(saw_liquid && saw_two_phase && saw_vapor);
 }
 
-#[test]
-fn pure_component_ph_uniquely_resolves_latent_heat_two_phase_vapor_fraction() {
+fn pure_enthalpy_model(reference_temperature_k: f64) -> Pr76EnthalpyModel {
     let tc = 370.0;
     let pc = 4_250_000.0;
     let omega = 0.155;
@@ -251,11 +250,17 @@ fn pure_component_ph_uniquely_resolves_latent_heat_two_phase_vapor_fraction() {
             180.0..=500.0,
             [40.0, 0.08, 0.0, 0.0, 0.0],
         )],
-        EnthalpyReferenceState::zero_at(298.15),
+        EnthalpyReferenceState::zero_at(reference_temperature_k),
         synthetic_provenance("synthetic-cp"),
     )
     .expect("pure Cp");
-    let model = Pr76EnthalpyModel::new(eos, vec![cp]).expect("pure enthalpy model");
+    Pr76EnthalpyModel::new(eos, vec![cp]).expect("pure enthalpy model")
+}
+
+#[test]
+fn pure_component_ph_uniquely_resolves_latent_heat_two_phase_vapor_fraction() {
+    let model = pure_enthalpy_model(298.15);
+    let tc = model.eos().parameters().components()[0].critical_temperature_k;
 
     // Pick a subcritical pressure well inside [180, 370] K saturation range.
     let p = 500_000.0;
@@ -324,6 +329,104 @@ fn pure_component_ph_uniquely_resolves_latent_heat_two_phase_vapor_fraction() {
     .expect("pure superheated");
     assert_eq!(superheated.phase_region, FlashPhaseRegion::VaporOnly);
     assert!(superheated.temperature_k > t_sat);
+}
+
+#[test]
+fn pure_ph_matches_clapeyron_latent_heat_and_gibbs_helmholtz_liquid_anchor() {
+    // Synthetic EOS identity check. Neither the PH solver nor its enthalpy evaluator
+    // contributes to the target, and no experimental accuracy is inferred.
+    let t = 320.0;
+    let t_ref = 300.0;
+    let model = pure_enthalpy_model(t_ref);
+    let eos = model.eos();
+    let z = [1.0];
+    let sat_opts = Pr76SaturationOptions {
+        equilibrium_tolerance: 1e-12,
+        variable_relative_tolerance: 1e-12,
+        ..Default::default()
+    };
+    let saturation = |temperature| {
+        let sat = solve_pr76_bubble_pressure(eos, temperature, &z, &sat_opts)
+            .expect("subcritical pure saturation");
+        assert!(sat.max_fugacity_residual <= sat_opts.equilibrium_tolerance);
+        assert!(
+            sat.vapor_evaluation.molar_volume_m3_per_mol
+                > sat.liquid_evaluation.molar_volume_m3_per_mol
+        );
+        sat
+    };
+    let sat = saturation(t);
+    let p = sat.pressure_pa;
+
+    // Central differences have O(h²) error. Check the factor of four on halving h.
+    // For O(h⁴) Richardson estimates the fine truncation error is about 1/15 of
+    // the drift. Bound the full drift to leave room for saturation solver noise.
+    let relative_tolerance = 1e-8;
+    let slope = |name: &str, sample: &dyn Fn(f64) -> f64| {
+        let [a, b, c] = [1.0, 0.5, 0.25].map(|h| (sample(t + h) - sample(t - h)) / (2.0 * h));
+        let ratio = (a - b) / (b - c);
+        let coarse = (4.0 * b - a) / 3.0;
+        let fine = (4.0 * c - b) / 3.0;
+        let drift = ((coarse - fine) / fine).abs();
+        println!("{name}: ratio={ratio}, relative Richardson drift={drift:e}, slope={fine}");
+        assert!((3.8..4.2).contains(&ratio), "{name}: slope ratio {ratio}");
+        assert!(
+            drift < relative_tolerance,
+            "{name}: relative slope drift {drift:e}"
+        );
+        fine
+    };
+    let dp_dt = slope("Psat", &|temp| saturation(temp).pressure_pa);
+    let dv = sat.vapor_evaluation.molar_volume_m3_per_mol
+        - sat.liquid_evaluation.molar_volume_m3_per_mol;
+    let latent = t * dv * dp_dt;
+    assert!(latent > 0.0);
+
+    // Hold P fixed for the liquid Gibbs-Helmholtz derivative.
+    let dg_dt = slope("Gres_L/RT", &|temp| {
+        let liquid = eos
+            .evaluate_phase(temp, p, &z, PrPhaseRootPreference::LiquidLike)
+            .unwrap();
+        assert!(liquid.physical_roots.len() >= 2);
+        assert_eq!(liquid.selected_root, liquid.physical_roots[0]);
+        liquid.residual_gibbs_over_rt
+    });
+    // Analytic integral of the fixture's Cp = 40 + 0.08 T in J/(mol K).
+    let ideal_h = (t - t_ref) * (40.0 + 0.04 * (t + t_ref));
+    let liquid_h = ideal_h - eos.parameters().gas_constant().value_j_per_mol_k * t * t * dg_dt;
+    let beta = 0.4;
+    let target = liquid_h + beta * latent;
+    let opts = Pr76PhFlashOptions::default();
+    let ph =
+        solve_pr76_ph_flash(&model, p, target, &z, &opts).expect("pure PH from independent target");
+    assert_eq!(ph.phase_region, FlashPhaseRegion::TwoPhase);
+    let Pr76FlashPhaseState::TwoPhase(split) = &ph.phase_state else {
+        panic!("expected pure liquid and vapor");
+    };
+    assert_eq!(split.liquid.mole_fractions, z);
+    assert_eq!(split.vapor.mole_fractions, z);
+    let h_l = ph.liquid_molar_enthalpy_j_per_mol.unwrap();
+    let h_v = ph.vapor_molar_enthalpy_j_per_mol.unwrap();
+    let latent_error = ((h_v - h_l) / latent - 1.0).abs();
+    println!(
+        "Psat={p} Pa, latent={latent} J/mol, relative latent error={latent_error:e}, liquid difference={:e} J/mol, T={:.12} K, beta={:.12}",
+        h_l - liquid_h,
+        ph.temperature_k,
+        split.vapor_fraction
+    );
+    assert!(
+        latent_error < relative_tolerance,
+        "relative latent heat error {latent_error:e}"
+    );
+    // Scale enthalpy discrepancies by the latent heat that sets the lever rule.
+    assert!((h_l - liquid_h).abs() < relative_tolerance * latent);
+    // Pure PH bisects to 1e-11 times T (3.2e-9 K here) and inverts a numerical Psat.
+    assert!((ph.temperature_k - t).abs() < 1e-8);
+    assert!((split.vapor_fraction - beta).abs() < relative_tolerance);
+    assert!((split.liquid_fraction - (1.0 - beta)).abs() < relative_tolerance);
+    assert!(
+        (ph.computed_molar_enthalpy_j_per_mol - target).abs() <= opts.enthalpy_tolerance_j_per_mol
+    );
 }
 
 #[test]
