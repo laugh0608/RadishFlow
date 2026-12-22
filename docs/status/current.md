@@ -4,7 +4,7 @@ maintenance: living
 
 # 当前状态
 
-更新时间：2026-12-21
+更新时间：2026-12-22
 
 ## 用途
 
@@ -60,6 +60,7 @@ maintenance: living
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 
+- [流程工况研究与优化](../topics/engineering/flowsheet-studies.md)归入 P7 远期规划，固定拓扑参数扫描、候选复算与可选代理模型筛选均未排期，不依赖 AI。
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
 ### 后续事项

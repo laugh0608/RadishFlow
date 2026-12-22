@@ -6,7 +6,7 @@ statusNote: 顺序 1 阶段性收口，顺序 2 的首个公开物性包及独�
 
 # RadishFlow 开发路线图
 
-更新时间：2026-12-21
+更新时间：2026-12-22
 
 ## 用途
 
@@ -212,6 +212,12 @@ G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 �
 | 固定工作流与未来自动化 | [A3／A5](topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界)复用同一动作与回执。先对照手工执行和中途失败，A5 仍未排期 |
 
 2026-12-03 将 [MetCal 的工程工作流参考](architecture/simulation-platform.md#metcal-工程工作流参考) 纳入既有切片。DS0—DS2 明确给定关系、反算目标、校核限值与优化目标。QS 继续从现有回流计划和诊断提供衡算依据。Q2 已交付首张[单次显热回流工程表](guides/review-solve-results.md#导出显热回流工程表)，持久基准记录与差异留待 Q3／G3 评审。专业模型按真实需求、数据和独立验证进入各自切片，现场联动沿下文 DT0—DT4 演进。具体实现与排期以各专题评审和当前状态为准。
+
+#### 流程工况研究与优化
+
+P7 在[固定拓扑的稳态工程](topics/engineering/flowsheet-studies.md)上逐步开展工况研究。先用 A3 串接有限参数扫描和逐点诊断，再评估敏感性、约束优化与多目标权衡。工程师可收紧约束，比较候选并交由正式求解器复算，确认后才采纳。只有直接求解成本与数据条件支持时，才评估代理模型筛选。
+
+启动和验收见[分期与验收条件](topics/engineering/flowsheet-studies.md#分期与验收条件)。[CAAF](architecture/simulation-platform.md#caaf-工况研究参考)提供工作流参考。研究任务不依赖 A5，不新增 D3、本地流程或桌面原型的前置条件。
 
 ### 装置工程与数字孪生的演进切片
 

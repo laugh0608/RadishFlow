@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Open-Source References
 
-更新时间：2026-12-17
+更新时间：2026-12-22
 
 ## 文档目的
 
@@ -166,6 +170,14 @@
 **许可按内容区分。** [核心工具](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/NOTICE)、[模板附带的技能与脚本](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/.claude/skills/NOTICE.md)以及[案例库代码](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/NOTICE)采用 `AGPL-3.0-or-later`，案例库的 LCI 安装器单列为 MIT。工艺数据与设计默认 CC BY 4.0，逐案例核对例外。[格式仓](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/NOTICE)的代码、生成的 JSON Schema 和 `overlays/` 采用 Apache-2.0，规范、符合性测试资料与示例采用 CC BY 4.0。第三方资料另核。
 
 本条仅借鉴架构、行为和测试组织，不复制源码、改写移植或导入数据。沿用现有 JSON、稳定身份、正式事务与结果资格，基础功能不依赖 Git、DEXPI、多文件容器或外部 Agent。[论文 v1](https://arxiv.org/html/2611.07947v1) 的工程验证限制见 [W46 初审](../devlogs/2026-11/2026-W46.md#2026-11-14两篇文章复核与工程变更规划吸收)与 [W51 复核](../devlogs/2026-12/2026-W51.md#2026-12-17-cheme-as-code-参考复核)。
+
+### CAAF
+
+2026-12-22 从 [AI4ChemE 的解读](https://mp.weixin.qq.com/s/M6uMlKUXa8-69pADVn-_nQ)追溯到 Trinh 等人的[预印本 arXiv:2611.27725v1](https://arxiv.org/abs/2611.27725v1)。微信文末编号指向另一篇论文，以下以题名匹配的原文为准。
+
+在固定拓扑的醋酸甲酯流程中，工程师收紧操作范围，选取 16 个候选交由 COCO 复算。论文报告的碳收率平均绝对误差 0.0085 仅描述这些点上代理预测与 COCO 的差异。表 2 前两点碳收率只差 0.1 个百分点，第二点再沸器负荷低 33.3 kW。比较时应同时展示产量、能耗和约束余量，便于工程师权衡。[原文第 20–22 页](https://arxiv.org/pdf/2611.27725#page=20)
+
+借鉴[失败隔离](https://arxiv.org/pdf/2611.27725#page=7)与[人工调整约束](https://arxiv.org/pdf/2611.27725#page=24)的工作方式，转入[流程工况研究规划](../topics/engineering/flowsheet-studies.md)。不将论文数值用作本仓误差限或工业精度依据。未复现论文、引入其框架或导入数据，代码、模型和数据的复用条件另审。
 
 ### `Flowstead`
 

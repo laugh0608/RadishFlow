@@ -86,7 +86,7 @@ noscript {display:block;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-21</small></header>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-22</small></header>
 <main>
 <div class="intro"><div><h1>架构与进度图</h1><p>沿树查看模块归属，点选节点追踪上下游与验收依据。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="../thermo/pr76-evidence.md#d3-公开轻烃包准备">D3 首包准备 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
 <div class="controls" aria-label="图谱工具">
@@ -103,6 +103,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 22 日规划复核</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-22-caaf-与流程工况研究规划">CAAF 与 P7 工况研究</a> · <a href="open-source-references.md#caaf">论文依据与范围</a></p>
 <p><strong>12 月 21 日复核</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-21-日终复核">日终复核与 D3 交接</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-21-文档与架构图复核">文档整改与图谱检查</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份">D3 温区与 v17 回归</a> · <a href="../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核">PR76 内核与 CLI v17</a> · <a href="../devlogs/2026-12/architecture-map-review-through-W51.md">此前复核与验收摘录</a></p>
 <p>图中状态只适用于节点注明的范围。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>更新，历次记录见<a href="../devlogs/README.md">周志</a>。单个 HTML 可离线打开，依据链接使用仓库相对路径。</p>
 </details></footer>
@@ -197,6 +198,7 @@ noscript {display:block;padding:20px}
   {"id": "pme", "parent": "pmc", "title": "Windows x64 PME 复验", "status": "待补证", "stage": "PME 门禁", "note": "物料治理已在本机检查；真实目标宿主场景、版本、平台需按 runbook 留证。", "source": "capeopen/pme-validation.md", "upstream": []},
   {"id": "host", "parent": "interop", "title": "第三方 PMC 宿主与 COBIA", "status": "规划", "stage": "MC3 / 独立评审", "note": "加载外部 PMC 与对外提供自有 PMC 分开验收。COBIA 有分期规划，SDK 接入待审。", "source": "topics/capeopen-pmc-adapter.md", "upstream": []},
   {"id": "auto", "parent": "interop", "title": "动作树、COM 自动化与录制", "status": "规划", "stage": "P2", "note": "复用变量、动作与正式命令，从语义录制到可参数化回放；已有变量查询可作为起点。", "source": "architecture/simulation-platform.md", "upstream": ["browser", "commands"]},
+  {"id": "agent", "parent": "interop", "title": "自然语言辅助与人工确认", "status": "规划", "stage": "A5 / 工况研究示例，未排期", "note": "未来 Agent 可解释意图、预览变量与约束差异，并按正式回执核对研究结果。由领域工具计算与校验。只改产量下限也要重新确认。工况研究可独立运行。", "source": "topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界", "upstream": ["browser", "spec", "commands", "result", "study"]},
   {"id": "biz", "parent": "platform", "title": "商业扩展与公开 Help", "status": "部分交付", "stage": "本地隔离与合成包首验", "note": "公开流程可单独复算，两套自制参数通过本地 CLI 的选包、来源和重放核对。客户授权与交付按后续切片推进。", "source": "architecture/commercial-boundary.md", "upstream": []},
   {"id": "license", "parent": "biz", "title": "公共底座使用许可", "status": "阶段已验", "stage": "底座许可已确认", "note": "项目所有者确认公共底座继续沿用 source-available 根 LICENSE。SDK 与第三方资产各自核对许可。", "source": "architecture/auth-entitlement-architecture.md", "upstream": []},
   {"id": "research", "parent": "biz", "title": "研究资料库", "status": "已接通", "stage": "本地治理", "note": "本地研究仓按原始字节、来源、许可和技术证据分别登记。离线校验通过仅表示资料完整，受限和待审项不得导出。公共构建不读私仓。", "source": "development/private-research-resources.md#公开渠道资料的使用审阅", "upstream": []},
@@ -220,7 +222,10 @@ noscript {display:block;padding:20px}
   {"id": "dynamic", "parent": "future", "title": "动态积存与控制", "status": "规划", "stage": "P5", "note": "从单容器积存、压流、稳态初始化起步，逐步接控制器、事件、ODE / DAE 和时间轨迹。", "source": "architecture/simulation-platform.md", "upstream": ["model", "thermo"]},
   {"id": "batch", "parent": "dynamic", "title": "间歇与半间歇配方", "status": "规划", "stage": "P5", "note": "按阶段与条件切换，跟踪仿真时钟、加出料、能量和批次收支。", "source": "architecture/simulation-platform.md", "upstream": []},
   {"id": "transient", "parent": "future", "title": "管网与分布参数瞬态", "status": "规划", "stage": "P6", "note": "先验一维单相管段的空间 / 时间收敛与守恒，再扩热耦合及多相网络。", "source": "architecture/simulation-platform.md", "upstream": ["transport"]},
-  {"id": "study", "parent": "future", "title": "敏感性、优化与工程分析", "status": "规划", "stage": "P7", "note": "参数估算、优化、数据协调和不确定度传播各有目标、约束、来源及独立结果。", "source": "architecture/simulation-platform.md", "upstream": ["result"]},
+  {"id": "study", "parent": "future", "title": "敏感性、优化与工程分析", "status": "规划", "stage": "P7", "note": "借鉴 CAAF 的流程工况研究，先在固定拓扑上比较稳态工况，由工程师收紧约束、选择候选并要求复算。参数估算、数据协调和不确定度传播各自验收。", "source": "architecture/simulation-platform.md#caaf-工况研究参考", "upstream": ["result", "basis"]},
+  {"id": "sweep", "parent": "study", "title": "参数扫描与逐点诊断", "status": "规划", "stage": "P7 / 未排期", "note": "从同一基准独立试算，按工况保留输入、回执和诊断。单点失败不沿用旧数值，其余独立点继续。区分违反约束、未收敛和未执行。", "source": "topics/engineering/flowsheet-studies.md#参数扫描与逐点诊断", "upstream": ["basis", "browser", "task", "result"]},
+  {"id": "candidates", "parent": "study", "title": "多目标权衡与候选复算", "status": "规划", "stage": "P7 / 未排期", "note": "比较产量、能耗与约束余量，在复算合格样本中展示帕累托前沿。工程师调整约束后重新筛选，采纳前核对版本与差异，确认后走正式命令并重算。", "source": "topics/engineering/flowsheet-studies.md#候选复算与人工采纳", "upstream": ["sweep", "solve", "commands"]},
+  {"id": "surrogate", "parent": "study", "title": "代理模型筛选", "status": "规划", "stage": "P7 / 可选，未排期", "note": "有获准数据、独立留出和直接求解成本基线后再评估。预测只供提名，候选仍需正式复算。分别披露预测偏差、未核点与独立物理证据。", "source": "topics/engineering/flowsheet-studies.md#代理模型筛选", "upstream": ["candidates"]},
   {"id": "twin", "parent": "future", "title": "装置工程与数字孪生", "status": "规划", "stage": "DT0–DT4", "note": "同一装置可关联多个模型与工况。图纸辅助建模可选，历史数据验证、在线只读跟踪、动态场景与优化建议分别验收。", "source": "radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片", "upstream": ["basis"]},
   {"id": "helpmodel", "parent": "help", "title": "方法页与上下文帮助", "status": "规划", "stage": "首条 Help 路径", "note": "建议以稳定模型名链接公式、输入单位、默认参数依据、调用示例和诊断；公开与客户增补手册各自生成。", "source": "architecture/commercial-boundary.md", "upstream": []},
   {"id": "sign", "parent": "commercial", "title": "构建、签发与客户分发", "status": "待评审", "stage": "首包之后", "note": "私有流水线锁定公共版本并依清单组包；交付签名、客户资格及更新回退按首个产品评审。", "source": "architecture/commercial-boundary.md", "upstream": ["cache", "ci"]},

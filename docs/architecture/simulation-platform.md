@@ -1,6 +1,11 @@
+---
+maintenance: living
+status: open
+---
+
 # 可扩展流程模拟平台长期规划
 
-更新时间：2026-12-19
+更新时间：2026-12-22
 
 ## 用途与决策状态
 
@@ -149,6 +154,14 @@ gPROMS 是方程与模型体系的重要参考，参考价值不仅是设备数�
 
 具体公式和方法回溯论文、标准或公开技术资料。MetCal 的程序、数据、界面素材和工程文件的复用许可待逐项核实，本条采用公开的流程组织及交付思路。 [外部参考规则](open-source-references.md)
 
+### CAAF 工况研究参考
+
+[CAAF 的醋酸甲酯案例](open-source-references.md#caaf)展示了工程师如何利用上一轮结果收紧约束、选择候选并要求复算。RadishFlow 将这段工作流纳入 [P7 流程工况研究](../radishflow-mvp-roadmap.md#流程工况研究与优化)，从固定拓扑、有限工况起步。
+
+- 工程师决定可调变量、目标和约束。每轮研究保留基准、输入差异和实际运行回执，便于解释候选为何入选或落选。
+- 研究任务通过应用层组织试算。领域工具执行查询、计算和校验。代理模型可提出候选，[正式复算和人工采纳](../topics/engineering/flowsheet-studies.md#候选复算与人工采纳)分别决定哪些结果可比较、哪些输入可写回。
+- 将来的 [A5](../topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界) 与 Studio、CLI 共用变量、单位、诊断和动作。自然语言可帮助提出问题和整理证据。资料检索遵守来源与访问范围，文献不能自动成为工程输入。具体工具适配随实际需求评审。
+
 ## 长期能力地图
 
 下列是逻辑领域边界，不要求每行对应独立 crate、进程或微服务。“起步”是演进入口，不代表当前均未实现；具体差距需对照代码和专题验收。
@@ -212,7 +225,10 @@ flowchart TB
     Clients[Studio / CLI / 外部客户端] --> App[应用服务与运行编排]
     App --> Project[项目命令与工程模型]
     App --> Catalog[组分与数据目录]
-    App --> Analysis[物性分析与参数研究]
+    App --> Analysis[物性分析与数据回归]
+    App --> Study[流程工况研究与优化]
+    Study -->|逐点试算与候选复算| Assemble
+    Study -->|核对来源与约束| Results
     App --> Assemble[模型验证与问题组装]
     App --> Reports[结果查询与报告]
     App --> Storage[项目与资产存储适配]
