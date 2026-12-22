@@ -28,6 +28,8 @@ use rf_types::{ComponentId, PortDirection, PortKind, StreamId, UnitId};
 
 use super::*;
 
+mod quaternary;
+
 fn synthetic_provenance(source: &str) -> StoredParameterProvenance {
     StoredParameterProvenance::new(
         source,
@@ -140,24 +142,29 @@ fn save_v4_pr76(root: &Path, filename: &str, project: StoredProjectV4) -> String
 }
 
 fn acyclic_pr76_project() -> StoredProjectV4 {
+    acyclic_with_feed(
+        290.0,
+        &[("comp-a", "Light", 0.45), ("comp-b", "Heavy", 0.55)],
+    )
+}
+
+fn acyclic_with_feed(temperature_k: f64, components: &[(&str, &str, f64)]) -> StoredProjectV4 {
     let mut flowsheet = Flowsheet::new("PR76 Acyclic CLI");
-    flowsheet
-        .insert_component(Component::new(ComponentId::new("comp-a"), "Light"))
-        .unwrap();
-    flowsheet
-        .insert_component(Component::new(ComponentId::new("comp-b"), "Heavy"))
-        .unwrap();
+    let mut composition = BTreeMap::new();
+    for &(id, name, fraction) in components {
+        flowsheet
+            .insert_component(Component::new(ComponentId::new(id), name))
+            .unwrap();
+        composition.insert(ComponentId::new(id), fraction);
+    }
 
     let feed = MaterialStreamState::from_tpzf(
         "s-feed",
         "Feed",
-        290.0,
+        temperature_k,
         5_000_000.0,
         10.0,
-        BTreeMap::from([
-            (ComponentId::new("comp-a"), 0.45),
-            (ComponentId::new("comp-b"), 0.55),
-        ]),
+        composition,
     );
     flowsheet.insert_stream(feed).unwrap();
     for (id, name) in [

@@ -4,7 +4,7 @@ maintenance: normative
 
 # Headless CLI v17：PR76 稳态流程
 
-更新时间：2026-12-21
+更新时间：2026-12-22
 
 本文供本地脚本和集成测试作者查询 v17 请求、回执与兼容边界，不定义 Studio 能力或工程精度。通过 `schema_version: 17` 只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件（manifest + payload），调用 `rf-solver::pr76_execution` 执行无回路（`radishflow.acyclic-pr76/1`）或单撕裂回流（`radishflow.pr76-single-tear-recycle/1`）稳态计算。通用退出码、严格 JSON 校验与项目指纹约定见 [CLI 总参考](headless-cli.md)。
 
@@ -64,9 +64,21 @@ maintenance: normative
 
 ### 工程身份的复核
 
-进程测试在临时目录写入二元合成包。另有[四组分装配测试](../../crates/rf-property-package/tests/pr76_package.rs)在内存中核对 v2 载荷，未通过 CLI 进程执行该包。真实四组分样例的交付条件见 [D3 清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。
+二元合成包覆盖无回路和单撕裂回流。独立的[四组分合成包](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)覆盖无回路。两者均使用临时目录内的 v4 工程和 v2 包，逐次比对进程运行前后的目录项和文件字节。
 
 [进程测试](../../apps/radishflow-studio/tests/headless_cli/v17.rs)直接使用查询回执中的两项字段。将同一请求改指另一工程时，即使两项都不同，也先报 `different_document`。同一工程只改标题，流程修订不变，原文件摘要仍会失效并报 `project_conflict`。两次均在工程检查阶段退出，`steps` 和 `queries` 为空。核对目标后重新查询，用新回执执行。此保护不授予磁盘写权限，也不覆盖物性包本身的完整性校验。
+
+### 四组分包的核对与失败阶段
+
+`expected_project` 只绑定工程。需要确认执行使用了查询时的物性包时，另比对包查询中的 `provenance.payload_fingerprint` 与流程结果中的 `property_package.payload_fingerprint`。四组分测试打乱载荷中的组分顺序，按 ID 复算各组分流量，用各流股的摩尔流量乘总摩尔焓，核对加热器、阀、绝热闪蒸罐和全流程的能量收支。
+
+| 输入变化 | 退出码与错误 | 流程查询 |
+| --- | --- | --- |
+| 保留清单，等长修改载荷中的临界温度 | `4`，`run_start_failed`，`integrity_mismatch` | `not_run`，步骤无结果 |
+| 六个显式零对中任缺一对，按新载荷重算清单 | `4`，`run_start_failed`，`invalid_data`，消息标出两个组分 | `not_run`，步骤无结果 |
+| 仅组分 D 的 Cp 下限为 300 K，进料 299 K | `4`，`run_failed`，`thermo.pr76.temperature_outside_cp_domain` | `failed`，保留包指纹和诊断，无流股结果 |
+
+这些测试与[内存装配回归](../../crates/rf-property-package/tests/pr76_package.rs)均使用合成参数。真实样例的交付条件见 [D3 清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。
 
 ## 旧协议查询
 
