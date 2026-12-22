@@ -1,6 +1,8 @@
 //! Synthetic four-component disk-to-process regression. No product parameters.
 use super::*;
 
+mod recycle;
+
 const FEED: [(&str, &str, f64); 4] = [
     ("comp-a", "Light", 0.22),
     ("comp-b", "Medium", 0.18),
@@ -62,10 +64,21 @@ fn payload() -> StoredPr76PropertyPackagePayload {
     )
 }
 
-// Fixture::v3 checks directory entries and bytes before and after every process.
 fn query_then_prepare(f: &Fixture, temperature_k: f64) -> (Value, String) {
+    let (request, fingerprint, plan) = query_project(
+        f,
+        acyclic_with_feed(temperature_k, &FEED),
+        "doc-pr76-acyclic",
+    );
+    assert_eq!(plan["kind"], "acyclic_pr76");
+    assert_eq!(plan["heat_duties_w"]["u-heater"], DUTY_W);
+    (request, fingerprint)
+}
+
+// Fixture::v3 checks directory entries and bytes before and after every process.
+fn query_project(f: &Fixture, input: StoredProjectV4, document_id: &str) -> (Value, String, Value) {
     let project = "quaternary.rfproj.json";
-    let sha = save_v4_pr76(&f.root, project, acyclic_with_feed(temperature_k, &FEED));
+    let sha = save_v4_pr76(&f.root, project, input);
     let (manifest, data, fingerprint) = write_pr76_package(&f.root, "full", &payload());
     let mut request = json!({
         "schema_version": 17, "project": project,
@@ -80,12 +93,11 @@ fn query_then_prepare(f: &Fixture, temperature_k: f64) -> (Value, String) {
     assert_eq!(code, 0, "{query}");
     let identity = &query["project"];
     assert_eq!(identity["read_only"], false);
-    assert_eq!(identity["document_id"], "doc-pr76-acyclic");
+    assert_eq!(identity["document_id"], document_id);
     assert_eq!(identity["file_sha256"], sha);
     assert_eq!(query["queries"][0]["value"], json!({"status":"not_run"}));
     let plan = &query["queries"][1]["value"];
     assert_eq!(plan["component_ids"], json!(FEED.map(|(id, _, _)| id)));
-    assert_eq!(plan["plan"]["heat_duties_w"]["u-heater"], DUTY_W);
     let package = &query["queries"][2]["value"];
     assert_eq!(package["provenance"]["payload_fingerprint"], fingerprint);
     assert_eq!(package["provenance"]["payload_schema_version"], 2);
@@ -101,7 +113,7 @@ fn query_then_prepare(f: &Fixture, temperature_k: f64) -> (Value, String) {
     });
     request["steps"] = json!([{"id": "run", "action": {"kind":"run_pr76_flow"}}]);
     request["queries"].as_array_mut().unwrap().truncate(1);
-    (request, fingerprint)
+    (request, fingerprint, plan["plan"].clone())
 }
 
 #[test]
@@ -124,6 +136,10 @@ fn cli_v17_quaternary_flow_closes_component_and_energy_balances() {
     assert_eq!(steps[0].get("energy_balance"), Some(&Value::Null));
     assert_eq!(streams["s-feed"]["temperature_k"], 330.0);
     assert!(streams["s-heated"]["temperature_k"].as_f64().unwrap() > 330.0);
+    assert_flash_streams(streams, |id| match id {
+        "s-feed" | "s-heated" => 5_000_000.0,
+        _ => 2_000_000.0,
+    });
     assert_material_balances(streams);
     assert_energy_balances(streams, &steps[1..]);
 }
@@ -132,25 +148,24 @@ fn molar_flow(stream: &Value) -> f64 {
     stream["total_molar_flow_mol_s"].as_f64().unwrap()
 }
 
-fn assert_material_balances(streams: &Value) {
-    let rate = |s: &str| molar_flow(&streams[s]);
+fn enthalpy_flow(stream: &Value) -> f64 {
+    molar_flow(stream) * stream["overall_molar_enthalpy_j_per_mol"].as_f64().unwrap()
+}
+
+fn component_flow(stream: &Value, id: &str) -> f64 {
+    molar_flow(stream) * stream["overall_mole_fractions"][id].as_f64().unwrap()
+}
+
+fn assert_flash_streams(streams: &Value, pressure: impl Fn(&str) -> f64) {
     let fraction = |s: &str, id: &str| streams[s]["overall_mole_fractions"][id].as_f64().unwrap();
-    for s in ["s-feed", "s-heated", "s-throttled", "s-vap", "s-liq"] {
-        let t = streams[s]["temperature_k"].as_f64().unwrap();
+    for (s, stream) in streams.as_object().unwrap() {
+        let t = stream["temperature_k"].as_f64().unwrap();
         assert!((300.0..=1000.0).contains(&t), "{s}: {t} K");
-        let pressure = if matches!(s, "s-feed" | "s-heated") {
-            5_000_000.0
-        } else {
-            2_000_000.0
-        };
-        assert_eq!(streams[s]["pressure_pa"], pressure);
-        assert!(rate(s) > 0.0);
+        assert_eq!(stream["pressure_pa"], pressure(s), "{s}");
+        assert!(molar_flow(stream) > 0.0, "{s}");
         assert_eq!(
-            streams[s]["overall_mole_fractions"]
-                .as_object()
-                .unwrap()
-                .len(),
-            4
+            stream["overall_mole_fractions"].as_object().unwrap().len(),
+            FEED.len()
         );
         let mut sum = 0.0;
         for (id, _, _) in FEED {
@@ -176,9 +191,13 @@ fn assert_material_balances(streams: &Value) {
     }
     assert!(fraction("s-vap", "comp-a") > fraction("s-liq", "comp-a"));
     assert!(fraction("s-liq", "comp-d") > fraction("s-vap", "comp-d"));
+}
+
+fn assert_material_balances(streams: &Value) {
+    let rate = |s: &str| molar_flow(&streams[s]);
     assert!((rate("s-vap") + rate("s-liq") - 10.0).abs() <= 1e-10);
     for (id, _, z) in FEED {
-        let amount = |s| rate(s) * fraction(s, id);
+        let amount = |s: &str| component_flow(&streams[s], id);
         for s in ["s-feed", "s-heated", "s-throttled"] {
             assert!((amount(s) - 10.0 * z).abs() <= 1e-10, "{s}: {id}");
         }
@@ -190,12 +209,7 @@ fn assert_material_balances(streams: &Value) {
 
 // Recompute from the streams and the specified duty, independently of reported residuals.
 fn assert_energy_balances(streams: &Value, steps: &[Value]) {
-    let watts = |s: &str| {
-        molar_flow(&streams[s])
-            * streams[s]["overall_molar_enthalpy_j_per_mol"]
-                .as_f64()
-                .unwrap()
-    };
+    let watts = |s: &str| enthalpy_flow(&streams[s]);
     let products_w = watts("s-vap") + watts("s-liq");
     assert!((products_w - watts("s-feed") - DUTY_W).abs() <= 1e-6);
     for (step, (unit, inlet, outlet, duty)) in steps.iter().zip([
@@ -204,15 +218,30 @@ fn assert_energy_balances(streams: &Value, steps: &[Value]) {
         ("u-flash", watts("s-throttled"), products_w, 0.0),
     ]) {
         assert_eq!(step["unit_id"], unit);
-        let balance = &step["energy_balance"];
-        assert_eq!(balance["heat_duty_w"], duty);
-        assert!((balance["inlet_enthalpy_flow_w"].as_f64().unwrap() - inlet).abs() <= 1e-6);
-        assert!((balance["outlet_enthalpy_flow_w"].as_f64().unwrap() - outlet).abs() <= 1e-6);
-        let residual = outlet - inlet - duty;
-        assert!(residual.abs() <= 1e-6, "{unit}: {residual} W");
-        assert!(balance["residual_w"].as_f64().unwrap().abs() <= 1e-6);
-        assert!(balance["scaled_residual"].as_f64().unwrap().abs() <= 1e-10);
+        assert_energy_balance(unit, &step["energy_balance"], inlet, outlet, duty);
     }
+}
+
+fn assert_energy_balance(unit: &str, balance: &Value, inlet: f64, outlet: f64, duty: f64) {
+    assert_eq!(balance["heat_duty_w"], duty, "{unit}");
+    assert!(
+        (balance["inlet_enthalpy_flow_w"].as_f64().unwrap() - inlet).abs() <= 1e-6,
+        "{unit}"
+    );
+    assert!(
+        (balance["outlet_enthalpy_flow_w"].as_f64().unwrap() - outlet).abs() <= 1e-6,
+        "{unit}"
+    );
+    let residual = outlet - inlet - duty;
+    assert!(residual.abs() <= 1e-6, "{unit}: {residual} W");
+    assert!(
+        balance["residual_w"].as_f64().unwrap().abs() <= 1e-6,
+        "{unit}"
+    );
+    assert!(
+        balance["scaled_residual"].as_f64().unwrap().abs() <= 1e-10,
+        "{unit}"
+    );
 }
 
 #[test]

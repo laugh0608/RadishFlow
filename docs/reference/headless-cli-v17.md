@@ -64,7 +64,7 @@ maintenance: normative
 
 ### 工程身份的复核
 
-二元合成包覆盖无回路和单撕裂回流。独立的[四组分合成包](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)覆盖无回路。两者均使用临时目录内的 v4 工程和 v2 包，逐次比对进程运行前后的目录项和文件字节。
+二元和[四组分合成包](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)均覆盖无回路和单撕裂回流。测试在临时目录内准备 v4 工程和 v2 包，逐次比对进程运行前后的目录项和文件字节。
 
 [进程测试](../../apps/radishflow-studio/tests/headless_cli/v17.rs)直接使用查询回执中的两项字段。将同一请求改指另一工程时，即使两项都不同，也先报 `different_document`。同一工程只改标题，流程修订不变，原文件摘要仍会失效并报 `project_conflict`。两次均在工程检查阶段退出，`steps` 和 `queries` 为空。核对目标后重新查询，用新回执执行。此保护不授予磁盘写权限，也不覆盖物性包本身的完整性校验。
 
@@ -77,8 +77,15 @@ maintenance: normative
 | 保留清单，等长修改载荷中的临界温度 | `4`，`run_start_failed`，`integrity_mismatch` | `not_run`，步骤无结果 |
 | 六个显式零对中任缺一对，按新载荷重算清单 | `4`，`run_start_failed`，`invalid_data`，消息标出两个组分 | `not_run`，步骤无结果 |
 | 仅组分 D 的 Cp 下限为 300 K，进料 299 K | `4`，`run_failed`，`thermo.pr76.temperature_outside_cp_domain` | `failed`，保留包指纹和诊断，无流股结果 |
+| 非零回流工况从零初值直接代入，仅给一次迭代预算 | `4`，`run_failed`，`solver.pr76_recycle.iteration_limit` | `failed`，无流股、单元结果或回流复验摘要 |
 
 这些测试与[内存装配回归](../../crates/rf-property-package/tests/pr76_package.rs)均使用合成参数。真实样例的交付条件见 [D3 清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。
+
+### 单撕裂回流的初值与复验
+
+[四组分回流测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/recycle.rs)从已收敛的 `s-rec` 流股读出总摩尔流量、各组分摩尔分数、总摩尔焓与压力。测试程序将各组分摩尔流量（mol/s）、焓流（W）和压力（Pa）保存为另一份 v4 工程的[撕裂初值](../../crates/rf-store/src/project_v4/pr76.rs)，重新查询该文件后执行。CLI 只读工程，不自动保存或复用上一次结果。
+
+在此工况下，给定上述初值时一次直接代入即满足判据。[求解器](../../crates/rf-solver/src/pr76_recycle.rs)再用返回流股单独复验一次。`recycle.iterations` 统计这两次求值，因此可以比 `max_iteration_evaluations` 多一。外部衡算只计新鲜进料、放空气和节流后的产品，回流只在混合与分流时计入。无论执行成功或预算耗尽，另起进程查询磁盘工程时 `results` 仍为 `not_run`。
 
 ## 旧协议查询
 
