@@ -98,7 +98,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
 
@@ -140,7 +140,7 @@ jobs:
           ./scripts/package.ps1 @arguments
 
       - name: Upload Windows staging package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: radishflow-windows-staging-package
           path: artifacts/packages/RadishFlow-*.zip
