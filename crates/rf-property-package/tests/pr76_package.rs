@@ -458,7 +458,37 @@ fn zero_ideal_reference_keeps_phase_departures_and_mass_changes_only_density() {
 }
 
 #[test]
+fn binary_ph_keeps_tp_targets_at_both_temperature_bounds() {
+    let package = load_v2_json(&full_binary_pr76_payload()).unwrap();
+    let model = package.enthalpy_model().unwrap();
+    let z = [0.45, 0.55];
+    let p = 4_000_000.0;
+    let options = Pr76PhFlashOptions {
+        temperature_bounds_k: Some(310.0..=320.0),
+        ..Default::default()
+    };
+    for t in [310.0, 320.0] {
+        let tp = evaluate_pr76_mixture_enthalpy_at_tp(model, t, p, &z, &options.tp_flash).unwrap();
+        let target = tp.computed_molar_enthalpy_j_per_mol;
+        let ph = solve_pr76_ph_flash(model, p, target, &z, &options).unwrap();
+        assert_eq!(ph.temperature_k, t);
+        assert_eq!(ph.computed_molar_enthalpy_j_per_mol, target);
+        assert_eq!(ph.phase_state, tp.phase_state);
+    }
+}
+
+#[test]
 fn binary_reference_shifts_preserve_phase_split_enthalpy_rise_and_ph_solution() {
+    // Exercise the nominal pressure and adjacent representable values. Tiny
+    // rounding changes can alter the inner TP iteration path across platforms.
+    let mut pressure_pa = 4_000_000.0_f64;
+    for _ in 0..=16 {
+        check_binary_reference_shift(pressure_pa);
+        pressure_pa = pressure_pa.next_up();
+    }
+}
+
+fn check_binary_reference_shift(p_pa: f64) {
     let mut payload = full_binary_pr76_payload();
     let original = load_v2_json(&payload).unwrap();
     let shifts = [1200.0, -400.0]; // J/mol, applied at fixed reference temperatures
@@ -470,7 +500,6 @@ fn binary_reference_shifts_preserve_phase_split_enthalpy_rise_and_ph_solution() 
 
     let z = [0.45, 0.55];
     let t_k = 310.0;
-    let p_pa = 4_000_000.0;
     let options = Pr76PhFlashOptions::default();
     let at_tp = |package: &LoadedPr76PropertyPackage, temperature| {
         evaluate_pr76_mixture_enthalpy_at_tp(
@@ -518,7 +547,11 @@ fn binary_reference_shifts_preserve_phase_split_enthalpy_rise_and_ph_solution() 
         &options,
     )
     .expect("PH target shifted independently using the feed composition");
-    assert!((ph.computed_molar_enthalpy_j_per_mol - target).abs() <= tolerance);
+    assert!(
+        (ph.computed_molar_enthalpy_j_per_mol - target).abs() <= tolerance,
+        "P={p_pa} Pa, PH residual={:e} J/mol, tolerance={tolerance:e} J/mol",
+        ph.computed_molar_enthalpy_j_per_mol - target,
+    );
     assert!((ph.temperature_k - t_k).abs() < 1e-6);
     let Pr76FlashPhaseState::TwoPhase(recovered) = ph.phase_state else {
         panic!("PH flash must recover both phases");

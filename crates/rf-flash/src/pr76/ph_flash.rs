@@ -19,6 +19,8 @@ use crate::FlashPhaseRegion;
 
 const PURE_SATURATION_BISECTION_ITERS: usize = 90;
 const PURE_ROOT_SEPARATION_TOLERANCE: f64 = 1e-6;
+// Unit energy budgets can require 1e-9 J/mol closure even for two-phase streams.
+const PH_INNER_FUGACITY_TOLERANCE: f64 = 1e-14;
 
 /// Configuration and tolerances for PR76 PH flash.
 #[derive(Debug, Clone, PartialEq)]
@@ -30,7 +32,8 @@ pub struct Pr76PhFlashOptions {
     pub max_outer_iterations: usize,
     /// Convergence tolerance on `|H_computed - H_target|` in `J / mol`.
     pub enthalpy_tolerance_j_per_mol: f64,
-    /// Bracket width tolerance on temperature in `K`.
+    /// Bracket width tolerance in `K`. For mixtures this triggers at most one
+    /// TP refinement within the iteration budget. Enthalpy closure is required.
     pub temperature_tolerance_k: f64,
 }
 
@@ -252,13 +255,15 @@ fn solve_multicomponent_ph(
     t_max: f64,
     options: &Pr76PhFlashOptions,
 ) -> RfResult<Pr76PhFlashResult> {
-    let eval_at = |t: f64| -> RfResult<(f64, Option<f64>, Option<f64>, Pr76TpFlashResult)> {
-        let tp = solve_pr76_tp_flash(model.eos(), t, pressure_pa, z, &options.tp_flash)?;
+    let eval_at = |t: f64, tp_options: &Pr76FlashOptions| -> RfResult<_> {
+        let tp = solve_pr76_tp_flash(model.eos(), t, pressure_pa, z, tp_options)?;
         let (h, h_l, h_v) = compute_tp_result_enthalpy(model, &tp)?;
         Ok((h, h_l, h_v, tp))
     };
 
-    let (h_low, hl_low, hv_low, tp_low) = eval_at(t_min)?;
+    // Preserve exact TP round trips at the caller's temperature bounds and
+    // validate the original TP options before tightening any interior trials.
+    let (h_low, hl_low, hv_low, tp_low) = eval_at(t_min, &options.tp_flash)?;
     let r_low = h_low - target_h;
     if r_low.abs() <= options.enthalpy_tolerance_j_per_mol {
         return Ok(finalize_ph_from_tp(
@@ -273,7 +278,7 @@ fn solve_multicomponent_ph(
         ));
     }
 
-    let (h_high, hl_high, hv_high, tp_high) = eval_at(t_max)?;
+    let (h_high, hl_high, hv_high, tp_high) = eval_at(t_max, &options.tp_flash)?;
     let r_high = h_high - target_h;
     if r_high.abs() <= options.enthalpy_tolerance_j_per_mol {
         return Ok(finalize_ph_from_tp(
@@ -295,12 +300,22 @@ fn solve_multicomponent_ph(
         .with_diagnostic_code("flash.pr76.ph_target_outside_domain"));
     }
 
+    let mut trial_options = options.tp_flash;
     let mut a = t_min;
     let mut b = t_max;
     let mut ra = r_low;
     let mut rb = r_high;
 
     for iter in 1..=options.max_outer_iterations {
+        // Phase-fraction noise can prevent energy closure in a narrow bracket.
+        // Refine TP only then: a changed phase split can shift the root outside
+        // this bracket, so search the original interval with the remaining budget.
+        if (b - a <= options.temperature_tolerance_k || a.next_up() >= b)
+            && trial_options.fugacity_tolerance > PH_INNER_FUGACITY_TOLERANCE
+        {
+            trial_options.fugacity_tolerance = PH_INNER_FUGACITY_TOLERANCE;
+            (a, b, ra, rb) = (t_min, t_max, r_low, r_high);
+        }
         let width = b - a;
         let secant = if (rb - ra).abs() > 1e-18 {
             a - ra * width / (rb - ra)
@@ -308,19 +323,26 @@ fn solve_multicomponent_ph(
             0.5 * (a + b)
         };
         let margin = 0.05 * width;
-        let t_mid = if iter % 3 != 0 && secant > a + margin && secant < b - margin {
+        let t_mid = if width > options.temperature_tolerance_k
+            && iter % 3 != 0
+            && secant > a + margin
+            && secant < b - margin
+        {
             secant
         } else {
             0.5 * (a + b)
         };
+        if t_mid <= a || t_mid >= b {
+            return Err(RfError::flash(format!(
+                "PR76 PH flash exhausted temperature resolution on [{a}, {b}] K with enthalpy residuals [{ra:e}, {rb:e}] J/mol"
+            ))
+            .with_diagnostic_code("flash.pr76.ph_not_converged"));
+        }
 
-        let (h_mid, hl_mid, hv_mid, tp_mid) = eval_at(t_mid)?;
+        let (h_mid, hl_mid, hv_mid, tp_mid) = eval_at(t_mid, &trial_options)?;
         let r_mid = h_mid - target_h;
 
-        if (r_mid.abs() <= options.enthalpy_tolerance_j_per_mol
-            || (b - a) <= options.temperature_tolerance_k)
-            && r_mid.abs() <= options.enthalpy_tolerance_j_per_mol * 10.0
-        {
+        if r_mid.abs() <= options.enthalpy_tolerance_j_per_mol {
             return Ok(finalize_ph_from_tp(
                 t_mid,
                 pressure_pa,

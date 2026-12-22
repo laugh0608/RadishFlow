@@ -160,6 +160,41 @@ fn binary_tp_to_ph_round_trip_recovers_temperature_phase_and_energy_across_all_r
 }
 
 #[test]
+fn narrow_binary_ph_bracket_cannot_substitute_for_enthalpy_closure() {
+    let model = binary_enthalpy_model();
+    let z = [0.45, 0.55];
+    let p = 500_000.0;
+    let mut options = Pr76PhFlashOptions {
+        temperature_bounds_k: Some(410.0..=410.005),
+        temperature_tolerance_k: 0.01,
+        max_outer_iterations: 1,
+        ..Default::default()
+    };
+    let enthalpy = |t| {
+        evaluate_pr76_mixture_enthalpy_at_tp(&model, t, p, &z, &options.tp_flash)
+            .unwrap()
+            .computed_molar_enthalpy_j_per_mol
+    };
+    // The first trial bisects the interval. Curvature leaves a small but
+    // measurable energy imbalance even though the temperature bracket is narrow.
+    let target = 0.5 * (enthalpy(410.0) + enthalpy(410.005));
+    let gap = (enthalpy(410.0025) - target).abs();
+    assert!(gap > options.enthalpy_tolerance_j_per_mol);
+    assert!(gap < 10.0 * options.enthalpy_tolerance_j_per_mol);
+
+    let error = solve_pr76_ph_flash(&model, p, target, &z, &options)
+        .expect_err("one trial cannot close the enthalpy balance");
+    assert_eq!(
+        error.context().diagnostic_code(),
+        Some("flash.pr76.ph_not_converged")
+    );
+    options.max_outer_iterations = Pr76PhFlashOptions::default().max_outer_iterations;
+    let result = solve_pr76_ph_flash(&model, p, target, &z, &options).unwrap();
+    assert!(result.outer_iterations > 1);
+    assert!(result.enthalpy_residual_j_per_mol.abs() <= options.enthalpy_tolerance_j_per_mol);
+}
+
+#[test]
 fn binary_gas_heating_and_finite_throttling_match_pressure_integrals_of_volume() {
     let model = binary_enthalpy_model_at(300.0);
     let z = [0.65, 0.35];
