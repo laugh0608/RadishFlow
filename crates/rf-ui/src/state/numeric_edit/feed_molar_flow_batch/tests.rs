@@ -51,6 +51,37 @@ fn flows(app: &AppState) -> [f64; 2] {
 }
 
 #[test]
+fn watch_eligibility_matches_live_batch_checks_without_reading_values() {
+    let (mut app, ids) = setup();
+    let workspace = &mut app.workspace;
+    let feed = workspace.watch_reference(ids[0].clone()).unwrap();
+    for id in [
+        VariableId {
+            section: VariableSection::Results,
+            ..ids[0].clone()
+        },
+        VariableId {
+            field: VariableField::Temperature,
+            ..ids[0].clone()
+        },
+    ] {
+        workspace
+            .edit_variable_watch_list(&VariableWatchCommand::Add(id.clone()))
+            .unwrap();
+        let reference = workspace.watch_reference(id.clone()).unwrap();
+        assert!(!workspace.supports_feed_molar_flow_batch_reference(&reference));
+        assert!(!workspace.supports_feed_molar_flow_batch_item(&id));
+    }
+    assert!(workspace.supports_feed_molar_flow_batch_reference(&feed));
+    workspace
+        .edit_variable_watch_list(&VariableWatchCommand::Remove(feed.to_string()))
+        .unwrap();
+    assert!(feed.resolve(workspace).is_ok());
+    assert!(!workspace.supports_feed_molar_flow_batch_reference(&feed));
+    assert!(!workspace.supports_feed_molar_flow_batch_item(&ids[0]));
+}
+
+#[test]
 fn invalid_draft_rejects_every_item_and_valid_batch_is_one_edit_and_undo() {
     let (mut app, ids) = setup();
     let batch = &ids[..2];

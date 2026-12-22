@@ -1,12 +1,12 @@
 use super::{ObjectId, VariableDescriptor, VariableField, VariableId, VariableSection};
-use crate::{
-    WorkspaceState,
-    project_query::{
-        ProjectField, ProjectFieldValue, ProjectObjectId, ProjectObjectRef, ProjectQuery,
-    },
-};
+use crate::{WorkspaceState, project_query::ProjectQuery};
+use rf_app::variable_reference::{CreationRequirement, ReferenceTargetError};
 use rf_types::ObjectCreationId;
-use std::{fmt, str::FromStr};
+use std::{
+    collections::{HashMap, hash_map::Entry},
+    fmt,
+    str::FromStr,
+};
 
 const FIELDS: &[(&str, VariableField)] = &[
     ("name", VariableField::Name),
@@ -40,35 +40,51 @@ pub enum VariableReferenceError {
     FieldMissing,
 }
 
+impl From<ReferenceTargetError> for VariableReferenceError {
+    fn from(error: ReferenceTargetError) -> Self {
+        match error {
+            ReferenceTargetError::UnsupportedField => Self::UnsupportedField,
+            ReferenceTargetError::DifferentDocument => Self::DifferentDocument,
+            ReferenceTargetError::IdentitiesUnavailable => Self::IdentitiesUnavailable,
+            ReferenceTargetError::ObjectMissing => Self::ObjectMissing,
+            ReferenceTargetError::ObjectNotSaved => Self::ObjectNotSaved,
+            ReferenceTargetError::ObjectRecreated => Self::ObjectRecreated,
+        }
+    }
+}
+
 impl StableVariableReference {
     pub(super) fn for_current_variable(
         workspace: &WorkspaceState,
         variable: VariableId,
     ) -> Result<Self, VariableReferenceError> {
-        check_target(workspace, &variable)?;
-        let creation = workspace
-            .object_creation_id(&variable.object)
-            .ok_or(VariableReferenceError::ObjectMissing)?
-            .clone();
-        read_field(workspace, &variable)?;
-        Ok(Self { variable, creation })
-    }
-
-    pub fn variable(&self) -> &VariableId {
-        &self.variable
+        Self::bind(workspace, variable, CreationRequirement::Current)
     }
 
     pub fn for_saved_variable(
         workspace: &WorkspaceState,
         variable: VariableId,
     ) -> Result<Self, VariableReferenceError> {
-        check_target(workspace, &variable)?;
+        Self::bind(workspace, variable, CreationRequirement::Saved)
+    }
+
+    fn bind(
+        workspace: &WorkspaceState,
+        variable: VariableId,
+        requirement: CreationRequirement<'_>,
+    ) -> Result<Self, VariableReferenceError> {
         let creation = workspace
-            .saved_object_creation_id(&variable.object)
-            .ok_or(VariableReferenceError::ObjectNotSaved)?
-            .clone();
+            .variable_reference_query()
+            .check_target(&variable, requirement)?;
         read_field(workspace, &variable)?;
-        Ok(Self { variable, creation })
+        Ok(Self {
+            variable,
+            creation: creation.clone(),
+        })
+    }
+
+    pub fn variable(&self) -> &VariableId {
+        &self.variable
     }
 
     pub fn resolve(
@@ -83,71 +99,74 @@ impl StableVariableReference {
         &self,
         workspace: &WorkspaceState,
     ) -> Result<VariableDescriptor, VariableReferenceError> {
-        check_target(workspace, &self.variable)?;
-        if workspace.object_creation_id(&self.variable.object) != Some(&self.creation) {
-            return Err(VariableReferenceError::ObjectRecreated);
-        }
+        self.check_identity(workspace)?;
         read_field(workspace, &self.variable)
     }
 
+    pub(crate) fn check_identity(
+        &self,
+        workspace: &WorkspaceState,
+    ) -> Result<(), VariableReferenceError> {
+        workspace
+            .variable_reference_query()
+            .check_target(&self.variable, CreationRequirement::Matches(&self.creation))?;
+        Ok(())
+    }
+
     pub fn supports(variable: &VariableId) -> bool {
-        use VariableField::*;
-        use VariableSection::*;
-        matches!(
-            (&variable.object, variable.section, &variable.field),
-            (
-                ObjectId::Unit(_),
-                Inputs,
-                Name | OutletTemperature | OutletPressure | OutletASplitFraction
-            ) | (ObjectId::Stream(_), Inputs, Name)
-                | (ObjectId::Stream(_), _, Temperature | Pressure | MolarFlow)
-        )
+        variable.supports_stable_reference()
     }
-}
-
-fn object_ref(variable: &VariableId) -> ProjectObjectRef {
-    ProjectObjectRef {
-        document: variable.document.clone(),
-        object: ProjectObjectId::Flow(variable.object.clone()),
-    }
-}
-
-fn check_target(
-    workspace: &WorkspaceState,
-    variable: &VariableId,
-) -> Result<(), VariableReferenceError> {
-    if !StableVariableReference::supports(variable) {
-        return Err(VariableReferenceError::UnsupportedField);
-    }
-    if variable.document != workspace.document.metadata.document_id {
-        return Err(VariableReferenceError::DifferentDocument);
-    }
-    if !workspace.object_identities_enabled() {
-        return Err(VariableReferenceError::IdentitiesUnavailable);
-    }
-    ProjectQuery::new(workspace)
-        .record(&object_ref(variable))
-        .map_err(|_| VariableReferenceError::ObjectMissing)?;
-    Ok(())
 }
 
 fn read_field(
     workspace: &WorkspaceState,
     variable: &VariableId,
 ) -> Result<VariableDescriptor, VariableReferenceError> {
-    let descriptor = ProjectQuery::new(workspace)
-        .read_field(
-            &object_ref(variable),
-            &ProjectField::Flow {
-                section: variable.section,
-                field: variable.field.clone(),
-            },
-        )
-        .map_err(|_| VariableReferenceError::FieldMissing)?;
-    let ProjectFieldValue::Flow(field) = descriptor.value else {
-        unreachable!("flow field query returned an engineering field")
-    };
-    Ok(field)
+    ProjectQuery::new(workspace)
+        .flow_variables()
+        .read(variable)
+        .map_err(|_| VariableReferenceError::FieldMissing)
+}
+
+/// One immutable workspace borrow bounds reuse to a single render or query.
+/// Never retain the results in a view model or share them between requests.
+pub struct StableVariableReads<'a> {
+    workspace: &'a WorkspaceState,
+    fields: HashMap<ObjectId, Box<[VariableDescriptor]>>,
+}
+
+impl<'a> StableVariableReads<'a> {
+    pub fn new(workspace: &'a WorkspaceState) -> Self {
+        Self {
+            workspace,
+            fields: HashMap::new(),
+        }
+    }
+
+    pub fn read(
+        &mut self,
+        reference: &StableVariableReference,
+    ) -> Result<&VariableDescriptor, VariableReferenceError> {
+        // A previously read live object must not make a foreign or old reference valid.
+        reference.check_identity(self.workspace)?;
+        let id = reference.variable();
+        let fields = match self.fields.entry(id.object.clone()) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                let rows = ProjectQuery::new(self.workspace)
+                    .flow_variables()
+                    .selected_variables(&id.object, |section, field| {
+                        field.supports_stable_reference(&id.object, section)
+                    })
+                    .map_err(|_| VariableReferenceError::ObjectMissing)?;
+                entry.insert(rows.into_boxed_slice())
+            }
+        };
+        fields
+            .iter()
+            .find(|field| &field.id == id)
+            .ok_or(VariableReferenceError::FieldMissing)
+    }
 }
 
 impl fmt::Display for StableVariableReference {
@@ -307,6 +326,47 @@ mod tests {
         let prepared = app.workspace.prepare_object_identities().unwrap();
         app.workspace.install_saved_object_identities(prepared);
         app
+    }
+
+    #[test]
+    fn repeated_reads_share_fields_but_never_skip_identity_or_section_checks() {
+        let app = initialized("doc", "stream");
+        let workspace = &app.workspace;
+        let reference = workspace
+            .watch_reference(VariableId {
+                document: "doc".into(),
+                object: ObjectId::Stream("stream".into()),
+                section: VariableSection::Inputs,
+                field: VariableField::Temperature,
+            })
+            .unwrap();
+        let mut stale = reference.clone();
+        stale.creation = ObjectCreationId::from_random_bytes([7; 16]);
+        let mut foreign = reference.clone();
+        foreign.variable.document = "foreign".into();
+        let mut reads = StableVariableReads::new(workspace);
+        assert_eq!(
+            reads.read(&stale),
+            Err(VariableReferenceError::ObjectRecreated)
+        );
+        assert!(reads.fields.is_empty());
+        let first = reads.read(&reference).unwrap() as *const _;
+        assert_eq!(
+            reads.read(&foreign),
+            Err(VariableReferenceError::DifferentDocument)
+        );
+        assert_eq!(
+            reads.read(&stale),
+            Err(VariableReferenceError::ObjectRecreated)
+        );
+        let mut result = reference.clone();
+        result.variable.section = VariableSection::Results;
+        assert_eq!(
+            reads.read(&result).unwrap(),
+            &result.read(workspace).unwrap()
+        );
+        assert_eq!(reads.fields.len(), 1);
+        assert!(std::ptr::eq(first, reads.read(&reference).unwrap()));
     }
 
     #[test]

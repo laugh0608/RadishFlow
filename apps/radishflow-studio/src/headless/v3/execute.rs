@@ -1,4 +1,4 @@
-use super::super::{v9, v10, v11, v12, v13, v14, v15, v16};
+use super::super::{v9, v10, v11, v12, v13, v14, v15, v16, v17};
 use super::{
     actions::*,
     confirmation::Aliases,
@@ -25,11 +25,12 @@ pub fn file(path: &Path, response: &mut Response) -> Result<(), Failure> {
             | v14::VERSION
             | v15::VERSION
             | v16::VERSION
+            | v17::VERSION
     ) {
         return Err(Failure::new(
             Stage::Request,
             Code::UnsupportedVersion,
-            "execute requires schema_version 3 through 7 or 9 through 16",
+            "execute requires schema_version 3 through 7 or 9 through 17",
         ));
     }
     response.schema_version = version;
@@ -49,6 +50,7 @@ pub fn file(path: &Path, response: &mut Response) -> Result<(), Failure> {
         v14::VERSION => v14::execute_file(path, &bytes, response),
         v15::VERSION => v15::execute_file(path, &bytes, response),
         v16::VERSION => super::super::planned::execute_file::<v16::Plan>(path, &bytes, response),
+        v17::VERSION => v17::execute_file(path, &bytes, response),
         _ => unreachable!("validated execute version"),
     }
 }
@@ -135,7 +137,22 @@ fn execute_v3(path: &Path, bytes: &[u8], response: &mut Response) -> Result<(), 
             }
         },
     );
+    // v3 publishes the same flow projection in the receipt and in results
+    // queries. Resolve it once, after all steps, while the workspace is read-only.
+    let current = std::cell::OnceCell::new();
     for q in &request.queries {
+        if matches!(q.query, QueryKind::Results { scope: Scope::Flow })
+            && let Some(receipt) = current.get_or_init(|| {
+                current_flow_receipt(&app, &executions, &request.steps, &response.steps)
+            })
+        {
+            response.queries.push(QueryReply {
+                id: q.id.clone(),
+                value: Some(QueryValue::StepResult(receipt.clone())),
+                error: None,
+            });
+            continue;
+        }
         query::push_reply(
             &q.id,
             query::editable(&app, &q.query, &refs, &executions),
@@ -144,6 +161,26 @@ fn execute_v3(path: &Path, bytes: &[u8], response: &mut Response) -> Result<(), 
     }
     Ok(())
 }
+
+fn current_flow_receipt(
+    app: &rf_ui::AppState,
+    executions: &Executions,
+    steps: &[Step],
+    receipts: &StepReceipts,
+) -> Option<FlowReceipt> {
+    let rf_ui::result_query::FlowResultView::Current { origin, .. } = app.workspace.flow_result()
+    else {
+        return None;
+    };
+    let run = origin.execution()?;
+    let id = executions.step(&crate::StudioRunId::Flow(run.run_id.clone()))?;
+    // The engine publishes an ordered prefix, with one receipt per attempted step.
+    let index = steps
+        .iter()
+        .position(|step| step.id == id && matches!(step.action, Action::RunFlow { .. }))?;
+    receipts.flow_result(index)
+}
+
 pub(in crate::headless) fn step_action(
     app: &mut rf_ui::AppState,
     step: &Step,

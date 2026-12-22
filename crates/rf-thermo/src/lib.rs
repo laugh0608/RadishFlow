@@ -1,5 +1,6 @@
 use rf_types::{ComponentId, PhaseLabel, RfError, RfResult};
 
+pub mod pr76;
 mod sensible_enthalpy;
 pub use sensible_enthalpy::SensibleEnthalpyModel;
 

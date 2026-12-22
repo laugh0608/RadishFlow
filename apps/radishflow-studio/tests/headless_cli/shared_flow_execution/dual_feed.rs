@@ -1,35 +1,45 @@
+use super::v4_streams::{self, run_flow_step};
 use super::*;
-use rf_ui::project_query::{ProjectFieldValue, ProjectObjectId, ProjectQuery};
+use rf_ui::project_query::ProjectQuery;
 use rf_ui::result_query::{FlowResultUnavailable, FlowResultView};
 use rf_ui::variable_browser::{
-    ObjectId, ValueSource, ValueState, VariableBrowser, VariableDescriptor, VariableField,
-    VariableSection, VariableValue,
+    ObjectId, ValueSource, ValueState, VariableBrowser, VariableField, VariableSection,
+    VariableValue,
 };
+
+#[path = "dual_feed/rejected_writes.rs"]
+mod rejected_writes;
 
 const SAVED: &[u8] = include_bytes!("../../fixtures/dual-feed-r2.rfproj.json");
 const DOCUMENT: &str = "example-feed-mixer-flash-binary-hydrocarbon";
+const RESULT_FIELD_COUNT: usize = 45;
 
-const STREAMS: [&str; 3] = ["stream-feed-a", "stream-feed-b", "stream-mix-out"];
+const STREAMS: [&str; 5] = [
+    "stream-feed-a",
+    "stream-feed-b",
+    "stream-mix-out",
+    "stream-vapor",
+    "stream-liquid",
+];
 
 fn assert_stream_queries(app: &AppState, reply: &Value) {
-    let before = app.clone();
-    let browser = VariableBrowser::from_workspace(&app.workspace);
-    let project = ProjectQuery::new(&app.workspace);
-    for (index, id) in STREAMS.iter().copied().enumerate() {
-        let object = ObjectId::Stream(id.into());
+    let feed_b =
+        app.workspace.document.flowsheet.streams[&"stream-feed-b".into()].total_molar_flow_mol_s;
+    let current = latest_snapshot(&app.workspace).is_some();
+    let count = v4_streams::check_streams(app, reply, &STREAMS, |id, rows| {
         let stream = &app.workspace.document.flowsheet.streams[&id.into()];
-        let rows = browser.variables(&object).unwrap();
-        let reference = project.reference(ProjectObjectId::Flow(object));
-        let fields = project.fields(&reference).unwrap();
-        let cli = reply["queries"][index + 1]["value"].as_array().unwrap();
-        assert_eq!(rows.len(), fields.len());
-        assert_eq!(rows.len(), cli.len());
-        let template = id == "stream-mix-out";
-        // The outlet template is 0 mol/s even when the mixer produces 5 mol/s.
+        let (template, solved_flow) = match id {
+            "stream-feed-a" => (false, 2.0),
+            "stream-feed-b" => (false, feed_b),
+            "stream-mix-out" | "stream-vapor" => (true, 2.0 + feed_b),
+            "stream-liquid" => (true, 0.0),
+            _ => unreachable!(),
+        };
+        // All three outlet templates stay at zero regardless of the solved flows.
         for (offset, expected) in [
             Some(300.),
             Some(650_000.),
-            Some([2., 3., 0.][index]),
+            Some(if template { 0.0 } else { solved_flow }),
             stream.overall_mole_fractions.get(&"ethane".into()).copied(),
             stream
                 .overall_mole_fractions
@@ -59,153 +69,116 @@ fn assert_stream_queries(app: &AppState, reply: &Value) {
                 }
             );
         }
-        for ((row, field), json) in rows.iter().zip(&fields).zip(cli) {
-            let ProjectFieldValue::Flow(value) = &field.value else {
-                panic!("expected a flow variable")
-            };
-            assert_eq!(value, row);
-            let single = project.read_field(&reference, &field.field).unwrap();
-            let ProjectFieldValue::Flow(single) = single.value else {
-                panic!("expected a flow variable")
-            };
-            assert_eq!(&single, row);
-            assert_cli_variable(id, row, &json["variable"]);
-            if row.id.section == VariableSection::Results {
-                if app.workspace.flow_result().current_snapshot().is_none() {
-                    assert_eq!(row.state, ValueState::Missing);
-                    assert_eq!(row.source, ValueSource::NoResult);
-                    assert_eq!(row.value, None);
-                } else if row.id.field == VariableField::MolarFlow {
-                    assert_eq!(row.value, Some(VariableValue::Number([2., 3., 5.][index])));
-                }
-            }
+        if current {
+            let flow = rows
+                .iter()
+                .find(|row| {
+                    row.id.section == VariableSection::Results
+                        && row.id.field == VariableField::MolarFlow
+                })
+                .unwrap();
+            assert_eq!(flow.value, Some(VariableValue::Number(solved_flow)));
         }
+    });
+    if current || rf_ui::stale_snapshot(&app.workspace).is_some() {
+        assert_eq!(count, RESULT_FIELD_COUNT);
     }
-    assert_eq!(app, &before);
 }
 
-fn assert_cli_variable(id: &str, row: &VariableDescriptor, wire: &Value) {
-    assert_eq!(wire["target"]["object"]["stream"], id);
-    let section = match row.id.section {
-        VariableSection::Inputs => "inputs",
-        VariableSection::Results => "results",
-    };
-    assert_eq!(wire["target"]["section"], section);
-    let state = match row.state {
-        ValueState::Valid => "valid",
-        ValueState::Unspecified => "unspecified",
-        ValueState::Missing => "missing",
-        other => panic!("unexpected state in a fresh process: {other:?}"),
-    };
-    assert_eq!(wire["state"], state);
-
-    assert_eq!(wire["unit"], row.unit_symbol());
-    assert_eq!(wire["writable"], row.write_via.is_some());
-    match row.source {
-        ValueSource::DocumentInput => assert_eq!(wire["source"]["kind"], "document_input"),
-        ValueSource::StreamTemplate => {
-            assert_eq!(wire["source"]["kind"], "stream_template")
-        }
-        ValueSource::NoResult => assert_eq!(wire["source"]["kind"], "no_result"),
-        ValueSource::SolveResult {
-            revision, sequence, ..
-        } => {
-            assert_eq!(wire["source"]["kind"], "solve_result");
-            assert_eq!(wire["source"]["revision"], revision);
-            assert_eq!(wire["source"]["sequence"], sequence);
-        }
-    }
-    match &row.value {
-        Some(VariableValue::Number(value)) => assert_si_value(wire["value"].as_f64(), Some(*value)),
-        Some(VariableValue::Text(text)) => assert_eq!(wire["value"], text.as_str()),
-        None => assert!(wire["value"].is_null()),
-    }
+fn run_request(project: &str, revision: u64, digest: &str) -> Value {
+    let queries = v4_streams::stream_queries(&STREAMS);
+    json!({
+        "schema_version": 4, "project": project, "queries": queries,
+        "expected_project": {"document_id": DOCUMENT, "file_sha256": digest},
+        "flow_resources": {"cache_root": "cache", "auth_cache_index": "index.json",
+                           "package": {"kind": "preferred"}},
+        "steps": [run_flow_step("solve", revision)]
+    })
 }
 
 // Each v3() invocation starts an independent CLI process and checks the directory inventory.
-fn compare_saved_project(f: &Fixture, revision: u64, exit_code: i32) -> (AppState, Value) {
-    let path = f.root.join(PROJECT);
+fn compare_saved_project(
+    f: &Fixture,
+    owner: &mut WorkspaceRunOwner,
+    project: &str,
+    revision: u64,
+    exit_code: i32,
+) -> (AppState, Value) {
+    let path = f.root.join(project);
     let bytes = fs::read(&path).unwrap();
     let digest = rf_store::sha256_hex(&bytes);
-    let mut queries = vec![json!({"id": "result", "query": {"kind": "results", "scope": "flow"}})];
-    queries.extend(
-        STREAMS.map(
-            |id| json!({"id": id, "query": {"kind": "fields", "target": {"stream":{"id":id}}}}),
-        ),
-    );
-    let query = json!({"schema_version": 4, "project": PROJECT, "queries": queries});
-    let cold_query = || {
-        let (code, reply) = f.v3("query", &query);
-        assert_eq!(code, 0, "{reply}");
+    let request = run_request(project, revision, &digest);
+    let query = json!({"schema_version": 4, "project": project, "queries": request["queries"]});
+    let assert_project = |reply: &Value| {
         assert_eq!(reply["schema_version"], 4);
         assert_eq!(reply["project"]["document_id"], DOCUMENT);
         assert_eq!(reply["project"]["project_schema_version"], 2);
         assert_eq!(reply["project"]["file_sha256"], digest);
         assert_eq!(reply["project"]["flow_revision"], revision);
+        let plan = reply["queries"].as_array().unwrap().last().unwrap();
+        assert_eq!(plan["id"], "plan");
+        assert_eq!(plan["value"]["plan_revision"], 0);
+    };
+    let cold_query = || {
+        let (code, reply) = f.v3("query", &query);
+        assert_eq!(code, 0, "{reply}");
+        assert_project(&reply);
         let flow = &reply["queries"][0]["value"];
         assert_eq!(flow["status"], "missing");
         assert!(flow.get("fields").is_none());
-        assert_stream_queries(&load_project_app_state(&path).unwrap(), &reply);
+        let app = load_project_app_state(&path).unwrap();
+        assert!(app.workspace.solve_session.latest_diagnostic.is_none());
+        assert!(app.workspace.snapshot_history.is_empty());
+        assert!(matches!(
+            app.workspace.flow_result(),
+            FlowResultView::Missing {
+                reason: FlowResultUnavailable::NoResult
+            }
+        ));
+        assert_stream_queries(&app, &reply);
+        (app, reply)
     };
-    cold_query();
-    let app = run_studio(f);
+    let (mut app, initial) = cold_query();
+    let completion = run_studio_worker(f, owner, &mut app);
     assert_eq!(fs::read(&path).unwrap(), bytes);
-    let request = json!({
-        "schema_version": 4, "project": PROJECT, "queries": query["queries"],
-        "expected_project": {"document_id": DOCUMENT, "file_sha256": digest},
-        "flow_resources": {"cache_root": "cache", "auth_cache_index": "index.json",
-                           "package": {"kind": "preferred"}},
-        "steps": [{"id": "solve", "action": {"kind": "run_flow",
-                   "expected_revision": revision, "expected_plan_revision": 0}}]
-    });
     let (code, reply) = f.v3("execute", &request);
     assert_eq!(code, exit_code, "{}", reply["error"]);
-    assert_eq!(reply["schema_version"], 4);
-    let flow = &reply["queries"][0]["value"];
-    assert_eq!(flow, &reply["steps"][0]["result"]);
-    assert_stream_queries(&app, &reply);
-    assert_eq!(flow["origin"]["document_id"], DOCUMENT);
-    assert_eq!(flow["origin"]["revision"], revision);
-    let cli = &flow["origin"]["execution"];
-    assert_eq!(cli["step"], "solve");
-    let before = app.clone();
-    for _ in 0..2 {
-        let origin = match app.workspace.flow_result() {
-            FlowResultView::Current { origin, .. } if exit_code == 0 => origin,
-            FlowResultView::Failed { diagnostic, origin } if exit_code == 4 => {
-                assert_eq!(
-                    Some(diagnostic),
-                    app.workspace.solve_session.latest_diagnostic.as_ref()
-                );
-                origin
-            }
-            other => panic!("unexpected Studio result: {other:?}"),
-        };
-        let execution = origin.execution().unwrap();
-        assert_eq!(
-            cli["plan"]["configuration_sha256"],
-            execution.plan.as_ref().unwrap().configuration_sha256
-        );
-        assert_eq!(
-            cli["package"]["payload_fingerprint"],
-            execution.package.as_ref().unwrap().payload_fingerprint
-        );
-    }
-    assert_eq!(app, before);
-    cold_query();
+    assert_project(&reply);
+    assert_run_receipt(&app, &completion, &reply, "solve", code);
+    assert_eq!(cold_query().1, initial);
     assert_eq!(fs::read(path).unwrap(), bytes);
-    (app, flow.clone())
+    (app, reply["queries"][0]["value"].clone())
 }
 
-#[test]
-fn dual_feed_reopen_matches_studio_and_cli_v4_without_persisting_results() {
-    let f = Fixture::new();
-    fs::write(f.root.join(PROJECT), SAVED).unwrap();
-    let (app, result) = compare_saved_project(&f, 2, 0);
+fn assert_run_receipt(
+    app: &AppState,
+    completion: &WorkspaceRunSummary,
+    reply: &Value,
+    id: &str,
+    code: i32,
+) {
+    v4_streams::assert_run_receipt(app, completion, reply, id, code);
+    assert_stream_queries(app, reply);
+}
+
+fn assert_dual_feed_balance(
+    app: &AppState,
+    result: &Value,
+    feed_b: f64,
+    revision: u64,
+    sequence: u64,
+) {
     let Some(FlowResultRecord::Acyclic(studio)) = latest_snapshot(&app.workspace) else {
         panic!("expected current dual-feed snapshot");
     };
-    assert_eq!((studio.document_revision, studio.sequence), (2, 1));
+    assert_eq!(
+        (studio.document_revision, studio.sequence),
+        (revision, sequence)
+    );
+    assert_eq!(
+        app.workspace.solve_session.latest_diagnostic.as_ref(),
+        Some(&studio.summary)
+    );
     assert_eq!(
         studio
             .steps
@@ -218,15 +191,19 @@ fn dual_feed_reopen_matches_studio_and_cli_v4_without_persisting_results() {
     assert_eq!(cli["plan"]["method"], "radishflow.acyclic-sm/1");
     assert_eq!(cli["package"]["id"], PACKAGE);
     assert_eq!(studio.streams.len(), 5);
-    assert_eq!(result["fields"].as_array().unwrap().len(), 45);
-    assert_acyclic_fields(studio, &result, 1, Some("stream-liquid"));
+    assert_eq!(
+        result["fields"].as_array().unwrap().len(),
+        RESULT_FIELD_COUNT
+    );
+    assert_acyclic_fields(studio, result, sequence, Some("stream-liquid"));
 
     // Keep an independent expected balance even when both entry points use the same solver.
+    let total = 2.0 + feed_b;
     for (id, mol_s, methane, ethane) in [
         ("stream-feed-a", 2.0, 0.0, 1.0),
-        ("stream-feed-b", 3.0, 1.0, 0.0),
-        ("stream-mix-out", 5.0, 0.6, 0.4),
-        ("stream-vapor", 5.0, 0.6, 0.4),
+        ("stream-feed-b", feed_b, 1.0, 0.0),
+        ("stream-mix-out", total, feed_b / total, 2.0 / total),
+        ("stream-vapor", total, feed_b / total, 2.0 / total),
     ] {
         let stream = studio
             .streams
@@ -244,44 +221,152 @@ fn dual_feed_reopen_matches_studio_and_cli_v4_without_persisting_results() {
     }
 }
 
+fn assert_file_conflict(f: &Fixture, project: &str, previous: &[u8], current: &[u8]) {
+    let request = run_request(project, 2, &rf_store::sha256_hex(previous));
+    let (code, reply) = f.v3("execute", &request);
+    assert_eq!(code, 2, "{}", reply["error"]);
+    assert_eq!(reply["error"]["code"], "project_conflict");
+    assert_eq!(reply["project"]["document_id"], DOCUMENT);
+    assert_eq!(reply["project"]["flow_revision"], 2);
+    assert_eq!(
+        reply["project"]["file_sha256"],
+        rf_store::sha256_hex(current)
+    );
+    assert_eq!(reply["steps"], json!([]));
+    assert_eq!(reply["queries"], json!([]));
+}
+
+#[test]
+fn dual_feed_reopen_matches_studio_and_cli_v4_without_persisting_results() {
+    const OTHER: &str = "other.rfproj.json";
+    let f = Fixture::new();
+    fs::write(f.root.join(PROJECT), SAVED).unwrap();
+    let mut copy = rf_store::read_project_file(f.root.join(PROJECT)).unwrap();
+    copy.document
+        .flowsheet
+        .streams
+        .get_mut(&"stream-feed-b".into())
+        .unwrap()
+        .total_molar_flow_mol_s = 7.0;
+    rf_store::write_project_file(f.root.join(OTHER), &copy).unwrap();
+    let other_bytes = fs::read(f.root.join(OTHER)).unwrap();
+
+    // All three opens share the worker owner, but start with snapshot sequence 1.
+    let mut owner = WorkspaceRunOwner::new();
+    let (mut first, original) = compare_saved_project(&f, &mut owner, PROJECT, 2, 0);
+    assert_dual_feed_balance(&first, &original, 3.0, 2, 1);
+    let first_receipt = first.prepare_flow_run().into_receipt();
+
+    assert_file_conflict(&f, OTHER, SAVED, &other_bytes);
+    let (mut second, higher) = compare_saved_project(&f, &mut owner, OTHER, 2, 0);
+    assert_dual_feed_balance(&second, &higher, 7.0, 2, 1);
+    let second_receipt = second.prepare_flow_run().into_receipt();
+
+    assert_file_conflict(&f, PROJECT, &other_bytes, SAVED);
+    let (mut reopened, restored) = compare_saved_project(&f, &mut owner, PROJECT, 2, 0);
+    assert_dual_feed_balance(&reopened, &restored, 3.0, 2, 1);
+    assert_eq!(restored, original);
+    assert_eq!(owner.history().len(), 3);
+    for (index, run) in owner.history().iter().enumerate() {
+        for previous in owner.history().iter().take(index) {
+            assert_ne!(run.run_id, previous.run_id);
+            assert!(
+                !run.qualification
+                    .input
+                    .same_session(&previous.qualification.input)
+            );
+        }
+    }
+    assert!(owner.try_close().is_ok());
+
+    // Even the first file's original bytes and identical output cannot restore its session.
+    let before = reopened.clone();
+    for mut late in [first_receipt, second_receipt] {
+        assert_eq!(
+            reopened.accept_flow_run(&mut late),
+            FlowRunDisposition::Discarded(rf_ui::FlowRunDiscardReason::DifferentSession)
+        );
+        assert_eq!(reopened, before);
+    }
+    assert_eq!(fs::read(f.root.join(PROJECT)).unwrap(), SAVED);
+    assert_eq!(fs::read(f.root.join(OTHER)).unwrap(), other_bytes);
+}
+
+fn incomplete_feeds(revision: u64) -> Vec<u8> {
+    let mut project: Value = serde_json::from_slice(SAVED).unwrap();
+    project["document"]["revision"] = json!(revision);
+    let streams = &mut project["document"]["flowsheet"]["streams"];
+    if revision == 0 {
+        streams["stream-feed-a"]["overall_mole_fractions"] = json!({"ethane": 1.0});
+    }
+    streams["stream-feed-b"]["overall_mole_fractions"] = json!({"methane": 1.0});
+    serde_json::to_vec(&project).unwrap()
+}
+
+fn assert_failed_feed(app: &AppState, result: &Value, unit: &str, stream: &str) {
+    assert!(latest_snapshot(&app.workspace).is_none());
+    let diagnostic = app
+        .workspace
+        .solve_session
+        .latest_diagnostic
+        .as_ref()
+        .unwrap();
+    assert_eq!(
+        diagnostic.primary_code.as_deref(),
+        Some("solver.step.execution")
+    );
+    assert_eq!(diagnostic.related_unit_ids, [rf_types::UnitId::new(unit)]);
+    assert_eq!(
+        diagnostic.related_stream_ids,
+        [rf_types::StreamId::new(stream)]
+    );
+    assert_eq!(result["status"], "failed");
+    assert!(result.get("fields").is_none());
+    assert_eq!(result["diagnostic"]["code"], "solver.step.execution");
+    assert_eq!(result["diagnostic"]["unit_ids"], json!([unit]));
+    assert_eq!(result["diagnostic"]["stream_ids"], json!([stream]));
+}
+
 #[test]
 fn dual_feed_reopen_preserves_the_failed_feed_in_studio_and_cli_v4() {
     let f = Fixture::new();
+    let mut owner = WorkspaceRunOwner::new();
     for (revision, unit, stream) in [
         (0, "feed-a", "stream-feed-a"),
         (1, "feed-b", "stream-feed-b"),
     ] {
-        let mut project: Value = serde_json::from_slice(SAVED).unwrap();
-        project["document"]["revision"] = json!(revision);
-        let streams = &mut project["document"]["flowsheet"]["streams"];
-        if revision == 0 {
-            streams["stream-feed-a"]["overall_mole_fractions"] = json!({"ethane": 1.0});
-        }
-        streams["stream-feed-b"]["overall_mole_fractions"] = json!({"methane": 1.0});
-        fs::write(f.root.join(PROJECT), serde_json::to_vec(&project).unwrap()).unwrap();
-        let (app, result) = compare_saved_project(&f, revision, 4);
-        assert!(latest_snapshot(&app.workspace).is_none());
-        let diagnostic = app
-            .workspace
-            .solve_session
-            .latest_diagnostic
-            .as_ref()
-            .unwrap();
-        assert_eq!(
-            diagnostic.primary_code.as_deref(),
-            Some("solver.step.execution")
-        );
-        assert_eq!(diagnostic.related_unit_ids, [rf_types::UnitId::new(unit)]);
-        assert_eq!(
-            diagnostic.related_stream_ids,
-            [rf_types::StreamId::new(stream)]
-        );
-        assert_eq!(result["status"], "failed");
-        assert!(result.get("fields").is_none());
-        assert_eq!(result["diagnostic"]["code"], "solver.step.execution");
-        assert_eq!(result["diagnostic"]["unit_ids"], json!([unit]));
-        assert_eq!(result["diagnostic"]["stream_ids"], json!([stream]));
+        fs::write(f.root.join(PROJECT), incomplete_feeds(revision)).unwrap();
+        let (app, result) = compare_saved_project(&f, &mut owner, PROJECT, revision, 4);
+        assert_failed_feed(&app, &result, unit, stream);
     }
+    assert!(owner.try_close().is_ok());
+}
+
+#[test]
+fn dual_feed_same_path_replacement_clears_results_and_failure_at_the_same_revision() {
+    let f = Fixture::new();
+    let path = f.root.join(PROJECT);
+    let mut owner = WorkspaceRunOwner::new();
+    fs::write(&path, SAVED).unwrap();
+    let (first, original) = compare_saved_project(&f, &mut owner, PROJECT, 2, 0);
+
+    // Simulate an external replacement, keeping the path, document ID and revision.
+    let incomplete = incomplete_feeds(2);
+    fs::write(&path, &incomplete).unwrap();
+    assert_file_conflict(&f, PROJECT, SAVED, &incomplete);
+    let (failed, result) = compare_saved_project(&f, &mut owner, PROJECT, 2, 4);
+    assert_failed_feed(&failed, &result, "feed-b", "stream-feed-b");
+
+    fs::write(&path, SAVED).unwrap();
+    assert_file_conflict(&f, PROJECT, &incomplete, SAVED);
+    let (restored, result) = compare_saved_project(&f, &mut owner, PROJECT, 2, 0);
+    assert_eq!(
+        restored.workspace.solve_session.latest_diagnostic,
+        first.workspace.solve_session.latest_diagnostic
+    );
+    assert_dual_feed_balance(&restored, &result, 3.0, 2, 1);
+    assert_eq!(result, original);
+    assert!(owner.try_close().is_ok());
 }
 
 #[test]
@@ -319,7 +404,9 @@ fn dual_feed_input_transaction_and_history_are_local_to_the_open_session() {
 
     let mut late = app.prepare_flow_run().into_receipt();
     assert_eq!(fs::read(&path).unwrap(), SAVED);
-    let (mut reopened, _) = compare_saved_project(&f, 2, 0);
+    let mut owner = WorkspaceRunOwner::new();
+    let (mut reopened, _) = compare_saved_project(&f, &mut owner, PROJECT, 2, 0);
+    assert!(owner.try_close().is_ok());
     assert_eq!(flow(&reopened), (2, 2.0));
     assert!(reopened.workspace.command_history.is_empty());
     assert!(!original.matches(&reopened.workspace));
@@ -390,5 +477,139 @@ fn dual_feed_edit_keeps_only_the_original_provenance_until_rerun() {
         assert_eq!(stale.value, None);
     }
     assert_eq!(app, before);
+    assert_eq!(fs::read(&path).unwrap(), SAVED);
+}
+
+fn commit_feed_b(app: &mut AppState, flow: f64) -> Option<rf_ui::StreamInspectorDraftCommitResult> {
+    v4_streams::commit_molar_flow(app, "stream-feed-b", flow)
+}
+
+fn write_feed_b(id: &str, revision: u64, flow: f64) -> Value {
+    v4_streams::write_molar_flow(id, "stream-feed-b", revision, flow)
+}
+
+fn assert_unchanged_write(f: &Fixture, app: &AppState, request: &Value, reply: &Value) {
+    let revision = app.workspace.document.revision;
+    let flow =
+        app.workspace.document.flowsheet.streams[&"stream-feed-b".into()].total_molar_flow_mol_s;
+    let mut copy = app.clone();
+    assert!(commit_feed_b(&mut copy, flow).is_none());
+    assert_eq!(
+        copy.workspace.flow_execution_qualification(),
+        app.workspace.flow_execution_qualification()
+    );
+
+    let mut retry = request.clone();
+    retry["steps"]
+        .as_array_mut()
+        .unwrap()
+        .push(write_feed_b("same", revision, flow));
+    let (code, repeated) = f.v3("execute", &retry);
+    assert_eq!(code, 0, "{}", repeated["error"]);
+    let (write, earlier) = repeated["steps"].as_array().unwrap().split_last().unwrap();
+    assert_eq!(earlier, reply["steps"].as_array().unwrap());
+    assert_eq!(write["outcome"], "unchanged");
+    assert_eq!(write["before_revision"], revision);
+    assert_eq!(write["after_revision"], revision);
+    assert_eq!(repeated["queries"], reply["queries"]);
+    assert_stream_queries(&copy, &repeated);
+}
+
+fn assert_stale_after_write(
+    app: &AppState,
+    reply: &Value,
+    revision: u64,
+    previous: &WorkspaceRunSummary,
+) {
+    v4_streams::assert_stale_after_write(app, reply, revision, previous);
+    assert_stream_queries(app, reply);
+}
+
+#[test]
+fn dual_feed_v4_restoring_the_input_does_not_restore_the_first_run() {
+    check_feed_b_round_trip(Some("higher"));
+}
+
+#[test]
+fn dual_feed_v4_restoring_without_an_intermediate_solve_still_requires_a_rerun() {
+    check_feed_b_round_trip(None);
+}
+
+fn check_feed_b_round_trip(intermediate_solve: Option<&str>) {
+    let f = Fixture::new();
+    let path = f.root.join(PROJECT);
+    fs::write(&path, SAVED).unwrap();
+    let mut app = load_project_app_state(&path).unwrap();
+    let mut owner = WorkspaceRunOwner::new();
+    let digest = rf_store::sha256_hex(SAVED);
+    let mut request = run_request(PROJECT, 2, &digest);
+    request["steps"] = json!([]);
+    request["queries"].as_array_mut().unwrap().push(json!({
+        "id": "again", "query": {"kind": "results", "scope": "flow"}
+    }));
+
+    // Queries observe only the end of a request. Replay each longer prefix in
+    // a new process and require all earlier receipts to remain intact.
+    let mut receipts = Vec::new();
+    let mut execute_through = |step: Value, app: &AppState| {
+        request["steps"].as_array_mut().unwrap().push(step);
+        let (code, reply) = f.v3("execute", &request);
+        assert_eq!(code, 0, "{}", reply["error"]);
+        assert_eq!(reply["schema_version"], 4);
+        assert_eq!(reply["project"]["document_id"], DOCUMENT);
+        assert_eq!(reply["project"]["file_sha256"], digest);
+        assert_eq!(reply["project"]["flow_revision"], 2);
+        let (last, earlier) = reply["steps"].as_array().unwrap().split_last().unwrap();
+        assert_eq!(earlier, receipts);
+        receipts.push(last.clone());
+        let queries = reply["queries"].as_array().unwrap();
+        let (again, preceding) = queries.split_last().unwrap();
+        assert_eq!(again["id"], "again");
+        assert_eq!(again["value"], queries[0]["value"]);
+        let plan = preceding.last().unwrap();
+        assert_eq!(plan["id"], "plan");
+        assert_eq!(plan["value"]["plan_revision"], 0);
+        assert_eq!(plan["value"]["ready"], true);
+        assert_unchanged_write(&f, app, &request, &reply);
+        reply
+    };
+
+    let mut sequence = 0;
+    for (revision, feed_b, solve_id) in [
+        (2, 3.0, Some("initial")),
+        (3, 7.0, intermediate_solve),
+        (4, 3.0, Some("restored")),
+    ] {
+        if let Some(previous) = owner.history().back() {
+            assert_eq!(commit_feed_b(&mut app, feed_b).unwrap().revision, revision);
+            let write = write_feed_b(&format!("set_r{revision}"), revision - 1, feed_b);
+            let reply = execute_through(write, &app);
+            assert_stale_after_write(&app, &reply, revision, previous);
+        }
+        let Some(id) = solve_id else { continue };
+        sequence += 1;
+        let completion = run_studio_worker(&f, &mut owner, &mut app);
+        let reply = execute_through(run_flow_step(id, revision), &app);
+        assert_run_receipt(&app, &completion, &reply, id, 0);
+        assert_dual_feed_balance(
+            &app,
+            &reply["queries"][0]["value"],
+            feed_b,
+            revision,
+            sequence,
+        );
+    }
+    // Restoring the input reproduces the initial values, with new sources.
+    let initial = receipts[0]["result"]["fields"].as_array().unwrap();
+    let restored = receipts.last().unwrap()["result"]["fields"]
+        .as_array()
+        .unwrap();
+    for (first, last) in initial.iter().zip(restored) {
+        let mut expected = first.clone();
+        assert_ne!(first["variable"]["source"], last["variable"]["source"]);
+        expected["variable"]["source"] = last["variable"]["source"].clone();
+        assert_eq!(&expected, last);
+    }
+    assert!(owner.try_close().is_ok());
     assert_eq!(fs::read(&path).unwrap(), SAVED);
 }

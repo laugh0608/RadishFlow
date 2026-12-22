@@ -20,16 +20,14 @@
 - `property-packages/water-ethanol-lite-v1/manifest.json`
 - `property-packages/water-ethanol-lite-v1/payload.rfpkg`
 
-配套 flowsheet：
+PME 正向复验使用[水 / 乙醇 Feed → Heater](../flowsheets/capeopen-feed-heater-water-ethanol.rfproj.json)。宿主物性包和物料流均须对应 `water`、`ethanol` 两个组分。按实际工作区填写 UnitOp 参数，以下两个文件路径须替换成宿主可读的绝对路径。
 
-- `examples/flowsheets/feed-heater-flash-water-ethanol.rfproj.json`
+- `Flowsheet Json` 使用 `capeopen-feed-heater-water-ethanol.rfproj.json` 的压缩 JSON 文本
+- `Property Package Id` 使用 `water-ethanol-lite-v1`
+- `Property Package Manifest Path` 指向 [manifest.json](property-packages/water-ethanol-lite-v1/manifest.json)
+- `Property Package Payload Path` 指向 [payload.rfpkg](property-packages/water-ethanol-lite-v1/payload.rfpkg)
 
-PME 人工复验时，宿主 property package / material streams 应包含 `water` 与 `ethanol` 两个 compounds，并使用以下 UnitOp 参数：
-
-- `Flowsheet Json`: `examples/flowsheets/feed-heater-flash-water-ethanol.rfproj.json` 的压缩 JSON 文本
-- `Property Package Id`: `water-ethanol-lite-v1`
-- `Property Package Manifest Path`: `D:\Code\RadishFlow\examples\sample-components\property-packages\water-ethanol-lite-v1\manifest.json`
-- `Property Package Payload Path`: `D:\Code\RadishFlow\examples\sample-components\property-packages\water-ethanol-lite-v1\payload.rfpkg`
+[原水 / 乙醇 Flash](../flowsheets/feed-heater-flash-water-ethanol.rfproj.json) 有气液两个出口，现行 PMC 应在 `Validate()` 拒绝。新正例的 Windows x64 宿主复验仍待执行，操作与记录见[人工验证手册](../../docs/capeopen/pme-validation.md#单入口单出口复验矩阵)。
 
 用途：
 

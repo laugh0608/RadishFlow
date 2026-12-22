@@ -44,6 +44,23 @@ fn empty_project() -> Value {
     ))
     .unwrap()
 }
+
+#[test]
+fn v3_current_flow_query_reuses_the_run_receipt_before_serialization() {
+    let request = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/automation/bundled-tp-flash.request.json");
+    let mut response = Response::default();
+    execute::file(&request, &mut response).unwrap();
+    assert!(response.error.is_none());
+    assert!(matches!(
+        response.queries[0].value,
+        Some(QueryValue::StepResult(_))
+    ));
+    let wire = serde_json::to_value(&response).unwrap();
+    assert_eq!(wire["steps"][0]["result"]["status"], "current");
+    assert_eq!(wire["queries"][0]["value"], wire["steps"][0]["result"]);
+}
+
 fn equipment_project() -> Value {
     use rf_ui::engineering::editor::*;
     let root = empty_project();

@@ -1,8 +1,22 @@
+---
+maintenance: normative
+---
+
 # 专题文档模板
 
 更新时间：YYYY-MM-DD
 
 本模板是写作骨架，不代表已建立可执行专题或已获实施授权。按[组织规则](../development/agent-collaboration.md#三级规划与进度组织)选择大专题或子专题，删除不适用条目；小目标可合并章节，保留范围、失败行为、状态来源与验收。
+
+复制本模板时，用下列头部替换模板自身的头部，按[编写标准](../STANDARDS.md)选择维护方式。方案进度仅取受控值；`partial` 或 `blocked` 必须写明原因。`Active` 等旧标签不写入 YAML。下方正文分别说明方案、实施和验证范围。
+
+```yaml
+---
+maintenance: living
+status: partial
+statusNote: 首批输入已接通，保存重开仍待验收。
+---
+```
 
 ## 用途
 

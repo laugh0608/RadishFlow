@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # Agent 协作与执行规则
 
-更新时间：2026-12-13
+更新时间：2026-12-21
 
 用途：承接 `AGENTS.md` / `CLAUDE.md` 不适合在每次任务启动时全量加载的协作细则。
 
@@ -34,7 +38,18 @@
 | 执行 | 待开始、进行中、待验收、已完成；阻塞、暂停或取消另述原因和恢复条件 / 去向 |
 | 验证与交付事实 | 静态核查、本地测试、真实集成、目标平台验收、发布回执等分别说明范围，不能互相推导 |
 
-Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，新增或更新活跃范围时分别注明上述维度，不强制批量改写历史状态。待验收表示指定实现已交付而必需验收未齐；已完成必须绑定指定范围的标准与证据。长期子专题应写“第几期已完成、哪些仍待续”，不因首批完成而关闭整个能力。
+Draft / Active / Blocked / Done / Frozen / Backlog 沿用下表的历史语义，新增或更新活跃范围时分别注明上述维度，不强制批量改写历史状态。待验收表示指定实现已交付而必需验收未齐；已完成必须绑定指定范围的标准与证据。长期子专题应写“第几期已完成、哪些仍待续”，不因首批完成而关闭整个能力。
+
+| 标记 | 解释与完成边界 |
+| --- | --- |
+| Draft | 尚有待收敛设计；可能已有独立切片完成，须分别列出方案与执行事实 |
+| Active | 持续迭代的能力主线，不表示其全部范围已实现 |
+| Blocked | 指定范围受阻，记录原因与解除条件 |
+| Done | 指定版本 / 切片满足验收，不代表未来扩展或全部平台完成 |
+| Frozen | 已明确冻结，按原停止线处理，不能自动恢复实施 |
+| Backlog | 已登记但未纳入近期执行；规划存在不代表已获实施授权 |
+
+这些旧标记只帮助解读原始记录。新文档的维护类型、进度字段与验收事实分别表达，见[编写标准](../STANDARDS.md)。
 
 - 每项任务只维护一份状态。运行消息、单位和颜色沿用现有 requirements-traceability；其他切片沿用所属专题的实施表 / 章节或既有附属切片文档，具体归属登记在索引。需求状态与任务状态分别说明，并用既有 ID 关联。
 - 验收标准归正式专题 / 场景矩阵，实际结果归追踪表引用的周志或验收记录；没有独立追踪表时由子专题引用证据，不新增重复总账。
@@ -67,8 +82,8 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 
 ### 方案与批准
 
-- 用户未明确要求直接修改时，写代码前说明目标、边界、影响和验证方式，并等待批准。
-- 架构、规则、接口、依赖、运行时行为、阶段边界或验证基线的变化，即使用户要求修改，也应先说明可能影响并确认范围。
+- 审阅或诊断保持只读；需求明确且不触及架构、阶段边界、接口契约、安全、依赖或热力学/许可边界时直接实施。
+- 存在实质歧义或触及上述高风险边界时，先完成只读查证，再一次性集中说明目标、边界、影响与验证方式并等待确认。
 - 不同合理解释会造成明显不同的用户行为、数据模型、兼容边界或外部影响时，先澄清再修改。
 - 已批准方案出现实质性范围变化时，暂停扩张并重新确认，不把变化隐藏在实现细节中。
 
@@ -101,7 +116,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 - COM 注册或反注册、安装证书、写系统注册表等环境修改必须说明目标、风险和回滚方式。
 - `cargo add`、`cargo update`、`dotnet add package`、需要联网的 restore 等依赖操作必须说明包、版本及 lockfile 影响。
 - 打包、发布、安装和真实 PME / Windows smoke 必须说明产物、环境影响和验证边界。
-- 回灌推送、PR、合并和其他远端写入逐项核对目标。缺少推送授权时保留待回灌状态。
+- 用户可一次授权整条“精确提交 → 推 dev → PR → 合入 master/main → 快进回流 dev”原子流；未获整条授权时，回灌推送、PR、合并和其他远端写入分别核对目标，缺少推送授权时保留待回灌状态。
 - 授权只覆盖当前任务中已经说明的命令和范围；命令、依赖或影响发生实质变化时重新确认。
 
 ### 沙盒与真实环境
@@ -122,7 +137,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 | Agent 任务流程、授权和验证选择 | 本文档 |
 | 分支、PR、版本等重要治理决策 | `docs/adr/` 与对应架构文档 |
 | 当前结论的历史过程和验证证据 | `docs/devlogs/`、验收记录或 release 记录 |
-| 文档分类、索引、篇幅和维护方式 | `docs/README.md` |
+| 任务导航与编写规则 | [文档索引](../README.md)、[编写标准](../STANDARDS.md) |
 
 维护文档时遵循以下规则：
 
@@ -131,7 +146,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 - 架构、接口、项目格式、流程或阶段边界变化时，先更新对应专题，再同步当前状态摘要和周志。
 - 历史过程、命令输出和验证流水不堆入根入口或文档索引。
 - 每篇新增或大改文档在开头说明用途、读者和不包含内容。
-- 篇幅、拆分和索引规则以 `docs/README.md` 为准。
+- 篇幅、拆分、索引与 A / B / C 同步按[编写标准](../STANDARDS.md)。验收或进度变化先回填唯一状态来源，影响活跃范围才更新 current，图节点变化按[同步约定](#架构进度图同步)处理。
 
 ## 实现质量原则
 
@@ -162,7 +177,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 
 - 普通 `dev` 提交按受影响的行为选择定向测试。例如 Studio 流股比较改动先测比较视图、相关结果输出，再按交互变化做实窗验收。提交动作本身不触发全仓回归。
 - 同一批次可复用已通过且仍覆盖最终改动的验证。后续有代码变化或发现风险时补测受影响路径，只改文档时执行文档检查。阶段收口与跨模块改动按[当前验证基线](../status/current.md#当前验证基线)确定全仓检查时机。
-- 文档与治理改动至少检查协作文件同步、Markdown 相对链接、文本格式、文档体量和 `git diff --check`。仅修改文档时运行检查器即可；修改 `xtask` 或验证编排时再执行检查器自身测试。
+- 文档与治理改动至少检查根入口指针与体量、Markdown 相对链接、文本格式和 `git diff --check`。仅修改文档时运行检查器即可；修改 `xtask` 或验证编排时再执行检查器自身测试。
 - Rust 核心、公共模型、求解、存储或项目格式变化应执行相关测试；跨 crate 或阶段收口时回到正式 `check-repo` 入口。
 - `.NET 10` CAPE-OPEN 解决方案、native 装载和 PME smoke 按对应专题在合适环境验证，不用沙盒假阳性或假阴性替代最终结论。
 - 当前正式命令、阶段附加门禁和最近通过记录只在 `docs/status/current.md` 维护，不复制到根入口。
@@ -170,36 +185,24 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 
 ### 验证成本与唯一归属
 
-- 本地 `check-repo` 按治理、文本、格式、严格 Clippy、workspace 测试执行；Clippy 覆盖相同 workspace 的全部 targets，默认入口不再重复执行独立 `cargo check`。保留原默认 feature 与 doc-test 覆盖，不以 `--all-features` 代替不同配置。显式跳过 Clippy 时仍先执行 `cargo check`，但只能报告局部验证。
-- 正式脚本与 CI 的验证入口使用 `cargo run --locked --quiet --target-dir target/xtask -p xtask -- ...` 构建并启动检查工具；子命令仍在原 workspace target 中验证。直接调用 `check-repo` / `validate-workspace` 时也使用该独立目录，避免 Windows 锁定运行中的 `xtask.exe`，导致 workspace 集成测试重建该二进制时失败；不排除 `xtask` 或减少测试覆盖。
-- 入口报告各阶段通过 / 失败及耗时、调用总耗时；计时从 `xtask` 启动开始，不含最外层 Cargo 构建它的时间，也不把缓存下实测当作冷构建或 CI 承诺。中断不形成通过结论。
-- CI 中治理 / 文本 / 格式归 `Repo Hygiene`；各平台通过 `validate-workspace --skip-format` 运行自己的 Clippy 与测试。该命令是明确的组成部分，单独通过不代表完整仓库检查。
-- PR 选择与聚合由 `xtask` 维护。`dev` 按整个 merge-base 差异路由；稳定主线和手动 Release 仍完整验证。具体范围见 [ADR 0001](../adr/0001-branch-and-pr-governance.md)。不缓存验证结论、不增加自动重试或跨 revision 接续。
-- 测试数量不能代替成本和覆盖分析；先量化慢用例、fixture 与跨层断言的职责，再收敛确实冗余的组合。领域边界、存储恢复、互操作及真实进程契约不因瘦身而删除。
+- 本地 `check-repo` 按治理、文本、格式、严格 Clippy、workspace 测试执行，并通过 `target/xtask` 独立目录启动 `xtask`，避免 Windows 重建锁定；CI 中治理归 `Repo Hygiene`，各平台以 `validate-workspace --skip-format` 执行 Clippy 与测试。
+- `dev` PR 按 merge-base 差异路由，稳定主线与手动 Release 完整验证；不缓存结论、不自动重试，也不因测试瘦身删除领域或恢复契约。完整编排与耗时统计口径见 [工具链与验证细则](toolchain-and-validation.md#验证成本与唯一归属)。
 
 ### Rust 工具链与锁定依赖
 
-- `Cargo.toml` 的 workspace `rust-version` 声明仓库选择支持的最低 Rust 版本；它不是对“理论上最老能编译的版本”的探测结果。未在候选低版本运行完整验证前，不下调声明或承诺兼容。
-- `rust-toolchain.toml` 固定日常验证工具链到具体补丁版本；`PR Checks` 与 `Release Checks` 中所有 Rust setup 使用同一版本。当前数值和验证证据见 [当前状态](../status/current.md)。本机可用 `rustup show active-toolchain` 排查环境变量或目录 override，不能只凭配置文件判断实际运行版本。
-- 正式 Rust 构建、测试、clippy 和 CI 的 `xtask` 入口使用 `--locked`，锁文件需要变化时直接失败；该选项允许下载已有锁定版本，不等于离线。依赖缓存齐全时可设置 `CARGO_NET_OFFLINE=true` 复验。
-- `.github/workflows/rust-compatibility.yml` 仅由 `workflow_dispatch` 手动触发，在 Linux amd64 和 Windows 上运行浮动 `stable` 的 `check-repo`；job 显式设置 `RUSTUP_TOOLCHAIN=stable`，让子命令也使用待评估工具链。它不进入 `Candidate Quality`，不自动更新基线、依赖或产物。
-- 日常 PR 和发行前 Rust 检查使用 Linux amd64 与 Windows runner，另保留 Windows COM 与安装包作业。涉及 macOS 原生文件选择器、窗口接线或系统动态效果偏好时，在本机 macOS 复跑 `cargo test --locked --offline -p radishflow-studio studio_gui_shell::tests`。其他原生路径按相应专题补验，PR 记录宿主、提交和结果。需要核对 macOS 浮动 `stable` 时，在已安装该工具链的机器执行 `RUSTUP_TOOLCHAIN=stable ./scripts/check-repo.sh`。
-- 维护工具链时，先用 `cargo metadata --locked --format-version 1` 核对锁定依赖及 `rust_version`，再在选定版本执行正式检查。依赖声明的最高版本只是下界线索；缺失声明、目标平台、features 和源码使用的语言特性都可能影响实际兼容性。
-- 更新固定版本时，同步工具链文件、两个正式 workflow 和必要的最低版本声明；先通过本机正式基线，再通过对应 CI 验证其他平台。记录未执行的平台和运行态检查，不用 macOS 成功替代 Windows / Linux 或 `.NET` / COM 验证。
-- 固定 Rust 和 `Cargo.lock` 用于复现编译器与 Rust 依赖组合；CI runner 镜像、系统库、Actions 引用和 `.NET` SDK 未全部固定，因此不承诺逐字节一致的构建产物。
-
-字段与工具行为参考 [Cargo rust-version](https://doc.rust-lang.org/cargo/reference/rust-version.html) 和 [Rust toolchain Action](https://github.com/dtolnay/rust-toolchain)。
+- `rust-toolchain.toml` 与正式 workflow 固定日常验证工具链，正式命令统一使用 `--locked`（离线复验可设 `CARGO_NET_OFFLINE=true`）；`Cargo.toml` 的 `rust-version` 仅在实测通过后调整。
+- 浮动 `stable` 兼容性检查由手动 workflow 触发且不进入 `Candidate Quality`；涉及 macOS 原生路径时在本机复跑对应测试并记录宿主与结果。工具链更新与跨平台核对细则见 [工具链与验证细则](toolchain-and-validation.md#rust-工具链与锁定依赖)。
 
 ## 根协作入口维护
 
-一条规则只有同时满足以下条件，才应加入 `AGENTS.md` / `CLAUDE.md`：
+一条规则只有同时满足以下条件，才应加入 `AGENTS.md`：
 
 1. 跨任务成立，而不是某个功能或批次专属。
 2. 跨开发阶段成立，不会随当前里程碑自然失效。
 3. 必须在 Agent 读取专题文档前生效，否则容易造成高风险或大范围错误。
 4. 无法只通过任务路由和对应 `docs/` 专题可靠承载。
 
-不满足这些条件的内容应归入稳定专题、当前状态、记录或归档。两份根入口必须全文一致；修改时同步检查关联文档仍为真相源，并执行仓库治理检查。
+不满足这些条件的内容应归入稳定专题、当前状态、记录或归档。根协作入口以 `AGENTS.md` 为唯一正文源（硬上限 `300 行 / 20 KB`，`scripts/check-doc-size.sh` 强制上限 `8000` 字符）；`CLAUDE.md` 保持精确 3 行 `@AGENTS.md` 指针模板，不复制正文。修改时同步检查关联文档仍为真相源，并执行仓库治理检查。
 
 ## 相关入口
 
@@ -207,12 +210,13 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用索引中的解释，�
 - `docs/README.md`
 - `docs/topics/README.md`
 - `docs/development/code-style.md`
+- [工具链与验证细则](toolchain-and-validation.md)
 - `docs/architecture/overview.md`
 - `docs/capeopen/boundary.md`
 - `docs/adr/0001-branch-and-pr-governance.md`
 
 ## 交付范围与并行协作
 
-只有任务明确要求提交时才精确暂存并提交。推送、合并和回流中的远端写入分别核对授权。交接时说明实际验证与缺口，区分工作树、本地提交和远端结果。未刷新时，`origin/*` 仅代表本地缓存。
+只有任务明确要求提交时才精确暂存并提交。用户可一次授权整条“精确提交 → 推 dev → PR → 合入 master/main → 快进回流 dev”原子流；未获整条授权时，推送、合并和回流中的远端写入分别核对授权。交接时说明实际验证与缺口，区分工作树、本地提交和远端结果。未刷新时，`origin/*` 仅代表本地缓存。
 
-并行写入先分清路径，由一位整合者同步共享状态和证据。收尾重查 HEAD、暂存区、工作树和未跟踪文件，保留他人改动。维护根入口先核对双方差异，以 `AGENTS.md` 为编辑起点，同批同步 `CLAUDE.md`，检查只报告差异。
+并行写入先分清路径，由一位整合者同步共享状态和证据。收尾重查 HEAD、暂存区、工作树和未跟踪文件，保留他人改动。维护根入口只编辑 `AGENTS.md` 并保持 `CLAUDE.md` 为 3 行 `@AGENTS.md` 指针模板，由仓库治理检查核验模板一致性。

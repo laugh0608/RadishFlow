@@ -386,3 +386,36 @@ fn browser_editing_and_rejection_fit_400_pixels_in_both_locales_at_double_font()
         assert_eq!(field(&app, &selection).input_unit, U::Bar);
     }
 }
+
+#[test]
+fn visible_row_keeps_the_committed_value_and_detail_rechecks_on_enter() {
+    let mut app = app();
+    app.locale = StudioShellLocale::En;
+    let selection = select(
+        &mut app,
+        ObjectId::Unit("heater-1".into()),
+        VariableField::OutletTemperature,
+    );
+    app.variable_browser.scope = Some(selection.object.clone());
+    app.variable_browser.section = SectionFilter::Inputs;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    begin(&mut app, &ctx, 1200.);
+    select_all(&ctx, "345");
+    frame(&mut app, &ctx, 1200., vec![egui::Event::Text("350".into())]);
+    let pending = frame(&mut app, &ctx, 1200., vec![]);
+    let nodes = pending.platform_output.accesskit_update.unwrap().nodes;
+    assert!(nodes.iter().filter_map(|(_, n)| n.label()).any(|label| {
+        label.contains("Outlet temperature: 345 K") && label.contains("Draft pending")
+    }));
+    let applied = frame(
+        &mut app,
+        &ctx,
+        1200.,
+        vec![key(egui::Key::Enter, egui::Modifiers::NONE)],
+    );
+    let text = text_rects(&applied);
+    assert!(text.iter().any(|(s, _)| s == "Canonical / SI: 350 K"));
+    assert!(!text.iter().any(|(s, _)| s == "Canonical / SI: 345 K"));
+    assert_eq!(app.browser_copy_value(&selection).unwrap(), "350 K");
+}

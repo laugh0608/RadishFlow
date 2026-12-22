@@ -1,3 +1,58 @@
 #!/bin/sh
 set -eu
-bash .radish-assets/check.sh --pre-push
+
+refs="$(cat)"
+zero="0000000000000000000000000000000000000000"
+allow_direct_main="${RADISH_ALLOW_DIRECT_MAIN_PUSH:-0}"
+
+if [ -n "$refs" ]; then
+  while IFS=" " read -r local_ref local_sha remote_ref remote_sha; do
+    [ -n "${remote_ref:-}" ] || continue
+    case "$remote_ref" in
+      refs/heads/master|refs/heads/main)
+        if [ "$local_sha" = "$zero" ]; then
+          echo "[pre-push] 禁止删除稳定主线分支：$remote_ref" >&2
+          exit 1
+        fi
+        if [ "$allow_direct_main" != "1" ]; then
+          echo "[pre-push] 禁止直推稳定主线 $remote_ref；请通过 PR 合并（如确获授权可设 RADISH_ALLOW_DIRECT_MAIN_PUSH=1）。" >&2
+          exit 1
+        fi
+        if [ "$remote_sha" != "$zero" ] && git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+          if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+            echo "[pre-push] 禁止对稳定主线 $remote_ref 执行非快进（force）推送。" >&2
+            exit 1
+          fi
+        fi
+        ;;
+      refs/heads/dev)
+        if [ "$local_sha" = "$zero" ]; then
+          echo "[pre-push] 禁止删除共享开发分支：refs/heads/dev" >&2
+          exit 1
+        fi
+        if [ "$remote_sha" != "$zero" ] && git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
+          if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+            echo "[pre-push] 禁止对共享分支 dev 执行非快进（force）推送。" >&2
+            exit 1
+          fi
+        fi
+        for upstream_main in refs/remotes/origin/master refs/remotes/origin/main; do
+          if git show-ref --verify --quiet "$upstream_main" 2>/dev/null; then
+            if ! git merge-base --is-ancestor "$upstream_main" "$local_sha" 2>/dev/null; then
+              echo "[pre-push] 提醒：当前 dev 尚未包含最新 $upstream_main，请确认是否需要先执行主线回灌。" >&2
+            fi
+            break
+          fi
+        done
+        ;;
+    esac
+  done <<EOF
+$refs
+EOF
+fi
+
+if [ -n "$refs" ]; then
+  printf "%s\n" "$refs" | bash .radish-assets/check.sh --pre-push
+else
+  bash .radish-assets/check.sh --pre-push </dev/null
+fi

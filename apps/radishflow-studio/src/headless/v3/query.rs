@@ -24,7 +24,7 @@ pub fn queries(opened: &StudioProjectOpen, queries: &[Query], response: &mut Res
 }
 pub fn push_reply(id: &str, result: Result<Value, Failure>, response: &mut Response) {
     let (value, error) = match result {
-        Ok(value) => (Some(value), None),
+        Ok(value) => (Some(QueryValue::Owned(value)), None),
         Err(mut e) => {
             e.stage = Stage::Query;
             e.query_id = Some(id.to_owned());

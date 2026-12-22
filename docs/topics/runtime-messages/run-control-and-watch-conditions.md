@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # 运行控制与条件监视
 
-更新时间：2026-12-17
+更新时间：2026-12-21
 
 ## 用途与状态
 
@@ -121,11 +125,11 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 
 ## AF3 任务身份、取消与完成接收方案
 
-2026-10-24 基于 `b09873b2` 盘点后，所有者确认方案并授权实施 AF3a。**AF3a—c 已接通身份、后台流程 / 设备、取消与 GUI 产品生命周期**；AF1 保留独立故障跟踪。AF2a / AF2b 已提供内建工厂与冻结物性数据，本轮设计只补现有流程求解和独立设备计算的任务基础，不实现暂停 / 单步、条件监视、算法内强杀、任务持久化、插件、远程计算、新 EOS 或 C2-B / C3。
+2026-10-24 基于 `b09873b2` 盘点后，所有者确认方案并授权实施 AF3a。**AF3a—c 已接通身份、后台流程 / 设备、取消与 GUI 产品生命周期**；AF1 保留独立故障跟踪。AF2a / AF2b 已提供内建工厂与冻结物性数据，AF3 的范围限于现有流程求解和独立设备计算的任务基础，不实现暂停 / 单步、条件监视、算法内强杀、任务持久化、插件、远程计算、新 EOS 或 C2-B / C3。
 
 ### AF3 实施前盘点（`b09873b2`）
 
-| 链路 / 代码定位 | 当前可复用事实 | AF3 要解决的缺口 |
+| 链路 / 代码定位 | 当时可复用事实 | AF3 要解决的缺口 |
 | --- | --- | --- |
 | GUI → [Facade](../../../apps/radishflow-studio/src/app_facade.rs) → [运行命令](../../../apps/radishflow-studio/src/workspace_run_command.rs) | 草稿、Automatic skip、选包、readiness、entitlement 各有既有入口与拒绝原因；Resume 先检查再激活 | 本地操作链同步执行；新增提交 / 取消不能绕过这些入口，也不能把 Resume 改成恢复暂停的计算栈 |
 | [WorkspaceSolveService](../../../apps/radishflow-studio/src/workspace_solve_service.rs) → [solver bridge](../../../apps/radishflow-studio/src/solver_bridge.rs) | 创建 `StudioSolveRequest`，加载包、组装服务、求解、写回 AppState；`Started` 在求解结束后才返回 | 无实际后台提交回执；request 只有 package / snapshot ID / sequence，没有独立运行身份、冻结工程输入或完成接收凭据 |
@@ -137,7 +141,7 @@ Studio 流程、设备和独立物料衡算共用 AF3 后台任务管理。在�
 | [BootstrapSession](../../../apps/radishflow-studio/src/bootstrap/mod.rs)与[运行宿主](../../../apps/radishflow-studio/src/studio_runtime.rs) | 会话拥有 AppState、临时包缓存根和授权上下文；宿主已有窗口 / timer / effect 身份 | timer / window ID 不等于运行身份；缓存根的生命周期也必须覆盖后台加载，不能只跨线程复制 PathBuf |
 | [headless](../../../apps/radishflow-studio/src/headless/mod.rs)与[FFI](../../../crates/rf-ffi/src/engine.rs) | headless 同步消费 Facade 最终结果；FFI 自己持有 Engine 和显式选包，共用 AF2b 物性装配 | GUI 后台化不能让旧一次性响应提前返回“已提交”；C ABI 不新增异步句柄，也不据此宣称同 Engine 可并发调用 |
 
-上述是现有同步设计的异步接入缺口，不表示当前串行求解已发生跨线程数据覆盖。设备尺寸计算在新结果完成时替换旧候选，Rating 重算开始即撤销目标行旧结果，两者的已有资格差异保留。
+上述是AF3 接入前同步设计的异步接入缺口，不表示当前串行求解已发生跨线程数据覆盖。设备尺寸计算在新结果完成时替换旧候选，Rating 重算开始即撤销目标行旧结果，两者的已有资格差异保留。
 
 ### 建议职责与输入所有权
 
@@ -263,9 +267,9 @@ AF1 的原生文件面板仍可能占用 UI 事件循环；后台数值不依赖
 | AF3b 后台流程与协作取消 | 应用所有者 / 资源租用、worker、Ready 握手、单槽策略、solver 安全点、进度 / 完成通道和故障回收 | 可控执行器竞争测试及真实顺序求解通过；后台提交方不执行加载 / 求解，仅回收已退出句柄，无无限 worker / 队列；GUI 接线归 AF3c |
 | AF3c 设备接入与产品闭环 | 拆开既有设备同步调用，沿原领域 key 完成接收；连接 GUI 取消、文档切换 / 只读覆盖 / 关闭与自动触发策略 | 保留 Sizing / Rating / 矩阵 / 草稿 / 采纳 / 导出的领域资格；局部 UI 评审、macOS 代表实窗和正式基线通过 |
 
-本方案已确认的后续行为变化为：GUI Run 改为提交回执、单 worker / Busy 策略、运行中修改使旧任务取消且不可发布、显式取消流程时转 Hold、关闭确认后的异步收尾等待，以及上述开始握手 / 授权撤销边界。字段与模块按此职责实施，不将架构方案视为已经通过运行态验收。AF3a—c 已接通，分层验证与保留项见专项验收；纯状态测试不替代原生运行态证据。
+AF3a—c 已按上述握手与授权撤销边界接通。GUI Run 返回提交回执，单 worker 忙时返回 Busy。修改使旧任务取消且不可发布，显式取消流程时转 Hold，关闭确认后异步等待收尾。状态测试与原生实窗证据分开记录。
 
-验收案例与通过门槛唯一维护在 [AF3 验收边界](scenarios-and-acceptance.md#af3-专项验收边界)，关联 MSG-02 / 06 / 07 / 10 / 12 / 13 / 20 / 21 / 23 / 25 / 26 的必要子集；完整暂停、单步、trace、条件和持久化要求继续待实施。
+验收案例与通过门槛唯一维护在 [AF3 验收边界](scenarios-and-acceptance.md#af3-专项验收边界)，关联 MSG-02 / 06 / 07 / 10 / 12 / 13 / 20 / 21 / 23 / 25 / 26 的必要子集。后续 [N3 暂停与单步](scenarios-and-acceptance.md#n3-无回路稳态首批验收)与 [N4 出口温度监视](scenarios-and-acceptance.md#n4-出口温度监视首批验收)仅覆盖首批范围，不能据此认定循环 trace、通用条件或任务持久化已完成。
 
 
 ### 2026-10-31 有限物料任务接入

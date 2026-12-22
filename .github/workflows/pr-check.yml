@@ -61,8 +61,11 @@ jobs:
           PR_BASE: ${{ github.base_ref }}
         run: cargo run --locked --quiet -p xtask -- check-repository-governance --base-ref "origin/$PR_BASE"
 
-      - name: Check document size advisory
-        run: bash scripts/check-doc-size.sh --include-advisory
+      - name: Check document size
+        run: bash scripts/check-doc-size.sh --include-advisory --fail-on-exceeded
+
+      - name: Test document size classification
+        run: bash scripts/test-doc-size.sh
 
   rust-baseline:
     needs: repo-hygiene
@@ -170,16 +173,38 @@ jobs:
       - dotnet-adapter-baseline
       - windows-staging-package
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@1.96.0
-
-      - name: Cache Rust artifacts
-        uses: Swatinem/rust-cache@v2
-
       - name: Summarize PR quality gate
+        shell: bash
         env:
-          RADISHFLOW_CI_NEEDS: ${{ toJSON(needs) }}
-        run: cargo run --locked --quiet -p xtask -- check-pr-results
+          REPO_HYGIENE_RESULT: ${{ needs.repo-hygiene.result }}
+          RUST_REQUIRED: ${{ needs.repo-hygiene.outputs.rust }}
+          DOTNET_REQUIRED: ${{ needs.repo-hygiene.outputs.dotnet }}
+          PACKAGE_REQUIRED: ${{ needs.repo-hygiene.outputs.package }}
+          RUST_BASELINE_RESULT: ${{ needs.rust-baseline.result }}
+          RUST_BASELINE_WINDOWS_RESULT: ${{ needs.rust-baseline-windows.result }}
+          DOTNET_ADAPTER_RESULT: ${{ needs.dotnet-adapter-baseline.result }}
+          WINDOWS_STAGING_RESULT: ${{ needs.windows-staging-package.result }}
+        run: |
+          set -euo pipefail
+          if [[ "${REPO_HYGIENE_RESULT}" != "success" ]]; then
+            echo "Repo Hygiene (including PR plan) did not succeed: ${REPO_HYGIENE_RESULT}" >&2
+            exit 1
+          fi
+          check_job() {
+            local job="$1"
+            local required="$2"
+            local result="$3"
+            if [[ "${required}" != "true" && "${required}" != "false" ]]; then
+              echo "missing or invalid PR plan flag for ${job}: ${required}" >&2
+              exit 1
+            fi
+            if [[ "${result}" != "success" && ( "${required}" == "true" || "${result}" != "skipped" ) ]]; then
+              echo "${job}: required=${required}, result=${result}" >&2
+              exit 1
+            fi
+          }
+          check_job "rust-baseline" "${RUST_REQUIRED}" "${RUST_BASELINE_RESULT}"
+          check_job "rust-baseline-windows" "${RUST_REQUIRED}" "${RUST_BASELINE_WINDOWS_RESULT}"
+          check_job "dotnet-adapter-baseline" "${DOTNET_REQUIRED}" "${DOTNET_ADAPTER_RESULT}"
+          check_job "windows-staging-package" "${PACKAGE_REQUIRED}" "${WINDOWS_STAGING_RESULT}"
+          echo "All required PR quality components succeeded; only explicitly inapplicable checks may be skipped."

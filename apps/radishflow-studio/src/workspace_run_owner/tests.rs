@@ -1367,6 +1367,9 @@ fn current_cache_preparation_failure_is_published_and_clears_its_pending_attempt
     assert!(app.workspace.snapshot_history.is_empty());
 }
 
+mod stream_catalog;
+pub(super) use stream_catalog::independent_feeds;
+
 mod partitioned;
 
 mod equation_oriented;

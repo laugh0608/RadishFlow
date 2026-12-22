@@ -8,6 +8,7 @@ mod integrity;
 mod json;
 mod layout;
 mod package_cache;
+mod pr76_package;
 mod project;
 mod project_presentation;
 pub mod project_v3;
@@ -24,8 +25,9 @@ pub use auth_cache::{
     StoredPropertyPackageRecord, StoredPropertyPackageSource,
 };
 pub use integrity::{
-    StoredPropertyPackagePayloadIntegrity, property_package_payload_integrity, sha256_hex,
-    sha256_reader_hex, validate_property_package_payload_integrity,
+    StoredPropertyPackagePayloadIntegrity, pr76_property_package_payload_integrity,
+    property_package_payload_integrity, sha256_hex, sha256_reader_hex,
+    validate_pr76_property_package_payload_integrity, validate_property_package_payload_integrity,
 };
 pub use json::{
     auth_cache_index_to_pretty_json, parse_auth_cache_index_json, parse_project_file_json,
@@ -50,6 +52,17 @@ pub use package_cache::{
     StoredPackageError, StoredPackageFailureStage, StoredPropertyPackageClassification,
     StoredPropertyPackageManifest, StoredPropertyPackagePayload, StoredThermoComponent,
     StoredThermoMethod, StoredVaporPhaseModel,
+};
+pub use pr76_package::{
+    STORED_PR76_PROPERTY_PACKAGE_PAYLOAD_KIND, STORED_PR76_PROPERTY_PACKAGE_SCHEMA_VERSION,
+    StoredComponentIdealGasEnthalpy, StoredComponentIdentityMetadata, StoredEnthalpyReferenceState,
+    StoredGasConstantSpec, StoredIdealGasCpCorrelation, StoredIdealGasCpSegment,
+    StoredParameterBasisKind, StoredParameterProvenance, StoredPr76BinaryInteraction,
+    StoredPr76Component, StoredPr76PropertyPackagePayload, StoredPrBinaryParameterBasis,
+    StoredPrEquationVariant, StoredPrMixingRule, StoredPressureRangePa, StoredTemperatureRangeK,
+    StoredValidityDomain, parse_pr76_property_package_payload_json,
+    pr76_property_package_payload_to_pretty_json, read_pr76_property_package_payload,
+    read_pr76_property_package_payload_detailed, write_pr76_property_package_payload,
 };
 pub use project::{
     DateTimeUtc, STORED_DOCUMENT_SCHEMA_VERSION, STORED_PROJECT_FILE_EXTENSION,

@@ -1,4 +1,11 @@
+---
+maintenance: frozen
+status: closed
+---
+
 # RadishFlow CAPE-OPEN 资产提取清单
+
+> **历史留档，已退出实施入口。** 旧提取步骤不再执行，文中的候选资产不代表已获准迁入。当前以[适配层边界](capeopen/boundary.md)及[外部参考规则](architecture/open-source-references.md)为准。以下保留原始时点与内容。
 
 更新时间：2026-03-29
 

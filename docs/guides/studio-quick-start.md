@@ -1,233 +1,70 @@
+---
+maintenance: living
+---
+
 # Studio Quick Start
 
-更新时间：2026-12-15
-
-> 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
+更新时间：2026-12-21
 
 ## 目的
 
-面向初次体验 Studio 的读者，介绍当前能力、开发态 / 历史 staging 启动和首个示例；不展开架构与未来规划。
+供首次从源码启动 Studio 的读者找到工作台和第一个示例。打开后按[首次求解](run-first-flowsheet.md)运行。仓库示例用于演示和回归，运行成功不能证明工程精度，详见[模型与样例边界](../thermo/mvp-model.md)。
 
 ## 当前能做什么
 
-当前源码支持以下路径；历史 staging 不包含后续能力：
-
-- 启动后默认进入中文 Home Dashboard，可从 `开始 / 最近项目 / 示例项目 / 环境 / 消息` 分区判断从哪里开始
-- 新建未命名空白项目后先进入独立 `物性` 页，并从受控内置列表显式选择 `二元烃 Lite` 与 `methane / ethane`，再进入最短建模路径；项目文件仍保存稳定 id `binary-hydrocarbon-lite-v1`
-- 打开已有 `*.rfproj.json` 项目；原生项目选择器已接入 Windows / macOS，Linux 尚未接入
-- 通过首页 `创建 Mixer-Flash 小案例` 或 `创建 Heater-Flash 小案例` 从空白项目进入对应作者路径，并在左侧 `模块` 面板查看任务清单
-- 运行仓库内或便携 staging 内的 official hydrocarbon 正向示例 flowsheet
-- 在当前有资格的流程结果内切换 stream-centric / unit-centric / comparison 三类结果审阅面
-- 右侧检查器显示所选对象参数、端口和诊断；模块结果显示当前有资格的流股、执行位置与诊断，过期时隐藏旧数值
-- 复制当前流程结果文本，或导出当前快照为轻量 `.txt`；导出文本包含快照 ID、文档 revision、捕获的项目显示单位与 `Streams / Review / Units / Steps / Diagnostics`
-- 在流股检查器中编辑流股基础字段与组成草稿，并显式提交、归一化或丢弃
-- 在单元检查器 / Module Settings 中编辑首批关键单元参数：`Feed` 的 source temperature / pressure、`Heater / Cooler` 的 outlet temperature / outlet pressure、`Mixer / Valve` 的 outlet pressure 和 `Flash Drum` 的 flash temperature / flash pressure
-- 为首批温度、压力和摩尔流量字段选择本次输入单位，应用后按项目或检查器显示单位回显；输入错误、来源及输入法组合状态提供中英文说明，结果表 / 浏览器 / 文本导出使用项目显示单位，底层数据与 CLI 协议保持 SI
-- 当前问题页提供只读检查与字段定位；推荐支持定位、正式组成归一、创建 / 连接预览，显式接受后才提交，忽略不消除问题
-- 各运行入口共享建模输入检查，缺失输入不能绕过；工程变化使旧结果过期，审阅和复制 / 导出只消费当前修订的最新快照
-- 选中物料流股可断开端口并保留规格、重连缺失的一端，或删除流股。重连有多个合法端口时，可在检查器选择并核对画布预览。
-- 独立分离器：条件式尺寸、已有几何校核、有限矩阵及 CSV / JSON；无需流程或物性包
-- 执行基础 `undo / redo`；设备页使用独立设备历史，输入框保留本地文字撤销
-- 保存当前项目，或通过顶部 `文件` 菜单中的 `另存为...` / 未命名项目首次 `保存` 到新路径
-- 在 macOS 上，`Cmd+Q` 与窗口关闭按钮共用退出流程。若正在确认导出覆盖，先处理导出，再关闭窗口。
-- 保存并恢复 Canvas placement / viewport sidecar：`<project>.rfstudio-layout.json`；当前可拖动单元位置、平移 viewport，并用 `Fit to content` 重新居中
-
-当前最短可求解建模路径已经覆盖：
-
-- `Feed -> Flash Drum`
-- `Feed -> Heater/Cooler/Valve -> Flash Drum`
-- `Feed + Feed -> Mixer -> Flash Drum`
+可以打开已有工程、从空白项目建模或直接运行示例。首次建议选择内置的 Feed → Heater → Flash Drum，所需输入和连接已随工程保存。
 
 ## 当前明确还不是的东西
 
-Studio 现在还不是完整产品说明书意义上的“成熟桌面软件”。以下能力当前仍不属于稳定范围：
-
-- 完整自由连线编辑器
-- 完整拖拽式布局编辑器
-- 完整组件库和物性包浏览器
-- 完整结果报表、模板和批量导出
-- 跨快照历史对比系统
-- 完整 CAPE-OPEN 第三方模型加载
-
-因此，第一次体验应优先基于仓库自带示例，而不是把它当成已经收口的通用生产工具。
+示例不覆盖完整的自由连线、批量报表或第三方 CAPE-OPEN 模型加载。历史便携包与当前源码的能力不同，旧包的运行步骤见 [v26.5.1-dev 发布记录](../releases/v26.5.1-dev.md#历史-staging-入口)。
 
 ## 启动方式
 
-如果你拿到的是历史内部便携 staging，先解压或进入 staging 目录。下面路径只作为历史示例，不代表当前正式版本节点：
+按[开发环境说明](../development/toolchain-and-validation.md)准备工具链，在仓库根目录执行以下命令。它会编译并打开桌面窗口，开发代理代跑须先获得当次授权。关闭最后一个窗口即可退出。
 
-```text
-artifacts/packages/RadishFlow-v26.5.1-dev-windows-x64/
+```sh
+cargo run --locked -p radishflow-studio
 ```
 
-然后直接启动包内入口：
-
-```powershell
-.\radishflow-studio.exe
-```
-
-包内示例目录位于 exe 同目录的：
-
-```text
-examples/flowsheets
-```
-
-当前 Studio 会优先从 exe 同目录发现内置示例；如果不是从便携 staging 启动，则回退到仓库内 `examples/flowsheets`。
-
-说明：
-
-- 这是 Windows 内部便携 staging 形态，不是安装器、正式 demo 或 release 节点
-- 不会执行 COM 注册、PME 自动化、Windows Registry 写入或第三方 CAPE-OPEN 模型加载
-- 历史 staging 的 `PACKAGE-MANIFEST.txt` 可能记录 `version=v26.5.1-dev`、`gitCommit=7479e82`、`gitDirty=false`；这些字段只说明当时 staging 的构建信息，不等同于当前正式 tag
-
-开发态启动方式如下。
-
-如需先做仓库级验证，执行：
-
-```powershell
-pwsh ./scripts/check-repo.ps1
-```
-
-开发态启动 Studio：
-
-```powershell
-cargo run -p radishflow-studio
-```
-
-开发态说明：
-
-- 这是长时间运行的桌面 UI 命令
-- macOS 和 Windows 使用原生工程打开与另存为面板。另存到已有工程时，还须在 Studio 核对目标再确认覆盖。 [保存与重开](run-first-flowsheet.md#5-保存并重新打开)
-- macOS 开发态使用 `eframe/wgpu` + Metal backend，避免系统 OpenGL loader 探测较新 `gl*` 符号时刷出无关 `dlsym` 日志。
-- macOS 直接运行 `target/debug/radishflow-studio` 或从 RustRover debug 裸二进制时，终端可能输出 `com.apple.linkd.autoShortcut`、App Intents、`[WindowTab] Cannot index window tabs due to missing main bundle identifier` 或 task name port right 相关系统日志。只要窗口正常打开、退出码正常、功能路径可用，当前将其视为 macOS 非 `.app` bundle 开发态噪声；真正收口点放到未来 macOS `.app`、`Info.plist`、bundle identifier、签名或打包流程。
+macOS 开发态使用 `eframe/wgpu` 与 Metal。直接运行调试二进制时可能出现 `com.apple.linkd.autoShortcut`、App Intents、`[WindowTab] Cannot index window tabs due to missing main bundle identifier` 或 task name port right 日志。仅在窗口、功能和退出码正常时，将这些日志视作未打包开发态提示。
 
 ## 第一次建议体验什么
 
-第一次建议直接打开以下 official hydrocarbon 正向示例之一：
-
-- `examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json`
-- `examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json`
-
-如果只想先走最短路径，优先第一个示例。它覆盖：
-
-- 一个 `Feed`
-- 一个 `Heater`
-- 一个 `Flash Drum`
-- 一条单入口、双产物流股的短链路求解流程
-
-详细操作步骤见：
-
-- `docs/guides/run-first-flowsheet.md`
-
-示例跑通后，可从首页 `创建 Mixer-Flash 小案例` 或 `创建 Heater-Flash 小案例` 开始，按[小案例作者指南](author-small-cases.md)完成放置、连接、参数提交、运行和保存重开；入口只提供空白项目与任务清单。顶部 `流程结果` 页可复制或导出当前结果，缺失 / 过期时先重跑。macOS / Windows 提供 `.txt` 保存选择器，已有目标需确认覆盖；Linux 暂用复制。取消或失败不改变工程路径，完整契约见[结果审阅指南](review-solve-results.md#当前快照复制--导出)。
-
-求解后可在「流程图」画布的「图层」下拉菜单查看摩尔流量、流股温度或流股绝对压力。 [从画布查看流向与诊断](review-solve-results.md#从画布查看流向与诊断)
+在首页「示例项目」双击 [Feed → Heater → Flash Drum](../../examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json)。若未列出，用「打开项目」选择该文件。确认「物性」显示「二元烃 Lite」，然后按[首次求解步骤](run-first-flowsheet.md#2-确认项目内容)检查连接、运行并另存副本。synthetic 与 PME 工程有各自的[验证用途](../../examples/flowsheets/README.md)。
 
 ## 启动首页
 
-启动后，第一视野是 Home Dashboard，而不是直接进入某个项目的画布。首页的稳定分区如下：
+「开始」提供新建、打开和两个小案例入口。「示例项目」和「最近项目」均可单击选中、双击打开。「环境」显示客户端、服务端和设备信息，「消息」提示示例目录或物性包缓存等问题。macOS 和 Windows 支持原生工程文件选择器，Linux 暂未接入。
 
-- `开始`：`新建项目`、`创建 Mixer-Flash 小案例`、`创建 Heater-Flash 小案例`、`打开项目`、`打开示例项目`
-- `最近项目` 显示流程缩影、路径摘要、物性包、组分和状态。单击选择，双击打开。当前卡片直接返回工作区。未保存工程不会加入最近列表。
-  - 看到「未加入最近项目」时，工程路径无法完整写入偏好文件。普通保存仍使用原路径。若打开框为空，请用文件选择器重新选取，不要照抄显示路径。要从最近列表重新打开，可另存到可用 Unicode 表示的目录和文件名。
-  - 两条路径可能显示相同。要返回正在编辑的工程，请选择标为「当前」的卡片。Studio 不会按显示名自动接管另一文件的布局。
-- `示例项目`：显示内置示例 tile、流程缩影、流程摘要、组分和物性包 label；单击选择，双击打开
-- `环境`：显示客户端、服务端和设备三组摘要
-- `消息`：显示登录、示例目录、物性包缓存等可行动摘要
+未保存的工程不加入最近列表。提示「未加入最近项目」时，路径无法完整写入偏好文件。普通保存仍沿用原路径，请用文件选择器重新选取或另存到 Unicode 可表示的路径。不同路径可能显示相同，返回已打开的文档请用标为「当前」的卡片或「返回工作区」。
 
-工程术语、文件名、稳定包 id 和路径会保留原文；用户动作、状态和环境字段默认使用中文。首页不承载流程图编辑，打开项目或示例后才进入工作台。
-
-首页卡片显示可读物性包名称，如 `二元烃 Lite`；空白项目显示 `未选择`。稳定包 ID 仅用于项目文件及内部接口。
-
-默认示例为 `Feed -> Heater/Cooler/Valve -> Flash Drum` 与 `Feed + Feed -> Mixer -> Flash Drum`。synthetic / PME 样例用于回归或外部验证，不作为首页演示入口。
-
-若当前工作区存在工程待保存、显示设置待保存或未提交输入，新建 / 打开另一工程的入口会先列出影响并要求确认；取消或打开失败保留当前工程与输入。`返回工作区` 和当前工作区 tile 只返回已有文档，不重新打开文件。尚未关闭的单位设置须先应用或取消，再切换工程。
-
-小案例入口支持 `Mixer-Flash` 与 `Heater-Flash`，进入左侧 `模块` 清单；状态从模型与结果推导，不自动修改项目。
+切换工程前先应用或取消单位设置。若有待保存内容或未提交输入，核对提示再决定是否继续。取消或打开失败会保留原工程与输入。
 
 ## 工作台顶部导航
 
-进入项目后，顶部第一行展示应用、当前项目和状态 chip；第二行提供以下主入口：
-
-- `文件`：`新建空白`、`打开示例`、`打开项目...`、`保存`、`另存为...`
-- `主页`：返回启动首页
-- `物性`：进入独立物性页，查看并选择当前受控内置物性包和项目组分
-- `设备`：进入独立设备页，维护任务、输入与来源，计算尺寸或逐行校核
-- `流程图`：进入建模工作台，查看 Canvas、放置入口、检查器、模块设置、模块结果和底部运行信息
-- `流程运行`：查看当前流程、运行控制、日志、收敛、建议和诊断
-- `流程结果`：查看当前流程的快照状态、结果定位和审阅入口
-- `工具`：命令面板、Commands 面板显示 / 隐藏、逻辑窗口入口
-- `设置`：语言切换、`项目显示单位…`；后者还提供呈现历史、恢复已保存选择和新工程默认
-
-`物性 / 流程图 / 流程运行 / 流程结果` 页面各有上下文工具栏，只提供当前可用动作。空白项目选齐物性包和至少一个组分后才可进入 `流程图`；禁用时可查看入口说明。
-
-空白项目先进入 `物性` 页，不预选包或组分；当前目录为 `二元烃 Lite` 与 methane / ethane。低频命令和窗口工具从 `工具` 进入。
+「主页」回到首页，「文件」负责打开与保存。「物性」选择包和组分，「流程图」查看模型，「流程运行」执行和排查，「流程结果」核对读数。「工具」提供命令面板，「设置」切换语言及显示单位。「设备」另有独立任务。
 
 ## 独立分离器初步尺寸
 
-Home 点 `新建独立分离器`，或在 `设备` 页新建 `初步尺寸` 任务；无需流程或物性包，模式创建后固定。
-
-1. 填位号、工况、物系及适用性；来源须显式采用并说明适用条件。
-2. 填十项输入、单位和来源，可直接赋值、引用基础或有理由地覆盖；轴向段缺项保留未知总高。
-3. `应用输入` → `检查输入` → `计算尺寸`（F5）；共享基础 / 来源改变后须确认并重算。
-4. 当前结果无相关草稿时可导出 CSV / JSON，保留项目单位、来源及未知量；覆盖须确认，期间结果或依据变化须重新导出。
-
-保存只写正式输入；旧格式首次写设备须确认升级，重开须重算，未知方法整份只读。结果是条件式工艺尺寸，不保证效率或机械合格；导出文件不能导入工程。平台范围及格式详见 [输出契约](../topics/equipment/separator-sizing-and-rating.md#当前计算表导出契约2026-10-20)。
+首页「新建独立分离器」或「设备 → 初步尺寸」无需流程或物性包，创建后模式固定。填位号、工况、物系、适用条件及十项输入，显式采用来源并说明覆盖理由。依次「应用输入」→「检查输入」→「计算尺寸」。来源变动须重新确认和计算。结果只给条件式工艺尺寸，不保证效率或机械合格。[输入与计算表](../topics/equipment/separator-sizing-and-rating.md#当前计算表导出契约2026-10-20)
 
 ## 已有几何与有限工况矩阵
 
-新建时选 `已有几何校核`。在 `给定几何` 填内径、LLL → NLL 工作液层高度及来源，在 `当前工况` 填九项输入与适用性。两相流量采用操作温压下实际体积流量；图纸来源不必虚构温压，轴向段缺项不补零。
-
-矩阵共用给定几何，支持新增、复制、排序和确认删除；最后一行不能删除。复制只复制正式输入和绑定，结果为尚未校核。旧单工况首次增行须确认能力升级及旧读者整份只读影响，打开文件不会自动升级。
-
-选择一行后 `应用输入` → `检查输入` → `校核当前工况`（F5）；切行保留草稿与编辑位置。窄区通过列表 / 详情往返，来源页返回原工况和来源按钮。
-
-矩阵显示覆盖率、子集结论与气液控制工况；超限 / 边界仍是有效结果，其他资格保留状态。限值仅适用本次条件，不代表连续操作包络或设备合格。
-
-`当前工况 CSV / JSON` 只导出 Current 行；`矩阵 CSV / JSON` 保留全成员状态，仅 Current 带计算数值。相关草稿须先处理，写前重验成员、结果与单位；取消 / 失败不清脏。保存只写正式输入，重开尚未校核，旧文件首次写新能力须确认。
-
-Current 尺寸任务点击 `采纳为设计几何`，选择新建或已有目标；新建可勾选复制九项输入。预览核对尺寸 / 缺项，调整须留理由，确认后手动校核。`查看采纳证据` 对照历史与当前几何，手改 / 源删除不改历史；输出携带固定证据。详见[采纳说明](../architecture/designs/studio-equipment-adoption-brief.md)。
+「已有几何校核」共用内径、LLL → NLL 工作液层高度及来源。按操作温压下的实际体积流量填写工况，图纸无温压时不虚构，轴向段缺项保留未知。逐行应用、检查并按 F5 校核。复制行只带正式输入和绑定，切行保留草稿，最后一行不能删除。矩阵显示覆盖率和控制工况，超限仍是有效结果。矩阵导出保留各行状态，仅当前有效行含计算值。工程重开须重算。[矩阵规则](../topics/equipment/separator-sizing-and-rating.md#事务草稿与有限多工况) · [采纳尺寸为设计几何](../architecture/designs/studio-equipment-adoption-brief.md)
 
 ## 从空白项目开始
 
-空白建模步骤：
-
-1. 在首页点击 `新建项目`，或进入工作区后从顶部 `文件` 菜单点击 `新建空白`。
-2. Studio 会进入未命名空白项目的独立 `物性` 页。选择 `二元烃 Lite`，再选择 methane / ethane 项目组分；保存到项目文件时对应稳定 id 是 `binary-hydrocarbon-lite-v1`。
-3. 当 `物性` 上下文工具栏中的 `进入流程图建模` 变为可用时，点击它，或点击顶部 `流程图`，进入建模工作台。空 flowsheet 会把建模入口聚焦到左侧 `模块` 面板；左侧 `项目` 面板继续扫读项目输入、对象树和审阅状态。
-4. 在左侧 `模块` 中用 `放置进料`、`放置闪蒸罐` 或 `放置加热器 / 放置冷却器 / 放置阀门 / 放置混合器` 开始放置单元。
-5. 在 Canvas 中点击落点提交当前放置意图。
-6. 使用 Canvas 的连接 / 创建流股 suggestion，先检查预览端点或模板，再显式接受。Tab 只打开预览；必要 inlet 绑定后才出现对应 outlet 建议。
-7. 从左侧对象树或画布选择单元或流股，右侧检查器会切到该对象。修改单元名称后点击应用，单元 ID、端口绑定和流股名称均保留。
-8. 在流股检查器中编辑 `T / P / F` 和组成草稿；字段提交、全部应用、组成归一化都是显式动作。
-9. 选中单元后，在检查器 / Module Settings 按控件单位编辑温压，应用后转换为 SI 并同步出口模板。`0 K / 0 Pa` 是物理边界；未编辑的继承值不算草稿，仍须应用才能成为显式参数。详见 [单位参考](../reference/units-and-conventions.md)。
-10. 若流股错连，先选中流股，断开需要更换的一端，再重连到合法端口。若已缺一端，可直接从重连入口开始。
-11. 在 `流程图` 或 `流程运行` 点击 `运行当前流程`。输入未就绪时显示“模型输入未完成”并定位对象；补齐后，各结果入口共用有资格的当前结果。物性包解析、结构、拓扑和求解错误由 Run Panel 诊断 / recovery 承载。
-
-当前连接仍通过本地 suggestion 和正式 `DocumentCommand` 完成，不是自由拉线编辑器；单元参数编辑也仍限制在上述 MVP 已暴露字段，不等同于完整单元参数表。Module Settings 的帮助区目前只表达“暂无正式模块帮助命令”，不会临时伪造 help action。
+点「新建项目」后先选择物性包和项目组分，流程图入口才可用。放置、连接预览与参数提交见[建模指南](author-small-cases.md#建模输入前置项)。
 
 ## 选择输入与显示单位
 
-在 `设置 → 项目显示单位…` 选择预设或逐量调整，点击“应用”后生效并可随工程保存。“本视图显示单位…”只覆盖当前检查器，跨对象保留，关闭检查器 / 窗口后清除，不写盘。“设为新工程默认”取已应用项目选择，不取弹窗候选，也不回写已有工程。
-
-温压流量字段以“本次输入”解释草稿，应用后按“提交后显示”回显。例如 `1.4 bar` 应用写入 `140000 Pa`；改显示单位不重新解释草稿。文本后缀须兼容且不与显式选择冲突，否则修正或移除后缀后再应用。未完成或非法文本保留，不能提交。
-
-单位菜单可用 Enter / Space 打开，上下键或 Tab / Shift+Tab 移动，Home / End 到首尾，Enter / Space 确认，Escape 只关闭菜单并保留候选。菜单关闭后，数值字段再次 Escape 才取消编辑。输入法正在组合时会显示原因及当前输入单位，单位切换、应用和输入撤销 / 重做暂不可用；“取消编辑”仍可用。macOS 已有原生抽样，读屏、完整系统缩放和跨平台矩阵仍待验证。
-
-首批结果 / 浏览器 / 文本输出已使用项目显示单位；未覆盖的量以各自标签为准，CLI 保持 SI。完整规则见 [单位输入](../topics/units/input-drafts-and-interactions.md) 与 [单位保存](../topics/units/unit-sets-and-persistence.md)。
+「设置 → 项目显示单位…」应用后可随工程保存。「本视图显示单位…」仅覆盖当前检查器。「设为新工程默认」取已应用的项目选择。「本次输入」决定草稿的解释，例如 `1.4 bar` 提交为 `140000 Pa`。切换显示单位不改变草稿含义，后缀冲突需先修正。键盘操作与输入法限制见[单位输入](../topics/units/input-drafts-and-interactions.md)，保存范围见[单位设置](../topics/units/unit-sets-and-persistence.md)。
 
 ## 修改、撤销和保存
 
-选中单元后，在右侧 `检查器 / 模块设置` 的“名称”输入显示名称，用“应用”或 Enter 提交。名称不能为空白，允许重名，中文和空格按输入保留；对象 ID、流股名称和连接保持不变。
+输入框失焦不会提交。Enter 应用有效数值，Escape 先关菜单、再取消编辑。输入法组合时可用「取消编辑」。文本焦点优先使用输入历史，显示单位使用呈现历史，设备有独立历史。工程撤销与重做可从「工具」执行，macOS 用 `⌘Z / ⇧⌘Z` 或 `⌘Y`，Windows / Linux 用 `Ctrl+Z / Ctrl+Y`。若需放弃输入，请先核对确认框，取消可保留草稿。
 
-删除单元时，先在画布操作区点击“删除单元”，检查名称、ID 和关联流股，再确认。只移除该设备及自身端口绑定，流股和相邻设备保留；缺源或缺输入由运行诊断指出，不会自动重接。
-
-数值输入的 Undo / Redo 成对恢复文本与输入单位；Enter 应用有效字段，Escape 或“取消编辑”取消当前数值会话。菜单与输入法组合优先处理按键；普通失焦、跨对象或切页不自动提交。名称 / 组成仍沿用各自的文本草稿和应用 / 丢弃入口。
-
-macOS 工程撤销 / 重做使用 `⌘Z / ⇧⌘Z`，保留 `⌘Y`；Windows / Linux 使用 `Ctrl+Z / Ctrl+Y`。文本焦点优先消费输入历史，显示单位使用设置中的呈现历史，工程历史可从 `工具` 命令面板执行。有未提交输入时，工程 Undo / Redo 和会修改模型的修复会先列出待放弃输入；删除只列出被删对象的草稿，其他对象编辑保留并重验。取消、过期确认或事务失败不会放弃输入。
-
-实际物理输入变化、工程 Undo / Redo 后需重跑；纯显示单位切换或已指定值的等价输入不使当前结果过期。`文件 → 保存 / 另存为` 保存已提交值和已应用项目显示设置，不自动应用或清除草稿；macOS 快捷键为 `⌘S`。保存摘要分别列出工程内容、显示设置和未提交输入。无设备 / 新计划能力的普通新工程保存为 v2；设备能力使用 v3，Splitter 或非默认流程计划使用 v4。首次能力升级须确认，即使外层同为 v4 也可能需要；取消不改原件。
-
-首次保存同步布局 sidecar；若提示“项目已保存，布局保存失败”，工程数据已保存，可重试保存布局。重开保留工程和已保存布局，各类 Undo / Redo 历史均不跨会话保留。有草稿时“保存并关闭”仍保持窗口，须返回应用 / 取消编辑，或明确舍弃后关闭。
+「文件 → 保存 / 另存为」保存已提交值和项目显示设置，草稿须单独处理。普通新工程可写 v2，设备输入或旧格式无法表示的显示单位至少需要 v3，Splitter、对象创建身份和关注清单等需要 v4。已有 v3 / v4 工程不降级，同为 v4 也可能需要确认新增能力。取消升级保留原件。[工程版本与能力兼容矩阵](../topics/project-lifecycle-storage.md#工程版本与能力兼容矩阵)
 
 ## 固定温压回流与物料方程
 
@@ -239,111 +76,30 @@ macOS 工程撤销 / 重做使用 `⌘Z / ⇧⌘Z`，保留 `⌘Y`；Windows / L
 
 ## 变量浏览与无界面运行
 
-在「工具 → 变量浏览器」查找输入与结果。支持的输入可单独编辑，也可在[关注清单](review-solve-results.md#用关注清单复核关键变量)批量修改进料总摩尔流量。工程保存清单及顺序。断开来源端后，恢复连接须重新勾选。结果只读，旧结果保留来源并隐藏数值。
-
-`--headless inspect` / `run` 沿用 v1 / v2。`query` / `execute` 按任务选版本，例如 v4 固定温压回流、v12 显热回流。v8 只查询 `stable_variable`。CLI 使用 SI，修改只作用于请求内的工程副本。[各版能力与示例](../reference/headless-cli.md#版本与兼容边界)
+「工具 → 变量浏览器」可查输入和结果，用[关注清单](review-solve-results.md#用关注清单复核关键变量)跟踪多项变量。无界面运行请按工程能力选择 [CLI 协议](../reference/headless-cli.md#版本与兼容边界)，命令行使用 SI。
 
 ## 单元参数与连接诊断
 
-当前首批单元参数字段只覆盖最短建模路径中的高频项；下列单位为正式参数的 SI 存储单位，界面输入 / 回显以控件标签为准：
-
-- `Feed`：source outlet temperature，单位 K；source outlet pressure，单位 Pa；提交后同步 Feed outlet stream 模板
-- `Heater / Cooler`：`outlet temperature`，单位 K
-- `Heater / Cooler`：`outlet pressure`，单位 Pa；不能高于已连接 inlet pressure
-- `Mixer`：`outlet pressure`，单位 Pa；不能高于两股已连接 inlet pressure 的较低值
-- `Valve`：`outlet pressure`，单位 Pa；不能高于已连接 inlet pressure
-- `Flash Drum`：`flash temperature`，单位 K；`flash pressure`，单位 Pa；提交后同步 liquid / vapor 两个出口流股模板，并作为 TP Flash 输入参与求解
-
-`Mixer / Heater / Cooler / Valve` 的 outlet pressure 若高于有来源的 inlet pressure 约束，会在单元检查器草稿态直接标记为无效，保持草稿、不写回项目文档，也不会同步 outlet stream 模板。入口依据采用上游 Feed 有效压力或上游单元显式出口压力；缺少可靠依据时保留待检查，不用未运行的流股模板作上限。Flash Drum 的 flash temperature / flash pressure 当前只要求正有限 SI 值，不施加 inlet pressure 上限。若旧项目或外部编辑已经把越界参数写入文档，运行会产生 `solver.step.parameter` 诊断，并把 failure detail、端口 attention 和 recovery action 指向相关 unit / port / stream。
-
-运行前按已应用计划检查输入。Feed 温压须为有限正值，单元显式值优先，未覆盖项读出口流股。无环计划要求逐股正流量，固定温压分块允许[单股零流量](author-small-cases.md#核对零回流与零进料)。组成须引用已选组分并归一。普通无环流程中，Heater、Cooler、Flash Drum 须提交出口温压，Mixer、Valve 须提交出口压力。固定温压回流还须指定 Splitter 的 A 出口分流比例。连接与物性包问题在「流程运行」查看。[必填字段](../reference/units-and-conventions.md#studio-运行前必填输入)
-
-连接错误会尽量标出相关单元、端口或流股。先看工具栏标记，区分只定位和可撤销的模型修复。
-
-如果在当前无自由拉线阶段误接了流股，可以先选中这条物料流股，再使用右侧检查器或 Canvas 操作区中的恢复动作：
-
-- `Disconnect stream`：解除该流股绑定到的所有 material ports，流股规格保留在项目中，便于后续重新按 suggestion 补连。
-- `Disconnect source` / `Disconnect sink`：只解除唯一 upstream source 或 downstream sink 端点，适合保留另一端连接后继续补齐。
-- 单端流股只有一个合法候选时，点击「重连流股」即提交。有多个候选时，打开「选择源端口…」或「选择目标端口…」，在检查器选中一项，核对画布虚线后点击「确认重连」。没有候选时，可悬停查看原因。
-- `Delete stream`：解除 material port 绑定后删除该流股，适合清理误创建或错误连接的流股。
-
-提交的断开、重连和删除动作可撤销、重做。浏览候选或取消选择会保留原端口绑定。
+按[运行前必填输入](../reference/units-and-conventions.md#studio-运行前必填输入)核对已提交值。仅有模板值时，仍需提交必填参数。错连时在检查器断开一端再重连，回流用[显式连接](author-small-cases.md#接回断开的撕裂流股)。[普通流股的修复](author-small-cases.md#修复参数和连接)
 
 ## Canvas 布局与视口
 
-Canvas 中的单元位置和 viewport offset 保存到项目同目录的 `<project>.rfstudio-layout.json` sidecar，不写入 `*.rfproj.json`，也不参与求解。
-
-当前可用的布局 / 视口动作包括：
-
-- 放置单元时点击落点，写入 sidecar 中的单元位置。
-- 选中单元后在空白处点击，可把该单元定位到点击位置。
-- 直接拖动单元块，释放后保存最终位置。
-- 在空白 Canvas 上拖拽可平移 viewport，并保存 offset。
-- `Fit to content` 会按当前内容重新居中 viewport。
-
-这些动作都不进入 `CommandHistory`，不改变流程语义，也不代表完整拖拽布局编辑器、自动布线或完整 camera state 持久化。
+拖动单元或在空白处拖拽平移，点击「适应内容」重新居中。布局和偏移单独保存，不进入工程撤销历史，也不影响求解。[布局保存与恢复](run-first-flowsheet.md#5-保存并重新打开)
 
 ## 启动后应该看到什么
 
-成功打开示例后，当前 Studio 应至少能让你扫读到以下信息：
-
-- 顶部导航中的 `文件 / 主页 / 物性 / 设备 / 流程图 / 流程运行 / 流程结果 / 工具 / 设置` 九个主入口
-- `物性 / 流程图 / 流程运行 / 流程结果` screen 下方对应的上下文工具栏；这些工具栏只显示当前已有可用命令和状态
-- 顶部当前项目标题、运行状态、pending 状态和未保存提示；完整路径优先进入摘要、tooltip 或详情区域
-- 左侧 `模块 / 项目`，分别用于按分类筛选和放置 MVP 内建单元、查看作者任务清单，以及扫读 `项目输入 / 示例入口 / 对象树 / 审阅状态`
-- Canvas 上的 `画布状态`、工具条、单元、物料线和当前关注对象；项目对象树仍在左侧 `项目`
-- 右侧 `检查器 / 模块设置 / 模块结果` tabs，其中 `检查器` 负责当前对象输入、端口和关联诊断；`模块设置` 窄口径消费正式 Module Settings DTO，不渲染 latest-result 内容；`模块结果` 负责只读结果审阅和选中单元的 Module Results 摘要
-- 底部有「消息」「计算过程」「收敛」「建议」「当前问题」和「结果表」。从「计算过程」或活动栏打开「运行日志」。
-- `诊断目标` 中可直接定位的流股 / 单元结果目标
-- 当前快照导出中的 `Review` 摘要：按 source / intermediate / terminal streams 与 latest unit results 快速核对同一条结果链路
-
-手动运行受理后，「计算过程」显示本次运行。选择已有的历史运行可审阅步骤，只有当前结果所属的运行提供「查看结果」。切换审阅记录不改变导出内容。后台自动重算保留日志或结果表的位置。选中单元后，右侧「模块结果」会展示相关流股、步骤和诊断。对于 `Flash Drum`，还可查看以下字段。
-
-- `phase_region`
-- `bubble_dew_window`
-- `liquid / vapor / overall` 相结果
-- 各相摩尔流量与 molar enthalpy
+打开工程后，顶部为项目与运行状态，左侧「模块」和「项目」提供放置入口和对象树，中间画布展示连接，右侧「检查器」「模块设置」「模块结果」随选择切换。底部「计算过程」显示本次运行，可从这里打开「运行日志」或核对[结果表](review-solve-results.md#底部结果表)。
 
 ## 流股检查器组成编辑
 
-当前流股检查器的组成编辑遵循显式提交原则：
-
-- `Draft` 表示有未提交的组成草稿
-- `Unnormalized` 表示组成已经进入项目文档，但总和不是 1
-- `Normalize composition` 会按当前组成显式归一化
-- 只能添加已选入工程的组分。首项初值为 1，后续为 0。定位空组成时，焦点落在「添加组分」或先选项目组分的提示上。
-- 空进料组成、非法分数、未选组分引用或未归一会阻止运行。已归一的组成仍可能缺少物性包要求的条目。[逐股检查](../topics/property/component-catalog-and-selection.md#求解前核对进料组成)
+`Draft` 表示草稿，`Unnormalized` 表示已提交的分数和不为 1。显式归一后还须逐股核对所选包需要的组分，见[进料组成检查](author-small-cases.md#建模输入前置项)。
 
 ## 运行反馈和退出
 
-开发态启动时，Studio 会向 stderr 输出带 `[radishflow-studio]` 前缀的用户操作与求解审计线。这些输出服务 smoke 和排查，不代表正式 telemetry 或长期审计接口。
+开发态 stderr 中的 `[radishflow-studio]` 记录操作和求解。GUI 回调发生 panic 时查看错误页和 stderr。F5 未启动运行或求解失败时，先读[常见阻塞点](run-first-flowsheet.md#8-常见阻塞点)。F8 与恢复按钮执行同一动作，请先分清「定位问题」和「修复模型」。[诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
 
-如果 GUI 回调发生内部 panic，当前壳层会降级到错误页，并提示查看 stderr。关闭最后一个 Studio 窗口后预期自然退出。流程结果或设备计算表正在等待覆盖确认时，可按 Esc 取消导出并保留原文件，再关闭窗口。单位设置打开时，先应用或取消设置。
-
-有未保存变更时，关闭确认默认聚焦「取消关闭」，按 Esc 可返回编辑。若确认期间工程、显示设置或未提交输入已变化，Studio 保留窗口并提示重新确认。保存失败、取消另存或保存后仍有草稿时，也可留在原窗口继续处理。 [工程离开与保存状态](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
-
-按 F5 提示「本次未运行」时，可点「返回编辑」或从草稿清单逐项处理。原失败仍有效时，工具栏继续提供恢复动作。只定位会保留草稿。修复涉及放弃输入时先核对字段和单位，取消确认保留工程与草稿。修正后按 F5 复算。[未绑定出口示例](../topics/unitops/feed-source.md#修复未绑定出口与工程撤销)
-
-运行失败时，按 F8 与点击恢复按钮执行同一命令。动作标记区分「定位问题（不修改模型）」和「修复模型（可撤销）」。[失败诊断与恢复](../topics/results-review-diagnostics.md#b2-2运行失败诊断与恢复)
-
-结果字段的定义和审阅方法见下列文档。
-
-- `docs/guides/review-solve-results.md`
-- `docs/reference/solve-snapshot-results.md`
-
-来源详情、历史依据和输出资格见[结果审阅指南](review-solve-results.md#查看计算来源与结果资格)。
+关窗或在 macOS 按 `⌘Q` 前，先处理单位设置和导出覆盖确认。关闭确认默认聚焦「取消关闭」，Esc 返回编辑。若输入变化、保存失败或仍有草稿，Studio 会保留窗口。重新打开文件后撤销历史不保留。[离开保护](../topics/project-lifecycle-storage.md#u2-离开保护与保存状态)
 
 ## 下一步应该读什么
 
-按使用顺序，建议继续阅读：
-
-1. `docs/guides/run-first-flowsheet.md`
-2. `docs/guides/review-solve-results.md`
-3. `docs/reference/units-and-conventions.md`
-4. `docs/reference/solve-snapshot-results.md`
-5. `docs/architecture/overview.md`
-6. `docs/thermo/mvp-model.md`
-
-如果你关心的是“当前阶段做到哪了”，再读：
-
-- `docs/status/current.md`
+[运行第一个示例](run-first-flowsheet.md) · [从空白工程建模](author-small-cases.md) · [审阅与导出结果](review-solve-results.md) · [当前开发状态](../status/current.md)

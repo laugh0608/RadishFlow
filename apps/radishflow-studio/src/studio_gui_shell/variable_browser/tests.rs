@@ -1,3 +1,6 @@
+mod index;
+mod viewport;
+
 use super::*;
 use rf_types::{StreamId, UnitId};
 use rf_ui::project_query::{ProjectObjectId, ProjectQuery};
@@ -657,8 +660,7 @@ fn browser_narrow_double_font_and_escape_are_read_only_in_both_locales() {
     }
 }
 
-#[test]
-fn browser_large_index_reuses_metadata_on_warm_frames() {
+fn large_browser_app() -> rf_ui::AppState {
     let mut flow = rf_model::Flowsheet::new("large-browser");
     for index in 0..512 {
         flow.insert_stream(rf_model::MaterialStreamState::new(
@@ -676,10 +678,15 @@ fn browser_large_index_reuses_metadata_on_warm_frames() {
         ))
         .unwrap();
     }
-    let app = rf_ui::AppState::new(rf_ui::FlowsheetDocument::new(
+    rf_ui::AppState::new(rf_ui::FlowsheetDocument::new(
         flow,
         rf_ui::DocumentMetadata::new("large", "Large", UNIX_EPOCH),
-    ));
+    ))
+}
+
+#[test]
+fn browser_large_index_reuses_metadata_on_warm_frames() {
+    let app = large_browser_app();
     let mut state = VariableBrowserState::default();
     let started = Instant::now();
     state.synchronize(&app.workspace, StudioShellLocale::En);

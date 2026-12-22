@@ -1,5 +1,7 @@
 //! Cross-version CLI checks exercise the public one-shot dispatcher and disk boundary.
 use super::*;
+use std::io;
+
 pub(super) fn request(f: &Fixture, project: &Value, steps: Value) -> Value {
     let path = f.write("project.json", project);
     json!({"schema_version":4,"project":"project.json","expected_project":{"document_id":project["document"]["metadata"]["documentId"],"file_sha256":rf_store::sha256_hex(&fs::read(path).unwrap())},"steps":steps,"queries":[]})
@@ -31,6 +33,297 @@ pub(super) fn resources(f: &Fixture) -> Value {
     rf_store::write_auth_cache_index(f.0.join("index.json"), &index).unwrap();
     json!({"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}})
 }
+
+fn acyclic_request(f: &Fixture, steps: Value) -> Value {
+    let project = serde_json::from_str(include_str!(
+        "../../../../../examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json"
+    ))
+    .unwrap();
+    let mut r = request(f, &project, steps);
+    r["flow_resources"] = resources(f);
+    r
+}
+
+#[derive(Default)]
+struct OutputProbe {
+    bytes: Vec<u8>,
+    largest_write: usize,
+    fail_at: Option<usize>,
+    failures: usize,
+    fail_flush: bool,
+    flushes: usize,
+}
+
+impl Write for OutputProbe {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.largest_write = self.largest_write.max(bytes.len());
+        let remaining = self.fail_at.unwrap_or(usize::MAX) - self.bytes.len();
+        if remaining == 0 {
+            self.failures += 1;
+            return Err(io::Error::new(io::ErrorKind::BrokenPipe, "pipe closed"));
+        }
+        // Short writes may even split a UTF-8 code point.
+        let count = bytes.len().min(remaining).min(997);
+        self.bytes.extend_from_slice(&bytes[..count]);
+        Ok(count)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.flushes += 1;
+        if self.fail_flush {
+            return Err(io::Error::other("flush unavailable"));
+        }
+        Ok(())
+    }
+}
+
+#[test]
+fn v4_execute_buffers_one_json_response_and_never_retries_after_output_failure() {
+    let f = Fixture::new();
+    let mut r = acyclic_request(
+        &f,
+        json!([{
+            "id":"solve","action":{"kind":"run_flow","expected_revision":0,"expected_plan_revision":0}
+        }]),
+    );
+    r["queries"] = json!([
+        {"id":"首个错误","query":{"kind":"results","scope":"project"}},
+        {"id":"查询一","query":{"kind":"results","scope":"flow"}},
+        {"id":"查询二","query":{"kind":"results","scope":"flow"}},
+        {"id":"查询三","query":{"kind":"results","scope":"flow"}},
+        {"id":"查询四","query":{"kind":"results","scope":"flow"}}
+    ]);
+    let path = f.write("execute.json", &r);
+    let mut response = Response::default();
+    execute::file(&path, &mut response).unwrap();
+    let mut expected = serde_json::to_vec_pretty(&response).unwrap();
+    expected.push(b'\n');
+    const BUFFER: usize = 64 * 1024;
+    assert!(expected.len() > 2 * BUFFER);
+    let args = [path.into_os_string()];
+    let mut out = OutputProbe::default();
+    let mut err = Vec::new();
+    assert_eq!(execute_args(&args, &mut out, &mut err), 2);
+    assert!(err.is_empty());
+    assert!(out.bytes == expected);
+    assert_eq!(out.flushes, 1);
+    assert!(out.largest_write <= BUFFER);
+
+    for fail_at in [Some(0), Some(BUFFER + 1), Some(expected.len() - 1), None] {
+        let mut out = OutputProbe {
+            fail_at,
+            fail_flush: fail_at.is_none(),
+            ..Default::default()
+        };
+        err.clear();
+        assert_eq!(execute_args(&args, &mut out, &mut err), 5);
+        assert!(out.bytes == expected[..fail_at.unwrap_or(expected.len())]);
+        assert_eq!(out.failures, usize::from(fail_at.is_some()));
+        assert_eq!(out.flushes, usize::from(fail_at.is_none()));
+        let reason = if fail_at.is_some() {
+            "pipe closed"
+        } else {
+            "flush unavailable"
+        };
+        assert_eq!(
+            std::str::from_utf8(&err).unwrap(),
+            format!("headless output failed: {reason}\n")
+        );
+    }
+}
+
+#[test]
+fn v4_acyclic_queries_stop_sharing_after_an_input_edit_or_failed_run() {
+    let f = Fixture::new();
+    let mut r = acyclic_request(&f, json!([]));
+    r["queries"] = json!([{"id":"flow","query":{"kind":"results","scope":"flow"}}]);
+    let solve = json!({"id":"solve","action":{
+        "kind":"run_flow","expected_revision":0,"expected_plan_revision":0
+    }});
+    let lower = json!({"id":"lower","action":{
+        "kind":"write","expected_revision":0,"value":85000.0,
+        "target":{"object":{"unit":{"id":"feed-1"}},"section":"inputs","field":"outlet_pressure"}
+    }});
+    let rerun = json!({"id":"again","action":{
+        "kind":"run_flow","expected_revision":1,"expected_plan_revision":0
+    }});
+    for (steps, status) in [
+        (json!([solve]), "current"),
+        (json!([solve, lower]), "stale"),
+        (json!([solve, lower, rerun]), "failed"),
+    ] {
+        r["steps"] = steps;
+        let mut response = Response::default();
+        execute::file(&f.write("execute.json", &r), &mut response).unwrap();
+        let shared = matches!(response.queries[0].value, Some(QueryValue::StepResult(_)));
+        assert_eq!(shared, status == "current");
+        let wire = serde_json::to_value(&response).unwrap();
+        assert_eq!(wire["steps"][0]["result"]["status"], "current");
+        let result = &wire["queries"][0]["value"];
+        assert_eq!(result["status"], status);
+        assert_eq!(result["fields"].is_array(), shared);
+        if status == "failed" {
+            assert_eq!(wire["error"]["step_id"], "again");
+            assert_eq!(result, &wire["steps"][2]["result"]);
+        }
+    }
+}
+
+#[test]
+fn v4_bundled_recycle_queries_keep_failure_separate_from_successful_runs() {
+    let examples =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation");
+    for (file, last_id, status) in [
+        ("stop-recycle-feeds-v4.request.json", "empty", "failed"),
+        (
+            "restart-recycle-feed-v4.request.json",
+            "restored",
+            "current",
+        ),
+    ] {
+        let mut response = Response::default();
+        execute::file(&examples.join(file), &mut response).unwrap();
+        assert!(
+            matches!(response.queries[1].value, Some(QueryValue::StepResult(_))),
+            "{file}"
+        );
+        let wire = serde_json::to_value(&response).unwrap();
+        let steps = wire["steps"].as_array().unwrap();
+        assert_eq!(steps[0]["result"]["status"], "current");
+        assert_eq!(steps[2]["result"]["status"], "current");
+        let last = steps.last().unwrap();
+        assert_eq!(last["id"], last_id);
+        let flow = &wire["queries"][1]["value"];
+        assert_eq!(flow, &last["result"]);
+        assert_eq!(flow["status"], status);
+        assert_eq!(flow["origin"]["execution"]["step"], last_id);
+        assert_eq!(flow["fields"].is_array(), status == "current");
+        assert_eq!(flow["diagnostic_evidence"].is_object(), status == "failed");
+    }
+}
+
+#[test]
+fn only_v4_shares_current_receipts_in_the_planned_dispatcher() {
+    check_partitioned_receipts(0.6, Status::Ok);
+}
+
+#[test]
+fn only_v4_shares_the_failed_partitioned_run_in_the_planned_dispatcher() {
+    check_partitioned_receipts(0.99, Status::Failed);
+}
+
+fn repeated_partitioned_request(f: &Fixture, alpha: f64) -> Value {
+    let project = recycle_project(f, alpha);
+    let mut r = request(
+        f,
+        &project,
+        json!([{"id":"solve","action":{
+            "kind":"run_flow","expected_revision":project["document"]["revision"],"expected_plan_revision":0
+        }}]),
+    );
+    r["flow_resources"] = resources(f);
+    r["queries"] = json!([
+        {"id":"a","query":{"kind":"results","scope":"flow"}},
+        {"id":"plan","query":{"kind":"results","scope":"flow_plan"}},
+        {"id":"b","query":{"kind":"results","scope":"flow"}}
+    ]);
+    r
+}
+
+fn check_partitioned_receipts(alpha: f64, expected: Status) {
+    let f = Fixture::new();
+    let mut r = repeated_partitioned_request(&f, alpha);
+    for version in [4, 5, 6, 7, 10, 11, 12, 16] {
+        r["schema_version"] = json!(version);
+        let mut response = Response::default();
+        execute::file(&f.write("execute.json", &r), &mut response).unwrap();
+        assert_eq!(
+            response.status, expected,
+            "v{version}: {:?}",
+            response.error
+        );
+        assert!(matches!(
+            response.queries[1].value,
+            Some(QueryValue::Owned(_))
+        ));
+        for index in [0, 2] {
+            assert_eq!(
+                matches!(
+                    response.queries[index].value,
+                    Some(QueryValue::StepResult(_))
+                ),
+                version == 4,
+                "v{version}"
+            );
+        }
+        let wire = serde_json::to_value(&response).unwrap();
+        let result = &wire["steps"][0]["result"];
+        if expected == Status::Ok {
+            assert!(response.error.is_none());
+            assert_eq!(result["execution_kind"], "partitioned_sm");
+        } else {
+            assert_eq!(wire["error"]["step_id"], "solve");
+            assert_eq!(result["status"], "failed");
+            assert_eq!(
+                result["diagnostic_evidence"]["failure_kind"],
+                "iteration_limit"
+            );
+            assert!(result.get("fields").is_none());
+        }
+        assert_eq!(wire["queries"][0]["value"], *result);
+        assert_eq!(wire["queries"][2]["value"], *result);
+    }
+}
+
+#[test]
+fn v4_skips_receipt_reuse_when_the_partitioned_solver_never_ran() {
+    let f = Fixture::new();
+    let request = repeated_partitioned_request(&f, 0.6);
+    let mut index = rf_store::read_auth_cache_index(f.0.join("index.json")).unwrap();
+    let package = &mut index.property_packages[0];
+    package.downloaded_at = std::time::UNIX_EPOCH;
+    package.expires_at = Some(std::time::UNIX_EPOCH);
+    rf_store::write_auth_cache_index(f.0.join("expired.json"), &index).unwrap();
+
+    for (key, path, error, status) in [
+        (
+            "auth_cache_index",
+            "absent.json",
+            "run_start_failed",
+            "missing",
+        ),
+        ("cache_root", "absent", "run_start_failed", "failed"),
+        ("auth_cache_index", "expired.json", "run_failed", "failed"),
+    ] {
+        let mut r = request.clone();
+        r["flow_resources"][key] = json!(path);
+        let mut response = Response::default();
+        execute::file(&f.write("execute.json", &r), &mut response).unwrap();
+        assert_eq!(response.status, Status::Failed);
+        let wire = serde_json::to_value(&response).unwrap();
+        assert_eq!(wire["error"]["code"], error, "{path}");
+        let flow = &wire["steps"][0]["result"];
+        assert_eq!(flow["status"], status);
+        assert!(flow.get("diagnostic_evidence").is_none());
+        assert!(flow.get("fields").is_none());
+        let execution = &flow["origin"]["execution"];
+        if error == "run_failed" {
+            // An execution and a matching run_failed alone do not prove solver evidence.
+            assert_eq!(execution["step"], "solve");
+            assert_eq!(execution["solver_implementation"], "not-invoked");
+        } else {
+            assert!(execution.is_null());
+        }
+        for index in [0, 2] {
+            assert!(matches!(
+                response.queries[index].value,
+                Some(QueryValue::Owned(_))
+            ));
+            assert_eq!(wire["queries"][index]["value"], *flow);
+        }
+    }
+}
+
 #[test]
 fn v4_real_recycle_keeps_file_identity_and_returns_typed_verified_blocks() {
     let f = Fixture::new();

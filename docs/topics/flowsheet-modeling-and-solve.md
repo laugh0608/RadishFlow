@@ -1,12 +1,18 @@
+---
+maintenance: living
+---
+
 # 流程图建模与求解闭环
 
-更新时间：2026-12-14
+更新时间：2026-12-21
 
-> 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
+> 迭代与优先级见[当前状态](../status/current.md)。
 
-[基础编辑](studio-main-workflow.md#基础功能完善切片)的普通重连只提供无环候选。显式连接允许人工闭环，执行能力由已应用计划判断。动态与瞬态见[模拟平台规划](../architecture/simulation-platform.md)。
+[基础编辑](studio-main-workflow.md#基础功能完善切片)的普通重连只提供无环候选。可显式闭环，按已应用计划判断执行能力。动态与瞬态见[模拟平台规划](../architecture/simulation-platform.md)。
 
-执行计划按真实依赖分块，已支持[限定范围的回流块](modeling/recycle-and-block-execution.md)。变量浏览树与画布分组不直接决定求解树。通用[递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)和塔模型仍属后续规划。
+执行按实际依赖分块，已支持[有限回流](modeling/recycle-and-block-execution.md)。变量树与画布分组不决定求解树。通用[递归分块与原子求解块](../architecture/simulation-platform.md#递归分块与原子求解块)和塔模型仍属远期规划。
+
+远期[由图纸生成的流程草稿](engineering/drawing-to-model.md#局部流程草稿)须确认边界与端口映射，采纳后沿用连接、规格与求解检查。
 
 ## 用途
 
@@ -16,26 +22,27 @@
 
 ## 专题目标
 
-- 普通空白项目在受控范围内搭建并运行小流程，而不是依赖固定 demo case gate。
+- 从空白项目搭建并运行受支持的小流程，无需固定示例。
 - readiness 只拦截确定的建模输入缺失；结构性连接、拓扑、非法旧项目或求解阶段参数失败交给正式 Run Panel 诊断 / recovery。
 - Rust Core 不引入 COM / CAPE-OPEN 语义，继续使用领域模型、单元、连接和 solver 边界表达能力。
 
 ## 子专题
 
-本专题是流程图建模与求解的一级轨道。具体单元和建模对象由二级功能专题承载：
+逐项状态由各专题或附属切片维护。
 
 | 子专题 | 状态与验收来源 |
 | --- | --- |
-| Feed / 进料源 | [所属子专题](unitops/feed-source.md)；逐项状态在子专题或其附属切片文档维护 |
-| Heater / Cooler 温压调节单元 | [所属子专题](unitops/heater-cooler.md)；逐项状态在子专题或其附属切片文档维护 |
-| Flash Drum 闪蒸罐 | [所属子专题](unitops/flash-drum.md)；逐项状态在子专题或其附属切片文档维护 |
-| Mixer 混合器 | [所属子专题](unitops/mixer.md)；逐项状态在子专题或其附属切片文档维护 |
-| Valve 阀门 | [所属子专题](unitops/valve.md)；逐项状态在子专题或其附属切片文档维护 |
-| Material Stream 物流股 | [所属子专题](modeling/material-stream.md)；逐项状态在子专题或其附属切片文档维护 |
-| 模型目录、发现与运行实例 | [模型装配专题](modeling/model-catalog-and-runtime.md)；逐项状态在子专题或其附属切片文档维护 |
-| 多策略求解与问题装配 | [多策略专题](modeling/solver-strategies-and-assembly.md)；逐项状态在子专题或其附属切片文档维护 |
+| Feed / 进料源 | [所属子专题](unitops/feed-source.md) |
+| Heater / Cooler 温压调节单元 | [所属子专题](unitops/heater-cooler.md) |
+| Flash Drum 闪蒸罐 | [所属子专题](unitops/flash-drum.md) |
+| Mixer 混合器 | [所属子专题](unitops/mixer.md) |
+| Valve 阀门 | [所属子专题](unitops/valve.md) |
+| Splitter 分流器 | [目录](modeling/model-catalog-and-runtime.md#qs1-分流模型扩展2026-10-31核心已实现) · [QS1](modeling/recycle-and-block-execution.md) · [保存与验收](modeling/recycle-project-and-consumers.md) |
+| Material Stream 物流股 | [所属子专题](modeling/material-stream.md) |
+| 模型目录、发现与运行实例 | [模型装配专题](modeling/model-catalog-and-runtime.md) |
+| 多策略求解与问题装配 | [多策略专题](modeling/solver-strategies-and-assembly.md) |
 
-后续涉及具体单元行为、参数、端口、结果或诊断时，应优先更新对应子专题；本文件只保留跨单元的建模 / 求解边界。
+单元行为、参数、端口、结果和诊断归各子专题，本文维护跨单元边界。
 
 ## 规划衔接与实施范围
 
@@ -45,9 +52,11 @@
 
 2026-09-16 确认后续 [规格分析与建模辅助](modeling-assistance-and-specifications.md) 复用本专题的 readiness、连接诊断与正式命令。就绪、规格完整性、结构自由度和数值诊断分层，未分析不返回伪零自由度。[设备工程](equipment-design-and-rating.md) 只读引用与实际回写流程分别处理；影响出口 / 压降的采纳经正式重算，不能把一次单向回填视为收敛。
 
-## 设计规格求解规划（尚未实现）
+PR76 无回路与单撕裂计划由 [CLI v17 独立执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。Studio 无回路步骤支持暂停、单步和温度停点，修改输入后须重跑。循环内部控制另审。[运行控制](runtime-messages/run-control-and-watch-conditions.md)
 
-Studio 从求解器的实际执行顺序生成无回路稳态步骤记录。可在下一单元入口暂停、单步或继续，也可按一次手动运行的出口温度条件请求暂停。在停点正式应用新输入后，须按新输入重新运行。回流、EO 等方法按各自报告审阅，循环内部的观察与控制依各方法另行评审。[运行控制与条件监视](runtime-messages/run-control-and-watch-conditions.md)
+<a id="设计规格求解规划尚未实现"></a>
+
+## 设计规格求解与限定反算
 
 2026-09-16 确认将从工程目标反推操作条件纳入稳态工程能力。此处的 Design Specification 是求解任务，区别于 [规格完整性检查](modeling-assistance-and-specifications.md)：检查判断条件是否足够 / 冲突，求解实际调整变量以达到目标。
 
@@ -85,9 +94,7 @@ MetCal 案例中的配比、产品指标和操作限值代表不同的工程意�
 
 ### 由产品组成反求分流比例
 
-双进料交叉回流混配工程要交付甲烷摩尔分率为 0.35 的产品 B。在 300 K、650000 Pa 下，进料 A 为 2 mol/s、甲烷占 0.8，进料 B 为 3 mol/s、甲烷占 0.2。保持 B 侧回流比例 β = 0.25，求 A 侧分流器送往 B 的比例 α，允许区间为 [0, 0.95]。Rust Core 可对这个固定温压、无反应工程执行组成反算。 [完整工程](../../examples/flowsheets/fixed-tp-cross-recycle-binary-hydrocarbon.rfproj.json) · [现有 QS3 规格](modeling/equation-oriented-block.md#规格反算主例-e2)
-
-对正流量产品 B，逐组分消去循环流量可得其甲烷摩尔分率 `(0.6 + 1.6α) / (3 + 2α)`。它在允许区间内严格递增，唯一解为 α = 0.5，此时 B 为 24/7 mol/s，其中甲烷为 1.2 mol/s。Rust Core 将终端流股、生产者端口与组分绑定在一个目标中，由条件 LU 和二分求解单个释放参数。验收同时检查物料残差与产品摩尔分率绝对误差（≤ 1e-10 mol/mol），在实际生产者输出上复验。v4 保存与重开、共享执行、CLI v10 真实进程及 macOS Studio 实窗已通过代表验收。 [数值契约](modeling/equation-oriented-block.md#终端产品摩尔分率反算rust-core) · [Studio 操作](modeling/equation-oriented-block.md#产品组成反算-studio)
+在[双进料交叉回流](../../examples/flowsheets/fixed-tp-cross-recycle-binary-hydrocarbon.rfproj.json)的 300 K、650000 Pa 工况下，保持 β = 0.25，指定产品 B 甲烷摩尔分率为 0.35，反求 α = 0.5。两股进料为 2 和 3 mol/s，甲烷各占 0.8、0.2。产品 B 的甲烷摩尔分率 `(0.6 + 1.6α) / (3 + 2α)` 在 [0, 0.95] 严格递增，解唯一。产品流量 24/7 mol/s，其中甲烷 1.2 mol/s。验收覆盖物料残差、实际生产者输出、v4 重开、CLI v10 和 macOS 代表路径。推导、边界与实测见 [QS3 数值契约](modeling/equation-oriented-block.md#终端产品摩尔分率反算rust-core)及 [Studio 操作](modeling/equation-oriented-block.md#产品组成反算-studio)。
 
 ## 当前实现快照
 

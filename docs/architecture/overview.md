@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Architecture Overview
 
-更新时间：2026-12-17
+更新时间：2026-12-21
 
 ## 用途
 
@@ -16,7 +20,7 @@
 
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
-| Rust Core | 对象模型、简化物性 / TP Flash、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
+| Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
 | Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖，Tauri 2 原型后置 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
@@ -41,10 +45,12 @@ flowchart TD
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
-    Unit --> Flash[rf-flash · TP 汽液分配]
+    CLI --> PR[CLI v17 · PR76 专用执行入口]
+    PR --> Solver
+    Unit --> Flash[rf-flash · 演示 TP 及 PR76 TP / PH / 泡露点与两相 TPD]
     Unit --> Thermo[物性 rf-thermo]
     Flash --> Thermo
-    Flash -.-> Study[规划 · 相分率误差控制与相稳定性]
+    Flash -.-> Study[研究 · 多相扩展与独立验证]
     Solver --> Results[结果快照与诊断]
     Results --> UI
     PME[外部 PME] --> Bridge[.NET CAPE-OPEN 适配]
@@ -52,7 +58,7 @@ flowchart TD
     FFI --> Solver
 ```
 
-实线为当前主要调用与数据关系。虚线标出 `rf-flash` 的研究方向。先验证理想 K 下的相分率误差，再按物性模型和证据评估相稳定性。各方向的阶段和前提见[交互架构图](architecture-map.html)与[自适应闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+实线表示现有主要调用及数据关系，各入口只消费已支持的计划。PR76 通过 CLI v17 读取已保存的 v4 计划，尚未接入 Studio 主路径。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
@@ -62,13 +68,13 @@ flowchart TD
 | --- | --- | --- |
 | `rf-types` | ID、相标签、错误与诊断上下文、相区容差及量 / 单位目录与转换 | 单位基础无 UI、IO 或 COM 语义；规范 SI 不变 |
 | `rf-model` | 组分、流股、单元、端口、flowsheet 及工程基础 / 来源、独立设备任务、有限工况矩阵与固定几何采纳证据 | 不负责求解调度；工程结构解析不证明方法有效性 |
-| `rf-thermo` | Antoine、理想 K 值、常热容相焓、泡露点估算、物性 provider | 只接收已解析数值数据，不依赖 store |
-| `rf-property-package` | 包发现、资源资格、stored 转换、冻结数据、本地服务装配和来源描述 | Studio / FFI 共享；不拥有应用选包 / 授权与结果发布 |
-| `rf-flash` | TP Flash、固定 K 的 Rachford–Rice 可信括区、相分率与相组成 | 分别保留汽、液分率并报告退化与数值不确定。[数值边界](../thermo/mvp-model.md#固定-k-tp-求解与返回约定) |
-| `rf-unitops` | 七类内建单元 / 工厂、规格规则、组分衡算 / 响应 / 方程能力，以及独立设备计算 | 各模型分别声明支持的能力；Mixer、Valve 和焓模型仍有简化假设 |
+| `rf-thermo` | Antoine、理想 K 值、常热容相焓、泡露点估算、物性 provider，以及 `pr76` 参数契约、立方 EOS、残余焓与分段多项式/NASA9 理想气体 Cp 模型 | 只接收已解析数值数据，不依赖 store |
+| `rf-property-package` | 包发现、资源资格、stored 转换、冻结数据、本地服务装配（v1 演示包与 PR76 v2 本地上下文）和来源描述 | Studio / CLI / FFI 共享；不拥有应用选包 / 授权与结果发布 |
+| `rf-flash` | TP Flash、固定 K 的 Rachford–Rice 可信括区、相分率与相组成，以及 `pr76` 组成相关 TP / PH / 泡露点与 Michelsen TPD 稳定性分析 | 分别保留汽、液分率并报告退化与数值不确定。[数值边界](../thermo/mvp-model.md#固定-k-tp-求解与返回约定) |
+| `rf-unitops` | 七类内建单元 / 工厂（含演示路径、单相显热路径与 PR76 守恒单元路径）、规格规则、组分衡算 / 响应 / 方程能力，以及独立设备计算 | 各模型分别声明支持的能力；演示路径的 Mixer、Valve 和焓模型仍保留简化假设 |
 | `rf-flowsheet` | 端口、流股引用、一源一汇校验及文档侧有来源的入口压力上下文 | 终端产品流可没有 sink；不借用未运行模板伪造压力依据 |
-| `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压的单撕裂与两区串联回流，单气相显热无回路与单撕裂回流 | 按显式计划执行并验收各方法的适用域 |
-| `rf-store` | 项目 v1—v4、sidecar、偏好、授权缓存、物性包与设备 / 正式流程计划编解码 | 按消费者声明识别能力，未支持的能力整份只读。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
+| `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压单撕裂与两区串联回流，单气相显热无回路/回流，以及 PR76 无回路、单撕裂回流与 `pr76_execution` 共享入口 | 按显式计划执行并验收各方法的适用域 |
+| `rf-store` | 项目 v1—v4（含 `radishflow.pr76-steady-state` 能力）、sidecar、偏好、授权缓存、v1 与 PR76 v2 物性包载荷及设备 / 正式流程计划编解码 | 按消费者声明识别能力，可读外层的未知必需能力触发整份只读，外层超出范围可直接拒绝。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
 | [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象与变量查询、规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
 | `rf-ui` | AppState、文档命令分派、草稿、共享输入事务、[离开检查点](app-session-ownership.md#第三批实施边界)、工程查询、来源与结果呈现 | 只读消费求解结果，不另算热力学 |
@@ -79,7 +85,7 @@ flowchart TD
 
 典型计算调用方向为 `Studio／CLI／rf-ffi -> rf-solver -> rf-unitops -> rf-flash / rf-thermo`。`rf-flowsheet` 提供连接校验，`rf-model / rf-types` 提供领域数据。
 
-Studio 后台与 CLI 经应用桥接调用 `rf-solver::execution::execute_flow`。`rf-ffi` 在旧工程校验和选包后调用同一入口。输入冻结、物性加载、任务调度及结果接收的归属见[共享稳态执行契约](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
+Studio 后台与通用 CLI 计划经应用桥接调用 `rf-solver::execution::execute_flow`。`rf-ffi` 在旧工程校验和选包后调用同一入口。CLI v17 则调用 [`execute_pr76_flow_plan`](../../crates/rf-solver/src/pr76_execution.rs)。输入冻结、物性加载、任务调度及结果接收的归属见[共享稳态执行契约](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
 
 `rf-model::equipment` 拥有设备任务、输入与固定采纳证据。`rf-unitops::separator_sizing` 复用来源绑定并返回只读候选。`rf-ui::engineering` 管理独立分离器的正式事务、历史与结果资格，`editor` 管理草稿和影响确认。Studio 设备页消费同一应用状态，通过 `rf-store::project_v3` 保存正式输入。独立分离器可直接检查、计算和导出，C1 固定采纳及其证据已各自接通。 [分离器专题](../topics/equipment/separator-sizing-and-rating.md)
 
@@ -116,7 +122,7 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 
 - `rf-ui` 先在候选流程上校验输入，相同有效值跳过提交。普通命令与检查器共用 [`FlowsheetDocument::commit_command`](app-session-ownership.md#文档提交边界)，每次提交推进一次修订并记录前后快照。
 - [撤销与重做](app-session-ownership.md#文档历史回放)由 `rf-app` 替换流程、推进修订并移动游标，不追加历史。会话事务在回放成功时撤销旧运行资格。工作区在回放前保护草稿，成功后刷新界面。
-- `FlowResultRecord` 区分无回路、分块、联立模块与 EO 载荷；按输入＋计划、会话与运行接收资格判断 Current，不能仅比较 revision。UI 和导出不重算相态 / 焓值，结果不写入工程。
+- [流程结果](../reference/solve-snapshot-results.md#方法载荷与共同入口)按方法保存无回路、分块、联立、EO、Mixed 或单气相显热回流的成功快照。失败另存诊断与来源。发布前检查回执，读取时按会话、输入、计划代次和方法重验资格。UI 和导出不重算相态或焓值，结果不写入工程。
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。
 
@@ -144,7 +150,11 @@ U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数
 
 [内置规则适配](../../crates/rf-ui/src/state/unit_inputs.rs)把同一份字段清单交给变量浏览器、参数动作与 [Studio 检查器](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)。浏览器读取一组单元变量时，只解析一次入口压力依据，用于校验与上限显示。缺少任一必要入口时不推断上限。提交仍须依当前文档重验。七类内置单元的标签、编辑与 CLI 投影留在调用侧。见[跨入口回归](../../apps/radishflow-studio/tests/headless_cli/unit_queries.rs)。
 
-**下一批先对照[稳定变量引用](../topics/variable-browser/stable-references.md#接下来的事项)。** [引用解析](../../crates/rf-ui/src/variable_browser/stable_reference.rs)在读取正式字段前核对文档、对象及创建身份。[工作区身份](../../crates/rf-ui/src/state/object_identities.rs)区分本次已分配与已保存的身份。用同一工程对照关注清单、工程查询和 [CLI v8](../../apps/radishflow-studio/tests/headless_cli/v8.rs)，覆盖改名、删除重建、撤销重做、保存重开和部分失败。先验证错误顺序与结果资格，再评审哪些判断适合抽离。保持 `rfvar:1`、文件格式及依赖不变。
+[稳定变量查询](../../crates/rf-app/src/variable_reference.rs)共用变量标识、物理量和可引用的字段范围。按文档、类型化对象和创建标识区分当前关注、已保存复制与已有引用读取。身份通过后，[宿主](../../crates/rf-ui/src/variable_browser/stable_reference.rs)再查对象是否实际提供字段。身份分配与保存、引用文本、剪贴板和 CLI 错误映射留在原入口。依赖及工程格式不变。
+
+[两种双进料工程](../topics/variable-browser/stable-references.md#两种双进料工程的回归)分别验证三方共读与回流计划的能力保护。[关注清单与 CLI v8](../topics/variable-browser/stable-references.md#关注行与正式字段读取)分别在一次绘制和一次请求中复用同对象的标量，逐条检查身份。[普通目录](../topics/variable-browser/stable-references.md#普通目录的可见字段读取)按对象合并可见字段，保留组分、相态和编辑提交后的重新读取。[目录索引](../topics/variable-browser/stable-references.md#目录索引与显示切换)只读取字段元数据。显示单位与语言切换不重新枚举字段。[多流股目录](../topics/variable-browser/stable-references.md#多流股快照查找)先核对快照资格，再按需建立只在本次遍历中使用的位置索引。
+
+[CLI v3](../topics/variable-browser/stable-references.md#cli-v3-当前结果查询)复用同一查找方式，按文档顺序只读取流股结果字段。同一请求内，[运行回执复用](../topics/variable-browser/stable-references.md#cli-v3-运行回执复用)以当前资格和实际运行身份为准。[CLI v4](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)只在计划与快照匹配时复用当前运行的无回路或分块成功结果。分块失败时，还须核对当前失败证据与报错步骤，才可复用[该次失败回执](../topics/variable-browser/stable-references.md#分块回流停供与恢复)。已完成块不单独发布。仅 [v4 `execute`](../topics/variable-browser/stable-references.md#cli-v4-编码与写出) 使用 64 KiB 编码缓冲，每条查询仍完整输出。独立 `query` 与其他计划协议未启用回执复用，旧版 `inspect` 继续返回输入和结果。
 
 ### Rust 与 CAPE-OPEN
 
@@ -160,7 +170,7 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 ## 2026-12-14 底座重构与路线决策
 
-按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。12 月 15 日已迁移[可编辑工程文档](app-session-ownership.md#首批迁移范围评审)与[流程回执接收](app-session-ownership.md#离开检查与运行回执迁移评审)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
+按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。[顺序 1 已阶段性收口](app-session-ownership.md#接下来的事项)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
 
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
 2. **先验证本地计算。** 资料经逐件审阅后才可用于公开物性包。以四种轻烃的 PR76、TP 与 PH 为首批，按[热力学证据要求](../thermo/mvp-model.md#首个真实物性包的证据要求)验证，串联核心单元。数据装配、计算和授权继续分层。合成回归与真实实验分别报告。

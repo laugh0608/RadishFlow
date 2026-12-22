@@ -8,6 +8,7 @@ license-file.workspace = true
 repository.workspace = true
 homepage.workspace = true
 publish.workspace = true
+autotests = false
 
 [dependencies]
 rf-model = { path = "../rf-model" }
@@ -15,3 +16,7 @@ rf-types = { path = "../rf-types" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 time = { version = "0.3", features = ["formatting", "parsing"] }
+
+[[test]]
+name = "integration"
+path = "tests/integration.rs"

@@ -1,26 +1,6 @@
 use super::*;
 use crate::studio_gui_shell::tests::background_run::drain;
 
-fn frame(
-    app: &mut ReadyAppState,
-    ctx: &egui::Context,
-    events: Vec<egui::Event>,
-) -> egui::FullOutput {
-    let window = app.platform_host.snapshot().window_model();
-    ctx.run(
-        egui::RawInput {
-            events,
-            focused: true,
-            ..Default::default()
-        },
-        |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
-                app.render_result_output_actions(ui, &window);
-            });
-        },
-    )
-}
-
 fn pointer_event(pos: egui::Pos2, pressed: bool) -> egui::Event {
     egui::Event::PointerButton {
         pos,
@@ -31,13 +11,13 @@ fn pointer_event(pos: egui::Pos2, pressed: bool) -> egui::Event {
 }
 
 fn press(app: &mut ReadyAppState, ctx: &egui::Context, label: &str) -> egui::Pos2 {
-    let pos = rendered_text_rects(&frame(app, ctx, vec![]))
+    let pos = rendered_text_rects(&result_output_frame(app, ctx, vec![]))
         .into_iter()
         .find(|(text, _)| text == label)
         .unwrap_or_else(|| panic!("missing button {label}"))
         .1
         .center();
-    frame(
+    result_output_frame(
         app,
         ctx,
         vec![egui::Event::PointerMoved(pos), pointer_event(pos, true)],
@@ -87,7 +67,7 @@ fn check_snapshot_replacement(format: Option<ResultExportFormat>, reopen: bool) 
         .join("output")
         .with_extension(format.map_or("txt", |f| f.extension()));
     app.project_file_picker = Box::new(TestProjectFilePicker::new(Some(path.clone())));
-    let released = frame(&mut app, &ctx, vec![pointer_event(pos, false)]);
+    let released = result_output_frame(&mut app, &ctx, vec![pointer_event(pos, false)]);
     assert!(
         !released
             .platform_output
@@ -99,7 +79,7 @@ fn check_snapshot_replacement(format: Option<ResultExportFormat>, reopen: bool) 
     assert!(!path.exists(), "old press exported a new result");
 
     let pos = press(&mut app, &ctx, label);
-    let released = frame(&mut app, &ctx, vec![pointer_event(pos, false)]);
+    let released = result_output_frame(&mut app, &ctx, vec![pointer_event(pos, false)]);
     match format {
         None => {
             let expected = current.light_text_export().unwrap();

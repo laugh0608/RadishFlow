@@ -1,10 +1,16 @@
+---
+maintenance: living
+---
+
 # 工程会话与界面状态归属
 
-更新时间：2026-12-17
+更新时间：2026-12-21
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
 范围不含新接口承诺、工程格式变化、求解算法验证或桌面壳选型。现行分层见 [App 架构](app-architecture.md)，实施顺序见[路线图](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+
+[顺序 1 退出依据](#接下来的事项) · [重开回归清单](#双进料重开回归清单) · [提交与回放](#文档命令历史迁移评审)
 
 ## 现行写入路径
 
@@ -133,12 +139,12 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 1. 桌面从文件、示例或最近项目进入 `request_open_project`。先处理未关闭的单位设置，再捕获离开检查点。取消选路、取消确认或确认过期均不切换工程。
 2. 从 [`read_studio_project_for_review`](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 读取候选。版本探测失败、正文错误和整份只读分别处理。只读审阅有独立分支，普通只读视图分离后台任务，H3 流程审阅另有处理。两者都不走可编辑宿主替换。
 3. 可编辑候选必须成功构造 `StudioGuiPlatformHost` 并装载手动视口。正文或布局失败只更新相应提示与日志，保留当前工程、历史、草稿、快照、后台任务与最近列表。布局文件缺失和已有文件损坏分别处理。
-4. [`replace_background_host`](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) 分离旧任务、换入宿主、清理导航、挂回共享所有者。再刷新检查与界面，更新最近项目。任务运行号、工程修订、成功快照序号分别计数。运行回执只消费一次，依次检查会话和文档、输入和修订、计划代次、接收 epoch 与待接收运行 ID。
+4. [`replace_background_host`](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) 分离旧任务、换入宿主、清理导航、挂回共享所有者。再刷新检查与界面，更新最近项目。任务运行号、工程修订、成功快照序号分别计数。[回执接收](#哪些变化影响确认和回执)只结算一次。
 5. CLI 每次请求单独装配。[同一份字节](../../apps/radishflow-studio/src/headless/project_file.rs)用于摘要、版本探测和解析。[版本化入口](../../apps/radishflow-studio/src/headless/v3/mod.rs)按协议限制工程版本、计划能力和对象身份。CLI v4 只接受对应的 Sequential 范围，桌面审阅支持更宽的计划与设备能力。共享装载不能放宽旧协议，CLI 不读取桌面偏好或布局，不提交文件。
 
 ## 双进料重开回归清单
 
-将[公开示例](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)的 A 改成纯乙烷、B 改成纯甲烷，显式补零，以 SI 显示单位固定为 [v2、r2 测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)。两股均为 300 K、650000 Pa，分别为 2、3 mol/s，使用 `binary-hydrocarbon-lite-v1`。测试只操作独立临时目录，保留工程 ID，按实际读取字节计算摘要。文件版本 v2、文档修订 r2 和 CLI 协议 v4 分别验证。
+把[公开示例](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json)的 A、B 改为纯乙烷、纯甲烷，显式补零，使用 SI 显示单位，见 [v2、r2 测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)。两股均为 300 K、650000 Pa，分别为 2、3 mol/s，使用 `binary-hydrocarbon-lite-v1`。只用临时目录，保留工程 ID，按原字节计算摘要。分别验文件 v2、文档 r2 和 CLI v4。
 
 | 场景 | 必须保持的行为 | 自动化依据 |
 | --- | --- | --- |
@@ -149,11 +155,11 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | 成功载荷已产生但尚未接收 | 用通道控制线程退出时机。旧执行为 Succeeded，重开后接收为 DifferentSession，整个新 AppState 不变。新任务独立接收，快照从 1 开始 | [工作线程回执](../../apps/radishflow-studio/src/workspace_run_owner/tests.rs) |
 | 同 ID、同修订、同号快照，原路径与异路径往返 | 重开无旧步骤、诊断、快照及可撤销或重做记录。旧复制与导出请求不能复活。将 B 改成 7 mol/s 的同修订副本，混合流量应为 5 → 9 → 5 mol/s | [跨文件重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs)、[按钮按下与松开](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs) |
 | 草稿冲突下撤销、重做、删除或修复 | 取消、过期或操作失败保留原输入，成功只放弃已确认范围，显示历史独立 | [离开保护](../../apps/radishflow-studio/src/studio_gui_shell/tests/input_departure.rs)、[逐股修复](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed.rs) |
-| Studio 后台与 CLI v4 成功对照 | 独立进程冷查、执行、再冷查依次为 missing、current、missing，退出码均为 0。Studio 四步依次为 A、B、Mixer、Flash Drum。核对计划与物性包指纹、5 股物流的 45 个 SI 字段及来源。混合出口与汽相 5 mol/s，甲烷 0.6、乙烷 0.4，液相零流 | [跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)、[逐字段检查](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs) |
-| 从 v2 副本派生 r0 两股缺零、r1 只补 A | 两次执行分别定位 A、B 及对应流股，CLI 退出 4、`solver.step.execution`，无成功字段，前后冷查均 missing | [失败位置与原字节](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs) |
+| Studio 后台与 CLI v4 往返 | 同一后台管理器依次运行原件、副本、原件，每次依序执行 A、B、Mixer、Flash Drum。序号均为 1，旧回执失效。CLI 冷查、执行、再冷查为 missing、current、missing，均退出 0。对照计划和物性包指纹、5 股物流的 45 个 SI 字段与来源。混合出口和汽相 5 → 9 → 5 mol/s，液相零流。原件甲烷 0.6、乙烷 0.4 | [跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)、[逐字段检查](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs) |
+| 缺组分零值 | r0 两股缺零定位 A，r1 只补 A 定位 B，均退出 4、`solver.step.execution`。同路径 r2 缺 B 零值也无成功字段，恢复原件后复算成功。摘要错配退出 2 | [失败位置与原字节](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs) |
 | 磁盘边界 | 对照路径的工程字节在装载、重算和冷查后不变。CLI 每次请求前后比对整个临时目录，禁止新增、删除或改写。桌面成功打开按规则更新独立偏好，显式保存另计 | [进程与偏好隔离](../../apps/radishflow-studio/tests/headless_cli.rs)、[目录快照](../../apps/radishflow-studio/tests/headless_cli/v3.rs) |
 
-在仓库根目录运行以下定向组。第一条跨库、离屏壳和集成测试目标，后三条补查既有路径和共享测试工具。
+在仓库根目录运行四组定向测试，首组覆盖库、离屏壳和集成测试。
 
 ```sh
 cargo test --locked --offline -p radishflow-studio dual_feed
@@ -162,7 +168,7 @@ cargo test --locked --offline -p radishflow-studio --lib workspace_run_owner::te
 cargo test --locked --offline -p radishflow-studio --test headless_cli shared_flow_execution
 ```
 
-本组用离屏壳验证交互，用同一保存件的 Studio 后台快照和 CLI 子进程验证结果。独立进程不共享计算缓存中的会话结果。原生窗口和 TXT 逐项对照见 [12 月 14 日记录](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)。这些测试不证明物性精度、其他平台原生行为或整个应用层已脱离 GUI。
+离屏壳验证交互，Studio 后台和 CLI 子进程独立验证同一保存件。原生窗口和 TXT 逐项对照见 [12 月 14 日记录](../devlogs/2026-12/2026-W51.md#2026-12-14-双进料同路径重开与会话隔离)。不据此认定物性精度、跨平台原生行为或应用层已整体脱离 GUI。
 
 ## 首批迁移范围评审
 
@@ -190,7 +196,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ## 离开检查与运行回执迁移评审
 
-**第二批已抽离流程运行身份、计划代次和一次性接收判断。** 同一个工程重开后，路径、文档 ID、修订甚至快照号都可能相同。离开确认要判断用户审阅过的输入是否变化，回执接收要判断这次执行能否发布。两者都要识别打开会话，但比较条件不同。
+**第二批已抽离运行身份、计划代次和一次性接收判断。** 重开后路径、文档 ID、修订和快照号都可能相同。离开确认核对用户审阅的输入，回执接收核对发布资格，两者都要识别会话。
 
 ### 各入口如何使用检查点
 
@@ -209,16 +215,16 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 | 变化 | 旧离开确认 | 旧流程回执首次提交 |
 | --- | --- | --- |
 | 同路径重开，文档 ID 与修订相同 | 成功换入后清除，旧会话的检查点也不匹配 | `DifferentSession`，新会话的待接收任务不受影响 |
-| 正式编辑或撤销重做 | 正式输入身份或修订变化即失效 | `InputChanged`，两条分支即使修订相同也分别核对输入身份 |
-| 应用不同计划或撤销恢复旧计划 | 已应用计划代次更新，确认失效 | `PlanChanged`，优先于同时发生的接收撤销 |
+| 正式编辑或撤销重做 | 正式输入身份或修订变化即失效 | `InputChanged`，[同修订分支](../topics/variable-browser/stable-references.md#分块回流的同修订分支)分别核对输入身份 |
+| [应用或恢复计划](../topics/variable-browser/stable-references.md#分块回流的计划代次) | 正式配置改变才换代，旧确认失效 | `PlanChanged`，优先于同时发生的接收撤销 |
 | 检查器草稿、计划草稿、显示事务或关注清单变化 | 对应检查点改变时失效 | 这些变化本身不撤销正式运行资格。结果显示与导出仍有各自的草稿保护 |
 | 另存改变路径或保存推进基线 | 依新基线复核 | 保持原会话和正式输入资格 |
-| 仅撤销接收资格 | 其他字段相同则保留 | `AcceptanceRevoked`，既有合格快照不因撤销本身被删除 |
+| 仅撤销接收资格 | 其余字段相同则保留 | `AcceptanceRevoked`，保留合格快照 |
 | 相同输入与计划登记更新的运行 | 其他字段相同则保留 | `Superseded`，旧回执不清新任务 |
 
-[计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只比较会话、文档 ID 和已应用计划代次。文档修订由输入检查点另行核对。`same_input` 在同会话上还比较输入身份与修订，完整运行资格再包含接收代次，`FlowExecutionQualification` 另含计划代次。事务克隆沿用身份，独立打开创建新工作区。`reset_flow_run_session` 只重置流程接收和结果，不能承担工程重开。
+[计划编辑上下文](../../crates/rf-ui/src/flow_plan.rs)只核对会话、文档 ID 和已应用计划代次。输入检查点另验修订。`FlowRunQualification::same_input` 比较会话、文档 ID、输入身份和修订，完整资格还验接收代次，`FlowExecutionQualification` 再验计划代次。副本沿用身份，独立打开须新建工作区。`reset_flow_run_session` 仅重置流程接收和结果。
 
-[接收](../../crates/rf-app/src/flow_run.rs)先拒绝已处理的回执（`AlreadySettled`），首次处置即消费，依次核对会话和文档、输入和修订、计划代次、接收代次、待接收运行 ID。只有通过才清除对应待接收项。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
+[接收](../../crates/rf-app/src/flow_run.rs)依次核对会话与文档、输入与修订、计划代次、接收代次及待接收运行 ID。通过才清除待接收项。重投直接报 `AlreadySettled`。[同步和后台完成](../../apps/radishflow-studio/src/solver_bridge/execution.rs)在同一独占借用中检查并发布成功或失败。线程已产生成功载荷、换入后才回收时，[后台摘要](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)可同时记录执行成功、因离开而取消和未发布。
 
 ### 第二批实施边界
 
@@ -266,7 +272,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 | 缺目标快照 | `MissingHistorySnapshot::Before` 或 `After` 携带原条目修订 | 保留 `InvalidInput` 及原文，状态不变，原回执仍可接收 |
 | 成功 | 撤销只复制 `before`，重做只复制 `after`。替换流程、推进一次修订、更新编辑时间后移动游标。会话使旧运行资格失效。返回 `ReplayedCommand`，借用历史中的命令并给出文档新修订 | 为原返回类型复制一次命令，使画布交互失效，通知求解会话，清理失去目标的选中与焦点，刷新草稿和运行面板 |
 
-应用层不要求命令实现 `Clone`。回放不追加或修改条目，不覆盖保存基线。后续正式提交才截断重做分支。[确认放弃输入](../../crates/rf-ui/src/state/input_discard.rs)仍在独立的 `AppState` 副本上执行，只有修订实际变化的成功事务才替换原值。见[文档回归](../../crates/rf-app/tests/document.rs)及[复制次数与跨层对照](../devlogs/2026-12/2026-W51.md#2026-12-16-无界面文档历史回放)。
+回放无需 `C: Clone`，不改历史条目和保存基线。正式提交才截断重做分支。[确认放弃输入](../../crates/rf-ui/src/state/input_discard.rs)在 `AppState` 副本上执行，事务成功且修订变化时才替换原值。见[文档回归](../../crates/rf-app/tests/document.rs)及[复制次数与跨层对照](../devlogs/2026-12/2026-W51.md#2026-12-16-无界面文档历史回放)。
 
 ### 文档提交边界
 
@@ -285,12 +291,12 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ### 放弃确认需要识别会话和分支
 
-[旧接口的五组对照](../devlogs/2026-12/2026-W51.md#2026-12-16-下一批应用层迁移评审)发现，不同工作区和事务副本可能具有相同文档 ID、修订和字段代次。现在由 [rf-app](../../crates/rf-app/src/input_version.rs) 提供两种只在进程内有效的版本。
+[不同工作区与事务副本](../devlogs/2026-12/2026-W51.md#2026-12-16-下一批应用层迁移评审)可有相同文档 ID、修订和字段代次。[rf-app](../../crates/rf-app/src/input_version.rs) 提供两种进程内版本。
 
 - `DocumentInputVersion` 同时比较会话、文档 ID、正式输入身份和修订。[运行资格](../../crates/rf-app/src/flow_run.rs)的 `same_input` 使用同一规则。仅撤销运行接收资格不会使编辑确认失效。
 - `NumericEditVersion` 保存字段代次及独立身份。开始编辑或[推进代次](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)时产生新身份。未改动的副本沿用原版。两个副本分别编辑，即使文本和代次相同也须重新确认。撤销回相同文本不能恢复旧确认。控件事件仍以本地代次寻址。
 
-[放弃确认](../../crates/rf-ui/src/state/input_discard.rs)、完整离开检查和保存预览都用 `WorkspaceState::input_edit_checkpoint()`。原 `InputEditCheckpoint::capture(document_id, revision, fields)` 仍可比较独立快照，缺少会话身份，不能匹配工作区或授权放弃。[批量流量预检](../../crates/rf-ui/src/state/numeric_edit/feed_molar_flow_batch.rs)只核对正式输入、所选变量的范围、顺序与对应编辑版本。
+[放弃确认](../../crates/rf-ui/src/state/input_discard.rs)、离开检查和保存预览使用 `WorkspaceState::input_edit_checkpoint()`。`InputEditCheckpoint::capture` 只供独立快照比较，缺少会话身份，不能匹配工作区或授权放弃。[批量流量预检](../../crates/rf-ui/src/state/numeric_edit/feed_molar_flow_batch.rs)只核对正式输入、所选变量的范围、顺序与对应编辑版本。
 
 工作区负责解析字段、放弃范围和失败回滚。[Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)另验删除目标与修复依据。[保存预览](../../apps/radishflow-studio/src/document_lifecycle_driver/object_identities.rs)在写盘前拒绝另一分支的同代次数值编辑。离开检查另验计划、设备、呈现、清单和保存基线。
 
@@ -341,11 +347,10 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ## 接下来的事项
 
-- [x] `rf-app` 已接入流股与单元输入校验、出口温压同步和求解状态转换。
-- [x] 已按[对照场景](#求解会话迁移的对照场景)验证结果来源、诊断与[动作守卫](../reference/solve-snapshot-results.md#结果动作重验)。重开、结果替换或重复失败拒绝旧动作。
-- [x] [对象枚举、查找与端口引用](../../crates/rf-app/src/flow_objects.rs)已迁入 `rf-app`，保留悬空流股 ID。
-- [x] [规格检查状态](../../crates/rf-app/src/specification_check.rs)按本次请求和正式输入接收。迟到回执不影响新检查，同修订分支不共用报告、预览与忽略标记。
-- [x] [流股变量](../../crates/rf-app/src/stream_query.rs)区分正式输入、模板和当前结果。[单元变量](../../crates/rf-app/src/unit_input.rs)只读指定值，校验与显示共用入口上限。
-- [ ] 按[稳定引用对照](../topics/variable-browser/stable-references.md#接下来的事项)核实改名、删除重建、撤销重做和保存重开时的创建身份。
-- [ ] 对齐关注清单、工程查询与 CLI v8 的错误顺序、来源和结果资格，再[评审共享判断](overview.md#变量与规格查询迁移评审)。
-- [ ] 用[双进料清单](#双进料重开回归清单)持续验证默认桌面及纯 CLI 构建。独立构建和共享文档事务只覆盖完整工程会话的一部分。
+2026-12-20 [顺序 1 评审](../devlogs/2026-12/2026-W51.md#2026-12-20-顺序-1-收口评审与-pr76-参数校验首片)达到本阶段出口。`rf-app` 仅直接依赖 `rf-model`，纯 CLI 构建与跨入口回归通过。
+
+- 正式输入、温压同步、求解状态及[动作守卫](../reference/solve-snapshot-results.md#结果动作重验)共用文档身份和结果资格；旧回执不得改变当前会话。
+- [对象与端口枚举](../../crates/rf-app/src/flow_objects.rs)、[流股](../../crates/rf-app/src/stream_query.rs)及[单元](../../crates/rf-app/src/unit_input.rs)读取、[规格检查](../../crates/rf-app/src/specification_check.rs)和[稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共用校验。创建身份的分配与保存留在工作区。
+- [双进料重开](#双进料重开回归清单)、停供、同修订分支、计划代次及[交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已按对应离屏与 CLI 范围核对。
+
+`FlowPlanState` 依赖求解器配置，离开检查点依赖呈现与设备状态，均暂留 `rf-ui`。到顺序 3 原型时再按真实消费者评审归属。

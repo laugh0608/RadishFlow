@@ -1,6 +1,6 @@
 # Solve Snapshot Results Reference
 
-更新时间：2026-12-17
+更新时间：2026-12-19
 
 ## 目的
 
@@ -12,8 +12,8 @@
 - source stream、非 flash 中间流股、flash outlet、step 输入/输出的正式边界是什么
 - `comparison`、`unit-centric` 和 `diagnostic action` 这些结果消费面分别依赖什么
 - `Results` command section、palette、menu、command list 和 runtime action button 如何共享同一条定位语义
-- `StudioGuiWindowModuleResultsModel` 如何从 current-revision latest `SolveSnapshot` 派生选中单元结果
-- 当前快照文本复制 / 导出和 `SolveSnapshot` 的关系
+- `StudioGuiWindowModuleResultsModel` 如何从当前合格的 `FlowResultRecord` 派生选中单元结果
+- 当前快照文本复制 / 导出如何重验来源
 - 结果消费层不应该做哪些“二次组装”或私有状态分叉
 
 它不是运行指南，也不展开 UI 操作步骤。
@@ -127,6 +127,8 @@ H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复
 | 其他会话、当前记录缺少来源或没有可用记录 | `Missing` 不给出数值或诊断。已失效的无来源历史记录只能报 `Stale(UnqualifiedSnapshot)`，不补认身份 |
 | 失败来源属于当前输入和计划，诊断修订匹配且摘要与已接收记录一致 | `Failed` 只给出本次诊断与来源。摘要冲突时不采用旧成功记录 |
 
+**迟到回执与过期结果回答不同的问题。** 在同一会话内，若正式输入和计划代次都已改变，[接收旧回执](../../crates/rf-app/src/flow_run.rs)先发现输入身份或修订失效，首次拒收为 `InputChanged`，重投为 `AlreadySettled`。查询此前已发布的成功快照时，计划代次不符优先返回 `Stale(PlanChanged)`。只改输入才返回 `Stale(InputChanged)`。CLI v4 的 [`reason`](headless-cli-v4-v6.md#计划修订与过期来源)描述查询时的过期原因。
+
 运行面板、Studio 控制状态与 CLI 从合格结果读取摘要，求解状态和日志分别保留。画布诊断与快捷命令只借用当前快照。CLI v1、v2 通过工作区变量查询读取当前值。历史查看不改变当前资格。见[无界面边界测试](../../crates/rf-app/tests/result_query.rs)、[面板回归](../../crates/rf-ui/src/tests/run_panel.rs)、[重开拒收](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)与[双进料跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)。
 
 ### 结果动作重验
@@ -142,6 +144,12 @@ H3 流程关联复核从同一次无回路 `Current` 读取冷热侧入口，复
 正式运行由回执记录执行身份。本地手工快照与未取得运行身份的失败，每次发布都有独立标识，克隆保留原标识。重新发布同号快照或相同错误会使旧动作失效。该标识不写入工程，也不补造执行证据。只请求复算或浏览旧运行不替换已接收结果。
 
 [诊断定位](../../apps/radishflow-studio/src/studio_gui_window_model/result_navigation.rs)另查目标是否存在。[复制与导出](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)另查计划草稿和输出目标，覆盖确认后写盘前再验一次。设备结果和历史步骤继续按各自身份处理。见[无界面回归](../../crates/rf-app/tests/result_query.rs)、[按下后重开或重算](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs)和[历史移出与重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return.rs)。
+
+[分块回流的撤销与重做](../topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)覆盖两种历史。全停失败后，首次成功回放输入就撤下当前失败证据。存在早先的成功快照时只能查到过期来源，否则为 `Missing`。重做恢复相同输入也须重新运行。旧失败可留在运行历史中供查阅。
+
+[同修订分支](../topics/variable-browser/stable-references.md#分块回流的同修订分支)可以生成同名、同序号的快照。各分支只接受自身正式输入的运行回执。撤销后即使各分支的输入值重新一致，过期字段范围也取决于各自上次成功的快照。
+
+[计划代次对照](../topics/variable-browser/stable-references.md#分块回流的计划代次)进一步固定输入和数值。两份 r4、序号 4 的结果可以分别来自恢复后的原计划和上限 48 的计划。执行复制、写入 TXT 或确认覆盖时均复核原动作所指的运行。计划撤销再重做，即使配置摘要恢复，旧动作仍然失效。
 
 ## `StreamStateSnapshot` 的稳定语义
 

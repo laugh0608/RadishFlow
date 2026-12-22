@@ -1,5 +1,6 @@
 use super::WorkspaceState;
 use crate::variable_browser::ObjectId;
+use rf_app::variable_reference::{CreationRequirement, ObjectIdentities, VariableReferenceQuery};
 use rf_model::Flowsheet;
 use rf_types::{FlowObjectIdentities, ObjectCreationId, RfError, RfResult};
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,27 +73,26 @@ impl WorkspaceState {
         }
     }
 
-    pub fn object_creation_id(&self, object: &ObjectId) -> Option<&ObjectCreationId> {
-        let identities = &self.object_identities.as_ref()?.allocated;
-        match object {
-            ObjectId::Unit(id) if self.document.flowsheet.units.contains_key(id) => {
-                identities.units.get(id)
-            }
-            ObjectId::Stream(id) if self.document.flowsheet.streams.contains_key(id) => {
-                identities.streams.get(id)
-            }
-            _ => None,
+    pub(crate) fn variable_reference_query(&self) -> VariableReferenceQuery<'_> {
+        VariableReferenceQuery {
+            document: &self.document,
+            identities: self.object_identities.as_ref().map(|ids| ObjectIdentities {
+                allocated: &ids.allocated,
+                saved: &ids.saved,
+            }),
         }
     }
 
+    pub fn object_creation_id(&self, object: &ObjectId) -> Option<&ObjectCreationId> {
+        self.variable_reference_query()
+            .creation_id(object, CreationRequirement::Current)
+            .ok()
+    }
+
     pub fn saved_object_creation_id(&self, object: &ObjectId) -> Option<&ObjectCreationId> {
-        let current = self.object_creation_id(object)?;
-        let saved = &self.object_identities.as_ref()?.saved;
-        let saved = match object {
-            ObjectId::Unit(id) => saved.units.get(id),
-            ObjectId::Stream(id) => saved.streams.get(id),
-        };
-        (saved == Some(current)).then_some(current)
+        self.variable_reference_query()
+            .creation_id(object, CreationRequirement::Saved)
+            .ok()
     }
 
     pub(super) fn allocate_created_object_identities(&mut self, next: &Flowsheet) -> RfResult<()> {

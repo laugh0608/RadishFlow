@@ -1,16 +1,34 @@
 //! Real executable checks: no GUI/display and every byte/directory entry retained.
 use super::*;
+
+#[path = "v4/recycle_supply.rs"]
+mod recycle_supply;
+
 const RECYCLE: &[u8] = include_bytes!(
     "../../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json"
 );
+const SERIAL_RECYCLE: &[u8] =
+    include_bytes!("../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json");
+
 fn request(f: &Fixture) -> Value {
+    let mut request: Value = serde_json::from_str(include_str!(
+        "../../../../examples/automation/run-recycle-v4.request.template.json"
+    ))
+    .unwrap();
+    assert_eq!(
+        request["expected_project"]["file_sha256"],
+        rf_store::sha256_hex(RECYCLE)
+    );
     fs::write(f.root.join("recycle.json"), RECYCLE).unwrap();
     fs::write(
         f.root.join("recycle.json.rfstudio-layout.json"),
         b"opaque sidecar sentinel",
     )
     .unwrap();
-    json!({"schema_version":4,"project":"recycle.json","expected_project":{"document_id":"example-qs1-fixed-tp-recycle","file_sha256":rf_store::sha256_hex(RECYCLE)},"flow_resources":{"cache_root":"cache","auth_cache_index":"index.json","package":{"kind":"preferred"}},"steps":[{"id":"solve","action":{"kind":"run_flow","expected_revision":0,"expected_plan_revision":0}}],"queries":[{"id":"plan","query":{"kind":"results","scope":"flow_plan"}},{"id":"result","query":{"kind":"results","scope":"flow"}}]})
+    request["project"] = json!("recycle.json");
+    request["flow_resources"]["cache_root"] = json!("cache");
+    request["flow_resources"]["auth_cache_index"] = json!("index.json");
+    request
 }
 
 fn execute_project(f: &Fixture, request: &mut Value, project: &Value) -> (i32, Value) {
@@ -32,6 +50,8 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
         4
     );
     let result = &response["queries"][1]["value"];
+    assert_eq!(response["steps"][0]["plan_revision"], 0);
+    assert_eq!(response["steps"][0]["result"], *result);
     assert_eq!(result["status"], "current");
     assert_eq!(result["execution_kind"], "partitioned_sm");
     assert_eq!(result["costs"]["local_unit_calls"], 102);
@@ -47,9 +67,14 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     );
     assert_eq!(executed["plan"]["method"], "radishflow.partitioned-sm/1");
     assert_eq!(result["blocks"][3]["recycle"]["iteration_evaluations"], 48);
+    assert_plan_only_recycle(&f, request.clone(), code, response);
     request["steps"].as_array_mut().unwrap().push(json!({"id":"plan","action":{"kind":"configure_flow_plan","expected_plan_revision":0,"plan":{"method":"radishflow.acyclic-sm/1"}}}));
     let (code, response) = f.v3("execute", &request);
     assert_eq!(code, 0, "{response}");
+    let original = &response["steps"][0]["result"];
+    assert_eq!(original["status"], "current");
+    assert_eq!(original["execution_kind"], "partitioned_sm");
+    assert_eq!(original["origin"]["execution"], executed);
     assert_eq!(response["queries"][1]["value"]["status"], "stale");
     assert!(response["queries"][1]["value"].get("fields").is_none());
     let mut project: Value = serde_json::from_slice(RECYCLE).unwrap();
@@ -59,6 +84,8 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     let (code, response) = execute_project(&f, &mut request, &project);
     assert_eq!(code, 4, "{response}");
     let result = &response["queries"][1]["value"];
+    assert_eq!(response["steps"][0]["result"], *result);
+    assert_eq!(response["steps"][0]["diagnostic"], result["diagnostic"]);
     assert_eq!(
         result["diagnostic_evidence"]["failure_kind"],
         "iteration_limit"
@@ -69,6 +96,143 @@ fn v4_executable_returns_verified_recycle_and_preserves_all_disk_bytes() {
     );
     assert_eq!(result["origin"]["execution"], executed);
     assert!(result.get("fields").is_none());
+    assert_plan_only_recycle(&f, request, code, response);
+}
+
+fn assert_plan_only_recycle(f: &Fixture, mut request: Value, code: i32, mut expected: Value) {
+    assert_eq!(request["queries"][0]["query"]["scope"], "flow_plan");
+    request["queries"].as_array_mut().unwrap().truncate(1);
+    expected["queries"].as_array_mut().unwrap().truncate(1);
+    let (actual_code, mut actual) = f.v3("execute", &request);
+    assert_eq!(actual_code, code);
+
+    for response in [&mut expected, &mut actual] {
+        for step in response["steps"].as_array_mut().unwrap() {
+            clear_recycle_durations(&mut step["result"]);
+        }
+    }
+    assert_eq!(actual, expected);
+}
+
+// Only the measured durations may differ between independent processes.
+fn clear_recycle_durations(result: &mut Value) {
+    let costs = if result["status"] == "failed" {
+        &mut result["diagnostic_evidence"]["costs"]
+    } else {
+        &mut result["costs"]
+    };
+    for key in [
+        "assembly_elapsed_s",
+        "initialization_elapsed_s",
+        "elapsed_s",
+    ] {
+        let seconds = costs[key].take().as_f64().unwrap();
+        assert!(seconds.is_finite() && seconds >= 0.0, "{key}");
+    }
+}
+
+#[test]
+fn v4_recycle_receipts_keep_each_same_revision_run_without_a_flow_query() {
+    let f = Fixture::new();
+    let mut request = request(&f);
+    for id in ["second", "third", "fourth"] {
+        let mut run = request["steps"][0].clone();
+        run["id"] = json!(id);
+        request["steps"].as_array_mut().unwrap().push(run);
+    }
+    let (code, response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", response["error"]);
+    let steps = response["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 4);
+    for (index, step) in steps.iter().enumerate() {
+        let result = &step["result"];
+        assert_eq!(step["terminal"], "succeeded");
+        assert_eq!(result["origin"]["revision"], 0);
+        assert_eq!(
+            result["origin"]["execution"]["step"],
+            request["steps"][index]["id"]
+        );
+        assert_eq!(
+            result["fields"][0]["variable"]["source"]["sequence"],
+            index + 1
+        );
+        assert_eq!(result["costs"]["local_unit_calls"], 102);
+    }
+    assert_eq!(response["queries"][1]["value"], steps[3]["result"]);
+    assert_plan_only_recycle(&f, request, code, response);
+}
+
+#[test]
+fn v4_repeated_queries_follow_the_current_execution_and_keep_the_first_error() {
+    let (f, mut request) = flow_example();
+    request["schema_version"] = json!(4);
+    let solve = find_step(&mut request, "solve");
+    solve["action"]["expected_plan_revision"] = json!(0);
+    let mut again = solve.clone();
+    again["id"] = json!("again");
+    request["steps"].as_array_mut().unwrap().push(again.clone());
+    request["queries"].as_array_mut().unwrap().extend([
+        json!({"id":"invalid","query":{"kind":"results","scope":"project"}}),
+        json!({"id":"plan","query":{"kind":"results","scope":"flow_plan"}}),
+        json!({"id":"missing","query":{"kind":"record","target":{"stream":{"id":"absent"}}}}),
+        json!({"id":"last","query":{"kind":"results","scope":"flow"}}),
+    ]);
+    let (code, mut response) = f.v3("execute", &request);
+    assert_eq!(code, 2);
+    let first = find_step(&mut response, "solve")["result"].clone();
+    let latest = find_step(&mut response, "again")["result"].clone();
+    assert_eq!(first["origin"]["revision"], latest["origin"]["revision"]);
+    assert_eq!(first["origin"]["execution"]["step"], "solve");
+    assert_eq!(latest["origin"]["execution"]["step"], "again");
+    assert_eq!(latest["execution_kind"], "acyclic_sm");
+    let replies = response["queries"].as_array().unwrap();
+    assert_eq!(replies.len(), 6);
+    assert_eq!(replies[0], json!({"id":"flow_results","value":latest}));
+    assert_eq!(replies[1]["id"], "heated_stream");
+    assert!(replies[1]["value"].is_array());
+    assert_eq!(replies[2]["error"]["query_id"], "invalid");
+    assert_eq!(response["error"], replies[2]["error"]);
+    assert_eq!(replies[3]["value"]["plan_revision"], 0);
+    assert_eq!(replies[4]["error"]["code"], "object_missing");
+    assert_eq!(replies[5], json!({"id":"last","value":latest}));
+
+    // A rejected step did not start a new execution. Its error precedes query errors.
+    again["id"] = json!("conflict");
+    again["action"]["expected_plan_revision"] = json!(1);
+    request["steps"].as_array_mut().unwrap().push(again);
+    let (code, rejected) = f.v3("execute", &request);
+    assert_eq!(code, 2);
+    assert_eq!(rejected["error"]["step_id"], "conflict");
+    assert_eq!(rejected["error"]["code"], "record_conflict");
+    assert_eq!(rejected["queries"], response["queries"]);
+}
+
+#[test]
+fn v4_run_resolves_document_step_after_the_plan_and_before_loading_resources() {
+    let (f, mut request) = flow_example();
+    request["schema_version"] = json!(4);
+    find_step(&mut request, "solve")["action"]["expected_plan_revision"] = json!(0);
+    let (code, mut response) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{response}");
+    let result = find_step(&mut response, "solve")["result"].clone();
+    assert_eq!(result["execution_kind"], "acyclic_sm");
+    assert_eq!(result["origin"]["execution"]["step"], "solve");
+    assert_eq!(result, response["queries"][0]["value"]);
+
+    // The flash temperature edit is one revision behind the pressure edit.
+    // Neither conflict should touch the intentionally missing cache index.
+    request["flow_resources"]["auth_cache_index"] = json!("absent.json");
+    find_step(&mut request, "solve")["action"]["expected_revision"]["step"] =
+        json!("flash_temperature");
+    for (revision, owner) in [(1, "plan"), (0, "document")] {
+        find_step(&mut request, "solve")["action"]["expected_plan_revision"] = json!(revision);
+        let (code, mut response) = f.v3("execute", &request);
+        assert_eq!(code, 2, "{response}");
+        assert_eq!(response["error"]["code"], "record_conflict");
+        assert_eq!(response["error"]["details"]["owner"], owner);
+        assert!(find_step(&mut response, "solve").get("result").is_none());
+        assert_eq!(response["queries"][0]["value"]["status"], "missing");
+    }
 }
 
 fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]) -> &'a Value {
@@ -87,11 +251,16 @@ fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]
     let evidence = &result["diagnostic_evidence"];
     assert_eq!(evidence["failure_kind"], "assembly");
     assert_eq!(evidence["stage"]["stage"], "assembly_started");
+    assert_eq!(evidence["costs"]["operation_constructions"], 0);
+    assert_no_block_evaluated(evidence);
+    diagnostic
+}
+
+fn assert_no_block_evaluated(evidence: &Value) {
     assert_eq!(evidence["completed_blocks"], json!([]));
     assert_eq!(evidence["active_units"], json!([]));
     assert_eq!(evidence.get("active_recycle"), Some(&Value::Null));
     for key in [
-        "operation_constructions",
         "local_unit_calls",
         "thermo_calls",
         "flash_calls",
@@ -100,7 +269,6 @@ fn assert_assembly_failure<'a>(failed: &'a Value, expected: &str, units: &[&str]
     ] {
         assert_eq!(evidence["costs"][key], 0, "{key}");
     }
-    diagnostic
 }
 
 fn assert_restored_recycle(restored: &Value, baseline: &Value) {
@@ -242,10 +410,7 @@ fn v4_missing_outside_and_mismatched_tears_retain_the_configured_targets_and_all
 fn v4_remaining_cycle_identifies_the_original_block_and_recovers_after_rewiring() {
     let f = Fixture::new();
     let mut request = request(&f);
-    let mut project: Value = serde_json::from_slice(include_bytes!(
-        "../../../../examples/flowsheets/fixed-tp-q7-serial-recycle.rfproj.json"
-    ))
-    .unwrap();
+    let mut project: Value = serde_json::from_slice(SERIAL_RECYCLE).unwrap();
     let document_id = project["document"]["metadata"]["documentId"]
         .as_str()
         .unwrap();
@@ -374,6 +539,10 @@ fn v4_distinct_tears_in_one_block_report_the_second_binding_in_either_order() {
 fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
     let f = Fixture::new();
     let mut request = request(&f);
+    request["queries"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"repeat","query":{"kind":"results","scope":"flow"}}));
     // Match the second run's snapshot sequence, including every result field's source.
     let mut solve = request["steps"][0].clone();
     let mut first = solve.clone();
@@ -404,6 +573,8 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
     );
     let stale = &changed["queries"][1]["value"];
     assert_eq!(stale["status"], "stale");
+    assert_eq!(stale["reason"], "plan_changed");
+    assert_eq!(changed["queries"][2]["value"], *stale);
     for key in ["blocks", "streams", "fields"] {
         assert!(stale.get(key).is_none(), "{key}");
     }
@@ -413,6 +584,11 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
     let (code, failed) = f.v3("execute", &request);
     assert_eq!(code, 4);
     assert_eq!(&failed["queries"][0]["value"], plan);
+    assert_eq!(failed["steps"][0]["result"]["status"], "current");
+    let failure = &failed["steps"][2]["result"];
+    assert_eq!(failure["origin"]["execution"]["step"], "solve");
+    assert_eq!(failed["queries"][1]["value"], *failure);
+    assert_eq!(failed["queries"][2]["value"], *failure);
     let diagnostic = assert_assembly_failure(
         &failed,
         "solver.partitioned.unsupported_recycle",
@@ -431,6 +607,13 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
         "id":"restore","action":{"kind":"configure_flow_plan",
             "expected_plan_revision":{"step":"forward","output":"plan"},"plan":original}
     });
+    // Restoring the same configuration cannot revive the old plan generation.
+    request["steps"] = json!([first, change, restore]);
+    let (code, reverted) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", reverted["error"]);
+    assert_eq!(reverted["queries"][0]["value"]["plan_revision"], 2);
+    assert_eq!(reverted["queries"][1]["value"], *stale);
+    assert_eq!(reverted["queries"][2]["value"], *stale);
     solve["action"]["expected_plan_revision"]["step"] = json!("restore");
     request["steps"] = json!([first, change, restore, solve]);
     let (code, restored) = f.v3("execute", &request);
@@ -438,6 +621,14 @@ fn v4_forward_tear_reports_the_bound_ports_and_requires_explicit_reversal() {
     let plan = &restored["queries"][0]["value"];
     assert_eq!(plan["plan_revision"], 2);
     assert_eq!(plan["simulation_dirty"], false);
+    assert_eq!(
+        restored["queries"][1]["value"],
+        restored["steps"][3]["result"]
+    );
+    assert_eq!(
+        restored["queries"][2]["value"],
+        restored["steps"][3]["result"]
+    );
     assert_eq!(
         restored["queries"][1]["value"]["fields"][0]["variable"]["source"]["sequence"],
         2

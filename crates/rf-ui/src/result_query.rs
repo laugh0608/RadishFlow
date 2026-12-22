@@ -1,7 +1,9 @@
 //! Bind the headless result query to the solver payloads owned by this workspace.
-use crate::{DiagnosticSummary, WorkspaceState};
+use crate::{DiagnosticSummary, StreamStateSnapshot, WorkspaceState};
 use rf_app::result_query::{FlowFailureRef, FlowResultMetadata};
 use rf_app::stream_query::{PhaseResultRef, StreamResultRef, StreamSnapshot};
+use rf_types::StreamId;
+use std::collections::HashMap;
 
 pub use rf_app::result_query::{
     EquationExecutionEvidence, ExecutedFlowPlan, ExecutedPropertyPackage, FlowExecutionEvidence,
@@ -25,21 +27,55 @@ impl StreamSnapshot for crate::FlowSnapshotHeader {
 
     fn stream(
         &self,
-        id: &rf_types::StreamId,
+        id: &StreamId,
     ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>> {
-        let stream = self.streams.iter().find(|s| &s.stream_id == id)?;
-        Some(StreamResultRef {
-            temperature_k: stream.temperature_k,
-            pressure_pa: stream.pressure_pa,
-            total_molar_flow_mol_s: stream.total_molar_flow_mol_s,
-            overall_mole_fractions: &stream.overall_mole_fractions,
-            phases: stream.phases.iter().map(|phase| PhaseResultRef {
-                label: &phase.label,
-                phase_fraction: phase.phase_fraction,
-                composition: &phase.composition,
-                molar_enthalpy_j_per_mol: phase.molar_enthalpy_j_per_mol,
-            }),
-        })
+        self.streams
+            .iter()
+            .find(|s| &s.stream_id == id)
+            .map(stream_ref)
+    }
+
+    fn stream_positions(&self, expected_lookups: usize) -> Option<HashMap<&StreamId, usize>> {
+        // The map costs more than scanning a small snapshot. Use the conservative
+        // crossover measured for a full catalog, including the cost of building it.
+        const MIN_INDEXED_STREAMS: usize = 128;
+        if expected_lookups.min(self.streams.len()) < MIN_INDEXED_STREAMS {
+            return None;
+        }
+        let mut positions = HashMap::with_capacity(self.streams.len());
+        for (position, stream) in self.streams.iter().enumerate() {
+            // Match the first occurrence selected by the single-stream read.
+            positions.entry(&stream.stream_id).or_insert(position);
+        }
+        Some(positions)
+    }
+
+    fn stream_at(
+        &self,
+        id: &StreamId,
+        position: usize,
+    ) -> Option<StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>>> {
+        self.streams
+            .get(position)
+            .filter(|s| &s.stream_id == id)
+            .map(stream_ref)
+    }
+}
+
+fn stream_ref(
+    stream: &StreamStateSnapshot,
+) -> StreamResultRef<'_, impl Iterator<Item = PhaseResultRef<'_>>> {
+    StreamResultRef {
+        temperature_k: stream.temperature_k,
+        pressure_pa: stream.pressure_pa,
+        total_molar_flow_mol_s: stream.total_molar_flow_mol_s,
+        overall_mole_fractions: &stream.overall_mole_fractions,
+        phases: stream.phases.iter().map(|phase| PhaseResultRef {
+            label: &phase.label,
+            phase_fraction: phase.phase_fraction,
+            composition: &phase.composition,
+            molar_enthalpy_j_per_mol: phase.molar_enthalpy_j_per_mol,
+        }),
     }
 }
 

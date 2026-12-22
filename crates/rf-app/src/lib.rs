@@ -13,6 +13,7 @@ pub mod specification_check;
 mod stream_input;
 pub mod stream_query;
 mod unit_input;
+pub mod variable_reference;
 
 pub use command_history::{
     CommandHistory, CommandHistoryEntry, DocumentHistoryDirection, MissingHistorySnapshot,

@@ -3,10 +3,10 @@ pub mod equipment;
 
 use std::collections::BTreeMap;
 
-use rf_types::{
-    ComponentId, PhaseEquilibriumRegion, PhaseLabel, PortDirection, PortKind, RfError, RfResult,
+pub use rf_types::{
+    ComponentId, FlowObjectIdentities, ObjectCreationId, StreamId, UnitId, units::QuantityKind,
 };
-pub use rf_types::{StreamId, UnitId};
+use rf_types::{PhaseEquilibriumRegion, PhaseLabel, PortDirection, PortKind, RfError, RfResult};
 use serde::{Deserialize, Serialize};
 
 pub type Composition = BTreeMap<ComponentId, f64>;

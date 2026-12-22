@@ -149,6 +149,18 @@ pub fn prepare_write_with_equipment_support(
                             "save the lower-capability plan to a different file; the target contains a single-vapor sensible enthalpy plan",
                         ));
                     }
+                    if matches!(
+                        existing.steady_state_plan,
+                        StoredFlowPlan::Pr76(_) | StoredFlowPlan::Pr76Recycle(_)
+                    ) && !matches!(
+                        new.steady_state_plan,
+                        StoredFlowPlan::Pr76(_) | StoredFlowPlan::Pr76Recycle(_)
+                    ) {
+                        return Err(RfError::invalid_input(
+                            "save the different plan to a new file; the target contains a PR76 steady-state plan",
+                        )
+                        .with_diagnostic_code("store.project.pr76_target"));
+                    }
                     target_has_object_identities = existing.object_identities.is_some();
                     if target_has_object_identities && new.object_identities.is_none() {
                         return Err(RfError::invalid_input(

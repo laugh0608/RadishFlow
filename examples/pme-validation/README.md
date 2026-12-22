@@ -6,8 +6,8 @@
 
 - 目标 PME 的每次人工验证都应在此目录留档
 - 建议文件名使用 `YYYY-MM-DD-<pme>-<scope>.md`
-- 可直接复制 `pme-validation-record-template.md` 作为首版记录
-- 记录内容应与 `docs/capeopen/pme-validation.md` 中的通过标准、失败分类和运行手册保持一致
+- 从[统一模板](pme-validation-record-template.md)复制首版记录
+- 记录内容应与 [人工验证手册](../../docs/capeopen/pme-validation.md) 中的通过标准、失败分类和运行手册保持一致
 
 当前目录不存放：
 

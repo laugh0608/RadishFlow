@@ -1,7 +1,8 @@
 use super::*;
 use radishflow_studio::{
     PropertyPackageCacheRoot, WorkspaceExecutionOutcome, WorkspaceRunCommand, WorkspaceRunOwner,
-    WorkspaceRunPackageSelection, WorkspaceRunSubmission, WorkspaceSolveTrigger,
+    WorkspaceRunPackageSelection, WorkspaceRunSubmission, WorkspaceRunSummary,
+    WorkspaceSolveTrigger,
 };
 use rf_ffi::RfFfiStatus;
 use rf_model::MaterialStreamState;
@@ -13,6 +14,10 @@ use std::time::{Duration, Instant};
 
 #[path = "shared_flow_execution/dual_feed.rs"]
 mod dual_feed;
+#[path = "shared_flow_execution/recycle_history.rs"]
+mod recycle_history;
+#[path = "shared_flow_execution/v4_streams.rs"]
+mod v4_streams;
 
 const PACKAGE: &str = test_support::OFFICIAL_BINARY_HYDROCARBON_PACKAGE_ID;
 const PROJECT: &str = "工程 example.rfproj.json";
@@ -85,11 +90,21 @@ unsafe fn read_owned_json(output: *mut std::ffi::c_char) -> Value {
 
 fn run_studio(f: &Fixture) -> AppState {
     let mut app = load_project_app_state(&f.root.join(PROJECT)).unwrap();
-    let index = rf_store::read_auth_cache_index(f.root.join("index.json")).unwrap();
     let mut owner = WorkspaceRunOwner::new();
-    let submission = owner
+    run_studio_worker(f, &mut owner, &mut app);
+    assert!(owner.try_close().is_ok());
+    app
+}
+
+fn submit_studio_worker(
+    f: &Fixture,
+    owner: &mut WorkspaceRunOwner,
+    app: &mut AppState,
+) -> WorkspaceRunSubmission {
+    let index = rf_store::read_auth_cache_index(f.root.join("index.json")).unwrap();
+    owner
         .submit_cached(
-            &mut app,
+            app,
             PropertyPackageCacheRoot::persistent(f.root.join("cache")),
             &index,
             &WorkspaceRunCommand::new(
@@ -98,13 +113,21 @@ fn run_studio(f: &Fixture) -> AppState {
             ),
             SystemTime::now(),
         )
-        .unwrap();
+        .unwrap()
+}
+
+fn run_studio_worker(
+    f: &Fixture,
+    owner: &mut WorkspaceRunOwner,
+    app: &mut AppState,
+) -> WorkspaceRunSummary {
+    let submission = submit_studio_worker(f, owner, app);
     let WorkspaceRunSubmission::Accepted(id) = submission else {
         panic!("expected an accepted worker, got {submission:?}");
     };
     let deadline = Instant::now() + Duration::from_secs(10);
     let completion = loop {
-        if let Some(completion) = owner.poll(&mut app, SystemTime::now()) {
+        if let Some(completion) = owner.poll(app, SystemTime::now()) {
             break completion;
         }
         assert!(Instant::now() < deadline, "worker did not finish");
@@ -116,8 +139,7 @@ fn run_studio(f: &Fixture) -> AppState {
         completion.outcome,
         WorkspaceExecutionOutcome::Succeeded | WorkspaceExecutionOutcome::Failed,
     ));
-    assert!(owner.try_close().is_ok());
-    app
+    completion
 }
 
 fn package_paths(f: &Fixture) -> (PathBuf, PathBuf, String) {
@@ -507,13 +529,13 @@ fn cli_v4_reports_mixer_pressure_conflict_and_only_publishes_a_new_solve_after_r
 #[test]
 fn cli_v4_flash_pressure_sweep_matches_fresh_studio_runs_without_carrying_old_phases() {
     let f = Fixture::new();
-    let request = flash_mixer_request(
+    let mut request = flash_mixer_request(
         &f,
         include_str!(
             "../../../../examples/automation/sweep-feed-flash-mixer-pressure-v4.request.template.json"
         ),
     );
-    let (code, response) = f.v3("execute", &request);
+    let (code, mut response) = f.v3("execute", &request);
     assert_eq!(code, 0, "{}", response["error"]);
     let steps = response["steps"].as_array().unwrap();
     assert_eq!(
@@ -558,6 +580,14 @@ fn cli_v4_flash_pressure_sweep_matches_fresh_studio_runs_without_carrying_old_ph
         };
         assert_flash_mixer_fields(studio, result, sequence, zero_outlet);
     }
+
+    // Reading the four receipts needs no extra copy of the restored result.
+    assert_eq!(request["queries"][0]["query"]["scope"], "flow_plan");
+    request["queries"].as_array_mut().unwrap().truncate(1);
+    response["queries"].as_array_mut().unwrap().truncate(1);
+    let (code, plan_only) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{}", plan_only["error"]);
+    assert_eq!(plan_only, response);
 }
 
 fn assert_flash_mixer_fields(

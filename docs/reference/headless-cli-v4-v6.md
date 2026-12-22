@@ -1,6 +1,6 @@
 # 固定温压求解计划的 CLI v4–v6 契约
 
-更新时间：2026-12-14
+更新时间：2026-12-19
 
 本地脚本与适配器可用本篇核对分块回流、仿射联立与物料联立方程三种计划的请求、结果及版本保护。通用动作、项目指纹和退出码见 [CLI 总参考](headless-cli.md)，混合分区见 [CLI v7](headless-cli-v7.md)。
 
@@ -46,6 +46,10 @@
 
 入口 response.project 保留实际读取的 project_schema_version / file_sha256；另有 in_memory_required_project_schema_version，表示当前内存状态需要的保存版本，不声称已写盘。结果 `execution_kind=acyclic_sm|partitioned_sm`：Current 分块载荷包含生产者 streams、按执行顺序的 blocks / members、最终真实局部 I/O、assumed / returned、逐组分残差 / 尺度 / 固定容差、独立复核与实际 costs。来源包含实际方法 / 验收契约 / 规范配置指纹和已加载包证据；运行身份继续使用请求内 step 引用。Stale / Missing / Failed 不给正式 fields；失败试算值、残差和调用数只在 diagnostic_evidence。
 
+[运行步骤的回执](../topics/variable-browser/stable-references.md#cli-v4-运行回执)记录当时的计划修订、结果与诊断。v4 在[同一请求内](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)按当前资格和实际运行身份复用成功结果。每次 `results / flow` 的 `value` 都完整输出。同修订复算后，`origin.execution.step` 指向当前运行。修改计划再改回，旧回执保持原样，复算前仍返回 `stale`。求解失败后查询返回该次诊断和可用的失败证据。
+
+v4 `execute` 在步骤与查询结束后[分段写出](../topics/variable-browser/stable-references.md#cli-v4-编码与写出)一份 UTF-8 JSON，末尾保留一个 LF。分段边界没有协议含义。序列化、写入或刷新失败时，诊断写入 stderr，退出码为 5。即使已收到部分或全部字节，也应丢弃本次输出。
+
 设备提案沿用相同领域预览与规范摘要编码；v4 使用 `headless-v4-confirm-v1:`，覆盖原文件、前序动作、正式计划及内存能力变化，旧 v3 摘要不能代用。计划改变或改回后，既有结果 / 在途任务 / 已准备输出的资格都需要重验；计划资格不并入 QS0 或普通工程编辑身份。
 
 可直接查询[公开回流工程](../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)：
@@ -55,6 +59,90 @@ target/debug/radishflow-studio --headless query examples/automation/query-recycl
 ```
 
 [运行请求模板](../../examples/automation/run-recycle-v4.request.template.json)给出完整期望与显式资源位置；先将 flow_resources 指向已有、未到期的 binary-hydrocarbon-lite-v1 缓存 / 索引，工程内容改变后重新 query 获取入口 SHA。CLI 不创建替代物性包。公开工程按默认比例 0.6 运行，迭代 48 次、独立复核 1 次，局部调用 102 次。[固定温压回流对照记录](../devlogs/2026-12/2026-W50.md#2026-12-12-日终复核)
+
+### 分块回流停供与恢复
+
+[停供请求](../../examples/automation/stop-recycle-feeds-v4.request.json)与[恢复请求](../../examples/automation/restart-recycle-feed-v4.request.json)使用仓库自带的二元烃 Lite 包和索引。在仓库根目录分别执行。第一条预期退出 4，第二条预期退出 0。
+
+```sh
+target/debug/radishflow-studio --headless execute examples/automation/stop-recycle-feeds-v4.request.json
+```
+
+`both` 先以两股进料运行。将 `s-fa` 设为零后，`single` 仍可用 `s-fb` 的 3 mol/s 供料。再把 `s-fb` 设为零，`empty` 在初始化时报告 `solver.partitioned.nonpositive_fresh_flow`。此时 `plan` 查询的 `value.ready` 仍为 `true`，`results / flow` 返回 `failed`。两次成功的结果只留在各自的步骤中。
+
+```sh
+target/debug/radishflow-studio --headless execute examples/automation/restart-recycle-feed-v4.request.json
+```
+
+步骤出错后，原请求内余下的动作不会执行。工程文件仍为修订 0，直接用修订 2 恢复会得到 `record_conflict`，退出 2。恢复请求从头重放前四步，在全停状态直接把 `s-fa` 改到 4 mol/s，再以修订 3 运行 `restored`。产品 4 mol/s，回流 6 mol/s。确认 `origin.execution.step` 为 `restored` 后再读取字段。
+
+若要对照 [Studio 撤销和重做](../topics/variable-browser/stable-references.md#分块回流失败后的撤销与重做)，可在新请求中重放停供请求的前四步，再将 `s-fb` 依次写回 3 和 0 mol/s。两次写入的 `expected_revision` 分别为 2 和 3。此时再恢复 `s-fa`，运行使用修订 5。这条路径使用 v4 的显式写入和运行步骤，不传入 Studio 的历史命令或上一请求的运行身份。对照中省去中途失败的运行，保留此前的成功步骤以核对过期来源。
+
+要比较[同修订分支](../topics/variable-browser/stable-references.md#分块回流的同修订分支)，可在 `s-fb` 写回 3 mol/s 后分别发起三次从原件重放的请求。各自在修订 3 把 `s-fb` 写为 0、把 `s-fb` 写为 4 或把 `s-fa` 写为 4，再运行修订 4。两个成功请求的快照 ID 都可为 `example-qs1-fixed-tp-recycle-rev-4-seq-3`，结果字段分别有 59、63 个。调用方应将来源与本次响应关联，跨请求不能仅按步骤名、修订和快照 ID 合并结果。
+
+重复查询每次都返回完整内容。v4 只在[当前分块失败证据、运行身份和报错步骤一致](../topics/variable-browser/stable-references.md#cli-v4-请求内结果复用)时复用失败回执。串联回流的后段若失败，前段已复核的报告只见于 `diagnostic_evidence.completed_blocks`。诊断中的试值不能用于正式结果。
+
+### 计划修订与过期来源
+
+在[同一份 r4 输入](../topics/variable-browser/stable-references.md#分块回流的计划代次)上，依次用 `configure_flow_plan` 将上限从 500 改为 48、恢复到 500、再改为 48。三步的 `plan_revision` 依次为 1、2、3。
+
+- 再应用相同配置返回 `unchanged`，其 `outputs.plan.revision` 仍为 3，后续 `run_flow` 可引用该输出。
+- 引用第一步仍解析为 1。即使配置与修订 3 相同，运行也会以 `record_conflict` 退出 2。检查 `error.details.owner = "plan"`、`expected = 1` 和 `actual = 3`。后续写入不执行，终态查询保留原来源。
+- `simulation_dirty = false` 只说明计划和保存基线相同。换代后有历史成功结果时，流程查询返回 `stale` 和 `reason = "plan_changed"`。过期查询的 `origin.execution` 保留步骤和物性包信息，省略 `plan`。按 `step` 查找本响应的对应运行，在 `steps[].result.origin.execution.plan` 读取当时的配置摘要。当前 `flow_plan` 不能代替历史计划。
+
+过期原因相对上次成功运行判断。仅正式输入失效时为 `input_changed`。计划换代后为 `plan_changed`，即使同时改过输入、最后恢复了原值，编辑先后也不影响这个判断。旧步骤仍保留当时的结果。此时 `results / flow` 不返回 `fields`。[过期原因与运行接收](solve-snapshot-results.md#无界面资格判定)
+
+### 只读取指定运行的结果
+
+只需要各次运行的结果和最终计划时，可在[回流](../../examples/automation/run-recycle-v4.request.template.json)或[调压](#连续调压与重算)请求副本中把 `queries` 改成下面的数组，省去最后一次结果的重复输出。
+
+```json
+[
+  {"id": "plan", "query": {"kind": "results", "scope": "flow_plan"}}
+]
+```
+
+按 `steps[].id` 找到对应的 `run_flow`，例如回流的 `solve` 或调压的 `restored`。确认 `reception=applied`、`terminal=succeeded` 且 `result.status=current` 后，读取该步的 `result.fields`。同修订复算也要核对 `result.origin.execution.step`。迭代超限时退出 4，读取该步诊断和 `result.diagnostic_evidence`，没有正式字段。
+
+步骤回执只说明运行当时的状态。如需判断所有动作完成后哪些结果仍然有效，保留 `results / flow` 查询。尤其在运行后编辑输入、更改计划或再次运行时，不能凭先前的成功回执认定结果仍然有效。
+
+### 改回进料流量与复算
+
+在[双进料示例的测试副本](../../apps/radishflow-studio/tests/fixtures/dual-feed-r2.rfproj.json)中，A 和 B 分别为 2、3 mol/s。下表按一个 v4 `execute` 请求的步骤顺序列出结果。要观察中间状态，只发送到该步为止的步骤，再读末尾的 `queries`。计划修订始终为 0。
+
+| 最后一步 | 内存修订 | `results / flow` | 结果来源与混合出口 |
+| --- | ---: | --- | --- |
+| 初次运行 `initial` | 2 | `current` | `initial`，序号 1，5 mol/s |
+| 把 B 写为 7 mol/s | 3 | `stale` | `initial`，无当前值 |
+| 复算 `higher` | 3 | `current` | `higher`，序号 2，9 mol/s |
+| 把 B 改回 3 mol/s | 4 | `stale` | `higher`，无当前值 |
+| 复算 `restored` | 4 | `current` | `restored`，序号 3，5 mol/s |
+
+改回原值也会提交变更。复算前 `reason=input_changed`，流程查询不提供 `fields`。单独查询流股的 `fields` 时，旧结果行保留快照、修订和序号，状态为 `stale`，值为 `null`。重复写入当前值则返回 `unchanged`，修订和结果状态都不变。
+
+`project.flow_revision` 仍是文件入口修订 2。写入后看该步的 `after_revision`，运行来源看 `result.origin` 和字段的 `variable.source`。若跳过 `higher`，改回后仍须复算，最终序号为 2。详见[请求内编辑对照](../topics/variable-browser/stable-references.md#双进料请求内编辑与复算)。
+
+### 进料写入被拒
+
+在上例把 B 改到 7 mol/s 后，内存修订为 3。紧接着写入或在 `higher` 之后写入，均按下表返回。修订检查先于流量校验。
+
+| 写入的 `expected_revision` | B 流量（mol/s） | 退出码与 `status` | 步骤首错 |
+| ---: | ---: | --- | --- |
+| 2 | 9 或 −1 | 2 · `error` | `record_conflict`，文档修订预期 2，实际 3 |
+| 3 | −1 | 3 · `blocked` | `action_rejected`，`details.reason=invalid_input` |
+
+拒绝步骤返回 `outcome=rejected`，其 `error` 与顶层首错一致。后续运行和写入不会执行，也没有回执。`queries` 仍按顺序执行，查询不存在的流股只在该项报告 `object_missing`。先前未复算时仍为 `stale`，已复算时仍能读取 `higher` 的当前结果。新请求从磁盘工程开始。详见[双进料写入被拒](../topics/variable-browser/stable-references.md#双进料写入被拒)。
+
+### 负流量被拒后重试
+
+对同一磁盘副本重新调用 v4 `execute`，B 仍为 3 mol/s，工程修订仍为 2。若第一步直接以 `expected_revision=3` 写入 10 mol/s，会得到 `record_conflict`（预期 3，实际 2），退出 2。此时 `results / flow` 返回 `missing / no_result`，没有上次请求的运行来源。
+
+要复现原来的运行顺序，从修订 2 重放首次运行、把 B 写为 7 mol/s，以及原先执行过的 `higher`。省去被拒的步骤，按需要选择后续动作。
+
+- 保留 7 mol/s，直接以修订 3 运行 `retry`。混合出口为 9 mol/s。
+- 以修订 3 把 B 写为 10 mol/s，收到 `after_revision=4` 后以修订 4 运行 `retry`。混合出口为 12 mol/s。
+
+两条路径的 `expected_plan_revision` 均为 0。成功时退出 0，顶层 `error` 为 `null`。末尾两次流程查询都与 `retry.result` 一致，原步骤回执仍描述各自运行时的结果。见[Studio 与 CLI 恢复对照](../topics/variable-browser/stable-references.md#双进料负流量被拒后的恢复)。
 
 ### 闪蒸后混合的无回路结果
 

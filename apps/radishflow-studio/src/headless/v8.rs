@@ -5,7 +5,9 @@ use super::v3::{
     protocol::{Code, Failure, Response, Stage},
 };
 use crate::StudioProjectOpen;
-use rf_ui::variable_browser::{StableVariableReference, VariableReferenceError};
+use rf_ui::variable_browser::{
+    StableVariableReads, StableVariableReference, VariableReferenceError,
+};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -55,15 +57,26 @@ pub(super) fn query_file(
         .join(request.project);
     let (opened, snapshot) = v3::load_stable_query_project(&project_path)?;
     response.project = Some(snapshot);
+    let mut reads = match &opened {
+        StudioProjectOpen::Editable(app) => Some(StableVariableReads::new(&app.workspace)),
+        StudioProjectOpen::ReadOnly(_) => None,
+    };
     for query in request.queries {
         let QueryKind::StableVariable { reference } = query.query;
-        v3::query::push_reply(&query.id, read_variable(&opened, &reference), response);
+        v3::query::push_reply(
+            &query.id,
+            read_variable(reads.as_mut(), &reference),
+            response,
+        );
     }
     Ok(())
 }
 
-fn read_variable(opened: &StudioProjectOpen, reference: &str) -> Result<Value, Failure> {
-    let StudioProjectOpen::Editable(app) = opened else {
+fn read_variable(
+    reads: Option<&mut StableVariableReads<'_>>,
+    reference: &str,
+) -> Result<Value, Failure> {
+    let Some(reads) = reads else {
         return Err(Failure::new(
             Stage::Query,
             Code::UnsupportedCapability,
@@ -71,7 +84,7 @@ fn read_variable(opened: &StudioProjectOpen, reference: &str) -> Result<Value, F
         ));
     };
     let reference: StableVariableReference = reference.parse().map_err(reference_error)?;
-    let mut field = reference.read(&app.workspace).map_err(reference_error)?;
+    let mut field = reads.read(&reference).map_err(reference_error)?.clone();
     field.write_via = None;
     let mut value = v3::query::flow_field(field);
     value["reference"] = json!(reference.to_string());

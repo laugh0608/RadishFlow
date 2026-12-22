@@ -19,6 +19,9 @@ members = [
     "xtask",
 ]
 
+[patch.crates-io]
+block = { path = "third_party/rust/block" }
+
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
@@ -28,3 +31,10 @@ rust-version = "1.96"
 repository = "https://github.com/laugh0608/RadishFlow"
 homepage = "https://github.com/laugh0608/RadishFlow"
 publish = false
+
+[profile.dev]
+# Keep file:line backtraces while cutting macOS unpacked .rcgu.o DWARF bloat.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

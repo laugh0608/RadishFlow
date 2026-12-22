@@ -1,20 +1,24 @@
+---
+maintenance: living
+---
+
 # 当前状态
 
-更新时间：2026-12-17
+更新时间：2026-12-21
 
 ## 用途
 
-设计与验收见[专题索引](../topics/README.md)。
+供维护者确认近期目标、暂停项和验证边界。设计与逐项验收见[专题索引](../topics/README.md)，历史结果见[周志](../devlogs/README.md)。
 
 ## 当前结论
 
-- 2026-12-14 确定[宽底座优先](../architecture/overview.md#2026-12-14-底座重构与路线决策)。先核查资料并抽离无界面 `rf-app`，再贯通公开真实物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。
-- 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标不表示已实现。
+- 2026-12-14 确定[宽底座优先](../architecture/overview.md#2026-12-14-底座重构与路线决策)。先核查资料并抽离无界面 `rf-app`，再贯通公开物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。
+- 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标未实现。
 - 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
-- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已有实现，进展见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
+- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已实现，详见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
-- 新交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
-- 当前尚未进入正式 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
+- 交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
+- 尚未进入 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
 
 ## 当前开发范围与优先级
 
@@ -22,62 +26,45 @@
 
 - 按专题验证模拟、物性、单元与 Studio 用户路径。
 - 修复保存恢复、句柄生命周期与结果诊断问题。
-- 按需求评审账户、控制面、发布与安装能力；进入实现前明确依赖、接口、兼容性和验收标准。
-- 维护文档、CI、仓库治理、安全基线与固定工具链。
+- 按需评审账户、控制面、发布与安装。实现前明确依赖、接口、兼容性和验收标准。
+- 维护文档、CI、治理、安全基线与固定工具链。
 
 ### 当前优先级
 
-1. 先对照[稳定变量引用](../topics/variable-browser/stable-references.md#接下来的事项)，并行核查 [PR76 原表](../thermo/pr76-evidence.md#接下来的事项)。Go 与换壳后置。
-2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 QS0—QS4 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
+1. 顺序 1 无界面应用层已[阶段性收口](../architecture/app-session-ownership.md#接下来的事项)。顺序 2 的内核与 CLI 已接通，当前推进 [D3 公开轻烃包准备](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。先验证公开包与本地流程，随后用同一工程评估 Tauri 2 原型，私有 Go 服务仍后置。
+2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 [QS0—QS4](../topics/flowsheet-modeling-and-solve.md) 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
 
-### 最近进展（截至 2026-12-17）
+### 最近进展
 
-- 2026-12-14 已核对研究仓 15 份原件，另 4 项未取得。38 条身份记录不能代替物性参数。公开使用和商业交付仍须逐件审阅，详见 [W51](../devlogs/2026-12/2026-W51.md)。
-- [PR #23](https://github.com/laugh0608/RadishFlow/pull/23) 六项 CI 通过，`eb8364ba` 已合入 `master` 并回灌推送 `dev`。
-- AF4／AF5 已验 macOS 回路定位、复算与运行号、快照更换时的复制和导出，以及独立物料诊断返回与复制。
-- macOS 已验 [Mixer 双入口恢复与复算](../topics/flowsheet-modeling-and-solve.md#mixer-双入口旧名恢复与重连2026-11-30)、N2 步骤审阅、N3 单步与 N4 出口温度停点。
-- [PMC](../topics/capeopen-pmc-adapter.md)物料治理本机通过，x64 PME 待验；Mac 主开发，COBIA 暂不接入 / 安装 SDK。
-- [共享稳态执行](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已接通 Studio／CLI／FFI。
-- [QS4 M2](../topics/modeling/mixed-partition-execution.md)已验。[M3 串联回流](../topics/modeling/mixed-serial-recycle.md)已通过核心、v4、CLI v15 和 macOS Studio 验收。
-- macOS 已验六类单元编辑、流股重连及固定温压回流搭建、复接、撕裂纠错、串联恢复、零流、初值与尺度草稿、高回流与失败恢复。已验同股重复被拒后保留原快照及失效 ID 改绑。
-- Studio 已接入[命令面板视口与结果显示复用](../architecture/app-architecture.md#维护性与执行边界)。
-- S-09、Q7、Q9 已验。Q8 已验全汽、全液、两相恢复、降压纠错、撤销重做及复算受阻后返回草稿和原诊断。Q10 三类衡算失败已接通 Rust、Studio 和 [CLI v16](../reference/headless-cli.md#v16-分块物料衡算失败回执)，七个旧版 CLI 通过兼容对照。
-- macOS 已验另存重试、覆盖保存后恢复手动视口、关闭时补写布局、键盘确认覆盖与导出重试、窄窗长文件名及工程与布局路径保护。
-- macOS 已验 [H3](../topics/equipment/heat-exchanger-design-and-rating.md) 解除关联、混合工程重开、独立编辑复算与关闭时来源复核。
-- [物性包](../architecture/commercial-boundary.md)已验选包、到期、完整性及重放。回执区分调度前停止与求解失败。
-- P3 [固定 K TP](../thermo/mvp-model.md#固定-k-tp-接下来事项)已验 Studio 微相与失败恢复，以及 Linux GNU／musl、Windows MSVC 无界面回归。
+- 12 月 20 日完成 PR76 参数、EOS、TP / PH、泡露点、六类单元及单撕裂回流的内核接入。物性包 v2、工程 v4 能力与只读磁盘 [CLI v17](../reference/headless-cli-v17.md) 已有合成回归。[W51 日终复核](../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)
+- 同模型 134 点核对实现，另有四个二元对共 221 点显式零假设的离线泡点初评。二者均不代表独立物理精度通过，公开包未冻结。[证据与缺口](../thermo/pr76-evidence.md#接下来的事项)
+- 12 月 21 日完成[文档与架构图复核](../devlogs/2026-12/2026-W52.md#2026-12-21-文档与架构图复核)，勘误 D3 资料编号。既有验收和产品顺序不变。
+- 初审 [D3 公开条款与候选参数](../thermo/pr76-evidence.md#首包候选边界)。221 个泡点中仅 41 点落在拟议的 300–1000 K 温区，全部为丙烷 / 正丁烷。[四组分内存装配与二元包 v17 进程回归](../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份)分开验证，真实参数和公开用途待审。
+- 同日确定 [D3 本地复核基准](../thermo/pr76-evidence.md#本地复核基准)。按 SI 定义推导 R，摩尔质量优先 PR、保留 CEA 对照，300 K 理想气体焓置零并另计残余焓。许可仍待审。
+- [固定温度组](../thermo/pr76-evidence.md#固定温度组的身份与独立性)已核对配料、露点和同源文献的 3 对压力与液相组成，未评分。纯组分两相 PH、二元气体等压加热与等焓节流已做合成交叉回归，独立实测验收仍待补。
 
 ### 下一步
 
-- [x] `rf-app` 已验独立构建、新建、v1–v4 装载、计划代次、回执和[双进料重开](../architecture/app-session-ownership.md#双进料重开回归清单)。
-- [x] [离开、保存与布局](../architecture/app-session-ownership.md#路径比较与文件操作)保留原生路径，最近项目 v1 拒绝有损转换。
-- [x] [应用层迁移](../devlogs/2026-12/2026-W51.md#2026-12-17-两日提交复核)已验纯 CLI、文档事务、输入校验、求解状态、结果守卫、对象与变量读取和规格检查状态。
-- [ ] 对照关注清单、工程查询与 CLI v8，再评审共享判断。
-- [x] 已验[版本探测、布局损坏重试与 V-202 未保存导出](../topics/project-lifecycle-storage.md#接下来的事项)、[未命名覆盖保存](../topics/project-lifecycle-storage.md#未命名工程覆盖保存并关闭)及 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项) macOS 2× 回执、键盘返回、自动重算与长轨迹。
-- [x] macOS 已验双流股端口、[组分查询与保护、选包、补零及重开](../topics/property/component-catalog-and-selection.md)、双进料跨运行返回、移出重选、同路径及带草稿重开。
-- [x] 显热回流已验 v4、CLI v12、失败定位恢复、撕裂边、物料及显热衡算、[Q2 工程表逐组分收支](../guides/review-solve-results.md#导出显热回流工程表)。
+- [ ] **顺位 1 · D3**　按[原表核对顺序](../thermo/pr76-evidence.md#d3-原表核对顺序)先查 Day 两组量热实验共 22 条的计数差异，再查固定温度组的逐点总组成、实测相量与第三点密度来源。仅限本地复核。按[D3 清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)逐件签核后推进公开 PR76 v2 轻烃包、误差披露及 CLI v17 样例。1968 年论文扫描与原表独立跟踪。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
-- [x] macOS 已验 QS3 11 个 EO、QS4 13 个 Mixed 安全点取消及 QS3 英文窄区焦点。[专题](../topics/modeling/equation-oriented-block.md#接下来事项)
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
-- [x] G0 / S1、S2-A、G2-B 与 [C1](../architecture/designs/studio-equipment-adoption-brief.md#接下来事项)已通过代表验证，分离器关联另审。
-- [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 两版各三轮未复现面板不可见，待现场证据。
-- [x] AF2a/b 与 AF3—AF6 已接通批准范围。[流股检查器](../topics/modeling/material-stream.md)已通过 macOS 代表验收。
-- [x] Studio R2、V1 动效与 V2 三个流股图层通过 macOS 代表验证。 [UI 计划](../architecture/studio-ui-topic-plan.md)
+- [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 11 月 V-202 两版各三轮未复现面板不可见。12 月另有一次取消后回到 Home，待现场证据。
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。
+
+前期代表验证及平台缺口按[专题索引](../topics/README.md)查阅。已接通的能力不自动取得跨平台、工程精度或发布资格。
 
 ### 相关规划
 
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
+- [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 
-- macOS 已验 v4 清单保存、VB2 双进料重选及 CLI v12 复算。VB3 CLI 只读首片已验，后续衔接 AF4，Q1 暂缓。
-
-- [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景) 按 DT0—DT4 分期，未因本轮架构梳理启动实施。
+- [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
 ### 后续事项
 
-- [ ] 功能完善、准备正式发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、复算受阻后取消和撤销出口修复、Flash 端口恢复。
+- [ ] 功能完善、准备发布并转长期维护时，集中开发 Windows / Linux 兼容，验收原生键盘、保存与输出。macOS 已验远距定位、流股点选与平移、复算受阻后取消和撤销出口修复、Flash 端口恢复。
 - VoiceOver 后置，实窗先告知。本机无 Windows / Linux UTM。
 - 插件运行时、具体许可政策、公共 API 与完整报告继续按独立规划推进。
 
@@ -86,7 +73,7 @@
 - 受控流程覆盖无回路示例、固定温压分块回流、仿射联立、物料 EO 正向／单比例反算及固定压力单气相显热回流。计划、运行、保存重开与审阅已接通，采纳按方法显式执行。
 - Studio 主路径覆盖 Home、物性、独立设备、流程图、流程运行和流程结果。独立设备支持尺寸、逐行校核及有限矩阵 CSV / JSON。
 - Rust Core 与 `.NET 10` 适配层保持隔离；CAPE-OPEN / COM 语义不进入 Rust Core。
-- 数值实现仍使用演示物性、常热容显热和简化单元行为；golden、结果透传与用户路径验收不等于独立物理准确性证明，见 [热力学模型](../thermo/mvp-model.md)。
+- Studio 主路径使用演示物性、常热容显热和简化单元。PR76 仅在内核与无界面 CLI 接通。各入口适用范围见[热力学模型](../thermo/mvp-model.md#职责与实际实现)和[工程版本与能力兼容矩阵](../topics/project-lifecycle-storage.md#工程版本与能力兼容矩阵)。
 - 能力与命令见[文档索引](../README.md)。
 
 ## 已知差异与风险路由
@@ -95,21 +82,22 @@
 - 原生句柄释放与并发调用契约及验证范围见 [CAPE-OPEN 专题](../topics/capeopen-pmc-adapter.md)。
 - Windows 保存替换与回滚失败的恢复契约见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
 
-可靠性、平台证据见周志，其他边界见专题；顺序见 [迭代路线图](../radishflow-mvp-roadmap.md#后续迭代顺序)。
+可靠性与平台证据见周志，其他边界见专题；顺序见[迭代路线图](../radishflow-mvp-roadmap.md#后续迭代顺序)。
 
 ## 工具链现状
 
-workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固定 `1.96.0`（2026-09-12 锁图 469 包，已声明最高要求 `1.88.0`，不承诺未验证低版本兼容）。正式检查用 `--locked`，跨平台兼容见[工具链规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)；macOS `block 0.1.6` 仍有未来兼容性警告。
+最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固定 `1.96.0`。检查用 `--locked`，跨平台兼容见[工具链规则](../development/agent-collaboration.md#rust-工具链与锁定依赖)；macOS `block 0.1.6` 已由本地兼容副本消除警告。
 
 ## 当前验证基线
 
-- 文档改动执行 `xtask` 的 `check-repository-governance`、`check-text-files`，检查篇幅与 diff。验证工具或编排变化另跑 `cargo test --locked -p xtask`。
+- 文档改动执行 `xtask` 治理、文本、篇幅和 diff 检查。篇幅及分类回归按[验证细则](../development/toolchain-and-validation.md#验证成本与唯一归属)单独执行。工具或编排变化另跑 `cargo test --locked -p xtask`。
 - 阶段收口或跨模块治理在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
 - `check-repo` 检查治理、文本、格式、严格 Clippy 和测试并计时。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 的完整门禁。
 - `adapters/reference/` 保留上游编码、BOM 和换行格式。
 - 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
 
-- [12 月 17 日 macOS 回归](../devlogs/2026-12/2026-W51.md#2026-12-17-单元变量读取)全仓通过 2,755 项，纯 CLI 通过 1,022 项，各跳过 1 项。
+- [12 月 21 日验证记录](../devlogs/2026-12/2026-W52.md#2026-12-21-日终复核)覆盖 `640288a0` 对应代码。macOS 离线全仓 2,904 项通过、0 失败、1 项开发计时忽略。当天关闭默认特性另验 `headless_cli` 143 项。不同范围不累加。
+- 先前的[12 月 19 日全仓与纯 CLI 全套](../devlogs/2026-12/2026-W51.md#2026-12-19-日终复核)、[12 月 20 日 PR76 切片](../devlogs/2026-12/2026-W51.md#2026-12-20-pr76-v4-工程能力共享执行入口与只读-cli-v17d1-s2)保留在各自版本下。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
 
 ## 当前范围控制
@@ -119,25 +107,8 @@ workspace 最低支持版本为 Rust `1.96`，`rust-toolchain.toml` 与 CI 固�
 - Tag、发布和部署按各自验收与发布流程推进。
 - Rust Core 不承载 COM 语义；新增抽象需服务真实领域职责与维护收益。
 
-## 按需阅读
-
-- 文档总索引与篇幅治理：`docs/README.md`
-- [协作与本机测试](../development/agent-collaboration.md#本机测试环境)
-- 开发专题与能力索引：`docs/topics/README.md`
-- 未排期账户与联合登录规划：`docs/topics/platform/account-and-federated-login.md`；实现前完成 M0 范围与架构决策。
-- 插件与许可边界：[插件系统](../architecture/simulation-platform.md#插件系统)、[授权分层](../architecture/auth-entitlement-architecture.md#软件许可产品授权与操作权限)；公共凭据、资源权限与计算限额见 [公共 API 专题](../topics/platform/public-api-and-access-control.md)。
-- MVP 冻结范围与非目标：`docs/mvp/scope.md`
-- 仓库分层与模块边界：`docs/architecture/overview.md`
-- 长期能力地图、弱耦合边界与模拟 / 求解方式：`docs/architecture/simulation-platform.md`
-- App / Canvas / UI 边界：`docs/architecture/app-architecture.md`、`docs/architecture/canvas-interaction-contract.md`
-- [热力学模型与自适应闪蒸规划](../thermo/mvp-model.md)
-- CAPE-OPEN / COM 边界：`docs/capeopen/boundary.md`
-- 代码风格、命名和抽象判断：`docs/development/code-style.md`
-- 分支与 PR 治理：`docs/adr/0001-branch-and-pr-governance.md`
-- 最新周志：[W51](../devlogs/2026-12/2026-W51.md)。
-
 ## 更新规则
 
-- 本文只维护现状、优先级、临时基线与暂缓项。
-- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录。
+- 本文只维护现状、优先级、临时基线与暂缓项；稳定文档导航统一见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
+- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W52](../devlogs/2026-12/2026-W52.md)。
 - 先更新专题或治理文档，再同步这里的摘要。

@@ -1,4 +1,11 @@
+---
+maintenance: frozen
+status: closed
+---
+
 # RadishFlow 启动清单
+
+> **历史留档，已退出实施入口。** 新仓初始化已结束，以下命令和顺序不再执行。现行启动与协作入口见[根说明](../README.md)和[开发规则](development/agent-collaboration.md)。以下保留原始时点与内容。
 
 更新时间：2026-03-29
 

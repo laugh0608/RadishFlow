@@ -5,6 +5,7 @@ mod conversion;
 mod descriptor;
 mod error;
 mod manifest;
+mod pr76;
 mod provider;
 mod runtime;
 
@@ -14,6 +15,10 @@ pub use descriptor::{
 };
 pub use error::{PackageFailureKind, PackageLoadError, PackageResult};
 pub use manifest::{PropertyPackageClassification, PropertyPackageManifest, PropertyPackageSource};
+pub use pr76::{
+    LoadedPr76PropertyPackage, LocalPr76Context, Pr76ComponentDescriptor,
+    Pr76PropertyPackageDescriptor, load_pr76_property_package_files, prepare_local_pr76_context,
+};
 pub use provider::{
     CachedPropertyPackageProvider, InMemoryPropertyPackageProvider, PackageListing,
     PropertyPackageProvider, load_property_package_files,

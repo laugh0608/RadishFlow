@@ -1,10 +1,14 @@
+---
+maintenance: living
+---
+
 # CAPE-OPEN PME 人工验证说明
 
-更新时间：2026-11-13
+更新时间：2026-12-21
 
 ## 文档目的
 
-本文档用于冻结自有 MVP Unit Operation PMC 进入真实 PME 前的人工验证路径。
+本文供适配层维护者和验证人员准备并记录自有 MVP Unit Operation PMC 的真实 PME 人工验证。
 
 当前文档只描述验证计划、执行前门控和记录口径，不代表仓库已经允许默认写 Windows Registry、自动化启动 PME，或加载第三方 CAPE-OPEN 模型。
 
@@ -63,27 +67,22 @@ Windows 完整 contract 默认 `--test all`；macOS 可用 `--test managed` 执�
 
 ## 目标 PME 选择口径
 
-第一轮目标 PME 只需要选定一个可人工安装、可手动打开、可显示 CAPE-OPEN Unit Operation PMC 列表并能实例化 Unit Operation 的宿主。
+每份记录只覆盖一个可人工安装、打开、列出并实例化该 Unit Operation 的宿主。DWSIM 和 COFE 分别执行[复验矩阵](#单入口单出口复验矩阵)，单个宿主通过不能覆盖另一个。
 
-目标 PME 记录应至少包含：
-
-- PME 名称
-- PME 版本
-- 进程位数
-- 操作系统版本
-- RadishFlow commit
-- `RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll` 路径
-- registry scope：`current-user` 或 `local-machine`
-- 验证人员与验证日期
+按[验证模板](../../examples/pme-validation/pme-validation-record-template.md)记录版本、位数、架构、验证人员、日期、`RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll` 路径和注册范围（`current-user` 或 `local-machine`）。
 
 若目标 PME 只能读取机器级 COM 注册，则本仓库仍不应因此默认走 HKLM；只能在当前 execute 门控满足显式确认、权限检查、备份与回滚后再单独执行。
 
 ## 执行前验证基线
 
-进入真实 PME 前必须先通过以下本地基线：
+在 Windows x64 上，从仓库根目录逐条执行以下 Debug 基线。每步须成功，失败即停。按[适配层基线脚本](../../scripts/check-dotnet-capeopen.ps1)构建 `rf-ffi`，确认本次生成的 `rf_ffi.dll` 与目标宿主架构匹配。下列路径假定使用默认 Cargo 输出目录。
 
 ```powershell
-cargo check
+cargo check --locked
+cargo build --locked -p rf-ffi
+if ($LASTEXITCODE -ne 0) { throw 'rf-ffi build failed' }
+$nativeDir = (Resolve-Path -LiteralPath '.\target\debug' -ErrorAction Stop).Path
+if (-not (Test-Path -LiteralPath (Join-Path $nativeDir 'rf_ffi.dll') -PathType Leaf)) { throw 'Missing rf_ffi.dll' }
 dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\RadishFlow.CapeOpen.UnitOp.Mvp.csproj -v minimal
 dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj -v minimal
 dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.csproj -v minimal
@@ -93,8 +92,8 @@ dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHos
 真实 PME 前还应先运行最小 contract / sample host：
 
 ```powershell
-.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\bin\Debug\net10.0-windows7.0\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.exe --native-lib-dir <repo>\target\debug
-.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost.exe --native-lib-dir <repo>\target\debug
+.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\bin\Debug\net10.0-windows7.0\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.exe --native-lib-dir $nativeDir
+.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost.exe --native-lib-dir $nativeDir
 ```
 
 如果 `.NET 10` first-time use、restore、native path 或沙盒隔离导致结果与代码现状明显不符，应按仓库约定申请真实环境复验，而不是直接把失败归因到实现。
@@ -217,7 +216,7 @@ pwsh .\scripts\register-com.ps1 -Action unregister -Execute -ConfirmToken unregi
 
 ## 通过标准
 
-第一轮人工 PME 验证通过标准：
+逐项核对下列基础行为，并记录[单入口单出口复验矩阵](#单入口单出口复验矩阵)的实际结果。注明未测范围，禁止把基础发现或一次计算成功当成矩阵通过。
 
 - PME 能发现组件
 - PME 能实例化组件
@@ -304,42 +303,7 @@ $env:RADISHFLOW_CAPEOPEN_TRACE_FILE = "radishflow-unitop-trace.log"
 
 ## 验证记录模板
 
-建议每次人工验证记录以下内容：
-
-- 正式模板已放到 `examples/pme-validation/pme-validation-record-template.md`
-- 建议每次记录按 `examples/pme-validation/YYYY-MM-DD-<pme>-<scope>.md` 命名，例如 `examples/pme-validation/2026-04-22-dwsim-current-user.md`
-
-```text
-Date:
-Validator:
-RadishFlow commit:
-OS:
-PME:
-PME version:
-PME bitness:
-Registry scope:
-Comhost path:
-Dry-run command:
-Registration command:
-Unregistration command:
-Preflight result:
-Warnings accepted:
-Register post-check:
-Discovery:
-Activation:
-Identity:
-Parameters:
-Ports:
-Connection:
-Validate:
-Calculate:
-Report:
-Unregister:
-Unregister post-check:
-Logs:
-Decision:
-Follow-up:
-```
+每次验证从[统一模板](../../examples/pme-validation/pme-validation-record-template.md)创建 `examples/pme-validation/YYYY-MM-DD-<pme>-<scope>.md`。逐场景写预期、实测、失败分类和未验证项。日志与备份只记本地位置，归档边界见[记录目录](../../examples/pme-validation/README.md)。
 
 ## 2026-04 历史判断
 

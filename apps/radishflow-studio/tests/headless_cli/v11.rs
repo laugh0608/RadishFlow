@@ -85,6 +85,48 @@ fn v11_process_reopens_and_runs_both_thermal_specifications_with_no_cache() {
 }
 
 #[test]
+fn v11_package_plan_still_requires_resources_before_document_validation() {
+    let f = Fixture::new();
+    let mut run: Value = serde_json::from_str(include_str!(
+        "../../../../examples/automation/bundled-tp-flash.request.json"
+    ))
+    .unwrap();
+    run["schema_version"] = json!(11);
+    run["project"] = json!("工程 example.rfproj.json");
+    run["steps"][0]["action"]["expected_plan_revision"] = json!(0);
+    run["steps"][0]["action"]["expected_revision"] = json!(1);
+    run.as_object_mut().unwrap().remove("flow_resources");
+    let (code, response) = f.v3("execute", &run);
+    assert_eq!(code, 2, "{response}");
+    assert_eq!(response["error"]["code"], "invalid_request");
+    assert_eq!(response["error"]["step_id"], "solve");
+    assert!(response["steps"][0].get("result").is_none());
+}
+
+#[test]
+fn v11_saved_properties_reject_external_resources_before_document_conflicts() {
+    let f = Fixture::empty();
+    fs::write(f.root.join(NAME), PROJECT).unwrap();
+    let (_, mut run) = request(PROJECT.as_bytes());
+    run["steps"][0]["action"]["expected_revision"] = json!(1);
+    run["flow_resources"] = json!({
+        "cache_root":"missing-cache", "auth_cache_index":"missing-index.json",
+        "package":{"kind":"preferred"}
+    });
+    let (code, unexpected) = f.v3("execute", &run);
+    assert_eq!(code, 2, "{unexpected}");
+    assert_eq!(unexpected["error"]["code"], "invalid_request");
+    assert!(unexpected["steps"][0].get("result").is_none());
+
+    run.as_object_mut().unwrap().remove("flow_resources");
+    let (code, stale) = f.v3("execute", &run);
+    assert_eq!(code, 2, "{stale}");
+    assert_eq!(stale["error"]["code"], "record_conflict");
+    assert_eq!(stale["error"]["details"]["owner"], "document");
+    assert!(stale["steps"][0].get("result").is_none());
+}
+
+#[test]
 fn v11_process_enforces_revision_and_old_protocol_protects_complete_file() {
     let f = Fixture::empty();
     let path = f.root.join(NAME);

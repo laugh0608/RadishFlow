@@ -1,12 +1,14 @@
+---
+maintenance: living
+---
+
 # Review Solve Results
 
-更新时间：2026-12-13
-
-> 本文用于运行与验证当前 MVP 用户路径。内置样例与历史 `official` 称谓表示仓库演示 / 回归案例，运行成功不构成工程精度验证；解释结果前请阅读 [模型与样例边界](../thermo/mvp-model.md)。
+更新时间：2026-12-21
 
 ## 目的
 
-在 Studio 运行流程后，用本文核对流股、端口、单元和诊断，并从当前快照复制或导出读数。无回路示例从进料读到 Flash 出口，显热回流可直接查看[物料收支](#查看显热回流的全流程物料收支)和[工程表](#导出显热回流工程表)。
+本文供 Studio 用户运行后核对流股、端口、单元和诊断，并从当前快照复制或导出读数。无回路案例从进料读到 Flash 出口，显热回流可直接查看[物料收支](#查看显热回流的全流程物料收支)和[工程表](#导出显热回流工程表)。示例只用于演示与回归，精度边界见[模型说明](../thermo/mvp-model.md)。
 
 ## 方法与审阅范围
 
@@ -16,17 +18,7 @@ EO 的原比例与求得值并列；采纳必须显式预览 / 确认，完成�
 
 ## 推荐示例
 
-建议优先使用当前 official hydrocarbon 示例：
-
-- `examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json`
-- `examples/flowsheets/feed-cooler-flash-binary-hydrocarbon.rfproj.json`
-- `examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json`
-
-如果只是第一次上手，先从第一条开始；如果你更想看 non-flash intermediate 的 `bubble_dew_window`，第二条更直观。
-
-这些 official hydrocarbon 示例项目已经保存 `binary-hydrocarbon-lite-v1`，界面会显示为 `二元烃 Lite`。结果审阅只读取当前工作区认定为 Current 的流程结果，不从运行结果反推或修正物性包选择；如果 Home、独立 `物性` 页或左侧 `项目输入` 仍显示 `未选择`，应回到项目文件 / Property page choice 状态排查。
-
-如果你是从 Home 的 `创建 Mixer-Flash 小案例` 或 `创建 Heater-Flash 小案例` 进入，先按 `docs/guides/author-small-cases.md` 完成放置、连接和参数提交，再回到本文档审阅结果。
+初次使用可按[首次求解](run-first-flowsheet.md)打开 Heater 工程，查看单气相出口。想对照两相出口可改用 Mixer 工程。查看中间流股的 `bubble_dew_window` 可用 [Cooler 工程](../../examples/flowsheets/feed-cooler-flash-binary-hydrocarbon.rfproj.json)。三者均应显示「二元烃 Lite」。若显示「未选择」，回到「物性」页核对包，不能从结果反推选择。
 
 ## 先看哪四处
 
@@ -55,29 +47,15 @@ EO 的原比例与求得值并列；采纳必须显式预览 / 确认，完成�
 
 ## 小案例作者路径的结果核对
 
-从 `Mixer-Flash` 作者路径运行后，先按下面链路核对：
+手工[建模练习](author-small-cases.md#结果核对与案例说明-v0)与内置案例的输入不同。先看进料 `T / P / F / z`，再核对 Mixer 出口的总流量与流量加权组成，或 Heater 出口的已提交温压。Flash 应使用该中间流股，两个出口流量之和应等于入口流量。出现偏差时先确认参数已提交、连接已接受并重跑。
 
-- 输入流股：两股 Feed outlet 的 `T / P / F / composition / H / bubble_dew_window`
-- 中间流股：mixer outlet 的总摩尔流量应为两股 Feed outlet 之和，composition 应为摩尔流量加权结果
-- `Mixer` Module Results：输入流股应包含两个 Feed outlet，产出流股应是 mixer outlet
-- `Flash Drum` Module Results：输入流股应是 mixer outlet，产出流股应包含 liquid / vapor
-- Flash 分割：liquid / vapor 两股 outlet 的总摩尔流量之和应等于 flash inlet
-- 相态 / 焓值：flowing outlet 应能看到 phase row 和 `H`；two-phase case 中 liquid / vapor outlet 的窗口分别落在 bubble / dew 边界
-- 结果审阅区的复制 / 导出文本应来自同一份 Current 流程结果
+下表只适用于仓库内置文件。组成按甲烷 / 乙烷的摩尔分数列出。
 
-从 `Heater-Flash` 作者路径运行后，先按下面链路核对：
-
-- 输入流股：Feed outlet 的 `T / P / F / composition / H / bubble_dew_window`
-- 中间流股：heater outlet 的温度和压力应反映已提交的 `Heater` outlet temperature / outlet pressure
-- `Heater` Module Results：输入流股应是 Feed outlet，产出流股应是 heater outlet
-- `Flash Drum` Module Results：输入流股应是 heater outlet，不应直接消费 Feed outlet
-- Flash 分割：liquid / vapor 两股 outlet 的总摩尔流量之和应等于 flash inlet；若是 vapor-only 条件，零流量 liquid outlet 允许缺席 phase rows、`H` 和窗口
-- 相态 / 焓值：flowing vapor outlet 应能看到 Vapor phase row、`H` 和 vapor-only 窗口
-- flash liquid / vapor outlet：应能在 stream result 和 unit result 中互相定位
-
-这些核对只读消费运行后的 `SolveSnapshot`。如果结果不符合预期，先回到 `检查器` / Module Settings 查看单元参数是否已经提交、端口是否绑定、是否存在关联诊断，再检查 Canvas suggestion 是否已经把对应 source / sink 端点补齐。
-
-official hydrocarbon demo 的稳定数值口径详见 `docs/guides/author-small-cases.md` 中的“结果核对与案例说明 v0”。本文只说明阅读顺序，不复制每个示例的输入表。
+| 核对位置 | [Mixer 工程](../../examples/flowsheets/feed-mixer-flash-binary-hydrocarbon.rfproj.json) | [Heater 工程](../../examples/flowsheets/feed-heater-flash-binary-hydrocarbon.rfproj.json) |
+| --- | --- | --- |
+| 进料 | `stream-feed-a` 和 `stream-feed-b` 均为 300 K、650000 Pa、0.2 / 0.8，流量分别为 2 和 3 mol/s | `stream-feed` 为 300 K、120000 Pa、0.35 / 0.65，流量 5 mol/s |
+| 单元与产物流股 | `mixer-1` → `stream-mix-out`，300 K、650000 Pa，流量 5 mol/s，组成不变 | `heater-1` → `stream-heated`，345 K、95000 Pa，流量 5 mol/s，组成不变 |
+| `flash-1` 消费中间流股 | `stream-liquid` 与 `stream-vapor` 均有正流量，合计 5 mol/s | `stream-liquid` 为 0 mol/s，`stream-vapor` 为 5 mol/s，窗口为 `vapor-only` |
 
 ## 先定 selector，再看 comparison / unit
 
@@ -87,88 +65,27 @@ official hydrocarbon demo 的稳定数值口径详见 `docs/guides/author-small-
 
 ## 1. 先看 source stream
 
-第一次建议先选 `stream-feed`。
-
-当前稳定预期是：
-
-- source stream 本身就应带 `T / P / F / z`
-- 若当前 solved path 已物化 `overall` phase，则应能看到 `H`
-- 若当前 thermo path 已物化窗口，则应能看到 `phase_region` 与 `bubble_dew_window`
-
-source stream 的这些字段不是给 downstream consumer 现算的临时值。  
-当它被第一个单元消费时，consumer step 的输入流股应继续表达同一份结果语义。
+在 Heater 工程中选 `stream-feed`，确认 `T / P / F / z`。已记录整体相和相平衡窗口时，还能看到 `H`、`phase_region` 与 `bubble_dew_window`。对照第一个消费该股的单元步骤，应读到相同的输入结果。
 
 ## 2. 再看非 flash 中间流股
 
-对 `Feed -> Heater/Cooler/Valve/Mixer -> Flash` 这类链路，第二步建议看：
-
-- `stream-heated`
-- `stream-cooled`
-- `stream-throttled`
-- `stream-mix-out`
-
-当前这些 non-flash intermediate stream 也应能稳定展示：
-
-- `T / P / F / H`
-- `phase_region`
-- `bubble_dew_window`
-
-阅读原则：
-
-- 先把它当作“当前流股自己的正式结果”
-- 再去看 downstream flash inlet 的 consumed stream
-- 两边应保持同一份 DTO 语义，而不是一边来自 unit output、一边来自 consumer 现算
+根据工程选择 `stream-heated`、`stream-cooled`、`stream-throttled` 或 `stream-mix-out`。先看该股的 `T / P / F / H`、相区和窗口，再对照下游 Flash 入口。两处取自同一份求解结果。
 
 ## 3. 再看 unit step 输入/输出
 
-切到选中单元的 Module Results 后，重点看某个 step 的：
-
-- `consumed_streams`
-- `streams`
-
-当前稳定语义是：
-
-- `consumed_streams` 表示这个单元实际消费的输入流股快照
-- `streams` 表示这个单元实际产出的输出流股快照
-
-它们都应由 solver 直接物化，再沿 `rf-solver -> rf-ui::SolveSnapshot -> workspace run / Studio consumer` 透传。  
-Studio 不应再通过全局 stream 列表按 id 回填、拼装或猜测第二套 step 输入/输出结果。
-
-Module Results 当前还会把 selected unit result、consumed / produced stream chip、related steps、related diagnostics 和 diagnostic actions 放在同一块摘要中。它只是同一份有资格的流程结果的 unit-centric presentation，不是完整报表，也不是跨快照结果缓存。若项目文档编辑后旧快照变为 stale，Module Results 只显示 stale notice，不继续展示旧 selected unit result。
+在「模块结果」查看选中单元、流股、步骤和诊断。`consumed_streams` 记录实际消费的输入流股快照，`streams` 记录产出。求解器生成这两组数据，经 `rf-ui::SolveSnapshot` 传入 Studio。界面不按 ID 从全局流股表补算，结果过期后撤下旧读数。
 
 ## 4. 最后看 flash outlet
 
-`Flash Drum` outlet 是最容易误读的一类结果。
-
-当前建议分别看：
-
-- `stream-liquid`
-- `stream-vapor`
+分别选中 `stream-liquid` 和 `stream-vapor`，先查流量，再看相行与焓值。
 
 ### Two-phase 场景
 
-在 two-phase 样例里，flowing liquid/vapor outlet 当前通常都应有：
-
-- `bubble_dew_window`
-- phase rows
-- `H` 摘要
-
-并且有两条专门的边界语义：
-
-- liquid outlet 的 `bubble_pressure/temperature` 应与该 outlet 当前 `P/T` 对齐
-- vapor outlet 的 `dew_pressure/temperature` 应与该 outlet 当前 `P/T` 对齐
+两股有流量的出口均应有相行、`H` 和 `bubble_dew_window`，窗口显示 `two-phase`。液相出口的泡点压力和温度应与该股 `P / T` 对齐，气相出口的露点压力和温度也应与该股 `P / T` 对齐。
 
 ### Single-phase 场景
 
-在 single-phase 场景里，零流量对侧 outlet 当前应保持缺席语义，而不是伪造完整结果。
-
-常见表现是：
-
-- `bubble_dew_window` 缺席
-- phase rows 缺席
-- `H` 摘要缺席
-
-这不是 UI 漏显示，而是当前稳定边界的一部分。
+有流量的出口应显示对应相行、`H` 与窗口。另一股的流量为零，允许缺少相行、焓值和窗口。此时不能把缺失的焓值读成零。
 
 ## 5. 用 Module Results、`检查`、`诊断目标` 和 `结果` commands 交叉核对
 
@@ -277,13 +194,7 @@ Module Results 当前还会把 selected unit result、consumed / produced stream
 
 按住复制、TXT 或回流 CSV 按钮期间，如果新运行替换了当前快照，松开会取消这次操作。核对新快照后可重新点击。复制与 TXT 导出使用发起时的项目单位。文件选择或覆盖确认期间切换显示单位，下次发起时生效。常规数量按 6 位有效数字显示，方法证据使用各自精度。转换失败会显示错误，原始结果仍保留。
 
-稳定边界：
-
-- 不写 `*.rfproj.json`
-- 不写 layout sidecar
-- 不进入 undo / redo
-- 不触发重新求解
-- 不生成跨快照历史、模板化报表或批量导出任务
+复制与导出不写工程或布局文件，不进入撤销历史，也不触发求解。此入口只输出本次快照，不生成跨快照历史、报表模板或批量任务。
 
 macOS 和 Windows 使用原生保存对话框，Studio 自动补齐 `.txt`。Linux 可使用复制。选择已有文件后，Studio 显示最终路径，焦点落在「取消导出」。直接按 Enter 或按 Esc 会保留原文件。要覆盖，按 Tab 移到「确认覆盖」，核对路径后按 Enter。回流 CSV 也可按相同步骤操作。
 
@@ -313,47 +224,20 @@ macOS 和 Windows 使用原生保存对话框，Studio 自动补齐 `.txt`。Lin
 
 ### `H`
 
-- `H` 指 `molar_enthalpy_j_per_mol`
-- 当前来源是已物化的相结果或 `overall` phase
-- Studio 只展示已有值，不在 shell 中补算
-
-如果某股流没有 `H`，当前应该按“未物化”处理，而不是再猜一个默认焓值。
+`molar_enthalpy_j_per_mol` 表示摩尔焓，来自已记录的相结果或 `overall` 相。缺失表示没有记录，Studio 不补算。
 
 ### `phase_region`
 
-- `phase_region` 表示当前 `T / P / z` 下的最小相区间判断
-- 它属于 `bubble_dew_window` 的一部分
-
-它不等于“当前一定会显示几行 phase rows”。  
-例如 flash outlet 在边界态上可以合法地携带 `two-phase` 窗口，同时实际只显示一股 flowing phase 结果。
+窗口中基于当前 `T / P / z` 的相区判断。边界上的 Flash 出口可以有 `two-phase` 窗口，同时只有一行实际流动相。
 
 ### `bubble_dew_window`
 
-当前它至少应包含：
-
-- `phase_region`
-- `bubble_pressure_pa`
-- `dew_pressure_pa`
-- `bubble_temperature_k`
-- `dew_temperature_k`
-
-阅读时优先把它当成“当前流股 overall composition 的平衡边界窗口”，不要把它误当作另一个独立求解器或 UI 私有推断结果。
+按流股总组成给出的平衡边界，含 `phase_region`、`bubble_pressure_pa`、`dew_pressure_pa`、`bubble_temperature_k` 和 `dew_temperature_k`。
 
 ## 调试时的最小核对顺序
 
-如果你怀疑某条结果链路有漂移，建议按这个顺序核对：
-
-1. 全局 `stream` 结果
-2. upstream unit step 的输出流股
-3. downstream unit step 的输入流股
-4. 顶部 `流程结果` screen、右侧 `模块结果` / Module Results 与当前对象 `检查器` / Module Settings 的展示
-
-如果 1 到 3 已经不一致，先查 solver / snapshot。  
-如果 1 到 3 一致、但 4 不一致，优先查 Studio consumer。
+依次比对全局流股、上游步骤的输出和下游步骤的输入。三者不一致时先查求解器与快照。若三者一致，再排查「流程结果」「模块结果」与「检查器／模块设置」对同一份数据的呈现。
 
 ## 相关文档
 
-- `docs/guides/run-first-flowsheet.md`
-- `docs/reference/units-and-conventions.md`
-- `docs/reference/solve-snapshot-results.md`
-- `docs/thermo/mvp-model.md`
+[首次求解](run-first-flowsheet.md) · [单位约定](../reference/units-and-conventions.md) · [求解快照字段](../reference/solve-snapshot-results.md) · [演示模型](../thermo/mvp-model.md)

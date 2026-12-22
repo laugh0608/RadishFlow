@@ -1,4 +1,5 @@
 mod phase_fraction;
+pub mod pr76;
 
 use phase_fraction::{PhaseFractionError, PhaseSplit};
 use rf_model::{BubbleDewWindow, Composition, MaterialStreamState, PhaseState};

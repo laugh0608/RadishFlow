@@ -149,6 +149,7 @@ fn v3_bundled_package_reports_load_rejections_and_replays_after_restoration() {
     );
     assert_eq!(missing["queries"][0]["value"]["status"], "missing");
     assert!(missing["queries"][0]["value"].get("origin").is_none());
+    assert!(missing["queries"][0]["value"].get("fields").is_none());
 
     let mut expired = record.clone();
     expired.downloaded_at = UNIX_EPOCH;
@@ -195,8 +196,7 @@ fn v3_bundled_package_reports_load_rejections_and_replays_after_restoration() {
     assert_eq!(replay["queries"][0]["value"], *current);
 }
 
-#[test]
-fn v3_process_public_flow_example_builds_runs_and_preserves_all_input_assets() {
+fn flow_example() -> (Fixture, Value) {
     let f = Fixture::new();
     fs::write(
         f.root.join("basis.json"),
@@ -211,6 +211,12 @@ fn v3_process_public_flow_example_builds_runs_and_preserves_all_input_assets() {
     let mut request: Value = serde_json::from_str(FLOW_REQUEST).unwrap();
     request["project"] = json!("basis.json");
     request["flow_resources"]["auth_cache_index"] = json!("index.json");
+    (f, request)
+}
+
+#[test]
+fn v3_process_public_flow_example_builds_runs_and_preserves_all_input_assets() {
+    let (f, request) = flow_example();
     let q = f.query_v3(
         "basis.json",
         json!([{ "id":"actions","query":{"kind":"actions","scope":"flow"}}]),
@@ -229,6 +235,10 @@ fn v3_process_public_flow_example_builds_runs_and_preserves_all_input_assets() {
     assert_eq!(result["status"], "current");
     assert_eq!(result["origin"]["execution"]["step"], "solve");
     assert_eq!(result["origin"]["execution"]["package"]["origin"], "cache");
+    assert_eq!(
+        r["steps"].as_array().unwrap().last().unwrap()["result"],
+        *result
+    );
     let variables = r["queries"][1]["value"].as_array().unwrap();
     for (field, expected, unit) in [
         ("temperature", 330.0, "K"),
@@ -247,9 +257,118 @@ fn v3_process_public_flow_example_builds_runs_and_preserves_all_input_assets() {
     }
     let (_, again) = f.v3("execute", &request);
     assert_eq!(again["queries"][1]["value"], r["queries"][1]["value"]);
+    assert_eq!(again["queries"][0]["value"], *result);
     let loaded=f.query_v3("basis.json",json!([{ "id":"objects","query":{"kind":"objects"}},{"id":"results","query":{"kind":"results","scope":"flow"}}]));
     assert_eq!(loaded["queries"][0]["value"], json!([]));
     assert_eq!(loaded["queries"][1]["value"]["status"], "missing");
+}
+
+#[test]
+fn v3_flow_results_match_per_stream_fields_until_a_later_edit() {
+    let (f, mut request) = flow_example();
+    // The example already queries heated_stream. Read the other three streams too.
+    for step in ["feed_stream", "liquid_stream", "vapor_stream"] {
+        request["queries"].as_array_mut().unwrap().push(json!({
+            "id":step,
+            "query":{"kind":"fields","target":{"stream":{"step":step,"output":"stream"}}}
+        }));
+    }
+    let (code, reply) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{reply}");
+    let result = &reply["queries"][0]["value"];
+    let mut expected = reply["queries"].as_array().unwrap()[1..]
+        .iter()
+        .flat_map(|reply| reply["value"].as_array().unwrap())
+        .filter(|row| row["variable"]["target"]["section"] == "results")
+        .collect::<Vec<_>>();
+    expected.sort_by_key(|row| {
+        row["variable"]["target"]["object"]["stream"]
+            .as_str()
+            .unwrap()
+    });
+    assert!(!expected.is_empty());
+    assert_eq!(result["fields"], json!(expected));
+
+    let mut edit = find_step(&mut request, "flash_temperature").clone();
+    edit["id"] = json!("change_after_solve");
+    edit["action"]["expected_revision"]["step"] = json!("flash_pressure");
+    edit["action"]["value"] = json!(281.0);
+    request["steps"].as_array_mut().unwrap().push(edit);
+    let (code, mut changed) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{changed}");
+    assert_eq!(find_step(&mut changed, "solve")["result"], *result);
+    let stale = &changed["queries"][0]["value"];
+    assert_eq!(stale["status"], "stale");
+    assert_eq!(stale["reason"], "input_changed");
+    assert_eq!(stale["origin"], result["origin"]);
+    assert!(stale.get("fields").is_none());
+}
+
+#[test]
+fn v3_repeated_results_follow_the_current_run_even_at_the_same_revision() {
+    let (f, mut request) = flow_example();
+    let mut rerun = find_step(&mut request, "solve").clone();
+    rerun["id"] = json!("again");
+    request["steps"].as_array_mut().unwrap().push(rerun);
+    request["queries"].as_array_mut().unwrap().extend([
+        json!({"id":"invalid","query":{"kind":"results","scope":"project"}}),
+        json!({"id":"last","query":{"kind":"results","scope":"flow"}}),
+    ]);
+    let (code, mut response) = f.v3("execute", &request);
+    assert_eq!(code, 2);
+    assert_eq!(response["error"]["query_id"], "invalid");
+    let first = find_step(&mut response, "solve")["result"].clone();
+    let latest = find_step(&mut response, "again")["result"].clone();
+    assert_eq!(first["origin"]["revision"], latest["origin"]["revision"]);
+    assert_eq!(first["origin"]["execution"]["step"], "solve");
+    assert_eq!(latest["origin"]["execution"]["step"], "again");
+    let replies = response["queries"].as_array().unwrap();
+    assert_eq!(replies.len(), 4);
+    assert_eq!(replies[0], json!({"id":"flow_results","value":latest}));
+    assert_eq!(replies[1]["id"], "heated_stream");
+    assert!(replies[1]["value"].is_array());
+    assert_eq!(replies[2]["error"]["query_id"], "invalid");
+    assert_eq!(replies[3], json!({"id":"last","value":latest}));
+}
+
+#[test]
+fn v3_repeated_results_after_an_edit_preserve_the_first_receipt_and_report_rerun_failure() {
+    let (f, mut request) = flow_example();
+    let mut edit = find_step(&mut request, "feed_pressure").clone();
+    edit["id"] = json!("lower_feed");
+    edit["action"]["expected_revision"]["step"] = json!("flash_pressure");
+    let mut rerun = find_step(&mut request, "solve").clone();
+    rerun["id"] = json!("again");
+    rerun["action"]["expected_revision"]["step"] = json!("lower_feed");
+    request["steps"]
+        .as_array_mut()
+        .unwrap()
+        .extend([edit, rerun]);
+    request["queries"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"last","query":{"kind":"results","scope":"flow"}}));
+    // The heater outlet is specified at 90,000 Pa.
+    for (pressure, exit, status) in [(110_000., 0, "current"), (85_000., 4, "failed")] {
+        find_step(&mut request, "lower_feed")["action"]["value"] = json!(pressure);
+        let (code, mut response) = f.v3("execute", &request);
+        assert_eq!(code, exit, "{response}");
+        let first = find_step(&mut response, "solve")["result"].clone();
+        let latest = find_step(&mut response, "again")["result"].clone();
+        assert_eq!(first["status"], "current");
+        assert!(first["fields"].is_array());
+        assert_eq!(latest["status"], status);
+        assert_eq!(latest["origin"]["execution"]["step"], "again");
+        assert_ne!(first["origin"]["revision"], latest["origin"]["revision"]);
+        assert_eq!(response["queries"][0]["value"], latest);
+        assert_eq!(response["queries"][2]["value"], latest);
+        if exit == 0 {
+            assert_ne!(first["fields"], latest["fields"]);
+        } else {
+            assert!(latest.get("fields").is_none());
+            assert_eq!(response["error"]["step_id"], "again");
+        }
+    }
 }
 
 #[test]
@@ -413,3 +532,4 @@ mod v13;
 mod v14;
 mod v15;
 mod v16;
+mod v17;

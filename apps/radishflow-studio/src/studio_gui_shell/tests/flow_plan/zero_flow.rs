@@ -2,13 +2,20 @@ use super::*;
 use rf_solver::partitioned::{PartitionedFailureKind, ZeroFlowCompositionRule};
 use rf_ui::result_query::ResultStatus;
 
-fn set_feed(app: &mut ReadyAppState, stream: &str, flow: f64) {
+mod history;
+
+fn draft_feed(app: &mut ReadyAppState, stream: &str, text: &str) -> String {
     app.dispatch_ui_command(format!("inspector.focus_stream:{stream}"));
     let field = format!("stream:{stream}:total_molar_flow_mol_s");
     app.dispatch_inspector_field_draft_update(
         radishflow_studio::inspector_draft_update_command_id(&field),
-        flow.to_string(),
+        text.to_owned(),
     );
+    field
+}
+
+fn set_feed(app: &mut ReadyAppState, stream: &str, flow: f64) {
+    let field = draft_feed(app, stream, &flow.to_string());
     app.dispatch_inspector_field_draft_commit(
         radishflow_studio::inspector_draft_commit_command_id(&field),
     );
