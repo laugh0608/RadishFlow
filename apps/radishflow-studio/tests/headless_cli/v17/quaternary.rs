@@ -1,6 +1,7 @@
 //! Synthetic four-component disk-to-process regression. No product parameters.
 use super::*;
 
+mod examples;
 mod recycle;
 
 const FEED: [(&str, &str, f64); 4] = [
@@ -128,6 +129,10 @@ fn cli_v17_quaternary_flow_closes_component_and_energy_balances() {
     assert_eq!(flow["status"], "converged");
     assert_eq!(flow["method"], "radishflow.acyclic-pr76/1");
     assert_eq!(flow["property_package"]["payload_fingerprint"], fingerprint);
+    assert_acyclic_balances(flow);
+}
+
+fn assert_acyclic_balances(flow: &Value) {
     let streams = &flow["streams"];
     let steps = flow["steps"].as_array().unwrap();
     assert_eq!(streams.as_object().unwrap().len(), 5);

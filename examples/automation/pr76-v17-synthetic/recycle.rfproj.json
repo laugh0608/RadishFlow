@@ -1,0 +1,366 @@
+{
+  "kind": "radishflow.project-file",
+  "schemaVersion": 4,
+  "requiredCapabilities": [
+    {
+      "id": "radishflow.flow-plan",
+      "version": 1
+    },
+    {
+      "id": "radishflow.pr76-steady-state",
+      "version": 1
+    },
+    {
+      "id": "radishflow.unit.splitter",
+      "version": 1
+    }
+  ],
+  "document": {
+    "revision": 1,
+    "flowsheet": {
+      "name": "PR76 Recycle CLI",
+      "components": {
+        "comp-a": {
+          "id": "comp-a",
+          "name": "Light",
+          "formula": null
+        },
+        "comp-b": {
+          "id": "comp-b",
+          "name": "Medium",
+          "formula": null
+        },
+        "comp-c": {
+          "id": "comp-c",
+          "name": "Heavy",
+          "formula": null
+        },
+        "comp-d": {
+          "id": "comp-d",
+          "name": "Heaviest",
+          "formula": null
+        }
+      },
+      "streams": {
+        "s-cooled": {
+          "id": "s-cooled",
+          "name": "Cooled",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-feed": {
+          "id": "s-feed",
+          "name": "Fresh Feed",
+          "temperature_k": 350.0,
+          "pressure_pa": 3500000.0,
+          "total_molar_flow_mol_s": 10.0,
+          "overall_mole_fractions": {
+            "comp-a": 0.22,
+            "comp-b": 0.18,
+            "comp-c": 0.25,
+            "comp-d": 0.35
+          },
+          "phases": []
+        },
+        "s-liq": {
+          "id": "s-liq",
+          "name": "Flash Liquid",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-mix": {
+          "id": "s-mix",
+          "name": "Mixed",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-prod": {
+          "id": "s-prod",
+          "name": "Throttled Liquid",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-purge": {
+          "id": "s-purge",
+          "name": "Vapor Purge",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-rec": {
+          "id": "s-rec",
+          "name": "Vapor Recycle",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-vap": {
+          "id": "s-vap",
+          "name": "Flash Vapor",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        }
+      },
+      "units": {
+        "u-cooler": {
+          "id": "u-cooler",
+          "name": "Cooler",
+          "kind": "cooler",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-mix"
+            },
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-cooled"
+            }
+          ]
+        },
+        "u-feed": {
+          "id": "u-feed",
+          "name": "Feed",
+          "kind": "feed",
+          "ports": [
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-feed"
+            }
+          ]
+        },
+        "u-flash": {
+          "id": "u-flash",
+          "name": "Flash",
+          "kind": "flash_drum",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-cooled"
+            },
+            {
+              "name": "vapor",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-vap"
+            },
+            {
+              "name": "liquid",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-liq"
+            }
+          ],
+          "parameters": {
+            "outlet_pressure_pa": 3500000.0
+          }
+        },
+        "u-mix": {
+          "id": "u-mix",
+          "name": "Mixer",
+          "kind": "mixer",
+          "ports": [
+            {
+              "name": "inlet_a",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-feed"
+            },
+            {
+              "name": "inlet_b",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-rec"
+            },
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-mix"
+            }
+          ]
+        },
+        "u-split": {
+          "id": "u-split",
+          "name": "Recycle Splitter",
+          "kind": "splitter",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-vap"
+            },
+            {
+              "name": "outlet_a",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-rec"
+            },
+            {
+              "name": "outlet_b",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-purge"
+            }
+          ],
+          "parameters": {
+            "outlet_a_split_fraction": 0.6
+          }
+        },
+        "u-valve": {
+          "id": "u-valve",
+          "name": "Downstream Valve",
+          "kind": "valve",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-liq"
+            },
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-prod"
+            }
+          ],
+          "parameters": {
+            "outlet_pressure_pa": 1500000.0
+          }
+        }
+      }
+    },
+    "metadata": {
+      "documentId": "doc-pr76-recycle",
+      "title": "PR76 Recycle",
+      "schemaVersion": 1,
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z"
+    }
+  },
+  "presentation": {
+    "displayUnits": [
+      {
+        "quantityId": "absolute_temperature",
+        "unitId": "kelvin"
+      },
+      {
+        "quantityId": "temperature_difference",
+        "unitId": "kelvin_difference"
+      },
+      {
+        "quantityId": "absolute_pressure",
+        "unitId": "pascal"
+      },
+      {
+        "quantityId": "molar_flow",
+        "unitId": "mole_per_second"
+      },
+      {
+        "quantityId": "mole_fraction",
+        "unitId": "mole_per_mole"
+      },
+      {
+        "quantityId": "molar_phase_fraction",
+        "unitId": "mole_per_mole"
+      },
+      {
+        "quantityId": "molar_enthalpy",
+        "unitId": "joule_per_mole"
+      },
+      {
+        "quantityId": "actual_volume_flow",
+        "unitId": "cubic_metre_per_second"
+      },
+      {
+        "quantityId": "mass_density",
+        "unitId": "kilogram_per_cubic_metre"
+      },
+      {
+        "quantityId": "velocity",
+        "unitId": "metre_per_second"
+      },
+      {
+        "quantityId": "duration",
+        "unitId": "second"
+      },
+      {
+        "quantityId": "length",
+        "unitId": "metre"
+      },
+      {
+        "quantityId": "area",
+        "unitId": "square_metre"
+      },
+      {
+        "quantityId": "volume",
+        "unitId": "cubic_metre"
+      },
+      {
+        "quantityId": "dimensionless_ratio",
+        "unitId": "one"
+      }
+    ]
+  },
+  "simulation": {
+    "steadyStatePlan": {
+      "method": {
+        "id": "radishflow.pr76-single-tear-recycle",
+        "version": 1
+      },
+      "pr76Recycle": {
+        "pr76": {
+          "heatDutiesW": {
+            "u-cooler": -20000.0
+          }
+        },
+        "tear": {
+          "streamId": "s-rec",
+          "source": {
+            "unitId": "u-split",
+            "port": "outlet_a"
+          },
+          "sink": {
+            "unitId": "u-mix",
+            "port": "inlet_b"
+          },
+          "initialization": {
+            "kind": "zero_flows_and_enthalpy"
+          }
+        },
+        "acceleration": {
+          "kind": "direct_substitution"
+        },
+        "maxIterationEvaluations": 100
+      }
+    }
+  }
+}

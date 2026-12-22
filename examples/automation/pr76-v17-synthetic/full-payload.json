@@ -1,0 +1,248 @@
+{
+  "kind": "radishflow.pr76-property-package-payload",
+  "schemaVersion": 2,
+  "packageId": "synthetic-quaternary-v17",
+  "version": "2026.12.1",
+  "equationVariant": "PR76",
+  "mixingRule": "classic_van_der_waals",
+  "gasConstant": {
+    "valueJPerMolK": 8.314462618,
+    "provenance": {
+      "sourceId": "synthetic-r",
+      "datasetVersion": "synthetic-v2",
+      "basis": "synthetic-test"
+    }
+  },
+  "components": [
+    {
+      "id": "comp-c",
+      "name": "Heavy",
+      "criticalTemperatureK": 390.0,
+      "criticalPressurePa": 4300000.0,
+      "acentricFactor": 0.16,
+      "molarMassKgPerMol": 0.045,
+      "provenance": {
+        "sourceId": "synthetic-pure",
+        "datasetVersion": "synthetic-v2",
+        "basis": "synthetic-test"
+      },
+      "idealGasEnthalpy": {
+        "segments": [
+          {
+            "minTemperatureK": 250.0,
+            "maxTemperatureK": 1000.0,
+            "correlation": {
+              "form": "nasa9-dimensionless",
+              "coefficients": [
+                20000.0,
+                0.0,
+                7.0,
+                0.003,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "reference": {
+          "referenceTemperatureK": 300.0,
+          "referenceEnthalpyJPerMol": 0.0
+        },
+        "provenance": {
+          "sourceId": "synthetic-cp",
+          "datasetVersion": "synthetic-v2",
+          "basis": "synthetic-test"
+        }
+      }
+    },
+    {
+      "id": "comp-a",
+      "name": "Light",
+      "criticalTemperatureK": 195.0,
+      "criticalPressurePa": 4550000.0,
+      "acentricFactor": 0.015,
+      "molarMassKgPerMol": 0.016,
+      "provenance": {
+        "sourceId": "synthetic-pure",
+        "datasetVersion": "synthetic-v2",
+        "basis": "synthetic-test"
+      },
+      "idealGasEnthalpy": {
+        "segments": [
+          {
+            "minTemperatureK": 250.0,
+            "maxTemperatureK": 1000.0,
+            "correlation": {
+              "form": "nasa9-dimensionless",
+              "coefficients": [
+                20000.0,
+                0.0,
+                3.0,
+                0.003,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "reference": {
+          "referenceTemperatureK": 300.0,
+          "referenceEnthalpyJPerMol": 0.0
+        },
+        "provenance": {
+          "sourceId": "synthetic-cp",
+          "datasetVersion": "synthetic-v2",
+          "basis": "synthetic-test"
+        }
+      }
+    },
+    {
+      "id": "comp-d",
+      "name": "Heaviest",
+      "criticalTemperatureK": 470.0,
+      "criticalPressurePa": 3800000.0,
+      "acentricFactor": 0.21,
+      "molarMassKgPerMol": 0.059,
+      "provenance": {
+        "sourceId": "synthetic-pure",
+        "datasetVersion": "synthetic-v2",
+        "basis": "synthetic-test"
+      },
+      "idealGasEnthalpy": {
+        "segments": [
+          {
+            "minTemperatureK": 300.0,
+            "maxTemperatureK": 1000.0,
+            "correlation": {
+              "form": "nasa9-dimensionless",
+              "coefficients": [
+                20000.0,
+                0.0,
+                9.0,
+                0.003,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "reference": {
+          "referenceTemperatureK": 300.0,
+          "referenceEnthalpyJPerMol": 0.0
+        },
+        "provenance": {
+          "sourceId": "synthetic-cp",
+          "datasetVersion": "synthetic-v2",
+          "basis": "synthetic-test"
+        }
+      }
+    },
+    {
+      "id": "comp-b",
+      "name": "Medium",
+      "criticalTemperatureK": 300.0,
+      "criticalPressurePa": 4600000.0,
+      "acentricFactor": 0.09,
+      "molarMassKgPerMol": 0.031,
+      "provenance": {
+        "sourceId": "synthetic-pure",
+        "datasetVersion": "synthetic-v2",
+        "basis": "synthetic-test"
+      },
+      "idealGasEnthalpy": {
+        "segments": [
+          {
+            "minTemperatureK": 250.0,
+            "maxTemperatureK": 1000.0,
+            "correlation": {
+              "form": "nasa9-dimensionless",
+              "coefficients": [
+                20000.0,
+                0.0,
+                5.0,
+                0.003,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          }
+        ],
+        "reference": {
+          "referenceTemperatureK": 300.0,
+          "referenceEnthalpyJPerMol": 0.0
+        },
+        "provenance": {
+          "sourceId": "synthetic-cp",
+          "datasetVersion": "synthetic-v2",
+          "basis": "synthetic-test"
+        }
+      }
+    }
+  ],
+  "binaryInteractions": [
+    {
+      "componentA": "comp-c",
+      "componentB": "comp-a",
+      "kIj": 0.0,
+      "basis": {
+        "kind": "explicit-zero-assumption",
+        "rationale": "synthetic explicit zero baseline",
+        "datasetVersion": "synthetic-v2"
+      }
+    },
+    {
+      "componentA": "comp-c",
+      "componentB": "comp-d",
+      "kIj": 0.0,
+      "basis": {
+        "kind": "explicit-zero-assumption",
+        "rationale": "synthetic explicit zero baseline",
+        "datasetVersion": "synthetic-v2"
+      }
+    },
+    {
+      "componentA": "comp-c",
+      "componentB": "comp-b",
+      "kIj": 0.0,
+      "basis": {
+        "kind": "explicit-zero-assumption",
+        "rationale": "synthetic explicit zero baseline",
+        "datasetVersion": "synthetic-v2"
+      }
+    },
+    {
+      "componentA": "comp-a",
+      "componentB": "comp-d",
+      "kIj": 0.0,
+      "basis": {
+        "kind": "explicit-zero-assumption",
+        "rationale": "synthetic explicit zero baseline",
+        "datasetVersion": "synthetic-v2"
+      }
+    },
+    {
+      "componentA": "comp-a",
+      "componentB": "comp-b",
+      "kIj": 0.0,
+      "basis": {
+        "kind": "explicit-zero-assumption",
+        "rationale": "synthetic explicit zero baseline",
+        "datasetVersion": "synthetic-v2"
+      }
+    },
+    {
+      "componentA": "comp-d",
+      "componentB": "comp-b",
+      "kIj": 0.0,
+      "basis": {
+        "kind": "explicit-zero-assumption",
+        "rationale": "synthetic explicit zero baseline",
+        "datasetVersion": "synthetic-v2"
+      }
+    }
+  ]
+}

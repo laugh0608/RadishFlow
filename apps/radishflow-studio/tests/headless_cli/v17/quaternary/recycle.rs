@@ -4,8 +4,7 @@ use super::*;
 const COOLER_W: f64 = -20_000.0;
 const METHOD: &str = "radishflow.pr76-single-tear-recycle/1";
 
-fn execute(budget: usize, initial: StoredPr76TearInitialization, expected_exit: i32) -> Value {
-    let f = Fixture::empty();
+pub(super) fn project(budget: usize, initial: StoredPr76TearInitialization) -> StoredProjectV4 {
     let mut project = recycle_with_feed(350.0, &FEED);
     let StoredFlowPlan::Pr76Recycle(saved) = &mut project.steady_state_plan else {
         unreachable!()
@@ -13,8 +12,13 @@ fn execute(budget: usize, initial: StoredPr76TearInitialization, expected_exit: 
     saved.max_iteration_evaluations = budget;
     saved.acceleration = StoredPr76Acceleration::DirectSubstitution;
     saved.tear.initialization = initial;
+    project
+}
 
-    let (request, fingerprint, plan) = query_project(&f, project, "doc-pr76-recycle");
+fn execute(budget: usize, initial: StoredPr76TearInitialization, expected_exit: i32) -> Value {
+    let f = Fixture::empty();
+    let (request, fingerprint, plan) =
+        query_project(&f, project(budget, initial), "doc-pr76-recycle");
     assert_eq!(plan["kind"], "pr76_single_tear_recycle");
     assert_eq!(plan["tear_stream_id"], "s-rec");
     assert_eq!(plan["heat_duties_w"]["u-cooler"], COOLER_W);
@@ -101,7 +105,7 @@ fn verified_recycle_restarts_with_one_evaluation_and_a_fresh_verification() {
     }
 }
 
-fn assert_converged(reply: &Value) -> &Value {
+pub(super) fn assert_converged(reply: &Value) -> &Value {
     assert_eq!(reply["steps"][0]["outcome"], "completed");
     let flow = &reply["queries"][0]["value"];
     assert_eq!(flow["status"], "converged");
