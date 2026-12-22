@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-21
+更新时间：2026-12-22
 
 ## 用途
 
@@ -21,7 +21,7 @@ maintenance: living
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖，Tauri 2 原型后置 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 仍不支持 PR76 计划，Tauri 2 原型未实现 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -170,12 +170,12 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 ## 2026-12-14 底座重构与路线决策
 
-按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。[顺序 1 已阶段性收口](app-session-ownership.md#接下来的事项)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
+2026-12-22 修订[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)，原顺序 2 的 D3 与顺序 3 的软件建设并行。[顺序 1 已阶段性收口](app-session-ownership.md#接下来的事项)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
 
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
-2. **先验证本地计算。** 资料经逐件审阅后才可用于公开物性包。以四种轻烃的 PR76、TP 与 PH 为首批，按[热力学证据要求](../thermo/mvp-model.md#首个真实物性包的证据要求)验证，串联核心单元。数据装配、计算和授权继续分层。合成回归与真实实验分别报告。
-3. **用同一工程评价新壳。** 保留 `egui`，Tauri 2 原型复用 `rf-app` 和本地 Rust Core，以 [UI 专题](studio-ui-topic-plan.md)的建模交互、IPC、响应性和平台验证决定迁移范围。
-4. **私有控制面后接入。** 本地流程和原型评估完成后，在 `RadishFlowCommercial/` 用 Go 实现仓储、服务、API 分层。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
+2. **用小流程贯通各入口。** 从[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)开始，复用装配、执行和诊断。选包与方法能力由数据和领域层提供，桌面与 CLI 分别负责交互和协议。换组分时核对数据驱动范围，扩方法时核对受影响的单元、计划和接口。
+3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，再在 Tauri 2 原型复用相同操作与结果。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#d3-公开轻烃包准备)负责四种真实轻烃的参数、使用依据和独立验证，获准后沿相同用户路径复查。
+4. **私有控制面后接入。** 公开本地流程和原型评估完成后，在 `RadishFlowCommercial/` 用 Go 实现仓储、服务、API 分层。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展
 

@@ -4,7 +4,7 @@ maintenance: living
 
 # 工程会话与界面状态归属
 
-更新时间：2026-12-21
+更新时间：2026-12-22
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
@@ -192,7 +192,7 @@ cargo test --locked --offline -p radishflow-studio --lib document_lifecycle_driv
 cargo test --locked --offline -p radishflow-studio --test headless_cli
 ```
 
-Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有共享范围见[顺序 1 的出口记录](#接下来的事项)，完整会话仍有宿主职责。
 
 ## 离开检查与运行回执迁移评审
 
@@ -353,4 +353,21 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 - [对象与端口枚举](../../crates/rf-app/src/flow_objects.rs)、[流股](../../crates/rf-app/src/stream_query.rs)及[单元](../../crates/rf-app/src/unit_input.rs)读取、[规格检查](../../crates/rf-app/src/specification_check.rs)和[稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共用校验。创建身份的分配与保存留在工作区。
 - [双进料重开](#双进料重开回归清单)、停供、同修订分支、计划代次及[交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已按对应离屏与 CLI 范围核对。
 
-`FlowPlanState` 依赖求解器配置，离开检查点依赖呈现与设备状态，均暂留 `rf-ui`。到顺序 3 原型时再按真实消费者评审归属。
+`FlowPlanState` 依赖求解器配置，离开检查点依赖呈现与设备状态，均暂留 `rf-ui`。结合下列桌面路径评审归属。
+
+### 同一工程的运行职责
+
+[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)先记录现有输入、调用位置、失败阶段与可复用测试，再确定最小迁移范围。用同一份[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)建立两项对照。
+
+1. 使用配套合成包查询并执行。分别核对工程身份与物性包指纹，按组分 ID 比较两相出口和收支。保留[随附样例回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)作为基线。
+2. 只在临时副本中去掉一对二元交互参数，重新生成匹配的清单。按[缺对回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)核对求解前拒绝、`invalid_data`、两个组分 ID 和结果查询 `not_run`。未更新清单触发的是完整性错误。另有[二元回流缺热容用例](../../apps/radishflow-studio/tests/headless_cli/v17.rs)，核对 `property_package.pr76.missing_enthalpy_model`。
+
+下表是分工目标，尚未接通桌面。
+
+| 核对点 | 现状 | 共享与保留范围 |
+| --- | --- | --- |
+| 打开、选包与计划 | [v17](../../apps/radishflow-studio/src/headless/v17.rs)从请求取得工程和包，转换计划。[Studio](../../apps/radishflow-studio/src/flow_plan_actions.rs)拒绝两类 PR76 计划 | 比对文档与修订、方法版本、组分身份、热负荷和包指纹。路径选择与文件访问留在宿主。明确重开后如何重新绑定包，不能默认沿用上个会话 |
+| 能力检查与计算 | [装配](../../crates/rf-property-package/src/pr76.rs)按包提供能力，[求解](../../crates/rf-solver/src/pr76_execution.rs)已有独立入口 | 共用计划转换、包能力判断和执行。缺少必要焓模型时在求解前拒绝，保留阶段、诊断码与可用的对象身份，不回退演示模型 |
+| 结果接收 | CLI 返回本次回执，桌面维护历史、草稿和当前结果 | 复用正式输入及结果资格。比较 SI 流股、逐组分收支与能量残差。改参、换包、取消或同路径重开后拒绝旧回执。窗口焦点与任务调度留给宿主 |
+
+先在无界面测试复查现有 [v17 回归](../../apps/radishflow-studio/tests/headless_cli/v17.rs)和四组分样例，再按[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)比较。CLI 只读磁盘、独立查询不缓存结果，版本化 JSON 留在协议层。共享运行不要求界面解析 CLI 输出，也不预设给 `rf-app` 增加依赖。涉及工程格式、接口或依赖的选择单独评审。

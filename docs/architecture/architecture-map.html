@@ -22,6 +22,13 @@ h1 {font-size:clamp(28px,3vw,46px);line-height:1.15;letter-spacing:-.045em}
 .intro p {margin-top:9px;color:var(--muted);font-size:14px}
 a {color:var(--green);text-underline-offset:3px}
 .refs {display:flex;flex-wrap:wrap;gap:18px;white-space:nowrap;font-size:13px}
+.routes {display:flex;align-items:center;flex-wrap:wrap;gap:8px 22px;margin:-3px 0 14px;font-size:13px;color:var(--green)}
+.track {display:flex;align-items:center;flex-wrap:wrap;gap:5px}
+.track strong {margin-right:4px}
+.track span {display:inline-flex;gap:5px;align-items:center;color:var(--muted)}
+.track button {font-size:13px;padding:6px 9px;background:#e2eee5;color:#154c40;border:1px solid #bed4c7;border-radius:6px}
+.track.research button {background:#f8f0df;border-color:#ddccac;color:#6b4b1f}
+.track button:hover,.track button[aria-current] {border-color:currentColor;text-decoration:underline;text-underline-offset:3px}
 .controls {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 input,button,select {font:inherit}
 input,select,.action {border:1px solid var(--line);background:#fffefa;color:#223b35;border-radius:7px;padding:8px 12px;font-size:13px;min-height:36px}
@@ -37,7 +44,7 @@ button:hover,select:hover {border-color:#73998a}
 .zoom {min-width:30px;min-height:30px;padding:1px 6px}
 #scale {font:12px ui-monospace,monospace;min-width:4ch;text-align:center}
 .board {min-width:0}
-#viewport {position:relative;height:clamp(450px,calc(100vh - 290px),920px);overflow:auto;overscroll-behavior:contain;background-color:#f5f7f0;background-image:radial-gradient(#cdd6c9 .8px,transparent .8px);background-size:17px 17px}
+#viewport {position:relative;height:clamp(420px,calc(100vh - 330px),920px);overflow:auto;overscroll-behavior:contain;background-color:#f5f7f0;background-image:radial-gradient(#cdd6c9 .8px,transparent .8px);background-size:17px 17px}
 #diagram {display:flex;width:max-content;min-width:100%;min-height:100%;padding:20px 26px;align-items:center}
 .group {display:flex;align-items:center}
 .children {display:flex;flex-direction:column;position:relative;padding-left:22px}
@@ -62,7 +69,7 @@ button:hover,select:hover {border-color:#73998a}
 .dot {width:8px;height:8px;flex-shrink:0;border-radius:50%;background:var(--tone,#71837d);border:1px solid #0002}
 .fold {color:inherit;border-left:1px solid #a1b7a54d;font-size:15px;min-width:30px;padding:2px 5px}
 .pick:hover,.fold:hover {background:#a3b69a26}
-#detail {background:#fffefa;border-left:1px solid var(--line);padding:19px 18px;overflow:auto;max-height:calc(clamp(450px,100vh - 290px,920px) + 49px)}
+#detail {background:#fffefa;border-left:1px solid var(--line);padding:19px 18px;overflow:auto;max-height:calc(clamp(420px,100vh - 330px,920px) + 49px)}
 .kicker {font-size:11px;font-weight:700;color:var(--green);letter-spacing:.12em}
 #detail h2 {font-size:23px;line-height:1.35;margin:12px 0 6px;overflow-wrap:anywhere}
 #detail p {font-size:14px;line-height:1.75;color:#40544d}
@@ -82,13 +89,22 @@ details p {padding:4px 0}
 noscript {display:block;padding:20px}
 @media(max-width:960px) {.workspace{grid-template-columns:minmax(0,1fr) 250px}.intro{align-items:start}.refs{flex-direction:column;gap:5px}#diagram{padding-inline:14px}}
 @media(max-width:720px) {header{height:44px}.intro{margin:16px 0;display:block}.refs{flex-direction:row;margin-top:12px}.controls{gap:5px}.controls input{flex:1;min-width:160px}.controls .spacer{display:none}.workspace{display:block}#detail{border-left:none;border-top:1px solid var(--line);max-height:none}#viewport{height:50vh;min-height:300px}.node{width:163px}.node[data-depth="0"]{width:115px}.node[data-depth="1"]{width:136px}.children{padding-left:13px}.branch{padding-left:12px}.children::before{width:13px}.branch::before{width:12px}.refs a{font-size:12px}}
+@media(max-width:720px) {.routes{display:grid}.track button{font-size:12px;padding:6px}.track strong{font-size:12px}.track span{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 </head>
 <body>
 <header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-22</small></header>
 <main>
-<div class="intro"><div><h1>架构与进度图</h1><p>沿树查看模块归属，点选节点追踪上下游与验收依据。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="../thermo/pr76-evidence.md#d3-公开轻烃包准备">D3 首包准备 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
+<div class="intro"><div><h1>架构与进度图</h1><p>优先贯通桌面工作流，真实物性独立验收。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="../radishflow-mvp-roadmap.md#软件主线的开发顺序">开发路线图 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
+<nav class="routes" aria-label="近期开发顺序">
+<div class="track"><strong>软件主线</strong>
+<button data-target="sharedrun">共享运行</button><span>＋<button data-target="uidesign">UI 设计</button></span>
+<span>→<button data-target="desktopflow">egui 全流程</button></span>
+<span>→<button data-target="tauri">Tauri 2 对照</button></span>
+<span>→<button data-target="coverage">功能与扩展验证</button></span></div>
+<div class="track research"><strong>并行研究</strong><button data-target="publicpack">D3 真实物性</button></div>
+</nav>
 <div class="controls" aria-label="图谱工具">
 <input type="search" id="search" aria-label="搜索模块、阶段或实现" placeholder="搜索模块、阶段或实现">
 <select id="status" aria-label="筛选节点状态"><option value="">全部状态</option></select>
@@ -103,22 +119,27 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 22 日路线调整</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-22-软件主线与-d3-并行">软件主线与 D3 并行</a> · <a href="../topics/studio-main-workflow.md#同一工程的桌面验收">桌面验收场景</a> · <a href="../thermo/pr76-evidence.md#d3-公开轻烃包准备">D3 首包证据</a></p>
 <p><strong>12 月 22 日复核</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-22-d3-泡点对照与可运行样例">D3 泡点对照与可运行样例</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-22-d3-回流复验与原表查证">D3 回流复验与原表查证</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-22-d3-四组分-cli-v17-回归">D3 四组分 CLI v17 回归</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-22-caaf-与流程工况研究规划">CAAF 与 P7 工况研究</a> · <a href="open-source-references.md#caaf">论文依据与范围</a></p>
 <p><strong>12 月 21 日复核</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-21-日终复核">日终复核与 D3 交接</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-21-文档与架构图复核">文档整改与图谱检查</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份">D3 温区与 v17 回归</a> · <a href="../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核">PR76 内核与 CLI v17</a> · <a href="../devlogs/2026-12/architecture-map-review-through-W51.md">此前复核与验收摘录</a></p>
 <p>图中状态只适用于节点注明的范围。按<a href="../development/agent-collaboration.md#架构进度图同步">同步约定</a>更新，历次记录见<a href="../devlogs/README.md">周志</a>。单个 HTML 可离线打开，依据链接使用仓库相对路径。</p>
 </details></footer>
 <script type="application/json" id="map-data">
 [
-  {"id": "rf", "parent": "", "title": "RadishFlow", "status": "部分交付", "stage": "P1–P7", "note": "Rust 负责本地计算，顺序 1 无界面应用层已阶段性收口。顺序 2 已接通 PR76 内核、v2 载荷、工程 v4 能力和 CLI v17。当前推进 D3 公开轻烃包准备。先用同一工程核对 CLI 与现有 egui，再评估 Tauri 2，私有 Go 控制面后置。DT0 暂未启动。", "source": "status/current.md", "upstream": []},
+  {"id": "rf", "parent": "", "title": "RadishFlow", "status": "部分交付", "stage": "P1–P7", "note": "软件横向建设优先。用四组分合成工程贯通共享运行与 egui，同步设计工作台，再用同一工程评估 Tauri 2。D3 真实物性研究独立推进。PR76 目前只接通内核和 CLI v17。私有 Go 控制面后置，DT0 未启动。", "source": "status/current.md", "upstream": []},
   {"id": "work", "parent": "rf", "title": "工作台与工程", "status": "部分交付", "stage": "P1 / P2", "note": "从输入、编辑到保存和结果审阅。桌面壳、工程状态与计算内核分别拥有自己的数据。", "source": "architecture/app-architecture.md", "upstream": []},
   {"id": "rfapp", "parent": "work", "title": "无界面应用层 rf-app", "status": "部分交付", "stage": "文档事务、输入校验、求解与规格检查、只读查询", "note": "顺序 1 阶段性收口。rf-app 仅直接依赖 rf-model，管理文档事务、撤销重做、运行身份、计划代次、一次性接收及只读查询。Studio 与 CLI v4 已对照交错撤销。界面草稿、原生路径和任务调度仍由客户端负责。", "source": "architecture/app-session-ownership.md#接下来的事项", "upstream": ["model"]},
+  {"id": "sharedrun", "parent": "work", "title": "CLI 与桌面共享运行", "status": "规划", "stage": "软件主线 1 · 架构", "note": "先核对无回路样例的选包、计划转换、输入和结果归属，建立成功与缺参对照。复用装配与求解入口，文件路径和协议留给宿主。CLI v17 保持只读。", "source": "architecture/app-session-ownership.md#同一工程的运行职责", "upstream": ["rfapp", "cli", "packages", "solve"]},
   {"id": "core", "parent": "rf", "title": "模拟与工程计算", "status": "部分交付", "stage": "P2–P6", "note": "从物质身份到热力学、单元、执行计划及设备任务。各模型按物系、规格和基准独立验收。", "source": "architecture/simulation-platform.md", "upstream": []},
   {"id": "platform", "parent": "rf", "title": "接口、交付与演进", "status": "部分交付", "stage": "P2 / P7", "note": "外部调用、商业接入、发布证据和长期装置工程。", "source": "architecture/overview.md", "upstream": []},
-  {"id": "studio", "parent": "work", "title": "桌面与画布", "status": "部分交付", "stage": "P1", "note": "Rust eframe/egui 原生桌面。Home、物性、设备、流程图、运行和结果已有代表路径。", "source": "topics/studio-main-workflow.md", "upstream": ["commands"]},
+  {"id": "studio", "parent": "work", "title": "桌面与画布", "status": "部分交付", "stage": "P1", "note": "Rust eframe/egui 原生桌面。Home、物性、设备、流程图、运行和结果已有代表路径。现行桌面拒绝 PR76 计划。软件主线先做交互设计与同一工程的桌面对照。", "source": "topics/studio-main-workflow.md", "upstream": ["commands"]},
+  {"id": "uidesign", "parent": "studio", "title": "工作台交互设计", "status": "规划", "stage": "软件主线 1 · UI 设计 / R0–R1", "note": "与共享运行同步。围绕选包、PFD 建模、输入检查、运行、看表和保存重开评审跨页任务图。覆盖缺包、草稿、失败定位和结果过期。", "source": "architecture/studio-ui-topic-plan.md#桌面设计与原型顺序", "upstream": ["commands", "result"]},
+  {"id": "desktopflow", "parent": "studio", "title": "egui 同一工程验收", "status": "规划", "stage": "软件主线 2 · PR76 桌面", "note": "先用合成工程选包运行，再从空白工程搭建加热、节流与闪蒸流程，核对改参、失败恢复、撤销和保存重开。无回路通过后可对照新壳。回流另验。", "source": "topics/studio-main-workflow.md#同一工程的桌面验收", "upstream": ["sharedrun", "uidesign", "shell", "save"]},
   {"id": "shell", "parent": "studio", "title": "Studio 桌面壳", "status": "已接通", "stage": "P1", "note": "apps/radishflow-studio 组合桌面窗口、文件 IO 与应用命令。新建与装载使用共享文档类型，仍在布局成功后换入可编辑宿主。手动提交流程打开计算过程，后台自动重算保留所选运行和步骤。Shell 轮询任务后处理日志返回焦点。macOS 实窗已验原任务仍在途和已回收两类情况，覆盖工作台、变量浏览器、首页、物性与设备页。设备来源页仍按焦点处理 Esc。", "source": "architecture/app-architecture.md", "upstream": ["ui", "rfapp"]},
   {"id": "home", "parent": "shell", "title": "Home 与空白项目", "status": "阶段已验", "stage": "MVP β / macOS 后续", "note": "从示例或空白工程进入受控流程，可返回 Home 并重开。按原生路径区分当前工程与最近项目。偏好 v1 无法无损记录时保留当前工程并提示，清空打开框。macOS 已验任务回收后关闭日志，焦点回到「返回工作区」，可按 Enter 返回原工程。", "source": "topics/studio-main-workflow.md#用户路径", "upstream": ["save"]},
   {"id": "ui", "parent": "studio", "title": "应用状态 rf-ui", "status": "已接通", "stage": "AF4 / AF5", "note": "WorkspaceState 持有文档、会话及有界历史。成功快照和失败记录分开，失败不占快照序号。查询和规格检查复用 rf-app，界面状态与草稿保留在客户端。", "source": "architecture/app-session-ownership.md#rf-ui-字段表", "upstream": ["model", "rfapp"]},
-  {"id": "tauri", "parent": "studio", "title": "Tauri 2 桌面原型", "status": "规划", "stage": "本地流程对照", "note": "复用 rf-app，在同一离线工程对照 egui。核对 PFD、表格粘贴、中文输入、诊断与重开，测量帧耗时和 IPC 数据量。Linux WebKitGTK 另验，保留现行入口。", "source": "architecture/studio-ui-topic-plan.md#2026-12-14-客户端技术路线与交互重构决策尚未开工", "upstream": ["rfapp", "publicpack"]},
+  {"id": "tauri", "parent": "studio", "title": "Tauri 2 桌面原型", "status": "规划", "stage": "软件主线 3 · 双壳对照", "note": "无回路合成工程在 CLI 与 egui 可重放后，用同一操作脚本评估新壳。比较画布连线、表格粘贴、中文输入、诊断、重开、帧耗时、IPC 和内存。Linux WebKitGTK 另验。保留 egui，迁移范围待实测。", "source": "architecture/studio-ui-topic-plan.md#桌面设计与原型顺序", "upstream": ["rfapp", "desktopflow"]},
+  {"id": "coverage", "parent": "work", "title": "功能完整性与扩展验证", "status": "规划", "stage": "软件主线 4 · 跨页任务", "note": "补齐对象与变量操作、设备配置、结果表和导出。用配套的二元与四组分工程检查组分扩展成本、缺能力和旧工程兼容性。新方法按实际差异评审接口。", "source": "architecture/simulation-platform.md#渐进落地与架构验收", "upstream": ["desktopflow", "tauri", "browser", "catalog", "export"]},
   {"id": "canvas", "parent": "studio", "title": "画布、端口与导航", "status": "部分交付", "stage": "P1 / Studio", "note": "macOS 已验六类单元编辑、断开重连及长斜流股点选。显式连接可闭合回路，拒绝覆盖占用端口。提交后画布刷新建议，首次手动运行前即可预览并创建 Heater 产品流股。实窗已验打开失败后的视口归属、布局写入失败后重试，以及快速拖动画布后覆盖保存、重开并恢复手动视口。工作台诊断、计算过程和独立物料失败均可标出诊断指定的入口。从第二步定位组成，路径切到 Feed B 出口与 Mixer 的 inlet_b。撤销后只留方向，复算成功后标出 #6 的 3 mol/s。macOS 实窗已核对回路 Valve 与独立物料 Mixer 的具体入口，以及 Feed A 输入变更后 Mixer 端口标记的清理。", "source": "architecture/canvas-interaction-contract.md", "upstream": ["model", "graph", "storage", "diag"]},
   {"id": "canvasprojection", "parent": "canvas", "title": "画布模型与命令注册表", "status": "阶段已验", "stage": "Studio / macOS 调试构建", "note": "同一次快照内，命令注册表借用画布 widget。独立查询按当前状态构造。512 块的 Missing 与 Current 连续重绘均有整帧收益。4,096 块的 Missing 帧间隔仍约 1.17 秒。", "source": "architecture/app-architecture.md", "upstream": ["ui", "commands"]},
   {"id": "canvascrate", "parent": "canvas", "title": "rf-canvas 独立实现", "status": "占位", "stage": "架构目标", "note": "crate 只有占位函数，实际画布代码归 Studio。独立拆分要有真实复用需求。", "source": "architecture/overview.md", "upstream": []},
@@ -150,7 +171,7 @@ noscript {display:block;padding:20px}
   {"id": "mixture", "parent": "comp", "title": "混合物与流股组成", "status": "已接通", "stage": "小流程", "note": "工程持有组分 ID 与各流股的摩尔分率，装配时检查顺序、非负性及组成。", "source": "topics/modeling/material-stream.md", "upstream": ["pure"]},
   {"id": "pseudo", "parent": "comp", "title": "油品、伪组分与固体", "status": "规划", "stage": "行业需求", "note": "由 assay、切割或非常规物料表征生成带来源的组分；需独立模型和验收数据。", "source": "architecture/simulation-platform.md", "upstream": []},
   {"id": "packages", "parent": "prop", "title": "rf-property-package 装配", "status": "已接通", "stage": "AF2b / MC2 / PR76 v2", "note": "rf-property-package 核对清单、摘要、长度、到期和远端独占状态。PR76 v2 四组分合成包已验内存 JSON 往返。另在 CLI v17 中逐一删除六对显式零参数并更新清单，均在求解前拒绝。缺一组分 Cp 时保留 TP 与饱和能力，不提供焓或 PH。", "source": "thermo/pr76-evidence.md#首包候选边界", "upstream": ["storage", "cache"]},
-  {"id": "publicpack", "parent": "prop", "title": "首个公开真实物性包", "status": "研究中", "stage": "P3 / 轻烃 · D3 准备", "note": "D3 本地复核。显式零假设下 221 个泡点均收敛，79 点的压力和汽相组成同时落入各自扩展不确定度。300–1000 K 内仅有丙烷 / 正丁烷 41 点，两项同时在内的有 10 点，另 31 点汽相丙烷摩尔分数偏高且超出范围。甲烷 / 正丁烷原组压力仍仅 1/18。Day 两组计数差额和固定温度三点保留缺口。许可、参数与独立精度待审，C2 门槛不变。", "source": "thermo/pr76-evidence.md#d3-公开轻烃包准备", "upstream": ["packages", "eos", "enthalpy", "ph"]},
+  {"id": "publicpack", "parent": "prop", "title": "首个公开真实物性包", "status": "研究中", "stage": "并行研究 · D3 / P3", "note": "仅核四种轻烃，先评审进料、单元出口与试探点的 EOS 越界诊断。合成工程可独立验证桌面。显式零假设下 221 个泡点均收敛，79 点的压力和汽相组成同时落入各自扩展不确定度。300–1000 K 内仅有丙烷 / 正丁烷 41 点，两项同时在内的有 10 点，另 31 点汽相丙烷摩尔分数偏高且超出范围。甲烷 / 正丁烷原组压力仍仅 1/18。Day 两组计数差额和固定温度三点保留缺口。许可、参数与独立精度待审，C2 门槛不变。", "source": "thermo/pr76-evidence.md#d3-公开轻烃包准备", "upstream": ["packages", "eos", "enthalpy", "ph"]},
   {"id": "origin", "parent": "packages", "title": "版本、指纹与来源", "status": "已接通", "stage": "AF2b / AF5", "note": "运行回执沿用装配时实测的规范化 payload 指纹及长度，并记录来源和数值实现标识。固定历史版本的重放仍待设计。", "source": "topics/property-basis-and-components.md", "upstream": ["packages"]},
   {"id": "multipack", "parent": "packages", "title": "跨工段多物性绑定", "status": "规划", "stage": "MC2 后续", "note": "首个多包工段需对齐组分、相映射、焓基准，并核对跨包物料与能量衡算。", "source": "topics/property-basis-and-components.md", "upstream": []},
   {"id": "analysis", "parent": "prop", "title": "物性分析与数据回归", "status": "规划", "stage": "P3 / P7", "note": "性质曲线、相图、参数估算和不确定度分析可独立消费物性服务；拟合产生新版本参数。", "source": "architecture/simulation-platform.md", "upstream": ["thermo"]},
@@ -209,7 +230,7 @@ noscript {display:block;padding:20px}
   {"id": "help", "parent": "biz", "title": "公开模型帮助与示例", "status": "部分交付", "stage": "Antoine / TP Flash 首例", "note": "离线指南包含可重跑的公开请求、公式、结果来源，并按回执说明缺包、到期与仅远端求值的处理。按版本检索和 F1 上下文帮助待实施。", "source": "guides/run-first-flowsheet.md", "upstream": ["antoine", "flash", "guides"]},
   {"id": "control", "parent": "platform", "title": "账户、资产与控制面", "status": "部分交付", "stage": "独立平台规划", "note": "客户端已有 DTO、租约、缓存和 transport。四条请求是双端对照基线，真实 OIDC 与私有服务未联调。", "source": "architecture/auth-entitlement-architecture.md", "upstream": []},
   {"id": "cache", "parent": "control", "title": "客户端授权与离线缓存", "status": "已接通", "stage": "桌面侧", "note": "应用编排清单、租约和缓存包元信息，工程文档独立保存。", "source": "architecture/auth-entitlement-architecture.md", "upstream": ["storage"]},
-  {"id": "service", "parent": "control", "title": "Go 控制面服务", "status": "规划", "stage": "私有 M1–M3", "note": "商业仓的 Go 服务尚未启动。可提前设计契约样本，待本地流程和原型评估完成后再实施。分开核对授权、派生包下载、离线租约和 Rust 映射后的摘要。管理台另行规划。", "source": "topics/platform/control-plane-service.md", "upstream": ["commercial", "cache", "tauri"]},
+  {"id": "service", "parent": "control", "title": "Go 控制面服务", "status": "规划", "stage": "私有 M1–M3", "note": "商业仓的 Go 服务尚未启动。可提前设计契约样本，待公开本地流程离线跑通并完成原型评估后再实施。合成演示不单独放行。分开核对授权、派生包下载、离线租约和 Rust 映射后的摘要。管理台另行规划。", "source": "topics/platform/control-plane-service.md", "upstream": ["commercial", "cache", "tauri", "publicpack"]},
   {"id": "login", "parent": "control", "title": "账户与联合登录", "status": "规划", "stage": "M0 待审", "note": "身份来源、客户端授权及账户操作须定范围，真实 OIDC 部署另验。", "source": "topics/platform/account-and-federated-login.md", "upstream": []},
   {"id": "apikey", "parent": "control", "title": "公共 API 权限与配额", "status": "规划", "stage": "P2 / P7", "note": "外部凭据、操作和资源权限、撤销和任务预算由控制面评审；数值热路径只使用已装配服务。", "source": "topics/platform/public-api-and-access-control.md", "upstream": ["service"]},
   {"id": "quality", "parent": "platform", "title": "验证、文档与发布", "status": "部分交付", "stage": "贯穿各阶段", "note": "软件回归、独立物理验证、平台验收、发布分别记录。", "source": "status/current.md", "upstream": []},
@@ -276,6 +297,10 @@ function badge(node) {
   label.append(dot,node.status);
   return label;
 }
+const routeButtons = document.querySelectorAll('.routes [data-target]');
+for (const button of routeButtons) {
+  button.addEventListener('click',() => jump(button.dataset.target));
+}
 const root = nodes.find(node => !node.parent);
 const initial = [root.id,...children.get(root.id)];
 let opened = new Set(initial);
@@ -308,6 +333,10 @@ function listRelations(name, ids) {
   section(name).append(items);
 }
 function showDetails(node) {
+  for (const button of routeButtons) {
+    if (button.dataset.target === node.id) button.setAttribute('aria-current','true');
+    else button.removeAttribute('aria-current');
+  }
   detail.replaceChildren(element('div','kicker','节点详情'));
   detail.append(element('div','path',lineage(node.id).slice(0,-1).map(id => byId.get(id).title).join(' / ') || '架构根节点'));
   detail.append(element('h2','',node.title));
@@ -315,7 +344,7 @@ function showDetails(node) {
   meta.append(badge(node),element('span','',node.stage));
   detail.append(meta,element('p','',node.note));
   listRelations('下一级模块',children.get(node.id));
-  if (node.id === root.id) listRelations('当前评审与补验',['publicpack','cli','eos','rfapp','c2','af1','i5','pme']);
+  if (node.id === root.id) listRelations('当前评审与补验',['rfapp','cli','studio','publicpack','eos','c2','af1','i5','pme']);
   listRelations('上游 · 输入、服务或前提',node.upstream);
   listRelations('下游 · 使用此节点',consumers.get(node.id));
   const source = element('a','',node.source.split('#')[0].split('/').pop() + ' ↗');
@@ -363,6 +392,7 @@ function draw() {
   find('expand').disabled = filtering;
   diagram.replaceChildren();
   if (!hits.length) {
+    for (const button of routeButtons) button.removeAttribute('aria-current');
     diagram.append(element('p','empty','没有匹配节点。可更换关键词或清除状态筛选。'));
     find('count').textContent = '0 项匹配';
     detail.replaceChildren(element('p','','请调整筛选条件。'));

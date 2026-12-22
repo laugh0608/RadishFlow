@@ -4,7 +4,7 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-21
+更新时间：2026-12-22
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -787,7 +787,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合，后续按实际消费者评审。
+[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合。下一步按[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)评审 CLI 与桌面如何复用 PR76 装配、计划与诊断，协议和交互各自保留。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)跟踪原生回执与退出证据，[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪原生面板。
 

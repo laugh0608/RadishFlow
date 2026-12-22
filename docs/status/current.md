@@ -12,7 +12,7 @@ maintenance: living
 
 ## 当前结论
 
-- 2026-12-14 确定[宽底座优先](../architecture/overview.md#2026-12-14-底座重构与路线决策)。先核查资料并抽离无界面 `rf-app`，再贯通公开物性与本地流程，验证 [Tauri 2 原型](../architecture/studio-ui-topic-plan.md)，随后启动私有 [Go 控制面](../topics/platform/control-plane-service.md)。`.NET 10` 仅负责 CAPE-OPEN / COM。
+- 2026-12-22 调整[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)。**软件横向建设优先，D3 物性研究并行。** 用小流程先完善整体架构、UI 和功能完整性，合成工程可用于桌面验收。真实包公开交付与工程精度另验。私有 Go 控制面后置，`.NET 10` 仅负责 CAPE-OPEN / COM。
 - 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标未实现。
 - 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已实现，详见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
@@ -31,7 +31,7 @@ maintenance: living
 
 ### 当前优先级
 
-1. 顺序 1 无界面应用层已[阶段性收口](../architecture/app-session-ownership.md#接下来的事项)。顺序 2 的内核与 CLI 已接通，当前推进 [D3 公开轻烃包准备](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。先验证公开包与本地流程，随后用同一工程评估 Tauri 2 原型，私有 Go 服务仍后置。
+1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。先贯通共享运行路径，同步做工作台交互设计。随后打通 CLI 与 egui 同一工程，评估 Tauri 2，再补齐跨页功能与扩展验证。[D3](../thermo/pr76-evidence.md#d3-公开轻烃包准备)并行推进，独立实验和许可待审不阻塞合成工程。影响正确性与结果归属的缺陷及时处理。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 [QS0—QS4](../topics/flowsheet-modeling-and-solve.md) 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -40,7 +40,7 @@ maintenance: living
 
 - 12 月 20 日完成 PR76 参数、EOS、TP / PH、泡露点、六类单元及单撕裂回流的内核接入。物性包 v2、工程 v4 能力与只读磁盘 [CLI v17](../reference/headless-cli-v17.md) 已有合成回归。[W51 日终复核](../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)
 - 同模型 134 点核对实现，另有四个二元对共 221 点显式零假设的离线泡点初评。二者均不代表独立物理精度通过，公开包未冻结。[证据与缺口](../thermo/pr76-evidence.md#接下来的事项)
-- 12 月 21 日完成[文档与架构图复核](../devlogs/2026-12/2026-W52.md#2026-12-21-文档与架构图复核)，勘误 D3 资料编号。既有验收和产品顺序不变。
+- 12 月 21 日完成[文档与架构图复核](../devlogs/2026-12/2026-W52.md#2026-12-21-文档与架构图复核)，勘误 D3 资料编号。
 - 12 月 21 日初审 [D3 公开条款与候选参数](../thermo/pr76-evidence.md#首包候选边界)。221 个泡点中仅 41 点落在拟议的 300–1000 K 温区，全部为丙烷 / 正丁烷。当天分开验证[四组分内存装配与二元包 v17 进程回归](../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份)。
 - 同日确定 [D3 本地复核基准](../thermo/pr76-evidence.md#本地复核基准)。按 SI 定义推导 R，摩尔质量优先 PR、保留 CEA 对照，300 K 理想气体焓置零并另计残余焓。许可仍待审。
 - [固定温度组](../thermo/pr76-evidence.md#固定温度组的身份与独立性)已核对配料、露点和同源文献的 3 对压力与液相组成，未评分。纯组分两相 PH、二元气体等压加热与等焓节流已做合成交叉回归，独立实测验收仍待补。
@@ -50,7 +50,9 @@ maintenance: living
 
 ### 下一步
 
-- [ ] **顺位 1 · D3**　优先分开梳理进料、单元出口及迭代试探点的 EOS 越界处理和诊断，确认后再改运行时。继续[本地复核](../thermo/pr76-evidence.md#真实包逐项复核)四组分与六对的字段来源、用途和有效范围。许可、参数与精度仍待审，未交付真实包。
+- [ ] **先做共享运行。** 以[四组分无回路样例](../reference/headless-cli-v17.md#复跑四组分合成样例)为准，逐项对照 CLI v17 的装配与 egui 拒绝 PR76 的位置。先交付[职责与测试基线](../architecture/app-session-ownership.md#同一工程的运行职责)，再让两端复用同一条运行路径，保留 CLI 只读行为。
+- [ ] **同步做 UI。** 从[工作台设计](../architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)开始，按选包、搭图、改参、运行、定位、看表、保存重开走一遍，标出已有能力和缺口。随后在 [egui 验证同一工程](../topics/studio-main-workflow.md#同一工程的桌面验收)，再用于 Tauri 2 原型对照。
+- [ ] **并行做 D3。** 分开梳理进料、单元出口与迭代试探点的 EOS 越界处理和诊断，确认后再改运行时。继续[本地复核](../thermo/pr76-evidence.md#真实包逐项复核)四组分与六对的字段来源、用途和有效范围。许可、参数与精度仍待审，未交付真实包。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
