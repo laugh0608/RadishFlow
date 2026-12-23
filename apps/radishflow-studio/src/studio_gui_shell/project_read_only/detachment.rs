@@ -266,7 +266,7 @@ impl ReadyAppState {
                                 self.read_only_project = Some(next);
                             }
                             _ => {
-                                view.association_notice = Some(format!(
+                                view.open_notice = Some(format!(
                                     "{} · {}",
                                     tr(
                                         self.locale,

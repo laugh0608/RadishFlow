@@ -32,7 +32,7 @@ maintenance: living
 | --- | --- | --- |
 | v4 计划与单元 | 已有 v4、Splitter、分块、联立、EO、混合或单气相显热计划 | [QS1–QS4](#qs1-c-项目-v42026-10-31已实现)及[显热](unitops/heater-cooler.md#rust-core-单相显热规格)按实际能力读取，CLI 版本查[协议表](../reference/headless-cli.md#版本与兼容边界) |
 | v4 身份与关联 | 显式启用[对象创建身份](variable-browser/identity-storage.md)，[关注清单](variable-browser/watch-list.md#v4-存储与兼容)依赖该身份；[H3 流程关联](#h3-流程关联-v4-存储)绑定实际流股 | 首次加入能力即使外层仍为 v4 也须按升级规则确认。清单和关联随工程保存，重开不恢复正式计算结果 |
-| v4 PR76 | `radishflow.pr76-steady-state` v1 标识无回路或单撕裂回流计划，执行使用本地 PR76 v2 包 | [CLI v17](../reference/headless-cli-v17.md)只读磁盘，v16 查询只读元数据，v3 先拒绝 v4。egui 只读保留原文。[只读会话](../architecture/app-session-ownership.md#只读会话与结果有效期)可从原文单独运行，不改写工程或记录包绑定 |
+| v4 PR76 | `radishflow.pr76-steady-state` v1 标识无回路或单撕裂回流计划，执行使用本地 PR76 v2 包 | [CLI v17](../reference/headless-cli-v17.md)只读磁盘，v16 查询只读元数据，v3 先拒绝 v4。egui 保留原文，通过[只读会话](../architecture/app-session-ownership.md#只读会话与结果有效期)选包运行，不改写工程或记录包绑定 |
 | v3 | 已有 v3、工程输入非空，或[显示设置](units/unit-sets-and-persistence.md)无法投影到旧格式，且无 v4 条件 | [v3 工程区](../reference/project-v3-engineering.md)按能力解码，旧 inspect / run 拒绝 |
 | v1 / v2 | 其余普通新建或旧工程沿用 v2 写入器 | v1 读取保留原件，保存升级按确认流程执行 |
 

@@ -357,7 +357,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 ### 同一工程的运行职责
 
-[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 仍按原方式打开只读工程，尚未接入选包和运行。
+[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 保持只读打开，已在独立复核页接入选包和运行。
 
 #### 入口和结果归属
 
@@ -373,9 +373,11 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 [Pr76ReviewSession](../../apps/radishflow-studio/src/pr76_review.rs) 由桌面宿主持有。接口不启动线程、不监听文件，也不写工程或保存结果。
 
 1. `open` 从只读对象保留的 v4 原文按 `FlowPlanSupport::Pr76` 重新解析。未知必需能力或非 PR76 计划均拒绝。会话固定文档、原文摘要和计划，打开不计算。换工程或读取新修订须新建会话。
-2. `prepare` 先撤销旧任务并清除结果，再读指定清单和载荷。只接受 `LocalBundled`，校验失败也不恢复旧结果。宿主可将返回的任务交给工作线程，用 `run_id` 识别进度，调用 `execute` 后交回一次性回执。
+2. `prepare` 先撤销旧任务并清除结果，再读指定清单和载荷。只接受 `LocalBundled` 和普通文件，校验失败也不恢复旧结果。宿主可将返回的任务交给工作线程，用 `run_id` 识别进度，调用 `execute` 后交回一次性回执。
 3. `cancel` 仅撤销目标运行的接收资格，求解器在检查点协作停止。换包、清除选择和关闭会话也通知工作线程停止。`accept` 先用 [`rf-app`](../../crates/rf-app/src/flow_run.rs) 排除过期回执，再重读当前包并核对描述和规范化载荷指纹。只有当前运行能发布结果或失败诊断。
 4. `result` 在包到期时隐藏结果，读取时不访问磁盘。宿主收到外部文件变更通知时调用 `revalidate_package`，包变化或无法验证时清除绑定和结果。相同路径、ID 和版本不能替代内容校验。
+
+[egui 宿主](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76.rs)将会话与路径输入保存在只读页。准备、接收和复核会同步读取包，数值计算在工作线程执行，进度只保留最近一次检查点。同一帧先处理取消、改路径或关闭，再接收已结束的任务。切换页面后，线程句柄留在 `ReadyAppState`，由[后台轮询](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs)回收。回收前继续判忙，原工程的自动运行保持分离。退出沿用既有等待逻辑。包文件在窗口重新获得焦点或手动复核时检查，不持续监听。工程绑定打开时的快照，查看磁盘上的新修订需要重开。
 
 #### 同一工程的回归基线
 
@@ -388,4 +390,4 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 | 先成功，再原位去掉一对交互参数并重建清单 | 查询在请求阶段退出 2。执行在步骤阶段退出 4，均为 `run_start_failed` / `invalid_data`。步骤无结果，流程查询为 `not_run`。两组分 ID 只在消息中可见。原位补回后指纹和查询恢复，重新执行才收敛。[六对逐项与篡改对照](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)另验未更新清单时的 `integrity_mismatch` |
 | 单个组分缺理想气体焓数据 | 包可查询，保留 TP 能力，缺少焓与 PH 能力。执行在求解前返回 `property_package.pr76.missing_enthalpy_model`。步骤与流程查询都保留带包指纹的 `failed` 结果，无流股。另有[二元回流对照](../../apps/radishflow-studio/tests/headless_cli/v17.rs) |
 
-[只读会话回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)对照两档热负荷和回流的流股、相组成与设备能量衡算，验证同路径换包、取消、重开及迟到的成功和失败回执。下一步按[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)评审选包、运行和错误定位的接线。界面直接使用结构化结果，不解析 CLI JSON 或从错误文案推断对象，不回退演示模型。
+[只读会话回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)对照两档热负荷和回流的流股、相组成与设备能量衡算，验证同路径换包、取消、重开及迟到的成功和失败回执。只读页操作与待验范围见[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)。界面直接使用结构化结果，不解析 CLI JSON 或从错误文案推断对象，不回退演示模型。

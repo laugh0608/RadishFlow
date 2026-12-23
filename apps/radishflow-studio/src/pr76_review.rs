@@ -47,6 +47,25 @@ struct Binding {
 
 impl Binding {
     fn load(manifest: &Path, payload: &Path) -> PackageResult<LoadedPr76PropertyPackage> {
+        // The desktop accepts typed paths, including paths changed externally
+        // between selection and publication. Never read a device or pipe as JSON.
+        for path in [manifest, payload] {
+            let meta = path.metadata().map_err(|error| PackageLoadError {
+                kind: PackageFailureKind::ResourceUnavailable,
+                package_id: None,
+                source: RfError::invalid_input(format!("{}: {error}", path.display())),
+            })?;
+            if !meta.is_file() {
+                return Err(PackageLoadError {
+                    kind: PackageFailureKind::ResourceUnavailable,
+                    package_id: None,
+                    source: RfError::invalid_input(format!(
+                        "PR76 review requires a regular file: {}",
+                        path.display()
+                    )),
+                });
+            }
+        }
         let loaded = load_pr76_property_package_files(manifest, payload, SystemTime::now())?;
         // The review is offline and has no commercial entitlement provider.
         if loaded.manifest().source != PropertyPackageSource::LocalBundled {

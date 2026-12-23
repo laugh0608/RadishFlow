@@ -153,6 +153,7 @@ use background_run::{ActivityLogFocus, RunLogOrigin};
 struct ReadyAppState {
     background_runs: Option<radishflow_studio::SharedStudioRunOwner>,
     h3_flow_run: radishflow_studio::WorkspaceRunOwner,
+    pr76_run: Option<project_read_only::pr76::Worker>,
     pending_run_exit: Option<background_run::PendingRunExit>,
     run_log_origin: Option<RunLogOrigin>,
     run_log_return_button: Option<egui::Id>,
@@ -530,6 +531,7 @@ impl ReadyAppState {
         let mut ready = ReadyAppState {
             background_runs: None,
             h3_flow_run: radishflow_studio::WorkspaceRunOwner::new(),
+            pr76_run: None,
             pending_run_exit: None,
             run_log_origin: None,
             run_log_return_button: None,

@@ -28,6 +28,9 @@ pub(super) trait ProjectFilePicker {
     fn supports_project_dialogs(&self) -> bool {
         true
     }
+    fn pick_pr76_file(&mut self, _title: &str, _directory: &std::path::Path) -> Option<PathBuf> {
+        None
+    }
     fn supports_result_export_dialogs(&self) -> bool {
         true
     }
@@ -114,6 +117,17 @@ impl ProjectFilePicker for NativeProjectFilePicker {
     }
     fn pick_project_file(&mut self) -> Option<PathBuf> {
         self.trace_selection("project_open", pick_native_project_file)
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    fn pick_pr76_file(&mut self, title: &str, directory: &std::path::Path) -> Option<PathBuf> {
+        self.trace_selection("pr76_package", || {
+            rfd::FileDialog::new()
+                .set_title(title)
+                .set_directory(directory)
+                .add_filter("JSON", &["json"])
+                .pick_file()
+        })
     }
 
     fn pick_save_project_file(&mut self) -> Option<PathBuf> {

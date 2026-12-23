@@ -228,7 +228,8 @@ impl ReadyAppState {
         self.platform_host.record_activity_line(message);
     }
     pub(super) fn background_busy(&self) -> bool {
-        !self.h3_flow_run.is_idle()
+        self.pr76_run.is_some()
+            || !self.h3_flow_run.is_idle()
             || self
                 .background_runs
                 .as_ref()
@@ -246,6 +247,10 @@ impl ReadyAppState {
         }
     }
     pub(super) fn poll_background_runs(&mut self, ctx: &egui::Context) {
+        // An attached review handles cancellation before collecting a queued reply.
+        if !self.has_pr76_review() {
+            self.poll_pr76_run(ctx);
+        }
         let linked_review = self
             .read_only_project
             .as_ref()
@@ -262,7 +267,10 @@ impl ReadyAppState {
         }
         if self.background_runs.is_some() {
             self.background_action(Action::Poll {
-                attached: self.read_only_project.is_none() || linked_review,
+                // Reattaching also enables automatic submissions. Wait until a
+                // cancelled review worker has actually exited.
+                attached: self.pr76_run.is_none()
+                    && (self.read_only_project.is_none() || linked_review),
             });
         }
         if self.background_busy() {
