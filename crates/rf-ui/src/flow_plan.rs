@@ -127,6 +127,14 @@ impl FlowPlanState {
     pub fn current(&self) -> &FlowPlanConfiguration {
         &self.current
     }
+    pub(crate) fn truncate_pr76_redo(&mut self) {
+        if matches!(self.current, FlowPlanConfiguration::Pr76 { .. }) {
+            self.redo.clear();
+        }
+    }
+    pub(crate) fn history_depths(&self) -> (usize, usize) {
+        (self.undo.len(), self.redo.len())
+    }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -223,8 +231,7 @@ impl WorkspaceState {
         if next == self.flow_plan.current {
             return Ok(false);
         }
-        // The legacy plan editor cannot transact PR76 model and duty changes
-        // together. Only project creation and loading can establish that plan.
+        // PR76 plan changes go through the joint specification history.
         if matches!(self.flow_plan.current, FlowPlanConfiguration::Pr76 { .. })
             || matches!(next, FlowPlanConfiguration::Pr76 { .. })
         {
@@ -233,6 +240,41 @@ impl WorkspaceState {
             )
             .with_diagnostic_code("flow.plan.pr76_edit_unsupported"));
         }
+        self.publish_plan_edit(next, history)
+    }
+
+    pub(crate) fn publish_pr76_edit(
+        &mut self,
+        next: FlowPlanConfiguration,
+        direction: Option<crate::DocumentHistoryDirection>,
+    ) -> RfResult<()> {
+        use crate::DocumentHistoryDirection::{Redo, Undo};
+        let plan = &self.flow_plan;
+        if !matches!(plan.current, FlowPlanConfiguration::Pr76 { .. })
+            || !matches!(next, FlowPlanConfiguration::Pr76 { .. })
+        {
+            return Err(RfError::invalid_input("expected an acyclic PR76 plan"));
+        }
+        let history = match direction {
+            None => PlanHistory::New,
+            Some(Undo) if plan.undo.last() == Some(&next) => PlanHistory::Undo,
+            Some(Redo) if plan.redo.last() == Some(&next) => PlanHistory::Redo,
+            _ => {
+                return Err(RfError::invalid_input(
+                    "PR76 plan history no longer matches the selected edit",
+                ));
+            }
+        };
+        next.validate_configuration()?;
+        self.publish_plan_edit(next, history)?;
+        Ok(())
+    }
+
+    fn publish_plan_edit(
+        &mut self,
+        next: FlowPlanConfiguration,
+        history: PlanHistory,
+    ) -> RfResult<bool> {
         let revision = self
             .flow_plan
             .revision

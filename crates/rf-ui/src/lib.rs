@@ -10,6 +10,8 @@ mod entitlement_panel_text;
 mod entitlement_panel_view;
 mod entitlement_panel_widget;
 pub mod flow_plan;
+pub mod pr76_feed;
+pub use state::pr76_edit;
 mod flow_results;
 pub use flow_results::{
     EquationFlowSnapshot, FlowResultRecord, FlowSnapshotHeader, MixedFlowSnapshot,

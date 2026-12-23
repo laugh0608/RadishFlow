@@ -239,6 +239,7 @@ impl ReadyAppState {
         self.background_action(Action::Detach);
         self.platform_host = host;
         self.pr76_basis = Default::default();
+        self.pr76_specs = Default::default();
         self.run_diagnostic_navigation = None;
         self.execution_trace = Default::default();
         self.flow_path = Default::default();
@@ -812,6 +813,7 @@ impl ReadyAppState {
         }
         self.close_read_only_project();
         self.background_action(Action::BeginShutdown);
+        self.pr76_specs.remember_departure();
         self.pending_run_exit = Some(PendingRunExit {
             window_id,
             requested_at: std::time::Instant::now(),

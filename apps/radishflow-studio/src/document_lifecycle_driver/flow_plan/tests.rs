@@ -8,6 +8,7 @@ mod mixed_recycle;
 mod mixed_serial_recycle;
 mod partitioned;
 mod pr76;
+mod pr76_specs;
 mod product_composition;
 mod simultaneous;
 const LEGACY: &str = include_str!(concat!(

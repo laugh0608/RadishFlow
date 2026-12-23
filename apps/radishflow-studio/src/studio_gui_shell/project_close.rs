@@ -49,14 +49,7 @@ impl ReadyAppState {
             return true;
         };
 
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
-        {
+        if self.window_save_state().needs_close_confirmation() {
             self.request_close_window_confirmation(window_id);
             return false;
         }
@@ -65,7 +58,7 @@ impl ReadyAppState {
     }
 
     fn request_close_window_confirmation(&mut self, window_id: StudioWindowHostId) {
-        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
+        self.remember_project_departure();
         self.project_open.pending_confirmation = None;
         self.project_open.pending_blank_project_confirmation = false;
         self.project_open.pending_authoring_blank_project = None;
@@ -97,12 +90,7 @@ impl ReadyAppState {
             );
             return;
         }
-        let state = self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state;
+        let state = self.window_save_state();
         let layout_only = pending.retry_layout && !state.needs_close_confirmation();
 
         let response = egui::Modal::new(egui::Id::new("close-project-confirmation"))
@@ -242,7 +230,7 @@ impl ReadyAppState {
         if let Some(close) = self.project_open.pending_close_window_confirmation.as_mut() {
             close.retry_layout = !saved;
             // The project save advanced its baseline even if writing the layout failed.
-            self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
+            self.remember_project_departure();
         }
     }
 
@@ -250,15 +238,7 @@ impl ReadyAppState {
         let Some(pending) = self.project_open.pending_close_window_confirmation else {
             return false;
         };
-        if pending.retry_layout
-            || self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .save_state
-                .needs_close_confirmation()
-        {
+        if pending.retry_layout || self.window_save_state().needs_close_confirmation() {
             return false;
         }
         self.confirm_pending_close_window()

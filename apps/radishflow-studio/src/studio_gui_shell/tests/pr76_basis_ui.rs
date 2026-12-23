@@ -164,6 +164,14 @@ impl Session {
         self.activate(Role::Button, label);
     }
 
+    fn select_all(&mut self) {
+        self.choose_package();
+        self.click("全选组分");
+        self.click("确认并应用");
+        self.wait_text("已绑定物性包");
+        self.click("返回流程图");
+    }
+
     fn choose_package(&mut self) {
         self.click("查看物性与组分");
         self.click("选择清单");
@@ -237,13 +245,6 @@ fn blank_selection_persists_only_after_apply_and_save_and_can_be_forgotten() {
 
 #[test]
 fn selecting_the_basis_before_or_after_connecting_the_canvas_gives_the_same_inputs() {
-    fn select(session: &mut Session) {
-        session.choose_package();
-        session.click("全选组分");
-        session.click("确认并应用");
-        session.wait_text("已绑定物性包");
-        session.click("返回流程图");
-    }
     fn connect(session: &mut Session) {
         let app = &mut session.app;
         app.dispatch_ui_command("canvas.begin_place_unit.feed");
@@ -261,13 +262,13 @@ fn selecting_the_basis_before_or_after_connecting_the_canvas_gives_the_same_inpu
     let dir = fixture();
     let mut basis_first = Session::new(dir.path());
     basis_first.app.create_pr76_project();
-    select(&mut basis_first);
+    basis_first.select_all();
     connect(&mut basis_first);
 
     let mut canvas_first = Session::new(dir.path());
     canvas_first.app.create_pr76_project();
     connect(&mut canvas_first);
-    select(&mut canvas_first);
+    canvas_first.select_all();
 
     let first = &basis_first.app.platform_host.modeling_inputs().workspace;
     let second = &canvas_first.app.platform_host.modeling_inputs().workspace;
@@ -380,4 +381,21 @@ fn regaining_focus_rechecks_content_even_when_the_id_and_version_match() {
     session.click("确认并应用");
     session.wait_text("已绑定物性包");
     assert_eq!(session.app.platform_host.document(), &applied);
+}
+
+pub(super) fn blank_with_package_picker() -> (PropertyPackageCacheRoot, ReadyAppState, egui::Context)
+{
+    let dir = fixture();
+    let mut session = Session::new(dir.path());
+    session.app.create_pr76_project();
+    (dir, session.app, session.ctx)
+}
+
+pub(super) fn select_all_components(
+    app: ReadyAppState,
+    ctx: egui::Context,
+) -> (ReadyAppState, egui::Context) {
+    let mut session = Session { app, ctx };
+    session.select_all();
+    (session.app, session.ctx)
 }

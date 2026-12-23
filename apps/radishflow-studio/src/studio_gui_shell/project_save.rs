@@ -256,19 +256,17 @@ impl ReadyAppState {
         }) {
             Ok(dispatch) => {
                 let revision = dispatch.dispatch.window.runtime.workspace_document.revision;
-                let pending = self
-                    .platform_host
-                    .snapshot()
-                    .runtime
-                    .workspace_document
-                    .save_state
-                    .pending_input_count;
+                let pending = self.window_save_state().pending_input_count;
+                let specs = self.pr76_specs.pending_names();
                 self.project_open.pending_save_as_overwrite = None;
                 let preferences_notice = self.record_and_persist_recent_project(path.clone());
                 self.project_open.notice = Some(preferences_notice.unwrap_or(ProjectOpenNotice {
                     level: ProjectOpenNoticeLevel::Info,
                     title: if save_as { "Project saved as" } else { "Project saved" }.into(),
-                    detail: format!("Saved revision {revision} to {}. 未提交输入 {pending} 项；草稿未写入文件。", path.display()),
+                    detail: match self.locale{
+                        StudioShellLocale::ZhCn=>format!("已保存修订 {revision} 至 {}。未提交输入 {pending} 项，草稿未写入文件。{specs}",path.display()),
+                        StudioShellLocale::En=>format!("Saved revision {revision} to {}. Unsubmitted inputs excluded from the file ({pending}). {specs}",path.display()),
+                    },
                 }));
                 self.persist_saved_canvas_layout(save_as);
                 if let Some(digest) = digest {

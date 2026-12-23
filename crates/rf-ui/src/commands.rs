@@ -21,6 +21,10 @@ impl CanvasPoint {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DocumentCommand {
+    SetPr76Specification {
+        unit_id: UnitId,
+    },
+    Pr76HeatChange(crate::pr76_edit::HeatChange),
     SetPropertyPackage {
         package_id: Option<String>,
     },

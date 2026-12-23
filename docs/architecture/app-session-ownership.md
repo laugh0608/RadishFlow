@@ -131,7 +131,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 - **编辑和提交。** [检查器](../../crates/rf-ui/src/state/stream_inspector.rs)校验目标与字段。[数值提交](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)核对变量和编辑版本，解析 SI 值并验证。候选流程与原流程相同才跳过历史。继承值改为同值指定仍是变更。无效或过期时保留编辑，取消只放弃对应草稿。
 - **运行和保存。** 文档、计划、显示、设备、关注清单任一脏，或检查器、设备编辑器、计划任一有待提交输入，都需离开确认。数值仅按 pending 计数。组成草稿 `1e-` 阻止新算，不替换已提交输入的快照。保存正式内容不会自动应用草稿。[计划草稿](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)可另行阻止结果输出。
-- **历史、删除与修复。** [确认操作](../../apps/radishflow-studio/src/confirmed_input_action.rs)核对输入检查点。删除还核对当前目标且只放弃该对象相关草稿，历史和修复覆盖全部检查器草稿，修复另验失败与动作。候选上先移除受影响输入再执行命令，操作失败或文档修订未变均保留原状。
+- **历史、删除与修复。** [确认操作](../../apps/radishflow-studio/src/confirmed_input_action.rs)核对输入检查点。删除还核对当前目标且只放弃该对象相关草稿，历史和修复覆盖全部检查器草稿，修复另验失败与动作。候选上先移除受影响输入再执行命令，操作失败或没有实际回放时保留原状。PR76 仅回放负荷时文档修订不变，须同时更换计划代次并移动命令游标。
 - **离开工程。** 用户确认放弃只允许继续尝试打开。若检查点失配，更新提示并等待重新确认。直到候选可替换时才丢弃旧工作区。保存预览的 `ProjectDraftCheckpoint` 仅覆盖检查器、计划草稿和设备编辑器，不能取代完整的离开检查点。
 
 ## 打开顺序与失败边界
@@ -359,7 +359,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 [软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 在独立只读页选包和运行。
 
-无回路编辑工作区持有正式文档和 `FlowPlanConfiguration::Pr76`，可在未选包时保存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)将包 ID 和组分作为一次文档提交。宿主持有[本地校验任务与确认状态](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)，换工程丢弃旧任务的接收权。相同包 ID 仅换内容时，重新确认不改变文档修订。编辑不创建只读运行会话，旧执行路径拒绝用演示物性计算 PR76。[跨文档和计划的事务](studio-pr76-editing.md#命令与事务)与[自动计算](studio-pr76-editing.md#自动计算与失效)待实施。
+无回路编辑工作区持有正式文档和 `FlowPlanConfiguration::Pr76`，可在未选包时保存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)将包 ID 和组分作为一次文档提交。宿主持有[本地校验任务与确认状态](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)，换工程丢弃旧任务的接收权。相同包 ID 仅换内容时，重新确认不改变文档修订。编辑不创建只读运行会话，旧执行路径拒绝用演示物性计算 PR76。宿主以设备 ID 保存进料和加热器草稿，离开前复核。正式规格由 `rf-ui` 按[统一的文档命令顺序](studio-pr76-editing.md#命令与事务)提交和回放。负荷只改计划时也更新计划代次，旧确认和回执随之失效。[自动计算](studio-pr76-editing.md#自动计算与失效)待实施。
 
 #### 入口和结果归属
 

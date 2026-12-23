@@ -425,6 +425,7 @@ impl AppState {
             stream_id: stream_id.clone(),
             component_id: component_id.clone(),
         };
+        self.workspace.check_pr76_input_command(&command)?;
         let revision =
             self.workspace
                 .record_document_change(command.clone(), next_flowsheet, changed_at);

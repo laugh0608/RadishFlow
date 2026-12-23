@@ -254,3 +254,35 @@ fn rejects_old_checks_and_scope_changes_and_counts_only_changed_values() {
         "9"
     );
 }
+
+#[test]
+fn pr76_watch_and_single_value_edits_cannot_skip_the_feed_group() {
+    use crate::flow_plan::{FlowPlanConfiguration, FlowPlanState};
+    let (mut app, ids) = setup();
+    app.workspace.flow_plan = FlowPlanState::from_loaded(FlowPlanConfiguration::Pr76 {
+        heat_duties_w: Default::default(),
+    });
+    let a = &ids[0];
+    let reference = app.workspace.watch_reference(a.clone()).unwrap();
+    assert!(!app.workspace.supports_feed_molar_flow_batch_item(a));
+    assert!(
+        !app.workspace
+            .supports_feed_molar_flow_batch_reference(&reference)
+    );
+    draft(&mut app, a, "0");
+    draft(&mut app, &ids[1], "5");
+    let before = app.clone();
+    assert!(
+        app.workspace
+            .check_feed_molar_flow_batch(&ids[..2])
+            .is_err()
+    );
+    let generation = app.workspace.numeric_edit(a).unwrap().generation();
+    let error = app
+        .commit_numeric_edit(a, generation, UNIX_EPOCH)
+        .unwrap_err();
+    assert!(
+        matches!(error,NumericEditError::Rejected(ref e) if e.context().diagnostic_code()==Some("studio.pr76.group_required"))
+    );
+    assert_eq!(app, before);
+}

@@ -69,7 +69,14 @@ impl ReadyAppState {
             });
         }
 
-        if let Some(summary) = settings.parameter_summary.as_ref() {
+        let group = settings
+            .selected_unit
+            .as_ref()
+            .and_then(|unit| radishflow_studio::inspector_target_from_command_id(&unit.command_id))
+            .and_then(|target| self.pr76_spec_owner(&target));
+        if let Some(id) = &group {
+            self.render_pr76_spec(ui, id, false);
+        } else if let Some(summary) = settings.parameter_summary.as_ref() {
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 ui.small(
@@ -135,7 +142,16 @@ impl ReadyAppState {
             render_wrapped_small(ui, &summary.detail);
         }
 
-        if !settings.parameter_fields.is_empty() {
+        if let Some(id) = &group {
+            let name = rf_ui::unit_inspector_draft_key(id, &rf_ui::UnitInspectorDraftField::Name);
+            if let Some(field) = settings
+                .parameter_fields
+                .iter()
+                .find(|field| field.key == name)
+            {
+                self.render_inspector_property_field(ui, field, None);
+            }
+        } else if !settings.parameter_fields.is_empty() {
             ui.add_space(4.0);
             ui.small(
                 egui::RichText::new(self.locale.text(ShellText::InspectorProperties)).strong(),
@@ -388,7 +404,26 @@ impl ReadyAppState {
             });
         }
 
-        if !detail.property_fields.is_empty() {
+        if let Some(target) = &inspector
+            && let Some(id) = self.pr76_spec_owner(target)
+        {
+            self.render_pr76_spec(ui, &id, false);
+            let name = match target {
+                rf_ui::InspectorTarget::Unit(id) => {
+                    rf_ui::unit_inspector_draft_key(id, &rf_ui::UnitInspectorDraftField::Name)
+                }
+                rf_ui::InspectorTarget::Stream(id) => {
+                    rf_ui::stream_inspector_draft_key(id, &rf_ui::StreamInspectorDraftField::Name)
+                }
+            };
+            if let Some(field) = detail
+                .property_fields
+                .iter()
+                .find(|field| field.key == name)
+            {
+                self.render_inspector_property_field(ui, field, None);
+            }
+        } else if !detail.property_fields.is_empty() {
             ui.add_space(4.0);
             ui.small(
                 egui::RichText::new(self.locale.text(ShellText::InspectorProperties)).strong(),

@@ -96,15 +96,8 @@ impl ReadyAppState {
             self.validate_project_departure();
             return;
         }
-        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
-        {
+        self.remember_project_departure();
+        if self.window_save_state().needs_close_confirmation() {
             self.project_open.pending_confirmation = None;
             self.project_open.pending_blank_project_confirmation = true;
             self.project_open.pending_authoring_blank_project = authoring_case;
@@ -285,15 +278,8 @@ impl ReadyAppState {
             self.validate_project_departure();
             return;
         }
-        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
-        {
+        self.remember_project_departure();
+        if self.window_save_state().needs_close_confirmation() {
             self.project_open.pending_confirmation = Some(ProjectOpenRequest {
                 project_path: project_path.clone(),
                 source_label: source_label.to_string(),

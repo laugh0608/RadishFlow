@@ -59,6 +59,13 @@ impl ReadyAppState {
         ui.group(|ui| {
             ui.strong(locale::tr(locale, "PR76 · 待补全", "PR76 · Incomplete"));
             ui.small(self.pr76_basis.status(locale));
+            if self.pr76_specs.pending_count() > 0 {
+                ui.label(format!(
+                    "{} {}",
+                    locale::tr(locale, "规格待应用", "Pending specifications"),
+                    self.pr76_specs.pending_names()
+                ));
+            }
             ui.small(locale::tr(
                 locale,
                 "可先搭图，随时保存。",

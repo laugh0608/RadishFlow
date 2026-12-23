@@ -80,6 +80,20 @@ pub(super) fn render(
     app: &mut ReadyAppState,
     selection: &BrowserSelection,
 ) -> bool {
+    // The only quick edits here are Heater specs and Feed outlet scalars.
+    // Users can still inspect, watch and locate each variable on the flowsheet.
+    let workspace = &app.platform_host.modeling_inputs().workspace;
+    if app.is_pr76_authoring()
+        && state.belongs_to(workspace)
+        && field_key(workspace, selection).is_some()
+    {
+        ui.small(tr(
+            app.locale,
+            "请定位到流程图，在设备规格中整组应用。",
+            "Locate this input on the flowsheet to apply the full specification.",
+        ));
+        return false;
+    }
     let Some((key, mut field)) = presentation(app, state, selection) else {
         return false;
     };

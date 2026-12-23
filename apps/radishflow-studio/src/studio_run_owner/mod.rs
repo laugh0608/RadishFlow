@@ -736,6 +736,12 @@ pub enum StudioBackgroundRunAction {
         access: crate::flow_actions::FlowEditAccess,
         request: crate::flow_actions::FlowActionRequest,
     },
+    EditPr76Specification {
+        access: crate::flow_actions::FlowEditAccess,
+        expected: Box<rf_ui::ProjectDepartureCheckpoint>,
+        unit: rf_types::UnitId,
+        spec: Box<rf_ui::pr76_edit::Specification>,
+    },
     EditPr76Basis {
         access: crate::flow_actions::FlowEditAccess,
         edit: Box<crate::flow_actions::pr76_basis::Pr76BasisEdit>,

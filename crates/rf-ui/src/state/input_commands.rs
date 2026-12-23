@@ -41,6 +41,7 @@ impl WorkspaceState {
             .document_session()
             .commit_input(command, next, changed_at);
         if commit.changed {
+            self.flow_plan.truncate_pr76_redo();
             self.document_revision_advanced(commit.revision);
             self.refresh_numeric_edits();
         }
@@ -53,6 +54,7 @@ impl WorkspaceState {
         &self,
         command: &DocumentCommand,
     ) -> RfResult<()> {
+        self.check_pr76_input_command(command)?;
         if let DocumentCommand::SetUnitParameter {
             unit_id,
             parameter,
@@ -91,6 +93,7 @@ impl WorkspaceState {
         &self,
         command: &DocumentCommand,
     ) -> RfResult<Flowsheet> {
+        self.check_pr76_input_command(command)?;
         let mut next = self.document.flowsheet.clone();
         match command {
             DocumentCommand::RenameUnit { unit_id, new_name } => {

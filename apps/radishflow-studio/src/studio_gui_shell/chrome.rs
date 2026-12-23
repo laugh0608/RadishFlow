@@ -40,6 +40,13 @@ impl ReadyAppState {
                         );
                     }
                 }
+                if self.pr76_specs.pending_count() > 0 {
+                    render_status_chip(
+                        ui,
+                        locale::tr(self.locale, "规格待应用", "Pending specifications"),
+                        egui::Color32::from_rgb(160, 120, 40),
+                    );
+                }
                 if window.runtime.workspace_document.has_unsaved_changes {
                     render_status_chip(
                         ui,
@@ -1288,16 +1295,7 @@ impl ReadyAppState {
         {
             self.render_project_departure_inputs(ui);
         }
-        render_project_save_state(
-            ui,
-            &self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .save_state,
-            self.locale,
-        );
+        render_project_save_state(ui, &self.window_save_state(), self.locale);
         ui.horizontal_wrapped(|ui| {
             if let Some(notice) = self.project_open.notice.as_ref() {
                 render_project_notice(ui, notice);
@@ -1725,6 +1723,9 @@ impl ReadyAppState {
         hovered_drop_target: &mut bool,
     ) {
         egui::CentralPanel::default().show(ctx, |ui| {
+            if self.screen == StudioShellScreen::Workbench && self.render_pr76_detail(ui) {
+                return;
+            }
             if self.screen == StudioShellScreen::Run {
                 egui::ScrollArea::vertical()
                     .id_salt("material-balance-page")

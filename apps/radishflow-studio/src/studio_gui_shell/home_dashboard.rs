@@ -726,11 +726,7 @@ impl ReadyAppState {
                         if let Some(notice) = self.project_open.notice.clone() {
                             self.render_home_project_operation_actions(ui);
                             render_project_notice(ui, &notice);
-                            render_project_save_state(
-                                ui,
-                                &window.runtime.workspace_document.save_state,
-                                self.locale,
-                            );
+                            render_project_save_state(ui, &self.window_save_state(), self.locale);
                         }
                         self.render_home_message_row(
                             ui,
