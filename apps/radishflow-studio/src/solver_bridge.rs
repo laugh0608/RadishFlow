@@ -3,6 +3,7 @@ pub(crate) mod execution;
 mod execution_tests;
 #[cfg(test)]
 mod partitioned_tests;
+pub(crate) mod pr76;
 pub use execution::{
     CompletedWorkspaceSolve, PreparedWorkspaceSolve, WorkspaceExecutionOutcome,
     WorkspaceSolveProgress, complete_workspace_solve, prepare_workspace_solve,

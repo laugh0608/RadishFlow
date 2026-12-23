@@ -4,7 +4,7 @@ maintenance: living
 
 # Studio 主工作台与空白项目建模主路径
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -124,7 +124,7 @@ Studio 已接通 N1 的当前问题、定位和推荐。流程、设备和 QS0 �
 
 ## 基础功能完善切片
 
-[2026 年 10 月链路审计](../architecture/overview.md#工程基础链路审计2026-10-23)和 [AF0—AF6](../radishflow-mvp-roadmap.md#基础架构优先的实施切片)记录当时基础依赖。AF1 未定因，仍按[现场证据](project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪。现行 egui 入口保留演示模型身份。PR76 仅在内核与 CLI 接通。[软件主线](../radishflow-mvp-roadmap.md#软件主线的开发顺序)用合成工程先做桌面对照，D3 独立研究。普通编辑和保存不以 C2-A 为前置，不放行 C2-B / C3。
+[2026 年 10 月链路审计](../architecture/overview.md#工程基础链路审计2026-10-23)和 [AF0—AF6](../radishflow-mvp-roadmap.md#基础架构优先的实施切片)记录当时基础依赖。AF1 未定因，仍按[现场证据](project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪。现行 egui 入口保留演示模型身份。PR76 已接通内核、CLI v17 和 Studio 只读会话接口。[软件主线](../radishflow-mvp-roadmap.md#软件主线的开发顺序)用合成工程先做桌面对照，D3 独立研究。普通编辑和保存不以 C2-A 为前置，不放行 C2-B / C3。
 
 2026-09-13 起，基础功能闭环为近期主线。原 MVP 的受控路径仍作为回归基线，阶段收口不再解释为只允许修 blocker。长期子系统边界见 [模拟平台规划](../architecture/simulation-platform.md)。新增动作需明确对象身份、变量描述、命令事务和失败语义，为变量浏览树、COM 自动化与操作录制复用；这些目标不要求 B1 先实现完整脚本系统。
 
@@ -154,7 +154,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 ### 同一工程的桌面验收
 
-下列步骤均待实施和验证。由 Studio 主路径维护软件验收，协同[应用层](../architecture/app-session-ownership.md#同一工程的运行职责)和[桌面设计](../architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。先让工程师用现有桌面走通，再对照 Tauri 2。CLI v17 只提供相同正式输入下的计算对照，编辑与保存由桌面执行。
+[只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。下表列出的 egui 操作仍待接入和实窗验收。由 Studio 主路径维护软件验收，协同[应用层](../architecture/app-session-ownership.md#同一工程的运行职责)和[桌面设计](../architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。先让工程师用现有桌面走通，再对照 Tauri 2。CLI v17 只提供相同正式输入下的计算对照，编辑与保存由桌面执行。
 
 | 场景 | 操作与验收 |
 | --- | --- |

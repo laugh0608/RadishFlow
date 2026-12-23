@@ -5,22 +5,19 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::solver_bridge::pr76::{self, Pr76RunFailure};
 use rf_model::{MaterialStreamState, PhaseState};
 use rf_property_package::{
-    LoadedPr76PropertyPackage, LocalPr76Context, PackageFailureKind, PackageLoadError,
-    ThermoCapability, load_pr76_property_package_files, prepare_local_pr76_context,
+    LoadedPr76PropertyPackage, PackageFailureKind, PackageLoadError, ThermoCapability,
+    load_pr76_property_package_files,
 };
-use rf_solver::UnitEnergyBalance;
-use rf_solver::pr76_execution::{Pr76FlowExecutionOutcome, Pr76FlowPlan, execute_pr76_flow_plan};
-use rf_solver::pr76_recycle::{
-    Pr76RecycleAcceleration, Pr76RecycleOptions, Pr76RecycleResult, Pr76TearBinding, Pr76TearState,
+use rf_solver::{
+    UnitEnergyBalance, execution::UncontrolledSolve, pr76_execution::Pr76FlowExecutionOutcome,
+    pr76_recycle::Pr76RecycleResult,
 };
 use rf_store::project_v3;
-use rf_store::project_v4::{
-    self, FlowPlanSupport, ProjectV4Read, StoredFlowPlan, StoredPr76Acceleration,
-    StoredPr76RecyclePlan, StoredPr76TearInitialization, StoredProjectV4,
-};
-use rf_types::{DiagnosticPortTarget, PhaseLabel, StreamId};
+use rf_store::project_v4::{self, FlowPlanSupport, ProjectV4Read, StoredFlowPlan, StoredProjectV4};
+use rf_types::{PhaseLabel, StreamId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -158,7 +155,7 @@ pub(super) fn execute_file(
     );
     let (package_for_query, flow_result) = match loaded_package {
         Ok(loaded) => {
-            let result = execute_pr76_step(step, &project, loaded.clone(), response);
+            let result = execute_pr76_step(step, &project, &loaded, response);
             (Some(loaded), result)
         }
         Err(mut error) => {
@@ -285,67 +282,37 @@ fn package_failure(stage: Stage, error: PackageLoadError) -> Failure {
 fn execute_pr76_step(
     step: &Step,
     project: &StoredProjectV4,
-    loaded_package: LoadedPr76PropertyPackage,
+    loaded_package: &LoadedPr76PropertyPackage,
     response: &mut Response,
 ) -> Option<Value> {
     let Action::RunPr76Flow {} = &step.action;
 
-    let plan = match build_pr76_plan(&project.steady_state_plan) {
-        Ok(plan) => plan,
-        Err(mut error) => {
-            error.step_id = Some(step.id.clone());
-            response
-                .steps
-                .push(json!({"id": step.id, "outcome": "rejected", "error": error}));
-            response.fail(error);
-            return None;
-        }
+    let Some(plan) = pr76::plan_from_stored(&project.steady_state_plan) else {
+        let mut error = Failure::new(
+            Stage::Step,
+            Code::ActionRejected,
+            "CLI v17 requires a project with a saved PR76 steady-state plan",
+        );
+        error.step_id = Some(step.id.clone());
+        response
+            .steps
+            .push(json!({"id": step.id, "outcome": "rejected", "error": error}));
+        response.fail(error);
+        return None;
     };
 
-    let context = match prepare_local_pr76_context(loaded_package) {
-        Ok(context) => context,
-        Err(error) => {
-            let mut failure = package_failure(Stage::Step, error);
-            failure.step_id = Some(step.id.clone());
-            response
-                .steps
-                .push(json!({"id": step.id, "outcome": "failed", "error": failure}));
-            response.fail(failure);
-            return None;
-        }
-    };
-
-    let model = match context.require_enthalpy_model() {
-        Ok(model) => model,
-        Err(core) => {
-            let diagnostic = diagnostic_json(&core);
-            let mut error = Failure::new(Stage::Step, Code::RunStartFailed, core.message());
-            error.status = Status::Failed;
-            error.step_id = Some(step.id.clone());
-            error.details = Some(Box::new(json!({"diagnostic": diagnostic})));
-            let result = json!({
-                "status": "failed",
-                "method": plan.method_version_label(),
-                "property_package": package_summary(&context),
-                "diagnostic": diagnostic,
-            });
-            response.steps.push(json!({
-                "id": step.id,
-                "outcome": "failed",
-                "result": result,
-                "error": error,
-            }));
-            response.fail(error);
-            return Some(result);
-        }
-    };
-
-    match execute_pr76_flow_plan(model, &project.document.flowsheet, &plan) {
+    // Keep the loaded descriptor available to same-request queries even on failure.
+    match pr76::execute(
+        &project.document.flowsheet,
+        &plan,
+        loaded_package.clone(),
+        &mut UncontrolledSolve,
+    ) {
         Ok(Pr76FlowExecutionOutcome::Acyclic(snapshot)) => {
             let result = json!({
                 "status": "converged",
                 "method": plan.method_version_label(),
-                "property_package": package_summary(&context),
+                "property_package": package_summary(loaded_package),
                 "streams": streams_json(&snapshot.streams),
                 "steps": steps_json(&snapshot.steps),
             });
@@ -360,7 +327,7 @@ fn execute_pr76_step(
             let result = json!({
                 "status": "converged",
                 "method": plan.method_version_label(),
-                "property_package": package_summary(&context),
+                "property_package": package_summary(loaded_package),
                 "streams": streams_json(&recycle.streams),
                 "steps": steps_json(&recycle.final_units),
                 "recycle": recycle_json(&recycle),
@@ -382,17 +349,29 @@ fn execute_pr76_step(
             response.fail(error);
             None
         }
-        Err(exec_error) => {
-            let core = exec_error.error();
-            let diagnostic = diagnostic_json(core);
-            let mut error = Failure::new(Stage::Step, Code::RunFailed, core.message());
+        Err(failure) => {
+            let (code, core) = match failure {
+                Pr76RunFailure::Package(error) => {
+                    let mut failure = package_failure(Stage::Step, error);
+                    failure.step_id = Some(step.id.clone());
+                    response
+                        .steps
+                        .push(json!({"id": step.id, "outcome": "failed", "error": failure}));
+                    response.fail(failure);
+                    return None;
+                }
+                Pr76RunFailure::MissingEnthalpy(core) => (Code::RunStartFailed, core),
+                Pr76RunFailure::Solve(error) => (Code::RunFailed, error.error().clone()),
+            };
+            let diagnostic = diagnostic_json(&core);
+            let mut error = Failure::new(Stage::Step, code, core.message());
             error.status = Status::Failed;
             error.step_id = Some(step.id.clone());
             error.details = Some(Box::new(json!({"diagnostic": diagnostic})));
             let result = json!({
                 "status": "failed",
                 "method": plan.method_version_label(),
-                "property_package": package_summary(&context),
+                "property_package": package_summary(loaded_package),
                 "diagnostic": diagnostic,
             });
             response.steps.push(json!({
@@ -405,54 +384,6 @@ fn execute_pr76_step(
             Some(result)
         }
     }
-}
-
-fn build_pr76_plan(stored: &StoredFlowPlan) -> Result<Pr76FlowPlan, Failure> {
-    match stored {
-        StoredFlowPlan::Pr76(plan) => Ok(Pr76FlowPlan::acyclic(plan.heat_duties_w.clone())),
-        StoredFlowPlan::Pr76Recycle(plan) => Ok(Pr76FlowPlan::recycle(recycle_options(plan))),
-        _ => Err(Failure::new(
-            Stage::Step,
-            Code::ActionRejected,
-            "CLI v17 requires a project with a saved PR76 steady-state plan",
-        )),
-    }
-}
-
-fn recycle_options(stored: &StoredPr76RecyclePlan) -> Pr76RecycleOptions {
-    let tear = Pr76TearBinding {
-        stream_id: stored.tear.stream_id.clone(),
-        source: DiagnosticPortTarget::new(
-            stored.tear.source.unit_id.clone(),
-            stored.tear.source.port.clone(),
-        ),
-        sink: DiagnosticPortTarget::new(
-            stored.tear.sink.unit_id.clone(),
-            stored.tear.sink.port.clone(),
-        ),
-    };
-    let mut options = Pr76RecycleOptions::new(tear);
-    options.max_iteration_evaluations = stored.max_iteration_evaluations;
-    options.heat_duties_w = stored.pr76.heat_duties_w.clone();
-    options.acceleration = match stored.acceleration {
-        StoredPr76Acceleration::DirectSubstitution => Pr76RecycleAcceleration::DirectSubstitution,
-        StoredPr76Acceleration::BoundedWegstein { q_min, q_max } => {
-            Pr76RecycleAcceleration::BoundedWegstein { q_min, q_max }
-        }
-    };
-    options.initial_state = match &stored.tear.initialization {
-        StoredPr76TearInitialization::ZeroFlowsAndEnthalpy => None,
-        StoredPr76TearInitialization::ComponentFlowsAndEnthalpy {
-            component_flows_mol_s,
-            enthalpy_flow_w,
-            pressure_pa,
-        } => Some(Pr76TearState {
-            component_flows_mol_s: component_flows_mol_s.clone(),
-            enthalpy_flow_w: *enthalpy_flow_w,
-            pressure_pa: *pressure_pa,
-        }),
-    };
-    options
 }
 
 fn answer_queries(
@@ -569,7 +500,7 @@ fn loaded_package_json(loaded: &LoadedPr76PropertyPackage) -> Value {
     })
 }
 
-fn package_summary(context: &LocalPr76Context) -> Value {
+fn package_summary(context: &LoadedPr76PropertyPackage) -> Value {
     let desc = context.descriptor();
     let prov = context.provenance();
     json!({

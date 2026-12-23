@@ -4,7 +4,7 @@ maintenance: living
 
 # 多策略求解与问题装配
 
-更新时间：2026-12-21
+更新时间：2026-12-23
 
 ## 用途与状态
 
@@ -81,7 +81,7 @@ flowchart TD
 
 Studio、通用 CLI 计划和旧工程 FFI 使用 [`rf-solver::execution::execute_flow`](../../../crates/rf-solver/src/execution.rs)。入口借用调用方捕获的 `Flowsheet`、显式 `FlowPlanConfiguration` 和已装配的 `SolverServices`。计划支持无回路、分块回流、联立模块、物料 EO、混合 DAG、固定温压单撕裂混合回流，以及单气相显热无回路和单撕裂回流。显热路径使用计划内保存的热容与规格。计划形状及图就绪检查可单独调用，数值执行按各方法的边界检查并装配。方法或模型能力不足时返回原有诊断。 [显热规格](../unitops/heater-cooler.md#rust-core-单相显热规格) · [显热回流](recycle-and-block-execution.md#固定压力单相显热回流)
 
-[CLI v17](../../reference/headless-cli-v17.md) 装载 v4 保存的 PR76 计划及本地 v2 包，核对工程身份与指纹后，按计划调用独立的 [`execute_pr76_flow_plan`](../../../crates/rf-solver/src/pr76_execution.rs)。支持无回路及单撕裂回流。执行依赖焓模型，缺 Cp 拒绝启动，不回退到演示数据。结果仅属于本次请求；不表示 Studio 或 FFI 已接通 PR76。见[工程版本与能力兼容矩阵](../project-lifecycle-storage.md#工程版本与能力兼容矩阵)。
+[CLI v17](../../reference/headless-cli-v17.md) 和 [Studio 只读会话](../../architecture/app-session-ownership.md#只读会话与结果有效期)共用 [PR76 计划转换和焓模型检查](../../../apps/radishflow-studio/src/solver_bridge/pr76.rs)，通过 [`execute_pr76_flow_plan_controlled`](../../../crates/rf-solver/src/pr76_execution.rs)计算无回路或单撕裂回流。缺 Cp 时拒绝启动，不回退到演示数据。CLI 结果限本次请求，会话结果受运行身份与包绑定约束。egui 和 FFI 尚未接通该入口。见[工程版本与能力兼容矩阵](../project-lifecycle-storage.md#工程版本与能力兼容矩阵)。
 
 `FlowExecutionOutcome` 按执行方法携带结果及失败证据。成功、失败和协作取消可区分，取消仍在各方法的既定检查点生效。工程格式、宿主能力、包资格和 worker 错误在调用方处理。缓存或本地文件最终通过 `rf-property-package` 装配单次运行的上下文。求值阶段只使用冻结服务，实际包指纹由 Studio 执行桥用于结果来源。
 

@@ -3,6 +3,7 @@ use super::*;
 
 mod examples;
 mod recycle;
+mod review;
 
 const FEED: [(&str, &str, f64); 4] = [
     ("comp-a", "Light", 0.22),

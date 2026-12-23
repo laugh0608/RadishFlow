@@ -243,15 +243,9 @@ pub(crate) fn load_legacy_project_app_state(project_path: &Path) -> RfResult<App
         project_path,
     )
 }
-fn app_state_from_stored(
-    stored: rf_store::StoredProjectDocument,
-    units: rf_types::units::DisplayUnitSet,
-    version: u32,
-    engineering: Option<rf_store::project_v3::StoredEngineeringInputs>,
-    path: &Path,
-) -> RfResult<AppState> {
+pub(crate) fn document_from_stored(stored: rf_store::StoredProjectDocument) -> FlowsheetDocument {
     let metadata = stored.metadata;
-    let document = FlowsheetDocument::from_revision(
+    FlowsheetDocument::from_revision(
         stored.flowsheet,
         DocumentMetadata {
             document_id: metadata.document_id.into(),
@@ -261,7 +255,17 @@ fn app_state_from_stored(
             updated_at: metadata.updated_at,
         },
         stored.revision,
-    );
+    )
+}
+
+fn app_state_from_stored(
+    stored: rf_store::StoredProjectDocument,
+    units: rf_types::units::DisplayUnitSet,
+    version: u32,
+    engineering: Option<rf_store::project_v3::StoredEngineeringInputs>,
+    path: &Path,
+) -> RfResult<AppState> {
+    let document = document_from_stored(stored);
     let mut app = AppState::new(document);
     app.workspace.project_presentation =
         rf_ui::ProjectPresentationState::from_loaded(units, version);

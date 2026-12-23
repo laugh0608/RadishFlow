@@ -5,7 +5,7 @@ fn example_dir() -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation/pr76-v17-synthetic")
 }
 
-fn read_json(path: &Path) -> Value {
+pub(super) fn read_json(path: &Path) -> Value {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
@@ -17,7 +17,7 @@ fn run_request(f: &Fixture, verb: &str, path: &Path, expected_code: i32) -> Valu
     reply
 }
 
-fn acyclic_example() -> Fixture {
+pub(super) fn acyclic_example() -> Fixture {
     let f = Fixture::empty();
     let source = example_dir();
     for file in [
@@ -128,6 +128,7 @@ fn synthetic_example_requests_match_the_fixtures_and_close_both_flows() {
         } else {
             recycle::assert_converged(&reply);
         }
+        review::assert_same_run(&f, &project, &reply);
     }
 }
 
@@ -209,6 +210,7 @@ fn changed_heater_duty_requires_a_fresh_project_snapshot_and_closes_the_new_bala
     assert_eq!(flow["status"], "converged");
     assert_eq!(flow["property_package"], old_flow["property_package"]);
     assert_acyclic_balances(flow, NEW_DUTY_W);
+    review::assert_same_run(&f, "acyclic.rfproj.json", &reply);
 }
 
 #[test]

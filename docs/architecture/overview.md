@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 ## 用途
 
@@ -45,7 +45,9 @@ flowchart TD
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
-    CLI --> PR[CLI v17 · PR76 专用执行入口]
+    CLI -->|v17| PR[Studio · PR76 计划转换与受控执行]
+    Review[Studio 只读会话 API] --> PR
+    Review -->|运行接收| Doc
     PR --> Solver
     Unit --> Flash[rf-flash · 演示 TP 及 PR76 TP / PH / 泡露点与两相 TPD]
     Unit --> Thermo[物性 rf-thermo]
@@ -58,7 +60,7 @@ flowchart TD
     FFI --> Solver
 ```
 
-实线表示现有主要调用及数据关系，各入口只消费已支持的计划。PR76 通过 CLI v17 读取已保存的 v4 计划，尚未接入 Studio 主路径。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+实线表示现有主要调用及数据关系，各入口只消费已支持的计划。CLI v17 和只读会话使用已保存的 PR76 v4 计划，egui 尚未调用只读会话。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
@@ -85,7 +87,7 @@ flowchart TD
 
 典型计算调用方向为 `Studio／CLI／rf-ffi -> rf-solver -> rf-unitops -> rf-flash / rf-thermo`。`rf-flowsheet` 提供连接校验，`rf-model / rf-types` 提供领域数据。
 
-Studio 后台与通用 CLI 计划经应用桥接调用 `rf-solver::execution::execute_flow`。`rf-ffi` 在旧工程校验和选包后调用同一入口。CLI v17 则调用 [`execute_pr76_flow_plan`](../../crates/rf-solver/src/pr76_execution.rs)。输入冻结、物性加载、任务调度及结果接收的归属见[共享稳态执行契约](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
+Studio 后台与通用 CLI 计划经应用桥接调用 `rf-solver::execution::execute_flow`。`rf-ffi` 在旧工程校验和选包后调用同一入口。CLI v17 和 [Studio 只读会话](app-session-ownership.md#只读会话与结果有效期)经[共享入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)调用 [`execute_pr76_flow_plan_controlled`](../../crates/rf-solver/src/pr76_execution.rs)。输入冻结、物性加载、任务调度及结果接收的归属见[共享稳态执行契约](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
 
 `rf-model::equipment` 拥有设备任务、输入与固定采纳证据。`rf-unitops::separator_sizing` 复用来源绑定并返回只读候选。`rf-ui::engineering` 管理独立分离器的正式事务、历史与结果资格，`editor` 管理草稿和影响确认。Studio 设备页消费同一应用状态，通过 `rf-store::project_v3` 保存正式输入。独立分离器可直接检查、计算和导出，C1 固定采纳及其证据已各自接通。 [分离器专题](../topics/equipment/separator-sizing-and-rating.md)
 

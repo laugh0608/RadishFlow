@@ -357,16 +357,25 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 ### 同一工程的运行职责
 
-[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 能执行，egui 的工程读取入口只读。共享运行入口仍待评审，桌面未接通。
+[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 仍按原方式打开只读工程，尚未接入选包和运行。
 
 #### 入口和结果归属
 
 | 位置 | 现行行为 | 共享运行要保留的边界 |
 | --- | --- | --- |
 | [CLI v17](../../apps/radishflow-studio/src/headless/v17.rs) | `load_pr76_project` 按 `FlowPlanSupport::Pr76` 读 v4。执行前核对文档 ID 和工程原始字节 SHA-256。每次按请求重读清单和数据，工程文件未固定包指纹 | 工程修订与物性包身份分开核对。CLI 保留路径解析、请求校验、退出码和 JSON，只读磁盘。不同请求不共享计算结果 |
-| [桌面打开](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) | `read_studio_project_for_review` 声明 `MixedSerialRecycle`。[存储层](../../crates/rf-store/src/project_v4/mod.rs)发现不支持 `radishflow.pr76-steady-state / 1`，返回原文与只读原因 | 保留旧消费者的只读保护。仅在测试中显式允许 PR76，[计划转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)仍以 `studio.flow_plan.pr76_unsupported_in_legacy_ui` 拒绝。单独提高读取能力无法运行 |
-| 计划与物性 | v17 的 `build_pr76_plan` 将已保存计划转换为 `Pr76FlowPlan`。[物性包](../../crates/rf-property-package/src/pr76.rs)提供 `LocalPr76Context`，执行前要求焓模型。桌面[求解桥接](../../apps/radishflow-studio/src/solver_bridge/execution.rs)仍接收 `LocalThermoContext` | 可共用计划转换、包能力检查和[受控执行](../../crates/rf-solver/src/pr76_execution.rs)。同步入口已有同一求解路径。文件访问、进度回调和取消操作由宿主提供 |
-| 桌面接收 | [后台运行](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)检查执行资格、待运行 ID 和授权。求解桥接先接收回执再核对冻结计划与结果类型。[旧路径回归](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)覆盖重开、重复接收与过期成功或失败 | PR76 还要核对实际包指纹、方法版本和已应用参数。改参、换包、取消或同路径重开后，旧回执不能成为当前结果。桌面管理任务、历史、草稿与焦点 |
+| [桌面打开](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) | `read_studio_project_for_review` 声明 `MixedSerialRecycle`。[存储层](../../crates/rf-store/src/project_v4/mod.rs)发现不支持 `radishflow.pr76-steady-state / 1`，返回原文与只读原因 | 保留旧消费者的只读保护。即使显式允许读取 PR76，旧桌面的[计划转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)仍以 `studio.flow_plan.pr76_unsupported_in_legacy_ui` 拒绝。单独提高读取能力无法运行 |
+| 计划与物性 | [Studio 共享入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)将无回路或单撕裂回流计划转换为 `Pr76FlowPlan`。用[本地上下文](../../crates/rf-property-package/src/pr76.rs)检查焓模型，调用[受控执行](../../crates/rf-solver/src/pr76_execution.rs) | 执行只用冻结输入，返回求解结果或带原始诊断的失败。宿主负责文件、进度和取消。CLI 使用 `UncontrolledSolve` |
+| 原桌面接收 | [后台运行](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)检查执行资格、待运行 ID 和授权。求解桥接先接收回执再核对冻结计划与结果类型。[旧路径回归](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)覆盖重开、重复接收与过期成功或失败 | 旧[求解桥接](../../apps/radishflow-studio/src/solver_bridge/execution.rs)仍接收 `LocalThermoContext`。只读会话不改写工作区、历史或草稿 |
+
+#### 只读会话与结果有效期
+
+[Pr76ReviewSession](../../apps/radishflow-studio/src/pr76_review.rs) 由桌面宿主持有。接口不启动线程、不监听文件，也不写工程或保存结果。
+
+1. `open` 从只读对象保留的 v4 原文按 `FlowPlanSupport::Pr76` 重新解析。未知必需能力或非 PR76 计划均拒绝。会话固定文档、原文摘要和计划，打开不计算。换工程或读取新修订须新建会话。
+2. `prepare` 先撤销旧任务并清除结果，再读指定清单和载荷。只接受 `LocalBundled`，校验失败也不恢复旧结果。宿主可将返回的任务交给工作线程，用 `run_id` 识别进度，调用 `execute` 后交回一次性回执。
+3. `cancel` 仅撤销目标运行的接收资格，求解器在检查点协作停止。换包、清除选择和关闭会话也通知工作线程停止。`accept` 先用 [`rf-app`](../../crates/rf-app/src/flow_run.rs) 排除过期回执，再重读当前包并核对描述和规范化载荷指纹。只有当前运行能发布结果或失败诊断。
+4. `result` 在包到期时隐藏结果，读取时不访问磁盘。宿主收到外部文件变更通知时调用 `revalidate_package`，包变化或无法验证时清除绑定和结果。相同路径、ID 和版本不能替代内容校验。
 
 #### 同一工程的回归基线
 
@@ -379,4 +388,4 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 | 先成功，再原位去掉一对交互参数并重建清单 | 查询在请求阶段退出 2。执行在步骤阶段退出 4，均为 `run_start_failed` / `invalid_data`。步骤无结果，流程查询为 `not_run`。两组分 ID 只在消息中可见。原位补回后指纹和查询恢复，重新执行才收敛。[六对逐项与篡改对照](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)另验未更新清单时的 `integrity_mismatch` |
 | 单个组分缺理想气体焓数据 | 包可查询，保留 TP 能力，缺少焓与 PH 能力。执行在求解前返回 `property_package.pr76.missing_enthalpy_model`。步骤与流程查询都保留带包指纹的 `failed` 结果，无流股。另有[二元回流对照](../../apps/radishflow-studio/tests/headless_cli/v17.rs) |
 
-下一步评审从 v17 提取的最小范围。输入取已应用的流程、计划与选定包，输出保留计算结果或失败阶段、诊断及可用对象身份。先用上表对照，再按[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)验证重开后重新绑定包与结果归属。界面不解析 CLI JSON 或从错误文案推断对象，不回退演示模型。工程格式、接口和依赖另审，暂不改变 `rf-app` 依赖。
+[只读会话回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)对照两档热负荷和回流的流股、相组成与设备能量衡算，验证同路径换包、取消、重开及迟到的成功和失败回执。下一步按[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)评审选包、运行和错误定位的接线。界面直接使用结构化结果，不解析 CLI JSON 或从错误文案推断对象，不回退演示模型。
