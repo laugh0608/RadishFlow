@@ -119,11 +119,19 @@ pub(super) fn parse_v4(
 }
 
 pub(super) fn app_state_from_v4(p: StoredProjectV4, path: &Path) -> RfResult<AppState> {
+    assemble_v4(p, path, flow_plan_configuration)
+}
+
+pub(super) fn assemble_v4(
+    p: StoredProjectV4,
+    path: &Path,
+    convert: fn(project_v4::StoredFlowPlan) -> RfResult<rf_ui::flow_plan::FlowPlanConfiguration>,
+) -> RfResult<AppState> {
     let capabilities = project_v4::required_capabilities(&p)
         .into_iter()
         .map(|c| (c.id, c.version))
         .collect();
-    let configuration = flow_plan_configuration(p.steady_state_plan)?;
+    let configuration = convert(p.steady_state_plan)?;
     let mut app = app_state_from_stored(p.document, p.display_units, 4, p.engineering, path)?;
     if let Some(identities) = p.object_identities {
         app.workspace.install_saved_object_identities(identities);
@@ -145,6 +153,9 @@ pub(super) fn project_with_support(
     app: &AppState,
     support: FlowPlanSupport,
 ) -> RfResult<ProjectV4Read> {
+    if pr76_edit::is_active(app) {
+        pr76_edit::validate_graph(&app.workspace.document.flowsheet)?;
+    }
     let file = stored_project_file_from_app_state(app);
     let saved = app.workspace.engineering.capture_save();
     Ok(ProjectV4Read::Editable(Box::new(StoredProjectV4 {
@@ -250,7 +261,12 @@ pub(crate) fn required_capabilities_with_support(
 pub(super) fn added_source_capabilities(
     app: &AppState,
 ) -> RfResult<Vec<project_v4::RequiredCapability>> {
-    Ok(new_source_capabilities(app, &required_capabilities(app)?))
+    let required = if pr76_edit::is_active(app) {
+        required_capabilities_with_support(app, FlowPlanSupport::Pr76)?
+    } else {
+        required_capabilities(app)?
+    };
+    Ok(new_source_capabilities(app, &required))
 }
 
 fn new_source_capabilities(

@@ -31,6 +31,16 @@ impl ReadyAppState {
         command_id: String,
         readiness: Option<CheckedModelingReadiness>,
     ) {
+        if self.is_pr76_authoring() && pr76_authoring::blocked_command(&command_id) {
+            self.project_open.notice = Some(ProjectOpenNotice {
+                level: ProjectOpenNoticeLevel::Info,
+                title: locale::tr(self.locale, "PR76 · 编辑中", "PR76 · Editing").into(),
+                detail: locale::tr(self.locale,
+                    "可搭建进料、加热器、阀和闪蒸罐。计算已配置的工程请使用「文件 → PR76 只读复算」。",
+                    "Place Feed, Heater, Valve or Flash Drum. Use File → PR76 read-only review to run a configured project.").into(),
+            });
+            return;
+        }
         if command_id == "view.variable_browser" {
             self.open_variable_browser();
             return;

@@ -55,6 +55,7 @@ mod modeling_readiness;
 mod modeling_recommendations;
 mod numeric_input;
 mod panels;
+mod pr76_authoring;
 mod project_close;
 mod project_identity_save;
 mod project_layout_save;
@@ -273,6 +274,7 @@ struct ProjectOpenState {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AuthoringCaseKind {
+    Pr76,
     MixerFlash,
     HeaterFlash,
 }
@@ -305,10 +307,17 @@ enum ProjectOpenNoticeLevel {
     Error,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ProjectOpenMode {
+    Edit,
+    ReviewPr76,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ProjectOpenRequest {
     project_path: PathBuf,
     source_label: String,
+    mode: ProjectOpenMode,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

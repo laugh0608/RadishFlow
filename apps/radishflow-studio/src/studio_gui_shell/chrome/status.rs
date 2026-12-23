@@ -102,6 +102,9 @@ impl ReadyAppState {
             .flow_plan
             .current()
         {
+            FlowPlanConfiguration::Pr76 { .. } => {
+                ("无回路 PR76 · 待补全", "Acyclic PR76 · Incomplete")
+            }
             FlowPlanConfiguration::Partitioned(_) => (
                 "求解器: 分块回流（固定温压）",
                 "Solver: Partitioned recycle (fixed T/P)",

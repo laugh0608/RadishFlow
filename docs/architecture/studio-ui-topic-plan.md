@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 四组分工作台布局与空白建模路径已确认。PR76 只读复算已接通，可编辑工作区与 Tauri 2 原型待实施。
+statusNote: 四组分工作台布局已确认。PR76 只读复算及无回路建图、保存重开已接通。编辑区选包、自动计算与 Tauri 2 原型待实施。
 ---
 
 # Studio UI 专题计划
@@ -51,6 +51,8 @@ statusNote: 四组分工作台布局与空白建模路径已确认。PR76 只读
 ### 四组分工作台 R0 讨论稿
 
 2026-12-23 与项目所有者讨论后，沿用[六个入口与跨页返回规则](designs/studio-client-main-brief.md#studio-r0-首轮信息架构评审2026-11-15)。以 Aspen Plus 为界面组织参考，以 HYSYS 为交互参考，按[设计规范](studio-ui-design-guidelines.md#aspen--hysys-类界面)使用自有视觉。以下记录使用偏好和待评审的操作路径，未变更运行默认值或既有画板。
+
+**现行入口**　主页和文件菜单已提供「新建空白 PR76 工程」。[第一阶段](../topics/studio-main-workflow.md#可编辑工程实施与验收)可在未选包时搭图并保存。下图描述完整交互目标，物性页目前仅供查看，计算仍走独立只读页。
 
 **已确认的操作偏好**
 

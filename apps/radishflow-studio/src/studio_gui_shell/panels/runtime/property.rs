@@ -6,6 +6,10 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         window: &StudioGuiWindowModel,
     ) {
+        if self.is_pr76_authoring() {
+            self.render_pr76_basis(ui);
+            return;
+        }
         let property_page = &window.property_page;
         self.render_modeling_problem_return(ui);
         ui.horizontal_wrapped(|ui| {

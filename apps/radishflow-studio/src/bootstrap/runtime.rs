@@ -776,9 +776,20 @@ impl BootstrapSession {
         mut app_state: rf_ui::AppState,
     ) -> RfResult<Self> {
         let cache_root = PropertyPackageCacheRoot::temporary("studio-bootstrap")?;
+        // The shell's demonstration credentials have no component mapping to a PR76 project.
+        let empty;
+        let seed_flow = if matches!(
+            app_state.workspace.flow_plan.current(),
+            rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+        ) {
+            empty = rf_model::Flowsheet::new("Bootstrap");
+            &empty
+        } else {
+            &app_state.workspace.document.flowsheet
+        };
         let seeded_auth_cache = seed_sample_auth_cache(
             cache_root.path(),
-            &app_state.workspace.document.flowsheet,
+            seed_flow,
             BOOTSTRAP_MVP_PROPERTY_PACKAGE_ID,
             config.entitlement_seed,
         )?;

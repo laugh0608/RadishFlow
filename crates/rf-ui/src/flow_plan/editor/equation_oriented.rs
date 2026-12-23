@@ -3,7 +3,7 @@ use rf_solver::equation_oriented::{EquationOptions, ProductTarget as Target, Var
 pub(super) fn applies_to(field: &FlowPlanNumericField, plan: &FlowPlanConfiguration) -> bool {
     use FlowPlanNumericField::*;
     match (plan, field) {
-        (FlowPlanConfiguration::Acyclic, _) => false,
+        (FlowPlanConfiguration::Acyclic | FlowPlanConfiguration::Pr76 { .. }, _) => false,
         (_, Temperature | Pressure) => true,
         (FlowPlanConfiguration::Partitioned(_), IterationBudget) => true,
         (FlowPlanConfiguration::Mixed(o), IterationBudget) => o.single_recycle().is_some(),

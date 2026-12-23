@@ -478,6 +478,15 @@ impl ReadyAppState {
         use rf_store::project_v4::*;
         let locale = self.locale;
         let (title, capability, version) = match support {
+            FlowPlanSupport::Pr76 => (
+                tr(
+                    locale,
+                    "确认保存无回路 PR76 工程",
+                    "Confirm acyclic PR76 project save",
+                ),
+                PR76_CAPABILITY,
+                1,
+            ),
             FlowPlanSupport::SinglePhaseRecycle => (
                 tr(
                     locale,

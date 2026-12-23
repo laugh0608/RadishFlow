@@ -223,6 +223,16 @@ impl WorkspaceState {
         if next == self.flow_plan.current {
             return Ok(false);
         }
+        // The legacy plan editor cannot transact PR76 model and duty changes
+        // together. Only project creation and loading can establish that plan.
+        if matches!(self.flow_plan.current, FlowPlanConfiguration::Pr76 { .. })
+            || matches!(next, FlowPlanConfiguration::Pr76 { .. })
+        {
+            return Err(RfError::invalid_input(
+                "the legacy flow plan editor cannot change a PR76 plan",
+            )
+            .with_diagnostic_code("flow.plan.pr76_edit_unsupported"));
+        }
         let revision = self
             .flow_plan
             .revision

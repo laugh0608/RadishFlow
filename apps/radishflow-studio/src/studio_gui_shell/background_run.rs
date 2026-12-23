@@ -455,6 +455,9 @@ impl ReadyAppState {
         })
     }
     pub(super) fn background_command_enabled(&self, command: &str) -> bool {
+        if self.is_pr76_authoring() && pr76_authoring::blocked_command(command) {
+            return false;
+        }
         !matches!(
             command,
             "run_panel.run_manual" | "run_panel.resume_workspace"
@@ -468,6 +471,7 @@ impl ReadyAppState {
     }
     pub(super) fn can_start_background_flow(&self) -> bool {
         self.read_only_project.is_none()
+            && !self.is_pr76_authoring()
             && !self.background_busy()
             && !self.flow_plan_draft_blocks_run_and_output()
     }

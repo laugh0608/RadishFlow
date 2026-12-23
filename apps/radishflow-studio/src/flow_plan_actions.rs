@@ -73,6 +73,17 @@ pub(crate) fn stored_flow_plan_with_support(
         };
     }
     Ok(match plan {
+        FlowPlanConfiguration::Pr76 { heat_duties_w } => {
+            if support != FlowPlanSupport::Pr76 {
+                return Err(RfError::invalid_input(
+                    "the project consumer does not support the PR76 steady-state plan",
+                )
+                .with_diagnostic_code("workspace.plan.in_memory_only"));
+            }
+            StoredFlowPlan::Pr76(StoredPr76Plan {
+                heat_duties_w: heat_duties_w.clone(),
+            })
+        }
         FlowPlanConfiguration::Acyclic => StoredFlowPlan::Acyclic,
         FlowPlanConfiguration::SinglePhase(options) if support >= FlowPlanSupport::SinglePhase => {
             StoredFlowPlan::SinglePhase(single_phase::stored_properties(options))
@@ -170,8 +181,7 @@ pub(crate) fn runtime_configuration_sha256(plan: &FlowPlanConfiguration) -> Stri
             ))
         }
         _ => serde_json::to_vec(
-            &stored_flow_plan_with_support(plan, FlowPlanSupport::SinglePhaseRecycle)
-                .expect("persistable plan"),
+            &stored_flow_plan_with_support(plan, FlowPlanSupport::Pr76).expect("persistable plan"),
         ),
     }
     .expect("validated frozen plan is serializable");

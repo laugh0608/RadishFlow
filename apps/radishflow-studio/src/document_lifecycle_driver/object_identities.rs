@@ -1,8 +1,5 @@
 use super::*;
-use rf_store::{
-    FileOverwritePolicy,
-    project_v4::{self, PreparedProjectV4Write, ProjectV4Read, RequiredCapability},
-};
+use rf_store::project_v4::{self, PreparedProjectV4Write, ProjectV4Read, RequiredCapability};
 use rf_types::FlowObjectIdentities;
 use rf_ui::{
     ProjectPresentationState, WorkspaceState,
@@ -65,12 +62,7 @@ pub fn prepare_object_identity_initialization(
         &project.document.flowsheet,
     ));
     let capabilities = project_v4::required_capabilities(&project);
-    let write = project_v4::prepare_write_with_support(
-        path,
-        &ProjectV4Read::Editable(project),
-        FileOverwritePolicy::Allow,
-        support,
-    )?;
+    let write = plan_save::prepare_project_write(path, &ProjectV4Read::Editable(project), support)?;
     if write.target_has_object_identities() {
         return Err(RfError::invalid_input(
             "target already has object identities; choose another path",

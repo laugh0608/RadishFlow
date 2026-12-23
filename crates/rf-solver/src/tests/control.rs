@@ -34,6 +34,72 @@ impl SolverControl for RecordingControl {
 }
 
 #[test]
+fn pr76_plan_allows_partial_input_but_generic_services_never_solve_it() {
+    use crate::{
+        execution::{FlowExecutionOutcome, FlowExecutionStatus, UncontrolledSolve, execute_flow},
+        flow_plan::FlowPlanConfiguration,
+    };
+    let plan = FlowPlanConfiguration::Pr76 {
+        heat_duties_w: BTreeMap::new(),
+    };
+    plan.validate_configuration().unwrap();
+    plan.validate_pr76_heat_duties(&Flowsheet::new("blank"))
+        .unwrap();
+    assert!(plan.project_model_method().is_none());
+    let demo = build_demo_flowsheet();
+    let services = SolverServices {
+        thermo: &build_provider(),
+        flash_solver: &PlaceholderTpFlashSolver,
+    };
+    let result = execute_flow(&demo, &plan, &services, &mut UncontrolledSolve);
+    assert!(matches!(
+        result,
+        FlowExecutionOutcome::Pr76RequiresContext(_)
+    ));
+    assert!(result.matches_plan(&plan));
+    assert!(!result.matches_plan(&FlowPlanConfiguration::Acyclic));
+    assert_eq!(result.status(), FlowExecutionStatus::Failed);
+    assert_eq!(
+        result.error().unwrap().context().diagnostic_code(),
+        Some("solver.pr76.context_required")
+    );
+}
+
+#[test]
+fn pr76_plan_checks_duties_independently_of_connections() {
+    use crate::flow_plan::FlowPlanConfiguration;
+    let plan = |id: &str, value| FlowPlanConfiguration::Pr76 {
+        heat_duties_w: [(UnitId::new(id), value)].into(),
+    };
+    let mut flow = build_feed_mixer_heater_flash_flowsheet();
+    for invalid in [plan("  ", 0.0), plan("heater-1", f64::NAN)] {
+        assert!(invalid.validate_configuration().is_err());
+    }
+    for target in ["missing", "feed-a"] {
+        assert!(plan(target, 0.0).validate_pr76_heat_duties(&flow).is_err());
+    }
+    let duty = plan("heater-1", 0.0);
+    let heater = UnitId::new("heater-1");
+    flow.units.get_mut(&heater).unwrap().ports[0].stream_id = None;
+    duty.validate_pr76_heat_duties(&flow).unwrap();
+    assert!(duty.validate_for(&flow).is_err());
+    assert_eq!(duty.referenced_unit_ids(), [heater.clone()].into());
+    assert!(duty.referenced_stream_ids().is_empty());
+    flow.units
+        .get_mut(&heater)
+        .unwrap()
+        .parameters
+        .outlet_temperature_k = Some(350.0);
+    assert_eq!(
+        duty.validate_pr76_heat_duties(&flow)
+            .unwrap_err()
+            .context()
+            .diagnostic_code(),
+        Some("solver.pr76.conflicting_heat_specifications")
+    );
+}
+
+#[test]
 fn controlled_and_legacy_solve_have_identical_numeric_outputs_and_diagnostics() {
     let thermo = build_provider();
     let flash = PlaceholderTpFlashSolver;

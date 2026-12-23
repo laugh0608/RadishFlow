@@ -8,6 +8,18 @@ use rf_thermo::SensibleEnthalpyModel;
 use rf_types::{ComponentId, RfError, RfResult, StreamId, UnitId};
 use std::collections::{BTreeMap, BTreeSet};
 
+fn validate_heat_duties(heat_duties_w: &BTreeMap<UnitId, f64>) -> RfResult<()> {
+    for (id, duty) in heat_duties_w {
+        if id.as_str().trim().is_empty() || !duty.is_finite() {
+            return Err(RfError::invalid_input(
+                "heat duties require non-blank unit IDs and finite values",
+            )
+            .with_related_unit_id(id.clone()));
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SinglePhaseOptions {
     pub model: SensibleEnthalpyModel,
@@ -30,15 +42,7 @@ impl SinglePhaseOptions {
     }
 
     fn validate_configuration(&self) -> RfResult<()> {
-        for (id, duty) in &self.heat_duties_w {
-            if id.as_str().trim().is_empty() || !duty.is_finite() {
-                return Err(RfError::invalid_input(
-                    "heat duties require non-blank unit IDs and finite values",
-                )
-                .with_related_unit_id(id.clone()));
-            }
-        }
-        Ok(())
+        validate_heat_duties(&self.heat_duties_w)
     }
     fn validate_for(&self, flowsheet: &Flowsheet) -> RfResult<()> {
         for id in self.model.heat_capacities_j_per_mol_k().keys() {
@@ -74,6 +78,10 @@ pub struct SinglePhaseRecycleConfiguration {
 pub enum FlowPlanConfiguration {
     #[default]
     Acyclic,
+    /// Acyclic PR76. The external package is bound separately by the host.
+    Pr76 {
+        heat_duties_w: BTreeMap<UnitId, f64>,
+    },
     Partitioned(RecycleSolveOptions),
     Simultaneous(crate::simultaneous::ModularOptions),
     EquationOriented(crate::equation_oriented::EquationOptions),
@@ -102,6 +110,7 @@ impl FlowPlanConfiguration {
     pub fn validate_configuration(&self) -> RfResult<()> {
         match self {
             Self::Acyclic => Ok(()),
+            Self::Pr76 { heat_duties_w } => validate_heat_duties(heat_duties_w),
             Self::SinglePhase(o) => o.validate_configuration(),
             Self::SinglePhaseRecycle(o) => {
                 o.properties.validate_configuration()?;
@@ -115,6 +124,46 @@ impl FlowPlanConfiguration {
         }
     }
 
+    /// An explicit outlet temperature cannot coexist with a PR76 heat duty.
+    pub fn validate_pr76_outlet_temperature(&self, id: &UnitId) -> RfResult<()> {
+        if let Self::Pr76 { heat_duties_w } = self
+            && heat_duties_w.contains_key(id)
+        {
+            return Err(RfError::invalid_input(
+                "PR76 outlet temperature and heat duty are mutually exclusive",
+            )
+            .with_diagnostic_code("solver.pr76.conflicting_heat_specifications")
+            .with_related_unit_id(id.clone()));
+        }
+        Ok(())
+    }
+
+    /// Keep persisted PR76 heat specifications valid even on a partially connected graph.
+    pub fn validate_pr76_heat_duties(&self, flowsheet: &Flowsheet) -> RfResult<()> {
+        let Self::Pr76 { heat_duties_w } = self else {
+            return Ok(());
+        };
+        validate_heat_duties(heat_duties_w)?;
+        for id in heat_duties_w.keys() {
+            let unit = flowsheet.units.get(id).ok_or_else(|| {
+                RfError::invalid_input(format!("PR76 heat duty still references unit `{id}`"))
+                    .with_diagnostic_code("solver.pr76.unknown_heat_duty_target")
+                    .with_related_unit_id(id.clone())
+            })?;
+            if !matches!(unit.kind.as_str(), "heater" | "cooler") {
+                return Err(
+                    RfError::invalid_input("PR76 heat duty requires a Heater/Cooler")
+                        .with_diagnostic_code("solver.pr76.unsupported_heat_duty_target")
+                        .with_related_unit_id(id.clone()),
+                );
+            }
+            if unit.parameters.outlet_temperature_k.is_some() {
+                self.validate_pr76_outlet_temperature(id)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Check the selected plan against the current graph without evaluating properties.
     pub fn validate_for(&self, flowsheet: &Flowsheet) -> RfResult<()> {
         match self {
@@ -123,6 +172,10 @@ impl FlowPlanConfiguration {
                 .and_then(|p| p.require_ready())
                 .map_err(|e| e.error),
             Self::Acyclic => crate::sequential_execution_order(flowsheet).map(|_| ()),
+            Self::Pr76 { .. } => {
+                self.validate_pr76_heat_duties(flowsheet)?;
+                crate::sequential_execution_order(flowsheet).map(|_| ())
+            }
             Self::SinglePhase(o) => {
                 crate::sequential_execution_order(flowsheet)?;
                 o.validate_for(flowsheet)
@@ -139,6 +192,7 @@ impl FlowPlanConfiguration {
     pub fn referenced_unit_ids(&self) -> BTreeSet<UnitId> {
         match self {
             Self::Acyclic => BTreeSet::new(),
+            Self::Pr76 { heat_duties_w } => heat_duties_w.keys().cloned().collect(),
             Self::SinglePhase(o) => o.heat_duties_w.keys().cloned().collect(),
             Self::SinglePhaseRecycle(o) => o
                 .properties
@@ -167,7 +221,7 @@ impl FlowPlanConfiguration {
     }
     pub fn referenced_stream_ids(&self) -> BTreeSet<StreamId> {
         match self {
-            Self::Acyclic | Self::SinglePhase(_) => BTreeSet::new(),
+            Self::Acyclic | Self::Pr76 { .. } | Self::SinglePhase(_) => BTreeSet::new(),
             Self::SinglePhaseRecycle(o) => [o.recycle.tear.stream_id.clone()].into(),
             Self::EquationOriented(o) => o.referenced_stream_ids(),
             Self::Mixed(o) => o.referenced_stream_ids(),

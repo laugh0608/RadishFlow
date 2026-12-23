@@ -1,6 +1,7 @@
 ---
 maintenance: living
-status: open
+status: partial
+statusNote: 空白建图、保存和重开已通过离屏与磁盘回归。编辑区本机选包、联合撤销和自动计算待实施。
 ---
 
 # Studio 无回路 PR76 可编辑工程方案
@@ -11,7 +12,7 @@ status: open
 
 **已确认**　新建直达空白流程图，左侧引导配置物性，允许先搭图。未完成显示「待补全」，可以保存，自动模式下补齐后计算。本机记住物性包路径和指纹，换机或内容变化须重新确认。沿用工程 v4。
 
-**本稿建议**　以下为待实施的命令、数据和兼容设计。首轮只编辑无回路 PR76。保留原有演示、显热、回流只读和 CLI v17 行为，不修改热力学、包格式或依赖。回流编辑、跨机分发物性数据、结果持久化、跨会话恢复文本草稿和客户端迁移另行评审。
+**实施范围**　第一阶段已接入无回路 PR76 的新建、搭图、保存与重开。下文同时描述后续设计，选包与运行仍限于独立只读页。保留原有演示、显热、回流只读和 CLI v17 行为，不修改热力学、包格式或依赖。回流编辑、跨机分发物性数据、结果持久化、跨会话恢复文本草稿和客户端迁移另行评审。
 
 ## 从空白画布到重开复算
 
@@ -23,7 +24,7 @@ status: open
 
 ## 正式输入与保存边界
 
-新建 PR76 工程时，建议直接显示并采用现有 `radishflow.acyclic-pr76/1` 空计划，物性包与组分留空。这样在选包前保存也能识别方法。普通工程沿用原来的创建与版本选择规则，不根据组分名称、最近一次选包或文件名猜测方法。
+新建 PR76 工程时，采用现有 `radishflow.acyclic-pr76/1` 空计划，物性包与组分留空。这样在选包前保存也能识别方法。普通工程沿用原来的创建与版本选择规则，不根据组分名称、最近一次选包或文件名猜测方法。
 
 | 对象 | 应用后唯一的正式值 | 尚未完成时的处理 |
 | --- | --- | --- |
@@ -42,7 +43,7 @@ status: open
 | --- | --- |
 | 新建、打开、保存 | [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs)和[保存准备](../../apps/radishflow-studio/src/document_lifecycle_driver/plan_save.rs)按实际方法分派。新增无回路编辑入口，保留原只读入口。解析成功且可以完整回写才换入工作区 |
 | 放置、连线、应用、撤销 | 复用 [rf-app 文档提交与回放](app-session-ownership.md#文档提交边界)及 [rf-ui 计划状态](../../crates/rf-ui/src/flow_plan.rs)。检查器只发命令，单一可写工作区持有正式值 |
-| 方法与计划 | 建议在 [FlowPlanConfiguration](../../crates/rf-solver/src/flow_plan.rs) 增加无回路 PR76 分支，保存热负荷映射。[Studio 计划转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)双向映射 `StoredFlowPlan::Pr76`。包路径、已加载模型和界面状态均不进计划 |
+| 方法与计划 | [FlowPlanConfiguration](../../crates/rf-solver/src/flow_plan.rs) 的 `Pr76` 分支保存热负荷映射。[编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)从 `StoredFlowPlan::Pr76` 还原，[保存转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)按能力写回。包路径、已加载模型和界面状态均不进计划 |
 | 检查、调度、接收 | Studio 复用[后台任务管理](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)，经[共享 PR76 入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)执行，按 [rf-app 运行凭据](../../crates/rf-app/src/flow_run.rs)接收。旧求解入口遇到不支持的计划应明确拒绝 |
 | 表格、诊断与导出 | 从同一份合格结果投影，沿用[只读结果表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)的结构化数据。诊断有对象 ID 就精确定位，只有包级信息就回物性页。历史或无效快照不供当前查询、复制或导出 |
 
@@ -83,11 +84,13 @@ status: open
 
 ## 工程读写与兼容
 
-- 新建时在[空白工程初始化](../../apps/radishflow-studio/src/bootstrap/seed.rs)后装入空计划。`project_save_version` 需识别该计划，即便未选包且图中没有设备也写 v4。通过[已有 v4 装配](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan.rs)保留非流程字段，禁止在保存时借道导出只包含模型的样例文件。
+- [新建入口](../../apps/radishflow-studio/src/studio_gui_shell/pr76_authoring.rs)创建空文档并装入无历史的空计划。`project_save_version` 识别该计划，即便未选包且图中没有设备也写 v4。通过[已有 v4 装配](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan.rs)保留非流程字段，禁止在保存时借道导出只包含模型的样例文件。
 - 现有 [v4 能力](../../crates/rf-store/src/project_v4/mod.rs)同时涵盖无回路和回流。不能只提高读取上限。明确匹配无回路方法、已支持的单元与全部必需能力，保留工程元数据、呈现、身份、关注清单和已有工程区数据。回流及无法无损回写的能力走原文只读，结构损坏报错。另存也不得用无回路计划覆盖回流文件。
 - 沿用[保存准备与提交](../../apps/radishflow-studio/src/document_lifecycle_driver/plan_save.rs)，对升级和覆盖按既有规则确认，写前复查源文档、计划、目标文件指纹与目标方法。取消、冲突或写入失败保留原文件、历史、脏状态和草稿。成功后分别更新[布局旁文件](../../apps/radishflow-studio/src/studio_gui_shell/project_layout_save.rs)与本机记录。二者失败分别提示并可重试，不把正文误报为失败，也不把旧记录标为新绑定。
 - [CLI v17](../reference/headless-cli-v17.md)仍由请求提供两个物性文件，不读取桌面偏好。先查询新文件获取文档 ID 和工程文件摘要，再按同一包执行。对照时先核对包指纹，再按设备、端口与组分 ID 对齐输入输出。新建对象可有不同 ID，按对应拓扑比较，不复用样例请求的旧摘要。
 
-## 首次接线前要核对的接口
+## 已接入的接口与下一步
 
-本稿不新增可调用 API。先审查计划枚举新增分支对旧消费者的影响、跨文档与计划的一次撤销、后台任务的包绑定代次，以及本机记录隔离与清除方式。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，首个回归在临时目录中先验证空计划与半张图的读写，再验证[旧读者兼容和覆盖保护](../../crates/rf-store/src/project_v4/tests/pr76.rs)。沿用[现有桌面只读断言](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)，另外验证支持编辑的入口。无需修改 v4，也不将桌面任务状态写入 `rf-model`。
+[编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)提供 `read_studio_project_for_editing`，旧读者继续拒绝编辑 PR76。保存时只检查引用、端口绑定、热负荷及 v4 表达能力，不要求当前已能求解。现有负荷可以原样保存。跨文档与计划的联合撤销完成前，拒绝直接删除带负荷设备或叠加定温规格。
+
+[读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，下一步先核对本机记录隔离、组分 ID 与换包失效。

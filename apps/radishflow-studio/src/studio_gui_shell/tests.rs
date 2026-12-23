@@ -1,4 +1,5 @@
 mod material_balance;
+mod pr76_authoring;
 use super::*;
 use radishflow_studio::{
     StudioRuntimeEntitlementPreflight, StudioRuntimeEntitlementSeed, StudioRuntimeTrigger,

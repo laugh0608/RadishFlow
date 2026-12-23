@@ -414,13 +414,23 @@ fn relative_keyboard_paths_use_the_review_directory_and_package_errors_block_lau
         .nodes
         .iter()
         .filter(|(_, n)| n.role() == Role::TextInput)
-        .map(|(id, _)| *id)
         .collect();
     assert_eq!(inputs.len(), 2);
-    for (target, name) in inputs
-        .into_iter()
-        .zip(["full-manifest.json", "full-payload.json"])
-    {
+    // AccessKit updates are not in visual order. Follow the same label relationship as a screen reader.
+    for (label, name) in [
+        ("清单", "full-manifest.json"),
+        ("数据", "full-payload.json"),
+    ] {
+        let target = inputs
+            .iter()
+            .find(|(_, input)| {
+                tree.nodes.iter().any(|(id, node)| {
+                    input.labelled_by().contains(id)
+                        && [node.label(), node.value()].contains(&Some(label))
+                })
+            })
+            .unwrap_or_else(|| panic!("missing input labelled {label}"))
+            .0;
         frame(
             &mut app,
             &ctx,
@@ -457,7 +467,7 @@ fn detached_review_drains_before_the_retained_workspace_can_start_automatic_work
     let mut app = ready_app_state(&synced_workspace_config());
     app.enable_background_runs();
     let ctx = egui::Context::default();
-    app.open_project(f.0.join("acyclic.rfproj.json"), "review");
+    app.open_pr76_review(f.0.join("acyclic.rfproj.json"), "review");
     let session = &mut app
         .read_only_project
         .as_mut()

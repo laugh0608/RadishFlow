@@ -70,6 +70,8 @@ pub enum FlowExecutionStatus {
 #[derive(Debug)]
 pub enum FlowExecutionOutcome {
     Acyclic(RfResult<ControlledSolveOutcome>),
+    /// Generic services cannot supply the external model required by a PR76 plan.
+    Pr76RequiresContext(RfError),
     SinglePhase(RfResult<ControlledSolveOutcome>),
     SinglePhaseRecycle(Result<Box<SinglePhaseRecycleResult>, Box<SinglePhaseRecycleFailure>>),
     Partitioned(Result<Box<PartitionedSolveResult>, Box<PartitionedSolveFailure>>),
@@ -107,6 +109,7 @@ impl FlowExecutionOutcome {
             | Self::EquationOriented(Ok(_))
             | Self::Mixed(Ok(_)) => Succeeded,
             Self::Acyclic(Err(_))
+            | Self::Pr76RequiresContext(_)
             | Self::SinglePhase(Err(_))
             | Self::SinglePhaseRecycle(Err(_))
             | Self::Partitioned(Err(_))
@@ -119,6 +122,7 @@ impl FlowExecutionOutcome {
     /// The solver diagnostic, including cancellation evidence where supplied.
     pub fn error(&self) -> Option<&RfError> {
         match self {
+            Self::Pr76RequiresContext(error) => Some(error),
             Self::Acyclic(result) | Self::SinglePhase(result) => result.as_ref().err(),
             Self::SinglePhaseRecycle(result) => result.as_ref().err().map(|failure| &failure.error),
             Self::Partitioned(result) => result.as_ref().err().map(|failure| &failure.error),
@@ -185,6 +189,10 @@ impl FlowExecutionOutcome {
         matches!(
             (self, plan),
             (Self::Acyclic(_), FlowPlanConfiguration::Acyclic)
+                | (
+                    Self::Pr76RequiresContext(_),
+                    FlowPlanConfiguration::Pr76 { .. }
+                )
                 | (Self::SinglePhase(_), FlowPlanConfiguration::SinglePhase(_))
                 | (Self::Partitioned(_), FlowPlanConfiguration::Partitioned(_))
                 | (
@@ -233,6 +241,12 @@ pub fn execute_flow(
     match plan {
         FlowPlanConfiguration::Acyclic => FlowExecutionOutcome::Acyclic(
             SequentialModularSolver.solve_controlled(services, flowsheet, control),
+        ),
+        FlowPlanConfiguration::Pr76 { .. } => FlowExecutionOutcome::Pr76RequiresContext(
+            RfError::invalid_input(
+                "PR76 requires an external package and execute_pr76_flow_plan_controlled",
+            )
+            .with_diagnostic_code("solver.pr76.context_required"),
         ),
         FlowPlanConfiguration::SinglePhase(options) => {
             execute_single_phase(flowsheet, options, control)

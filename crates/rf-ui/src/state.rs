@@ -472,6 +472,9 @@ impl WorkspaceState {
         next_flowsheet: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> RfResult<u64> {
+        self.flow_plan
+            .current()
+            .validate_pr76_heat_duties(&next_flowsheet)?;
         self.allocate_created_object_identities(&next_flowsheet)?;
         for flowsheet in [&self.document.flowsheet, &next_flowsheet] {
             self.allocated_unit_ids

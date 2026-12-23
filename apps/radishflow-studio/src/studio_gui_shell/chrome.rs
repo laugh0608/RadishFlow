@@ -240,6 +240,10 @@ impl ReadyAppState {
 
     fn render_file_top_menu(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
         ui.menu_button(self.locale.text(ShellText::File), |ui| {
+            if ui.button(self.pr76_new_label()).clicked() {
+                self.create_pr76_project();
+                ui.close_menu();
+            }
             if ui
                 .button(self.locale.text(ShellText::NewBlankProject))
                 .clicked()
@@ -252,6 +256,17 @@ impl ReadyAppState {
                 .clicked()
             {
                 self.open_project_from_picker();
+                ui.close_menu();
+            }
+            if ui
+                .button(locale::tr(
+                    self.locale,
+                    "PR76 只读复算…",
+                    "PR76 read-only review…",
+                ))
+                .clicked()
+            {
+                self.pick_project(ProjectOpenMode::ReviewPr76);
                 ui.close_menu();
             }
             ui.menu_button(self.locale.text(ShellText::OpenExample), |ui| {
@@ -332,16 +347,24 @@ impl ReadyAppState {
         }
         let flowsheet_response = ui
             .add_enabled(
-                window.property_page.flowsheet_modeling_enabled,
+                self.is_pr76_authoring() || window.property_page.flowsheet_modeling_enabled,
                 egui::SelectableLabel::new(
                     self.screen == StudioShellScreen::Workbench,
                     self.locale.text(ShellText::Flowsheet),
                 ),
             )
             .on_hover_text(
-                self.locale
-                    .runtime_label(&window.property_page.flowsheet_modeling_detail)
-                    .as_ref(),
+                if self.is_pr76_authoring() {
+                    std::borrow::Cow::Borrowed(locale::tr(
+                        self.locale,
+                        "可先搭图，随时保存。",
+                        "Build the flowsheet and save at any time.",
+                    ))
+                } else {
+                    self.locale
+                        .runtime_label(&window.property_page.flowsheet_modeling_detail)
+                }
+                .as_ref(),
             );
         if flowsheet_response.clicked() {
             self.enter_flowsheet_modeling_from_property();
@@ -617,9 +640,15 @@ impl ReadyAppState {
                 window.layout_state.scope.layout_key
             ))
             .auto_shrink([false, false])
-            .show(ui, |ui| match self.left_sidebar_tab {
-                StudioShellLeftSidebarTab::Project => self.render_project_navigator(ui, window),
-                StudioShellLeftSidebarTab::Palette => self.render_canvas_palette(ui, window),
+            .show(ui, |ui| {
+                if self.is_pr76_authoring() {
+                    self.render_pr76_guide(ui);
+                    ui.separator();
+                }
+                match self.left_sidebar_tab {
+                    StudioShellLeftSidebarTab::Project => self.render_project_navigator(ui, window),
+                    StudioShellLeftSidebarTab::Palette => self.render_canvas_palette(ui, window),
+                }
             });
     }
 
@@ -694,6 +723,15 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         document: &radishflow_studio::StudioGuiWorkspaceDocumentSnapshot,
     ) {
+        if self.is_pr76_authoring() {
+            self.render_project_tree_row(
+                ui,
+                locale::tr(self.locale, "物性方法", "Property method"),
+                "PR76",
+                None,
+            );
+            return;
+        }
         if matches!(
             self.platform_host
                 .modeling_inputs()
@@ -1023,7 +1061,9 @@ impl ReadyAppState {
         );
         ui.add_space(6.0);
 
-        self.render_authoring_checklists(ui, window);
+        if !self.is_pr76_authoring() {
+            self.render_authoring_checklists(ui, window);
+        }
         ui.add_space(8.0);
 
         let normalized_filter = normalized_module_palette_filter(&self.module_palette_filter);
@@ -1033,6 +1073,11 @@ impl ReadyAppState {
                 .options
                 .iter()
                 .filter(|option| category.matches(option.kind))
+                .filter(|option| {
+                    use radishflow_studio::StudioGuiCanvasPlaceUnitKind::*;
+                    !self.is_pr76_authoring()
+                        || matches!(option.kind, Feed | Heater | Valve | FlashDrum)
+                })
                 .filter(|option| module_palette_option_matches(option, &normalized_filter))
                 .collect::<Vec<_>>();
 

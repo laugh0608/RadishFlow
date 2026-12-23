@@ -301,6 +301,20 @@ fn stage_flow_edit(
             (FlowActionEffect::Written(variable), command)
         }
         FlowAction::CreateUnit(kind) => {
+            if matches!(
+                next.workspace.flow_plan.current(),
+                rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+            ) && !matches!(
+                kind,
+                BuiltinUnitKind::Feed
+                    | BuiltinUnitKind::Heater
+                    | BuiltinUnitKind::Valve
+                    | BuiltinUnitKind::FlashDrum
+            ) {
+                return Err(FlowActionError::Rejected(RfError::invalid_input(
+                    "PR76 authoring currently supports Feed, Heater, Valve and Flash Drum",
+                )));
+            }
             let receipt = next
                 .create_builtin_unit(*kind, changed_at)
                 .map_err(FlowActionError::Rejected)?;

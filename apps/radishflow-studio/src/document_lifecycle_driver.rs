@@ -3,7 +3,9 @@ pub(crate) mod h3_flow_review;
 mod h3_review;
 mod object_identities;
 mod plan_save;
+mod pr76_edit;
 pub(crate) use plan_save::prepare_studio_flow_plan_save;
+pub use pr76_edit::read_studio_project_for_editing;
 #[cfg(test)]
 mod watch_list_tests;
 pub use flow_plan::StudioReadOnlyProject;
@@ -295,6 +297,7 @@ pub fn project_save_version(app: &AppState) -> u32 {
                 | rf_ui::flow_plan::FlowPlanConfiguration::Mixed(_)
                 | rf_ui::flow_plan::FlowPlanConfiguration::SinglePhase(_)
                 | rf_ui::flow_plan::FlowPlanConfiguration::SinglePhaseRecycle(_)
+                | rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
         )
         || app
             .workspace
@@ -355,6 +358,9 @@ pub fn project_save_compatibility(
 ) -> RfResult<Option<ProjectSaveCompatibility>> {
     let version = project_save_version(app);
     if version == 4 {
+        if pr76_edit::is_active(app) {
+            return Ok(pr76_edit::prepare_save(app, path)?.compatibility().cloned());
+        }
         return flow_plan::compatibility(app, path);
     }
     let source = app.workspace.project_presentation.source_file_version();
@@ -473,6 +479,9 @@ pub fn dispatch_document_lifecycle(
         | StudioDocumentLifecycleCommand::SavePreparedFlowPlan { .. } => unreachable!(),
     };
 
+    if pr76_edit::is_active(app_state) {
+        return pr76_edit::prepare_save(app_state, &path)?.commit(app_state, upgrade_confirmed);
+    }
     if project_save_compatibility(app_state, &path)?.is_some() && !upgrade_confirmed {
         return Err(RfError::invalid_input(
             "project format or equipment capability upgrade requires confirmation; older versions cannot edit the upgraded file",

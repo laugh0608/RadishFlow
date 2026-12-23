@@ -58,7 +58,8 @@ impl WorkspaceState {
             parameter,
             value,
         } = command
-            && let Some((field, number)) = unit_number(parameter, value)?
+            && let Some((field, number)) =
+                unit_number(self.flow_plan.current(), unit_id, parameter, value)?
         {
             let flow = &self.document.flowsheet;
             return field
@@ -100,7 +101,9 @@ impl WorkspaceState {
                 parameter,
                 value,
             } => {
-                if let Some((field, number)) = unit_number(parameter, value)? {
+                if let Some((field, number)) =
+                    unit_number(self.flow_plan.current(), unit_id, parameter, value)?
+                {
                     field
                         .apply(&mut next, unit_id, number, &BuiltinInputRules)
                         .map_err(|error| unit_input_error(&next, unit_id, parameter, error))?;
@@ -160,6 +163,8 @@ fn rename_unit(flow: &mut Flowsheet, unit_id: &UnitId, name: &str) -> RfResult<(
 }
 
 fn unit_number(
+    plan: &crate::flow_plan::FlowPlanConfiguration,
+    unit_id: &UnitId,
     parameter: &str,
     value: &CommandValue,
 ) -> RfResult<Option<(rf_app::UnitInputField, f64)>> {
@@ -173,6 +178,9 @@ fn unit_number(
             "unit parameter `{parameter}` cannot be set from value `{value:?}`"
         )));
     };
+    if field == rf_app::UnitInputField::OutletTemperatureK {
+        plan.validate_pr76_outlet_temperature(unit_id)?;
+    }
     Ok(Some((field, *number)))
 }
 

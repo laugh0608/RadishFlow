@@ -130,6 +130,19 @@ pub(crate) fn saved_single_phase_components(
         })
 }
 
+pub(crate) fn ensure_builtin_selection_allowed(app: &AppState) -> RfResult<()> {
+    if matches!(
+        app.workspace.flow_plan.current(),
+        rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+    ) {
+        return Err(RfError::invalid_input(
+            "PR76 authoring cannot use the demonstration property package or component catalog",
+        )
+        .with_diagnostic_code("studio.pr76.unsupported_catalog"));
+    }
+    Ok(())
+}
+
 pub fn select_project_component(
     app_state: &mut AppState,
     command: StudioProjectComponentSelectionCommand,
@@ -142,6 +155,7 @@ pub fn select_project_component_at(
     command: StudioProjectComponentSelectionCommand,
     changed_at: rf_ui::DateTimeUtc,
 ) -> RfResult<ProjectComponentSelectionOutcome> {
+    ensure_builtin_selection_allowed(app_state)?;
     let component = builtin_project_component(&command.component_id)
         .ok_or_else(|| {
             RfError::invalid_input(format!(
@@ -172,6 +186,7 @@ pub fn remove_project_component_at(
     command: StudioProjectComponentSelectionCommand,
     changed_at: rf_ui::DateTimeUtc,
 ) -> RfResult<ProjectComponentSelectionOutcome> {
+    ensure_builtin_selection_allowed(app_state)?;
     if builtin_project_component(&command.component_id).is_none() {
         return Err(RfError::invalid_input(format!(
             "component `{}` is not an enabled built-in Studio component",
