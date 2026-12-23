@@ -98,7 +98,7 @@ RadishFlow 以 Rust Core、Rust Studio 和独立互操作适配层构建可组�
 
 ## 产品与技术参考
 
-以下参考于 2026-09-13 查阅官方公开资料。第二列仅概括公开能力，第三列是 RadishFlow 的设计取舍，不声称掌握商业软件内部架构、算法或实现。Aspen 主要以 Aspen Plus 为参考，KBC 主要以 Petro-SIM / Reactor Suite 为参考；APC 暂按 Advanced Process Control（先进过程控制）能力领域理解，尚未指定某个同名产品。
+下表于 2026-09-13 首次查阅官方公开资料，后续补充项单列日期。第二列仅概括公开能力，第三列是 RadishFlow 的设计取舍，不声称掌握商业软件内部架构、算法或实现。Aspen 主要以 Aspen Plus 为参考，KBC 主要以 Petro-SIM / Reactor Suite 为参考；APC 暂按 Advanced Process Control（先进过程控制）能力领域理解，尚未指定某个同名产品。
 
 | 参考 | 官方资料呈现的能力 | RadishFlow 重点吸收的思路 |
 | --- | --- | --- |
@@ -109,6 +109,7 @@ RadishFlow 以 Rust Core、Rust Studio 和独立互操作适配层构建可组�
 | [SLB OLGA](https://www.slb.com/products-and-services/delivering-digital-at-scale/software/olga) | 管道和井筒多相瞬态、开停工与流动保障，并持续使用实验和现场数据验证 | 将空间分布、积存、边界条件与瞬态事件作为独立建模需求，建立相应实验和数值基准 |
 | [Honeywell UniSim Design](https://process.honeywell.com/us/en/products/industrial-software/process-optimization/unisim-design-suite) / [产品组成](https://process.honeywell.com/us/en/initiative/unisim-design-suite/unisim-products) | 稳态与动态工作环境、物性分析与回归，Python / .NET API | 交互建模、物性工作台、稳态到动态的补充输入检查和外部自动化 |
 | [CHEMCAD](https://chemstations.com/Industries/Chemical_Processing/) | 热力学、敏感性与优化，间歇反应和间歇精馏的动态建模应用 | 连续与间歇操作共用工程基础，设备行为与操作步骤分别建模 |
+| Intelligen [SuperPro Designer](https://www.intelligen.com/products/superpro-overview/) 与 [SchedulePro](https://www.intelligen.com/products/schedulepro-overview/)（2026-12-23） | 前者覆盖间歇、连续及混合流程、批次时间安排与经济评价，后者面向多产品有限产能排程 | [从生物质案例、操作配方到排产和成本](#superpro-designer-与-schedulepro)，分别追溯物料基准、设备占用、生产日历与价格假设 |
 | [ProMax Workflow Solutions](https://www.bre.com/ProMax-WorkFlow-Solutions.aspx) | Excel / VBA 工作流、物性调用、Scenario Tool 多工况分析 | 参数化案例、外部计算驱动、批量工况与报告自动化 |
 | [gPROMS Process](https://www.siemens.com/en-us/products/gproms/process/) | 方程导向、自定义声明式模型、动态场景、分布系统及优化 | 重点参考模型语言 / 模型层、方程组装、初始化、动态与参数研究的共同底座 |
 | [SLB Symmetry](https://www.slb.com/products-and-services/delivering-digital-at-scale/software/symmetry-process-simulation-software) | 跨过程与管网工作环境的稳态、动态模型和物性基础 | 共享工程数据、跨工作区组合与不同计算尺度衔接 |
@@ -161,6 +162,21 @@ gPROMS 是方程与模型体系的重要参考，参考价值不仅是设备数�
 - 工程师决定可调变量、目标和约束。每轮研究保留基准、输入差异和实际运行回执，便于解释候选为何入选或落选。
 - 研究任务通过应用层组织试算。领域工具执行查询、计算和校验。代理模型可提出候选，[正式复算和人工采纳](../topics/engineering/flowsheet-studies.md#候选复算与人工采纳)分别决定哪些结果可比较、哪些输入可写回。
 - 将来的 [A5](../topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界) 与 Studio、CLI 共用变量、单位、诊断和动作。自然语言可帮助提出问题和整理证据。资料检索遵守来源与访问范围，文献不能自动成为工程输入。具体工具适配随实际需求评审。
+
+### SuperPro Designer 与 SchedulePro
+
+2026-12-23 查阅 Intelligen 的公开产品说明、帮助和案例。用 SuperPro Designer 对照工艺方案的产能、设备需求和成本构成，用 SchedulePro 对照多种产品共用有限资源时如何安排订单、核对交期。
+
+| 对照场景 | 厂商公开资料 | RadishFlow 可借鉴的做法 |
+| --- | --- | --- |
+| 生物质转化 | [示例目录的 Levulinic Acid 案例](https://www.intelligen.com/static/SPDDownloadCenter/Latest/Example_Process_Files.htm)以玉米秸秆为原料，列出乙酰丙酸及副产物 | 在同一张衡算表中追溯原料含水率、干湿基、主副产品和损失。复杂原料的表征与具体反应模型分别验证，不能从单个案例推断通用动力学能力 |
+| 间歇与连续反应过程 | [反应器目录](https://www.intelligen.com/products/superpro-overview/)列出间歇及连续搅拌反应器。[建模帮助](https://docs.intelligen.com/spd/SPDWebHelp/Bk7/Chapter2/Developing_a_Process_Model.htm)允许全厂与局部工序采用不同操作模式 | 区分设备、工序和操作。连接连续段与间歇段时明确累计时间、每批总量、流率和缓冲库存。按[仿真引擎说明](https://docs.intelligen.com/spd/SPDWebHelp/Bk7/Chapter8/The_Process_Simulation_Engine.htm)区分流程求解顺序与日历排程顺序，甘特图不能证明动态模型通过验证 |
+| 高级计划与排程（APS） | [SuperPro 的甘特图与设备占用图](https://www.intelligen.com/products/superpro-product-features/)用于核对批次周期和瓶颈。配方可交给 [SchedulePro](https://www.intelligen.com/products/schedulepro-product-features/)，结合工单、可用日历、设备、人员、物料、公用工程和库存限制做有限产能排程 | 分开显示单批历时、相邻批次的开工间隔与订单交期。冲突应能定位到资源和时段。APS 关注订单和资源，区别于先进过程控制（APC）和软件计算任务队列 |
+| 技术经济分析 | [成本与项目经济评价](https://www.intelligen.com/competencies/cost-analysis/)覆盖设备购置、固定投资、年度运营成本、单位产品成本、现金流、净现值和内部收益率 | 从设备规格和物料、能量收支追溯投资（CAPEX）与运营费用（OPEX）。区分每批、每小时和每年口径，注明[币种、价格日期、地区与估算范围](../topics/equipment-design-and-rating.md#多工况与候选方案)，保留开工时间、年产量和折现假设 |
+
+[SchedulePro 的聚合物树脂案例](https://www.intelligen.com/products/schedulepro-examples/)展示了换产顺序对设备清洗时间的影响。RadishFlow 可据此设计一个对照场景。两种产品共用一台设备，分别按 A → B 和 B → A 排产。固定配方与单批收支，先看设备占用、冲突和交期，再用同一价格基准比较计划期内的合格产量与单位成本。若只改原料价格且排程固定，经济结果应能单独更新，原有排程和物料衡算保持可查。
+
+上述场景供[间歇与半间歇操作](#间歇与半间歇操作)和[工程研究](../radishflow-mvp-roadmap.md#后续迭代顺序)后续评审。未实测商业软件，不引入其程序、算例、成本库或文件格式，不新增实施排期或验收门槛。
 
 ## 长期能力地图
 
@@ -373,6 +389,8 @@ Manifest 是权限声明，实际安全性需要受控 Host API 与运行时隔�
 配方描述工艺步骤及设定值、阀门状态、加料计划和控制策略，设备模型提供质量 / 能量积存、反应与传热等物理行为。物理时钟由仿真执行器推进，脚本的墙钟等待不能代替仿真时间。先验证单设备配方、阶段切换和批次收支，再扩展批反应、间歇精馏、多设备资源冲突与排程。
 
 “批量工况计算”是运行许多案例，“间歇模拟”是计算一个过程随时间的变化，二者分别属于案例自动化和时间相关建模，也可以组合使用。配方可以由统一 API 建立或由脚本参数化，但配方状态机不与 GUI 录制器合并。
+
+跨批次比较时，物理仿真给出单批操作历时与资源需求，生产排程再结合工单和日历判断可行时段。混合流程、设备占用与经济分析的对照见 [SuperPro Designer 与 SchedulePro](#superpro-designer-与-schedulepro)。
 
 ## 统一 API 的目标形态
 
