@@ -129,10 +129,10 @@ fn cli_v17_quaternary_flow_closes_component_and_energy_balances() {
     assert_eq!(flow["status"], "converged");
     assert_eq!(flow["method"], "radishflow.acyclic-pr76/1");
     assert_eq!(flow["property_package"]["payload_fingerprint"], fingerprint);
-    assert_acyclic_balances(flow);
+    assert_acyclic_balances(flow, DUTY_W);
 }
 
-fn assert_acyclic_balances(flow: &Value) {
+fn assert_acyclic_balances(flow: &Value, duty_w: f64) {
     let streams = &flow["streams"];
     let steps = flow["steps"].as_array().unwrap();
     assert_eq!(streams.as_object().unwrap().len(), 5);
@@ -146,7 +146,7 @@ fn assert_acyclic_balances(flow: &Value) {
         _ => 2_000_000.0,
     });
     assert_material_balances(streams);
-    assert_energy_balances(streams, &steps[1..]);
+    assert_energy_balances(streams, &steps[1..], duty_w);
 }
 
 fn molar_flow(stream: &Value) -> f64 {
@@ -213,12 +213,12 @@ fn assert_material_balances(streams: &Value) {
 }
 
 // Recompute from the streams and the specified duty, independently of reported residuals.
-fn assert_energy_balances(streams: &Value, steps: &[Value]) {
+fn assert_energy_balances(streams: &Value, steps: &[Value], duty_w: f64) {
     let watts = |s: &str| enthalpy_flow(&streams[s]);
     let products_w = watts("s-vap") + watts("s-liq");
-    assert!((products_w - watts("s-feed") - DUTY_W).abs() <= 1e-6);
+    assert!((products_w - watts("s-feed") - duty_w).abs() <= 1e-6);
     for (step, (unit, inlet, outlet, duty)) in steps.iter().zip([
-        ("u-heater", watts("s-feed"), watts("s-heated"), DUTY_W),
+        ("u-heater", watts("s-feed"), watts("s-heated"), duty_w),
         ("u-valve", watts("s-heated"), watts("s-throttled"), 0.0),
         ("u-flash", watts("s-throttled"), products_w, 0.0),
     ]) {
