@@ -94,7 +94,7 @@ noscript {display:block;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-22</small></header>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-23</small></header>
 <main>
 <div class="intro"><div><h1>架构与进度图</h1><p>优先贯通桌面工作流，真实物性独立验收。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="../radishflow-mvp-roadmap.md#软件主线的开发顺序">开发路线图 ↗</a><a href="commercial-boundary.md">公私边界方案 ↗</a></nav></div>
 <nav class="routes" aria-label="近期开发顺序">
@@ -119,6 +119,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 23 日远期规划</strong>　<a href="../topics/property/component-authoring.md">自定义组分、虚拟组分与物性估算</a> · <a href="open-source-references.md#reshiki">ReShiki 长期跟踪</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-23-组分创建与物性估算规划">规划复核</a></p>
 <p><strong>12 月 22 日路线调整</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-22-软件主线与-d3-并行">软件主线与 D3 并行</a> · <a href="../topics/studio-main-workflow.md#同一工程的桌面验收">桌面验收场景</a> · <a href="../thermo/pr76-evidence.md#d3-公开轻烃包准备">D3 首包证据</a></p>
 <p><strong>12 月 22 日复核</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-22-d3-泡点对照与可运行样例">D3 泡点对照与可运行样例</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-22-d3-回流复验与原表查证">D3 回流复验与原表查证</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-22-d3-四组分-cli-v17-回归">D3 四组分 CLI v17 回归</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-22-caaf-与流程工况研究规划">CAAF 与 P7 工况研究</a> · <a href="open-source-references.md#caaf">论文依据与范围</a></p>
 <p><strong>12 月 21 日复核</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-21-日终复核">日终复核与 D3 交接</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-21-文档与架构图复核">文档整改与图谱检查</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份">D3 温区与 v17 回归</a> · <a href="../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核">PR76 内核与 CLI v17</a> · <a href="../devlogs/2026-12/architecture-map-review-through-W51.md">此前复核与验收摘录</a></p>
@@ -169,12 +170,15 @@ noscript {display:block;padding:20px}
   {"id": "pure", "parent": "comp", "title": "纯组分记录", "status": "已接通", "stage": "演示包", "note": "身份、名称与模型所需的 Antoine / 热容数据按组分描述，缺失项可识别。", "source": "topics/property-basis-and-components.md", "upstream": []},
   {"id": "binary", "parent": "comp", "title": "二元交互参数", "status": "已接通", "stage": "PR76 参数契约 / 显式零假设", "note": "rf_thermo::pr76 按无序组分对严格管理对称 k_ij，区分有来源引用与显式零假设，拒绝缺参隐式补零及同序/逆序重复；v2 载荷已持久化该契约。真实轻烃参数待许可签核。", "source": "thermo/mvp-model.md#pr76-参数校验样例规划", "upstream": ["pure"]},
   {"id": "mixture", "parent": "comp", "title": "混合物与流股组成", "status": "已接通", "stage": "小流程", "note": "工程持有组分 ID 与各流股的摩尔分率，装配时检查顺序、非负性及组成。", "source": "topics/modeling/material-stream.md", "upstream": ["pure"]},
-  {"id": "pseudo", "parent": "comp", "title": "油品、伪组分与固体", "status": "规划", "stage": "行业需求", "note": "由 assay、切割或非常规物料表征生成带来源的组分；需独立模型和验收数据。", "source": "architecture/simulation-platform.md", "upstream": []},
+  {"id": "custom", "parent": "comp", "title": "自定义组分与用户库", "status": "规划", "stage": "远期 · 未排期", "note": "从目录查重开始，已知结构的纯物质和按整体性质定义的虚拟组分均可建档。用户库保留稳定身份和版本，工程显式选用，保存记录不授予计算资格。", "source": "topics/property/component-authoring.md#从用户组分库到工程", "upstream": ["comp"]},
+  {"id": "molecule", "parent": "custom", "title": "分子结构编辑与查重", "status": "规划", "stage": "远期 · 未排期", "note": "长期重点跟踪 ReShiki，未选定依赖。纯物质与结构明确的假想组分可从手绘、名称、SMILES 或 MOL 建立候选。核对 InChI、异构体和转换警告后再识别基团。", "source": "topics/property/component-authoring.md#分子结构录入与核对", "upstream": ["custom"]},
+  {"id": "pseudo", "parent": "comp", "title": "虚拟组分、油品与固体", "status": "规划", "stage": "行业需求 · 未排期", "note": "由平均沸点、密度、平均摩尔质量等表征馏分，或按原油分析（assay）和 TBP 曲线切割生成伪组分。追溯切点并核对收率，无需指定唯一分子结构。固体与非常规物料另需独立模型和验收数据。", "source": "topics/property/component-authoring.md#虚拟组分与馏分表征", "upstream": []},
   {"id": "packages", "parent": "prop", "title": "rf-property-package 装配", "status": "已接通", "stage": "AF2b / MC2 / PR76 v2", "note": "rf-property-package 核对清单、摘要、长度、到期和远端独占状态。PR76 v2 四组分合成包已验内存 JSON 往返。另在 CLI v17 中逐一删除六对显式零参数并更新清单，均在求解前拒绝。缺一组分 Cp 时保留 TP 与饱和能力，不提供焓或 PH。", "source": "thermo/pr76-evidence.md#首包候选边界", "upstream": ["storage", "cache"]},
   {"id": "publicpack", "parent": "prop", "title": "首个公开真实物性包", "status": "研究中", "stage": "并行研究 · D3 / P3", "note": "仅核四种轻烃，先评审进料、单元出口与试探点的 EOS 越界诊断。合成工程可独立验证桌面。显式零假设下 221 个泡点均收敛，79 点的压力和汽相组成同时落入各自扩展不确定度。300–1000 K 内仅有丙烷 / 正丁烷 41 点，两项同时在内的有 10 点，另 31 点汽相丙烷摩尔分数偏高且超出范围。甲烷 / 正丁烷原组压力仍仅 1/18。Day 两组计数差额和固定温度三点保留缺口。许可、参数与独立精度待审，C2 门槛不变。", "source": "thermo/pr76-evidence.md#d3-公开轻烃包准备", "upstream": ["packages", "eos", "enthalpy", "ph"]},
   {"id": "origin", "parent": "packages", "title": "版本、指纹与来源", "status": "已接通", "stage": "AF2b / AF5", "note": "运行回执沿用装配时实测的规范化 payload 指纹及长度，并记录来源和数值实现标识。固定历史版本的重放仍待设计。", "source": "topics/property-basis-and-components.md", "upstream": ["packages"]},
   {"id": "multipack", "parent": "packages", "title": "跨工段多物性绑定", "status": "规划", "stage": "MC2 后续", "note": "首个多包工段需对齐组分、相映射、焓基准，并核对跨包物料与能量衡算。", "source": "topics/property-basis-and-components.md", "upstream": []},
   {"id": "analysis", "parent": "prop", "title": "物性分析与数据回归", "status": "规划", "stage": "P3 / P7", "note": "性质曲线、相图、参数估算和不确定度分析可独立消费物性服务；拟合产生新版本参数。", "source": "architecture/simulation-platform.md", "upstream": ["thermo"]},
+  {"id": "estimate", "parent": "analysis", "title": "物性估算与参数审阅", "status": "规划", "stage": "远期 · 未排期", "note": "按物料选择输入。明确结构可评估 Joback 等基团贡献法，馏分另用表征关联式。逐项比较来源、适用域与不确定度，显式采纳后另验物理精度。xTB、OrbMol 等分子计算仅作后续研究。", "source": "topics/property/component-authoring.md#物性估算与参数审阅", "upstream": ["molecule", "pseudo"]},
   {"id": "physics", "parent": "core", "title": "热力学与相平衡", "status": "部分交付", "stage": "P3 / C2", "note": "当前产品以演示物性及限定显热路径运行。研究候选、工程资格和产品装配各有证据。", "source": "thermo/mvp-model.md", "upstream": []},
   {"id": "thermo", "parent": "physics", "title": "性质服务 rf-thermo", "status": "已接通", "stage": "演示 / 单相显热 / PR76", "note": "计算服务接收已解析参数和状态，覆盖原有演示关联式、定压单气相显热与 PR76 立方 EOS / 残余焓 / 分段理想气体 Cp，不依赖 store。", "source": "architecture/overview.md", "upstream": ["packages"]},
   {"id": "antoine", "parent": "thermo", "title": "Antoine 与理想 K 值", "status": "已接通", "stage": "MVP", "note": "自然对数与 kPa 系数约定；由饱和压和总压求 K。需公开单位换算与演示物性限制。", "source": "thermo/mvp-model.md", "upstream": ["pure"]},

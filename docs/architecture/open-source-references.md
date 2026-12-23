@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 ## 文档目的
 
@@ -62,6 +62,20 @@ maintenance: living
 3. 长期稳态、动态、瞬态及多求解方式的领域边界见 [模拟平台规划](simulation-platform.md)；不因参考项目庞大而提前引入无消费者的框架或整套实现。
 
 下列项目条目中的 `M3/M4` 价值判断保留为原 MVP 选型背景，不作为现行优先级。许可证描述也不代替引入具体版本前的重新核验；收录参考项目不代表批准引入第三方依赖或数据，也不改变现有排期。
+
+## 长期重点跟踪的开源项目
+
+### ReShiki
+
+2026-12-23 根据[问药之旅的介绍](https://mp.weixin.qq.com/s/WS-dcKEupHvMG53osS3W4A)，对照 [ReShiki 官网](https://reshiki.com/)与[上游仓库](https://github.com/Ameyanagi/ReShiki)的 0.18.0 说明。重点跟踪分子结构编辑、跨格式交换和计算结果的来源标注，服务于[组分创建与物性估算](../topics/property/component-authoring.md)。本次仅审阅公开说明，未安装、集成或验证计算精度。
+
+| 跟踪范围 | 复核重点 |
+| --- | --- |
+| [浏览器编辑器](https://reshiki.com/developer/npm-package/) | 关注 WASM 嵌入、名称与结构互转、二维编辑和三维预览。未来可在 Tauri 2 中评估离线使用、取消和错误恢复，现有桌面对照不依赖它 |
+| [无界面转换库](https://reshiki.com/developer/npm-headless/) | 比较 SMILES、MOL、InChI 的读写和结构保真度。上游示例中 `C~C` 的任意键会画成单键，单独调用转换函数拿不到警告。评估时须核对 `read` 返回的警告及原输入 |
+| [桌面分子计算](https://reshiki.com/guide/calculation-frequencies/) | 分开记录 xTB 与 OrbMol 等模型实际贡献的结果、版本和限制。考察其对目标性质预测的价值，保留独立验证要求 |
+
+在上游有相关版本变化或准备评审对应功能时，对照[发布记录](https://github.com/Ameyanagi/ReShiki/releases)更新本节，注明版本、行为差异、已核证据及对本项目的影响。上游原作声明 MIT 或 Apache-2.0 双许可。具体版本的 LICENSE、NOTICE、第三方代码、附带数据、模型权重及分发条件须分别复核。跟踪不引入依赖，也不授权移植、打包或自动上传用户结构。
 
 ## 可直接借鉴代码的参考项目
 

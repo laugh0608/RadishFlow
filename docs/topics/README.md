@@ -1,6 +1,6 @@
 # 开发专题索引
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 <a id="用途"></a><a id="总进度关系"></a>
 
@@ -44,7 +44,7 @@
 
 [D3 首包证据与待核条件](../thermo/pr76-evidence.md#d3-公开轻烃包准备)由物性系统牵头，协同[计划执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)、[存储](project-lifecycle-storage.md#工程版本与能力兼容矩阵)与 [CLI v17](../reference/headless-cli-v17.md)。
 
-[组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)，各自的实现与研究状态由表中指定的文档维护。
+[组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。[自定义组分、虚拟组分与物性估算](property/component-authoring.md)维护用户库、分子结构、馏分表征与参数审阅的分期和验收条件。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)。
 
 ### 运行、消息与诊断
 

@@ -4,7 +4,7 @@ maintenance: living
 
 # 当前状态
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 ## 用途
 
@@ -63,6 +63,7 @@ maintenance: living
 
 ### 相关规划
 
+- [自定义组分、虚拟组分与物性估算](../topics/property/component-authoring.md)列入远期规划，未排期。[ReShiki](../architecture/open-source-references.md#reshiki)作为开源项目长期重点跟踪，软件主线和并行 D3 均不依赖它。
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 
