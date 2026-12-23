@@ -50,7 +50,7 @@ maintenance: living
 
 ### 下一步
 
-- [ ] **贯通桌面工作流。** CLI v17 与 [egui 只读页](../topics/studio-main-workflow.md#用随附工程只读复算)已共用 PR76 执行路径。macOS 已通过无回路与回流工程的只读实窗验收。下一步评审从空白工程搭建同一流程的输入与保存边界。
+- [ ] **贯通桌面工作流。** CLI v17 与 [egui 只读页](../topics/studio-main-workflow.md#用随附工程只读复算)已共用 PR76 执行路径。macOS 已通过无回路与回流工程的只读实窗验收。[可编辑方案](../architecture/studio-pr76-editing.md)允许先搭图、待补全时保存，本机记住物性包位置和指纹，沿用 v4。下一步核对计划与保存接口，按[首项验收](../topics/studio-main-workflow.md#可编辑工程实施与验收)验证未选包、未连完的工程保存重开。
 - [ ] **同步做 UI。** [工作台交互草稿 01](../architecture/designs/reviews/2026-12-23-studio-workbench/README.md)整体布局已获认可。视觉细节与功能随对应任务细化，接线前评审具体交互与命令映射。继续在 [egui 验证同一工程](../topics/studio-main-workflow.md#同一工程的桌面验收)，再用于 Tauri 2 原型对照。
 - [ ] **并行做 D3。** 分开梳理进料、单元出口与迭代试探点的 EOS 越界处理和诊断，确认后再改运行时。继续[本地复核](../thermo/pr76-evidence.md#真实包逐项复核)四组分与六对的字段来源、用途和有效范围。许可、参数与精度仍待审，未交付真实包。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。

@@ -212,6 +212,7 @@ macOS 已验暂停时创建暂存文件失败，保留关闭确认、保存基�
 - 项目语义：`*.rfproj.json`。
 - 布局 sidecar：`<project>.rfstudio-layout.json`。
 - 最近项目：Studio shell preferences。
+- [PR76 可编辑工程的本机选包记录](../architecture/studio-pr76-editing.md#本机选包与重新确认)为设计项。与最近项目、布局和工程正文分开，换机重新确认，v4 不新增字段。
 - 授权缓存、派生包缓存和 token 不进入项目文件。
 
 ### 命令与接口

@@ -16,7 +16,7 @@
 
 | 大专题 / 正式入口 | 能力边界 | 子专题或执行入口 |
 | --- | --- | --- |
-| [Studio 主工作台](studio-main-workflow.md) | 空白项目建模、运行、审阅、保存重开的用户路径 | 本文内基础功能切片；[变量与对象浏览器](variable-and-object-browser.md) |
+| [Studio 主工作台](studio-main-workflow.md) | 空白项目建模、运行、审阅、保存重开的用户路径 | 本文内基础功能切片 · [无回路 PR76 可编辑工程](studio-main-workflow.md#可编辑工程实施与验收) · [变量与对象浏览器](variable-and-object-browser.md) |
 | [物性系统](property-basis-and-components.md) | 工程组分、数据与方法、相平衡、运行上下文和验证资格 | [二级职责与实施条件](property-basis-and-components.md#子专题关系)；模型装配、工程基础和设备工程协同 |
 | [流程图建模与求解](flowsheet-modeling-and-solve.md) | 建模、连接、运行资格与求解 | 单元、物流股、模型装配、多策略求解 |
 | [结果审阅与恢复](results-review-diagnostics.md) | 结果有效性、诊断恢复、检查覆盖与工程差异 | 本文内切片及 Q1—Q3；与工程基础、运行诊断及物流股协同 |
