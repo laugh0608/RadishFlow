@@ -91,6 +91,7 @@
 | --- | --- | --- |
 | [Material Stream](modeling/material-stream.md) | 流程图建模与求解 | 结果审阅、物性基础；实现与验收在该专题 |
 | [模型目录与运行实例](modeling/model-catalog-and-runtime.md) | 流程图建模与求解 | 物性基础；AF2 / MC 范围与证据在该专题 |
+| [通用反算与设计规格](modeling/design-specifications.md) | 流程图建模与求解 | [计算任务与求解策略](flowsheet-modeling-and-solve.md#计算任务与求解策略)分开规划，DS 操作与验收归独立专题 |
 | [多策略求解与装配](modeling/solver-strategies-and-assembly.md) | 流程图建模与求解 | 模型目录、物性、结果；QS 依赖和范围由本篇统筹 |
 
 多策略求解内部的以下文档承载实施切片，不新增专题层级；其“父专题”指所属二级功能。切片逐项状态归各自文档，多策略总纲和路线图只引用有来源的摘要。

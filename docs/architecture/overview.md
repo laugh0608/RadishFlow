@@ -42,6 +42,10 @@ flowchart TD
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
+    App -.-> Tasks[规划 · 计算任务与通用反算入口]
+    Tasks -.-> Checks[任务与策略兼容性检查]
+    Methods[求解策略与数值选项] -.-> Checks
+    Checks -.-> Solver
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
@@ -52,6 +56,7 @@ flowchart TD
     Joint -->|保存正式输入与计划| Store
     UI -->|PR76 只读页| Review[Studio 只读会话 API]
     Review --> PR
+    BaseLib[规划 · D3 四种轻烃基础库] -.->|公开包与真实工程| PR
     Review -->|运行接收| Doc
     PR --> Solver
     Unit --> Flash[rf-flash · 演示 TP 及 PR76 TP / PH / 泡露点与两相 TPD]
@@ -65,7 +70,7 @@ flowchart TD
     FFI --> Solver
 ```
 
-实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](../topics/studio-main-workflow.md#接下来的事项)尚未接通。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](../topics/studio-main-workflow.md#接下来的事项)尚未接通。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为规划交付或后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
@@ -169,6 +174,12 @@ Rust 不处理 COM、`IDispatch`、`VARIANT` 或 `SAFEARRAY`。互操作仅通�
 
 Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、SmokeTests 与 SampleHost。真实注册保持 dry-run / preflight / 显式执行门控。已有 DWSIM / COFE 验证不等于所有 PME 或任意线程调用均已受支持；native 句柄生命周期契约见 [适配层专题](../topics/capeopen-pmc-adapter.md)。官方接口和验证入口见 [CAPE-OPEN 边界](../capeopen/boundary.md) 与 [PME runbook](../capeopen/pme-validation.md)。
 
+### 计算任务与求解策略
+
+[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。现有 QS3 的限定反算已有执行入口，图中虚线表示待设计的统一入口。
+
+[通用反算](../topics/modeling/design-specifications.md)作为独立功能模块随工作台推进。界面负责选目标、可调输入和审阅候选，应用层冻结输入、管理试算、核对资格与采纳，求解器负责实际求值和诊断。先复用既有工程事务与运行路径，后续算法按模型能力逐项接入。此规划不新增 crate 或工程格式。
+
 ### 外部控制面
 
 目标采用 OIDC Authorization Code + PKCE、独立控制面与派生物性资产分发，本地求解热路径不改为远端 RPC。2026-12-14 确认控制面服务端改为 **Go** 实现，落位于本地商业仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层模式；主仓保持零 Go 依赖，仅保留客户端 DTO、缓存与下载编排。已存在的客户端与缓存代码不表示服务端、身份安全存储集成或真实业务授权已经交付。
@@ -181,8 +192,8 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
 2. **用小流程贯通各入口。** 从[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)开始，复用装配、执行和诊断。选包与方法能力由数据和领域层提供，桌面与 CLI 分别负责交互和协议。换组分时核对数据驱动范围，扩方法时核对受影响的单元、计划和接口。
-3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，再在 Tauri 2 原型复用相同操作与结果。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#d3-公开轻烃包准备)负责四种真实轻烃的参数、使用依据和独立验证，获准后沿相同用户路径复查。
-4. **私有控制面后接入。** 公开本地流程和原型评估完成后，在 `RadishFlowCommercial/` 用 Go 实现仓储、服务、API 分层。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
+3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，再在 Tauri 2 原型复用相同操作与结果。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#首版交付物与离线复算)在公开仓准备免费、开放、离线可用的四种轻烃基础库，沿相同入口复算真实 PR76 工程。
+4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展
 
