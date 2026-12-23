@@ -51,7 +51,7 @@ maintenance: living
 ### 下一步
 
 - [ ] **先做共享运行。** [入口审计与四组分回归](../architecture/app-session-ownership.md#同一工程的运行职责)已完成。下一步评审如何共用计划转换、包能力检查和执行结果，明确包指纹与过期回执处理。保留 CLI v17 只读行为，桌面仍只读打开 PR76 工程。
-- [ ] **同步做 UI。** 按[工作台 R0 讨论稿](../architecture/studio-ui-topic-plan.md#四组分工作台-r0-讨论稿)走查改热负荷后自动重算、缺参暂停与修复返回，再评审局部线框。随后在 [egui 验证同一工程](../topics/studio-main-workflow.md#同一工程的桌面验收)，再用于 Tauri 2 原型对照。
+- [ ] **同步做 UI。** [工作台交互草稿 01](../architecture/designs/reviews/2026-12-23-studio-workbench/README.md)整体布局已获认可。视觉细节与功能随对应任务细化，接线前评审具体交互与命令映射。随后在 [egui 验证同一工程](../topics/studio-main-workflow.md#同一工程的桌面验收)，再用于 Tauri 2 原型对照。
 - [ ] **并行做 D3。** 分开梳理进料、单元出口与迭代试探点的 EOS 越界处理和诊断，确认后再改运行时。继续[本地复核](../thermo/pr76-evidence.md#真实包逐项复核)四组分与六对的字段来源、用途和有效范围。许可、参数与精度仍待审，未交付真实包。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
