@@ -154,11 +154,13 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 ### 同一工程的桌面验收
 
-[只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。[egui 离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)已覆盖只读页按键、选包、求解、取消与诊断。原生文件对话框和实窗操作仍待验收。由 Studio 主路径维护软件验收，协同[应用层](../architecture/app-session-ownership.md#同一工程的运行职责)和[桌面设计](../architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。先让工程师用现有桌面走通，再对照 Tauri 2。CLI v17 只提供相同正式输入下的计算对照，编辑与保存由桌面执行。
+[只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。[egui 离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)已覆盖只读页按键、选包、求解、取消与诊断。[macOS 实窗自动化](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验证原生选包、错误载荷恢复、回流计算中取消和同一工程重开。Windows / Linux 实窗待验。
+
+由 Studio 主路径维护软件验收，协同[应用层](../architecture/app-session-ownership.md#同一工程的运行职责)和[桌面设计](../architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。先让工程师用现有桌面走通，再对照 Tauri 2。CLI v17 只提供相同正式输入下的计算对照，编辑与保存由桌面执行。
 
 #### 用随附工程只读复算
 
-1. 在 Studio 打开[样例目录](../../examples/automation/pr76-v17-synthetic/)的 `acyclic.rfproj.json` 或 `recycle.rfproj.json`。核对文档修订、方法、组分、热负荷和回流计划。打开只供查阅，「工程原文」可查看打开时的快照。
+1. 在 Studio 工作区通过「文件 → 打开项目…」打开[样例目录](../../examples/automation/pr76-v17-synthetic/)的 `acyclic.rfproj.json` 或 `recycle.rfproj.json`。核对文档修订、方法、组分、热负荷和回流计划。打开只供查阅，「工程原文」可查看打开时的快照。
 2. 在清单与数据框分别输入 `full-manifest.json` 和 `full-payload.json`。相对路径以工程目录为准，macOS 和 Windows 也可用文件选择器。只读页使用本地内置包，不保存选择。
 3. 点「运行 PR76」或按 F5。计算时可按 Esc 取消。查看包 ID、版本、指纹和[流股表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)，选中流股 ID 查看各相流量、组成与焓。向下查看单元能量衡算，回流还显示迭代次数和验证残差。
 4. 失败时按[诊断](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/diagnostics.rs)核对可用的设备、端口、流股或组分，使用「定位到物性包」返回清单输入框。缺交互参数时保留原始错误，不从文案推断参数对。更换路径会立即清除旧结果，外部替换文件后可点「复核物性包」。修复后需重新运行。
