@@ -5,7 +5,7 @@ RadishFlow 是一个以 Rust 为计算核心的流程模拟平台。当前从稳
 ## 当前定位
 
 - Rust Core 提供本地计算。桌面端采用 `egui`，[纯 CLI](docs/reference/headless-cli.md#构建与启动) 可独立构建。两种入口共用 [rf-app](docs/architecture/app-session-ownership.md) 的文档事务、撤销重做、输入校验、运行接收、结果资格和变量读取。
-- Studio 主路径使用演示物性或限定的显热模型。[PR76 稳态计算](docs/reference/headless-cli-v17.md)已有独立内核和无界面入口。求解收敛与软件回归不能证明真实工况的准确性，适用范围及验证缺口见[热力学模型](docs/thermo/mvp-model.md)。
+- Studio 的普通流程使用演示物性或限定的显热模型。[无回路 PR76 编辑](docs/topics/studio-main-workflow.md#可编辑工程实施与验收)支持从空白流程图开始，配置物性、编辑进料与加热器、撤销和保存。编辑区尚不求解，保存后可用 [egui 只读复算](docs/topics/studio-main-workflow.md#用随附工程只读复算)或 [CLI v17](docs/reference/headless-cli-v17.md) 执行。合成样例的验证范围见[热力学模型](docs/thermo/mvp-model.md)。
 - `.NET 10` 专职适配自有 CAPE-OPEN Unit Operation PMC，当前不加载第三方模型。Rust Core 不处理 COM，跨语言边界只允许句柄、基础数值、UTF-8 字符串和 JSON。
 - [私有控制面](docs/topics/platform/control-plane-service.md)独立规划，公开构建与本地计算无需 Go。
 

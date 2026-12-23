@@ -4,7 +4,7 @@ maintenance: normative
 
 # Headless CLI v17：PR76 稳态流程
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 本文供本地脚本和集成测试作者查询 v17 请求、回执与兼容边界，不定义 Studio 能力或工程精度。通过 `schema_version: 17` 只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件（manifest + payload），调用 `rf-solver::pr76_execution` 执行无回路（`radishflow.acyclic-pr76/1`）或单撕裂回流（`radishflow.pr76-single-tear-recycle/1`）稳态计算。通用退出码、严格 JSON 校验与项目指纹约定见 [CLI 总参考](headless-cli.md)。
 
@@ -101,6 +101,7 @@ target/cli/debug/radishflow-studio --headless execute examples/automation/pr76-v
 | 保留清单，等长修改载荷中的临界温度 | `4`，`run_start_failed`，`integrity_mismatch` | `not_run`，步骤无结果 |
 | 六个显式零对中任缺一对，按新载荷重算清单 | `4`，`run_start_failed`，`invalid_data`，消息标出两个组分 | `not_run`，步骤无结果 |
 | 纯组分或二元对的温度或压力下限大于或等于上限 | 查询包退出 `2`，执行退出 `4`，均报 `run_start_failed` | 查询无结果，执行回执中为 `not_run` |
+| [一个组分缺理想气体焓模型](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)，包通过完整性校验 | 查询退出 `0`，能力不含 `pr76_enthalpy_and_ph`。执行退出 `4`，`run_start_failed`，`property_package.pr76.missing_enthalpy_model` | `failed`，保留包指纹和诊断，无流股结果 |
 | 仅组分 D 的 Cp 下限为 300 K，进料 299 K | `4`，`run_failed`，`thermo.pr76.temperature_outside_cp_domain` | `failed`，保留包指纹和诊断，无流股结果 |
 | 非零回流工况从零初值直接代入，仅给一次迭代预算 | `4`，`run_failed`，`solver.pr76_recycle.iteration_limit` | `failed`，无流股、单元结果或回流复验摘要 |
 

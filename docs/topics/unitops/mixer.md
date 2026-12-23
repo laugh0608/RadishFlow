@@ -4,7 +4,7 @@ maintenance: living
 
 # Mixer 混合器专题
 
-更新时间：2026-12-21
+更新时间：2026-12-23
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -32,7 +32,7 @@ maintenance: living
 
 ## 当前实现快照
 
-PR76 计划使用绝热混合器，按组分和焓流衡算求出口状态。显热和演示路径沿用各自模型。 见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。此路径接入 [CLI v17](../../reference/headless-cli-v17.md)，下文 Studio 交互仍限既有计划。
+PR76 计划使用绝热混合器，按组分和焓流衡算求出口状态。显热和演示路径沿用各自模型。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。四组分回流样例可核对混合器收支。当前无回路编辑入口不开放 Mixer。
 
 已完成：
 

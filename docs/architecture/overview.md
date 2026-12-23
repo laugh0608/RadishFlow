@@ -46,6 +46,10 @@ flowchart TD
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
     CLI -->|v17| PR[Studio · PR76 计划转换与受控执行]
+    UI -->|无回路 PR76 编辑| Edit[设备草稿与本机包确认]
+    Edit -->|应用| Joint[rf-ui 文档与计划联合撤销]
+    Joint -->|文档变更| Doc
+    Joint -->|保存正式输入与计划| Store
     UI -->|PR76 只读页| Review[Studio 只读会话 API]
     Review --> PR
     Review -->|运行接收| Doc
@@ -61,7 +65,7 @@ flowchart TD
     FFI --> Solver
 ```
 
-实线表示现有主要调用及数据关系，各入口只消费已支持的计划。CLI v17 与 egui 只读页使用已保存的 PR76 v4 计划，计算结果不写入工程。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](../topics/studio-main-workflow.md#接下来的事项)尚未接通。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 

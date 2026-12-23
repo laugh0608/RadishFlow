@@ -4,7 +4,7 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-22
+更新时间：2026-12-23
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -514,6 +514,8 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
+下列提交与回放描述普通文档编辑。无回路 PR76 的进料和加热器使用[整组规格事务](studio-pr76-editing.md#命令与事务)。只改热负荷时更新计划代次并记录命令，文档修订不变。定温与定负荷互换或删除带负荷设备时，同时发布文档和计划。一次撤销恢复两边的值，旧运行资格仍然失效。
+
 1. `rf-ui` 复核字段版本与冲突，生成候选命令。`rf-app` 校验流股和单元输入。
 2. `commit_input` 比较完整候选流程。有变化才推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
 3. `SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
@@ -787,13 +789,13 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合。下一步按[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)评审 CLI 与桌面如何复用 PR76 装配、计划与诊断，协议和交互各自保留。
+[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合。CLI v17 与 egui 只读会话已[共用 PR76 计划转换与执行](app-session-ownership.md#同一工程的运行职责)，协议和交互各自保留。编辑区的[预检、自动计算和诊断](../topics/studio-main-workflow.md#接下来的事项)待接入。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)跟踪原生回执与退出证据，[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪原生面板。
 
 ## 其他待细化事项
 
 - 保存失败恢复、跨平台文件选择与偏好范围见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
-- Inspector 与关注清单进料批量共用 U2 草稿和正式输入事务。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。
+- 支持批量改进料的计划中，Inspector 与关注清单共用 U2 草稿和正式输入事务。PR76 改参由设备规格页整组提交。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。
 - `AppLogFeed` 脚本导出和真实授权刷新 UI 仍待细化。
 - 画布视图与 suggestion 的目标契约见 [Canvas 交互边界](canvas-interaction-contract.md)，当前不扩展复杂 Dock、多文档或运行时插件化 UI。

@@ -258,13 +258,13 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 | 历史条目与游标 | 条目保留修订、命令和可选的前后 `Flowsheet` 快照。游标指向下一条可重做命令，记录新命令先截断可重做分支。默认空历史无需 `C: Default`。预览不移游标，`step_undo` / `step_redo` 移动并借用条目。返回独立副本的 `undo` / `redo` 才要求 `C: Clone`。容器不校验或回放快照 |
 | 正式命令与检查器提交 | 两条路径共用 [rf-app 文档提交](#文档提交边界)。工作区管理对象身份、草稿、画布失效与求解状态。保存不清历史，成功重开才替换工作区 |
 | 撤销与重做 | [输入放弃](../../crates/rf-ui/src/state/input_discard.rs)和 [Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)继续保护草稿。工作区先拦截待提交数值，`rf-app` [回放目标快照](#文档历史回放)，成功后工作区修正选中与焦点。数值待提交、缺目标快照或检查点不匹配时保持原工程。见[同代次保护](#放弃确认需要识别会话和分支) |
-| 独立历史 | 显示单位、设备、计划与输入编辑保留各自历史。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
+| 独立历史 | 显示单位、设备和字段编辑保留各自历史。普通计划单独回放，PR76 热负荷计划与文档共用操作顺序。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
 
 [外部调用回归](../../crates/rf-ui/tests/command_history.rs)覆盖原名构造、字段解构、空历史、只读预览、游标和分叉。缺少目标快照时，文档、保存状态和待接收运行不变，原回执仍可接收。[容器回归](../../crates/rf-app/tests/command_history.rs)覆盖不可克隆的载荷、返回副本及多次撤销后分叉。见[迁移前后验证](../devlogs/2026-12/2026-W51.md#2026-12-15-文档命令历史迁移)。
 
 ### 文档历史回放
 
-[Studio 分派](../../apps/radishflow-studio/src/document_history_driver.rs)沿用 [`AppState::undo_document_command` 与 `redo_document_command`](../../crates/rf-ui/src/state.rs)。工作区先拦截待提交的数值输入，再将文档对应的历史、方向与时间交给 [`FlowsheetDocument::replay_command`](../../crates/rf-app/src/command_history.rs)。`rf-ui` 以原名重导出 `DocumentHistoryDirection`。
+[Studio 分派](../../apps/radishflow-studio/src/document_history_driver.rs)沿用 [`AppState::undo_document_command` 与 `redo_document_command`](../../crates/rf-ui/src/state.rs)。工作区先拦截待提交的数值输入。PR76 先核对[联合历史](../../crates/rf-ui/src/state/pr76_edit.rs)，仅改热负荷的条目只回放计划并移动命令游标。需要回放文档时才将历史、方向与时间交给 [`FlowsheetDocument::replay_command`](../../crates/rf-app/src/command_history.rs)。`rf-ui` 以原名重导出 `DocumentHistoryDirection`。
 
 | 情形 | `rf-app` 的结果 | 工作区行为 |
 | --- | --- | --- |
@@ -346,6 +346,8 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 [运行来源](../../crates/rf-app/src/flow_origin.rs)从提交时的输入与计划取得身份，保留本次执行证据。[只读查询](../../crates/rf-app/src/result_query.rs)借用工作区历史和失败摘要，按[无界面资格判定](../reference/solve-snapshot-results.md#无界面资格判定)决定可以返回哪些内容。工作区仍负责检查具体求解方法，保管类型化结果及失败详情。历史审阅、设备与独立物料任务保持各自的身份边界。
 
 ## 接下来的事项
+
+下一项为[无回路编辑第四阶段](../topics/studio-main-workflow.md#接下来的事项)。先用无窗口用例验证缺项、就绪和错误的分流，再接入任务调度与诊断定位。沿用[运行身份和包复核边界](studio-pr76-editing.md#自动计算与失效)，分别验证暂停时撤销任务接收权、改参后旧结果失效和恢复时只提交最新输入。
 
 2026-12-20 [顺序 1 评审](../devlogs/2026-12/2026-W51.md#2026-12-20-顺序-1-收口评审与-pr76-参数校验首片)达到本阶段出口。`rf-app` 仅直接依赖 `rf-model`，纯 CLI 构建与跨入口回归通过。
 
