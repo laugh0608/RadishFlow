@@ -345,7 +345,7 @@ impl ReadyAppState {
     }
 
     pub(super) fn open_project(&mut self, project_path: PathBuf, source_label: &str) {
-        let opened = radishflow_studio::read_studio_project_for_editing(&project_path);
+        let opened = radishflow_studio::open_studio_project_for_editing(&project_path);
         self.install_opened_project(project_path, source_label, opened);
     }
 
@@ -366,17 +366,17 @@ impl ReadyAppState {
                 "Choose a v4 project containing a PR76 plan.",
             ))),
         });
-        self.install_opened_project(path, source, opened);
+        self.install_opened_project(path, source, opened.map(|project| (project, None)));
     }
 
     fn install_opened_project(
         &mut self,
         project_path: PathBuf,
         source_label: &str,
-        opened: RfResult<radishflow_studio::StudioProjectOpen>,
+        opened: RfResult<(radishflow_studio::StudioProjectOpen, Option<String>)>,
     ) {
-        let project_app = match opened {
-            Ok(radishflow_studio::StudioProjectOpen::ReadOnly(project)) => {
+        let (project_app, digest) = match opened {
+            Ok((radishflow_studio::StudioProjectOpen::ReadOnly(project), _)) => {
                 self.close_read_only_project();
                 if !matches!(
                     project.as_ref(),
@@ -405,7 +405,7 @@ impl ReadyAppState {
                 self.record_project_open_failure(source_label, &project_path, &error);
                 return;
             }
-            Ok(radishflow_studio::StudioProjectOpen::Editable(app)) => *app,
+            Ok((radishflow_studio::StudioProjectOpen::Editable(app), digest)) => (*app, digest),
         };
         let config = studio_shell_runtime_config(Some(project_path.clone()));
 
@@ -463,7 +463,8 @@ impl ReadyAppState {
                 self.home_workspace_return_available = true;
                 self.screen = StudioShellScreen::Workbench;
                 self.active_authoring_case = None;
-                if self.is_pr76_authoring() {
+                if let Some(digest) = digest {
+                    self.restore_pr76_basis(&project_path, digest);
                     self.left_sidebar_tab = StudioShellLeftSidebarTab::Palette;
                     self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
                     self.bottom_drawer_tab = StudioShellBottomDrawerTab::Messages;
@@ -581,6 +582,7 @@ impl ReadyAppState {
     }
 
     fn update_window_contents(&mut self, ctx: &egui::Context, workspace: egui::Id) {
+        self.poll_pr76_basis(ctx);
         self.reconcile_reconnect_picker();
         self.reconcile_browser_session();
         self.poll_background_runs(ctx);

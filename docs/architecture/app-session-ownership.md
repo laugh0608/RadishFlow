@@ -359,14 +359,14 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 [软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 在独立只读页选包和运行。
 
-无回路编辑工作区持有正式文档和 `FlowPlanConfiguration::Pr76`，可在未选包时保存。编辑不创建只读运行会话，旧执行路径拒绝用演示物性计算 PR76。[跨文档和计划的事务](studio-pr76-editing.md#命令与事务)与[自动计算](studio-pr76-editing.md#自动计算与失效)待实施。
+无回路编辑工作区持有正式文档和 `FlowPlanConfiguration::Pr76`，可在未选包时保存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)将包 ID 和组分作为一次文档提交。宿主持有[本地校验任务与确认状态](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)，换工程丢弃旧任务的接收权。相同包 ID 仅换内容时，重新确认不改变文档修订。编辑不创建只读运行会话，旧执行路径拒绝用演示物性计算 PR76。[跨文档和计划的事务](studio-pr76-editing.md#命令与事务)与[自动计算](studio-pr76-editing.md#自动计算与失效)待实施。
 
 #### 入口和结果归属
 
 | 位置 | 现行行为 | 共享运行要保留的边界 |
 | --- | --- | --- |
 | [CLI v17](../../apps/radishflow-studio/src/headless/v17.rs) | `load_pr76_project` 按 `FlowPlanSupport::Pr76` 读 v4。执行前核对文档 ID 和工程原始字节 SHA-256。每次按请求重读清单和数据，工程文件未固定包指纹 | 工程修订与物性包身份分开核对。CLI 保留路径解析、请求校验、退出码和 JSON，只读磁盘。不同请求不共享计算结果 |
-| [工作区打开](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs) | `read_studio_project_for_editing` 在原只读判断后用同一份 v4 原文检查计划、单元和往返一致性，支持无回路 Feed、Heater、Valve 与 Flash Drum | 仅可无损回写才进入编辑。重开不自动计算，回流和未知能力继续只读。保存准备另查目标方法与文件指纹 |
+| [工作区打开](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs) | `open_studio_project_for_editing` 返回编辑用工程和对应原文字节摘要。与 `read_studio_project_for_editing` 一样，在原只读判断后用同一份 v4 原文检查计划、单元和往返一致性，支持无回路 Feed、Heater、Valve 与 Flash Drum | 仅可无损回写才进入编辑。重开不自动计算，回流和未知能力继续只读。保存准备另查目标方法与文件指纹 |
 | [只读复算与旧入口](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) | `read_studio_project_for_review` 声明 `MixedSerialRecycle`。[存储层](../../crates/rf-store/src/project_v4/mod.rs)发现不支持 `radishflow.pr76-steady-state / 1`，返回原文与只读原因 | 保留旧消费者的只读保护。即使显式允许读取 PR76，旧桌面的[计划转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)仍以 `studio.flow_plan.pr76_unsupported_in_legacy_ui` 拒绝。单独提高读取能力无法运行 |
 | 计划与物性 | [Studio 共享入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)将无回路或单撕裂回流计划转换为 `Pr76FlowPlan`。用[本地上下文](../../crates/rf-property-package/src/pr76.rs)检查焓模型，调用[受控执行](../../crates/rf-solver/src/pr76_execution.rs) | 执行只用冻结输入，返回求解结果或带原始诊断的失败。宿主负责文件、进度和取消。CLI 使用 `UncontrolledSolve` |
 | 原桌面接收 | [后台运行](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)检查执行资格、待运行 ID 和授权。求解桥接先接收回执再核对冻结计划与结果类型。[旧路径回归](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)覆盖重开、重复接收与过期成功或失败 | 旧[求解桥接](../../apps/radishflow-studio/src/solver_bridge/execution.rs)仍接收 `LocalThermoContext`。只读会话不改写工作区、历史或草稿 |

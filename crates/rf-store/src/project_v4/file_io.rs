@@ -31,6 +31,10 @@ impl PreparedProjectV4Write {
                 == self.contents,
         )
     }
+    /// Digest of the new bytes passed to write_text_file on successful commit.
+    pub fn contents_sha256(&self) -> String {
+        sha256_hex(self.contents.as_bytes())
+    }
     pub fn target_fingerprint(&self) -> Option<&str> {
         self.target_fingerprint.as_deref()
     }

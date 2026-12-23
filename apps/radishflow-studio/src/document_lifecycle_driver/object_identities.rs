@@ -77,6 +77,9 @@ pub fn prepare_object_identity_initialization(
 }
 
 impl PreparedObjectIdentityInitialization {
+    pub fn contents_sha256(&self) -> String {
+        self.write.contents_sha256()
+    }
     pub fn path(&self) -> &Path {
         self.write.path()
     }

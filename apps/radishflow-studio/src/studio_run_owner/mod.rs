@@ -736,6 +736,10 @@ pub enum StudioBackgroundRunAction {
         access: crate::flow_actions::FlowEditAccess,
         request: crate::flow_actions::FlowActionRequest,
     },
+    EditPr76Basis {
+        access: crate::flow_actions::FlowEditAccess,
+        edit: Box<crate::flow_actions::pr76_basis::Pr76BasisEdit>,
+    },
     ConfigureMaterial {
         expected: crate::flow_actions::FlowEditContext,
         access: crate::run_actions::StudioRunAccess,

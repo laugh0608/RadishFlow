@@ -3,7 +3,7 @@ use crate::studio_gui_shell::ProjectFilePicker;
 use std::path::{Path, PathBuf};
 
 #[derive(Default)]
-pub(super) struct Selection {
+pub(in crate::studio_gui_shell) struct Selection {
     manifest: FileInput,
     payload: FileInput,
     pub(super) focus: bool,
@@ -67,13 +67,20 @@ impl FileInput {
 }
 
 impl Selection {
-    pub(super) fn complete(&self) -> bool {
+    pub(in crate::studio_gui_shell) fn complete(&self) -> bool {
         !self.manifest.entry.trim().is_empty() && !self.payload.entry.trim().is_empty()
     }
 
-    pub(super) fn paths(&self, project: &Path) -> (PathBuf, PathBuf) {
+    pub(in crate::studio_gui_shell) fn paths(&self, project: &Path) -> (PathBuf, PathBuf) {
         let base = project.parent().unwrap_or(Path::new("."));
         (self.manifest.resolve(base), self.payload.resolve(base))
+    }
+
+    pub(in crate::studio_gui_shell) fn set_paths(&mut self, manifest: &Path, payload: &Path) {
+        for (input, path) in [(&mut self.manifest, manifest), (&mut self.payload, payload)] {
+            input.entry = path.to_string_lossy().into_owned();
+            input.picked = Some(path.to_owned());
+        }
     }
 
     pub(super) fn render(
@@ -83,15 +90,32 @@ impl Selection {
         project: &Path,
         picker: &mut dyn ProjectFilePicker,
     ) -> bool {
+        self.render_fields(
+            ui,
+            l,
+            project,
+            picker,
+            tr(
+                l,
+                "相对路径从工程目录解析。更换文件会清除结果。",
+                "Paths are relative to the project folder. Changing files clears results.",
+            ),
+        )
+    }
+
+    pub(in crate::studio_gui_shell) fn render_fields(
+        &mut self,
+        ui: &mut egui::Ui,
+        l: Locale,
+        project: &Path,
+        picker: &mut dyn ProjectFilePicker,
+        hint: &str,
+    ) -> bool {
         h3::panel(ui)
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.strong(tr(l, "本地物性包", "Local property package"));
-                    ui.small(tr(
-                        l,
-                        "相对路径从工程目录解析。更换文件会清除结果。",
-                        "Paths are relative to the project folder. Changing files clears results.",
-                    ));
+                    ui.small(hint);
                 });
                 let base = project.parent().unwrap_or(Path::new("."));
                 let manifest = self.manifest.render(

@@ -20,7 +20,7 @@ use std::{
 };
 
 mod diagnostics;
-mod files;
+pub(in crate::studio_gui_shell) mod files;
 mod results;
 #[cfg(test)]
 mod tests;

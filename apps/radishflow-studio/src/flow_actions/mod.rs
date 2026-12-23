@@ -1,6 +1,7 @@
 //! Application-local formal flow edits. No IO, runtime submission or editor selection.
 //! Legacy adapters retain their contracts; this entry additionally binds the input session.
 mod exact;
+pub mod pr76_basis;
 use crate::modeling_actions::{
     MaterialConnectionTarget, MaterialPortTarget, ModelingActionError, connect_material_target,
 };

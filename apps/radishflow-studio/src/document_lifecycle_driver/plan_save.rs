@@ -194,6 +194,9 @@ pub(super) fn prepare_project_write(
 }
 
 impl PreparedFlowPlanSave {
+    pub fn contents_sha256(&self) -> String {
+        self.prepared.contents_sha256()
+    }
     pub fn support(&self) -> FlowPlanSupport {
         self.support
     }

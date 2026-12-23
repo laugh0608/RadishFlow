@@ -45,41 +45,46 @@ struct Binding {
     provenance: PackageProvenance,
 }
 
-impl Binding {
-    fn load(manifest: &Path, payload: &Path) -> PackageResult<LoadedPr76PropertyPackage> {
-        // The desktop accepts typed paths, including paths changed externally
-        // between selection and publication. Never read a device or pipe as JSON.
-        for path in [manifest, payload] {
-            let meta = path.metadata().map_err(|error| PackageLoadError {
+/// Validate an offline desktop selection before either authoring or read-only review.
+/// The local source implies the store's no-lease manifest contract.
+pub fn load_local_pr76_package(
+    manifest: &Path,
+    payload: &Path,
+) -> PackageResult<LoadedPr76PropertyPackage> {
+    // The desktop accepts typed paths, including paths changed externally
+    // between selection and publication. Never read a device or pipe as JSON.
+    for path in [manifest, payload] {
+        let meta = path.metadata().map_err(|error| PackageLoadError {
+            kind: PackageFailureKind::ResourceUnavailable,
+            package_id: None,
+            source: RfError::invalid_input(format!("{}: {error}", path.display())),
+        })?;
+        if !meta.is_file() {
+            return Err(PackageLoadError {
                 kind: PackageFailureKind::ResourceUnavailable,
                 package_id: None,
-                source: RfError::invalid_input(format!("{}: {error}", path.display())),
-            })?;
-            if !meta.is_file() {
-                return Err(PackageLoadError {
-                    kind: PackageFailureKind::ResourceUnavailable,
-                    package_id: None,
-                    source: RfError::invalid_input(format!(
-                        "PR76 review requires a regular file: {}",
-                        path.display()
-                    )),
-                });
-            }
-        }
-        let loaded = load_pr76_property_package_files(manifest, payload, SystemTime::now())?;
-        // The review is offline and has no commercial entitlement provider.
-        if loaded.manifest().source != PropertyPackageSource::LocalBundled {
-            return Err(PackageLoadError {
-                kind: PackageFailureKind::UnsupportedSource,
-                package_id: Some(loaded.manifest().package_id.clone()),
-                source: RfError::invalid_input("PR76 review requires a local bundled package"),
+                source: RfError::invalid_input(format!(
+                    "PR76 review requires a regular file: {}",
+                    path.display()
+                )),
             });
         }
-        Ok(loaded)
     }
+    let loaded = load_pr76_property_package_files(manifest, payload, SystemTime::now())?;
+    // The review is offline and has no commercial entitlement provider.
+    if loaded.manifest().source != PropertyPackageSource::LocalBundled {
+        return Err(PackageLoadError {
+            kind: PackageFailureKind::UnsupportedSource,
+            package_id: Some(loaded.manifest().package_id.clone()),
+            source: RfError::invalid_input("PR76 review requires a local bundled package"),
+        });
+    }
+    Ok(loaded)
+}
 
+impl Binding {
     fn verify(&self) -> PackageResult<()> {
-        let loaded = Self::load(&self.manifest, &self.payload)?;
+        let loaded = load_local_pr76_package(&self.manifest, &self.payload)?;
         if loaded.provenance() != &self.provenance || loaded.descriptor() != &self.descriptor {
             return Err(PackageLoadError {
                 kind: PackageFailureKind::MetadataMismatch,
@@ -190,7 +195,7 @@ impl Pr76ReviewSession {
     /// go to the worker. Loading errors do not leave an older result current.
     pub fn prepare(&mut self, manifest: &Path, payload: &Path) -> PackageResult<Pr76ReviewJob> {
         self.clear_package();
-        let package = Binding::load(manifest, payload)?;
+        let package = load_local_pr76_package(manifest, payload)?;
         self.binding = Some(Binding {
             manifest: manifest.to_owned(),
             payload: payload.to_owned(),

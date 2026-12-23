@@ -238,6 +238,7 @@ impl ReadyAppState {
     pub(super) fn replace_background_host(&mut self, host: StudioGuiPlatformHost) {
         self.background_action(Action::Detach);
         self.platform_host = host;
+        self.pr76_basis = Default::default();
         self.run_diagnostic_navigation = None;
         self.execution_trace = Default::default();
         self.flow_path = Default::default();

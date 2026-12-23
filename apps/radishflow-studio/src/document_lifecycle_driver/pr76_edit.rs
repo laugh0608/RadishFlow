@@ -13,18 +13,25 @@ const SUPPORT: FlowPlanSupport = FlowPlanSupport::Pr76;
 /// Try editing an acyclic PR76 project using the same bytes as the review
 /// loader. Keep the original read-only object for every unsupported project.
 pub fn read_studio_project_for_editing(path: &Path) -> RfResult<StudioProjectOpen> {
+    Ok(open_for_editing(path)?.0)
+}
+
+/// Return the fingerprint of the same bytes that populated a PR76 editor.
+/// Other projects never participate in local property-package restoration.
+pub fn open_for_editing(path: &Path) -> RfResult<(StudioProjectOpen, Option<String>)> {
     let opened = read_studio_project_for_review(path)?;
     let StudioProjectOpen::ReadOnly(review) = &opened else {
-        return Ok(opened);
+        return Ok((opened, None));
     };
     let StudioReadOnlyProject::V4(original) = review.as_ref() else {
-        return Ok(opened);
+        return Ok((opened, None));
     };
     let parsed = project_v4::parse_with_support(original.original_json(), SUPPORT)?;
     if let Some(app) = editable_pr76(&parsed, path)? {
-        return Ok(StudioProjectOpen::Editable(Box::new(app)));
+        let sha256 = rf_store::sha256_hex(original.original_json().as_bytes());
+        return Ok((StudioProjectOpen::Editable(Box::new(app)), Some(sha256)));
     }
-    Ok(opened)
+    Ok((opened, None))
 }
 
 fn editable_pr76(parsed: &ProjectV4Read, path: &Path) -> RfResult<Option<AppState>> {

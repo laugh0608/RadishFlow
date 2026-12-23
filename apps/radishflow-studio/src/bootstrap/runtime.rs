@@ -629,6 +629,16 @@ impl BootstrapSession {
                     ..Default::default()
                 });
             }
+            StudioBackgroundRunAction::EditPr76Basis { access, edit } => {
+                let changed = edit.commit(&mut self.app_state, access, SystemTime::now())?;
+                if changed {
+                    self.refresh_local_canvas_suggestions();
+                }
+                return Ok(crate::StudioBackgroundRunReply {
+                    changed,
+                    ..Default::default()
+                });
+            }
             StudioBackgroundRunAction::ConfigureMaterial {
                 expected,
                 access,
@@ -751,6 +761,7 @@ impl BootstrapSession {
             | StudioBackgroundRunAction::ConfigureFlowPlan { .. }
             | StudioBackgroundRunAction::FlowPlanDraft { .. }
             | StudioBackgroundRunAction::EditFlow { .. }
+            | StudioBackgroundRunAction::EditPr76Basis { .. }
             | StudioBackgroundRunAction::Install(_)
             | StudioBackgroundRunAction::ConfigureMaterial { .. }
             | StudioBackgroundRunAction::RunMaterial { .. } => unreachable!(),

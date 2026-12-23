@@ -58,6 +58,7 @@ impl ReadyAppState {
             .count();
         ui.group(|ui| {
             ui.strong(locale::tr(locale, "PR76 · 待补全", "PR76 · Incomplete"));
+            ui.small(self.pr76_basis.status(locale));
             ui.small(locale::tr(
                 locale,
                 "可先搭图，随时保存。",
@@ -80,46 +81,5 @@ impl ReadyAppState {
                 self.screen = StudioShellScreen::Property;
             }
         });
-    }
-
-    pub(super) fn render_pr76_basis(&mut self, ui: &mut egui::Ui) {
-        let locale = self.locale;
-        ui.heading(locale::tr(
-            locale,
-            "物性与组分 · PR76",
-            "Property basis · PR76",
-        ));
-        let flow = &self.platform_host.document().flowsheet;
-        ui.label(locale::tr(
-            locale,
-            "无回路稳态 · 编辑工作区未绑定物性包",
-            "Acyclic steady state · no package bound for editing",
-        ));
-        if let Some(id) = flow.property_package_id() {
-            ui.label(format!(
-                "{}  {id}",
-                locale::tr(locale, "工程声明的包", "Package declared by the project")
-            ));
-        }
-        for component in flow.components.values() {
-            ui.label(format!("{}  ·  {}", component.name, component.id.as_str()));
-        }
-        if flow.components.is_empty() {
-            ui.label(locale::tr(
-                locale,
-                "尚未配置组分",
-                "No components configured",
-            ));
-        }
-        ui.separator();
-        ui.label(locale::tr(locale,
-            "可先连接进料、加热器、阀和闪蒸罐并保存。已配置的工程可通过「文件 → PR76 只读复算」选包运行。",
-            "Place and connect Feed, Heater, Valve and Flash Drum, then save. To run a configured file, choose File → PR76 read-only review."));
-        if ui
-            .button(locale::tr(locale, "返回流程图", "Back to flowsheet"))
-            .clicked()
-        {
-            self.enter_flowsheet_modeling_from_property();
-        }
     }
 }

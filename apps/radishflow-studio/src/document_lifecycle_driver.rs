@@ -5,7 +5,9 @@ mod object_identities;
 mod plan_save;
 mod pr76_edit;
 pub(crate) use plan_save::prepare_studio_flow_plan_save;
-pub use pr76_edit::read_studio_project_for_editing;
+pub use pr76_edit::{
+    open_for_editing as open_studio_project_for_editing, read_studio_project_for_editing,
+};
 #[cfg(test)]
 mod watch_list_tests;
 pub use flow_plan::StudioReadOnlyProject;

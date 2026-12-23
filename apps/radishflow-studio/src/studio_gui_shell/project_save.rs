@@ -242,6 +242,14 @@ impl ReadyAppState {
             return false;
         };
         let save_as = !self.is_current_project_path(&path);
+        let digest = match &command {
+            StudioDocumentLifecycleCommand::SavePreparedFlowPlan { prepared, .. }
+                if self.is_pr76_authoring() =>
+            {
+                Some(prepared.contents_sha256())
+            }
+            _ => None,
+        };
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::DocumentLifecycle(command),
@@ -263,6 +271,9 @@ impl ReadyAppState {
                     detail: format!("Saved revision {revision} to {}. 未提交输入 {pending} 项；草稿未写入文件。", path.display()),
                 }));
                 self.persist_saved_canvas_layout(save_as);
+                if let Some(digest) = digest {
+                    self.pr76_project_saved(&path, digest);
+                }
                 true
             }
             Err(error) => {

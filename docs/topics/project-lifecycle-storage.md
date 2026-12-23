@@ -32,7 +32,7 @@ maintenance: living
 | --- | --- | --- |
 | v4 计划与单元 | 已有 v4、Splitter、分块、联立、EO、混合或单气相显热计划 | [QS1–QS4](#qs1-c-项目-v42026-10-31已实现)及[显热](unitops/heater-cooler.md#rust-core-单相显热规格)按实际能力读取，CLI 版本查[协议表](../reference/headless-cli.md#版本与兼容边界) |
 | v4 身份与关联 | 显式启用[对象创建身份](variable-browser/identity-storage.md)，[关注清单](variable-browser/watch-list.md#v4-存储与兼容)依赖该身份；[H3 流程关联](#h3-流程关联-v4-存储)绑定实际流股 | 首次加入能力即使外层仍为 v4 也须按升级规则确认。清单和关联随工程保存，重开不恢复正式计算结果 |
-| v4 PR76 | `radishflow.pr76-steady-state` v1 标识无回路或单撕裂回流计划，执行使用本地 PR76 v2 包 | [CLI v17](../reference/headless-cli-v17.md)只读磁盘，v16 查询只读元数据，v3 先拒绝 v4。egui [编辑入口](../architecture/studio-pr76-editing.md#工程读写与兼容)可保存无回路计划和未完成的图。回流、未支持的单元或必需能力只读。选包运行仍用[只读会话](../architecture/app-session-ownership.md#只读会话与结果有效期)，不写入包绑定或结果 |
+| v4 PR76 | `radishflow.pr76-steady-state` v1 标识无回路或单撕裂回流计划，执行使用本地 PR76 v2 包 | [CLI v17](../reference/headless-cli-v17.md)只读磁盘，v16 查询只读元数据，v3 先拒绝 v4。egui [编辑入口](../architecture/studio-pr76-editing.md#工程读写与兼容)可保存无回路计划、未完成的图、包 ID 和组分。回流、未支持的单元或必需能力只读。选包运行仍用[只读会话](../architecture/app-session-ownership.md#只读会话与结果有效期)，不写入包绑定或结果 |
 | v3 | 已有 v3、工程输入非空，或[显示设置](units/unit-sets-and-persistence.md)无法投影到旧格式，且无 v4 条件 | [v3 工程区](../reference/project-v3-engineering.md)按能力解码，旧 inspect / run 拒绝 |
 | v1 / v2 | 其余普通新建或旧工程沿用 v2 写入器 | v1 读取保留原件，保存升级按确认流程执行 |
 
@@ -212,7 +212,7 @@ macOS 已验暂停时创建暂存文件失败，保留关闭确认、保存基�
 - 项目语义：`*.rfproj.json`。
 - 布局 sidecar：`<project>.rfstudio-layout.json`。
 - 最近项目：Studio shell preferences。
-- [PR76 可编辑工程的本机选包记录](../architecture/studio-pr76-editing.md#本机选包与重新确认)为设计项。与最近项目、布局和工程正文分开，换机重新确认，v4 不新增字段。
+- [PR76 可编辑工程的本机选包记录](../architecture/studio-pr76-editing.md#本机选包与重新确认)独立于工程、布局与偏好。另存按新路径登记，旧记录保留。换机或内容变化需重新确认。
 - 授权缓存、派生包缓存和 token 不进入项目文件。
 
 ### 命令与接口
