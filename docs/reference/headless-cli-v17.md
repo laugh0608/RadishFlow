@@ -4,7 +4,7 @@ maintenance: normative
 
 # Headless CLI v17：PR76 稳态流程
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 本文供本地脚本和集成测试作者查询 v17 请求、回执与兼容边界，不定义 Studio 能力或工程精度。通过 `schema_version: 17` 只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件（manifest + payload），调用 `rf-solver::pr76_execution` 执行无回路（`radishflow.acyclic-pr76/1`）或单撕裂回流（`radishflow.pr76-single-tear-recycle/1`）稳态计算。通用退出码、严格 JSON 校验与项目指纹约定见 [CLI 总参考](headless-cli.md)。
 
@@ -91,6 +91,8 @@ target/cli/debug/radishflow-studio --headless execute examples/automation/pr76-v
 二元和[四组分合成包](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)均覆盖无回路和单撕裂回流。测试在临时目录内准备 v4 工程和 v2 包，逐次比对进程运行前后的目录项和文件字节。
 
 [进程测试](../../apps/radishflow-studio/tests/headless_cli/v17.rs)直接使用查询回执中的两项字段。将同一请求改指另一工程时，即使两项都不同，也先报 `different_document`。同一工程只改标题，流程修订不变，原文件摘要仍会失效并报 `project_conflict`。两次均在工程检查阶段退出，`steps` 和 `queries` 为空。核对目标后重新查询，用新回执执行。此保护不授予磁盘写权限，也不覆盖物性包本身的完整性校验。
+
+[Studio 新建工程复算](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)还覆盖只改加热器热负荷的情形。热负荷写在计划中，文档 ID 和 `flow_revision` 可以相同。每次保存或另存后均应查询实际要执行的文件。35 kW 改为 40 kW 后提交旧摘要、撤销后提交 40 kW 的摘要，均返回 `project_conflict`，退出码为 2。
 
 ### 四组分包的核对与失败阶段
 

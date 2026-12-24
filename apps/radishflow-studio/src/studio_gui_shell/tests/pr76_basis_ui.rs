@@ -35,14 +35,21 @@ impl ProjectFilePicker for PackagePicker {
 }
 
 fn fixture() -> PropertyPackageCacheRoot {
+    let dir = package_files();
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json"),
+        dir.path().join("acyclic.rfproj.json"),
+    )
+    .unwrap();
+    dir
+}
+
+fn package_files() -> PropertyPackageCacheRoot {
     let dir = PropertyPackageCacheRoot::temporary("pr76-basis-ui").unwrap();
     let source =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation/pr76-v17-synthetic");
-    for name in [
-        "full-manifest.json",
-        "full-payload.json",
-        "acyclic.rfproj.json",
-    ] {
+    for name in ["full-manifest.json", "full-payload.json"] {
         fs::copy(source.join(name), dir.path().join(name)).unwrap();
     }
     dir
@@ -385,7 +392,7 @@ fn regaining_focus_rechecks_content_even_when_the_id_and_version_match() {
 
 pub(super) fn blank_with_package_picker() -> (PropertyPackageCacheRoot, ReadyAppState, egui::Context)
 {
-    let dir = fixture();
+    let dir = package_files();
     let mut session = Session::new(dir.path());
     session.app.create_pr76_project();
     (dir, session.app, session.ctx)

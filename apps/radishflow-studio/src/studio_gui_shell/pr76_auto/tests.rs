@@ -347,4 +347,11 @@ fn pending_canvas_edit_defers_start_until_cancelled() {
     s.verify(35_000.0);
 }
 
+impl Controller {
+    pub(in crate::studio_gui_shell) fn accepted_run(&self) -> (usize, Option<&Outcome>) {
+        (self.starts, self.result.as_ref())
+    }
+}
+
+mod recovery;
 mod ui;

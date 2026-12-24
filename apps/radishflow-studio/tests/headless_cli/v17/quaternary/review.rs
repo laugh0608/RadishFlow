@@ -44,10 +44,9 @@ fn run(session: &mut Pr76ReviewSession, f: &Fixture) {
     assert_eq!(session.result().unwrap().run_id, id);
 }
 
-// Apply the same JSON number round trip as the subprocess reply.
-fn wire(value: Value) -> Value {
-    serde_json::from_slice(&serde_json::to_vec(&value).unwrap()).unwrap()
-}
+#[path = "../../../support/pr76_snapshot.rs"]
+mod pr76_snapshot;
+use pr76_snapshot::wire;
 
 pub(super) fn assert_same_run(f: &Fixture, file: &str, reply: &Value) {
     let before = inventory(&f.root);
@@ -70,59 +69,7 @@ pub(super) fn assert_same_run(f: &Fixture, file: &str, reply: &Value) {
         package["payload_fingerprint"],
         provenance.payload_fingerprint
     );
-    let (streams, steps) = match session.result().unwrap().outcome.as_ref().unwrap() {
-        Outcome::Acyclic(s) => {
-            assert!(flow.get("recycle").is_none());
-            (&s.streams, &s.steps)
-        }
-        Outcome::Recycle(r) => {
-            assert_eq!(flow["recycle"]["iterations"], r.trace.len());
-            (&r.streams, &r.final_units)
-        }
-        Outcome::Cancelled => panic!("cancelled run published"),
-    };
-    assert_eq!(flow["streams"].as_object().unwrap().len(), streams.len());
-    for (id, stream) in streams {
-        let actual = &flow["streams"][id.as_str()];
-        assert_eq!(actual["temperature_k"], wire(json!(stream.temperature_k)));
-        assert_eq!(actual["pressure_pa"], wire(json!(stream.pressure_pa)));
-        assert_eq!(
-            actual["total_molar_flow_mol_s"],
-            wire(json!(stream.total_molar_flow_mol_s))
-        );
-        assert_eq!(
-            actual["overall_mole_fractions"],
-            wire(json!(stream.overall_mole_fractions))
-        );
-        let phases = actual["phases"].as_array().unwrap();
-        assert_eq!(phases.len(), stream.phases.len());
-        for (phase, expected) in phases.iter().zip(&stream.phases) {
-            assert_eq!(
-                phase,
-                &wire(json!({
-                    "label": expected.label.as_str(),
-                    "phase_fraction": expected.phase_fraction,
-                    "mole_fractions": expected.mole_fractions,
-                    "molar_enthalpy_j_per_mol": expected.molar_enthalpy_j_per_mol,
-                }))
-            );
-        }
-    }
-    let actual = flow["steps"].as_array().unwrap();
-    assert_eq!(actual.len(), steps.len());
-    for (step, expected) in actual.iter().zip(steps) {
-        assert_eq!(step["unit_id"], expected.unit_id.as_str());
-        let balance = expected.energy_balance.as_ref().map(|b| {
-            json!({
-                "inlet_enthalpy_flow_w": b.inlet_enthalpy_flow_w,
-                "outlet_enthalpy_flow_w": b.outlet_enthalpy_flow_w,
-                "heat_duty_w": b.heat_duty_w,
-                "residual_w": b.residual_w,
-                "scaled_residual": b.scaled_residual,
-            })
-        });
-        assert_eq!(step["energy_balance"], wire(json!(balance)));
-    }
+    pr76_snapshot::assert_snapshot(flow, session.result().unwrap().outcome.as_ref().unwrap());
     assert_eq!(inventory(&f.root), before);
 }
 
