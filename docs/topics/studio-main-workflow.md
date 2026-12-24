@@ -219,15 +219,16 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 
 #### 接下来的事项
 
-**第四阶段已经通过合成回归。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分待补全与阻断错误。[后台运行](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)覆盖取消、恢复最新值和旧回执失效。[egui 离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)覆盖缺项定位、回车应用、单次计算、结果失效及错误导航。运行资格见[自动计算与失效](../architecture/studio-pr76-editing.md#自动计算与失效)。
+**第四阶段通过合成回归。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验证取消、恢复最新值与拒绝旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验证定位、回车应用、单次计算、失效与纠错。
 
-**第五阶段已通过[离屏和独立进程对照](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区同一工程复算)。**
+**第五阶段已通过离屏和独立进程对照。**
 
 - [x] 按[同一工程对照](#新建工程与-cli-v17-对照)复算三份新保存件，核对端口、组分与收支。
 - [x] 覆盖正文写入失败、布局旁文件失败、未应用草稿和缺包重开。分别检查工程、历史、选包与结果资格。
 - [x] macOS 实窗已验选包、缺项定位、保存重开、暂停改参、撤销和纠错。
 - [x] [实窗复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [ ] 实窗补验空白建图和运行中取消。
+- [ ] 按[单屏工作台评审安排](../architecture/studio-ui-topic-plan.md#接下来的事项)对照 E-101 改参与 S-04 定位。粗稿未接入产品。
 
 #### 完整工作流验收范围
 

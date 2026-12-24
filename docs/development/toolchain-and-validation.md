@@ -20,6 +20,14 @@ maintenance: normative
 - PR 选择与聚合由 `xtask` 维护。`dev` 按整个 merge-base 差异路由；稳定主线和手动 Release 仍完整验证。具体范围见 [ADR 0001](../adr/0001-branch-and-pr-governance.md)。不缓存验证结论、不增加自动重试或跨 revision 接续。
 - 测试数量不能代替成本和覆盖分析；先量化慢用例、fixture 与跨层断言的职责，再收敛确实冗余的组合。领域边界、存储恢复、互操作及真实进程契约不因瘦身而删除。
 
+## 单文件体量门禁
+
+[体量脚本](../../.radish-size/check.sh)按文件类别检查行数、UTF-8 字节数、最长单行字节数和非空行平均字节数。平均值在至少 20 个非空行时参与检查。新增文件须满足适用的预算，已有文件仍超限的指标不得比父版本增加。采用基线和参考工程豁免见[仓库策略](../../.radish-size/policy.tsv)。
+
+- 提交前用 `bash .radish-size/check.sh --staged` 核对暂存内容。启用 [Git 钩子](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)后，提交与推送前分别检查暂存区和待推提交。
+- [PR 工作流](../../.github/workflows/pr-check.yml)用 `bash .radish-size/check.sh --range <base> <head>` 逐笔检查策略采用基线之后的新增提交。合并前修小最终版本不能消除中间提交的超限。
+- 这项检查独立于 Markdown 字符数、二进制资产策略和 `check-repo`。文档要同时满足各自适用的限制。
+
 ## Rust 工具链与锁定依赖
 
 - `Cargo.toml` 的 workspace `rust-version` 声明仓库选择支持的最低 Rust 版本；它不是对“理论上最老能编译的版本”的探测结果。未在候选低版本运行完整验证前，不下调声明或承诺兼容。

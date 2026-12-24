@@ -4,21 +4,22 @@ maintenance: living
 
 # 结果审阅、诊断与恢复
 
-更新时间：2026-12-21
+更新时间：2026-12-24
 
-> 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
+迭代顺序见[当前状态](../status/current.md)。
 
 ## 用途
 
-用途：定义当前求解结果、结果表、模块结果、状态汇总、诊断和 recovery action 的同源审阅边界。
-读者：负责 `SolveSnapshot`、Result Inspector、Module Results、Run Panel 诊断和结果相关 UI 的开发者、用户、AI / Agent。
-不包含：完整报表系统、跨快照历史报表、模板导出、打印、批量导出和完整后处理平台。
+统一求解结果、表格、状态与诊断的审阅依据。
+供结果与诊断功能维护者和使用者核对。
+完整报表与后处理平台另议。
 
 ## 专题目标
 
-- 流程结果只从 `FlowResultView::Current` 读取 `FlowResultRecord` 数值。`rf-app` 核对会话、文档、修订、正式输入身份及执行计划。过期时仅提供状态和可用来源。
-- stream / unit 定位、模块结果、底部结果表和状态汇总使用同一套 snapshot / review summary / command 口径。
-- 诊断和 recovery action 指向可修复对象，不用 UI 私有状态掩盖真实失败。
+- 通用快照只从 `FlowResultView::Current` 读取 `FlowResultRecord`。`rf-app` 核对会话、文档、修订、输入和计划。过期仅留状态与来源。
+- 流股与单元定位、模块结果、底表和汇总共用快照与命令。
+- 诊断指向可修复对象，不掩盖失败。
+- [无回路 PR76 编辑区](../architecture/studio-pr76-editing.md#自动计算与失效)单独接收 `Outcome`。输入、计划或物性绑定变化时撤下旧结果，通用快照不代填。
 
 ## 子专题关系
 
@@ -47,7 +48,7 @@ maintenance: living
 
 - 完整报表、模板、打印、批量导出和跨快照报表仍未进入范围。
 - 结果审阅 smoke 主要覆盖当前轻量路径，没有做完整后处理验收。
-- 默认“结果”页与 Runtime 区域共用当前结果复制 / 导出入口；macOS 原生导出已实窗验证，Windows 保留实现、待原生复验；Linux 文件选择器尚未接入，明确提示暂不支持，仍可复制文本。
+- 通用结果页与 Runtime 共用当前结果复制 / 导出入口；macOS 原生导出已实窗验证，Windows 保留实现、待原生复验；Linux 文件选择器尚未接入，明确提示暂不支持，仍可复制文本。
 
 ## 用户路径
 

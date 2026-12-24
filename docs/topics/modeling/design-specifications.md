@@ -14,7 +14,7 @@ statusNote: DS0 已有 QS3 离线交互稿与 CLI v10 对照，待评审。正�
 
 ## 先用同一工程走通操作
 
-**[打开 DS0 离线交互稿](../../architecture/designs/reviews/2026-12-24-ds0/ds0.html)** · [预览图、情景与验证记录](../../architecture/designs/reviews/2026-12-24-ds0/README.md)。默认打开已配置目标的工程。也可选「从正向结果带入」，只带入产品、出口和组分，另填目标。以下交互待评审。
+**[打开 DS0 离线交互稿](../../architecture/designs/reviews/2026-12-24-ds0/ds0.html)** · [预览图、情景与验证记录](../../architecture/designs/reviews/2026-12-24-ds0/README.md)。默认打开已配置目标的工程。也可选「从正向结果带入」，只带入产品、出口和组分，另填目标。[单屏工作台粗稿 02](../../architecture/designs/reviews/2026-12-24-studio-workbench-02/README.md)演示从正向工程创建反算草稿，不涉及移除既有正式反算计划。方向与布局已认可，具体交互和采纳资格待评审。
 
 使用[双进料交叉回流](../../../examples/flowsheets/fixed-tp-cross-recycle-binary-hydrocarbon.rfproj.json)和[已配置组成目标的工程](../../../examples/flowsheets/fixed-tp-product-composition-binary-hydrocarbon.rfproj.json)做首轮评审。固定温压和另一分流比例 β = 0.25，指定产品 B 的甲烷摩尔分率为 35 mol%，反求 α = 0.5。[解析解](../flowsheet-modeling-and-solve.md#由产品组成反求分流比例)给出独立核对依据。
 
