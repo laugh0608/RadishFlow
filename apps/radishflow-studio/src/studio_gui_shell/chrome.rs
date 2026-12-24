@@ -87,7 +87,7 @@ impl ReadyAppState {
             if self.screen == StudioShellScreen::Results && !self.is_pr76_authoring() {
                 self.render_result_output_actions(ui, window);
             }
-            if self.screen != StudioShellScreen::Equipment {
+            if self.screen != StudioShellScreen::Equipment && !self.is_pr76_authoring() {
                 self.render_run_draft_notice(ui, window.runtime.latest_solve_snapshot.is_some());
                 self.render_failure_recovery_action(ui, window);
             }
@@ -157,12 +157,13 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         toolbar: &radishflow_studio::StudioGuiWindowContextToolbarModel,
     ) {
+        let pr76 = self.screen == StudioShellScreen::Workbench && self.is_pr76_authoring();
         ui.horizontal_wrapped(|ui| {
             ui.small(
                 egui::RichText::new(self.locale.runtime_label(toolbar.title).as_ref()).strong(),
             );
             for section in &toolbar.sections {
-                if section.items.is_empty() {
+                if section.items.is_empty() || (pr76 && section.title == "Run") {
                     continue;
                 }
                 if context_toolbar_section_is_top_bar_summary_only(toolbar.title, section.title) {
@@ -173,20 +174,42 @@ impl ReadyAppState {
                     egui::RichText::new(self.locale.runtime_label(section.title).as_ref())
                         .color(egui::Color32::from_rgb(92, 104, 117)),
                 );
+                let summary_only = (pr76 && section.title == "Review")
+                    || context_toolbar_item_status_is_top_bar_summary_only(
+                        toolbar.title,
+                        section.title,
+                    );
                 for item in &section.items {
-                    self.render_context_toolbar_item(ui, toolbar.title, section.title, item);
+                    if pr76
+                        && matches!(
+                            item.target,
+                            StudioGuiWindowContextToolbarItemTarget::ResultsTable
+                        )
+                    {
+                        self.render_pr76_results_button(
+                            ui,
+                            locale::tr(self.locale, "流程结果表", "Flow results table"),
+                        );
+                    } else {
+                        self.render_context_toolbar_item(ui, item, !summary_only);
+                    }
                 }
             }
+            if pr76 {
+                ui.separator();
+                self.render_pr76_review_counts(ui);
+            }
         });
-        self.render_context_toolbar_statuses(ui, toolbar);
+        if !pr76 {
+            self.render_context_toolbar_statuses(ui, toolbar);
+        }
     }
 
     fn render_context_toolbar_item(
         &mut self,
         ui: &mut egui::Ui,
-        toolbar_title: &str,
-        section_title: &str,
         item: &radishflow_studio::StudioGuiWindowContextToolbarItemModel,
+        show_status: bool,
     ) {
         let label = self.locale.runtime_label(
             self.background_command_label(item.command_id.as_deref().unwrap_or(""), &item.label),
@@ -239,9 +262,7 @@ impl ReadyAppState {
                 }
             }
         }
-        if let Some(status_label) = item.status_label.as_deref()
-            && !context_toolbar_item_status_is_top_bar_summary_only(toolbar_title, section_title)
-        {
+        if show_status && let Some(status_label) = item.status_label.as_deref() {
             render_status_chip(
                 ui,
                 self.locale.runtime_label(status_label).as_ref(),
@@ -716,17 +737,6 @@ impl ReadyAppState {
         self.render_project_objects_section(ui, window, document);
         ui.add_space(8.0);
 
-        self.render_project_section_header(
-            ui,
-            match self.locale {
-                StudioShellLocale::En => "Review status",
-                StudioShellLocale::ZhCn => "审阅状态",
-            },
-            match self.locale {
-                StudioShellLocale::En => "Results and diagnostics read the current run state.",
-                StudioShellLocale::ZhCn => "结果和诊断只读消费当前运行状态。",
-            },
-        );
         self.render_project_review_section(ui, window);
     }
 
@@ -828,43 +838,6 @@ impl ReadyAppState {
         {
             self.render_project_object_button(ui, item);
         }
-    }
-
-    fn render_project_review_section(&self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
-        self.render_project_tree_row(
-            ui,
-            self.locale.text(ShellText::Results),
-            "",
-            Some(
-                window
-                    .runtime
-                    .latest_solve_snapshot
-                    .as_ref()
-                    .map(|snapshot| snapshot.stream_count)
-                    .unwrap_or(0),
-            ),
-        );
-        self.render_project_tree_row(
-            ui,
-            self.locale.text(ShellText::Diagnostics),
-            "",
-            Some(
-                window
-                    .runtime
-                    .latest_solve_snapshot
-                    .as_ref()
-                    .map(|snapshot| snapshot.diagnostic_count)
-                    .or_else(|| {
-                        window.runtime.latest_failure.as_ref().and_then(|failure| {
-                            failure
-                                .diagnostic_detail
-                                .as_ref()
-                                .map(|detail| detail.diagnostic_count)
-                        })
-                    })
-                    .unwrap_or(0),
-            ),
-        );
     }
 
     fn render_project_section_header(&self, ui: &mut egui::Ui, title: &str, detail: &str) {

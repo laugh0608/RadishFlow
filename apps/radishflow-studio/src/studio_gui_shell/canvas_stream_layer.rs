@@ -319,6 +319,7 @@ impl CanvasStreamColoring<'_> {
         locale: StudioShellLocale,
         streams: &[radishflow_studio::StudioGuiCanvasStreamLineViewModel],
         selected: Option<&radishflow_studio::StudioGuiCanvasStreamLineViewModel>,
+        pr76_editor: bool,
         recorded_flow_run_number: impl FnOnce(&FlowRunId) -> Option<u64>,
     ) {
         ui.add_space(4.0);
@@ -348,6 +349,11 @@ impl CanvasStreamColoring<'_> {
                 render_wrapped_small(
                     ui,
                     match status {
+                        ResultStatus::Missing if pr76_editor => localized(
+                            locale,
+                            "此图层尚未接入 PR76 着色，保留连接方向。",
+                            "PR76 coloring is unavailable in this layer. Showing connection direction.",
+                        ),
                         ResultStatus::Stale => localized(
                             locale,
                             "结果已过期，保留连接方向。",

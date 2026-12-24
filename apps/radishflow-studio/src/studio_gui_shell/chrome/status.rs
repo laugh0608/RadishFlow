@@ -2,6 +2,70 @@ use super::*;
 use rf_ui::flow_plan::FlowPlanConfiguration;
 
 impl ReadyAppState {
+    pub(super) fn render_project_review_section(
+        &self,
+        ui: &mut egui::Ui,
+        window: &StudioGuiWindowModel,
+    ) {
+        let pr76 = self.is_pr76_authoring();
+        let detail = if pr76 {
+            locale::tr(
+                self.locale,
+                "当前 PR76 计算，不计未应用的输入。",
+                "Current PR76 run, excluding pending edits.",
+            )
+        } else {
+            locale::tr(
+                self.locale,
+                "结果和诊断只读消费当前运行状态。",
+                "Results and diagnostics read the current run state.",
+            )
+        };
+        self.render_project_section_header(
+            ui,
+            locale::tr(self.locale, "审阅状态", "Review status"),
+            detail,
+        );
+        if pr76 {
+            self.render_pr76_review_counts(ui);
+            return;
+        }
+        self.render_project_tree_row(
+            ui,
+            self.locale.text(ShellText::Results),
+            "",
+            Some(
+                window
+                    .runtime
+                    .latest_solve_snapshot
+                    .as_ref()
+                    .map(|snapshot| snapshot.stream_count)
+                    .unwrap_or(0),
+            ),
+        );
+        self.render_project_tree_row(
+            ui,
+            self.locale.text(ShellText::Diagnostics),
+            "",
+            Some(
+                window
+                    .runtime
+                    .latest_solve_snapshot
+                    .as_ref()
+                    .map(|snapshot| snapshot.diagnostic_count)
+                    .or_else(|| {
+                        window.runtime.latest_failure.as_ref().and_then(|failure| {
+                            failure
+                                .diagnostic_detail
+                                .as_ref()
+                                .map(|detail| detail.diagnostic_count)
+                        })
+                    })
+                    .unwrap_or(0),
+            ),
+        );
+    }
+
     pub(super) fn render_context_toolbar_statuses(
         &self,
         ui: &mut egui::Ui,

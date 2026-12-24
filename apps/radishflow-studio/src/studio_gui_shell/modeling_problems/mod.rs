@@ -714,14 +714,36 @@ impl ReadyAppState {
     }
 
     fn render_draft_menu(&mut self, ui: &mut egui::Ui, keys: &[String]) {
+        let specs = if self.is_pr76_authoring() {
+            self.pr76_specs.pending_count()
+        } else {
+            0
+        };
         ui.menu_button(
-            format!("{} · {}", tr(self.locale, "草稿", "Drafts"), keys.len()),
+            format!(
+                "{} · {}",
+                tr(self.locale, "草稿", "Drafts"),
+                keys.len() + specs
+            ),
             |ui| {
                 ui.label(tr(
                     self.locale,
                     "草稿未参与检查；定位保留输入。",
                     "Drafts are not checked; navigation preserves edits.",
                 ));
+                if specs > 0 {
+                    let units: Vec<_> = self.pr76_specs.pending_units().cloned().collect();
+                    for unit in units {
+                        let label = format!(
+                            "{} · {unit}",
+                            tr(self.locale, "设备规格", "Unit specification")
+                        );
+                        if self.render_input_link(ui, Some(SpecificationTarget::Unit(unit)), &label)
+                        {
+                            ui.close_menu();
+                        }
+                    }
+                }
                 for (key, label) in keys.iter().zip(self.describe_affected_inputs(keys)) {
                     if self.render_draft_link(ui, key, &label) {
                         ui.close_menu();
@@ -732,7 +754,16 @@ impl ReadyAppState {
     }
 
     fn render_draft_link(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {
-        let target = draft_target(key).filter(|t| t.exists(self.platform_host.document()));
+        self.render_input_link(ui, draft_target(key), label)
+    }
+
+    fn render_input_link(
+        &mut self,
+        ui: &mut egui::Ui,
+        target: Option<SpecificationTarget>,
+        label: &str,
+    ) -> bool {
+        let target = target.filter(|t| t.exists(self.platform_host.document()));
         let button = ui.add_enabled(target.is_some(), egui::Button::new(label).wrap());
         let button = button.on_hover_ui(|ui| {
             if let Some(target) = &target {
@@ -762,6 +793,7 @@ impl ReadyAppState {
         if self.browser_expanded() {
             self.close_variable_browser();
         }
+        self.pr76_specs.close_detail();
         self.modeling_problems.clear_destination();
         self.modeling_problems.pending_focus = Some(target);
         true

@@ -3,6 +3,12 @@ use locale::tr;
 use project_read_only::pr76::{diagnostics, results};
 
 impl Controller {
+    // The editor reports one current blocker. Incomplete inputs and solver
+    // information messages are not failures.
+    fn has_blocker(&self, binding_failed: bool) -> bool {
+        binding_failed || self.failure.is_some() || self.issue.as_ref().is_some_and(|i| i.blocking)
+    }
+
     fn status(&self, l: StudioShellLocale, binding_failed: bool) -> &'static str {
         if self.busy() {
             if self.acceptance.pending().is_none() {
@@ -10,10 +16,7 @@ impl Controller {
             } else {
                 tr(l, "正在计算", "Running")
             }
-        } else if binding_failed
-            || self.failure.is_some()
-            || self.issue.as_ref().is_some_and(|i| i.blocking)
-        {
+        } else if self.has_blocker(binding_failed) {
             tr(l, "计算受阻", "Blocked")
         } else if self.issue.is_some() {
             tr(l, "待补全", "Incomplete")
@@ -38,6 +41,30 @@ impl ReadyAppState {
             self.pr76_auto
                 .status(l, self.pr76_basis.binding_failure().is_some())
         )
+    }
+
+    pub(in crate::studio_gui_shell) fn render_pr76_review_counts(&self, ui: &mut egui::Ui) {
+        let streams = match &self.pr76_auto.result {
+            Some(Outcome::Acyclic(snapshot)) => snapshot.streams.len(),
+            _ => 0,
+        };
+        let blocked = self
+            .pr76_auto
+            .has_blocker(self.pr76_basis.binding_failure().is_some());
+        let results = tr(self.locale, "结果流股", "Result streams");
+        let issues = tr(self.locale, "阻断问题", "Blocking issues");
+        ui.label(format!("{results} · {streams}"));
+        ui.label(format!("{issues} · {}", usize::from(blocked)));
+    }
+
+    pub(in crate::studio_gui_shell) fn render_pr76_results_button(
+        &mut self,
+        ui: &mut egui::Ui,
+        label: &str,
+    ) {
+        if self.pr76_auto.result.is_some() && ui.button(label).clicked() {
+            self.screen = StudioShellScreen::Results;
+        }
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_controls(&mut self, ui: &mut egui::Ui) {
@@ -65,13 +92,8 @@ impl ReadyAppState {
                     self.pr76_auto.resume();
                 }
             }
-            if self.pr76_auto.result.is_some()
-                && self.screen != StudioShellScreen::Results
-                && ui
-                    .button(tr(l, "查看流程结果", "View flow results"))
-                    .clicked()
-            {
-                self.screen = StudioShellScreen::Results;
+            if self.screen != StudioShellScreen::Results {
+                self.render_pr76_results_button(ui, tr(l, "查看流程结果", "View flow results"));
             }
         });
         if self.pr76_auto.mode == Mode::Review {

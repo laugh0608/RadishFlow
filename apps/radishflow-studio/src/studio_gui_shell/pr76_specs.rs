@@ -57,12 +57,18 @@ impl Editor {
             .filter(|(_, d)| d.form.dirty())
             .map(|(id, d)| (id, &d.form))
     }
+    pub(super) fn pending_units(&self) -> impl Iterator<Item = &UnitId> {
+        self.pending().map(|(id, _)| id)
+    }
+    pub(super) fn close_detail(&mut self) {
+        self.detail = None;
+    }
     pub(super) fn pending_count(&self) -> usize {
         self.pending().count()
     }
     pub(super) fn pending_names(&self) -> String {
-        self.pending()
-            .map(|(id, _)| id.as_str())
+        self.pending_units()
+            .map(UnitId::as_str)
             .collect::<Vec<_>>()
             .join(", ")
     }
@@ -138,14 +144,14 @@ impl ReadyAppState {
             .pr76_spec_owner(&InspectorTarget::Unit(id.clone()))
             .is_none()
         {
-            self.pr76_specs.detail = None;
+            self.pr76_specs.close_detail();
             return false;
         }
         if ui
             .button(tr(self.locale, "返回流程图", "Back to flowsheet"))
             .clicked()
         {
-            self.pr76_specs.detail = None;
+            self.pr76_specs.close_detail();
             return false;
         }
         ui.separator();

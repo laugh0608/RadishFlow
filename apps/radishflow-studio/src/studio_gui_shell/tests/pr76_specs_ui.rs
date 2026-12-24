@@ -449,4 +449,58 @@ fn selecting_components_later_keeps_unsubmitted_feed_values_and_adds_blank_rows(
     );
 }
 
+#[test]
+fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
+    use radishflow_studio::{
+        inspector_draft_discard_command_id, inspector_draft_update_command_id,
+    };
+    let mut session = Session::new();
+    let original = session.app.platform_host.document().clone();
+    session.select("u-heater");
+    session.replace("热负荷", "40000");
+    session.select("u-feed");
+    session.replace("温度", "331");
+    session.replace("压力", "4990000");
+    session.click("详细编辑");
+    let field = "unit:u-flash:outlet_pressure_pa";
+    assert_eq!(session.app.pr76_specs.pending_count(), 2);
+    session.select("u-flash");
+    session
+        .app
+        .dispatch_inspector_field_draft_update(inspector_draft_update_command_id(field), "1e-");
+    assert_eq!(session.app.window_save_state().pending_input_count, 3);
+    session.click("草稿 · 3");
+    let items = labels(&session.frame(vec![]));
+    for unit in ["u-feed", "u-heater"] {
+        assert_eq!(
+            items.matches(&format!("设备规格 · {unit}")).count(),
+            1,
+            "{items}"
+        );
+    }
+    session.click("设备规格 · u-heater");
+    let editor = session.frame(vec![]);
+    assert_eq!(input(&editor, "热负荷").1.value(), Some("40000"));
+    assert!(!labels(&editor).contains("返回流程图"));
+    assert_eq!(session.app.platform_host.document(), &original);
+    session.heater(None, Some(35_000.0));
+    session.click("放弃更改");
+    session.select("u-flash");
+    session
+        .app
+        .dispatch_inspector_field_draft_discard(inspector_draft_discard_command_id(field));
+    session.click("草稿 · 1");
+    session.click("设备规格 · u-feed");
+    let feed = session.frame(vec![]);
+    assert_eq!(input(&feed, "温度").1.value(), Some("331"));
+    assert_eq!(input(&feed, "压力").1.value(), Some("4990000"));
+    session.click("应用");
+    let after = labels(&session.frame(vec![]));
+    assert!(
+        after.contains("草稿 · 0") && !after.contains("规格待应用"),
+        "{after}"
+    );
+    assert_eq!(session.app.window_save_state().pending_input_count, 0);
+}
+
 mod replay;

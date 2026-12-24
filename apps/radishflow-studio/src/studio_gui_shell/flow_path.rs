@@ -400,7 +400,7 @@ impl ReadyAppState {
         if let FlowPathReading::Current {
             amount,
             revision,
-            run_id,
+            ref run_id,
         } = reading
         {
             let displayed = rf_ui::format_quantity(amount, quantity, unit)
@@ -461,7 +461,18 @@ impl ReadyAppState {
         } else {
             ui.horizontal_wrapped(actions);
         }
-        if let Some(reason) = unavailable {
+        if self.is_pr76_authoring()
+            && matches!(reading, FlowPathReading::Unavailable(ResultStatus::Missing))
+        {
+            render_wrapped_small(
+                ui,
+                text(
+                    locale,
+                    "PR76 路径仅显示连接方向，流量请查阅流程结果。",
+                    "PR76 paths show connection direction only. See flow results for rates.",
+                ),
+            );
+        } else if let Some(reason) = unavailable {
             render_wrapped_small(ui, reason);
         }
         self.render_flow_path_return_notice(ui);

@@ -163,7 +163,9 @@ impl ReadyAppState {
                     notice_color(rf_ui::RunPanelNoticeLevel::Warning),
                 );
             }
-            if let Some(status) = view.run_status.as_ref() {
+            if !self.is_pr76_authoring()
+                && let Some(status) = view.run_status.as_ref()
+            {
                 render_canvas_chip(
                     ui,
                     self.locale.runtime_label(status.status_label).as_ref(),
@@ -427,7 +429,14 @@ impl ReadyAppState {
             ui.small(
                 egui::RichText::new(self.locale.runtime_label(legend.title).as_ref()).strong(),
             );
+            let pr76 = self.is_pr76_authoring();
             for item in &legend.items {
+                if pr76
+                    && (item.kind_label == "Run"
+                        || (item.kind_label == "Attention" && item.swatch_label == "neutral"))
+                {
+                    continue;
+                }
                 let color = canvas_legend_swatch_color(item.swatch_label);
                 let label = compact_canvas_legend_item_label(item, self.locale);
                 render_canvas_chip_with_hover(ui, &label, color, &item.detail);
@@ -476,9 +485,14 @@ impl ReadyAppState {
         let layer_legend = stream_coloring.as_ref().map(|layer| {
             ui.scope(|ui| {
                 ui.set_max_width(canvas_width);
-                layer.render_legend(ui, self.locale, stream_lines, flow_path, |run_id| {
-                    self.recorded_flow_run_number(run_id)
-                });
+                layer.render_legend(
+                    ui,
+                    self.locale,
+                    stream_lines,
+                    flow_path,
+                    self.is_pr76_authoring(),
+                    |run_id| self.recorded_flow_run_number(run_id),
+                );
             })
             .response
             .rect
@@ -1631,14 +1645,8 @@ fn truncate_canvas_label(value: &str, max_chars: usize) -> String {
 fn compact_canvas_material_line_count(count: usize, locale: StudioShellLocale) -> String {
     match locale {
         StudioShellLocale::ZhCn => format!("{count} 条物料线"),
-        StudioShellLocale::En => {
-            let label = if count == 1 {
-                "material line"
-            } else {
-                "material lines"
-            };
-            format!("{count} {label}")
-        }
+        StudioShellLocale::En if count == 1 => "1 material line".into(),
+        StudioShellLocale::En => format!("{count} material lines"),
     }
 }
 
@@ -1646,32 +1654,19 @@ fn compact_canvas_legend_item_label(
     item: &radishflow_studio::StudioGuiCanvasLegendItemViewModel,
     locale: StudioShellLocale,
 ) -> String {
-    match item.kind_label {
-        "Run" => match locale {
-            StudioShellLocale::ZhCn => format!("运行: {}", locale.runtime_label(&item.label)),
-            StudioShellLocale::En => format!("Run: {}", item.label),
-        },
-        "Attention" => locale.runtime_label(&item.label).into_owned(),
-        "Ports" => {
-            let port_count = item.label.split_whitespace().next().unwrap_or(&item.label);
-            match locale {
-                StudioShellLocale::ZhCn => format!("端口: {port_count}"),
-                StudioShellLocale::En => format!("Ports: {port_count}"),
-            }
-        }
-        "Streams" => {
-            let stream_count = item.label.split_whitespace().next().unwrap_or(&item.label);
-            match locale {
-                StudioShellLocale::ZhCn => format!("流股: {stream_count}"),
-                StudioShellLocale::En => format!("Streams: {stream_count}"),
-            }
-        }
-        "Edit" => locale.runtime_label(&item.label).into_owned(),
-        "Suggestion" => match locale {
-            StudioShellLocale::ZhCn => format!("建议: {}", locale.runtime_label(&item.label)),
-            StudioShellLocale::En => format!("Suggestion: {}", item.label),
-        },
-        _ => format!("{}: {}", item.kind_label, item.label),
+    let title = match item.kind_label {
+        "Run" => locale::tr(locale, "运行", "Run"),
+        "Suggestion" => locale::tr(locale, "建议", "Suggestion"),
+        "Ports" => locale::tr(locale, "端口", "Ports"),
+        "Streams" => locale::tr(locale, "流股", "Streams"),
+        "Attention" | "Edit" => return locale.runtime_label(&item.label).into_owned(),
+        _ => return format!("{}: {}", item.kind_label, item.label),
+    };
+    if matches!(item.kind_label, "Ports" | "Streams") {
+        let count = item.label.split_whitespace().next().unwrap_or(&item.label);
+        format!("{title}: {count}")
+    } else {
+        format!("{title}: {}", locale.runtime_label(&item.label))
     }
 }
 
