@@ -4,7 +4,7 @@ maintenance: living
 
 # Valve 阀门专题
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -32,7 +32,7 @@ maintenance: living
 
 ## 当前实现快照
 
-PR76 阀门校验出口压力为正且不高于入口。正流量时以入口摩尔焓做 PH 等焓节流，零流量走独立分支。该模型不提供 Cv 选型。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路工程](../studio-main-workflow.md#可编辑工程实施与验收)可编辑并保存阀出口压力。编辑区暂不求解。
+PR76 阀门校验出口压力为正且不高于入口。正流量时以入口摩尔焓做 PH 等焓节流，零流量走独立分支。该模型不提供 Cv 选型。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路工程](../studio-main-workflow.md#可编辑工程实施与验收)可编辑并保存阀出口压力。未填时沿用入口压力。自动计算前检查已填的压力。
 
 已完成：
 

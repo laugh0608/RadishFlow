@@ -57,7 +57,7 @@ impl ReadyAppState {
             .filter(|port| port.stream_id.is_none())
             .count();
         ui.group(|ui| {
-            ui.strong(locale::tr(locale, "PR76 · 待补全", "PR76 · Incomplete"));
+            ui.strong(self.pr76_run_status());
             ui.small(self.pr76_basis.status(locale));
             if self.pr76_specs.pending_count() > 0 {
                 ui.label(format!(

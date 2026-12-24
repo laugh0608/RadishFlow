@@ -171,6 +171,9 @@ impl ReadyAppState {
         match host {
             Ok(platform_host) => {
                 self.replace_background_host(platform_host);
+                if self.is_pr76_authoring() {
+                    self.pr76_auto.resume();
+                }
                 self.close_read_only_project();
                 self.modeling_problems
                     .replace_document(self.platform_host.document());
@@ -555,6 +558,8 @@ impl ReadyAppState {
             node.set_role(egui::accesskit::Role::GenericContainer)
         });
         ctx.with_accessibility_parent(workspace, || self.update_window_contents(ctx, workspace));
+        // Apply edits, session changes and pause requests before settling any reply.
+        self.finish_pr76_frame(ctx);
     }
 
     fn confirmation_owns_accesskit_input(&self) -> bool {
@@ -569,6 +574,7 @@ impl ReadyAppState {
 
     fn update_window_contents(&mut self, ctx: &egui::Context, workspace: egui::Id) {
         self.poll_pr76_basis(ctx);
+        self.sync_pr76_inputs();
         self.reconcile_reconnect_picker();
         self.reconcile_browser_session();
         self.poll_background_runs(ctx);

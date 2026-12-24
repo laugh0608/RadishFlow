@@ -297,27 +297,40 @@ impl Pr76ReviewJob {
     /// Run on a host-selected thread. The callback observes solver checkpoints.
     /// Associate queued notifications with run_id and ignore superseded IDs.
     pub fn execute(self, on_progress: impl FnMut(WorkspaceSolveProgress)) -> Pr76ReviewCompletion {
-        let mut control = ReviewControl {
-            cancel: self.cancel,
+        let outcome = execute_snapshot(
+            &self.document.flowsheet,
+            &self.plan,
+            self.package,
+            self.cancel,
             on_progress,
-        };
-        let outcome = if control.cancel.load(Ordering::Acquire) {
-            Ok(Pr76FlowExecutionOutcome::Cancelled)
-        } else if let Err(error) = self.package.check_available(SystemTime::now()) {
-            Err(Pr76RunFailure::Package(error))
-        } else {
-            pr76::execute(
-                &self.document.flowsheet,
-                &self.plan,
-                self.package,
-                &mut control,
-            )
-        };
+        );
         Pr76ReviewCompletion {
             ticket: self.ticket,
             outcome,
         }
     }
+}
+
+/// Both desktop surfaces execute a frozen model. Session tickets and the
+/// permission to publish stay with the surface that owns the task.
+pub fn execute_snapshot(
+    flowsheet: &rf_model::Flowsheet,
+    plan: &Pr76FlowPlan,
+    package: LoadedPr76PropertyPackage,
+    cancel: Arc<AtomicBool>,
+    on_progress: impl FnMut(WorkspaceSolveProgress),
+) -> Result<Pr76FlowExecutionOutcome, Pr76RunFailure> {
+    let mut control = ReviewControl {
+        cancel,
+        on_progress,
+    };
+    if control.cancel.load(Ordering::Acquire) {
+        return Ok(Pr76FlowExecutionOutcome::Cancelled);
+    }
+    package
+        .check_available(SystemTime::now())
+        .map_err(Pr76RunFailure::Package)?;
+    pr76::execute(flowsheet, plan, package, &mut control)
 }
 
 struct ReviewControl<F> {

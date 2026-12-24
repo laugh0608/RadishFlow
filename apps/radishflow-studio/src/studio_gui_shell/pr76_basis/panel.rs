@@ -59,8 +59,8 @@ impl ReadyAppState {
                 ui.separator();
                 ui.small(tr(
                     l,
-                    "本页只应用工程输入。要计算已配置的工程，请保存后选择「文件 → PR76 只读复算」。",
-                    "Save the project, then choose File → PR76 read-only review to run it.",
+                    "校验文件不会启动计算。确认并应用后，请回到流程图查看缺项、计算状态与结果。",
+                    "Validating files does not start a run. After applying, return to the flowsheet for missing inputs, run status and results.",
                 ));
             });
     }

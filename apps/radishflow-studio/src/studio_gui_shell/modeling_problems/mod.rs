@@ -745,21 +745,29 @@ impl ReadyAppState {
         });
         if button.clicked()
             && let Some(target) = target
-            && self.open_specification_target(&target)
+            && self.focus_input_target(target)
         {
             Self::consume_link_activation(ui);
-            if self.browser_expanded() {
-                self.close_variable_browser();
-            }
-            // A draft needs focus once, without a return link to the problems list.
-            self.modeling_problems.clear_destination();
-            self.modeling_problems.pending_focus = Some(target);
             return true;
         }
         false
     }
 
-    fn consume_link_activation(ui: &mut egui::Ui) {
+    /// A draft or authoring hint needs one focus transfer without a return
+    /// link to the general problems list.
+    pub(super) fn focus_input_target(&mut self, target: SpecificationTarget) -> bool {
+        if !self.open_specification_target(&target) {
+            return false;
+        }
+        if self.browser_expanded() {
+            self.close_variable_browser();
+        }
+        self.modeling_problems.clear_destination();
+        self.modeling_problems.pending_focus = Some(target);
+        true
+    }
+
+    pub(super) fn consume_link_activation(ui: &mut egui::Ui) {
         // The input receiving focus must not also process the activation key.
         ui.input_mut(|input| {
             input.consume_key(egui::Modifiers::NONE, egui::Key::Enter);

@@ -4,7 +4,7 @@ maintenance: living
 
 # Flash Drum 闪蒸罐专题
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -34,7 +34,7 @@ maintenance: living
 
 ## 当前实现快照
 
-PR76 闪蒸罐要求显式出口压力。指定出口温度时按固定 TP 闪蒸，未指定时走绝热压力规格。仍为一汽一液两个出口，不涉及第二液相。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路工程](../studio-main-workflow.md#可编辑工程实施与验收)可先放置闪蒸罐并保存未完成的连接。缺少压力时的自动预检与定位待接入。
+PR76 闪蒸罐要求显式出口压力。指定出口温度时按固定 TP 闪蒸，未指定时走绝热压力规格。仍为一汽一液两个出口，不涉及第二液相。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路工程](../studio-main-workflow.md#可编辑工程实施与验收)可先放置闪蒸罐并保存未完成的连接。缺少出口压力时，点击底部缺项可定位到压力框，补齐并应用后再按运行方式调度。
 
 已完成：
 

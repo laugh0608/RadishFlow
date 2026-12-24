@@ -4,7 +4,7 @@ maintenance: living
 
 # 流程图建模与求解闭环
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 > 迭代与优先级见[当前状态](../status/current.md)。
 
@@ -53,7 +53,7 @@ maintenance: living
 
 2026-09-16 确认后续 [规格分析与建模辅助](modeling-assistance-and-specifications.md) 复用本专题的 readiness、连接诊断与正式命令。就绪、规格完整性、结构自由度和数值诊断分层，未分析不返回伪零自由度。[设备工程](equipment-design-and-rating.md) 只读引用与实际回写流程分别处理；影响出口 / 压降的采纳经正式重算，不能把一次单向回填视为收敛。
 
-[PR76 共享执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已供 CLI v17 和 egui 只读页使用。无回路编辑区的预检、自动计算与控制按[桌面专题](studio-main-workflow.md#接下来的事项)推进。普通无回路的暂停、单步与停点只适用于[已支持的路径](runtime-messages/run-control-and-watch-conditions.md)。
+[PR76 共享执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)已供 CLI v17、egui 只读页和[无回路编辑区](../architecture/studio-pr76-editing.md#自动计算与失效)使用。编辑区暂停会撤销接收权并请求取消，恢复后按最新输入调度。普通无回路的暂停、单步与停点只适用于[已支持的路径](runtime-messages/run-control-and-watch-conditions.md)。
 
 ## 计算任务与求解策略
 

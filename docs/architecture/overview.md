@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 ## 用途
 
@@ -21,7 +21,7 @@ maintenance: living
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销和保存](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划通过只读页执行。Tauri 2 原型未实现 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。Tauri 2 原型未实现 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -54,6 +54,9 @@ flowchart TD
     Edit -->|应用| Joint[rf-ui 文档与计划联合撤销]
     Joint -->|文档变更| Doc
     Joint -->|保存正式输入与计划| Store
+    Joint -->|无回路正式输入| Auto[编辑区预检与自动调度]
+    Auto --> PR
+    Auto -->|运行接收| Doc
     UI -->|PR76 只读页| Review[Studio 只读会话 API]
     Review --> PR
     BaseLib[规划 · D3 四种轻烃基础库] -.->|公开包与真实工程| PR
@@ -70,7 +73,7 @@ flowchart TD
     FFI --> Solver
 ```
 
-实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](../topics/studio-main-workflow.md#接下来的事项)尚未接通。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为规划交付或后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](studio-pr76-editing.md#自动计算与失效)使用已应用的输入和本机确认的包，无须先保存。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为规划交付或后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 

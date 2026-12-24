@@ -36,8 +36,8 @@ impl ReadyAppState {
                 level: ProjectOpenNoticeLevel::Info,
                 title: locale::tr(self.locale, "PR76 · 编辑中", "PR76 · Editing").into(),
                 detail: locale::tr(self.locale,
-                    "可搭建进料、加热器、阀和闪蒸罐。计算已配置的工程请使用「文件 → PR76 只读复算」。",
-                    "Place Feed, Heater, Valve or Flash Drum. Use File → PR76 read-only review to run a configured project.").into(),
+                    "支持进料、加热器、阀和闪蒸罐。请在 PR76 计算栏查看缺项或恢复自动计算。",
+                    "Place Feed, Heater, Valve or Flash Drum. Check missing inputs or resume in the PR76 controls.").into(),
             });
             return;
         }

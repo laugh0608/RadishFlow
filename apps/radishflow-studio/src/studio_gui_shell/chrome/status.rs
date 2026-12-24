@@ -39,6 +39,22 @@ impl ReadyAppState {
                 ui.horizontal_wrapped(|ui| {
                     self.render_modeling_draft_access(ui);
                     ui.separator();
+                    if self.is_pr76_authoring() {
+                        ui.label(self.pr76_run_status());
+                        ui.separator();
+                        render_status_label(
+                            ui,
+                            unit_settings::project_units_label(
+                                self.locale,
+                                window
+                                    .runtime
+                                    .workspace_document
+                                    .presentation
+                                    .display_units(),
+                            ),
+                        );
+                        return;
+                    }
                     let run =
                         egui::RichText::new(self.locale.runtime_label("Run").as_ref()).strong();
                     if let Some(metric) = window

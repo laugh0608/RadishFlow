@@ -4,7 +4,7 @@ maintenance: living
 
 # Heater / Cooler 换热器专题
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -32,7 +32,7 @@ maintenance: living
 
 ## 当前实现快照
 
-PR76 中 Heater 与 Cooler 共用计算实现，使用指定出口温度或热负荷（W）规格。热负荷路径按焓目标求解，区别于下文的单气相显热模型。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路编辑](../../architecture/studio-pr76-editing.md#命令与事务)只开放 Heater。定温写单元参数，定负荷写计划。0 W 是已指定的负荷，选择「未指定」再应用才清空热规格。切换和删除带负荷设备均可一步撤销。
+PR76 中 Heater 与 Cooler 共用计算实现，使用指定出口温度或热负荷（W）规格。热负荷路径按焓目标求解，区别于下文的单气相显热模型。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路编辑](../../architecture/studio-pr76-editing.md#命令与事务)只开放 Heater。自动计算前检查热规格。定温写单元参数，定负荷写计划。0 W 是已指定的负荷，选择「未指定」再应用才清空热规格。切换和删除带负荷设备均可一步撤销。
 
 已完成：
 

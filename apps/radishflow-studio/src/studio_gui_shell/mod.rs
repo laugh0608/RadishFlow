@@ -56,6 +56,7 @@ mod modeling_recommendations;
 mod numeric_input;
 mod panels;
 mod pr76_authoring;
+mod pr76_auto;
 mod pr76_basis;
 mod pr76_specs;
 mod project_close;
@@ -158,6 +159,7 @@ struct ReadyAppState {
     h3_flow_run: radishflow_studio::WorkspaceRunOwner,
     pr76_basis: pr76_basis::Basis,
     pr76_specs: pr76_specs::Editor,
+    pr76_auto: pr76_auto::Controller,
     pr76_run: Option<project_read_only::pr76::Worker>,
     pending_run_exit: Option<background_run::PendingRunExit>,
     run_log_origin: Option<RunLogOrigin>,
@@ -546,6 +548,7 @@ impl ReadyAppState {
             h3_flow_run: radishflow_studio::WorkspaceRunOwner::new(),
             pr76_basis: Default::default(),
             pr76_specs: Default::default(),
+            pr76_auto: Default::default(),
             pr76_run: None,
             pending_run_exit: None,
             run_log_origin: None,

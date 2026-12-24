@@ -17,7 +17,9 @@ impl ReadyAppState {
                 ui.heading(window.header.title);
                 ui.separator();
                 render_wrapped_small(ui, &window.runtime.workspace_document.title);
-                if self.screen != StudioShellScreen::Equipment {
+                if self.is_pr76_authoring() && self.screen != StudioShellScreen::Equipment {
+                    ui.strong(self.pr76_run_status());
+                } else if self.screen != StudioShellScreen::Equipment {
                     render_status_chip(
                         ui,
                         self.locale
@@ -71,6 +73,9 @@ impl ReadyAppState {
             let context_toolbar = match self.screen {
                 StudioShellScreen::Property => Some(&window.property_context_toolbar),
                 StudioShellScreen::Workbench => Some(&window.flowsheet_context_toolbar),
+                StudioShellScreen::Run | StudioShellScreen::Results if self.is_pr76_authoring() => {
+                    None
+                }
                 StudioShellScreen::Run => Some(&window.run_context_toolbar),
                 StudioShellScreen::Results => Some(&window.result_context_toolbar),
                 StudioShellScreen::Home | StudioShellScreen::Equipment => None,
@@ -79,7 +84,7 @@ impl ReadyAppState {
                 ui.separator();
                 self.render_context_toolbar(ui, context_toolbar);
             }
-            if self.screen == StudioShellScreen::Results {
+            if self.screen == StudioShellScreen::Results && !self.is_pr76_authoring() {
                 self.render_result_output_actions(ui, window);
             }
             if self.screen != StudioShellScreen::Equipment {
@@ -1346,6 +1351,12 @@ impl ReadyAppState {
     }
 
     fn render_bottom_workbench(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
+        if self.is_pr76_authoring() {
+            egui::ScrollArea::vertical()
+                .id_salt("pr76-run-summary")
+                .show(ui, |ui| self.render_pr76_run_summary(ui));
+            return;
+        }
         let available_width = ui.available_width();
         if matches!(
             self.bottom_drawer_tab,
@@ -1750,6 +1761,12 @@ impl ReadyAppState {
                             RunDiagnosticSurface::MaterialBalance,
                         );
                     });
+                return;
+            }
+            if self.is_pr76_authoring() && self.screen == StudioShellScreen::Results {
+                egui::ScrollArea::both()
+                    .id_salt("pr76-results")
+                    .show(ui, |ui| self.render_pr76_results(ui));
                 return;
             }
             if self.screen == StudioShellScreen::Results

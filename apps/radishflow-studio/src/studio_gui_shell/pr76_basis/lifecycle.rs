@@ -91,13 +91,10 @@ impl ReadyAppState {
     }
 
     pub(super) fn remember_pr76(&mut self) {
+        self.check_pr76_declaration();
         let (Some(saved), Some(active)) = (&self.pr76_basis.saved, &self.pr76_basis.active) else {
             return;
         };
-        if active.expired() || !active.matches_document(self) {
-            self.pr76_basis.invalidate();
-            return;
-        }
         if self
             .platform_host
             .modeling_inputs()
@@ -138,6 +135,7 @@ impl ReadyAppState {
         });
         self.pr76_basis = Basis {
             saved,
+            applied: self.pr76_basis.applied,
             cache_error: error,
             ..Default::default()
         };
@@ -159,7 +157,7 @@ impl ReadyAppState {
         &mut self,
         purpose: Purpose,
         files: Files,
-        result: Result<Package, String>,
+        result: Result<Package, LoadFailure>,
     ) {
         // Revoke an old confirmation even when a new validation of the same
         // files fails. An unrelated, unsuccessful selection leaves it intact.
@@ -167,9 +165,6 @@ impl ReadyAppState {
         let replaced = old.is_some_and(
             |p| !matches!(&result, Ok(new) if new.identity == p.identity && !new.expired()),
         );
-        if replaced {
-            self.pr76_basis.invalidate();
-        }
         let package = match result {
             Ok(p) if !p.expired() => p,
             other => {
@@ -181,11 +176,17 @@ impl ReadyAppState {
                 {
                     self.pr76_basis.candidate = None;
                 }
-                self.pr76_basis.notice = Some(
-                    other
-                        .err()
-                        .unwrap_or_else(|| "property_package.expired".into()),
-                );
+                let failure = other.err().unwrap_or_else(|| {
+                    LoadFailure::Invalid(PackageFailureKind::Expired.diagnostic_code().into())
+                });
+                if replaced
+                    || (matches!(purpose, Purpose::Restore(_))
+                        && matches!(failure, LoadFailure::Invalid(_)))
+                {
+                    self.pr76_basis.reject_binding(failure.message());
+                } else {
+                    self.pr76_basis.notice = Some(failure.message());
+                }
                 return;
             }
         };
@@ -194,12 +195,17 @@ impl ReadyAppState {
             "文件内容已变化，请核对新旧物性包并重新确认。",
             "Files changed. Review the new package before confirming again.",
         );
+        if replaced {
+            self.pr76_basis.reject_binding(format!(
+                "{} · {changed}",
+                PackageFailureKind::MetadataMismatch.diagnostic_code()
+            ));
+        }
         match purpose {
             Purpose::Restore(expected)
                 if package.identity == expected && package.matches_document(self) =>
             {
-                self.pr76_basis.previous = None;
-                self.pr76_basis.active = Some(package);
+                self.pr76_basis.confirm(package);
             }
             Purpose::Recheck if !replaced => {
                 if self.pr76_basis.active.is_some() {
@@ -271,13 +277,13 @@ impl ReadyAppState {
                     self.pr76_basis.notice = Some(error.to_string());
                     return;
                 }
-                self.pr76_basis.previous = None;
                 self.pr76_basis.candidate = None;
                 // Keep approved paths stable when Save As moves the base for new relative inputs.
                 self.pr76_basis
                     .inputs
                     .set_paths(&package.files.manifest, &package.files.payload);
-                self.pr76_basis.active = Some(package);
+                self.pr76_basis.confirm(package);
+                self.pr76_basis.applied = true;
                 self.pr76_basis.notice = Some(
                     tr(
                         self.locale,

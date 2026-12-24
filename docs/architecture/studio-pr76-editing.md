@@ -1,22 +1,22 @@
 ---
 maintenance: living
 status: partial
-statusNote: 建图、保存重开、本机选包、组分、进料和加热器规格与联合撤销已有离屏及磁盘回归。自动计算待实施。
+statusNote: 无回路建图、选包、改参、联合撤销、自动计算与诊断已有离屏和磁盘回归。新保存件与 CLI v17 对照、编辑区实窗待验。
 ---
 
 # Studio 无回路 PR76 可编辑工程方案
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 供 Studio、应用层、存储和测试开发者评审[软件主线第二步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)。用[四组分合成工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)贯通空白建模、改参、撤销、保存重开与复算。实施状态和验收归 [Studio 主路径](../topics/studio-main-workflow.md#可编辑工程实施与验收)。已验收的[只读复算](../topics/studio-main-workflow.md#用随附工程只读复算)继续可用。
 
 **已确认**　新建直达空白流程图，左侧引导配置物性，允许先搭图。未完成显示「待补全」，可以保存，自动模式下补齐后计算。本机记住物性包路径和指纹，换机或内容变化须重新确认。沿用工程 v4。
 
-**实施范围**　无回路 PR76 已接入新建、搭图、保存重开、本机选包、组分配置、进料整组应用、加热器规格切换和联合撤销。下文同时描述后续设计，运行仍限于独立只读页。保留原有演示、显热、回流只读和 CLI v17 行为，不修改热力学、包格式或依赖。回流编辑、跨机分发物性数据、结果持久化、跨会话恢复文本草稿和客户端迁移另行评审。
+**实施范围**　无回路 PR76 已接入新建、搭图、保存重开、本机选包、组分配置、进料整组应用、加热器规格切换、联合撤销、自动计算和诊断。运行结果仅在当前会话内展示。保留原有演示、显热、回流只读和 CLI v17 行为，不修改热力学、包格式或依赖。回流编辑、跨机分发物性数据、结果持久化、跨会话恢复文本草稿和客户端迁移另行评审。
 
 ## 从空白画布到重开复算
 
-1. 新建直接进入[流程图](studio-ui-topic-plan.md#四组分工作台-r0-讨论稿)。顶部显示「自动 · 待补全」，左侧列出物性、进料、连接和设备规格。点缺项定位对象或字段，不弹出强制向导。未选包也可放置设备、连线、命名和保存。
+1. 新建直接进入[流程图](studio-ui-topic-plan.md#四组分工作台-r0-讨论稿)。顶部显示「自动 · 待补全」，左侧引导选包并显示未连接端口数。点底部缺项定位对象或字段，不弹出强制向导。未选包也可放置设备、连线、命名和保存。
 2. 先放 Feed、Heater、Valve 和 Flash，接好前两段就保存。重开后保留已接端口和已应用值，显示「查阅中 · 待补全」。也可以先选包再搭图，两种顺序使用同一套命令。
 3. 进入物性页，选择本地清单和数据，核验 PR76 方法及组分。回到原画布配置进料、热负荷、节流和气液出口。右侧快改与详细页共用对象草稿。「应用」提交当前对象，切页、选择和保存都不代替应用。
 4. 暂留 Flash 出口压力为空。底部列出缺项，点击回到压力框。补成 2 MPa 并应用，若其他输入已齐且未暂停，只启动一次计算。底部查气液流量，完整结果页查组成、焓与收支。
@@ -46,8 +46,8 @@ statusNote: 建图、保存重开、本机选包、组分、进料和加热器�
 | 物性与组分 | [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)按稳定 ID 准备候选，复查工作区、草稿和时效，以 `SetPr76Basis` 一次提交包 ID 与组分。已有组分保留名称、分子式及配方，取消仍被任一流股或相组成引用的 ID 会报告受影响流股，零分率也算引用。未引用组分可明确取消，允许先选包、暂不选组分 |
 | 进料与加热器 | [检查器和详细页](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs.rs)按设备 ID 共用未应用文本。Feed 出口也指向同一份[进料规格](../../crates/rf-ui/src/pr76_feed.rs)。变量浏览器可以定位，单值写入、单独改组成和批量流量不能绕过整组校验。重命名仍可单独操作 |
 | 方法与计划 | [FlowPlanConfiguration](../../crates/rf-solver/src/flow_plan.rs) 的 `Pr76` 分支保存热负荷映射。[编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)从 `StoredFlowPlan::Pr76` 还原，[保存转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)按能力写回。包路径、已加载模型和界面状态均不进计划 |
-| 检查、调度、接收 | Studio 复用[后台任务管理](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)，经[共享 PR76 入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)执行，按 [rf-app 运行凭据](../../crates/rf-app/src/flow_run.rs)接收。旧求解入口遇到不支持的计划应明确拒绝 |
-| 表格、诊断与导出 | 从同一份合格结果投影，沿用[只读结果表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)的结构化数据。诊断有对象 ID 就精确定位，只有包级信息就回物性页。历史或无效快照不供当前查询、复制或导出 |
+| 检查、调度、接收 | [编辑控制器](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs)与其他流程共用后台忙闲判断，独立保管 PR76 任务和[运行凭据](../../crates/rf-app/src/flow_run.rs)。经[共享 PR76 入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)执行，隔离演示物性调度 |
+| 表格与诊断 | 复用[只读结果表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)展示当前输入的流股、分相和能量衡算。诊断按设备或端口 ID 定位，只有包级信息就回物性页。编辑区没有接入旧结果导出入口 |
 
 一次「应用」先核对会话、文档输入身份、计划代次和草稿版本，在候选副本上完成校验后一次发布。拒绝时保留草稿、运行资格和全部历史。相同值不增加修订或历史。35 → 40 kW 只换计划代次，进料变化推进文档修订，在定温与定负荷间切换或删除带负荷设备时同时改两处。清空热规格只移除已有的温度或负荷，保持出口压力不变时只改一侧。
 
@@ -69,11 +69,11 @@ statusNote: 建图、保存重开、本机选包、组分、进料和加热器�
 2. **匹配。** 本机记录、双文件和工程声明一致才自动绑定，仍停留在查阅。首次使用、换机、移位、记录损坏、文件被替换或无法确认本机来源时，显示「待确认物性包」。并列展示已知的旧身份与新身份，未知项标为未知。换机没有旧指纹时只能确认本次选择，不能证明它与原机相同。记录不得随导入或同步的偏好直接生效。已用临时目录模拟复制和损坏，跨实体机器待验。
 3. **确认。** 同 ID 同版本但换了有效内容也要确认。若包 ID 不同，按显式换包处理，先检查组分兼容性，再应用工程修改。损坏、过期、来源不支持或校验不符时禁止使用，确认不能跳过检查。取消选择器不更改有效绑定。原文件已变时，取消确认不能令旧结果重新生效。
 4. **记忆。** 未命名工程只在会话内记忆。首次保存或另存成功后，有已确认的包才按新路径和实际写入摘要登记，另存保留原路径记录。已有文件重选时，只有选包已确认且正式输入与已存工程一致才能更新原记录，否则等成功保存。选择失败、保存失败或取消均不覆盖已存记录。忘记时移除本机记录并解除当前绑定，保留工程中声明的 ID。
-5. **复核。** [编辑区](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)在恢复、预览、确认、重新获焦和手动复核时从后台重读双文件。只有当前校验任务可交回结果，应用前还要复查文档与计划。过期或内容变化撤销绑定，保留旧身份供核对。没有持续监控磁盘。后续在运行前与接收前再次校验，失效时取消在途任务。
+5. **复核。** [编辑区](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)在恢复、预览、确认、重新获焦和手动复核时从后台重读双文件。只有当前校验任务可交回结果，应用前还要复查文档与计划。过期或内容变化撤销绑定，保留旧身份供核对。计算前和求解返回后各在后台重读一次。平时不持续监控磁盘。失效时撤销接收权并取消任务。
 
 ## 自动计算与失效
 
-以下是[第四阶段待实施的交互与验收规则](../topics/studio-main-workflow.md#接下来的事项)。目前编辑区只保存已应用的输入，复算须使用已保存的文件。
+[第四阶段回归](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)使用合成工程。每次正式输入或包绑定变化时重新[预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight.rs)。检查器、计划、画布或 PR76 规格尚有待处理的编辑时推迟启动。独立设备编辑器的草稿不参与流程调度。
 
 把「运行方式」「输入是否齐全」「任务进度」分开。工程可以同时是「自动 · 待补全」或「暂停 · 待补全」。检查返回可定位的缺项、阻断错误或就绪，另行标注尚未应用的草稿。缺项不创建任务、不进入失败历史。草稿校验不通过时留在字段，不替换正式值。
 
@@ -86,7 +86,7 @@ statusNote: 建图、保存重开、本机选包、组分、进料和加热器�
 | 正常缺项与真正的错误 | 尚未选包、组分不全、缺端口或必填规格显示待补全。已选包完整性失败、模型缺参数、拓扑冲突或求解失败转入暂停。修复后仍暂停，显式恢复才重试。重开时缺少本机记录则等待确认，不自动启动 |
 | 结束、取消与切换工程同时发生 | 同一帧先处理编辑、取消和会话切换，再接收。重开成功分离旧任务，打开取消或失败保留原会话。旧成功和旧失败都不能覆盖当前结果、诊断或暂停状态 |
 
-**一次运行的依据**是工程会话、正式输入身份和修订、计划代次、已确认包的绑定代次及内容指纹。变更后即使数值改回原值也产生新代次。以这组依据合并自动请求，真正启动时冻结输入、计划和模型，生成一次性运行 ID。先由 `rf-app` 按既有顺序排除重复、跨会话、输入或计划变化、撤销和被替换的回执，再核验绑定代次、重新加载的包及结果类型。只有当前成功回执能发布流股和能量衡算。失效时同步清除当前查询资格，单独撤销在途任务不足以使已接收的结果失效。
+**一次运行的依据**是工程会话、正式输入身份和修订、计划代次、已确认包的绑定代次及内容指纹。变更后即使数值改回原值也产生新代次。以这组依据合并自动请求，真正启动时冻结输入、计划和模型，生成一次性运行 ID。编辑控制器先检查运行 ID 和绑定，后台复核包后由 `rf-app` 核对会话、正式输入、计划和接收权，编辑控制器再匹配结果类型。只有当前成功回执能发布流股和能量衡算。失效时同步清除当前查询资格，单独撤销在途任务不足以使已接收的结果失效。
 
 ## 工程读写与兼容
 
@@ -99,4 +99,4 @@ statusNote: 建图、保存重开、本机选包、组分、进料和加热器�
 
 [编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)提供 `read_studio_project_for_editing`，旧读者继续拒绝编辑 PR76。保存时只检查引用、端口绑定、热负荷及 v4 表达能力，不要求当前已能求解。切换为定负荷会清除设备出口温度。上次显式写入的流股模板不作为加热器规格。确认删除带负荷设备会一并删除计划条目。仅操作文档的删除仍拒绝留下悬空负荷。
 
-[读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，[本机记录与换包](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)和[组分交互](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)已有回归。[规格编辑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)与[交错撤销和保存](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76_specs.rs)已覆盖第三步。下一步接入预检、自动计算、暂停恢复和错误定位。
+[读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，[本机记录与换包](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)和[组分交互](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)已有回归。[规格编辑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)与[交错撤销和保存](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76_specs.rs)已覆盖第三步。[第四步](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)已覆盖预检、自动计算、暂停恢复和错误定位。下一步在新建保存件上对照 CLI v17。

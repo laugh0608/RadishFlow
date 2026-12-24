@@ -4,7 +4,7 @@ maintenance: living
 
 # Feed / 进料源专题
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../../status/current.md) 为准。
 
@@ -32,7 +32,7 @@ maintenance: living
 
 ## 当前实现快照
 
-PR76 计划按进料温压、流量和组成建立计算入口，结合本次装配的焓模型求值。工程选包和参数可用性须独立校验。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路编辑](../studio-main-workflow.md#可编辑工程实施与验收)要求连接进料出口，在设备或出口流股上一次应用温度、压力、正摩尔流量和全部组分的归一摩尔分率。零分率须显式填写。
+PR76 计划按进料温压、流量和组成建立计算入口，结合本次装配的焓模型求值。工程选包和参数可用性须独立校验。见[按计划构造](../../../crates/rf-unitops/src/catalog.rs)和[单元计算](../../../crates/rf-unitops/src/pr76/units.rs)。计算入口包括 [CLI v17](../../reference/headless-cli-v17.md) 和 [egui 只读复算](../studio-main-workflow.md#用随附工程只读复算)。[无回路编辑](../studio-main-workflow.md#可编辑工程实施与验收)要求连接进料出口，在设备或出口流股上一次应用温度、压力、正摩尔流量和全部组分的归一摩尔分率。零分率须显式填写。组分配方未填全时不启动自动计算。
 
 已完成：
 

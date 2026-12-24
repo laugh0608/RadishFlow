@@ -228,7 +228,8 @@ impl ReadyAppState {
         self.platform_host.record_activity_line(message);
     }
     pub(super) fn background_busy(&self) -> bool {
-        self.pr76_run.is_some()
+        self.pr76_auto.busy()
+            || self.pr76_run.is_some()
             || !self.h3_flow_run.is_idle()
             || self
                 .background_runs
@@ -238,6 +239,7 @@ impl ReadyAppState {
     pub(super) fn replace_background_host(&mut self, host: StudioGuiPlatformHost) {
         self.background_action(Action::Detach);
         self.platform_host = host;
+        self.pr76_auto.detach();
         self.pr76_basis = Default::default();
         self.pr76_specs = Default::default();
         self.run_diagnostic_navigation = None;
@@ -271,7 +273,9 @@ impl ReadyAppState {
             self.background_action(Action::Poll {
                 // Reattaching also enables automatic submissions. Wait until a
                 // cancelled review worker has actually exited.
-                attached: self.pr76_run.is_none()
+                attached: !self.is_pr76_authoring()
+                    && !self.pr76_auto.busy()
+                    && self.pr76_run.is_none()
                     && (self.read_only_project.is_none() || linked_review),
             });
         }
@@ -812,6 +816,7 @@ impl ReadyAppState {
             return;
         }
         self.close_read_only_project();
+        self.pr76_auto.pause();
         self.background_action(Action::BeginShutdown);
         self.pr76_specs.remember_departure();
         self.pending_run_exit = Some(PendingRunExit {

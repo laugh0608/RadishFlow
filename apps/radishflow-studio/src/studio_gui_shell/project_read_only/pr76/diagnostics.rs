@@ -165,7 +165,12 @@ impl Review {
     }
 }
 
-fn diagnostic(ui: &mut egui::Ui, l: Locale, sheet: &Flowsheet, error: &RfError) {
+pub(in crate::studio_gui_shell) fn diagnostic(
+    ui: &mut egui::Ui,
+    l: Locale,
+    sheet: &Flowsheet,
+    error: &RfError,
+) {
     let context = error.context();
     ui.code(context.diagnostic_code().unwrap_or(error.code().as_str()));
     ui.add(egui::Label::new(error.message()).wrap().selectable(true));

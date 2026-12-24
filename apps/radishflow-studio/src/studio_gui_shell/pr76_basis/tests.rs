@@ -12,6 +12,32 @@ struct Fixture {
     preferences: PathBuf,
 }
 
+impl ReadyAppState {
+    pub(in crate::studio_gui_shell) fn bind_auto_test_package(&mut self, dir: &Path) {
+        self.pr76_basis.inputs.set_paths(
+            &dir.join("full-manifest.json"),
+            &dir.join("full-payload.json"),
+        );
+        self.preview_pr76();
+        settle(self);
+        let package = self.pr76_basis.candidate.as_ref().expect("candidate");
+        self.pr76_basis.selected = package
+            .descriptor
+            .manifest
+            .component_ids
+            .iter()
+            .cloned()
+            .collect();
+        self.apply_pr76();
+        settle(self);
+        assert!(
+            self.pr76_basis.active.is_some(),
+            "{:?}",
+            self.pr76_basis.notice
+        );
+    }
+}
+
 impl Fixture {
     fn new() -> Self {
         let dir = PropertyPackageCacheRoot::temporary("pr76-binding").unwrap();
@@ -53,26 +79,7 @@ impl Fixture {
             .unwrap()
     }
     fn apply(&self, app: &mut ReadyAppState) {
-        app.pr76_basis
-            .inputs
-            .set_paths(&self.files.manifest, &self.files.payload);
-        app.preview_pr76();
-        settle(app);
-        let package = app.pr76_basis.candidate.as_ref().expect("candidate");
-        app.pr76_basis.selected = package
-            .descriptor
-            .manifest
-            .component_ids
-            .iter()
-            .cloned()
-            .collect();
-        app.apply_pr76();
-        settle(app);
-        assert!(
-            app.pr76_basis.active.is_some(),
-            "{:?}",
-            app.pr76_basis.notice
-        );
+        app.bind_auto_test_package(self.files.manifest.parent().unwrap());
     }
     fn saved(&self) -> ReadyAppState {
         let mut app = self.app();
@@ -138,6 +145,7 @@ fn restore_requires_original_path_document_and_exact_bytes() {
     app.open_project(f.project.clone(), "copied preferences");
     assert!(app.pr76_basis.pending.is_none());
     assert!(app.pr76_basis.active.is_none());
+    assert!(app.pr76_basis.binding_failure().is_none());
     let mut reserialized = original.clone();
     reserialized.push(b' ');
     fs::write(&f.project, reserialized).unwrap();
@@ -153,6 +161,7 @@ fn restore_requires_original_path_document_and_exact_bytes() {
     let mut app = f.opened(&f.project);
     assert!(app.pr76_basis.active.is_none());
     assert!(app.pr76_basis.cache_error.is_some());
+    assert!(app.pr76_basis.binding_failure().is_none());
     app.forget_pr76();
     assert!(!f.cache_path().exists());
 }
@@ -165,6 +174,7 @@ fn confirmation_reloads_and_replacement_does_not_reuse_an_earlier_approval() {
     f.change_payload(None);
     let mut app = f.opened(&f.project);
     assert!(app.pr76_basis.active.is_none());
+    assert!(app.pr76_basis.binding_failure().is_none());
     let first = app.pr76_basis.candidate.as_ref().unwrap().identity.clone();
     assert_ne!(Some(&first), app.pr76_basis.previous.as_ref());
     f.change_payload(None);
@@ -261,6 +271,12 @@ fn moved_files_invalid_origins_and_expired_manifests_cannot_be_confirmed() {
     fs::rename(&f.files.payload, &data).unwrap();
     let mut app = f.opened(&f.project);
     assert!(app.pr76_basis.active.is_none() && app.pr76_basis.candidate.is_none());
+    assert!(app.pr76_basis.binding_failure().is_none());
+    app.sync_pr76_inputs();
+    assert!(
+        app.pr76_run_status()
+            .contains(tr(app.locale, "查阅中", "Review"))
+    );
     app.apply_pr76();
     assert!(app.pr76_basis.pending.is_none());
     fs::rename(&data, &f.files.payload).unwrap();
@@ -269,6 +285,11 @@ fn moved_files_invalid_origins_and_expired_manifests_cannot_be_confirmed() {
     rf_store::write_property_package_manifest(&f.files.manifest, &manifest).unwrap();
     let expired = f.opened(&f.project);
     assert!(expired.pr76_basis.active.is_none());
+    assert!(
+        expired.pr76_basis.binding_failure().is_some_and(|reason| {
+            reason.contains(PackageFailureKind::Expired.diagnostic_code())
+        })
+    );
     assert!(
         expired
             .pr76_basis
@@ -282,6 +303,7 @@ fn moved_files_invalid_origins_and_expired_manifests_cannot_be_confirmed() {
     rf_store::write_property_package_manifest(&f.files.manifest, &manifest).unwrap();
     let remote = f.opened(&f.project);
     assert!(remote.pr76_basis.active.is_none() && remote.pr76_basis.candidate.is_none());
+    assert!(remote.pr76_basis.binding_failure().is_some());
     assert!(
         remote
             .pr76_basis
@@ -289,6 +311,39 @@ fn moved_files_invalid_origins_and_expired_manifests_cannot_be_confirmed() {
             .unwrap()
             .contains("property_package.unsupported_source")
     );
+}
+
+#[test]
+fn invalid_files_at_saved_paths_pause_the_reopened_editor_even_after_repair() {
+    let f = Fixture::new();
+    f.saved();
+    let record = fs::read(f.cache_path()).unwrap();
+    let original = fs::read(&f.files.payload).unwrap();
+    let mut payload = rf_store::read_pr76_property_package_payload(&f.files.payload).unwrap();
+    payload.components[0].critical_temperature_k += 1.0;
+    rf_store::write_pr76_property_package_payload(&f.files.payload, &payload).unwrap();
+    let mut app = f.opened(&f.project);
+    assert!(app.pr76_basis.binding().is_none());
+    assert!(app.pr76_basis.binding_failure().is_some_and(|reason| {
+        reason.contains(PackageFailureKind::IntegrityMismatch.diagnostic_code())
+    }));
+    assert_eq!(record, fs::read(f.cache_path()).unwrap());
+    app.sync_pr76_inputs();
+    assert!(
+        app.pr76_run_status()
+            .contains(tr(app.locale, "暂停", "Paused"))
+    );
+    assert!(!app.pr76_auto.busy());
+
+    fs::write(&f.files.payload, original).unwrap();
+    f.apply(&mut app);
+    assert!(app.pr76_basis.binding_failure().is_none());
+    app.sync_pr76_inputs();
+    assert!(
+        app.pr76_run_status()
+            .contains(tr(app.locale, "暂停", "Paused"))
+    );
+    assert!(!app.pr76_auto.busy());
 }
 
 #[test]
@@ -338,4 +393,94 @@ fn unchanged_payload_with_a_changed_manifest_still_needs_confirmation() {
     assert!(app.pr76_basis.cache_error.is_some());
     assert_eq!(old, fs::read(f.cache_path()).unwrap());
     assert_eq!(changed, fs::read(&f.project).unwrap());
+}
+
+#[test]
+fn restoration_and_rechecks_do_not_apply_or_replace_a_confirmed_binding() {
+    let f = Fixture::new();
+    let saved = f.saved();
+    assert!(saved.pr76_basis.applied());
+    let mut app = f.opened(&f.project);
+    let binding = app.pr76_basis.binding().unwrap();
+    assert_ne!(saved.pr76_basis.binding().as_ref(), Some(&binding));
+    assert_eq!(
+        binding.fingerprint(),
+        binding.load().unwrap().provenance().payload_fingerprint
+    );
+    app.check_active_pr76();
+    assert!(app.pr76_basis.validating());
+    settle(&mut app);
+    assert!(!app.pr76_basis.applied());
+    assert_eq!(app.pr76_basis.binding().as_ref(), Some(&binding));
+
+    f.apply(&mut app);
+    assert!(app.pr76_basis.applied());
+    assert_eq!(app.pr76_basis.binding().as_ref(), Some(&binding));
+    app.forget_pr76();
+    assert!(app.pr76_basis.binding().is_none());
+    assert!(app.pr76_basis.binding_failure().is_none());
+    f.apply(&mut app);
+    let rebound = app.pr76_basis.binding().unwrap();
+    assert_eq!(rebound.fingerprint(), binding.fingerprint());
+    assert_ne!(rebound, binding);
+}
+
+#[test]
+fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
+    let f = Fixture::new();
+    let mut app = f.saved();
+    let first = app.pr76_basis.binding().unwrap();
+    let mut manifest = rf_store::read_property_package_manifest(&f.files.manifest).unwrap();
+    manifest.expires_at = Some(SystemTime::now() + Duration::from_secs(3600));
+    rf_store::write_property_package_manifest(&f.files.manifest, &manifest).unwrap();
+    let reason = first.load().unwrap_err();
+    assert!(reason.contains("property_package.metadata_mismatch"));
+    app.pr76_basis.reject_binding(reason.clone());
+    assert_eq!(app.pr76_basis.binding_failure(), Some(reason.as_str()));
+    assert!(app.pr76_basis.binding().is_none());
+
+    f.apply(&mut app);
+    let second = app.pr76_basis.binding().unwrap();
+    assert!(app.pr76_basis.binding_failure().is_none());
+    assert_eq!(first.fingerprint(), second.fingerprint());
+    assert_ne!(first, second);
+    f.change_payload(None);
+    assert!(
+        second
+            .load()
+            .unwrap_err()
+            .contains("property_package.metadata_mismatch")
+    );
+    app.check_active_pr76();
+    settle(&mut app);
+    assert!(app.pr76_basis.binding().is_none());
+    assert!(app.pr76_basis.binding_failure().is_some());
+    app.apply_pr76();
+    settle(&mut app);
+    let third = app.pr76_basis.binding().unwrap();
+    assert_ne!(second.fingerprint(), third.fingerprint());
+    assert!(app.pr76_basis.binding_failure().is_none());
+}
+
+#[test]
+fn only_a_failed_check_of_the_confirmed_files_revokes_the_binding() {
+    let f = Fixture::new();
+    let mut app = f.saved();
+    let approved = app.pr76_basis.binding().unwrap();
+    app.pr76_basis.inputs.set_paths(
+        &f.project.with_file_name("other-manifest.json"),
+        &f.project.with_file_name("other-payload.json"),
+    );
+    app.preview_pr76();
+    assert!(!app.pr76_basis.validating());
+    settle(&mut app);
+    assert!(app.pr76_basis.notice.is_some());
+    assert!(app.pr76_basis.binding_failure().is_none());
+    assert_eq!(app.pr76_basis.binding(), Some(approved));
+
+    fs::write(&f.files.payload, b"invalid").unwrap();
+    app.check_active_pr76();
+    settle(&mut app);
+    assert!(app.pr76_basis.binding().is_none());
+    assert!(app.pr76_basis.binding_failure().is_some());
 }

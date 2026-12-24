@@ -238,14 +238,11 @@ impl ReadyAppState {
                 });
                 match result {
                     Ok(_) => {
+                        self.pr76_auto.applied();
                         self.project_open.notice = Some(ProjectOpenNotice {
                             level: ProjectOpenNoticeLevel::Info,
                             title: tr(locale, "规格已应用", "Specification applied").into(),
-                            detail: format!(
-                                "{} · {}",
-                                id.as_str(),
-                                tr(locale, "尚未重新计算", "Not recalculated")
-                            ),
+                            detail: id.as_str().into(),
                         });
                         return;
                     }

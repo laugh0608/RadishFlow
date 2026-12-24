@@ -8,7 +8,7 @@ use rf_solver::{
 };
 use rf_types::{PhaseLabel, StreamId};
 
-pub(super) fn render(
+pub(in crate::studio_gui_shell) fn render(
     ui: &mut egui::Ui,
     l: StudioShellLocale,
     outcome: &Pr76FlowExecutionOutcome,

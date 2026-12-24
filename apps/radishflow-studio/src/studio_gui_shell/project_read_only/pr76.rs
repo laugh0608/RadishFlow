@@ -19,9 +19,9 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-mod diagnostics;
+pub(in crate::studio_gui_shell) mod diagnostics;
 pub(in crate::studio_gui_shell) mod files;
-mod results;
+pub(in crate::studio_gui_shell) mod results;
 #[cfg(test)]
 mod tests;
 

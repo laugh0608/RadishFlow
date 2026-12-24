@@ -79,11 +79,7 @@ impl ReadyAppState {
         ui.heading(tr(zh, "稳态运行计划", "Steady-state run plan"));
         if self.is_pr76_authoring() {
             self.render_pr76_guide(ui);
-            ui.label(tr(
-                zh,
-                "计算请从文件菜单选择 PR76 只读复算。",
-                "Use File → PR76 read-only review to run a saved project.",
-            ));
+            self.render_pr76_results(ui);
             return;
         }
         let workspace = &self.platform_host.modeling_inputs().workspace;

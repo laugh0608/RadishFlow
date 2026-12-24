@@ -4,7 +4,7 @@ maintenance: normative
 
 # Thermo MVP Model
 
-更新时间：2026-12-23
+更新时间：2026-12-24
 
 ## 用途与维护状态
 
@@ -49,7 +49,7 @@ maintenance: normative
 | --- | --- | --- |
 | Studio 演示 | 下文原序贯入口使用理想 K、TP 和简化单元 | 示例与 golden 验证软件回归 |
 | [显热](#单相稳态显热模型rust-core) | 固定压力、单气相，限计划声明的 Cp、规格和回流范围 | 不含相变或汽液平衡的焓验证 |
-| PR76 | 立方 EOS、残余焓与分段 Cp、组成相关 TP / PH、两相 TPD、泡露点。经[独立执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)供 CLI v17 与 egui 只读页使用 | 合成执行、同模型对照和[实验初评](pr76-evidence.md#d3-公开轻烃包准备)各自独立。[无回路编辑区](../topics/studio-main-workflow.md#可编辑工程实施与验收)可选包、改参和保存，尚不求解。公开包未冻结 |
+| PR76 | 立方 EOS、残余焓与分段 Cp、组成相关 TP / PH、两相 TPD、泡露点。经[独立执行入口](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)供 CLI v17、egui 只读页及无回路编辑区使用 | 合成执行、同模型对照和[实验初评](pr76-evidence.md#d3-公开轻烃包准备)各自独立。[无回路编辑区](../topics/studio-main-workflow.md#可编辑工程实施与验收)可选包、改参、保存和自动计算。公开包未冻结 |
 
 ### 原序贯入口
 

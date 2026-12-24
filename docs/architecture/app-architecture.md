@@ -789,7 +789,7 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合。CLI v17 与 egui 只读会话已[共用 PR76 计划转换与执行](app-session-ownership.md#同一工程的运行职责)，协议和交互各自保留。编辑区的[预检、自动计算和诊断](../topics/studio-main-workflow.md#接下来的事项)待接入。
+[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合。CLI v17 与 egui 只读会话已[共用 PR76 计划转换与执行](app-session-ownership.md#同一工程的运行职责)，协议和交互各自保留。无回路编辑区也复用受控执行，由[编辑控制器](studio-pr76-editing.md#自动计算与失效)管理预检、暂停恢复和结果归属。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)跟踪原生回执与退出证据，[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪原生面板。
 
