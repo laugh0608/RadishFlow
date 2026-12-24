@@ -53,6 +53,8 @@ fi
 
 if [ -n "$refs" ]; then
   printf "%s\n" "$refs" | bash .radish-assets/check.sh --pre-push
+  printf "%s\n" "$refs" | bash .radish-size/check.sh --pre-push
 else
   bash .radish-assets/check.sh --pre-push </dev/null
+  bash .radish-size/check.sh --pre-push </dev/null
 fi

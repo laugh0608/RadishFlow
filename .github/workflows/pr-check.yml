@@ -35,6 +35,13 @@ jobs:
           RADISH_ASSET_BASE: ${{ github.event.pull_request.base.sha }}
           RADISH_ASSET_HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash .radish-assets/check.sh --range "$RADISH_ASSET_BASE" "$RADISH_ASSET_HEAD"
+      - name: Check repository size policy
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          RADISH_SIZE_BASE: ${{ github.event.pull_request.base.sha }}
+          RADISH_SIZE_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: bash .radish-size/check.sh --range "$RADISH_SIZE_BASE" "$RADISH_SIZE_HEAD"
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.96.0
