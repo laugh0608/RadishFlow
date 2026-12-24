@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # Studio UI Design Guidelines
 
-更新时间：2026-12-19
+更新时间：2026-12-24
 
 ## 用途
 
@@ -26,25 +30,14 @@ RadishFlow Studio 继续走轻量、清晰、工程化的浅色桌面应用风�
 
 ## 参考图启发
 
-UI 素材当前保存在 `docs/architecture/assets/studio-ui/`。其中 `baseline/` 只放当前 RadishFlow 自身的视觉基线图；同级目录下其他图片均为参考素材或历史对照，不作为实现优先基线。下表使用从本文档出发的相对路径，便于在 Markdown 预览中直接打开。2026-05-23 新增的优秀产品灵感参考已单独整理到 `docs/architecture/ui-inspiration-reference.md`，用于后续 UI 专题评审，不作为当前实现可直接照抄的视觉稿。
+现行视觉规则见[视觉系统](studio-visual-system.md)。主仓保留两张视觉基线图，具体交互和验收范围以对应设计包为准。
 
-| 素材 | 路径 | 用途 |
-| --- | --- | --- |
-| Studio 视觉系统规范 | [studio-visual-system.md](studio-visual-system.md) | RadishFlow Studio 的视觉定位、排版密度、控件结构和按任务验收口径 |
-| 外部优秀产品灵感参考 | [ui-inspiration-reference.md](ui-inspiration-reference.md) | AFFINE、CodexApp、Cloudflare、GitHub、Discourse、1Panel 截图的设计语言提炼，用于后续 UI 专题的视觉、排版和信息密度参考 |
-| 当前 RadishFlow UI | [radishflow-current-workbench-20260516.png](assets/studio-ui/radishflow-current-workbench-20260516.png) | 2026-05-16 当前真实 Studio 截图，用于识别首页 / 工作台重排前的混乱分区和测试痛点 |
-| RadishFlow 工作台视觉基线 | [radishflow-workbench-concept.png](assets/studio-ui/baseline/radishflow-workbench-concept.png) | 进入项目后的工作台基线图，状态、SI 单位、单文档标题和结果区关系更符合当前规范 |
-| RadishFlow Home 概念稿 | [radishflow-home-dashboard-concept.png](assets/studio-ui/radishflow-home-dashboard-concept.png) | 启动首页 / 示例页概念稿，展示 Start actions、Recent Cases、Example Cases、Environment 和 Messages 分区 |
-| RadishFlow Home 视觉基线 | [radishflow-home-dashboard-concept-v2-20260516.png](assets/studio-ui/baseline/radishflow-home-dashboard-concept-v2-20260516.png) | 当前 Home Dashboard 视觉基线，收窄 Environment 字段，突出 Continue Last Case / 示例入口和可行动 Messages |
-| 外部参考：深色工程工作台 | [reference-dark-engineering-workbench.png](assets/studio-ui/reference-dark-engineering-workbench.png) | 深色工程工作台分区、运行状态和底部结果区参考 |
-| 外部参考：浅色 ribbon 项目状态 | [reference-light-ribbon-project-status.png](assets/studio-ui/reference-light-ribbon-project-status.png) | 浅色 ribbon / 左侧模型树 / 右侧状态面板参考 |
-| 外部参考：浅色 flowsheet 工作台 | [reference-light-flowsheet-workbench.png](assets/studio-ui/reference-light-flowsheet-workbench.png) | 接近 RadishFlow 方向的浅色流程模拟工作台参考 |
-| 外部参考：Aspen flowsheet / 模型面板 | [reference-aspen-flowsheet-model-palette.png](assets/studio-ui/reference-aspen-flowsheet-model-palette.png) | Aspen 类 flowsheet、左侧模拟树和底部模型选项板参考 |
-| 外部参考：Aspen 运行控制 | [reference-aspen-run-control-status.png](assets/studio-ui/reference-aspen-run-control-status.png) | Aspen 类控制面板、运行消息和收敛状态参考 |
-| 外部参考：HYSYS flowsheet / 对象树 | [reference-hysys-flowsheet-object-tree.png](assets/studio-ui/reference-hysys-flowsheet-object-tree.png) | HYSYS 类流程图、左侧对象树、底部消息区参考 |
-| 外部参考：PRO/II 命令 / 消息 / 对象库 | [reference-proii-command-message-object-palette.png](assets/studio-ui/reference-proii-command-message-object-palette.png) | PRO/II 类主命令、消息栏和右侧对象库参考 |
-| 外部参考：COFE 轻量工具栏 / 点阵画布 | [reference-cofe-light-toolbar-grid-canvas.png](assets/studio-ui/reference-cofe-light-toolbar-grid-canvas.png) | COFE 类轻量工具栏、点阵画布和底部日志参考 |
-| 外部参考：DWSIM 属性 / 对象库工作台 | [reference-dwsim-property-palette-workbench.png](assets/studio-ui/reference-dwsim-property-palette-workbench.png) | DWSIM 类左右双栏、对象属性和 palette 分类参考 |
+| 视觉基线 | 关注点 |
+| --- | --- |
+| [工作台](assets/studio-ui/baseline/radishflow-workbench-concept.png) | 单文档标题、导航与工具栏、中央画布、项目树、检查器和结果区的关系 |
+| [启动首页](assets/studio-ui/baseline/radishflow-home-dashboard-concept-v2-20260516.png) | 继续上次工程、示例入口、环境信息与可执行消息的优先级 |
+
+[2026 年 5 月的工作台截图、早期首页概念稿和 9 张外部界面参考](https://github.com/laugh0608/RadishFlow/blob/c1583074c016eb0bf9033154e07d91ac0a71ea13/docs/architecture/studio-ui-design-guidelines.md#参考图启发)与[另 17 张产品截图](ui-inspiration-reference.md#资产位置)已按原路径归档至本地资料仓 `RFR-0039`。旧工作台用于回顾首屏信息过载、按钮堆叠和诊断入口分散等问题。
 
 ### 当前 RadishFlow
 
@@ -52,7 +45,7 @@ UI 素材当前保存在 `docs/architecture/assets/studio-ui/`。其中 `baselin
 
 后续应保留当前风格基调，但把功能分区从“开发态信息平铺”重排为“建模工作台”。
 
-`radishflow-current-workbench-20260516.png` 是当前真实 UI 备份，用于对照识别首屏信息过载、按钮堆叠、Canvas header 混乱、结果 / 诊断入口分散等问题。`baseline/radishflow-workbench-concept.png` 当前作为真实 UI 重排的视觉基线：保留轻量浅色桌面应用气质、单文档项目标题、顶部主导航与上下文工具栏、中央 flowsheet canvas、左侧 Project / Palette、右侧检查器 tabs、底部 Results Table / Messages 区和 SI 单位展示。后续实现时仍需把它转译为现有 `egui` 组件和 `SolveSnapshot` / window model 边界，不直接把图中所有视觉细节视为代码契约。
+工作台保留浅色桌面风格，状态和 SI 读数由现有 `egui` 组件和 `SolveSnapshot` / window model 呈现。图中视觉细节不定义代码契约。
 
 ### Aspen / HYSYS 类界面
 
@@ -108,31 +101,17 @@ UI 素材当前保存在 `docs/architecture/assets/studio-ui/`。其中 `baselin
 
 ## 当前优先级
 
-当前 UI 设计是首版 demo 前的第一优先级。原因不是视觉精修，而是现有界面还没有让用户和测试人员稳定理解：
-
-- App 打开后当前处于什么项目状态。
-- 示例项目在哪里管理，应该从哪里打开。
-- 建模对象、连接建议、运行、结果和错误分别属于哪个区域。
-- 人工 smoke 时应该按什么路径操作和观察结果。
-
-2026-05-16 已完成 Home Dashboard 与 Workbench 第一轮真实 UI 收口。2026-05-17 已继续完成 Canvas viewport 初始居中 / fit-to-content、首页高频中文文案、Home 打开路径、Canvas 可读性、运行后结果视图和 Workbench 高频残余文案收口。2026-05-25 已进入 MVP β 小案例作者体验：Home 可从空白项目进入 `Mixer-Flash` 或 `Heater-Flash` 作者路径，Workbench `模块` 面板显示只读任务清单。后续不再回到“先讨论首页分区”或继续扩画布建模能力的阶段；下一轮应优先做可复现作者路径和真实窗口 smoke，只修阻碍主路径的问题。
-
-2026-05-17 日终截图复核后保留的两项 UI blocker 已在 2026-05-18 收口：
-
-- Canvas 中间流股标签在 `Feed -> Valve -> Flash Drum` 这类短线段空间不足时隐藏，避免被单元块或端口挤压、遮挡或裁切；这仍不是自动布线、自由连线或完整拖拽布局。
-- 右侧结果检查器的组成 / 相态摘要不再使用 `z: ...`、`phases: ...` 原始前缀，默认正文改为结构化短行，只从当前快照读取。
-
-下一轮优先继续人工视觉 smoke。除非是修复阻塞性错误，不应继续在现有布局上叠加零散按钮、临时说明、调试状态或一次性 smoke 面板。
+开发顺序与待验项统一见[当前状态](../status/current.md#当前优先级)。设计评审沿[工作台草稿 01](designs/reviews/2026-12-23-studio-workbench/README.md)的整体布局检查建模、计算与诊断路径。2026 年 5 月的首页和画布调整见下文 [MVP α 重排顺序](#mvp-α-重排顺序)。
 
 ## 后续 UI 专题与设计稿资产
 
-当前文档记录的是 MVP α / β 阶段已经形成的 Studio UI 规范、真实 UI 收口经验和下一轮主设计稿约束，不等同于完整产品 UI 设计系统。长期视觉定位、排版与控件结构见 `studio-visual-system.md`；状态映射、token 与迁移验收归 [颜色与状态专题](../topics/color-and-state-system.md)。Studio UI 专题阶段的端点边界、主工作流、状态模型和设计评审规则见 `studio-ui-topic-plan.md`；保留的 Studio 主设计稿见 `docs/architecture/designs/studio-client-main.pen`（新增功能分区待重评），文字 brief 见 `docs/architecture/designs/studio-client-main-brief.md`。本文继续承担设计规范职责，不承载阶段推进流水。
+本规范记录 Studio UI 的布局与交互约束。长期视觉定位和排版见[视觉系统](studio-visual-system.md)，状态映射与迁移验收见[颜色与状态专题](../topics/color-and-state-system.md)。旧 Pencil 主稿及 [brief](designs/studio-client-main-brief.md)保留原评审范围，新任务按 [UI 专题计划](studio-ui-topic-plan.md)评审。
 
 旧版 P0 设计稿口径（保留历史范围，新增功能分区待重评）：
 
 - 旧 brief 记录 `studio-client-main.pen` 包含 `Home - Ready`、`Property - Components and Methods`、`Flowsheet - Modeling`、`Module - Settings and Results` 四个 frame。
 - `Property - Components and Methods` 是顶部导航下的独立物性页，不是左侧或右侧栏 tab。
-- `unit-module-panel.pen` 不再作为完整 Workbench 复制稿维护；若模块设置 / 结果细节不足，再创建窄口径 `module-settings-panel.pen`。
+- 模块设置与结果细节在同一工作台内评审，需要局部补图时沿用当前设计工具。
 - 服务端 / 控制面 UI 和移动端 / 只读视图仍是 P2 边界，不进入当前主稿细化。
 
 设计流程应采用设计稿先行：
@@ -146,7 +125,7 @@ UI 素材当前保存在 `docs/architecture/assets/studio-ui/`。其中 `baselin
 
 ## 信息架构
 
-Studio UI 设计需要同时区分“当前已实现壳”和“主设计稿目标”。当前代码已以 Home Dashboard、八入口顶部导航、四类上下文工具栏、左侧 `模块 / 项目`、`模块` 面板分类 / 筛选、`项目` 面板分区、中央 Canvas `画布状态` 概览与建模主舞台、独立 `物性` 页、右侧 `检查器 / 模块设置 / 模块结果`、底部 `消息 / 运行日志 / 收敛 / 建议 / 诊断 / 结果表` 和状态汇总为基础；原 Home / Property / Flowsheet / Module 四个主 frame 是旧设计范围；新功能分区以 UI 专题重评结论为准，不能据旧稿认定已定稿。
+当前顶部导航共有九个入口。其中六个用于切换工作区页面，文件、工具和设置为共享菜单。原 Home / Property / Flowsheet / Module 四个主 frame 仅反映旧设计范围。
 
 既有流程 Workbench 的七区结构如下；新增设备等任务按新信息架构评审：
 
@@ -174,7 +153,6 @@ Studio UI 设计需要同时区分“当前已实现壳”和“主设计稿目�
 - Home Dashboard 默认使用中文界面；工程术语、包名、版本、路径和文件扩展名保留原文，用户动作、状态、消息和环境字段使用中文。
 - 页面应保留 `baseline/radishflow-workbench-concept.png` 的轻量浅色风格、克制蓝色主强调、状态 chip 和清晰分区，但不显示流程图画布。
 - `baseline/radishflow-home-dashboard-concept-v2-20260516.png` 当前作为启动首页视觉基线：它比早期概念稿更接近当前信息架构，Start actions、Recent Cases、Example Cases、Environment 和 Messages 的职责边界更清楚。
-- `radishflow-home-dashboard-concept.png` 保留为早期概念稿参考：它的信息架构方向正确，但字段和示例数据偏概念演示，不作为后续实现的优先基线。
 - Start actions 只保留当前主路径：`新建项目`、当前小案例作者入口、`打开项目`、`打开示例项目`；登录放在顶部 App Bar，不把完整命令面板或调试入口放进第一视野。最近项目的继续入口由 `最近项目` tile 承载，不再作为左侧重复按钮常驻。当前评审结论是 Home 信息密度和工作台一致性仍不足，后续应优先对照 Home v2 基线做 focused 修正，而不是继续堆低密度欢迎文案。
 - 小案例作者入口只负责创建空白项目并打开对应任务清单，不自动生成 flowsheet，不写 `FlowsheetDocument`，不进入 undo，也不替代 placement / suggestion / parameter / run / save / export 工作流。
 - 最近项目和示例项目必须可扫读：优先使用流程缩影 tile gallery，而不是纯文本列表或通用文件图标。每个 tile 包含浅色 flowsheet thumbnail、名称、路径或来源、最后打开时间、流程摘要、组分 / 物性包摘要和状态标签；单击选择，双击打开。物性包摘要展示可读 label，例如 `二元烃 Lite`，不直接展示 `binary-hydrocarbon-lite-v1` 这类稳定 id。
@@ -467,7 +445,7 @@ Studio UI 设计需要同时区分“当前已实现壳”和“主设计稿目�
 
 ## MVP α 重排顺序
 
-后续实现应按以下顺序拆分，避免一次性重写 UI：
+以下保留首版重排的实施顺序和验收范围。
 
 1. 已落地：首屏 Home Dashboard 分区、顶部 App Bar、Start actions、Recent / Example / Environment / Messages。
 2. 已落地：Workbench 顶部九入口主导航、`物性 / 流程图 / 流程运行 / 流程结果` 上下文工具栏、左侧 Project / 示例入口、右侧 `检查器 / 模块设置 / 模块结果`、底部 `消息 / 运行日志 / 收敛 / 建议 / 诊断 / 结果表` drawer。

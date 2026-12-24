@@ -63,8 +63,7 @@ pwsh ./scripts/check-text-files.ps1
 - `docs/`: 架构、MVP、边界、周志与迁移文档
 - `examples/`: 示例流程与 PME 验证样例
 - `tests/`: 数值回归与互操作测试
-- `scripts/`: 仓库检查、绑定生成、注册和打包脚本
-- `assets/`: 图标、主题与示例数据占位目录
+- `scripts/` 包含仓库检查、COM 类型库生成、注册和打包脚本
 
 ## 关键文档
 

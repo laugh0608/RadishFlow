@@ -6,7 +6,7 @@ set -euo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 fixture="$(mktemp -d "${TMPDIR:-/tmp}/radishflow-doc-size.XXXXXXXX")"
 trap 'rm -rf -- "$fixture"' EXIT
-mkdir -p "$fixture/scripts" "$fixture/docs/topics/units" "$fixture/docs/devlogs/2026-10"
+mkdir -p "$fixture/scripts" "$fixture/docs/topics/units" "$fixture/docs/devlogs/2026-10" "$fixture/docs/deprecated"
 cp "$script_dir/check-doc-size.sh" "$fixture/scripts/"
 printf '# Sample repository\n' > "$fixture/README.md"
 
@@ -20,9 +20,10 @@ verify_scanner() {
     shift
     # Advisory files above 30k must be reported without failing the scan.
     write_sample devlogs/2026-10/2026-W41.md 30001
-    write_sample radishflow-architecture-draft.md 30001
-    write_sample radishflow-startup-checklist.md 30001
-    write_sample radishflow-capeopen-asset-checklist.md 30001
+    write_sample deprecated/radishflow-architecture-draft.md 30001
+    write_sample deprecated/radishflow-startup-checklist.md 30001
+    write_sample deprecated/radishflow-capeopen-asset-checklist.md 30001
+    write_sample deprecated/other-checklist.md 25000
     write_sample topics/units/input-drafts-and-interactions.md 25000
     write_sample topics/checklist.md 25000
     output="$("$@" 2>&1)" || { printf '%s\n' "$output" >&2; return 1; }
@@ -35,6 +36,12 @@ verify_scanner() {
     write_sample topics/checklist.md 25001
     if output="$("$@" 2>&1)" || [[ "$output" != *'2 enforced file(s)'* ]]; then
         printf '%s: expected both topics to fail at 25001 characters\n%s\n' "$label" "$output" >&2
+        return 1
+    fi
+    # Moving specific historical files must not exempt the entire directory.
+    write_sample deprecated/other-checklist.md 25001
+    if output="$("$@" 2>&1)" || [[ "$output" != *'3 enforced file(s)'* ]]; then
+        printf '%s: expected the unlisted archive file to be enforced too\n%s\n' "$label" "$output" >&2
         return 1
     fi
     printf '%s: document size classification passed\n' "$label"
