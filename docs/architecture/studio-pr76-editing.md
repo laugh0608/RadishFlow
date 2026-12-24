@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 无回路建图、选包、改参、联合撤销、自动计算与诊断已有离屏和磁盘回归。新保存件已对照 CLI v17，编辑区实窗待验。
+statusNote: 无回路建图、选包、改参、联合撤销、自动计算与诊断已有离屏和磁盘回归。macOS 编辑区样例副本已对照 CLI v17。通用快照与草稿计数的显示待修正。
 ---
 
 # Studio 无回路 PR76 可编辑工程方案
@@ -99,4 +99,21 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 
 [编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)提供 `read_studio_project_for_editing`，旧读者继续拒绝编辑 PR76。保存时只检查引用、端口绑定、热负荷及 v4 表达能力，不要求当前已能求解。切换为定负荷会清除设备出口温度。上次显式写入的流股模板不作为加热器规格。确认删除带负荷设备会一并删除计划条目。仅操作文档的删除仍拒绝留下悬空负荷。
 
-[读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，[本机记录与换包](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)和[组分交互](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)已有回归。[规格编辑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)与[交错撤销和保存](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76_specs.rs)已覆盖第三步。[第四步](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)已覆盖预检、自动计算、暂停恢复和错误定位。[第五步](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)已验三份保存件的复算、旧摘要拒绝和保存异常恢复。编辑区原生交互待验。
+[读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，[本机记录与换包](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)和[组分交互](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)已有回归。[规格编辑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)与[交错撤销和保存](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76_specs.rs)已覆盖第三步。[第四步](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)已覆盖预检、自动计算、暂停恢复和错误定位。[第五步](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)已验三份保存件的复算、旧摘要拒绝和保存异常恢复。[macOS 编辑区实窗](#macos-编辑区实窗验收)另验选包、补压、暂停改参、撤销、错误定位和冷启动。流程图通用快照与 PR76 结果的显示范围仍需区分。
+
+## macOS 编辑区实窗验收
+
+2026-12-24 在 macOS 27.3（Apple Silicon）用 `5d9001df` 的本地调试构建和辅助功能自动化操作原生窗口。临时目录隔离偏好、本机包记录、工程与布局。复制[无回路样例](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)两份，都移除闪蒸罐的出口压力。第一份保留进料温度 330 K，第二份将进料改为 299 K。清单与载荷使用原样副本。通过「文件 → 打开项目」打开工程副本。
+
+1. **选包与缺项。** 在物性页分别用原生对话框选择清单和载荷，校验并确认。返回流程图后点底部缺项，焦点落在闪蒸压力框。直接键入 `2000000` Pa 并回车，继承值未拼入输入。35 kW 自动收敛。保存并重开后已绑定物性包，停在「查阅中 · 待计算」。恢复自动后核对气相出口和流股表。
+2. **暂停与改参。** 暂停自动，应用 40 000 W。流程结果页提示当前输入尚无有效结果。恢复后另存。热负荷框仍有焦点时，⌘Z 只将输入文字退回 35 000 W，出现「规格待应用」，衡算仍用 40 000 W。放弃草稿、移出输入框再按 ⌘Z，工程负荷与结果恢复到 35 kW。再次另存，工程正文与第一份逐字节相同。
+3. **诊断与恢复。** 第二份副本确认选包、补齐压力后暂停，提示 `thermo.pr76.temperature_outside_cp_domain`。299 K 低于 comp-d 的 Cp 下限 300 K。向下滚动诊断区，点「定位设备 u-feed」，将温度改回 330 K 并应用。此时仍为「暂停 · 待计算」。点「恢复自动」后收敛并保存。
+4. **冷启动。** 关闭测试进程，用同一隔离配置重新启动。依次打开 40 kW 和撤销后的另存件，均已绑定，先查阅，恢复后显示[基准表](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)对应数值。两次启动的测试进程均正常退出，仓内样例与原物性文件摘要未变。
+
+对四份保存件分别查询、按回执执行。加热器出口温度和气液流量与实窗六位小数一致。三个 35 kW 工况的 CLI 流程结果完全相同。最大逐组分摩尔流量偏差小于 6.11×10⁻¹⁶ mol/s，全流程焓流残差绝对值小于 1.88×10⁻⁸ W。两次跨负荷沿用旧摘要均以 `project_conflict` 拒绝，未执行步骤。桌面构建的无窗口模式和关闭默认特性的 CLI 对这十次请求的退出码与标准输出逐一一致。
+
+**显示问题仍可复现。** 流程图中 PR76 已收敛且显示气液流量时，通用工具栏仍显示「缺少快照」，收敛状态为「无」，左侧审阅结果为 0。出现 Cp 诊断时，审阅诊断仍为 0。有「规格待应用」时，底部显示「草稿 · 0」。核对时以 PR76 状态、诊断、已应用值和流程结果页为准。
+
+[流程图工具栏与审阅栏](../../apps/radishflow-studio/src/studio_gui_shell/chrome.rs)仍引用通用快照，PR76 的结果和失败由[编辑控制器](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs)单独接收。[底部草稿菜单](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs)只数通用字段，[保存保护](../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs)和自动调度还会检查 PR76 规格草稿。
+
+本轮实窗从已有拓扑开始，暂停发生在一次计算结束后。空白建图和运行中取消仅有离屏或后台测试证据。未做真人体验、其他平台实窗或独立物性精度验证。
