@@ -1,0 +1,633 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>产品 B 甲烷组成 · DS0 离线评审 | RadishFlow Studio</title>
+<style>
+:root {
+  --ink:#172e30; --muted:#52696f; --line:#d7e2df; --soft:#f5f8f7; --tint:#e2f4eb;
+  --green:#107554; --blue:#226798; --ice:#e9f2fb; --bad:#ad3822; --warm:#895113;
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); font-variant-numeric:tabular-nums; background:white;
+}
+* { box-sizing:border-box }
+body,h1,h2,h3,p { margin:0 }
+body { display:flex; flex-direction:column; min-height:100vh }
+h1 { font-size:17px }
+h2 { font-size:15px }
+h3,.small,small,summary { font-size:13px }
+.muted,small,summary { color:var(--muted) }
+.mono { font:12px/1.55 ui-monospace,monospace; overflow-wrap:anywhere }
+button,input,select { color:inherit; font:inherit; background:white; border:1px solid #bfcfca; border-radius:5px; padding:6px 10px; min-width:0 }
+button,select,summary { cursor:pointer }
+button { font-weight:500 }
+button:hover:enabled,summary:hover,select:hover:enabled { color:var(--green); border-color:var(--green); background:var(--soft) }
+button:disabled { cursor:default; color:var(--muted) }
+button.primary { background:var(--green); color:white; border-color:transparent; font-weight:600 }
+button.primary:hover:enabled { color:white; background:#09573e }
+button.link { background:transparent; color:var(--blue); border:0; padding:3px 0; text-decoration:underline; text-underline-offset:3px }
+input,select { width:100% }
+input:disabled,select:disabled { background:var(--soft); color:var(--muted); opacity:1 }
+:focus-visible { outline:3px solid #3479bc; outline-offset:2px }
+[aria-invalid=true] { border-color:var(--bad); background:#fff3ef }
+[hidden] { display:none!important }
+.row,.bar { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+.bar { justify-content:space-between }
+header,.tasks { padding:10px 20px; border-bottom:1px solid var(--line) }
+header { background:var(--soft) }
+header select { width:auto; max-width:100%; font-size:13px }
+.brand { font-size:16px; letter-spacing:-.3px }
+.brand svg { width:27px }
+.divider { color:#a0afac; margin:0 6px }
+.pill { display:inline-block; background:#edf1f1; padding:3px 9px; border-radius:5px; font-size:12px; font-weight:600; color:var(--muted) }
+.good { color:var(--green); background:var(--tint) }
+.info { color:var(--blue); background:var(--ice) }
+.warn { color:var(--warm); background:#fff2da }
+.error { color:var(--bad); background:#fff0eb }
+.tasks b { margin-right:7px }
+.tasks button[aria-pressed=true] { color:var(--green); border-color:#8fbfab; background:var(--tint); font-weight:600 }
+.tasks button { min-width:104px }
+#plan { font-size:13px }
+main { flex:1; display:grid; grid-template-columns:clamp(200px,16vw,252px) minmax(0,1fr) clamp(334px,25vw,398px) }
+nav,aside,.center { min-width:0 }
+nav { border-right:1px solid var(--line); background:#fafcfb; font-size:13px }
+nav section,aside section { border-bottom:1px solid var(--line); padding:16px 18px }
+nav button { display:flex; width:100%; align-items:center; padding:7px 8px; gap:9px; text-align:left; border:0; background:none }
+nav button span { font-size:13px; font-weight:600; color:var(--muted); width:22px; text-align:center }
+nav .selected { color:var(--green); background:var(--tint) }
+nav .selected span { color:inherit }
+nav h3 { margin:0 0 9px; font-weight:600; color:var(--muted) }
+nav .labels { margin:10px 0 0; display:grid; gap:9px }
+nav .labels span { display:flex; justify-content:space-between; gap:5px }
+ol { list-style:none; padding:0; margin:6px 0 0 }
+li { display:flex; align-items:center; gap:10px; padding:8px 0; color:var(--muted) }
+li::before { content:attr(data-index); text-align:center; width:22px; height:22px; line-height:22px; border:1px solid var(--line); border-radius:50%; font-size:12px }
+li.done::before { content:"✓"; color:var(--green); background:var(--tint) }
+li[aria-current] { font-weight:650; color:var(--green) }
+li[aria-current]::before { background:var(--green); color:white; border-color:var(--green) }
+.center { display:flex; flex-direction:column }
+.heading,.review { padding:16px 22px }
+.heading p,.review p { margin-top:4px }
+.board { display:grid; place-content:center; flex:1; min-height:230px; padding:12px; background:radial-gradient(#d9e6e4 .85px,transparent 1px) 0 0/16px 16px,#f9fcfb; border-block:1px solid var(--line) }
+.board svg { display:block; width:100%; max-height:390px }
+svg text { font:500 15px -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; fill:var(--ink); text-anchor:middle }
+text.sub { fill:var(--muted); font-size:13px }
+.pipes { fill:none; stroke:#607c84; stroke-width:2.2; stroke-linejoin:round; marker-end:url(#arr) }
+.hit { cursor:pointer }
+.hit rect { stroke-width:1.6 }
+.hit:hover rect,.hit:focus rect { stroke-width:3.5 }
+.hit:focus-visible { outline:none }
+.legend { border-bottom:1px solid var(--line); padding:9px 20px; font-size:12px; color:var(--muted) }
+.legend span { display:flex; align-items:center; gap:6px }
+.legend span::before { content:""; width:17px; height:3px; background:var(--green) }
+.legend span+span::before { background:var(--blue) }
+.review { min-height:268px }
+table { width:100%; border-collapse:collapse; font-size:13px; margin:12px 0 }
+th,td { padding:8px 9px; text-align:right; border-bottom:1px solid var(--line); font-weight:400 }
+th:first-child,td:first-child { text-align:left }
+thead { background:var(--soft); color:var(--muted) }
+tbody td:last-child { font-weight:600 }
+table.preview td:last-child { color:var(--blue) }
+table.confirmed td:last-child { color:var(--green) }
+#message { padding:10px 12px; border-left:3px solid currentColor; border-radius:3px; font-size:13px; overflow-wrap:anywhere }
+#message button { margin-left:6px }
+aside { border-left:1px solid var(--line) }
+aside h2 { margin-bottom:10px }
+label { display:block; font-size:13px; font-weight:500; margin-bottom:5px }
+.fields { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:10px }
+.fields>* { min-width:0 }
+aside small { display:block; margin-top:6px; overflow-wrap:anywhere }
+aside details { margin-top:9px }
+aside details p { margin-top:5px; font-size:13px }
+#controls { display:grid; gap:8px; padding:16px 18px }
+#controls button { min-height:39px }
+footer { font-size:12px; color:var(--muted); border-top:1px solid var(--line); padding:8px 18px; background:var(--soft) }
+dialog { width:min(430px,92%); border:1px solid var(--line); border-radius:10px; color:inherit; box-shadow:0 12px 52px #153d3126; padding:24px }
+dialog::backdrop { background:#0d282e66 }
+dialog p { margin:13px 0 }
+dialog strong { color:var(--green); font-size:19px }
+dialog .row { justify-content:flex-end; margin-top:22px }
+#jump { display:none; margin-top:7px }
+@media(min-width:1121px) and (max-height:940px) {
+  nav section,aside section { padding-block:12px }
+  .review,.heading { padding-block:11px }
+  .board { padding:6px }
+  header,.tasks { padding-block:8px }
+  #controls { padding-block:10px }
+}
+@media(max-width:1120px) {
+  main { grid-template-columns:minmax(0,1fr) 334px }
+  nav { grid-column:1/-1; border:0; border-bottom:1px solid var(--line) }
+  nav section { padding:4px 16px; border:0 }
+  nav section:not(.steps),nav h3 { display:none }
+  ol { display:flex; flex-wrap:wrap; justify-content:space-between; margin:0 }
+  li { padding:4px; gap:5px }
+  .board { padding:5px }
+}
+@media(max-width:860px) {
+  main { display:flex; flex-direction:column }
+  aside { border:0; border-top:1px solid var(--line) }
+  .board svg { max-height:295px }
+  .review { min-height:0 }
+  #jump { display:block }
+  .heading,.review,aside section,#controls { padding:14px }
+  header,.tasks,footer { padding:10px 14px }
+}
+@media(max-width:580px) {
+  header .divider,header .name,.steps,.legend .mono { display:none }
+  .tasks button { min-width:0 }
+  .board { min-height:0 }
+  .heading h1 { font-size:15px }
+  .board svg { min-height:150px }
+  th,td { padding:7px 3px; font-size:12px }
+  .legend { padding:7px 14px }
+  .review .bar { gap:4px }
+  .small { font-size:12px }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="row brand">
+    <svg viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="7" fill="#107554"/>
+      <path d="M7 21V9h11a4 4 0 0 1 0 8H9m6 0 6 6" fill="none" stroke="white" stroke-width="2.4" stroke-linejoin="round"/>
+    </svg>
+    <b>RadishFlow</b><span class="divider">/</span><span class="name small">双进料交叉回流</span>
+    <span class="pill info">DS0 · 离线评审</span>
+  </div>
+  <div class="row">
+    <select id="scenario" aria-label="评审情景">
+      <option value="base">QS3 · 组成反算</option>
+      <option value="origin">从正向结果带入</option>
+      <option value="range">失败 · 目标未括根</option>
+      <option value="zero">失败 · 零流量产品</option>
+      <option value="model">预检 · PR76 不支持</option>
+      <option value="reopen">同路径重开 · 无结果</option>
+    </select>
+    <button id="reset">复位</button>
+  </div>
+</header>
+<div class="bar tasks">
+  <div class="row"><b>流程运行</b><span class="divider">/</span>计算任务
+    <button id="positive">正向模拟</button><button id="inverse">通用反算</button>
+  </div>
+  <div class="row" id="plan"></div>
+</div>
+<main>
+  <nav aria-label="工程与任务">
+    <section>
+      <h3>工程对象</h3>
+      <button data-go="target" class="selected"><span>◎</span>产品 B · 甲烷</button>
+      <button data-go="release"><span>⑂</span>分流器 1 / 2</button>
+      <button data-go="strategy"><span>≡</span>稳态运行计划</button>
+    </section>
+    <section class="steps">
+      <h3>任务进度</h3>
+      <ol>
+        <li data-index="1">配置目标与输入</li>
+        <li data-index="2">检查求解策略</li>
+        <li data-index="3">试算与诊断</li>
+        <li data-index="4">比较并采纳</li>
+        <li data-index="5">切回正向</li>
+        <li data-index="6">复算核对</li>
+      </ol>
+    </section>
+    <section>
+      <h3>固定条件</h3>
+      <div class="labels">
+        <span>温度<b>300 K</b></span><span>压力<b>650 000 Pa</b></span>
+        <span>组分<b>甲烷 / 乙烷</b></span>
+      </div>
+      <p id="package" class="muted mono"></p>
+    </section>
+  </nav>
+  <div class="center">
+    <div class="heading bar">
+      <div><h1>双进料交叉回流</h1><p class="muted small" id="subtitle"></p></div>
+      <span class="pill" id="stage" role="status"></span>
+    </div>
+    <div class="board">
+      <svg viewBox="0 0 730 312" width="730" aria-labelledby="figureTitle" role="group">
+        <title id="figureTitle">两路进料分别经混合器和分流器，两条 A 出口回到对侧混合器。选择分流比例或产品 B 定位到检查器。</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0 0L10 5 0 10Z" fill="#607c84"/>
+          </marker>
+          <g id="train">
+            <path d="M112 0H164 M224 5H430 M490 0H578" class="pipes"/>
+            <path d="M166 -18L224 5 166 28Z M432 5L490 -18V28Z" fill="#e5efef" stroke="#44646d" stroke-width="2.2" stroke-linejoin="round"/>
+            <rect x="4" y="-23" width="108" height="65" rx="7" stroke="#a8bfbd" fill="white"/>
+          </g>
+        </defs>
+        <use href="#train" y="60"/>
+        <use href="#train" y="242"/>
+        <text x="58" y="58">进料 A</text><text x="58" y="76" class="sub">2 mol/s</text>
+        <text x="58" y="94" class="sub">CH₄ 80 mol%</text>
+        <text x="58" y="240">进料 B</text><text x="58" y="258" class="sub">3 mol/s</text>
+        <text x="58" y="276" class="sub">CH₄ 20 mol%</text>
+        <text x="194" y="28">混合器 1</text><text x="461" y="28">分流器 1</text>
+        <text x="194" y="295">混合器 2</text><text x="461" y="295">分流器 2</text>
+        <text x="319" y="53" class="sub">s-ma</text><text x="319" y="235" class="sub">s-mb</text>
+        <rect x="580" y="32" width="145" height="56" rx="7" stroke="#a8bfbd" fill="white"/>
+        <text x="652" y="57">产品 A</text><text x="652" y="77" class="sub">s-pa</text>
+        <path class="pipes" d="M490 257H544V128H143V75H165"/>
+        <path d="M515 117V139" stroke="#f9fcfb" stroke-width="9"/>
+        <path class="pipes" style="stroke:#107554" d="M490 75H515V183H143V257H165"/>
+        <path d="M234 123l-9 5 9 5M234 178l-9 5 9 5" fill="none" stroke="#607c84" stroke-width="2.5"/>
+        <g class="hit" role="button" tabindex="0" data-go="release" aria-label="定位分流器 2 的 β">
+          <rect x="256" y="109" width="178" height="38" rx="6" stroke="#90aaa9" fill="#fff"/>
+          <text id="beta" x="345" y="133"></text>
+        </g>
+        <g class="hit" role="button" tabindex="0" data-go="release" aria-label="定位分流器 1 的 α">
+          <rect x="256" y="164" width="178" height="38" rx="6" stroke="#107554" fill="#e2f4eb"/>
+          <text id="alpha" x="345" y="188" style="fill:#09573e"></text>
+        </g>
+        <g class="hit" role="button" tabindex="0" data-go="target" aria-label="定位产品 B 甲烷组成">
+          <rect x="580" y="208" width="145" height="68" rx="7" stroke="#226798" fill="#e9f2fb"/>
+          <text x="652" y="234" style="fill:#16577d">产品 B · s-pb</text>
+          <text x="652" y="258" id="product" class="sub" style="fill:#16577d"></text>
+        </g>
+      </svg>
+    </div>
+    <div class="bar legend">
+      <div class="row"><span>分流器 1 · α</span><span>产品 B · 甲烷</span></div>
+      <div class="mono">splitter-2.outlet_b → s-pb</div>
+    </div>
+    <section class="review" aria-labelledby="reviewTitle">
+      <div class="bar"><h2 id="reviewTitle">输入与目标</h2><span id="ref" class="muted small"></span></div>
+      <table id="comparison" aria-label="对照读数">
+        <thead><tr><th>核对项</th><th id="basis"></th><th id="compare"></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div id="message" tabindex="-1" role="status" aria-live="polite"></div>
+      <button class="link" id="jump">前往下一项操作 ↓</button>
+    </section>
+  </div>
+  <aside aria-label="任务检查器">
+    <section>
+      <h2 id="object">目标规格</h2>
+      <div class="bar"><b>产品 B · 甲烷摩尔分率</b><span class="pill info">s-pb</span></div>
+      <small class="mono">splitter-2.outlet_b / methane</small>
+      <div class="fields">
+        <div><label for="target" id="targetLabel">目标值</label><input id="target" type="text" inputmode="decimal" aria-describedby="normalized"></div>
+        <div><label for="unit">显示单位</label><select id="unit"><option value="100">mol%</option><option value="1">mol/mol</option></select></div>
+      </div>
+      <small id="normalized"></small>
+    </section>
+    <section>
+      <h2 id="inputTitle">可调输入</h2>
+      <label for="release">释放 A 出口分流比例</label>
+      <select id="release"><option value="alpha">分流器 1 · α</option><option value="beta">分流器 2 · β</option></select>
+      <small id="binding" class="mono"></small>
+      <div class="fields">
+        <div><label for="lo">下限</label><input id="lo" inputmode="decimal"></div>
+        <div><label for="hi">上限</label><input id="hi" inputmode="decimal"></div>
+      </div>
+      <small id="fixed"></small>
+    </section>
+    <section>
+      <h2>求解策略</h2>
+      <label for="strategy" id="strategyLabel">检查与当前任务的兼容性</label>
+      <select id="strategy">
+        <option value="eo">联立方程 · 固定温压物料 EO</option>
+        <option value="sm">序贯模块 · 查看限制</option>
+        <option value="sim">联立模块 · 查看限制</option>
+        <option value="hybrid">混合分区 · 查看限制</option>
+      </select>
+      <small id="reason"></small>
+      <details id="scope">
+        <summary>方法、物性与数值验收</summary>
+        <p class="mono">radishflow.fixed-tp-material-eo/1</p>
+        <p id="model"></p>
+        <p>反算以区间端点起步，最多 64 次迭代，无自填初值。按新鲜进料总量缩放。组成误差上限 1e−10 mol/mol，另验物料残差与生产者输出。</p>
+      </details>
+    </section>
+    <div id="controls"></div>
+  </aside>
+</main>
+<footer class="bar">
+  <span>离线交互稿 · 仅回放 QS3 样例，不运行求解器或写入工程</span><span id="identity" class="mono"></span>
+</footer>
+<dialog id="confirm" aria-labelledby="adoptTitle">
+  <h2 id="adoptTitle">采纳这个分流比例？</h2>
+  <p class="mono">splitter-1.outlet_a_split_fraction</p>
+  <strong>α　0.60 → ≈ 0.50</strong>
+  <p id="adoptNote"></p>
+  <button class="link small" id="race">模拟确认期间源输入变化</button>
+  <div class="row"><button id="cancelAdopt" autofocus>取消</button><button class="primary" id="adopt">确认采纳</button></div>
+</dialog>
+<script>
+'use strict';
+// 仅在本页内重放固定检查点。读数来源和模拟事件清单见同目录 README。
+const $ = id => document.getElementById(id);
+const fields = ['target','release','lo','hi','strategy'];
+const reasons = {
+  eo:'固定温压物料 EO 支持本例的一项组成目标和一个分流比例。',
+  sm:'序贯模块可按给定规格正算。本例尚无在外层调节比例的执行器。',
+  sim:'现有仿射联立只解已固定比例的回流，不接受本例的比例释放和组成目标。',
+  hybrid:'本例没有可用的混合分区装配与反算验收路径。'
+};
+const labels = {
+  edit:'待检查', ready:'预检通过', running:'试算中', cancelled:'已取消', failure:'试算失败',
+  blocked:'预检未通过', candidate:'候选待审', expired:'候选失效', adopted:'已采纳 · 候选过期',
+  forward:'等待正向复算', verified:'正向复算通过', origin:'正向参照', missing:'重开 · 无结果'
+};
+let phase, generation=0, source, plan, run=0, origin, selection, fault, pending, candidate, preview, timer;
+const adopted = () => ['adopted','forward','verified'].includes(phase);
+const positive = () => ['origin','forward','verified'].includes(phase);
+const zero = () => selection==='zero';
+const alpha = () => adopted() || zero() ? '0.50' : '0.60';
+const ratio = () => $('release').value==='alpha';
+function number(id) {
+  const raw = $(id).value.trim();
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(raw) ? Number(raw) : NaN;
+}
+let goal;
+const target = () => goal;
+const validGoal = () => target()>=0 && target()<=1;
+const pct = x => Number((x*100).toPrecision(12))+' mol%';
+function start(mode) {
+  clearTimeout(timer);
+  generation++;
+  preview = pending = candidate = fault = null;
+  selection = $('scenario').value = mode;
+  source = plan = 0;
+  origin = mode==='origin';
+  $('target').value=origin?'37.14285714285714':mode==='range'?'45':'35';
+  $('unit').value='100';
+  goal=number('target')/100;
+  $('release').value=zero()?'beta':'alpha';
+  document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('selected',el.dataset.go==='target'));
+  $('lo').value='0';
+  $('hi').value=zero()?'1':'0.95';
+  $('strategy').value='eo';
+  $('scope').open=false;
+  setPhase(origin?'origin':mode==='reopen'?'missing':'edit');
+}
+function setPhase(next,focus) {
+  phase=next;
+  paint();
+  if(focus) $(focus).focus();
+}
+function invalidate(external=false) {
+  generation++;
+  fault=null;
+  if(external) { source+=2; origin=false; }
+  const expired = candidate || phase==='expired';
+  candidate=null;
+  setPhase(expired?'expired':'edit');
+}
+function locate(id) {
+  document.querySelectorAll('nav button').forEach(el=>el.classList.toggle('selected',el.dataset.go===id));
+  const field=$(id);
+  if(field.disabled) {
+    const title=field.closest('section').querySelector('h2');
+    title.tabIndex=-1;
+    title.focus();
+  } else {
+    field.focus();
+    if(field.tagName==='INPUT') field.select();
+  }
+}
+function preflight() {
+  const fail = (id,msg) => {
+    fault={id,msg};
+    setPhase('blocked','message');
+  };
+  if(selection==='model') return fail('strategy','PR76 闪蒸路径没有本例的固定温压物料 EO 反算能力。未更换物性包。请从情景菜单重选 QS3 工程。');
+  if(!validGoal()) return fail('target','请输入 0～100 mol% 或 0～1 mol/mol 的有限摩尔分率。');
+  const lo=number('lo'), hi=number('hi');
+  if(!(lo>=0 && lo<1)) return fail('lo','下限须在 [0, 1) 内。');
+  if(!(hi>lo && hi<=1)) return fail('hi','上限须大于下限且不超过 1。');
+  if($('strategy').value!=='eo') return fail('strategy',reasons[$('strategy').value]+' 请重新选择策略并检查。');
+  const baseline = !zero() && ratio() && hi===0.95 && [0.35,0.45].includes(target());
+  const empty = zero() && !ratio() && hi===1 && target()===0.35;
+  if(lo!==0 || !(baseline || empty)) {
+    return fail(!ratio()||zero()?'release':'target','评审稿没有该组合的回执。可复位后试 35 或 45 mol%，或从情景菜单选择零流量。未判定模型能否求解。');
+  }
+  fault=null;
+  setPhase('ready','action');
+}
+// 代次单调递增。切换显示单位不改任务。撤销输入、更换情景、取消都会废弃旧回执。
+function trial() {
+  const ticket = {generation, source, plan, run:++run, goal:target()};
+  pending=ticket;
+  setPhase('running','action');
+  timer=setTimeout(()=>receive(ticket),4500);
+}
+function receive(ticket) {
+  if(!ticket || phase!=='running' || pending!==ticket || ticket.generation!==generation) return;
+  clearTimeout(timer);
+  pending=null;
+  if(zero()) {
+    fault={id:'hi',msg:'UndefinedComposition · β 上端点为 1，splitter-2.outlet_b 流量为零，产品 B 组成无定义。检查释放对象及区间，不能以零组成继续。'};
+  } else if(ticket.goal===0.45) {
+    fault={id:'target',msg:'TargetNotBracketed · 目标 45 mol%。α 两端组成 20 与 43.2653 mol%，偏差 −25 与 −1.7347 个百分点。检查目标或区间。'};
+  } else {
+    candidate=ticket;
+  }
+  setPhase(fault?'failure':'candidate','message');
+}
+function cancel() {
+  if(phase!=='running') return;
+  // 保留定时回调以演示迟到回执被挡住。
+  generation++;
+  pending=null;
+  setPhase('cancelled','message');
+}
+function eligible(ticket) {
+  return phase==='candidate' && ticket && ticket===candidate && ticket.run===run &&
+    ticket.generation===generation && ticket.source===source && ticket.plan===plan && !pending;
+}
+function review() {
+  if(!eligible(candidate)) return setPhase('expired','message');
+  preview=candidate;
+  $('adoptNote').textContent=selection==='origin'?'仅改这一项输入。保留正式正向计划，旧参照过期。请另行结束反算任务并复算。':'仅改这一项输入。保留反算计划，候选将过期。需另行切回正向并复算。';
+  $('confirm').showModal();
+  $('cancelAdopt').focus();
+}
+$('race').onclick=()=>{
+  invalidate(true);
+  $('race').textContent='输入已改动并撤销，再确认将拒绝采纳';
+  $('race').disabled=true;
+  $('cancelAdopt').focus();
+};
+$('confirm').onclose=()=>{
+  preview=null;
+  $('race').disabled=false;
+  $('race').textContent='模拟确认期间源输入变化';
+};
+$('cancelAdopt').onclick=()=>$('confirm').close();
+$('adopt').onclick=()=>{
+  const valid=eligible(preview);
+  $('confirm').close();
+  if(!valid) return setPhase('expired','message');
+  candidate=null;
+  source++;
+  origin=false;
+  setPhase('adopted','message');
+};
+function forward() {
+  if(phase!=='adopted') return;
+  if(selection!=='origin') plan++;
+  setPhase('forward','message');
+}
+function carry() {
+  if(phase!=='origin') return;
+  goal=NaN;
+  $('target').value='';
+  setPhase('edit','target');
+}
+function controls() {
+  $('controls').replaceChildren();
+  function add(label,action,primary=false) {
+    const b=document.createElement('button');
+    b.textContent=label;
+    if(primary) { b.className='primary'; b.id='action'; }
+    b.onclick=action;
+    $('controls').append(b);
+  }
+  switch(phase) {
+    case 'origin': add('从产品 B 结果建立反算',carry,true); break;
+    case 'ready': add('开始试算',trial,true); break;
+    case 'running':
+      add('取消试算  ·  Esc',cancel,true);
+      add('立即查看回执',()=>receive(pending));
+      break;
+    case 'candidate':
+      add('预览采纳差异',review,true);
+      add('模拟源输入改动后撤销',()=>{ invalidate(true); $('message').focus(); });
+      break;
+    case 'failure': case 'blocked':
+      add('定位问题字段',()=>locate(fault.id),true);
+      add('恢复 QS3 默认情景',()=>start('base'));
+      break;
+    case 'adopted': add(selection==='origin'?'结束反算任务，切回正向':'移除释放与目标，切回正向',forward,true); break;
+    case 'forward': add('运行正向复算',()=>setPhase('verified','message'),true); break;
+    case 'verified': add('重新走查',()=>start('base'),true); break;
+    default: add('检查任务与策略',preflight,true);
+  }
+}
+function feedback() {
+  const notes={
+    origin:'从正向结果带入产品、出口与组分。目标值另填，建议试 35 mol%。',
+    edit:origin?'已带入产品 B、出口与甲烷引用。目标值需另填，可试 35 mol%。':'先核对产品 B 与可调比例，再检查策略。试算只作用于副本，正式结果保持不变。',
+    missing:'同路径重开只恢复计划和输入。当前没有运行结果或可采纳候选。',
+    ready:'一个目标对应一个释放量。已选固定温压物料 EO，尚未开始试算。',
+    running:'正在回放端点与区间试算。按 Esc 取消，或立即查看样例回执。',
+    cancelled:'已取消。没有发布候选，迟到回执将被丢弃。原输入与计划不变。',
+    candidate:'组成偏差 +1.53e−14 mol/mol，物料残差 +5.26e−14 mol/s。α 变化约 −0.10，距上下限约 0.50 / 0.45。',
+    expired:'已拒绝旧候选。输入或任务发生过变化，即使数值恢复也需重新检查并试算。',
+    adopted:selection==='origin'?'已单独采纳 α。结束反算草稿后按原正向计划复算。':'已单独采纳 α。反算计划仍在，候选已过期。请明确移除目标和释放设置。',
+    forward:'已固定 α，解除目标和比例释放。原目标仅供对照，等待独立正向运行。',
+    verified:'新正向结果满足 35 mol% 对照值。组成偏差 +1.53e−14 mol/mol。两路产品合计 5 mol/s，甲烷合计 2.2 mol/s。'
+  };
+  const m=$('message');
+  m.className=fault?'error':['expired','adopted','cancelled'].includes(phase)?'warn':['verified','ready'].includes(phase)?'good':'info';
+  m.textContent=fault?fault.msg:notes[phase];
+  if(fault) {
+    const b=document.createElement('button');
+    b.className='link';
+    b.textContent='返回字段';
+    b.onclick=()=>locate(fault.id);
+    m.append(b);
+  }
+}
+function comparison() {
+  const shown=phase==='candidate'||phase==='verified';
+  const forwardResult=phase==='verified';
+  const goal=validGoal()?pct(target()):'待填写';
+  $('reviewTitle').textContent=forwardResult?'正向复算核对':shown?'候选与原输入':'输入与目标';
+  $('ref').textContent=shown?'CLI v10 · '+(forwardResult?'rerun':'solve')+' 读数回放':origin?'正向参照 · 解析值':'— 表示无有效读数';
+  $('basis').textContent=forwardResult?'对照值':'工程 / 参照';
+  $('compare').textContent=forwardResult?'正向结果':shown?'试算候选':phase==='origin'?'选定字段':positive()?'正向待算':'任务要求';
+  $('comparison').className=forwardResult?'confirmed':shown?'preview':'';
+  const rows=[
+    ['分流比例 '+(ratio()?'α':'β'), ratio()?alpha():'0.25', shown?'≈ 0.50':positive()?'固定':adopted()?'已采纳':'释放'],
+    ['产品 B · CH₄',forwardResult?goal:origin?'37.1429 mol%':'—',shown?'35.0000 mol%':phase==='origin'?'带入引用':goal],
+    ['总流量 · mol/s',forwardResult?'24 / 7':origin?'3.705882':'—',shown?'3.428571':'—'],
+    ['甲烷 · mol/s',forwardResult?'1.20':origin?'1.376471':'—',shown?'1.200000':'—']
+  ];
+  const body=document.querySelector('tbody');
+  body.replaceChildren();
+  for(const values of rows) {
+    const tr=body.insertRow();
+    for(const value of values) tr.insertCell().textContent=value;
+  }
+}
+function paint() {
+  const locked=adopted()||phase==='running'||phase==='origin';
+  const reference=selection==='origin';
+  const model=selection==='model';
+  const done=phase==='verified';
+  const switched=phase==='forward'||done;
+  const isForward=reference||switched;
+  $('stage').textContent=labels[phase];
+  $('stage').className='pill '+(fault?'error':phase==='expired'||phase==='adopted'?'warn':done||phase==='ready'?'good':'info');
+  const result=done?'正向结果 Current':origin?'有效参照 · 解析值':reference?'参照 Stale':'正式结果 Missing';
+  $('plan').textContent=(isForward?'正式计划 · 正向 EO v1':model?'模拟物性 · PR76':'正式计划 · 组成反算 v2')+'　/　'+result;
+  $('positive').setAttribute('aria-pressed',positive());
+  $('inverse').setAttribute('aria-pressed',!positive());
+  $('positive').disabled=phase!=='adopted' && (phase!=='edit'||selection!=='base'||!ratio()||target()!==0.35||number('lo')!==0||number('hi')!==0.95||$('strategy').value!=='eo');
+  $('positive').textContent=phase==='adopted'?'切回正向':!$('positive').disabled?'正向模拟 · 参照':'正向模拟';
+  $('inverse').disabled=phase!=='origin';
+  $('subtitle').textContent=(positive()?'正向模拟':'通用反算')+'　/　'+(model?'PR76 能力检查':'固定温压 · 300 K · 650 000 Pa');
+  $('alpha').textContent='α  '+alpha()+'  ·  s-rab';
+  $('beta').textContent='β  0.25  ·  s-rba';
+  $('product').textContent=phase==='origin'?'参照 37.1429 mol%':(done?'复算 ':positive()?'对照 ':'目标 ')+(validGoal()?pct(target()):'待填写');
+  if($('product').textContent.length>17) $('product').textContent='详见检查器';
+  $('object').textContent=positive()?'产品 B 对照':'目标规格';
+  $('targetLabel').textContent=phase==='origin'?'当前值（只读）':positive()?'原目标（只读）':'目标值';
+  $('normalized').textContent=validGoal()?'规范值 '+target()+' mol/mol':'请输入有限的甲烷摩尔分率';
+  $('inputTitle').textContent=positive()?'固定输入':'可调输入';
+  document.querySelector('[for="release"]').textContent=(positive()?'固定':'释放')+' A 出口分流比例';
+  $('binding').textContent='splitter-'+(ratio()?1:2)+'.outlet_a_split_fraction';
+  $('lo').closest('.fields').hidden=positive();
+  $('fixed').textContent=positive()?'α = '+alpha()+'，β = 0.25，均已固定。':(ratio()?'原值 α = '+alpha()+'，保持 β = 0.25':'原值 β = 0.25，保持 α = '+alpha())+'。比例无量纲。';
+  $('package').textContent=model?'PR76':'binary-hydrocarbon-lite-v1';
+  $('model').textContent='物性来源 · '+$('package').textContent;
+  $('reason').textContent=model?'PR76 闪蒸不支持这项物料反算。':positive()?'正向 EO v1，无释放或目标。':reasons[$('strategy').value];
+  for(const id of fields) {
+    $(id).disabled=locked;
+    $(id).setAttribute('aria-invalid',fault?.id===id);
+  }
+  $('unit').disabled=phase==='running'||($('target').value.trim()!==''&&!validGoal());
+  $('jump').textContent=phase==='edit'?'前往检查任务 ↓':'前往下一项操作 ↓';
+  $('identity').textContent='输入 r'+source+'　计划 r'+plan+'　任务 #'+generation+(candidate?'　候选 #'+candidate.run:'');
+  const step=({ready:3,running:3,cancelled:3,failure:3,blocked:2,candidate:4,adopted:5,forward:6,verified:7})[phase]||1;
+  document.querySelectorAll('li').forEach((el,i)=>{
+    if(i+1===step) el.setAttribute('aria-current','step');
+    else el.removeAttribute('aria-current');
+    el.classList.toggle('done',i+1<step);
+  });
+  controls();
+  comparison();
+  feedback();
+}
+$('jump').onclick=()=>$('action').focus();
+for(const id of fields) $(id).addEventListener('input',()=>{
+  if(id==='target') goal=number('target')/Number($('unit').value);
+  invalidate();
+});
+$('unit').onchange=()=>{
+  const next=Number($('unit').value);
+  if(validGoal()) $('target').value=goal*next;
+  paint();
+};
+$('positive').onclick=()=>phase==='adopted'?forward():start('origin');
+$('inverse').onclick=carry;
+$('reset').onclick=()=>start('base');
+$('scenario').onchange=()=>start($('scenario').value);
+for(const el of document.querySelectorAll('[data-go]')) {
+  el.addEventListener('click',()=>locate(el.dataset.go));
+  if(el.tagName==='g') el.addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ') { event.preventDefault(); locate(el.dataset.go); }
+  });
+}
+document.addEventListener('keydown',event=>{if(event.key==='Escape') cancel();});
+start('base');
+</script>
+</body>
+</html>
