@@ -397,15 +397,17 @@ Manifest 是权限声明，实际安全性需要受控 Host API 与运行时隔�
 
 ## 统一 API 的目标形态
 
-公共 API 表示供外部消费者使用的稳定接口，不等于匿名接口或公网 HTTP。库、CLI、COM、插件 Host API 和未来远端绑定共享下述领域语义，按各自信任边界校验权限。节点枚举、搜索、订阅、批量读写、任务和结果都应受同一资源权限约束，不能只保护动作入口。凭据、资源授权与计算配额见 [公共 API 与访问控制专题](../topics/platform/public-api-and-access-control.md)。
+公共 API 供外部客户端稳定调用，不默认匿名或开放公网 HTTP。库、CLI、COM、插件 Host API 与未来远端绑定共享领域语义，各自校验权限。资源授权覆盖枚举、搜索、订阅、批量读写、动作、任务和结果。见[凭据与配额](../topics/platform/public-api-and-access-control.md)。
 
-项目所有者明确要求类似变量浏览器的统一对象树：可发现、访问软件中的公开工程变量和动作，并能通过 COM 等接口创建模块、设置输入、检查自由度、计算和获取结果。树是面向用户与自动化的统一入口，底层仍按领域分权拥有数据和行为。不能仅提供几个高层 `Run / GetResults` 方法就认为完成了该目标。
+用户和自动化工具通过同一对象树发现变量和动作，经 COM 等接口创建模块、设置输入、检查自由度、运行和读取结果。各领域仍拥有数据与行为。仅有 `Run / GetResults` 不满足访问要求。
 
 Aspen Plus 历史 [User Guide Volume 3 第 38 章](https://sites.chemengr.ucsb.edu/~ceweb/courses/che184b/aspenplus/UserGuideVol3.pdf) 明确介绍通过 Variable Explorer 查看可供 Automation 访问的树结构、变量与属性。该资料为历史版本指南，只用来确认设计机制；RadishFlow 不承诺复刻它或 HYSYS 的具体对象名和接口。
 
 ### 对象、变量与动作树
 
-2026-09-28 确认 [统一变量与对象浏览器专题](../topics/variable-and-object-browser.md)，承接 OLGA 工程分类 / 属性 / 定位与 Aspen Plus 变量树式访问的组合方向。工程视图与变量树是同一领域数据的投影；产品交互、路径 / 身份细化、读写与批量边界、VB0—VB3 和验收归该专题。下述长期架构保持，具体路径协议、存储与画板尚未冻结，B3 既有基础不等于新增工作区已实现。
+2026-09-28 确认[变量浏览器](../topics/variable-and-object-browser.md)结合 OLGA 工程分类定位与 Aspen Plus 变量树访问。两种视图共享数据，交互、身份、读写和验收归 VB0—VB3。
+
+借鉴 APlink 的[外部变量绑定与试算](../topics/variable-browser/external-automation.md)，先从字段定位到研究变量，在副本上整组设置并显式运行。[P7](../topics/engineering/flowsheet-studies.md#灵敏度分析的变量与方程)编排工况，内置分析可独立于外部适配器。
 
 以下是目标示意，路径、名称和调用签名尚未冻结：
 

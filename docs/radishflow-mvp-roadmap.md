@@ -161,18 +161,18 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 ### 变量与对象浏览器的配套切片
 
-2026-09-28 确认 [统一变量与对象浏览器](topics/variable-and-object-browser.md)。工程分类与变量树共用描述、身份、查询及正式命令。B3-1—B3-5 为基础，VB 编号管理后续增量；范围、待决策与验收由专题维护。
+2026-09-28 确认[变量浏览器](topics/variable-and-object-browser.md)。工程分类与变量树共用描述、身份、查询和命令。VB 在 B3-1—B3-5 上分期，决策与验收归专题。
 
 | 切片 | 进入时机 | 核心退出依据 |
 | --- | --- | --- |
 | VB0 交互与目录契约 | 随 R0 / R1 局部设计与 G0 关系设计 | 首批覆盖、上下文、路径 / 身份、持久化和代表画板通过评审 |
 | VB1 只读浏览升级 | VB0 对应设计通过，衔接 U3 | 停靠 / 展开、分类表格、筛选、路径、双向定位与关注项；只读无副作用、引用恢复及结果状态一致 |
 | VB2 受控编辑 | 对应 VB1 呈现与 U2 编辑 / 保存闭环就绪 | 先单值，再组合 / 跨对象批量事务；草稿保护、单位转换、拒绝原子性、撤销与结果旧化一致 |
-| VB3 跨端与领域扩展 | P2 按消费者推进，领域数据按 G / N 及模型能力提供 | 先 CLI 路径适配；COM / 录制、多工况 / 任务及多维读取逐项验收，不捆绑一次交付 |
+| VB3 跨端与领域扩展 | P2 按消费者推进，领域数据按 G / N 及模型能力提供 | 先 CLI，后续[外部绑定与试算](topics/variable-browser/external-automation.md)、COM、录制、多工况、任务与多维读取分别验收 |
 
 U3 首批已接入项目显示单位。A1 / A2 与设备模型可按各自切片推进，完整 VB1 的覆盖与原生验证见浏览器专题。
 
-2026-11-11 按认可的 [VB0 首片方案与画板](architecture/designs/studio-variable-browser-brief.md)接通发现、资格 / 来源与定位。2026-11-12 [VB-D02](topics/variable-browser/stable-references.md)接通流程标量稳定引用、显式初始化与 v4 保存，[VB-D03](topics/variable-browser/watch-list.md)接通工程关注清单。[VB-D04](topics/variable-browser/single-value-editing.md)单值首片已接通。2026-11-14 完成 400 px 原生键盘补验，交付[关注清单进料流量批量首片](architecture/designs/reviews/2026-11-14-vb2-penpot/README.md)。完整 VB2 与平台残项保持。2026-11-15 [VB3 CLI 只读首片](topics/variable-browser/stable-references.md#vb3-cli-只读查询首片)接通，后续按实际调用方评审。
+2026-11-11 至 15 日已接通 [VB0 发现与定位](architecture/designs/studio-variable-browser-brief.md)、[VB-D02 标量引用、显式初始化与 v4 保存](topics/variable-browser/stable-references.md)、[VB-D03 关注清单](topics/variable-browser/watch-list.md)、[VB-D04 单值编辑](topics/variable-browser/single-value-editing.md)、[进料流量批量编辑与 400 px 原生键盘补验](architecture/designs/reviews/2026-11-14-vb2-penpot/README.md)及 [VB3 CLI 只读首片](topics/variable-browser/stable-references.md#vb3-cli-只读查询首片)。完整 VB2 和跨平台验证仍待补。
 
 ### 运行、消息与诊断的配套切片
 
@@ -236,7 +236,7 @@ G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 �
 
 #### 流程工况研究与优化
 
-P7 远期规划，未排期。先用 A3 扫描固定拓扑的稳态工况并逐点诊断，再研究敏感性、约束优化和多目标权衡。代理筛选须有计算成本基线和合格数据。暂缓的候选保留待补算，正式复算和人工确认后才采纳。[分期与验收](topics/engineering/flowsheet-studies.md#分期与验收条件)
+P7 远期规划，未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再以关联变量研究单因素、嵌套和离散工况的响应，扩展到约束优化与多目标权衡。代理筛选须有计算成本基线和合格数据。保留暂缓点待补算，正式复算和人工确认后才采纳。[分期与验收](topics/engineering/flowsheet-studies.md#分期与验收条件)
 
 从合成闪蒸的最低热负荷扩展到[单塔联合设计与年度费用](topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。SE-BO 仅作研究对照。不依赖 A5，不阻塞桌面、本地流程或 D3。
 
