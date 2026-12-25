@@ -1,4 +1,10 @@
+---
+maintenance: living
+---
+
 # 公共底座、商业扩展与公开 Help
+
+更新时间：2026-12-25
 
 2026-12-23 在三仓隔离的基础上明确产品分工。公开仓负责 D3 基础真实物性库与离线流程，私有商业仓和项目后端加密库负责后续增强能力。本文供产品、开发和交付人员划分资产，具体排期见[当前状态](../status/current.md)，实现进度见[架构进度图](architecture-map.html)。
 
@@ -54,6 +60,8 @@
 本次许可范围为项目本地集成验证。标记为“仅在本地保存”的字段可由本地 CLI 向操作者返回，对外材料只摘取上表允许的内容。本次取得的结论适用于装配、追溯和重放。
 
 ## 三种接入深度
+
+[行业组合](../topics/platform/modular-delivery.md#行业组合与共享能力)决定推荐安装项，不授予其中任一组件的使用或再分发权。逐项核对数据、代码、示例和帮助的许可。企业镜像与离线介质只含获准制品，客户专属版本分开管理。已安装但资格不足时保留可读取的工程信息，无法无损保存时按[缺失依赖恢复](../topics/platform/plugin-system.md#缺失依赖与工程恢复)保护原件。需要受控执行时另见[部署选择](../topics/platform/remote-compute-and-deployment.md#企业部署与离线交付)。
 
 **1．参数不同、公式相同。** 优先复用 AF2b / MC2。商业制包器输出获准交付的 manifest 和裁剪 payload。应用按所选包和授权取得本地记录，调用 `PropertyPackageProvider` 发现、装载并检查数据，通过 `prepare_local_context` 冻结单次运行服务。现有装配会记录包的来源、schema、内容指纹和 thermo / flash 实现标识。引擎接收 SI 状态和已解析参数，结果由既有运行守卫采纳。首片可选择两套自制 Antoine 系数，在同一小流程上验证版本选择、数值差异和重放，无需真实商业数据。 [装配实现](../../crates/rf-property-package/src/lib.rs) · [运行来源](../../crates/rf-property-package/src/runtime.rs)
 

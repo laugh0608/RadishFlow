@@ -44,7 +44,7 @@
 
 [D3 首包证据与待核条件](../thermo/pr76-evidence.md#d3-公开轻烃包准备)由物性系统牵头，协同[计划执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)、[存储](project-lifecycle-storage.md#工程版本与能力兼容矩阵)与 [CLI v17](../reference/headless-cli-v17.md)。
 
-[组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。[自定义组分、虚拟组分与物性估算](property/component-authoring.md)维护用户库、分子结构、馏分表征与参数审阅的分期和验收条件。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)。
+[组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。[自定义组分、虚拟组分与物性估算](property/component-authoring.md)维护用户库、分子结构、馏分表征与参数审阅的分期和验收条件。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)。[数据包的按需交付与复算](property-basis-and-components.md#数据包的按需交付与复算)衔接行业模块与工程恢复。
 
 ### 运行、消息与诊断
 
@@ -116,6 +116,9 @@
 
 | 子专题 | 主要父专题 | 启动边界与状态来源 |
 | --- | --- | --- |
+| [行业模块与按需交付](platform/modular-delivery.md) | 模拟平台 | 基础交付、行业组合、专业能力、[按需安装与加载](platform/modular-delivery.md#按需安装与加载)和[交付体量与验收](platform/modular-delivery.md#交付体量与验收) |
+| [插件系统与工程恢复](platform/plugin-system.md) | 模拟平台 | 扩展点、插件宿主和[缺失依赖恢复](platform/plugin-system.md#缺失依赖与工程恢复)。外部模型衔接 MC3。[分期与验证](platform/plugin-system.md#分期与验证) |
+| [远程计算与企业部署](platform/remote-compute-and-deployment.md) | 模拟平台 | 整任务执行、离线介质和企业内网。控制面和计算节点分别评审。[分阶段验证](platform/remote-compute-and-deployment.md#分阶段验证) |
 | [外部自动化的变量绑定与试算](variable-browser/external-automation.md) | 变量与对象浏览器 | VB3 / P2 的外部调用场景，协同应用层、任务与结果审阅。[接口边界与分期验收](variable-browser/external-automation.md#接口边界与分期验收) |
 | [间歇与连续混合流程](engineering/batch-continuous.md) | 工程基础与工况 | P5 工序、批次、库存与占用，协同单位、设备及[工作台](../architecture/studio-ui-topic-plan.md#混合流程的联动审阅)。[分期与验证](engineering/batch-continuous.md#从估算到动态验证) |
 | [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 从固定拓扑稳态研究起步，与 A3、流程求解、设备校核和结果审阅协同。[灵敏度分析](engineering/flowsheet-studies.md#灵敏度分析的变量与方程) · [探索与验证](engineering/flowsheet-studies.md#快速探索与严格验证) · [混合流程比较](engineering/flowsheet-studies.md#混合流程的产能与方案比较) · [分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
@@ -123,4 +126,4 @@
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |
 
-长期递归分块、动态 / 瞬态、插件、COM 自动化、录制 / 回放和装置数字孪生继续由整体规划承载。专题拆分不改变[当前优先级](../status/current.md#当前优先级)。
+长期递归分块、动态 / 瞬态、COM 自动化、录制 / 回放和装置数字孪生继续由整体规划承载。专题拆分不改变[当前优先级](../status/current.md#当前优先级)。

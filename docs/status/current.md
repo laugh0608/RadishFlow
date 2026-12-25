@@ -14,7 +14,7 @@ maintenance: living
 
 - **软件横向建设优先，D3 并行交付。** 公开仓近期目标为免费、开放、离线可用的基础真实物性库。后续高级物性方法、大规模组分库、商业参数和专有算法归[私有商业仓与项目后端加密库](../architecture/commercial-boundary.md#基础真实物性库与私有扩展)。私有 Go 控制面后置，`.NET 10` 专职 CAPE-OPEN / COM。
 - 长期覆盖稳态、动态、瞬态、间歇与多策略求解，统一 API 采用变量 / 动作树、COM 自动化与录制回放，见[模拟平台规划](../architecture/simulation-platform.md)；目标未实现。
-- 插件、分层许可与公共 API 授权 / 配额已纳入 [规划](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)；运行时、许可政策、接口和部署待切片决策。
+- [模块化交付、插件与公共 API](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)未排期。先验证本地按需交付，远程计算与企业部署另审。运行时、分层许可与配额待定。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md) 首批已实现，详见下文；设备工程不等待完整动态，未来 Agent 复用统一入口，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
 - 交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。

@@ -301,11 +301,11 @@ QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也�
 
 ### 插件与公共 API 的实施切片
 
-[公共底座与商业扩展方案](architecture/commercial-boundary.md)明确基础库与私有扩展的归属。沿 MC2 复用公开模型和单包装配，按客户模型的实际需要进入 MC3。本地商业仓及其隔离已建立，[项目后端加密库](topics/platform/control-plane-service.md#项目后端加密库)尚未实施。公共底座沿用根许可证，D3 数据和运行权限单独列明。模块归属、依赖与阶段见[架构进度图](architecture/architecture-map.html)。
+[行业模块与按需交付](topics/platform/modular-delivery.md)先验证本机离线、共享依赖与缺包恢复。MC2 装配数据，MC3 按需接入[外部模型](topics/platform/plugin-system.md)。[公共底座](architecture/commercial-boundary.md)沿用根许可，D3 条款另列。商业仓已隔离，[后端加密库](topics/platform/control-plane-service.md#项目后端加密库)未建。
 
 2026-11-13 归档 [COBIA 分阶段接入计划](topics/capeopen-pmc-adapter.md#cobia-分阶段接入计划)：Mac 为主开发，Windows x64 做真实 PME 验收；后续按接入条件、独立验证、有限 PMC 和产品化推进，当前暂不接入或安装 SDK。该计划不替换既有 COM 层，不是核心开发前置；第三方宿主仍归 MC3。
 
-2026-09-14 确认将插件系统、分层许可和公共 API 授权 / 配额纳入长期规划。以下按真实消费者和依赖进入 P2 / P7，不要求等到 P7 才能安装首个插件，也不作为 P1 基础编辑闭环的前置条件。
+2026-09-14 确认插件、分层许可与公共 API 方向。P2 / P7 按真实需求推进，不作为 P1 编辑前置。[远程计算与企业部署](topics/platform/remote-compute-and-deployment.md)独立评审，不阻塞本地交付或提前启动控制面。
 
 | 切片 | 主要工作 | 退出标准 |
 | --- | --- | --- |

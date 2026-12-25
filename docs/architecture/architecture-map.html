@@ -122,6 +122,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 25 日 · 模块化交付规划</strong>　<a href="../topics/platform/modular-delivery.md#行业组合与共享能力">行业组合</a> · <a href="../topics/platform/modular-delivery.md#按需安装与加载">选装与加载</a> · <a href="../topics/property-basis-and-components.md#数据包的按需交付与复算">数据包</a> · <a href="../topics/platform/plugin-system.md#缺失依赖与工程恢复">插件与恢复</a> · <a href="../topics/platform/remote-compute-and-deployment.md#计算位置与任务边界">远程计算</a> · <a href="../topics/platform/remote-compute-and-deployment.md#企业部署与离线交付">企业部署</a></p>
 <p><strong>12 月 25 日 · 混合流程规划</strong>　<a href="../topics/engineering/batch-continuous.md#同一批量的两种处理窗口">P5 转料对照</a> · <a href="../topics/units-and-quantity-system.md#批量与流率的时间基准">时间基准</a> · <a href="../topics/equipment-design-and-rating.md#混合流程的设备负荷与占用">设备负荷</a> · <a href="studio-ui-topic-plan.md#混合流程的联动审阅">联动审阅</a> · <a href="../topics/engineering/flowsheet-studies.md#混合流程的产能与方案比较">P7 产能比较</a></p>
 <p><strong>12 月 25 日 · 外部分析规划</strong>　<a href="../topics/variable-browser/external-automation.md#aplink-演示与可用依据">APlink 观察范围</a> · <a href="../topics/variable-browser/stable-references.md#从单元格复制引用">字段引用</a> · <a href="../topics/variable-browser/external-automation.md#接口边界与分期验收">外部试算</a> · <a href="../topics/engineering/flowsheet-studies.md#独立基准与热启动">重复性检查</a></p>
 <p><strong>12 月 25 日 · P7 远期规划</strong>　<a href="../topics/engineering/flowsheet-studies.md#用四组分样例核对筛选与补算">合成闪蒸对照</a> · <a href="../topics/engineering/flowsheet-studies.md#快速探索与严格验证">候选排除与补算</a> · <a href="../topics/equipment-design-and-rating.md#单塔联合设计与年度费用">单塔联合设计</a> · <a href="open-source-references.md#se-bo">SE-BO 依据与限制</a></p>
@@ -251,6 +252,16 @@ noscript {display:block;padding:20px}
   {"id": "host", "parent": "interop", "title": "第三方 PMC 宿主与 COBIA", "status": "规划", "stage": "MC3 / 独立评审", "note": "加载外部 PMC 与对外提供自有 PMC 分开验收。COBIA 有分期规划，SDK 接入待审。", "source": "topics/capeopen-pmc-adapter.md", "upstream": []},
   {"id": "auto", "parent": "interop", "title": "动作树、COM 自动化与录制", "status": "规划", "stage": "P2", "note": "复用变量、动作与正式命令，支持从语义录制到参数化回放的长期目标。Windows COM Automation 由 .NET 适配，与 CAPE-OPEN PMC 分开。本地试算可独立于 COM。", "source": "architecture/simulation-platform.md#写入com-与跨平台适配", "upstream": ["browser", "commands"]},
   {"id": "agent", "parent": "interop", "title": "自然语言辅助与人工确认", "status": "规划", "stage": "A5 / 工况研究示例，未排期", "note": "未来 Agent 可解释意图、预览变量与约束差异，并按正式回执核对研究结果。由领域工具计算与校验。只改产量下限也要重新确认。工况研究可独立运行。", "source": "topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界", "upstream": ["browser", "spec", "commands", "result", "study"]},
+  {"id": "modular", "parent": "platform", "title": "模块化交付与离线基础平台", "status": "规划", "stage": "P2 / P7 / 未排期", "note": "基础工程无需账号和网络即可复算是交付目标。现有静态目录、物性包装配和便携包脚本不提供行业选装。先验证本地按需交付。", "source": "topics/platform/modular-delivery.md#交付基线", "upstream": ["rfapp", "catalog", "packages"]},
+  {"id": "industry", "parent": "modular", "title": "行业模块与共享能力", "status": "规划", "stage": "P2 / P7 / 未排期", "note": "炼油、聚合物、生物质等行业清单组合专业能力、数据和模板。管网与火炬按兼容版本共享实现。动态、间歇和优化按任务选用。", "source": "topics/platform/modular-delivery.md#行业组合与共享能力", "upstream": ["catalog"]},
+  {"id": "datapacks", "parent": "modular", "title": "数据包的按需交付与复算", "status": "规划", "stage": "MC2 / 交付扩展 / 未排期", "note": "相同方法可独立更新参数。按物系核对版本、来源、适用域和参数完整性。相同授权范围内复用不可变数据，重开工程按实际指纹核对。", "source": "topics/property-basis-and-components.md#数据包的按需交付与复算", "upstream": ["packages", "origin"]},
+  {"id": "install", "parent": "modular", "title": "按需安装与加载", "status": "规划", "stage": "P2 / P7 / 未排期", "note": "安装前核对依赖与增量体积，启动只读目录，执行时按需装配。支持离线导入、更新失败回退与共享依赖保护。隐藏界面不减少安装占用。", "source": "topics/platform/modular-delivery.md#按需安装与加载", "upstream": ["storage"]},
+  {"id": "moduleui", "parent": "modular", "title": "模块中心与任务选择", "status": "规划", "stage": "Studio 远期 / 未排期", "note": "从设置或缺项定位最小补装范围。分列安装、加载、授权和任务支持。缺少能力不自动上传，允许保留只读视图。", "source": "architecture/studio-ui-topic-plan.md#模块中心与任务选择", "upstream": ["uidesign", "install"]},
+  {"id": "pluginhost", "parent": "modular", "title": "插件宿主与扩展权限", "status": "规划", "stage": "P2 / MC3 / 未排期", "note": "先选真实扩展点，核对清单和宿主 API。独立升级时保护在途任务，验证故障隔离、数值一致性及开销。数据包不授予代码执行权。", "source": "topics/platform/plugin-system.md#清单与宿主职责", "upstream": ["commands"]},
+  {"id": "deprestore", "parent": "modular", "title": "缺失依赖与工程恢复", "status": "规划", "stage": "P2 / MC3 / 未排期", "note": "区分缺报表工具和缺计算模型。仅在能无损保留未知语义时允许相应编辑。否则保护原件，找回匹配版本或明确升级后复算。", "source": "topics/platform/plugin-system.md#缺失依赖与工程恢复", "upstream": ["storage", "origin"]},
+  {"id": "footprint", "parent": "modular", "title": "安装体量与加载成本", "status": "规划", "stage": "交付评审 / 未排期", "note": "同平台对照基础包、第二个行业的增量、冷启动、首次求解、缓存与卸载净占用。先建立可比基线，不新增发布门禁。", "source": "topics/platform/modular-delivery.md#交付体量与验收", "upstream": ["install"]},
+  {"id": "compute", "parent": "platform", "title": "远程计算与任务恢复", "status": "规划", "stage": "P7 / 按需 / 未排期", "note": "本机优先，允许按整任务或独立工况批次选择 Rust 计算节点。Go 控制面不执行求解循环。核对出域范围、取消、重连和迟到结果。", "source": "topics/platform/remote-compute-and-deployment.md#计算位置与任务边界", "upstream": ["task", "result"]},
+  {"id": "deployment", "parent": "platform", "title": "企业部署与离线交付", "status": "规划", "stage": "按需 / 未排期", "note": "支持单机、企业内网分发库、隔离网介质与可选托管的规划。分发不要求部署计算集群。服务中断不自动转投公网。", "source": "topics/platform/remote-compute-and-deployment.md#企业部署与离线交付", "upstream": ["install"]},
   {"id": "biz", "parent": "platform", "title": "商业扩展与公开 Help", "status": "部分交付", "stage": "本地隔离与合成包首验", "note": "商业仓已隔离。两套自制参数通过本地 CLI 选包、来源与重放核对。D3 基础库的公开交付与私有扩展的授权分发分别验收。", "source": "architecture/commercial-boundary.md#基础真实物性库与私有扩展", "upstream": []},
   {"id": "license", "parent": "biz", "title": "公共底座使用许可", "status": "阶段已验", "stage": "底座许可已确认", "note": "公共底座沿用 source-available 根 LICENSE。D3 基础库计划免费开放，数据、示例与本地运行权利须逐项明确。SDK 和第三方资产各自核对许可。", "source": "architecture/commercial-boundary.md#基础真实物性库与私有扩展", "upstream": []},
   {"id": "research", "parent": "biz", "title": "研究资料库", "status": "已接通", "stage": "本地治理", "note": "本地研究仓按原始字节、来源、许可和技术证据分别登记。历史图文与互操作示例已归档，NeqSim 同版补件和跨版参考分开保管。离线校验通过仅表示资料完整，受限和待审项不得导出。公共构建不读私仓。", "source": "development/private-research-resources.md#公开渠道资料的使用审阅", "upstream": []},
@@ -385,6 +396,18 @@ function showDetails(node) {
   detail.append(meta,element('p','',node.note));
   listRelations('下一级模块',children.get(node.id));
   if (node.id === root.id) listRelations('当前评审与补验',['pr76edit','pr76auto','pr76replay','inverse','rfapp','cli','studio','publicpack','eos','c2','af1','i5','pme']);
+  if (node.id === 'modular') listRelations('可选部署与执行',['deployment','compute']);
+  if (node.id === 'industry') listRelations('选装、复用与恢复',['install','datapacks','deprestore']);
+  if (node.id === 'install') listRelations('可选交付内容',['industry','datapacks','pluginhost']);
+  if (node.id === 'moduleui') listRelations('从工程缺项进入',['deprestore','compute']);
+  if (node.id === 'pluginhost') listRelations('工程恢复与扩展场景',['deprestore','plugin','host']);
+  if (node.id === 'deprestore') listRelations('相关能力',['moduleui','pluginhost','datapacks']);
+  if (node.id === 'compute') listRelations('部署与使用场景',['deployment','service','remotecalc','sweep']);
+  if (node.id === 'deployment') listRelations('可选服务',['compute','service']);
+  if (node.id === 'calctasks' || node.id === 'sweep') listRelations('可选执行位置',['compute']);
+  if (node.id === 'service' || node.id === 'remotecalc') listRelations('独立评审的部署规划',['compute','deployment']);
+  if (node.id === 'plugin') listRelations('可选接入方式',['pluginhost']);
+  if (node.id === 'release' || node.id === 'privateext') listRelations('远期交付规划',['modular']);
   if (node.id === 'calctasks') listRelations('工况研究 · P7 另行规划',['study','sweep','sensitivity','candidates','screening','columnstudy']);
   if (node.id === 'calctasks') listRelations('混合流程 · 远期规划',['mixedflow','capacitystudy']);
   if (node.id === 'batch') listRelations('给定时长的对照',['mixedflow']);

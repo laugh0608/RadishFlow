@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-24
+更新时间：2026-12-25
 
 ## 用途
 
@@ -199,6 +199,8 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展
+
+[模块化交付](../topics/platform/modular-delivery.md)以本地基础平台为起点。行业清单选择专业能力和数据包，[插件宿主](../topics/platform/plugin-system.md)负责独立执行的扩展，[远程任务](../topics/platform/remote-compute-and-deployment.md)由可选计算节点承担。现有静态目录、单包装配与控制面客户端分别复用。未新增加载器、服务器或构建依赖。
 
 [单位系统](../topics/units-and-quantity-system.md)、[规格与建模辅助](../topics/modeling-assistance-and-specifications.md)、[设备工程](../topics/equipment-design-and-rating.md) 于 2026-09-16 纳入规划。单位和规则由可供非 UI 消费者复用的领域边界拥有，设备独立计算与流程集成共用模型；具体 crate、接口和存储在真实切片决定，本表不登记不存在的模块。未来 Agent 复用同一入口，当前不接入 AI。
 
