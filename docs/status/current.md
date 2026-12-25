@@ -67,7 +67,7 @@ maintenance: living
 - [自定义组分、虚拟组分与物性估算](../topics/property/component-authoring.md)列入远期规划，未排期。[ReShiki](../architecture/open-source-references.md#reshiki)作为开源项目长期重点跟踪，软件主线和并行 D3 均不依赖它。
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
-
+- [P5 混合流程](../topics/engineering/batch-continuous.md)与 P7 产能比较未排期，不影响工作台和 D3。
 - [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)和 [P7 流程工况研究](../topics/engineering/flowsheet-studies.md)均为远期规划，未排期。P7 涵盖固定拓扑的灵敏度分析、候选复算、暂缓点补算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
