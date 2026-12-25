@@ -4,7 +4,7 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-24
+更新时间：2026-12-25
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -22,8 +22,6 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 冻结决策
 
-冻结决策：
-
 1. MVP 保持单文档工作区，不做多文档容器优先设计
 2. “单文档工作区”不等于“单文件实现”，代码仍按职责拆分，避免单文件持续膨胀
 3. 属性编辑采用字段级草稿态，只有在语义提交时才写回文档
@@ -35,9 +33,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-`rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用工作区的文档、历史与运行接收状态。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)关闭 `desktop`，保留同一工作区入口。
+`rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用文档、历史及运行接收状态。[纯 CLI](../reference/headless-cli.md#构建与启动)仍由 Studio 分派，[独立入口](../topics/command-line-and-automation.md)未排期。
 
-`rf-app` 负责[流股校验与求解状态](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和临时输入。CLI 与 `egui` 共用事务与查询，禁止复制可写状态。
+`rf-app` 管理[流股与求解](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和草稿。CLI 与 egui 共用事务和查询，禁止复制可写状态。
 
 ## 各层职责
 

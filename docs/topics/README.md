@@ -27,6 +27,7 @@
 | [单位系统](units-and-quantity-system.md) | 量目录、单位集、输入输出一致性 | 下列四项职责子专题与 UNIT / UA 追踪 |
 | [颜色与状态](color-and-state-system.md) | 语义、组合、消费者映射与迁移 | 下列四项职责子专题与 VIS / VA 追踪 |
 | [规格与建模辅助](modeling-assistance-and-specifications.md) | 规格检查、可解释辅助与固定工作流 | 本文内 A1 / A2 等切片 |
+| [命令行、可编程自动化与 AI Agent 集成](command-line-and-automation.md) | P2 跨入口调用、脚本试算与 A5 工具和会话边界 | [脚本与批量试算](command-line-and-automation.md#脚本与批量试算) · [分期与验收](command-line-and-automation.md#分期与验收) |
 | [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 · [P7 单塔联合设计](equipment-design-and-rating.md#单塔联合设计与年度费用) |
 | [Control Plane 后端服务](platform/control-plane-service.md) | 身份消费、授权、租约与资产分发 | Web 管理台、账户、公共 API；尚未进入近期实施 |
 
@@ -39,6 +40,8 @@
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
 | [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、[稳定身份与引用](variable-browser/stable-references.md)、读写和工程关注 |
+| [rf-cli 与可编程命令行](automation/rf-cli.md) | 命令行、可编程自动化与 AI Agent 集成 | [现行 Headless 接口](../reference/headless-cli.md) · [能力发现与预检](automation/rf-cli.md#能力发现与预检) · [兼容与回归](automation/rf-cli.md#兼容与回归) |
+| [MCP 工具与 ACP 会话](automation/agent-protocols.md) | 命令行、可编程自动化与 AI Agent 集成 | A5 与 Studio 协同。[授权与审计](automation/agent-protocols.md#授权与审计) · [互通验证](automation/agent-protocols.md#互通验证) |
 
 ### 物性系统
 

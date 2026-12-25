@@ -47,6 +47,7 @@ status: open
 | 场景 | 规划方向 | 边界 |
 | --- | --- | --- |
 | 本机库、CLI、COM 自动化 | 使用操作系统身份、文件 / IPC 访问控制和本地会话边界 | 不强制申请云端 API key；进程内库没有独立于宿主的安全隔离，本地监听服务也不能仅凭 loopback 地址信任请求 |
+| [MCP 工具与 ACP 会话](../automation/agent-protocols.md#授权与审计) | 限定调用方、获准工程、字段、动作、数据接收方与预算 | 建立会话不取得工具权限。读取、向模型披露、副本试算和远算分别核准。切换 Agent 不继承审批或凭据 |
 | Studio 登录远端服务 | 延续 OIDC Authorization Code + PKCE 和 Bearer access token | 桌面不嵌入长期 client secret，不用 ID token 访问 API |
 | 用户自己的脚本 | 有期限、可撤销、限定资源与动作的个人 API token | 绑定用户，权限不超过该用户当前可委托权限；用户禁用时同步拒绝 |
 | 服务器集成 | 独立服务账号绑定 API key；按企业需求评估 OAuth client credentials | 不共用管理员个人凭据；不能把 client secret 放在桌面或公开客户端 |

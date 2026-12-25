@@ -37,7 +37,12 @@ maintenance: living
 flowchart TD
     User[用户] --> UI[Studio 界面]
     UI --> App[共享命令与应用编排]
-    CLI[CLI] --> App
+    CLI["radishflow-studio --headless"] --> App
+    Script[脚本与批处理] -.-> RFCLI[规划 · 独立 rf-cli]
+    RFCLI -.-> App
+    UI -.->|规划 · ACP 会话| Agent[外部 Agent]
+    Agent -.->|独立授权| MCP[规划 · MCP 工具服务]
+    MCP -.-> App
     App --> Doc[文档与历史、运行接收、结果资格、对象与变量查询、规格会话 rf-app]
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
@@ -74,6 +79,8 @@ flowchart TD
 ```
 
 实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](studio-pr76-editing.md#自动计算与失效)使用已应用的输入和本机确认的包，无须先保存。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为规划交付或后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+
+[独立命令行和 Agent 集成](../topics/command-line-and-automation.md#共享工程操作)沿用共享应用服务。MCP 工具调用和 ACP 会话可分别接入，均不改变本机离线计算的依赖。现有纯 CLI 构建仍使用 Studio 的无界面入口。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 

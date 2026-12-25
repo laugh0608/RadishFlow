@@ -47,6 +47,8 @@ status: open
 
 ## 接口边界与分期验收
 
+[可编程命令行](../automation/rf-cli.md#能力发现与预检)与 [MCP 工具](../automation/agent-protocols.md#mcp-工具)是未来两种调用方。用同一份工程和引用对照绑定行的身份、单位、来源与可写条件。CLI 读取保存件，Studio 中的未提交草稿不随引用传递。工具只获准读取时，返回字段可写条件也不允许改值。ACP 切换 Agent 后重新核对授权与绑定。
+
 Studio、内置研究工具和外部客户端复用[变量与动作服务](../../architecture/simulation-platform.md#写入com-与跨平台适配)的语义。先验证一个本地无界面消费者，再按需求评审 Python、电子表格或其他客户端。Windows COM Automation 由 .NET 10 适配，和 [CAPE-OPEN PMC](../capeopen-pmc-adapter.md)分开。Rust Core 与本地研究均不依赖 COM。远端授权、配额与部署归[公共 API](../platform/public-api-and-access-control.md#凭据与调用场景)。
 
 已有 [CLI 有序动作](../../reference/headless-cli.md)、[v8 只读引用](stable-references.md#vb3-cli-只读查询首片)和 [v17 单次 PR76 运行](../../reference/headless-cli-v17.md#execute-请求与结果)各有适用工程。它们不能拼作通用读写会话。以下是拟验证的增量，实施前按消费者单独评审协议、兼容性与生命周期。

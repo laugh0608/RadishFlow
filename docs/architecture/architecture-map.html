@@ -122,6 +122,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 25 日 · 命令行与 Agent 规划</strong>　<a href="../topics/command-line-and-automation.md#分期与验收">专题分期</a> · <a href="../topics/automation/rf-cli.md#现有入口与迁移">rf-cli</a> · <a href="studio-ui-topic-plan.md#命令控制台与助手会话">命令控制台</a> · <a href="../topics/command-line-and-automation.md#脚本与批量试算">脚本试算</a> · <a href="../topics/automation/agent-protocols.md#mcp-工具">MCP 工具</a> · <a href="../topics/automation/agent-protocols.md#acp-会话">ACP 会话</a></p>
 <p><strong>12 月 25 日 · 模块化交付规划</strong>　<a href="../topics/platform/modular-delivery.md#行业组合与共享能力">行业组合</a> · <a href="../topics/platform/modular-delivery.md#按需安装与加载">选装与加载</a> · <a href="../topics/property-basis-and-components.md#数据包的按需交付与复算">数据包</a> · <a href="../topics/platform/plugin-system.md#缺失依赖与工程恢复">插件与恢复</a> · <a href="../topics/platform/remote-compute-and-deployment.md#计算位置与任务边界">远程计算</a> · <a href="../topics/platform/remote-compute-and-deployment.md#企业部署与离线交付">企业部署</a></p>
 <p><strong>12 月 25 日 · 混合流程规划</strong>　<a href="../topics/engineering/batch-continuous.md#同一批量的两种处理窗口">P5 转料对照</a> · <a href="../topics/units-and-quantity-system.md#批量与流率的时间基准">时间基准</a> · <a href="../topics/equipment-design-and-rating.md#混合流程的设备负荷与占用">设备负荷</a> · <a href="studio-ui-topic-plan.md#混合流程的联动审阅">联动审阅</a> · <a href="../topics/engineering/flowsheet-studies.md#混合流程的产能与方案比较">P7 产能比较</a></p>
 <p><strong>12 月 25 日 · 外部分析规划</strong>　<a href="../topics/variable-browser/external-automation.md#aplink-演示与可用依据">APlink 观察范围</a> · <a href="../topics/variable-browser/stable-references.md#从单元格复制引用">字段引用</a> · <a href="../topics/variable-browser/external-automation.md#接口边界与分期验收">外部试算</a> · <a href="../topics/engineering/flowsheet-studies.md#独立基准与热启动">重复性检查</a></p>
@@ -245,6 +246,13 @@ noscript {display:block;padding:20px}
   {"id": "mixed", "parent": "solve", "title": "混合分区与串联回流", "status": "阶段已验", "stage": "QS4 / M1–M3", "note": "Local 与正向物料 EO 可组合。M3 已贯通核心、v4、CLI v15 和 macOS Studio。M1–M3 的 13 个取消场景通过后台及 macOS 受控实窗验证，M3 转供边界另有 1×／2× 对照。", "source": "topics/modeling/mixed-serial-recycle.md", "upstream": ["recycle", "eo"]},
   {"id": "backend", "parent": "solver", "title": "通用数值后端", "status": "规划", "stage": "P3 / P4 / P7", "note": "按数学问题评审稀疏求解、缩放、导数与初始化。目标配置、候选审阅和采纳由计算任务及应用层负责。", "source": "topics/modeling/solver-strategies-and-assembly.md", "upstream": []},
   {"id": "interop", "parent": "platform", "title": "自动化与互操作", "status": "部分交付", "stage": "P2 / PMC", "note": "外部调用经共享工程命令或窄 C 接口接入，COM 生命周期归 .NET。", "source": "architecture/overview.md", "upstream": []},
+  {"id": "automation", "parent": "interop", "title": "命令行、可编程自动化与 AI Agent 集成", "status": "规划", "stage": "P2 / A5 / 未排期", "note": "先对照现有 Headless 接口，再验证独立命令行和脚本。MCP 工具与 ACP 会话分别接入，沿用应用服务和结果校验。离线复算不依赖 Agent 或远端。", "source": "topics/command-line-and-automation.md#分期与验收", "upstream": ["cli", "rfapp"]},
+  {"id": "rfcli", "parent": "automation", "title": "独立 rf-cli", "status": "规划", "stage": "P2 / 未排期", "note": "交互、批处理与 JSON 机器输出共用正式命令。在无桌面环境核对旧请求、原件与退出码。现行纯 CLI 仍用 radishflow-studio --headless，v8 只查引用，v17 单次执行已保存计划。", "source": "topics/automation/rf-cli.md#现有入口与迁移", "upstream": ["cli", "rfapp", "commands"]},
+  {"id": "preflight", "parent": "automation", "title": "能力发现与运行预检", "status": "规划", "stage": "P2 / 未排期", "note": "候选 capabilities 和 doctor 分列构建、工程、依赖和授权。区分缺包、未启动、未收敛与适用域待核。预检不代装、不上传。", "source": "topics/automation/rf-cli.md#能力发现与预检", "upstream": ["browser", "packages", "spec"]},
+  {"id": "console", "parent": "automation", "title": "Studio 命令控制台", "status": "规划", "stage": "工作台远期 / 未排期", "note": "按流程或单元查看方程统计、自由度与残差，返回原字段。区分草稿、正式工程与副本，提交走统一事务。未分析不补零。", "source": "architecture/studio-ui-topic-plan.md#命令控制台与助手会话", "upstream": ["uidesign", "commands", "spec"]},
+  {"id": "scripting", "parent": "automation", "title": "脚本、Python SDK 与批量试算", "status": "规划", "stage": "P2 / VB3 / 未排期", "note": "先用脚本对照 E-101 从 35 到 40 kW 的改参副本与 S-04 结果，再按需求评估 SDK。按工况核对回执，迟到或失败不冒充有效结果。", "source": "topics/command-line-and-automation.md#脚本与批量试算", "upstream": ["rfcli", "trialclient", "fieldref"]},
+  {"id": "mcp", "parent": "automation", "title": "MCP 工具与 rf-mcp", "status": "规划", "stage": "A5 / 未排期", "note": "外部 Agent 经 Model Context Protocol 调用获准的领域工具。先做只读发现和诊断，隔离试算另审。执行前复核范围，不接收任意系统命令。", "source": "topics/automation/agent-protocols.md#mcp-工具", "upstream": ["rfapp", "preflight", "result"]},
+  {"id": "acp", "parent": "automation", "title": "ACP 会话与 Agent 切换", "status": "规划", "stage": "Studio / A5 / 未排期", "note": "Studio 按 Agent Client Protocol 连接选定的 Agent。发送前预览共享范围，切换时不继承审批。会话关闭与计算取消分别处理。", "source": "topics/automation/agent-protocols.md#acp-会话", "upstream": ["uidesign", "task"]},
   {"id": "cli", "parent": "interop", "title": "无界面 CLI", "status": "已接通", "stage": "至 v17", "note": "--no-default-features 可构建纯 CLI。v17 已验二元和四组分无回路、单撕裂回流。四组分合成样例和编辑区新建保存件均已复算。只改热负荷时仍会拒绝旧文件摘要。温压上下限倒置或相等会被拒绝，进料超出 EOS 声明范围仍可收敛。已验工程错投、文件变化、缺对、等长篡改、Cp 越界与回流初值复用。预算耗尽时不返回中间流股。缺必要 Cp 不回退，磁盘原件不变。", "source": "reference/headless-cli-v17.md#工程身份的复核", "upstream": ["commands", "result", "browser"]},
   {"id": "ffi", "parent": "interop", "title": "rf-ffi 与 bindings/c", "status": "已接通", "stage": "C ABI", "note": "engine 句柄、JSON、错误及字符串释放形成窄接口。已验 TP 失败透传诊断、关联对象并保留最近成功快照。多单元回路失败携带回路流股和入口。", "source": "capeopen/boundary.md", "upstream": ["solve"]},
   {"id": "pmc", "parent": "interop", "title": ".NET 10 Unit Operation PMC", "status": "部分交付", "stage": "CAPE-OPEN / Windows", "note": "桥接自有单元，使外部 PME 可调用。含注册工具、SampleHost 和契约测试。", "source": "topics/capeopen-pmc-adapter.md", "upstream": ["ffi"]},
@@ -396,6 +404,13 @@ function showDetails(node) {
   detail.append(meta,element('p','',node.note));
   listRelations('下一级模块',children.get(node.id));
   if (node.id === root.id) listRelations('当前评审与补验',['pr76edit','pr76auto','pr76replay','inverse','rfapp','cli','studio','publicpack','eos','c2','af1','i5','pme']);
+  if (node.id === 'rfcli') listRelations('发现与交互',['preflight','console']);
+  if (node.id === 'preflight') listRelations('交付与恢复',['rfcli','install','deprestore']);
+  if (node.id === 'console') listRelations('其他入口',['rfcli','acp']);
+  if (node.id === 'scripting') listRelations('扩展场景',['sweep','compute','mcp']);
+  if (node.id === 'agent') listRelations('接入规划',['mcp','acp']);
+  if (node.id === 'mcp') listRelations('审批、会话与试算',['agent','acp','scripting']);
+  if (node.id === 'acp') listRelations('人工确认与可选工具',['agent','mcp','console']);
   if (node.id === 'modular') listRelations('可选部署与执行',['deployment','compute']);
   if (node.id === 'industry') listRelations('选装、复用与恢复',['install','datapacks','deprestore']);
   if (node.id === 'install') listRelations('可选交付内容',['industry','datapacks','pluginhost']);
