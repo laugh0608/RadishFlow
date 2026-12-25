@@ -95,7 +95,7 @@ noscript {display:block;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-24</small></header>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-25</small></header>
 <main>
 <div class="intro"><div><h1>架构与进度图</h1><p>工作台粗稿 02 仅认可方向和布局。下一步细化单屏改参与结果定位。PR76 空白建图已验离屏与 CLI v17，macOS 样例编辑及显示修正已复验。DS0 待评审，D3 并行。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="../radishflow-mvp-roadmap.md#软件主线的开发顺序">开发路线图 ↗</a><a href="commercial-boundary.md#基础真实物性库与私有扩展">公私边界方案 ↗</a></nav></div>
 <nav class="routes" aria-label="开发顺序与交付范围">
@@ -122,6 +122,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 25 日 · P7 远期规划</strong>　<a href="../topics/engineering/flowsheet-studies.md#用四组分样例核对筛选与补算">合成闪蒸对照</a> · <a href="../topics/engineering/flowsheet-studies.md#快速探索与严格验证">候选排除与补算</a> · <a href="../topics/equipment-design-and-rating.md#单塔联合设计与年度费用">单塔联合设计</a> · <a href="open-source-references.md#se-bo">SE-BO 依据与限制</a></p>
 <p><strong>12 月 24 日 · 日终</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-24-日终复核">提交与验证</a> · <a href="designs/reviews/2026-12-24-studio-workbench-02/workbench.html">工作台粗稿 02</a> · <a href="studio-ui-topic-plan.md#接下来的事项">接下来的事项</a> · <a href="../development/toolchain-and-validation.md#单文件体量门禁">单文件体量门禁</a></p>
 <p><strong>12 月 24 日无回路编辑</strong>　<a href="studio-pr76-editing.md#自动计算与失效">自动计算与结果失效</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断">第四阶段离屏与磁盘回归</a> · <a href="../topics/studio-main-workflow.md#新建工程与-cli-v17-对照">第五阶段同一工程对照</a> · <a href="../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区同一工程复算">复算与恢复记录</a> · <a href="studio-pr76-editing.md#macos-编辑区实窗验收">macOS 首次验收</a> · <a href="studio-pr76-editing.md#状态与草稿显示复验">状态与草稿复验</a></p>
 <p><strong>12 月 24 日通用反算</strong>　<a href="designs/reviews/2026-12-24-ds0/ds0.html">QS3 离线交互稿</a> · <a href="../topics/modeling/design-specifications.md">独立任务与验收</a> · <a href="studio-ui-topic-plan.md#计算任务与反算交互">工作台交互</a> · <a href="../topics/modeling/solver-strategies-and-assembly.md#任务与策略的能力核对">策略兼容性</a></p>
@@ -268,10 +269,12 @@ noscript {display:block;padding:20px}
   {"id": "dynamic", "parent": "future", "title": "动态积存与控制", "status": "规划", "stage": "P5", "note": "从单容器积存、压流、稳态初始化起步，逐步接控制器、事件、ODE / DAE 和时间轨迹。", "source": "architecture/simulation-platform.md", "upstream": ["model", "thermo"]},
   {"id": "batch", "parent": "dynamic", "title": "间歇与半间歇配方", "status": "规划", "stage": "P5", "note": "按阶段与条件切换，跟踪仿真时钟、加出料、能量和批次收支。间歇与连续工序衔接、甘特图和设备占用参考 SuperPro Designer。多产品 APS 排产另参考 SchedulePro 的资源日历、换产冲突和交期。", "source": "architecture/simulation-platform.md#间歇与半间歇操作", "upstream": []},
   {"id": "transient", "parent": "future", "title": "管网与分布参数瞬态", "status": "规划", "stage": "P6", "note": "先验一维单相管段的空间 / 时间收敛与守恒，再扩热耦合及多相网络。", "source": "architecture/simulation-platform.md", "upstream": ["transport"]},
-  {"id": "study", "parent": "future", "title": "敏感性、优化与工程分析", "status": "规划", "stage": "P7", "note": "借鉴 CAAF 的流程工况研究，先在固定拓扑上比较稳态工况，由工程师收紧约束、选择候选并要求复算。参数估算、数据协调和不确定度传播各自验收。技术经济分析另参考 SuperPro Designer，按设备、产量与价格基准追溯 CAPEX、OPEX 和单位产品成本。", "source": "architecture/simulation-platform.md#caaf-工况研究参考", "upstream": ["result", "basis"]},
-  {"id": "sweep", "parent": "study", "title": "参数扫描与逐点诊断", "status": "规划", "stage": "P7 / 未排期", "note": "从同一基准独立试算，按工况保留输入、回执和诊断。单点失败不沿用旧数值，其余独立点继续。区分违反约束、未收敛和未执行。", "source": "topics/engineering/flowsheet-studies.md#参数扫描与逐点诊断", "upstream": ["basis", "browser", "task", "result"]},
+  {"id": "study", "parent": "future", "title": "敏感性、优化与工程分析", "status": "规划", "stage": "P7 / 工况研究未排期", "note": "借鉴 CAAF，在固定拓扑上比较稳态工况。由工程师收紧约束，复算候选，再扩展到工艺与设备联合设计。参数估算、数据协调和不确定度传播各自验收。经济分析参考 SuperPro Designer，追溯 CAPEX、OPEX 和单位产品成本。", "source": "radishflow-mvp-roadmap.md#流程工况研究与优化", "upstream": ["result", "basis"]},
+  {"id": "sweep", "parent": "study", "title": "参数扫描与逐点诊断", "status": "规划", "stage": "P7 / 未排期", "note": "拟用合成闪蒸比较最低产量约束下的加热负荷。从同一基准独立试算，逐点保留输入、回执和诊断。区分违约、未收敛与未执行，单点失败不沿用旧值。CLI v17 仅支持单次运行。", "source": "topics/engineering/flowsheet-studies.md#参数扫描与逐点诊断", "upstream": ["basis", "browser", "task", "result"]},
   {"id": "candidates", "parent": "study", "title": "多目标权衡与候选复算", "status": "规划", "stage": "P7 / 未排期", "note": "比较产量、能耗与约束余量，在复算合格样本中展示帕累托前沿。工程师调整约束后重新筛选，采纳前核对版本与差异，确认后走正式命令并重算。", "source": "topics/engineering/flowsheet-studies.md#候选复算与人工采纳", "upstream": ["sweep", "solve", "commands"]},
-  {"id": "surrogate", "parent": "study", "title": "代理模型筛选", "status": "规划", "stage": "P7 / 可选，未排期", "note": "有获准数据、独立留出和直接求解成本基线后再评估。预测只供提名，候选仍需正式复算。分别披露预测偏差、未核点与独立物理证据。", "source": "topics/engineering/flowsheet-studies.md#代理模型筛选", "upstream": ["candidates"]},
+  {"id": "screening", "parent": "study", "title": "快速探索与严格验证", "status": "规划", "stage": "P7 / 未排期", "note": "有效下界可用于排除，预测收益低只能暂缓。严格验证时补算未核候选，改约束后复查旧排除依据。未收敛、物性越域或缺少设备校核时保留缺口。最优结论限已证明覆盖的有限候选域。", "source": "topics/engineering/flowsheet-studies.md#快速探索与严格验证", "upstream": ["candidates", "thermo"]},
+  {"id": "surrogate", "parent": "study", "title": "代理模型筛选", "status": "规划", "stage": "P7 / 可选，未排期", "note": "有获准数据、独立留出和直接求解成本基线后，再对照智能枚举、贝叶斯优化和 SE-BO。分列耗时、漏选、预测误差与补算成本。候选须正式复算，物理精度另验。", "source": "topics/engineering/flowsheet-studies.md#代理模型筛选", "upstream": ["candidates", "screening"]},
+  {"id": "columnstudy", "parent": "study", "title": "单塔联合设计与年度费用", "status": "规划", "stage": "P7 / 远期案例，未排期", "note": "外层比较精馏塔板数和进料位置，内层反算操作条件。逐工况校核筛板、冷凝器和再沸器，压降或传热变化须回到流程复算。费用依据齐备后再比较总年度费用 TAC。详细模型待验证。", "source": "topics/equipment-design-and-rating.md#单塔联合设计与年度费用", "upstream": ["screening", "inverse", "futureops", "hx"]},
   {"id": "twin", "parent": "future", "title": "装置工程与数字孪生", "status": "规划", "stage": "DT0–DT4", "note": "同一装置可关联多个模型与工况。图纸辅助建模可选，历史数据验证、在线只读跟踪、动态场景与优化建议分别验收。", "source": "radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片", "upstream": ["basis"]},
   {"id": "helpmodel", "parent": "help", "title": "方法页与上下文帮助", "status": "规划", "stage": "首条 Help 路径", "note": "建议以稳定模型名链接公式、输入单位、默认参数依据、调用示例和诊断；公开与客户增补手册各自生成。", "source": "architecture/commercial-boundary.md", "upstream": []},
   {"id": "sign", "parent": "commercial", "title": "构建、签发与客户分发", "status": "待评审", "stage": "首包之后", "note": "私有流水线锁定公共版本并依清单组包；交付签名、客户资格及更新回退按首个产品评审。", "source": "architecture/commercial-boundary.md", "upstream": ["cache", "ci"]},
@@ -370,7 +373,7 @@ function showDetails(node) {
   detail.append(meta,element('p','',node.note));
   listRelations('下一级模块',children.get(node.id));
   if (node.id === root.id) listRelations('当前评审与补验',['pr76edit','pr76auto','pr76replay','inverse','rfapp','cli','studio','publicpack','eos','c2','af1','i5','pme']);
-  if (node.id === 'calctasks') listRelations('工况研究 · P7 另行规划',['sweep','study','candidates']);
+  if (node.id === 'calctasks') listRelations('工况研究 · P7 另行规划',['study','sweep','candidates','screening','columnstudy']);
   if (node.id === 'inverse') listRelations('操作与策略对照',['forward','solve']);
   if (node.id === 'solve') listRelations('反算任务与已有案例',['inverse','qs3inverse']);
   listRelations('上游 · 输入、服务或前提',node.upstream);

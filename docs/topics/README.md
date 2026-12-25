@@ -1,6 +1,6 @@
 # 开发专题索引
 
-更新时间：2026-12-23
+更新时间：2026-12-25
 
 <a id="用途"></a><a id="总进度关系"></a>
 
@@ -27,7 +27,7 @@
 | [单位系统](units-and-quantity-system.md) | 量目录、单位集、输入输出一致性 | 下列四项职责子专题与 UNIT / UA 追踪 |
 | [颜色与状态](color-and-state-system.md) | 语义、组合、消费者映射与迁移 | 下列四项职责子专题与 VIS / VA 追踪 |
 | [规格与建模辅助](modeling-assistance-and-specifications.md) | 规格检查、可解释辅助与固定工作流 | 本文内 A1 / A2 等切片 |
-| [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 |
+| [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 · [P7 单塔联合设计](equipment-design-and-rating.md#单塔联合设计与年度费用) |
 | [Control Plane 后端服务](platform/control-plane-service.md) | 身份消费、授权、租约与资产分发 | Web 管理台、账户、公共 API；尚未进入近期实施 |
 
 跨专题 UI 见 [Studio 计划](../architecture/studio-ui-topic-plan.md)，控制面与物性、存储协同。
@@ -116,7 +116,7 @@
 
 | 子专题 | 主要父专题 | 启动边界与状态来源 |
 | --- | --- | --- |
-| [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 固定拓扑稳态研究，与 A3、流程求解和结果审阅协同。[分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
+| [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 固定拓扑稳态研究，与 A3、流程求解、设备校核和结果审阅协同。[探索与验证](engineering/flowsheet-studies.md#快速探索与严格验证) · [分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
 | [工程图纸数字化与模拟模型辅助构建](engineering/drawing-to-model.md) | 工程基础与工况 | DT0 可选扩展，先核对局部装置与工况。与流程建模、生命周期和 G3 / Q3 协同，[分期与验收](engineering/drawing-to-model.md#分期与验收条件)归该专题 |
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |

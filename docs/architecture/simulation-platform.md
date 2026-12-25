@@ -5,7 +5,7 @@ status: open
 
 # 可扩展流程模拟平台长期规划
 
-更新时间：2026-12-23
+更新时间：2026-12-25
 
 ## 用途与决策状态
 
@@ -157,11 +157,13 @@ gPROMS 是方程与模型体系的重要参考，参考价值不仅是设备数�
 
 ### CAAF 工况研究参考
 
-[CAAF 的醋酸甲酯案例](open-source-references.md#caaf)展示了工程师如何利用上一轮结果收紧约束、选择候选并要求复算。RadishFlow 将这段工作流纳入 [P7 流程工况研究](../radishflow-mvp-roadmap.md#流程工况研究与优化)，从固定拓扑、有限工况起步。
+[P7 工况研究](../radishflow-mvp-roadmap.md#流程工况研究与优化)借鉴 [CAAF 的醋酸甲酯案例](open-source-references.md#caaf)。工程师在固定拓扑上限定变量、收紧约束并选点。应用层保留每轮基准、差异与回执。领域工具复算，[工程师确认采纳](../topics/engineering/flowsheet-studies.md#候选复算与人工采纳)。
 
-- 工程师决定可调变量、目标和约束。每轮研究保留基准、输入差异和实际运行回执，便于解释候选为何入选或落选。
-- 研究任务通过应用层组织试算。领域工具执行查询、计算和校验。代理模型可提出候选，[正式复算和人工采纳](../topics/engineering/flowsheet-studies.md#候选复算与人工采纳)分别决定哪些结果可比较、哪些输入可写回。
-- 将来的 [A5](../topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界) 与 Studio、CLI 共用变量、单位、诊断和动作。自然语言可帮助提出问题和整理证据。资料检索遵守来源与访问范围，文献不能自动成为工程输入。具体工具适配随实际需求评审。
+未来 [A5](../topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界)与 Studio、CLI 共用变量、单位、动作和诊断。文献须核实权限与适用性，不能自动成为工程输入。工具适配按需评审。
+
+### 工艺与设备联合优化
+
+[SE-BO](open-source-references.md#se-bo)启发外层搜索与内层求解分工。外层安排试算并记录排除依据，代理预测只影响优先级。内层求规格、核对设备并反馈流程，再按共同基准比较费用。详见[单塔案例](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。
 
 ### SuperPro Designer 与 SchedulePro
 

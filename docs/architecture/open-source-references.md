@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-23
+更新时间：2026-12-25
 
 ## 文档目的
 
@@ -192,6 +192,16 @@ maintenance: living
 在固定拓扑的醋酸甲酯流程中，工程师收紧操作范围，选取 16 个候选交由 COCO 复算。论文报告的碳收率平均绝对误差 0.0085 仅描述这些点上代理预测与 COCO 的差异。表 2 前两点碳收率只差 0.1 个百分点，第二点再沸器负荷低 33.3 kW。比较时应同时展示产量、能耗和约束余量，便于工程师权衡。[原文第 20–22 页](https://arxiv.org/pdf/2611.27725#page=20)
 
 借鉴[失败隔离](https://arxiv.org/pdf/2611.27725#page=7)与[人工调整约束](https://arxiv.org/pdf/2611.27725#page=24)的工作方式，转入[流程工况研究规划](../topics/engineering/flowsheet-studies.md)。不将论文数值用作本仓误差限或工业精度依据。未复现论文、引入其框架或导入数据，代码、模型和数据的复用条件另审。
+
+### SE-BO
+
+2026-12-25 对照[化工研学社的中文解读](https://mp.weixin.qq.com/s/P7TnOOSJ7oMc1rnirDPDQA)与 Cui、Yang、Zhu、Wang 的论文 [Hybrid smart enumeration and Bayesian optimization for efficient optimization of single distillation column system designs](https://www.sciencedirect.com/science/article/pii/S009813542600428X)（[DOI 10.1016/j.compchemeng.2026.109976](https://doi.org/10.1016/j.compchemeng.2026.109976)）。本次核对范围为解读正文、论文摘要及公开章节片段。
+
+论文以单精馏塔系统的总年度费用为目标，把智能枚举的下界筛选和贝叶斯优化引导的动态筛选结合起来。四个案例采用 Aspen Plus 的 RadFrac 和 NRTL。作者报告，混合方法在所报独立运行中均达到智能枚举的参考最优值，严格评价次数和平均总耗时分别为智能枚举的 3.2%–13.1% 和 28.2%–44.5%。
+
+按中文解读，原方法在搜索后期删除一批期望改进量（EI）最低的候选。把启动阈值提高到 25% 时，案例 1、4 的参考最优达成率降到 80%。低 EI 无法证明该候选一定更差。RadishFlow 的 [P7 搜索对照](../topics/engineering/flowsheet-studies.md#搜索方法的对照试验)拟保留这些点供后续补算，另以[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)研究塔板与换热设备的相互影响。
+
+上述结果限论文算例。未复现原研究，未引入程序、数据或依赖。论文的参数、命中率和耗时比例不作为本仓默认值、验收线或 PR76 精度依据。后续如需复用材料，按来源逐项审查。
 
 ### `Flowstead`
 
