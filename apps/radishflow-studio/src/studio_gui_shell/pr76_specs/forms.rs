@@ -37,8 +37,7 @@ enum Fields {
     Heater {
         mode: Mode,
         original: Mode,
-        duty: String,
-        original_w: Option<f64>,
+        duty: Field,
     },
 }
 
@@ -49,7 +48,7 @@ pub(super) struct Form {
     fields: Fields,
 }
 
-fn display(app: &ReadyAppState, q: QuantityKind) -> MeasurementUnit {
+pub(super) fn display(app: &ReadyAppState, q: QuantityKind) -> MeasurementUnit {
     app.platform_host
         .modeling_inputs()
         .workspace
@@ -132,8 +131,7 @@ impl Form {
                     fields: Fields::Heater {
                         mode,
                         original: mode,
-                        duty: duty.map(|w| w.to_string()).unwrap_or_default(),
-                        original_w: duty,
+                        duty: field(Power, duty)?,
                     },
                 })
             }
@@ -173,12 +171,15 @@ impl Form {
             .refresh(display(app, QuantityKind::AbsoluteTemperature));
         self.pressure
             .refresh(display(app, QuantityKind::AbsolutePressure));
-        if let Fields::Feed { flow, fractions } = &mut self.fields {
-            flow.refresh(display(app, QuantityKind::MolarFlow));
-            let unit = display(app, QuantityKind::MoleFraction);
-            for fraction in fractions.values_mut() {
-                fraction.refresh(unit);
+        match &mut self.fields {
+            Fields::Feed { flow, fractions } => {
+                flow.refresh(display(app, QuantityKind::MolarFlow));
+                let unit = display(app, QuantityKind::MoleFraction);
+                for fraction in fractions.values_mut() {
+                    fraction.refresh(unit);
+                }
             }
+            Fields::Heater { duty, .. } => duty.refresh(display(app, QuantityKind::Power)),
         }
     }
 
@@ -192,12 +193,11 @@ impl Form {
                     mode,
                     original,
                     duty,
-                    original_w,
                 } => {
                     mode != original
                         || match mode {
                             Mode::Temperature => self.temperature.dirty(),
-                            Mode::Duty => watts(duty).ok() != *original_w,
+                            Mode::Duty => duty.dirty(),
                             Mode::Unspecified => false,
                         }
                 }
@@ -222,7 +222,7 @@ impl Form {
             Fields::Heater { mode, duty, .. } => {
                 let (outlet_temperature_k, heat_duty_w) = match mode {
                     Mode::Temperature => (Some(self.temperature.required()?), None),
-                    Mode::Duty => (None, Some(watts(duty)?)),
+                    Mode::Duty => (None, Some(duty.required()?)),
                     Mode::Unspecified => (None, None),
                 };
                 Ok(Specification::Heater {
@@ -278,7 +278,12 @@ impl Form {
                         });
                     }
                     Mode::Duty => {
-                        ui.push_id("duty", |ui| render_duty(ui, l, duty));
+                        ui.push_id("duty", |ui| {
+                            duty.render(ui, l, tr(l, "热负荷", "Heat duty"), false);
+                            if current {
+                                duty.render_applied(ui, l);
+                            }
+                        });
                     }
                     Mode::Unspecified => {
                         ui.small(tr(
@@ -369,39 +374,5 @@ fn render_composition(
             "请逐项填写，零分率也需填写 0。",
             "Enter each fraction, including zeroes.",
         ));
-    }
-}
-
-fn watts(text: &str) -> RfResult<f64> {
-    text.trim()
-        .parse::<f64>()
-        .ok()
-        .filter(|w| w.is_finite())
-        .ok_or_else(|| RfError::invalid_input("Heat duty must be finite in W"))
-}
-
-fn render_duty(ui: &mut egui::Ui, l: StudioShellLocale, text: &mut String) {
-    let label = ui.label(tr(l, "热负荷", "Heat duty"));
-    ui.horizontal_wrapped(|ui| {
-        let width = (ui.available_width() - 36.0).clamp(72.0, 220.0);
-        ui.add(
-            egui::TextEdit::singleline(text)
-                .desired_width(width)
-                .hint_text(tr(l, "必填", "Required")),
-        )
-        .labelled_by(label.id);
-        ui.label("W");
-    });
-    match watts(text) {
-        Ok(value) => {
-            ui.small(format!("{} kW", value / 1000.0));
-        }
-        Err(_) if !text.is_empty() => {
-            ui.colored_label(
-                ui.visuals().error_fg_color,
-                tr(l, "请输入有限数值，单位 W。", "Enter a finite value in W."),
-            );
-        }
-        _ => {}
     }
 }

@@ -55,6 +55,60 @@ fn json_project(project: StoredProjectV4) -> String {
     to_pretty_json(&ProjectV4Read::Editable(Box::new(project))).unwrap()
 }
 #[test]
+fn v4_keeps_fifteen_choices_and_rejects_power_on_disk() {
+    use rf_types::units::{MeasurementUnit, QuantityKind};
+
+    let text = json_project(fixture());
+    let value: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        value["presentation"]["displayUnits"]
+            .as_array()
+            .unwrap()
+            .len(),
+        15
+    );
+    let mut data = parse(&text).unwrap();
+    let ProjectV4Read::Editable(project) = &mut data else {
+        unreachable!()
+    };
+    assert_eq!(
+        project.display_units.unit_for(QuantityKind::Power),
+        MeasurementUnit::Watt
+    );
+    project
+        .display_units
+        .set_unit(QuantityKind::Power, MeasurementUnit::Kilowatt)
+        .unwrap();
+    let dir = Directory::new();
+    let path = dir.0.join("project.json");
+    fs::write(&path, &text).unwrap();
+    let error = prepare_write(&path, &data, FileOverwritePolicy::Allow).unwrap_err();
+    assert!(error.message().contains("power"), "{error}");
+    assert_eq!(fs::read_to_string(&path).unwrap(), text);
+
+    for mutation in 0..5 {
+        let mut invalid = value.clone();
+        let entries = invalid["presentation"]["displayUnits"]
+            .as_array_mut()
+            .unwrap();
+        match mutation {
+            0 => {
+                entries.pop();
+            }
+            1 => entries.push(entries[0].clone()),
+            2 => entries.push(json!({"quantityId":"power", "unitId":"watt"})),
+            3 => entries[0]["unitId"] = json!("kilowatt"),
+            _ => entries[0]["unitId"] = json!("unknown_unit"),
+        }
+        let error = parse(&invalid.to_string()).unwrap_err();
+        assert!(
+            error.message().contains("presentation.displayUnits"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn known_projects_roundtrip_formal_inputs_and_plan_without_results() {
     for engineering in [None, Some(StoredEngineeringInputs::default())] {
         let mut project = fixture();
@@ -327,6 +381,15 @@ fn v4_roundtrip_preserves_all_v3_rating_adoption_and_display_inputs() {
         }));
         let json = to_pretty_json(&project).unwrap();
         assert_eq!(parse(&json).unwrap(), project);
+        let mut invalid: Value = serde_json::from_str(&json).unwrap();
+        invalid["engineering"]["basisEntries"][0]["quantityId"] = json!("power");
+        let error = parse(&invalid.to_string()).unwrap_err();
+        assert!(
+            error
+                .message()
+                .contains("quantityId: unknown quantity power"),
+            "{error}"
+        );
     }
 }
 

@@ -450,7 +450,7 @@ fn quantity_selector(
     egui::ComboBox::from_id_salt("quantity-kind")
         .selected_text(quantity_name(l, *q))
         .show_ui(ui, |ui| {
-            for candidate in rf_types::units::ALL_QUANTITIES {
+            for candidate in rf_store::PROJECT_V3_V4_QUANTITIES {
                 ui.selectable_value(q, *candidate, quantity_name(l, *candidate));
             }
         });

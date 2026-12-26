@@ -423,6 +423,48 @@ fn unknown_method_keeps_exact_file_and_is_never_an_editable_runtime_or_save_targ
 }
 
 #[test]
+fn unsupported_project_power_is_rejected_without_offering_a_v3_upgrade() {
+    let files = Files::new();
+    let mut app = files.app();
+    // The bundled example starts at v1, which always requires an upgrade.
+    save(&mut app, &files.path("v2.rfproj.json"));
+    assert_eq!(
+        app.workspace.project_presentation.source_file_version(),
+        Some(2)
+    );
+    let path = files.path("power.rfproj.json");
+    let mut units = app.workspace.project_presentation.display_units().clone();
+    units
+        .set_unit(QuantityKind::Power, MeasurementUnit::Kilowatt)
+        .unwrap();
+    app.workspace
+        .project_presentation
+        .apply(rf_ui::ProjectPresentationCommand::Apply(units));
+    assert_eq!(project_save_version(&app), 2);
+    assert!(!project_save_requires_upgrade(&app));
+    let before = app.clone();
+    let error = dispatch_document_lifecycle(
+        &mut app,
+        StudioDocumentLifecycleCommand::SaveAs { path: path.clone() },
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("power"), "{error}");
+    assert_eq!(app, before);
+    assert!(!path.exists());
+
+    // A second preference supported by v3 cannot make power persistable.
+    let mut units = app.workspace.project_presentation.display_units().clone();
+    units
+        .set_unit(QuantityKind::Duration, MeasurementUnit::Minute)
+        .unwrap();
+    app.workspace
+        .project_presentation
+        .apply(rf_ui::ProjectPresentationCommand::Apply(units));
+    let error = project_save_compatibility(&app, &path).unwrap_err();
+    assert!(error.message().contains("power"), "{error}");
+}
+
+#[test]
 fn v3_presentation_only_upgrade_and_empty_project_never_downgrade() {
     let files = Files::new();
     let mut app = files.app();

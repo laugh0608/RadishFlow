@@ -553,7 +553,7 @@ pub fn to_pretty_json_with_equipment_support(
         schema_version: VERSION,
         required_capabilities: required_capabilities(p),
         document: &p.document,
-        presentation: PresentationWire::from(&p.display_units),
+        presentation: PresentationWire::try_from(&p.display_units)?,
         simulation: Simulation {
             steady_state_plan: p.steady_state_plan.clone(),
         },

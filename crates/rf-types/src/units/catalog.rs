@@ -74,6 +74,12 @@ const VOLUME: Dimension = Dimension {
     length: 3,
     ..DIMENSIONLESS
 };
+const POWER: Dimension = Dimension {
+    length: 2,
+    mass: 1,
+    time: -3,
+    ..DIMENSIONLESS
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum QuantityKind {
@@ -92,6 +98,7 @@ pub enum QuantityKind {
     Area,
     Volume,
     DimensionlessRatio,
+    Power,
 }
 /// Frozen seven-quantity projection for project v2 and personal defaults v1.
 pub const LEGACY_QUANTITIES: &[QuantityKind] = &[
@@ -120,6 +127,7 @@ pub const ALL_QUANTITIES: &[QuantityKind] = &[
     QuantityKind::Area,
     QuantityKind::Volume,
     QuantityKind::DimensionlessRatio,
+    QuantityKind::Power,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -154,6 +162,8 @@ pub enum MeasurementUnit {
     SquareMetre,
     CubicMetre,
     One,
+    Watt,
+    Kilowatt,
 }
 pub const ALL_UNITS: &[MeasurementUnit] = &[
     MeasurementUnit::Kelvin,
@@ -186,6 +196,8 @@ pub const ALL_UNITS: &[MeasurementUnit] = &[
     MeasurementUnit::SquareMetre,
     MeasurementUnit::CubicMetre,
     MeasurementUnit::One,
+    MeasurementUnit::Watt,
+    MeasurementUnit::Kilowatt,
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -242,6 +254,7 @@ impl QuantityKind {
             Self::Area => quantity("area", AREA, &[SquareMetre]),
             Self::Volume => quantity("volume", VOLUME, &[CubicMetre]),
             Self::DimensionlessRatio => quantity("dimensionless_ratio", DIMENSIONLESS, &[One]),
+            Self::Power => quantity("power", POWER, &[Watt, Kilowatt]),
             Self::AbsoluteTemperature => {
                 quantity("absolute_temperature", TEMPERATURE, &[Kelvin, Celsius])
             }
@@ -353,6 +366,8 @@ impl MeasurementUnit {
             Self::SquareMetre => affine("square_metre", "m²", &["m2"], AREA, 1.0, 0.0),
             Self::CubicMetre => affine("cubic_metre", "m³", &["m3"], VOLUME, 1.0, 0.0),
             Self::One => affine("one", "1", &[], DIMENSIONLESS, 1.0, 0.0),
+            Self::Watt => affine("watt", "W", &[], POWER, 1.0, 0.0),
+            Self::Kilowatt => affine("kilowatt", "kW", &[], POWER, 1000.0, 0.0),
             Self::Kelvin => affine("kelvin", "K", &[], TEMPERATURE, 1.0, 0.0),
             Self::Celsius => affine("celsius", "°C", &["degC"], TEMPERATURE, 1.0, 273.15),
             Self::KelvinDifference => affine(

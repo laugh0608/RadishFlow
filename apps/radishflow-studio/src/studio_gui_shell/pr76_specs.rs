@@ -84,6 +84,29 @@ impl Editor {
 }
 
 impl ReadyAppState {
+    /// Show the applied specification even while the inspector has a pending draft.
+    pub(super) fn pr76_heater_caption(
+        &self,
+        unit: &radishflow_studio::StudioGuiCanvasUnitBlockViewModel,
+    ) -> Option<String> {
+        use rf_types::units::QuantityKind::Power;
+        if !matches!(unit.kind.as_str(), "heater" | "Heater") {
+            return None;
+        }
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        let FlowPlanConfiguration::Pr76 { heat_duties_w } = workspace.flow_plan.current() else {
+            return None;
+        };
+        let watts = heat_duties_w.get(&UnitId::from(unit.unit_id.as_str()))?;
+        let label = tr(self.locale, "加热器", "Heater");
+        Some(
+            match rf_ui::format_quantity(*watts, Power, forms::display(self, Power)) {
+                Ok(text) => format!("{label} · {text}"),
+                Err(_) => tr(self.locale, "热负荷无法显示", "Duty unavailable").into(),
+            },
+        )
+    }
+
     pub(super) fn guard_pr76_drafts(&mut self, scope: &rf_ui::InputDiscardScope) -> bool {
         use rf_ui::InputDiscardScope::{All, Object};
         let affected = self

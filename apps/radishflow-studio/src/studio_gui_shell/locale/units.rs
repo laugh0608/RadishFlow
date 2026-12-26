@@ -112,6 +112,7 @@ impl StudioShellLocale {
             QuantityKind::Area => ("面积", "Area"),
             QuantityKind::Volume => ("体积", "Volume"),
             QuantityKind::DimensionlessRatio => ("无量纲比", "Dimensionless ratio"),
+            QuantityKind::Power => ("功率", "Power"),
             QuantityKind::MolarEnthalpy => ("摩尔焓", "Molar enthalpy"),
         };
         match self {

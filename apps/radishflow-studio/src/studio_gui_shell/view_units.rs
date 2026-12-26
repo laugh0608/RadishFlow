@@ -83,16 +83,23 @@ impl ReadyAppState {
                 }
             }
         });
-        let presentation = &self
+        let units = self
             .platform_host
             .modeling_inputs()
             .workspace
-            .project_presentation;
-        ui.small(if presentation.view_units(view).is_empty() {
+            .project_presentation
+            .view_units(view);
+        ui.small(if units.is_empty() {
             if zh {
                 "显示跟随项目；临时输入单位另行保留。"
             } else {
                 "Display follows project; input units stay with each edit."
+            }
+        } else if self.is_pr76_authoring() && units.unit_for(QuantityKind::Power).is_some() {
+            if zh {
+                "功率显示同步到本视图画布，不随工程保存。"
+            } else {
+                "Power units also apply to this canvas and are not saved."
             }
         } else if zh {
             "仅本检查器覆盖显示；不随工程保存。"
@@ -125,7 +132,19 @@ impl ReadyAppState {
                 } else {
                     "This view: Inspector display units"
                 });
-                ui.label(if zh { "跨对象和标签页保持；关闭检查器或窗口后清除。项目设置、模块设置和结果页保持各自单位。当前输入不改写。" } else { "Kept across objects and tabs; cleared when this Inspector or window closes. Project settings, module settings and results keep their units. Active inputs are preserved." });
+                ui.label(if zh {
+                    "切换对象或标签页时保留，关闭检查器或窗口后清除。当前输入、项目设置、模块设置和结果页保持各自单位。"
+                } else {
+                    "Kept across objects and tabs until the Inspector or window closes. Active inputs, project and module settings and results keep their units."
+                });
+                let show_power = self.is_pr76_authoring();
+                if show_power {
+                    ui.small(if zh {
+                        "功率单位也用于画布上已应用的加热器负荷。"
+                    } else {
+                        "The canvas also shows applied heater duties in the selected power unit."
+                    });
+                }
                 for (quantity, label) in [
                     (
                         QuantityKind::AbsoluteTemperature,
@@ -139,7 +158,14 @@ impl ReadyAppState {
                         QuantityKind::MolarFlow,
                         if zh { "摩尔流量" } else { "Molar flow" },
                     ),
+                    (
+                        QuantityKind::Power,
+                        self.locale.quantity_name(QuantityKind::Power),
+                    ),
                 ] {
+                    if quantity == QuantityKind::Power && !show_power {
+                        continue;
+                    }
                     ui.horizontal_wrapped(|ui| {
                         ui.label(label);
                         let selected = draft.units.unit_for(quantity);

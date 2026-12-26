@@ -138,7 +138,9 @@ mod tests {
     fn presets_are_complete_and_keep_temperature_difference_semantics() {
         let si = DisplayUnitSet::si();
         let engineering = DisplayUnitSet::engineering();
-        assert_eq!(si.entries().len(), 15);
+        assert_eq!(si.entries().len(), 16);
+        assert_eq!(si.unit_for(Power), Watt);
+        assert_eq!(engineering.unit_for(Power), Watt);
         for quantity in ALL_QUANTITIES {
             assert_eq!(si.unit_for(*quantity), quantity.definition().canonical_unit);
         }

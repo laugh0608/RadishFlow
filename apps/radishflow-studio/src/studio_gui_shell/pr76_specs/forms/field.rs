@@ -84,6 +84,12 @@ impl Field {
         Ok(())
     }
 
+    #[cfg(test)]
+    pub(super) fn replace(&mut self, text: &str) {
+        self.text = text.into();
+        self.edited();
+    }
+
     fn edited(&mut self) {
         self.exact = None;
         // A pasted suffix selects the draft unit. Further edits without a
@@ -135,10 +141,27 @@ impl Field {
     }
 
     fn in_range(&self, value: f64) -> bool {
-        if self.quantity == QuantityKind::MoleFraction {
-            (0.0..=1.0).contains(&value)
-        } else {
-            value > 0.0 && value.is_finite()
+        match self.quantity {
+            QuantityKind::MoleFraction => (0.0..=1.0).contains(&value),
+            QuantityKind::Power => value.is_finite(),
+            _ => value > 0.0 && value.is_finite(),
+        }
+    }
+
+    pub(super) fn render_applied(&self, ui: &mut egui::Ui, l: StudioShellLocale) {
+        let Some(value) = self.original else {
+            return;
+        };
+        match rf_ui::format_quantity(value, self.quantity, self.display) {
+            Ok(text) => {
+                ui.small(format!("{} {text}", tr(l, "已应用", "Applied")));
+            }
+            Err(error) => {
+                ui.colored_label(
+                    ui.visuals().error_fg_color,
+                    l.numeric_error(&NumericEditError::Conversion(error)),
+                );
+            }
         }
     }
 
@@ -187,18 +210,18 @@ impl Field {
         });
         match self.parsed() {
             Ok((value, _)) if !self.in_range(value) => {
-                let msg = if self.quantity == QuantityKind::MoleFraction {
-                    tr(
+                let msg = match self.quantity {
+                    QuantityKind::MoleFraction => tr(
                         l,
                         "摩尔分率应在 0 到 1 之间。",
                         "Mole fraction must be between 0 and 1.",
-                    )
-                } else {
-                    tr(
+                    ),
+                    QuantityKind::Power => tr(l, "请输入有限数值。", "Enter a finite value."),
+                    _ => tr(
                         l,
                         "换算到 SI 后必须大于零。",
                         "Value in SI must be positive.",
-                    )
+                    ),
                 };
                 ui.colored_label(ui.visuals().error_fg_color, msg);
                 failure = None;
@@ -231,6 +254,51 @@ impl Field {
 mod tests {
     use super::*;
     use rf_types::units::MeasurementUnit::*;
+
+    #[test]
+    fn power_switches_preserve_exact_watts_and_the_sign_of_the_draft() {
+        let original = 65534.123456789_f64;
+        assert_ne!((original / 1000.0) * 1000.0, original);
+        let mut duty = Field::new(QuantityKind::Power, Watt, Some(original)).unwrap();
+        for _ in 0..10 {
+            duty.select(Kilowatt).unwrap();
+            assert_eq!(duty.required().unwrap().to_bits(), original.to_bits());
+            assert!(!duty.dirty());
+            duty.select(Watt).unwrap();
+        }
+        duty.replace("-65534.123456789");
+        duty.select(Kilowatt).unwrap();
+        assert_eq!(duty.required().unwrap().to_bits(), (-original).to_bits());
+        duty.select(Watt).unwrap();
+        assert_eq!(duty.text, "-65534.123456789");
+        assert!(duty.dirty());
+    }
+
+    #[test]
+    fn power_suffixes_are_checked_before_overwriting_text_or_switching_units() {
+        let mut duty = Field::new(QuantityKind::Power, Watt, Some(40_000.0)).unwrap();
+        for raw in ["40 kW", "40000 W"] {
+            duty.replace(raw);
+            assert_eq!(duty.required().unwrap(), 40_000.0);
+            assert!(!duty.dirty());
+        }
+        duty.select(Kilowatt).unwrap();
+        for raw in [
+            "1e-", "1e308 kW", "NaN", "inf", "40 KW", "3 kWh", "3 J/mol", "40000 W",
+        ] {
+            duty.replace(raw);
+            assert!(duty.required().is_err(), "{raw}");
+            assert!(duty.dirty());
+            let before = duty.clone();
+            assert!(duty.select(Watt).is_err());
+            assert_eq!(duty, before);
+            assert_eq!(duty.unit, Kilowatt);
+        }
+        duty.replace("0");
+        assert_eq!(duty.required().unwrap(), 0.0);
+        duty.replace("-2.5 kW");
+        assert_eq!(duty.required().unwrap(), -2500.0);
+    }
 
     #[test]
     fn unit_switches_keep_exact_si_and_never_relabel_partial_input() {

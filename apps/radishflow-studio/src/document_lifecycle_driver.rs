@@ -312,13 +312,15 @@ pub fn project_save_version(app: &AppState) -> u32 {
         return 4;
     }
 
+    // Only preferences representable in v3 can justify a v2 -> v3 upgrade.
+    // Writers reject unsupported project choices independently.
+    let display = app.workspace.project_presentation.display_units();
     if app.workspace.project_presentation.source_file_version() == Some(3)
         || !app.workspace.engineering.inputs().is_empty()
-        || (rf_store::StoredProjectPresentation {
-            display_units: app.workspace.project_presentation.display_units().clone(),
+        || rf_store::PROJECT_V3_V4_QUANTITIES.iter().any(|&q| {
+            !rf_types::units::LEGACY_QUANTITIES.contains(&q)
+                && display.unit_for(q) != q.definition().canonical_unit
         })
-        .validate_legacy_projection()
-        .is_err()
     {
         3
     } else {
@@ -358,6 +360,8 @@ pub fn project_save_compatibility(
     app: &AppState,
     path: &Path,
 ) -> RfResult<Option<ProjectSaveCompatibility>> {
+    rf_store::validate_v3_v4_projection(app.workspace.project_presentation.display_units())
+        .map_err(RfError::invalid_input)?;
     let version = project_save_version(app);
     if version == 4 {
         if pr76_edit::is_active(app) {

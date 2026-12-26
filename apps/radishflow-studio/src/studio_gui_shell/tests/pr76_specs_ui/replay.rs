@@ -232,9 +232,32 @@ fn blank_save_as_reopen_and_undo_match_cli_v17() {
     assert_eq!(s.compare_saved(35_000.0, None), base);
 
     s.select("heater-1");
-    s.replace("热负荷", "40000");
+    let plan = s
+        .app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_plan
+        .clone();
+    s.replace("热负荷", "35 kW");
+    assert!(button(&s.frame(vec![]), "应用").1.is_disabled());
+    s.choose_unit("热负荷 输入单位", egui::Key::Home);
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("35000"));
+    s.choose_unit("热负荷 输入单位", egui::Key::End);
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("35"));
+    s.wait_for_run(1);
+    assert_eq!(
+        s.app.platform_host.modeling_inputs().workspace.flow_plan,
+        plan
+    );
+    s.replace("热负荷", "40 kW");
     s.click("应用");
     s.wait_for_run(2);
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40000"));
+    s.click("本视图显示单位…");
+    s.choose_unit("检查器显示单位：功率", egui::Key::End);
+    s.click("应用本视图");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40"));
     s.save_copy(&raised);
     s.wait_for_run(2);
     let changed = s.compare_saved(40_000.0, Some(&base["project"]));
@@ -276,6 +299,11 @@ fn blank_save_as_reopen_and_undo_match_cli_v17() {
     ] {
         s.reopen_and_resume(path);
         assert_eq!(s.compare_saved(duty, None), expected);
+        s.select("heater-1");
+        assert_eq!(
+            input(&s.frame(vec![]), "热负荷").1.value(),
+            Some(duty.to_string().as_str())
+        );
         s.click("查看流程结果");
         let result = labels(&s.frame(vec![]));
         let [temperature, gas, liquid] = displayed;

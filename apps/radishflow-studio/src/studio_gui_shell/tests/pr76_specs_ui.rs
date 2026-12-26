@@ -41,6 +41,27 @@ fn button<'a>(tree: &'a TreeUpdate, name: &str) -> &'a (NodeId, Node) {
 }
 
 impl Session {
+    fn choose_unit(&mut self, selector: &str, key: egui::Key) {
+        let tree = self.frame(vec![]);
+        let target = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::ComboBox && node.label() == Some(selector))
+            .unwrap_or_else(|| panic!("missing {selector}\n{}", labels(&tree)))
+            .0;
+        self.action(target, Action::Focus);
+        for key in [egui::Key::Enter, key, egui::Key::Enter] {
+            self.frame(vec![egui::Event::Key {
+                key,
+                physical_key: Some(key),
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            self.frame(vec![]);
+        }
+    }
+
     fn new() -> Self {
         let dir = PropertyPackageCacheRoot::temporary("pr76-specs-ui").unwrap();
         let path = dir.path().join("acyclic.rfproj.json");
@@ -73,26 +94,34 @@ impl Session {
     }
 
     fn frame(&mut self, events: Vec<egui::Event>) -> TreeUpdate {
-        let tree = self
-            .ctx
-            .run(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1440.0, 1200.0),
-                    )),
-                    focused: true,
-                    events,
-                    ..Default::default()
-                },
-                |ctx| self.app.update(ctx),
-            )
+        self.output(events)
             .platform_output
             .accesskit_update
-            .unwrap();
+            .unwrap()
+    }
+
+    fn output(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+        let output = self.ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1440.0, 1200.0),
+                )),
+                focused: true,
+                events,
+                ..Default::default()
+            },
+            |ctx| self.app.update(ctx),
+        );
         let runs = self.app.background_runs.as_ref().unwrap().borrow();
         assert!(runs.activity().is_none() && runs.history().is_empty());
-        tree
+        output
+    }
+
+    fn assert_heater_caption(&mut self, duty: &str) {
+        let text = rendered_text_rects(&self.output(vec![]));
+        let caption = format!("加热器 · {duty}");
+        assert!(text.iter().any(|(t, _)| t == &caption), "missing {caption}");
     }
 
     fn select(&mut self, unit: &str) {
@@ -184,6 +213,68 @@ fn feed_inspector_and_details_share_one_draft_and_commit_only_the_complete_group
         session.app.platform_host.document().flowsheet,
         original.flowsheet
     );
+}
+
+#[test]
+fn heater_power_input_and_view_units_have_independent_lifetimes() {
+    let mut s = Session::new();
+    s.select("u-heater");
+    let initial = s
+        .app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_plan
+        .clone();
+    let original = s.app.platform_host.document().clone();
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("35000"));
+    s.choose_unit("热负荷 输入单位", egui::Key::End);
+    let tree = s.frame(vec![]);
+    assert_eq!(input(&tree, "热负荷").1.value(), Some("35"));
+    assert!(labels(&tree).contains("已应用 35000 W"));
+    assert!(button(&tree, "应用").1.is_disabled());
+    assert_eq!(s.app.pr76_specs.pending_count(), 0);
+    s.replace("热负荷", "1e-");
+    s.choose_unit("热负荷 输入单位", egui::Key::Home);
+    s.click("详细编辑");
+    let tree = s.frame(vec![]);
+    assert_eq!(input(&tree, "热负荷").1.value(), Some("1e-"));
+    assert!(button(&tree, "应用").1.is_disabled());
+    s.replace("热负荷", "40000 W");
+    assert!(button(&s.frame(vec![]), "应用").1.is_disabled());
+    s.replace("热负荷", "-2.5");
+    s.click("返回流程图");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("-2.5"));
+    s.assert_heater_caption("35000 W");
+    assert_eq!(
+        s.app.platform_host.modeling_inputs().workspace.flow_plan,
+        initial
+    );
+    s.click("应用");
+    s.heater(None, Some(-2500.0));
+    s.assert_heater_caption("-2500 W");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("-2500"));
+    s.app.dispatch_ui_command("edit.undo");
+    s.heater(None, Some(35_000.0));
+
+    s.click("本视图显示单位…");
+    s.choose_unit("检查器显示单位：功率", egui::Key::End);
+    s.click("应用本视图");
+    let tree = s.frame(vec![]);
+    assert_eq!(input(&tree, "热负荷").1.value(), Some("35"));
+    assert!(labels(&tree).contains("已应用 35 kW"));
+    s.assert_heater_caption("35 kW");
+    let workspace = &s.app.platform_host.modeling_inputs().workspace;
+    assert!(!workspace.project_presentation.is_dirty());
+    assert!(!workspace.flow_plan.is_dirty());
+    assert_eq!(s.app.platform_host.document(), &original);
+    s.select("u-feed");
+    s.select("u-heater");
+    s.replace("热负荷", "40000 W");
+    s.click("应用");
+    s.heater(None, Some(40_000.0));
+    s.assert_heater_caption("40 kW");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40"));
 }
 
 #[test]

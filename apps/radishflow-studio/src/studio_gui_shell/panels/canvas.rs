@@ -700,7 +700,7 @@ impl ReadyAppState {
             if is_viewport_focus {
                 paint_canvas_viewport_unit_focus(&painter, unit_rect);
             }
-            paint_canvas_unit_block(&painter, unit_rect, unit);
+            paint_canvas_unit_block(&painter, unit_rect, unit, self.pr76_heater_caption(unit));
             if flow_path.is_some_and(|path| {
                 [path.source.as_ref(), path.sink.as_ref()]
                     .into_iter()
@@ -1317,27 +1317,25 @@ fn paint_canvas_unit_block(
     painter: &egui::Painter,
     rect: egui::Rect,
     unit: &radishflow_studio::StudioGuiCanvasUnitBlockViewModel,
+    caption: Option<String>,
 ) {
-    let fill = if unit.is_active_inspector_target {
-        egui::Color32::from_rgb(230, 243, 255)
-    } else {
-        egui::Color32::from_rgb(255, 255, 255)
-    };
-    let stroke = if unit.is_active_inspector_target {
-        egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(48, 112, 188))
-    } else {
-        egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(98, 113, 126))
-    };
-    if unit.is_active_inspector_target {
+    use egui::{Color32, Stroke};
+    let (fill, stroke) = if unit.is_active_inspector_target {
         paint_canvas_rect_border(
             painter,
             rect.expand(4.0),
-            egui::Stroke::new(
-                3.0_f32,
-                egui::Color32::from_rgba_unmultiplied(48, 112, 188, 50),
-            ),
+            Stroke::new(3.0, Color32::from_rgba_unmultiplied(48, 112, 188, 50)),
         );
-    }
+        (
+            Color32::from_rgb(230, 243, 255),
+            Stroke::new(2.0, Color32::from_rgb(48, 112, 188)),
+        )
+    } else {
+        (
+            Color32::WHITE,
+            Stroke::new(1.2, Color32::from_rgb(98, 113, 126)),
+        )
+    };
     painter.rect_filled(rect, 6.0, fill);
     paint_canvas_rect_border(painter, rect, stroke);
 
@@ -1370,7 +1368,7 @@ fn paint_canvas_unit_block(
     painter.text(
         egui::pos2(text_left, text_top + 21.0),
         egui::Align2::LEFT_TOP,
-        truncate_canvas_label(&unit.kind, 20),
+        caption.unwrap_or_else(|| truncate_canvas_label(&unit.kind, 20)),
         egui::FontId::proportional(12.0),
         egui::Color32::from_rgb(86, 96, 108),
     );

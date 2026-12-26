@@ -4,7 +4,7 @@ maintenance: living
 
 # 单位系统与输入显示
 
-更新时间：2026-12-25
+更新时间：2026-12-26
 
 ## 用途与状态
 
@@ -23,6 +23,8 @@ maintenance: living
 当前 SI 字段、正式输入事务和变量描述保持。U1 新增 `rf-types::units`，变量浏览元数据改为引用量类型并派生规范单位；GUI 浏览器和 CLI 标签消费该目录。U3 首批结果表、Inspector 最新结果、比较、变量浏览与复制 / 导出已接入，范围与证据见输出子专题；不声称全部消费者已迁移。CLI v1 / v2 仍只接受对应字段的 SI 数值，JSON 字段和数值解释均不变。
 
 ## 子专题与唯一真相
+
+工作台 03 的 E-101 已接入[公共功率单位](units/catalog-and-conversion.md#公共功率单位)。[各版本的单位清单](units/unit-sets-and-persistence.md#功率与旧版单位清单)保持原样。[热负荷草稿](units/input-drafts-and-interactions.md#工作台-03-的热负荷草稿)与读数支持 W、kW，工程和自动化接口继续使用 W。见[回归证据](units/requirements-traceability.md#2026-12-26-工作台功率接入)。
 
 | 子专题 | 唯一维护内容 | 切片 |
 | --- | --- | --- |

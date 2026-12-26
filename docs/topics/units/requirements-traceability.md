@@ -4,7 +4,7 @@ maintenance: living
 
 # 单位系统需求追踪表
 
-更新时间：2026-12-21
+更新时间：2026-12-26
 
 ## 用途与维护
 
@@ -111,6 +111,17 @@ Windows / Linux 原生键盘、保存与输出在功能完善、准备正式发�
 ### 2026-12-13 UA-11 出口修复抽样
 
 macOS [未绑定出口修复](../unitops/feed-source.md#修复未绑定出口与工程撤销)已验复算受阻后从原诊断按钮及 F8 发起确认。取消保留名称、源温压原文和单位。确认后一次工程撤销恢复空绑定，已放弃的草稿不恢复。跨对象中英文标签由离屏回归覆盖。I5 其余原生组合沿用上表。
+
+### 2026-12-26 工作台功率接入
+
+[五项决策](catalog-and-conversion.md#公共功率单位)沿用已有要求。证据限 Rust 回归、egui 离屏输入和合成工程，不覆盖实窗输入法、跨平台及物性精度。
+
+| 关联要求 | 可复查证据 |
+| --- | --- |
+| UNIT-01—03 | [目录测试](../../../crates/rf-types/src/units/tests.rs)固定量纲、大小写、倍率、负值和溢出。[字段测试](../../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms/field.rs)反复切换有舍入风险的候选并逐位核对 W |
+| UNIT-05—07 | [旧工程与个人默认](../../../crates/rf-store/tests/project_versions.rs)、[v3](../../../crates/rf-store/src/project_v3/tests.rs) 和 [v4](../../../crates/rf-store/src/project_v4/tests.rs)核对旧清单、拒绝错项及项目级 kW。设备来源和 CLI v3 工程量词表仍限原 15 类 |
+| UNIT-08—12 | [检查器和详情](../../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)验证原文、单位冲突、负值、视图覆盖、画布已应用值和一次撤销。输入与呈现分别走各自历史 |
+| UNIT-13—15 | [离屏对照](../../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs)用同一工程核对同值切换不重算，40 kW 应用后只算一次，保存、重开及撤销与 CLI v17 的 W 字段一致 |
 
 ## 待决策清单
 

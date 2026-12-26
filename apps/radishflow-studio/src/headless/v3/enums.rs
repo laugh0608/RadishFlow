@@ -4,10 +4,10 @@ use rf_model::equipment;
 use serde::{Deserialize, Serialize};
 
 macro_rules! wire_enum {
-    ($name:ident, $domain:path, [$($variant:ident),+ $(,)?]) => {
+    ($name:ident, $domain:path, [$($(#[$attr:meta])* $variant:ident),+ $(,)?]) => {
         #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
         #[serde(rename_all = "snake_case")]
-        pub enum $name { $($variant),+ }
+        pub enum $name { $($(#[$attr])* $variant),+ }
         impl From<$domain> for $name {
             fn from(value: $domain) -> Self { match value { $(<$domain>::$variant => Self::$variant),+ } }
         }
@@ -165,6 +165,23 @@ wire_enum!(
         Length,
         Area,
         Volume,
-        DimensionlessRatio
+        DimensionlessRatio,
+        // The runtime catalog is larger than the v3 engineering vocabulary.
+        #[serde(skip)]
+        Power
     ]
 );
+
+#[test]
+fn engineering_quantities_remain_the_original_fifteen_on_the_wire() {
+    for &q in rf_store::PROJECT_V3_V4_QUANTITIES {
+        let encoded = serde_json::to_value(Quantity::from(q)).unwrap();
+        assert_eq!(encoded, q.definition().id);
+        assert_eq!(
+            serde_json::from_value::<Quantity>(encoded).unwrap(),
+            Quantity::from(q)
+        );
+    }
+    assert!(serde_json::from_str::<Quantity>(r#""power""#).is_err());
+    assert!(serde_json::to_value(Quantity::Power).is_err());
+}

@@ -73,7 +73,7 @@ fn select(form: &mut Form, next: Mode, text: Option<&str>) {
     };
     *mode = next;
     if let Some(raw) = text {
-        *duty = raw.into();
+        duty.replace(raw);
     }
 }
 
@@ -113,6 +113,35 @@ fn toggling_back_restores_the_original_specification_and_keeps_unsubmitted_text(
             outlet_pressure_pa: None
         }
     );
+}
+
+#[test]
+fn duty_accepts_free_input_and_keeps_equivalent_values_out_of_history() {
+    let mut model = Flowsheet::new("Test");
+    let id = UnitId::new("E-101");
+    model
+        .insert_unit(UnitNode::new(id.clone(), "Heater", "heater", vec![]))
+        .unwrap();
+    let mut form = Form::read(&model, &id, Some(35_000.0), engineering).unwrap();
+    for (text, expected_w) in [
+        ("35 kW", 35_000.0),
+        ("36.5 kW", 36_500.0),
+        ("38 kW", 38_000.0),
+        ("0 kW", 0.0),
+        ("-2.5 kW", -2_500.0),
+        ("35000 W", 35_000.0),
+    ] {
+        select(&mut form, Mode::Duty, Some(text));
+        assert_eq!(form.dirty(), expected_w != 35_000.0);
+        assert_eq!(
+            form.input().unwrap(),
+            Specification::Heater {
+                outlet_temperature_k: None,
+                heat_duty_w: Some(expected_w),
+                outlet_pressure_pa: None,
+            }
+        );
+    }
 }
 
 #[test]
