@@ -4,7 +4,7 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-21
+更新时间：2026-12-25
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -22,8 +22,6 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 冻结决策
 
-冻结决策：
-
 1. MVP 保持单文档工作区，不做多文档容器优先设计
 2. “单文档工作区”不等于“单文件实现”，代码仍按职责拆分，避免单文件持续膨胀
 3. 属性编辑采用字段级草稿态，只有在语义提交时才写回文档
@@ -35,9 +33,9 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 ## 顶层分层
 
-`rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用工作区的文档、历史与运行接收状态。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)关闭 `desktop`，保留同一工作区入口。
+`rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用文档、历史及运行接收状态。[纯 CLI](../reference/headless-cli.md#构建与启动)仍由 Studio 分派，[独立入口](../topics/command-line-and-automation.md)未排期。
 
-`rf-app` 负责[流股校验与求解状态](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和临时输入。CLI 与 `egui` 共用事务与查询，禁止复制可写状态。
+`rf-app` 管理[流股与求解](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和草稿。CLI 与 egui 共用事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -89,7 +87,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 底部 `结果表` 的 stream / unit 行必须派发正式 `inspector.focus_stream:*` / `inspector.focus_unit:*`，分别定位到右侧 `检查器` / `模块结果`，底部仍停留在 `结果表`。底部状态汇总只消费 `StudioGuiWindowStatusSummaryModel`，snapshot 一致性等低高度信息可以放在标题行，不另建 shell 私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。
 
-当前 Studio UI 主设计稿已收敛到 `docs/architecture/designs/studio-client-main.pen`。它是设计目标，不代表当前代码已达到最终视觉细化。实现时必须复用既有 `WorkspaceDocument`、inspector draft、command surface、run panel state 和 Current `FlowResultRecord`。布局变化不得新增私有选择、结果、诊断或参数缓存。
+旧 Pencil 稿存档。按[工作台粗稿 03](studio-ui-topic-plan.md#工作台粗稿-03)已认可的方向和布局细化，02 作对照。交互和命令映射另审。实现时必须复用既有 `WorkspaceDocument`、inspector draft、command surface、run panel state 和 Current `FlowResultRecord`。布局变化不得新增私有选择、结果、诊断或参数缓存。
 
 ### 独立设备编辑边界
 
@@ -514,6 +512,8 @@ pub struct StepSnapshot {
 
 ### 参数提交流
 
+下列提交与回放描述普通文档编辑。无回路 PR76 的进料和加热器使用[整组规格事务](studio-pr76-editing.md#命令与事务)。只改热负荷时更新计划代次并记录命令，文档修订不变。定温与定负荷互换或删除带负荷设备时，同时发布文档和计划。一次撤销恢复两边的值，旧运行资格仍然失效。
+
 1. `rf-ui` 复核字段版本与冲突，生成候选命令。`rf-app` 校验流股和单元输入。
 2. `commit_input` 比较完整候选流程。有变化才推进修订、记录前后快照、截断重做分支并使旧运行资格失效。
 3. `SolveSessionState.observed_revision` 跟进新修订，标记 `DocumentRevisionAdvanced / Dirty`。
@@ -787,13 +787,13 @@ Shell 借用 `modeling_inputs()`，按窗口状态选窗。单位命令后重读
 
 ### 接下来事项
 
-[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合，后续按实际消费者评审。
+[顺序 1 的出口记录](app-session-ownership.md#接下来的事项)涵盖文档提交、回放、正式输入、结果守卫与稳定引用。完整会话与离开保护仍由宿主配合。CLI v17 与 egui 只读会话已[共用 PR76 计划转换与执行](app-session-ownership.md#同一工程的运行职责)，协议和交互各自保留。无回路编辑区也复用受控执行，由[编辑控制器](studio-pr76-editing.md#自动计算与失效)管理预检、暂停恢复和结果归属。
 
 [AF3](../topics/runtime-messages/requirements-traceability.md#接下来的事项)跟踪原生回执与退出证据，[AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪原生面板。
 
 ## 其他待细化事项
 
 - 保存失败恢复、跨平台文件选择与偏好范围见 [项目生命周期专题](../topics/project-lifecycle-storage.md)。
-- Inspector 与关注清单进料批量共用 U2 草稿和正式输入事务。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。
+- 支持批量改进料的计划中，Inspector 与关注清单共用 U2 草稿和正式输入事务。PR76 改参由设备规格页整组提交。设备 `EquipmentAction` 与 GUI 草稿 Apply 共用提交和影响确认，程序写入拒绝相关草稿。
 - `AppLogFeed` 脚本导出和真实授权刷新 UI 仍待细化。
 - 画布视图与 suggestion 的目标契约见 [Canvas 交互边界](canvas-interaction-contract.md)，当前不扩展复杂 Dock、多文档或运行时插件化 UI。

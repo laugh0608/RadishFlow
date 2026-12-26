@@ -1,6 +1,6 @@
 # 开发专题索引
 
-更新时间：2026-12-21
+更新时间：2026-12-25
 
 <a id="用途"></a><a id="总进度关系"></a>
 
@@ -16,7 +16,7 @@
 
 | 大专题 / 正式入口 | 能力边界 | 子专题或执行入口 |
 | --- | --- | --- |
-| [Studio 主工作台](studio-main-workflow.md) | 空白项目建模、运行、审阅、保存重开的用户路径 | 本文内基础功能切片；[变量与对象浏览器](variable-and-object-browser.md) |
+| [Studio 主工作台](studio-main-workflow.md) | 空白项目建模、运行、审阅、保存重开的用户路径 | 本文内基础功能切片 · [无回路 PR76 可编辑工程](studio-main-workflow.md#可编辑工程实施与验收) · [变量与对象浏览器](variable-and-object-browser.md) |
 | [物性系统](property-basis-and-components.md) | 工程组分、数据与方法、相平衡、运行上下文和验证资格 | [二级职责与实施条件](property-basis-and-components.md#子专题关系)；模型装配、工程基础和设备工程协同 |
 | [流程图建模与求解](flowsheet-modeling-and-solve.md) | 建模、连接、运行资格与求解 | 单元、物流股、模型装配、多策略求解 |
 | [结果审阅与恢复](results-review-diagnostics.md) | 结果有效性、诊断恢复、检查覆盖与工程差异 | 本文内切片及 Q1—Q3；与工程基础、运行诊断及物流股协同 |
@@ -27,7 +27,8 @@
 | [单位系统](units-and-quantity-system.md) | 量目录、单位集、输入输出一致性 | 下列四项职责子专题与 UNIT / UA 追踪 |
 | [颜色与状态](color-and-state-system.md) | 语义、组合、消费者映射与迁移 | 下列四项职责子专题与 VIS / VA 追踪 |
 | [规格与建模辅助](modeling-assistance-and-specifications.md) | 规格检查、可解释辅助与固定工作流 | 本文内 A1 / A2 等切片 |
-| [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 |
+| [命令行、可编程自动化与 AI Agent 集成](command-line-and-automation.md) | P2 跨入口调用、脚本试算与 A5 工具和会话边界 | [脚本与批量试算](command-line-and-automation.md#脚本与批量试算) · [分期与验收](command-line-and-automation.md#分期与验收) |
+| [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 · [P7 单塔联合设计](equipment-design-and-rating.md#单塔联合设计与年度费用) |
 | [Control Plane 后端服务](platform/control-plane-service.md) | 身份消费、授权、租约与资产分发 | Web 管理台、账户、公共 API；尚未进入近期实施 |
 
 跨专题 UI 见 [Studio 计划](../architecture/studio-ui-topic-plan.md)，控制面与物性、存储协同。
@@ -38,13 +39,15 @@
 
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
-| [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、稳定身份与引用、读写和工程关注 |
+| [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、[稳定身份与引用](variable-browser/stable-references.md)、读写和工程关注 |
+| [rf-cli 与可编程命令行](automation/rf-cli.md) | 命令行、可编程自动化与 AI Agent 集成 | [现行 Headless 接口](../reference/headless-cli.md) · [能力发现与预检](automation/rf-cli.md#能力发现与预检) · [兼容与回归](automation/rf-cli.md#兼容与回归) |
+| [MCP 工具与 ACP 会话](automation/agent-protocols.md) | 命令行、可编程自动化与 AI Agent 集成 | A5 与 Studio 协同。[授权与审计](automation/agent-protocols.md#授权与审计) · [互通验证](automation/agent-protocols.md#互通验证) |
 
 ### 物性系统
 
 [D3 首包证据与待核条件](../thermo/pr76-evidence.md#d3-公开轻烃包准备)由物性系统牵头，协同[计划执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)、[存储](project-lifecycle-storage.md#工程版本与能力兼容矩阵)与 [CLI v17](../reference/headless-cli-v17.md)。
 
-[组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)，各自的实现与研究状态由表中指定的文档维护。
+[组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。[自定义组分、虚拟组分与物性估算](property/component-authoring.md)维护用户库、分子结构、馏分表征与参数审阅的分期和验收条件。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)。[数据包的按需交付与复算](property-basis-and-components.md#数据包的按需交付与复算)衔接行业模块与工程恢复。
 
 ### 运行、消息与诊断
 
@@ -91,6 +94,7 @@
 | --- | --- | --- |
 | [Material Stream](modeling/material-stream.md) | 流程图建模与求解 | 结果审阅、物性基础；实现与验收在该专题 |
 | [模型目录与运行实例](modeling/model-catalog-and-runtime.md) | 流程图建模与求解 | 物性基础；AF2 / MC 范围与证据在该专题 |
+| [通用反算与设计规格](modeling/design-specifications.md) | 流程图建模与求解 | [计算任务与求解策略](flowsheet-modeling-and-solve.md#计算任务与求解策略)分开规划，DS 操作与验收归独立专题 |
 | [多策略求解与装配](modeling/solver-strategies-and-assembly.md) | 流程图建模与求解 | 模型目录、物性、结果；QS 依赖和范围由本篇统筹 |
 
 多策略求解内部的以下文档承载实施切片，不新增专题层级；其“父专题”指所属二级功能。切片逐项状态归各自文档，多策略总纲和路线图只引用有来源的摘要。
@@ -115,8 +119,14 @@
 
 | 子专题 | 主要父专题 | 启动边界与状态来源 |
 | --- | --- | --- |
+| [行业模块与按需交付](platform/modular-delivery.md) | 模拟平台 | 基础交付、行业组合、专业能力、[按需安装与加载](platform/modular-delivery.md#按需安装与加载)和[交付体量与验收](platform/modular-delivery.md#交付体量与验收) |
+| [插件系统与工程恢复](platform/plugin-system.md) | 模拟平台 | 扩展点、插件宿主和[缺失依赖恢复](platform/plugin-system.md#缺失依赖与工程恢复)。外部模型衔接 MC3。[分期与验证](platform/plugin-system.md#分期与验证) |
+| [远程计算与企业部署](platform/remote-compute-and-deployment.md) | 模拟平台 | 整任务执行、离线介质和企业内网。控制面和计算节点分别评审。[分阶段验证](platform/remote-compute-and-deployment.md#分阶段验证) |
+| [外部自动化的变量绑定与试算](variable-browser/external-automation.md) | 变量与对象浏览器 | VB3 / P2 的外部调用场景，协同应用层、任务与结果审阅。[接口边界与分期验收](variable-browser/external-automation.md#接口边界与分期验收) |
+| [间歇与连续混合流程](engineering/batch-continuous.md) | 工程基础与工况 | P5 工序、批次、库存与占用，协同单位、设备及[工作台](../architecture/studio-ui-topic-plan.md#混合流程的联动审阅)。[分期与验证](engineering/batch-continuous.md#从估算到动态验证) |
+| [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 从固定拓扑稳态研究起步，与 A3、流程求解、设备校核和结果审阅协同。[灵敏度分析](engineering/flowsheet-studies.md#灵敏度分析的变量与方程) · [探索与验证](engineering/flowsheet-studies.md#快速探索与严格验证) · [混合流程比较](engineering/flowsheet-studies.md#混合流程的产能与方案比较) · [分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
 | [工程图纸数字化与模拟模型辅助构建](engineering/drawing-to-model.md) | 工程基础与工况 | DT0 可选扩展，先核对局部装置与工况。与流程建模、生命周期和 G3 / Q3 协同，[分期与验收](engineering/drawing-to-model.md#分期与验收条件)归该专题 |
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |
 
-长期递归分块、动态 / 瞬态、间歇 / 半间歇、插件、COM 自动化、录制 / 回放和装置数字孪生继续由整体规划承载；不因索引整理提前激活。基础架构优先及当前停止线仍见 current。
+长期递归分块、动态 / 瞬态、COM 自动化、录制 / 回放和装置数字孪生继续由整体规划承载。专题拆分不改变[当前优先级](../status/current.md#当前优先级)。

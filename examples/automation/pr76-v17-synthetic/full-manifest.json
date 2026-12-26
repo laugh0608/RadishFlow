@@ -1,0 +1,18 @@
+{
+  "kind": "radishflow.property-package-manifest",
+  "schemaVersion": 1,
+  "packageId": "synthetic-quaternary-v17",
+  "version": "2026.12.1",
+  "classification": "derived",
+  "source": "local-bundled",
+  "hash": "sha256:6aa37f52f825cf8795b77131520070742031509e96eb3e9837ab37de35154850",
+  "sizeBytes": 6295,
+  "componentIds": [
+    "comp-c",
+    "comp-a",
+    "comp-d",
+    "comp-b"
+  ],
+  "leaseRequired": false,
+  "expiresAt": null
+}

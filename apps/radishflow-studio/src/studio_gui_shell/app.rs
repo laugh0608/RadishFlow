@@ -24,6 +24,10 @@ impl ReadyAppState {
     }
 
     pub(super) fn open_project_from_picker(&mut self) {
+        self.pick_project(ProjectOpenMode::Edit);
+    }
+
+    pub(super) fn pick_project(&mut self, mode: ProjectOpenMode) {
         if !self.project_dialogs_available() {
             return;
         }
@@ -37,12 +41,17 @@ impl ReadyAppState {
         };
 
         self.project_open.path_input = project_path.to_str().unwrap_or_default().to_owned();
-        self.request_open_project(project_path, "project picker");
+        self.request_project_in_mode(project_path, "project picker", mode);
     }
 
     pub(super) fn start_independent_equipment_project(&mut self) {
         self.equipment.new_project = true;
         self.request_blank_project(None);
+    }
+
+    pub(super) fn create_pr76_project(&mut self) {
+        self.equipment.new_project = false;
+        self.request_blank_project(Some(AuthoringCaseKind::Pr76));
     }
 
     pub(super) fn create_blank_project(&mut self) {
@@ -53,7 +62,7 @@ impl ReadyAppState {
     pub(super) fn enter_flowsheet_modeling_from_property(&mut self) {
         let snapshot = self.platform_host.snapshot();
         let window = snapshot.window_model();
-        if !window.property_page.flowsheet_modeling_enabled {
+        if !self.is_pr76_authoring() && !window.property_page.flowsheet_modeling_enabled {
             self.screen = StudioShellScreen::Property;
             self.platform_host.record_activity_line(
                 "blocked flowsheet modeling entry before property basis selection".to_string(),
@@ -87,15 +96,8 @@ impl ReadyAppState {
             self.validate_project_departure();
             return;
         }
-        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
-        {
+        self.remember_project_departure();
+        if self.window_save_state().needs_close_confirmation() {
             self.project_open.pending_confirmation = None;
             self.project_open.pending_blank_project_confirmation = true;
             self.project_open.pending_authoring_blank_project = authoring_case;
@@ -161,10 +163,17 @@ impl ReadyAppState {
             return;
         }
         let config = studio_shell_blank_runtime_config();
-
-        match StudioGuiPlatformHost::new(&config) {
+        let host = if authoring_case == Some(AuthoringCaseKind::Pr76) {
+            pr76_authoring::new_blank_host(&config)
+        } else {
+            StudioGuiPlatformHost::new(&config)
+        };
+        match host {
             Ok(platform_host) => {
                 self.replace_background_host(platform_host);
+                if self.is_pr76_authoring() {
+                    self.pr76_auto.resume();
+                }
                 self.close_read_only_project();
                 self.modeling_problems
                     .replace_document(self.platform_host.document());
@@ -213,6 +222,7 @@ impl ReadyAppState {
                     StudioShellScreen::Property
                 };
                 self.active_authoring_case = authoring_case;
+                self.module_palette_filter.clear();
                 if authoring_case.is_some() {
                     self.left_sidebar_tab = StudioShellLeftSidebarTab::Palette;
                     self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
@@ -257,23 +267,26 @@ impl ReadyAppState {
     }
 
     pub(super) fn request_open_project(&mut self, project_path: PathBuf, source_label: &str) {
+        self.request_project_in_mode(project_path, source_label, ProjectOpenMode::Edit);
+    }
+
+    fn request_project_in_mode(
+        &mut self,
+        project_path: PathBuf,
+        source_label: &str,
+        mode: ProjectOpenMode,
+    ) {
         self.equipment.new_project = false;
         if self.unit_settings.is_open() {
             self.validate_project_departure();
             return;
         }
-        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-        if self
-            .platform_host
-            .snapshot()
-            .runtime
-            .workspace_document
-            .save_state
-            .needs_close_confirmation()
-        {
+        self.remember_project_departure();
+        if self.window_save_state().needs_close_confirmation() {
             self.project_open.pending_confirmation = Some(ProjectOpenRequest {
                 project_path: project_path.clone(),
                 source_label: source_label.to_string(),
+                mode,
             });
             self.project_open.pending_blank_project_confirmation = false;
             self.project_open.pending_authoring_blank_project = None;
@@ -291,7 +304,7 @@ impl ReadyAppState {
             return;
         }
 
-        self.open_project(project_path, source_label);
+        self.open_in_mode(project_path, source_label, mode);
     }
 
     pub(super) fn confirm_pending_project_open(&mut self) {
@@ -301,7 +314,7 @@ impl ReadyAppState {
         let Some(request) = self.project_open.pending_confirmation.take() else {
             return;
         };
-        self.open_project(request.project_path, &request.source_label);
+        self.open_in_mode(request.project_path, &request.source_label, request.mode);
     }
 
     pub(super) fn cancel_pending_project_open(&mut self) {
@@ -313,9 +326,46 @@ impl ReadyAppState {
         });
     }
 
+    fn open_in_mode(&mut self, path: PathBuf, source: &str, mode: ProjectOpenMode) {
+        match mode {
+            ProjectOpenMode::Edit => self.open_project(path, source),
+            ProjectOpenMode::ReviewPr76 => self.open_pr76_review(path, source),
+        }
+    }
+
     pub(super) fn open_project(&mut self, project_path: PathBuf, source_label: &str) {
-        let project_app = match read_studio_gui_project(&project_path) {
-            Ok(radishflow_studio::StudioProjectOpen::ReadOnly(project)) => {
+        let opened = radishflow_studio::open_studio_project_for_editing(&project_path);
+        self.install_opened_project(project_path, source_label, opened);
+    }
+
+    pub(super) fn open_pr76_review(&mut self, path: PathBuf, source: &str) {
+        // Never replace the editor if the user selects an ordinary project in the review picker.
+        let opened = read_studio_gui_project(&path).and_then(|opened| match &opened {
+            radishflow_studio::StudioProjectOpen::ReadOnly(project)
+                if matches!(
+                    project.as_ref(),
+                    radishflow_studio::StudioReadOnlyProject::V4(_)
+                ) =>
+            {
+                Ok(opened)
+            }
+            _ => Err(rf_types::RfError::invalid_input(locale::tr(
+                self.locale,
+                "请选择包含 PR76 计划的 v4 工程。",
+                "Choose a v4 project containing a PR76 plan.",
+            ))),
+        });
+        self.install_opened_project(path, source, opened.map(|project| (project, None)));
+    }
+
+    fn install_opened_project(
+        &mut self,
+        project_path: PathBuf,
+        source_label: &str,
+        opened: RfResult<(radishflow_studio::StudioProjectOpen, Option<String>)>,
+    ) {
+        let (project_app, digest) = match opened {
+            Ok((radishflow_studio::StudioProjectOpen::ReadOnly(project), _)) => {
                 self.close_read_only_project();
                 if !matches!(
                     project.as_ref(),
@@ -344,7 +394,7 @@ impl ReadyAppState {
                 self.record_project_open_failure(source_label, &project_path, &error);
                 return;
             }
-            Ok(radishflow_studio::StudioProjectOpen::Editable(app)) => *app,
+            Ok((radishflow_studio::StudioProjectOpen::Editable(app), digest)) => (*app, digest),
         };
         let config = studio_shell_runtime_config(Some(project_path.clone()));
 
@@ -402,6 +452,13 @@ impl ReadyAppState {
                 self.home_workspace_return_available = true;
                 self.screen = StudioShellScreen::Workbench;
                 self.active_authoring_case = None;
+                if let Some(digest) = digest {
+                    self.restore_pr76_basis(&project_path, digest);
+                    self.left_sidebar_tab = StudioShellLeftSidebarTab::Palette;
+                    self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+                    self.bottom_drawer_tab = StudioShellBottomDrawerTab::Messages;
+                    self.module_palette_filter.clear();
+                }
                 self.platform_host.record_activity_line(format!(
                     "opened {source_label}: {}",
                     project_path.display()
@@ -501,6 +558,8 @@ impl ReadyAppState {
             node.set_role(egui::accesskit::Role::GenericContainer)
         });
         ctx.with_accessibility_parent(workspace, || self.update_window_contents(ctx, workspace));
+        // Apply edits, session changes and pause requests before settling any reply.
+        self.finish_pr76_frame(ctx);
     }
 
     fn confirmation_owns_accesskit_input(&self) -> bool {
@@ -514,6 +573,8 @@ impl ReadyAppState {
     }
 
     fn update_window_contents(&mut self, ctx: &egui::Context, workspace: egui::Id) {
+        self.poll_pr76_basis(ctx);
+        self.sync_pr76_inputs();
         self.reconcile_reconnect_picker();
         self.reconcile_browser_session();
         self.poll_background_runs(ctx);
@@ -1365,6 +1426,8 @@ fn blank_project_created_notice_title(
     authoring_case: Option<AuthoringCaseKind>,
 ) -> &'static str {
     match (locale, authoring_case) {
+        (StudioShellLocale::En, Some(AuthoringCaseKind::Pr76)) => "Blank PR76 project created",
+        (StudioShellLocale::ZhCn, Some(AuthoringCaseKind::Pr76)) => "已新建空白 PR76 工程",
         (StudioShellLocale::En, Some(AuthoringCaseKind::MixerFlash)) => "Mixer-Flash case started",
         (StudioShellLocale::En, Some(AuthoringCaseKind::HeaterFlash)) => {
             "Heater-Flash case started"
@@ -1385,6 +1448,12 @@ fn blank_project_created_notice_detail(
     authoring_case: Option<AuthoringCaseKind>,
 ) -> &'static str {
     match (locale, authoring_case) {
+        (StudioShellLocale::En, Some(AuthoringCaseKind::Pr76)) => {
+            "Place and connect units now. You can save before assigning a package."
+        }
+        (StudioShellLocale::ZhCn, Some(AuthoringCaseKind::Pr76)) => {
+            "可直接放置设备和连线，未选物性包也可保存。"
+        }
         (StudioShellLocale::En, Some(_)) => {
             "Created an untitled blank project and opened the modules checklist."
         }
@@ -1402,6 +1471,7 @@ fn blank_project_created_notice_detail(
 
 fn blank_project_created_activity_line(authoring_case: Option<AuthoringCaseKind>) -> &'static str {
     match authoring_case {
+        Some(AuthoringCaseKind::Pr76) => "created a blank acyclic PR76 project",
         Some(AuthoringCaseKind::MixerFlash) => {
             "started mixer-flash authoring case from blank project"
         }

@@ -1,6 +1,11 @@
+---
+maintenance: living
+status: open
+---
+
 # 公共 API 与访问控制专题
 
-更新时间：2026-09-14
+更新时间：2026-12-25
 
 状态：`Draft / 规划方向已确认 / 未排期`
 
@@ -37,9 +42,12 @@
 
 ## 凭据与调用场景
 
+[外部变量绑定与试算](../variable-browser/external-automation.md#一次试算与会话结束)是本地调用的规划场景。粘贴引用只能标识目标。调用方仍须按选定会话分别核对可发现、可读、可写、可运行和可导出的范围。获准在副本试算不授予修改原工程或提交候选的权限。若以后转为远端任务，另审资源授权、数据范围与配额。
+
 | 场景 | 规划方向 | 边界 |
 | --- | --- | --- |
 | 本机库、CLI、COM 自动化 | 使用操作系统身份、文件 / IPC 访问控制和本地会话边界 | 不强制申请云端 API key；进程内库没有独立于宿主的安全隔离，本地监听服务也不能仅凭 loopback 地址信任请求 |
+| [MCP 工具与 ACP 会话](../automation/agent-protocols.md#授权与审计) | 限定调用方、获准工程、字段、动作、数据接收方与预算 | 建立会话不取得工具权限。读取、向模型披露、副本试算和远算分别核准。切换 Agent 不继承审批或凭据 |
 | Studio 登录远端服务 | 延续 OIDC Authorization Code + PKCE 和 Bearer access token | 桌面不嵌入长期 client secret，不用 ID token 访问 API |
 | 用户自己的脚本 | 有期限、可撤销、限定资源与动作的个人 API token | 绑定用户，权限不超过该用户当前可委托权限；用户禁用时同步拒绝 |
 | 服务器集成 | 独立服务账号绑定 API key；按企业需求评估 OAuth client credentials | 不共用管理员个人凭据；不能把 client secret 放在桌面或公开客户端 |
@@ -67,6 +75,8 @@ OAuth 协议设计以 [RFC 9700](https://www.rfc-editor.org/info/rfc9700/) 为�
 - key 有效只证明持有该凭据，不代替资源授权或软件许可。安全传输、每请求授权和错误语义参考 [OWASP REST Security](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html)。
 
 ## 限流与计算配额
+
+[整任务远程执行](remote-compute-and-deployment.md#从提交到结果接收)是后续独立消费者。安装行业模块或获准下载数据包，不自动取得上传工程、提交任务或读取结果的权利。若按批提交，拟将各工况的重试与原任务关联，断线重连先核对已执行项与预算占用。本机基础计算不消耗远程配额。
 
 | 限制面 | 规划要求 |
 | --- | --- |

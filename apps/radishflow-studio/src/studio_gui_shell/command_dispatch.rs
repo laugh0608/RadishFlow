@@ -31,6 +31,16 @@ impl ReadyAppState {
         command_id: String,
         readiness: Option<CheckedModelingReadiness>,
     ) {
+        if self.is_pr76_authoring() && pr76_authoring::blocked_command(&command_id) {
+            self.project_open.notice = Some(ProjectOpenNotice {
+                level: ProjectOpenNoticeLevel::Info,
+                title: locale::tr(self.locale, "PR76 · 编辑中", "PR76 · Editing").into(),
+                detail: locale::tr(self.locale,
+                    "支持进料、加热器、阀和闪蒸罐。请在 PR76 计算栏查看缺项或恢复自动计算。",
+                    "Place Feed, Heater, Valve or Flash Drum. Check missing inputs or resume in the PR76 controls.").into(),
+            });
+            return;
+        }
         if command_id == "view.variable_browser" {
             self.open_variable_browser();
             return;

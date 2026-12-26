@@ -1,4 +1,6 @@
-# About
+# C# CAPE-OPEN 参考工程
+
+本目录保留 CapeOpen、CapeOpen-dotNetToolkit 和 CasterUnitCore。正式适配层的热力学接口校准依据为 [ThrmIDL.cs](CapeOpen/CapeOpen/ThrmIDL.cs)。其他校准源码与历史工程的查阅方式见 [CAPE-OPEN 边界](../../../docs/capeopen/boundary.md#历史参考工程与校准源码)。
 
 ## CapeOpen
 
@@ -20,15 +22,8 @@
 
 ## CapeOpen-NeqSimExcel
 
-NeqSim 是一个用于计算流体行为、相平衡和过程模拟的库。该项目是 NeqSim 的 Excel 和 CAPE-OPEN 用户界面实现，可以用于 HYSYS, PROII 和 Unisim。
-
-原作者为 equinor，仓库地址：[neqsimExcelCapeOpen](https://github.com/equinor/neqsimExcelCapeOpen)
+[Equinor 的 NeqSim Excel 与 CAPE-OPEN 工程](https://github.com/equinor/neqsimExcelCapeOpen)已归档。可查看[原目录快照](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/MyCO-CSharp/CapeOpen-NeqSimExcel)。快照保留 Excel、物性与单元操作示例，但缺少解决方案引用的五份 C# 工程文件。
 
 ## MyMixerTest
 
-我自己的 C# 混合器测试代码，基于 [CapeOpen](https://github.com/wbarret1/CapeOpen) 二次开发，不依赖 CO 官方的 CAPE-OPEN.dll 文件，使用 .NET Framework 4.8 重构。
-
-已发布 Releases v0.1.0520 版本，其中：
-
-* MyMixerTestSetup.7z 是使用 Installer Package 打包的 MSI 安装包，解压之后双击 setup 即可进行安装；
-* MyMixerTestSetup.exe 是使用 7zip 打包的自解压文件，解压到指定目录后，双击运行 UnitOperaRegister.exe 即可进入命令行注册或卸载界面；
+项目所有者基于 [CapeOpen](https://github.com/wbarret1/CapeOpen) 二次开发的 .NET Framework 4.8 混合器测试工程已归档。[原目录快照](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/MyCO-CSharp/MyMixerTest)保留本地修改的类库、混合器、注册工具和安装工程。历史安装版本为 `0.1.0520`，混合器程序集版本为 `0.1.2025.0519`。现行适配层的验证步骤见 [PME 验证手册](../../../docs/capeopen/pme-validation.md)。

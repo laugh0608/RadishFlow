@@ -242,27 +242,36 @@ impl ReadyAppState {
             return false;
         };
         let save_as = !self.is_current_project_path(&path);
+        let digest = match &command {
+            StudioDocumentLifecycleCommand::SavePreparedFlowPlan { prepared, .. }
+                if self.is_pr76_authoring() =>
+            {
+                Some(prepared.contents_sha256())
+            }
+            _ => None,
+        };
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::DocumentLifecycle(command),
         }) {
             Ok(dispatch) => {
                 let revision = dispatch.dispatch.window.runtime.workspace_document.revision;
-                let pending = self
-                    .platform_host
-                    .snapshot()
-                    .runtime
-                    .workspace_document
-                    .save_state
-                    .pending_input_count;
+                let pending = self.window_save_state().pending_input_count;
+                let specs = self.pr76_specs.pending_names();
                 self.project_open.pending_save_as_overwrite = None;
                 let preferences_notice = self.record_and_persist_recent_project(path.clone());
                 self.project_open.notice = Some(preferences_notice.unwrap_or(ProjectOpenNotice {
                     level: ProjectOpenNoticeLevel::Info,
                     title: if save_as { "Project saved as" } else { "Project saved" }.into(),
-                    detail: format!("Saved revision {revision} to {}. 未提交输入 {pending} 项；草稿未写入文件。", path.display()),
+                    detail: match self.locale{
+                        StudioShellLocale::ZhCn=>format!("已保存修订 {revision} 至 {}。未提交输入 {pending} 项，草稿未写入文件。{specs}",path.display()),
+                        StudioShellLocale::En=>format!("Saved revision {revision} to {}. Unsubmitted inputs excluded from the file ({pending}). {specs}",path.display()),
+                    },
                 }));
                 self.persist_saved_canvas_layout(save_as);
+                if let Some(digest) = digest {
+                    self.pr76_project_saved(&path, digest);
+                }
                 true
             }
             Err(error) => {
@@ -478,6 +487,15 @@ impl ReadyAppState {
         use rf_store::project_v4::*;
         let locale = self.locale;
         let (title, capability, version) = match support {
+            FlowPlanSupport::Pr76 => (
+                tr(
+                    locale,
+                    "确认保存无回路 PR76 工程",
+                    "Confirm acyclic PR76 project save",
+                ),
+                PR76_CAPABILITY,
+                1,
+            ),
             FlowPlanSupport::SinglePhaseRecycle => (
                 tr(
                     locale,

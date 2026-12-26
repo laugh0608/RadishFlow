@@ -9,8 +9,14 @@ pub struct InputEditCheckpoint {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum InputSource {
-    Workspace(rf_app::DocumentInputVersion),
-    Detached { document_id: String, revision: u64 },
+    Workspace(
+        rf_app::DocumentInputVersion,
+        Option<crate::flow_plan::FlowPlanGeneration>,
+    ),
+    Detached {
+        document_id: String,
+        revision: u64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,7 +73,14 @@ impl InputEditCheckpoint {
 impl WorkspaceState {
     pub fn input_edit_checkpoint(&self) -> InputEditCheckpoint {
         InputEditCheckpoint::from_fields(
-            InputSource::Workspace(self.flow_run_acceptance.input_version(&self.document)),
+            InputSource::Workspace(
+                self.flow_run_acceptance.input_version(&self.document),
+                matches!(
+                    self.flow_plan.current(),
+                    crate::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+                )
+                .then(|| self.flow_plan.generation().clone()),
+            ),
             &self.drafts.fields,
         )
     }
@@ -137,7 +150,15 @@ impl AppState {
             .fields
             .retain(|key, value| !scope.includes(key, value));
         let outcome = operation(&mut candidate)?;
-        if candidate.workspace.document.revision == self.workspace.document.revision {
+        if candidate.workspace.document.revision == self.workspace.document.revision
+            && !(matches!(
+                self.workspace.flow_plan.current(),
+                crate::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+            ) && self.workspace.flow_plan.generation()
+                != candidate.workspace.flow_plan.generation()
+                && self.workspace.command_history.cursor
+                    != candidate.workspace.command_history.cursor)
+        {
             return Err(RfError::invalid_input(
                 "the requested operation made no document change; inputs were preserved",
             ));

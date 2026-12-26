@@ -618,18 +618,6 @@ pub fn write_synthetic_liquid_only_cached_package(
     );
 }
 
-pub fn write_synthetic_demo_cached_package(
-    cache_root: &Path,
-    auth_cache_index: &mut StoredAuthCacheIndex,
-) {
-    write_component_ab_synthetic_cached_package(
-        cache_root,
-        auth_cache_index,
-        SYNTHETIC_DEMO_PACKAGE_ID,
-        [2.0, 0.5],
-    );
-}
-
 pub fn write_synthetic_vapor_only_cached_package(
     cache_root: &Path,
     auth_cache_index: &mut StoredAuthCacheIndex,

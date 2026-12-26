@@ -21,8 +21,17 @@ impl CanvasPoint {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum DocumentCommand {
+    SetPr76Specification {
+        unit_id: UnitId,
+    },
+    Pr76HeatChange(crate::pr76_edit::HeatChange),
     SetPropertyPackage {
         package_id: Option<String>,
+    },
+    /// Package identity and the entire component selection share one undo step.
+    SetPr76Basis {
+        package_id: String,
+        component_ids: Vec<ComponentId>,
     },
     AddComponent {
         component_id: ComponentId,

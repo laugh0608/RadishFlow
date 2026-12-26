@@ -143,6 +143,7 @@ impl SolveOutcome {
         };
         use FlowExecutionOutcome::*;
         Some(match executed {
+            Pr76RequiresContext(_) => "not-invoked",
             Acyclic(_) | SinglePhase(_) => concat!(
                 "rf-solver::SequentialModularSolver@",
                 env!("CARGO_PKG_VERSION")
@@ -223,6 +224,15 @@ pub fn prepare_workspace_solve(
     request: &StudioSolveRequest,
 ) -> RfResult<PreparedWorkspaceSolve> {
     request.validate()?;
+    if matches!(
+        app_state.workspace.flow_plan.current(),
+        FlowPlanConfiguration::Pr76 { .. }
+    ) {
+        return Err(RfError::invalid_input(
+            "PR76 authoring cannot run with the demonstration property package",
+        )
+        .with_diagnostic_code("workspace.run.unsupported_plan"));
+    }
     match &request.expected_plan {
         FlowPlanExpectation::LegacyAcyclic
             if app_state.workspace.flow_plan.current() != &FlowPlanConfiguration::Acyclic =>
@@ -510,6 +520,7 @@ impl CompletedWorkspaceSolve {
         };
         rf_ui::result_query::ExecutedFlowPlan {
             method: match &self.plan {
+                FlowPlanConfiguration::Pr76 { .. } => "radishflow.acyclic-pr76/1",
                 FlowPlanConfiguration::Acyclic => "radishflow.acyclic-sm/1",
                 FlowPlanConfiguration::SinglePhase(_) => {
                     "radishflow.acyclic-single-vapor-sensible/1"
@@ -833,7 +844,8 @@ fn complete_with_publication(
                 .workspace
                 .attach_partitioned_failure((**failure).clone());
         }
-        SolveOutcome::InfrastructureFailed { error, .. } => {
+        SolveOutcome::Executed(FlowExecutionOutcome::Pr76RequiresContext(error))
+        | SolveOutcome::InfrastructureFailed { error, .. } => {
             record_solve_failure(app_state, revision, error.message().into(), error)
         }
         SolveOutcome::Executed(

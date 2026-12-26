@@ -28,6 +28,8 @@ use rf_types::{ComponentId, PortDirection, PortKind, StreamId, UnitId};
 
 use super::*;
 
+mod quaternary;
+
 fn synthetic_provenance(source: &str) -> StoredParameterProvenance {
     StoredParameterProvenance::new(
         source,
@@ -140,26 +142,47 @@ fn save_v4_pr76(root: &Path, filename: &str, project: StoredProjectV4) -> String
 }
 
 fn acyclic_pr76_project() -> StoredProjectV4 {
-    let mut flowsheet = Flowsheet::new("PR76 Acyclic CLI");
-    flowsheet
-        .insert_component(Component::new(ComponentId::new("comp-a"), "Light"))
-        .unwrap();
-    flowsheet
-        .insert_component(Component::new(ComponentId::new("comp-b"), "Heavy"))
-        .unwrap();
+    acyclic_with_feed(
+        290.0,
+        &[("comp-a", "Light", 0.45), ("comp-b", "Heavy", 0.55)],
+    )
+}
+
+fn insert_feed(
+    flowsheet: &mut Flowsheet,
+    name: &str,
+    temperature_k: f64,
+    pressure_pa: f64,
+    components: &[(&str, &str, f64)],
+) {
+    let mut composition = BTreeMap::new();
+    for &(id, name, fraction) in components {
+        flowsheet
+            .insert_component(Component::new(ComponentId::new(id), name))
+            .unwrap();
+        composition.insert(ComponentId::new(id), fraction);
+    }
 
     let feed = MaterialStreamState::from_tpzf(
         "s-feed",
-        "Feed",
-        290.0,
-        5_000_000.0,
+        name,
+        temperature_k,
+        pressure_pa,
         10.0,
-        BTreeMap::from([
-            (ComponentId::new("comp-a"), 0.45),
-            (ComponentId::new("comp-b"), 0.55),
-        ]),
+        composition,
     );
     flowsheet.insert_stream(feed).unwrap();
+}
+
+fn acyclic_with_feed(temperature_k: f64, components: &[(&str, &str, f64)]) -> StoredProjectV4 {
+    let mut flowsheet = Flowsheet::new("PR76 Acyclic CLI");
+    insert_feed(
+        &mut flowsheet,
+        "Feed",
+        temperature_k,
+        5_000_000.0,
+        components,
+    );
     for (id, name) in [
         ("s-heated", "Heated"),
         ("s-throttled", "Throttled"),
@@ -237,26 +260,21 @@ fn acyclic_pr76_project() -> StoredProjectV4 {
 }
 
 fn recycle_pr76_project() -> StoredProjectV4 {
-    let mut flowsheet = Flowsheet::new("PR76 Recycle CLI");
-    flowsheet
-        .insert_component(Component::new(ComponentId::new("comp-a"), "Light"))
-        .unwrap();
-    flowsheet
-        .insert_component(Component::new(ComponentId::new("comp-b"), "Heavy"))
-        .unwrap();
-
-    let feed = MaterialStreamState::from_tpzf(
-        "s-feed",
-        "Fresh Feed",
+    recycle_with_feed(
         330.0,
+        &[("comp-a", "Light", 0.50), ("comp-b", "Heavy", 0.50)],
+    )
+}
+
+fn recycle_with_feed(temperature_k: f64, components: &[(&str, &str, f64)]) -> StoredProjectV4 {
+    let mut flowsheet = Flowsheet::new("PR76 Recycle CLI");
+    insert_feed(
+        &mut flowsheet,
+        "Fresh Feed",
+        temperature_k,
         3_500_000.0,
-        10.0,
-        BTreeMap::from([
-            (ComponentId::new("comp-a"), 0.50),
-            (ComponentId::new("comp-b"), 0.50),
-        ]),
+        components,
     );
-    flowsheet.insert_stream(feed).unwrap();
     for (id, name) in [
         ("s-mix", "Mixed"),
         ("s-cooled", "Cooled"),

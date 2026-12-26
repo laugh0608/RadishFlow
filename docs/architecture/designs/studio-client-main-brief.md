@@ -4,7 +4,7 @@ maintenance: living
 
 # Studio 主设计稿：范围重评与设计输入
 
-更新时间：2026-12-21
+更新时间：2026-12-23
 
 ## 用途与状态
 
@@ -100,7 +100,7 @@ maintenance: living
 | 流程与设备关联 | 从选中对象进入设备任务、工况来源、返回流程、上游变更后失效 | [设备工程](../../topics/equipment-design-and-rating.md) |
 | 分离器尺寸与校核 | 准则 / 几何、候选、控制条件、采纳 / 撤销、不适用与缺物性 | [分离器](../../topics/equipment/separator-sizing-and-rating.md) |
 | 换热器热工与校核 | 冷热侧输入、规格切换、面积 / 几何、热负荷 / 压降、不满足项 | [换热器](../../topics/equipment/heat-exchanger-design-and-rating.md) |
-| 目标反算 | 目标 / 可调量、范围、试算、残差、失败与候选采纳 | [建模求解](../../topics/flowsheet-modeling-and-solve.md#设计规格求解规划尚未实现) |
+| 通用反算 | 任务与求解策略分别选择，目标、可调输入、范围、试算、残差、失败恢复、采纳与正向复算 | [待评审交互](../studio-ui-topic-plan.md#计算任务与反算交互) · [独立专题](../../topics/modeling/design-specifications.md) |
 | 结果与依据 | 当前 / 过期 / 缺失、分层检查、控制工况、来源 / 版本、计算表与未来报告范围 | [工程交付](../../topics/results-review-diagnostics.md#工程检查与交付规划尚未实现) |
 
 ## 字段交互的评审样例

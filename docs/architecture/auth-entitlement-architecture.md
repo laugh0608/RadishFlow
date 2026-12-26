@@ -1,6 +1,6 @@
 # Auth And Entitlement Architecture
 
-更新时间：2026-12-14
+更新时间：2026-12-23
 
 > 2026-12-14 确认控制面服务端采用 Go，落位于本地商业仓 `RadishFlowCommercial/`。`.NET 10` 专职 CAPE-OPEN / COM 适配。现有 Rust 客户端为对照基线。服务端契约待双方核对，本地流程和桌面原型评估后再启动实现，见[控制面专题](../topics/platform/control-plane-service.md#双端接口矩阵)与[当前状态](../status/current.md)。
 
@@ -125,7 +125,9 @@ RadishFlow 虽然是桌面客户端，但后续会承载一部分高价值、不
 
 ### 3. 数据分级
 
-RadishFlow 相关数据当前正式划分为三类：
+[D3 基础真实物性库](commercial-boundary.md#基础真实物性库与私有扩展)按免费、开放、离线可用规划。获准公开的包与示例放在公共侧，运行不请求登录、商业授权快照或租约。此项约定仅针对基础库，整套软件的许可政策仍按[软件许可、产品授权与操作权限](#软件许可产品授权与操作权限)单独确定。
+
+下列分级区分用户拿到的公开材料、受控原件和获准派生物。
 
 #### A 级：绝对核心资产
 
@@ -137,9 +139,8 @@ RadishFlow 相关数据当前正式划分为三类：
 
 处理原则：
 
-- 默认不完整下发到客户端
-- 尽量保留在服务端
-- 若桌面端必须使用，则优先转化为裁剪后的派生资产或远端求值接口
+- 原始证据按使用范围留在研究仓。获准部署的受控资产由[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)保管，不向客户端下发原库、专有源代码或密钥
+- 需要本地运行时单独审阅可交付的 B 级派生资产。严格保密的整任务远端求值另行评审
 
 #### B 级：授权后可下发的派生资产
 
@@ -160,6 +161,7 @@ RadishFlow 相关数据当前正式划分为三类：
 
 示例：
 
+- D3 获准公开的四种轻烃基础参数、PR76 示例工程与复算说明
 - UI 配置
 - 非敏感元数据
 - 一般项目文件
@@ -204,22 +206,18 @@ RadishFlow 相关数据当前正式划分为三类：
 
 ## 目标拓扑
 
-当前建议的运行拓扑如下：
+目标拓扑按所选资产区分入口。公开基础库独立运行，只有受控资产使用授权与发放服务。
 
 ```text
-RadishFlow Studio (Desktop)
-        │
-        ├─ OIDC Login
-        │    └─ Radish.Auth
-        │
-        ├─ Entitlement / Lease / Manifest
-        │    └─ RadishFlow Control Plane (Go · RadishFlowCommercial)
-        │
-        ├─ Derived Property Package Download
-        │    └─ Object Storage / CDN / Download Gateway
-        │
-        └─ Local Solver / Local Thermo / Local UI
-             └─ 使用本地已授权的派生资产
+公开仓 · D3 四种轻烃与 PR76
+        └─ 基础包 + 示例工程 → 本地装配 → CLI / Studio 离线求解
+
+私有商业仓 · 高级方法、大规模组分库、商业参数、专有算法
+        └─ 经审定的部署制品 → 项目后端加密库
+                                ├─ A 级原库与受控制品留在服务端
+                                └─ B 级派生包 → 授权发放 → 本地缓存与求解
+                                                   ↑
+                Radish.Auth → Go 控制面 · 权益、清单、票据与租约
 ```
 
 可选扩展：

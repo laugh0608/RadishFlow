@@ -35,9 +35,9 @@ function Get-DocSizeRule {
     }
     # Keep the explicit history list aligned with check-doc-size.sh.
     if ($path -like "docs/devlogs/*.md" -or $path -in @(
-        "docs/radishflow-architecture-draft.md",
-        "docs/radishflow-startup-checklist.md",
-        "docs/radishflow-capeopen-asset-checklist.md"
+        "docs/deprecated/radishflow-architecture-draft.md",
+        "docs/deprecated/radishflow-startup-checklist.md",
+        "docs/deprecated/radishflow-capeopen-asset-checklist.md"
     )) {
         return [pscustomobject]@{ Limit = 30000; Scope = "history"; Enforced = $false }
     }

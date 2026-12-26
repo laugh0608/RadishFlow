@@ -33,6 +33,7 @@
 - **生命周期只读降级**：若 `docs/status/current.md` 标注 `PAUSED`、`FROZEN` 或 `MAINTENANCE`，默认锁定只读，直至用户明确解除。
 - **两级方案确认**：审阅或诊断保持只读；需求明确且不触及架构、阶段边界、接口契约、安全、依赖或热力学/许可边界时直接实施。
 - **高风险先查证再确认**：存在实质歧义或触及上述高风险边界时，先完成独立只读查证，再一次性集中列出方案与待确认项。
+- **带建议提问**：遇到无法确定、需要项目所有者决策的事项时，提出问题的同时须附带推荐方案或建议及简短理由。
 - **私有仓查证与降级**：涉及工程方法、物性数据、参考软件或商业验收时，先查本地 `RadishFlowResearch/` / `RadishFlowCommercial/` 并按[资料使用规则](docs/development/private-research-resources.md)区分来源与许可；无权读取时明确标注“未核查（私仓不可访问）”，仅基于公开证据推进。
 - **原子工作流包与防 AI 噪音**：未要求提交时只交付本地差异与验证结果；用户可一次授权整条“精确提交 → 推 dev → PR → 合入 master/main → 快进回流 dev”原子流；默认不将 push、PR 或部署作为下一步建议或反复追问。
 
@@ -83,6 +84,7 @@
 - **常态开发与分支**：常态串行任务直接在 `dev` 开发（`dev` 不启用 branch protection，普通 push 不触发 CI），不自动创建临时分支或 worktree；隔离、并行写入、高风险改动或外部贡献使用 `agent/<topic>` 或对应主题分支，细则见 [ADR 0001](docs/adr/0001-branch-and-pr-governance.md)。
 - **主线 PR 与回灌底线**：`master` / `main` 只通过 PR 合并（允许 merge / rebase，禁用 squash）；合并到 `master` / `main` 后须先将最新主线回灌并推送到 `dev`（可快进优先 fast-forward，禁止使用 rebase、reset、force push）。
 - **机械兜底与规范**：提交卫生（Conventional Commits）与 AI 署名由 `.githooks/commit-msg` 强制拦截；文本格式、文档体量、链接与仓库治理由下方检查脚本兜底，代码风格与拆分见[代码风格](docs/development/code-style.md)，架构图同步见[协作规则](docs/development/agent-collaboration.md#架构进度图同步)。
+- **单文件体量门禁**：单文件源码与文档体量由 `.radish-size/check.sh`（`.radish-size/policy.tsv`）在 Git 钩子与 CI 强制约束（行数、UTF-8 字节数、最长单行与非空行平均字节数四维硬上限；存量超标文件只许缩小或持平，禁止压成长行规避）。
 
 ```sh
 ./scripts/check-repo.sh

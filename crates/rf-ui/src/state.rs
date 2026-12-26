@@ -9,6 +9,7 @@ mod object_identities;
 mod stream_inspector;
 use input_commands::apply_stream_specification_value;
 pub use numeric_edit::*;
+pub mod pr76_edit;
 mod project_departure;
 pub use project_departure::ProjectDepartureCheckpoint;
 mod project_presentation;
@@ -472,6 +473,9 @@ impl WorkspaceState {
         next_flowsheet: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> RfResult<u64> {
+        self.flow_plan
+            .current()
+            .validate_pr76_heat_duties(&next_flowsheet)?;
         self.allocate_created_object_identities(&next_flowsheet)?;
         for flowsheet in [&self.document.flowsheet, &next_flowsheet] {
             self.allocated_unit_ids
@@ -505,6 +509,7 @@ impl WorkspaceState {
         next_flowsheet: Flowsheet,
         changed_at: DateTimeUtc,
     ) -> u64 {
+        self.flow_plan.truncate_pr76_redo();
         let revision = self
             .document_session()
             .commit(command, next_flowsheet, changed_at);
@@ -647,6 +652,20 @@ impl AppState {
             ));
         }
 
+        if matches!(
+            self.workspace.flow_plan.current(),
+            crate::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+        ) {
+            return self.replay_pr76(direction, changed_at);
+        }
+        self.replay_document(direction, changed_at)
+    }
+
+    fn replay_document(
+        &mut self,
+        direction: DocumentHistoryDirection,
+        changed_at: DateTimeUtc,
+    ) -> RfResult<Option<DocumentHistoryApplyResult>> {
         let workspace = &mut self.workspace;
         let Some(replay) = workspace
             .document_session()

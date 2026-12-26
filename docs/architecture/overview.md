@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-21
+更新时间：2026-12-25
 
 ## 用途
 
@@ -21,7 +21,7 @@ maintenance: living
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖，Tauri 2 原型后置 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。Tauri 2 原型未实现 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -37,15 +37,35 @@ maintenance: living
 flowchart TD
     User[用户] --> UI[Studio 界面]
     UI --> App[共享命令与应用编排]
-    CLI[CLI] --> App
+    CLI["radishflow-studio --headless"] --> App
+    Script[脚本与批处理] -.-> RFCLI[规划 · 独立 rf-cli]
+    RFCLI -.-> App
+    UI -.->|规划 · ACP 会话| Agent[外部 Agent]
+    Agent -.->|独立授权| MCP[规划 · MCP 工具服务]
+    MCP -.-> App
     App --> Doc[文档与历史、运行接收、结果资格、对象与变量查询、规格会话 rf-app]
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
+    App -.-> Tasks[规划 · 计算任务与通用反算入口]
+    Tasks -.-> Checks[任务与策略兼容性检查]
+    Methods[求解策略与数值选项] -.-> Checks
+    Checks -.-> Solver
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
-    CLI --> PR[CLI v17 · PR76 专用执行入口]
+    CLI -->|v17| PR[Studio · PR76 计划转换与受控执行]
+    UI -->|无回路 PR76 编辑| Edit[设备草稿与本机包确认]
+    Edit -->|应用| Joint[rf-ui 文档与计划联合撤销]
+    Joint -->|文档变更| Doc
+    Joint -->|保存正式输入与计划| Store
+    Joint -->|无回路正式输入| Auto[编辑区预检与自动调度]
+    Auto --> PR
+    Auto -->|运行接收| Doc
+    UI -->|PR76 只读页| Review[Studio 只读会话 API]
+    Review --> PR
+    BaseLib[规划 · D3 四种轻烃基础库] -.->|公开包与真实工程| PR
+    Review -->|运行接收| Doc
     PR --> Solver
     Unit --> Flash[rf-flash · 演示 TP 及 PR76 TP / PH / 泡露点与两相 TPD]
     Unit --> Thermo[物性 rf-thermo]
@@ -58,7 +78,9 @@ flowchart TD
     FFI --> Solver
 ```
 
-实线表示现有主要调用及数据关系，各入口只消费已支持的计划。PR76 通过 CLI v17 读取已保存的 v4 计划，尚未接入 Studio 主路径。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+实线表示现有主要调用及数据关系，各入口只消费已支持的计划。[无回路编辑](studio-pr76-editing.md#命令与事务)可保存未完成工程，包路径和指纹留在本机。CLI v17 与 egui 只读页各自提供包文件，使用已保存的 PR76 v4 计划，计算结果不写入工程。编辑区的[自动计算](studio-pr76-editing.md#自动计算与失效)使用已应用的输入和本机确认的包，无须先保存。固定 K 的相分率与 PR76 两相稳定性分别已有实现，虚线为规划交付或后续研究。见[交互架构图](architecture-map.html)与[闪蒸规划](../thermo/mvp-model.md#自适应闪蒸规划)。
+
+[独立命令行和 Agent 集成](../topics/command-line-and-automation.md#共享工程操作)沿用共享应用服务。MCP 工具调用和 ACP 会话可分别接入，均不改变本机离线计算的依赖。现有纯 CLI 构建仍使用 Studio 的无界面入口。
 
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
@@ -85,7 +107,7 @@ flowchart TD
 
 典型计算调用方向为 `Studio／CLI／rf-ffi -> rf-solver -> rf-unitops -> rf-flash / rf-thermo`。`rf-flowsheet` 提供连接校验，`rf-model / rf-types` 提供领域数据。
 
-Studio 后台与通用 CLI 计划经应用桥接调用 `rf-solver::execution::execute_flow`。`rf-ffi` 在旧工程校验和选包后调用同一入口。CLI v17 则调用 [`execute_pr76_flow_plan`](../../crates/rf-solver/src/pr76_execution.rs)。输入冻结、物性加载、任务调度及结果接收的归属见[共享稳态执行契约](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
+Studio 后台与通用 CLI 计划经应用桥接调用 `rf-solver::execution::execute_flow`。`rf-ffi` 在旧工程校验和选包后调用同一入口。CLI v17 和 [Studio 只读会话](app-session-ownership.md#只读会话与结果有效期)经[共享入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)调用 [`execute_pr76_flow_plan_controlled`](../../crates/rf-solver/src/pr76_execution.rs)。输入冻结、物性加载、任务调度及结果接收的归属见[共享稳态执行契约](../topics/modeling/solver-strategies-and-assembly.md#共享稳态执行契约)。
 
 `rf-model::equipment` 拥有设备任务、输入与固定采纳证据。`rf-unitops::separator_sizing` 复用来源绑定并返回只读候选。`rf-ui::engineering` 管理独立分离器的正式事务、历史与结果资格，`editor` 管理草稿和影响确认。Studio 设备页消费同一应用状态，通过 `rf-store::project_v3` 保存正式输入。独立分离器可直接检查、计算和导出，C1 固定采纳及其证据已各自接通。 [分离器专题](../topics/equipment/separator-sizing-and-rating.md)
 
@@ -162,6 +184,12 @@ Rust 不处理 COM、`IDispatch`、`VARIANT` 或 `SAFEARRAY`。互操作仅通�
 
 Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、SmokeTests 与 SampleHost。真实注册保持 dry-run / preflight / 显式执行门控。已有 DWSIM / COFE 验证不等于所有 PME 或任意线程调用均已受支持；native 句柄生命周期契约见 [适配层专题](../topics/capeopen-pmc-adapter.md)。官方接口和验证入口见 [CAPE-OPEN 边界](../capeopen/boundary.md) 与 [PME runbook](../capeopen/pme-validation.md)。
 
+### 计算任务与求解策略
+
+[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。现有 QS3 的限定反算已有执行入口，图中虚线表示待设计的统一入口。
+
+[通用反算](../topics/modeling/design-specifications.md)作为独立功能模块随工作台推进。界面负责选目标、可调输入和审阅候选，应用层冻结输入、管理试算、核对资格与采纳，求解器负责实际求值和诊断。先复用既有工程事务与运行路径，后续算法按模型能力逐项接入。此规划不新增 crate 或工程格式。
+
 ### 外部控制面
 
 目标采用 OIDC Authorization Code + PKCE、独立控制面与派生物性资产分发，本地求解热路径不改为远端 RPC。2026-12-14 确认控制面服务端改为 **Go** 实现，落位于本地商业仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层模式；主仓保持零 Go 依赖，仅保留客户端 DTO、缓存与下载编排。已存在的客户端与缓存代码不表示服务端、身份安全存储集成或真实业务授权已经交付。
@@ -170,14 +198,16 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 ## 2026-12-14 底座重构与路线决策
 
-按[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)推进。[顺序 1 已阶段性收口](app-session-ownership.md#接下来的事项)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
+2026-12-22 修订[宽底座实施顺序](../radishflow-mvp-roadmap.md#宽底座实施顺序)，原顺序 2 的 D3 与顺序 3 的软件建设并行。[顺序 1 已阶段性收口](app-session-ownership.md#接下来的事项)。Studio 仍负责会话装配和宿主替换。以下为目标职责。
 
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
-2. **先验证本地计算。** 资料经逐件审阅后才可用于公开物性包。以四种轻烃的 PR76、TP 与 PH 为首批，按[热力学证据要求](../thermo/mvp-model.md#首个真实物性包的证据要求)验证，串联核心单元。数据装配、计算和授权继续分层。合成回归与真实实验分别报告。
-3. **用同一工程评价新壳。** 保留 `egui`，Tauri 2 原型复用 `rf-app` 和本地 Rust Core，以 [UI 专题](studio-ui-topic-plan.md)的建模交互、IPC、响应性和平台验证决定迁移范围。
-4. **私有控制面后接入。** 本地流程和原型评估完成后，在 `RadishFlowCommercial/` 用 Go 实现仓储、服务、API 分层。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
+2. **用小流程贯通各入口。** 从[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)开始，复用装配、执行和诊断。选包与方法能力由数据和领域层提供，桌面与 CLI 分别负责交互和协议。换组分时核对数据驱动范围，扩方法时核对受影响的单元、计划和接口。
+3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，再在 Tauri 2 原型复用相同操作与结果。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#首版交付物与离线复算)在公开仓准备免费、开放、离线可用的四种轻烃基础库，沿相同入口复算真实 PR76 工程。
+4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展
+
+[模块化交付](../topics/platform/modular-delivery.md)以本地基础平台为起点。行业清单选择专业能力和数据包，[插件宿主](../topics/platform/plugin-system.md)负责独立执行的扩展，[远程任务](../topics/platform/remote-compute-and-deployment.md)由可选计算节点承担。现有静态目录、单包装配与控制面客户端分别复用。未新增加载器、服务器或构建依赖。
 
 [单位系统](../topics/units-and-quantity-system.md)、[规格与建模辅助](../topics/modeling-assistance-and-specifications.md)、[设备工程](../topics/equipment-design-and-rating.md) 于 2026-09-16 纳入规划。单位和规则由可供非 UI 消费者复用的领域边界拥有，设备独立计算与流程集成共用模型；具体 crate、接口和存储在真实切片决定，本表不登记不存在的模块。未来 Agent 复用同一入口，当前不接入 AI。
 

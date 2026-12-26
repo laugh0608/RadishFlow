@@ -73,6 +73,13 @@ pub fn configuration(plan: &Plan, refs: &Bindings) -> Result<FlowPlanConfigurati
 }
 pub fn wire(plan: &FlowPlanConfiguration) -> Result<Plan, Failure> {
     Ok(match plan {
+        FlowPlanConfiguration::Pr76 { .. } => {
+            return Err(Failure::new(
+                Stage::Project,
+                Code::UnsupportedCapability,
+                "CLI v4 does not support PR76 plans",
+            ));
+        }
         FlowPlanConfiguration::Simultaneous(_)
         | FlowPlanConfiguration::EquationOriented(_)
         | FlowPlanConfiguration::SinglePhase(_)

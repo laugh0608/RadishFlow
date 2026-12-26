@@ -4,7 +4,7 @@ maintenance: living
 
 # 工程会话与界面状态归属
 
-更新时间：2026-12-21
+更新时间：2026-12-24
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
@@ -131,7 +131,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 - **编辑和提交。** [检查器](../../crates/rf-ui/src/state/stream_inspector.rs)校验目标与字段。[数值提交](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)核对变量和编辑版本，解析 SI 值并验证。候选流程与原流程相同才跳过历史。继承值改为同值指定仍是变更。无效或过期时保留编辑，取消只放弃对应草稿。
 - **运行和保存。** 文档、计划、显示、设备、关注清单任一脏，或检查器、设备编辑器、计划任一有待提交输入，都需离开确认。数值仅按 pending 计数。组成草稿 `1e-` 阻止新算，不替换已提交输入的快照。保存正式内容不会自动应用草稿。[计划草稿](../../apps/radishflow-studio/src/studio_gui_shell/result_export.rs)可另行阻止结果输出。
-- **历史、删除与修复。** [确认操作](../../apps/radishflow-studio/src/confirmed_input_action.rs)核对输入检查点。删除还核对当前目标且只放弃该对象相关草稿，历史和修复覆盖全部检查器草稿，修复另验失败与动作。候选上先移除受影响输入再执行命令，操作失败或文档修订未变均保留原状。
+- **历史、删除与修复。** [确认操作](../../apps/radishflow-studio/src/confirmed_input_action.rs)核对输入检查点。删除还核对当前目标且只放弃该对象相关草稿，历史和修复覆盖全部检查器草稿，修复另验失败与动作。候选上先移除受影响输入再执行命令，操作失败或没有实际回放时保留原状。PR76 仅回放负荷时文档修订不变，须同时更换计划代次并移动命令游标。
 - **离开工程。** 用户确认放弃只允许继续尝试打开。若检查点失配，更新提示并等待重新确认。直到候选可替换时才丢弃旧工作区。保存预览的 `ProjectDraftCheckpoint` 仅覆盖检查器、计划草稿和设备编辑器，不能取代完整的离开检查点。
 
 ## 打开顺序与失败边界
@@ -192,7 +192,7 @@ cargo test --locked --offline -p radishflow-studio --lib document_lifecycle_driv
 cargo test --locked --offline -p radishflow-studio --test headless_cli
 ```
 
-Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享完整会话与事务仍是[阶段退出条件](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
+Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有共享范围见[顺序 1 的出口记录](#接下来的事项)，完整会话仍有宿主职责。
 
 ## 离开检查与运行回执迁移评审
 
@@ -258,13 +258,13 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 | 历史条目与游标 | 条目保留修订、命令和可选的前后 `Flowsheet` 快照。游标指向下一条可重做命令，记录新命令先截断可重做分支。默认空历史无需 `C: Default`。预览不移游标，`step_undo` / `step_redo` 移动并借用条目。返回独立副本的 `undo` / `redo` 才要求 `C: Clone`。容器不校验或回放快照 |
 | 正式命令与检查器提交 | 两条路径共用 [rf-app 文档提交](#文档提交边界)。工作区管理对象身份、草稿、画布失效与求解状态。保存不清历史，成功重开才替换工作区 |
 | 撤销与重做 | [输入放弃](../../crates/rf-ui/src/state/input_discard.rs)和 [Studio 确认](../../apps/radishflow-studio/src/confirmed_input_action.rs)继续保护草稿。工作区先拦截待提交数值，`rf-app` [回放目标快照](#文档历史回放)，成功后工作区修正选中与焦点。数值待提交、缺目标快照或检查点不匹配时保持原工程。见[同代次保护](#放弃确认需要识别会话和分支) |
-| 独立历史 | 显示单位、设备、计划与输入编辑保留各自历史。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
+| 独立历史 | 显示单位、设备和字段编辑保留各自历史。普通计划单独回放，PR76 热负荷计划与文档共用操作顺序。画布临时交互、任务、工程文件、CLI 协议和保存基线均不随历史容器迁移 |
 
 [外部调用回归](../../crates/rf-ui/tests/command_history.rs)覆盖原名构造、字段解构、空历史、只读预览、游标和分叉。缺少目标快照时，文档、保存状态和待接收运行不变，原回执仍可接收。[容器回归](../../crates/rf-app/tests/command_history.rs)覆盖不可克隆的载荷、返回副本及多次撤销后分叉。见[迁移前后验证](../devlogs/2026-12/2026-W51.md#2026-12-15-文档命令历史迁移)。
 
 ### 文档历史回放
 
-[Studio 分派](../../apps/radishflow-studio/src/document_history_driver.rs)沿用 [`AppState::undo_document_command` 与 `redo_document_command`](../../crates/rf-ui/src/state.rs)。工作区先拦截待提交的数值输入，再将文档对应的历史、方向与时间交给 [`FlowsheetDocument::replay_command`](../../crates/rf-app/src/command_history.rs)。`rf-ui` 以原名重导出 `DocumentHistoryDirection`。
+[Studio 分派](../../apps/radishflow-studio/src/document_history_driver.rs)沿用 [`AppState::undo_document_command` 与 `redo_document_command`](../../crates/rf-ui/src/state.rs)。工作区先拦截待提交的数值输入。PR76 先核对[联合历史](../../crates/rf-ui/src/state/pr76_edit.rs)，仅改热负荷的条目只回放计划并移动命令游标。需要回放文档时才将历史、方向与时间交给 [`FlowsheetDocument::replay_command`](../../crates/rf-app/src/command_history.rs)。`rf-ui` 以原名重导出 `DocumentHistoryDirection`。
 
 | 情形 | `rf-app` 的结果 | 工作区行为 |
 | --- | --- | --- |
@@ -347,10 +347,52 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。共享�
 
 ## 接下来的事项
 
+[无回路编辑第四阶段](studio-pr76-editing.md#自动计算与失效)已用合成工程核对预检、自动计算、暂停恢复、旧结果失效和错误定位。[第五阶段](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)已验新会话恢复绑定和布局、显式复算及 CLI v17 对照。仅改变计划时，工程文件摘要可在文档修订不变的情况下改变。
+
 2026-12-20 [顺序 1 评审](../devlogs/2026-12/2026-W51.md#2026-12-20-顺序-1-收口评审与-pr76-参数校验首片)达到本阶段出口。`rf-app` 仅直接依赖 `rf-model`，纯 CLI 构建与跨入口回归通过。
 
 - 正式输入、温压同步、求解状态及[动作守卫](../reference/solve-snapshot-results.md#结果动作重验)共用文档身份和结果资格；旧回执不得改变当前会话。
 - [对象与端口枚举](../../crates/rf-app/src/flow_objects.rs)、[流股](../../crates/rf-app/src/stream_query.rs)及[单元](../../crates/rf-app/src/unit_input.rs)读取、[规格检查](../../crates/rf-app/src/specification_check.rs)和[稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共用校验。创建身份的分配与保存留在工作区。
 - [双进料重开](#双进料重开回归清单)、停供、同修订分支、计划代次及[交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已按对应离屏与 CLI 范围核对。
 
-`FlowPlanState` 依赖求解器配置，离开检查点依赖呈现与设备状态，均暂留 `rf-ui`。到顺序 3 原型时再按真实消费者评审归属。
+`FlowPlanState` 依赖求解器配置，离开检查点依赖呈现与设备状态，均暂留 `rf-ui`。结合下列桌面路径评审归属。
+
+### 同一工程的运行职责
+
+[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 在独立只读页选包和运行。
+
+无回路编辑工作区持有正式文档和 `FlowPlanConfiguration::Pr76`，可在未选包时保存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)将包 ID 和组分作为一次文档提交。宿主持有[本地校验任务与确认状态](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)，换工程丢弃旧任务的接收权。相同包 ID 仅换内容时，重新确认不改变文档修订。编辑不创建只读运行会话，旧执行路径拒绝用演示物性计算 PR76。宿主以设备 ID 保存进料和加热器草稿，离开前复核。正式规格由 `rf-ui` 按[统一的文档命令顺序](studio-pr76-editing.md#命令与事务)提交和回放。负荷只改计划时也更新计划代次，旧确认和回执随之失效。[自动计算](studio-pr76-editing.md#自动计算与失效)使用独立的运行接收凭据。同一确认期间复核不换绑定，解绑后即使再选同一包也换代次。取消和换工程先撤销接收权，工作线程退出前保留任务占用。
+
+#### 入口和结果归属
+
+| 位置 | 现行行为 | 共享运行要保留的边界 |
+| --- | --- | --- |
+| [CLI v17](../../apps/radishflow-studio/src/headless/v17.rs) | `load_pr76_project` 按 `FlowPlanSupport::Pr76` 读 v4。执行前核对文档 ID 和工程原始字节 SHA-256。每次按请求重读清单和数据，工程文件未固定包指纹 | 工程修订与物性包身份分开核对。CLI 保留路径解析、请求校验、退出码和 JSON，只读磁盘。不同请求不共享计算结果 |
+| [工作区打开](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs) | `open_studio_project_for_editing` 返回编辑用工程和对应原文字节摘要。与 `read_studio_project_for_editing` 一样，在原只读判断后用同一份 v4 原文检查计划、单元和往返一致性，支持无回路 Feed、Heater、Valve 与 Flash Drum | 仅可无损回写才进入编辑。重开不自动计算，回流和未知能力继续只读。保存准备另查目标方法与文件指纹 |
+| [只读复算与旧入口](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) | `read_studio_project_for_review` 声明 `MixedSerialRecycle`。[存储层](../../crates/rf-store/src/project_v4/mod.rs)发现不支持 `radishflow.pr76-steady-state / 1`，返回原文与只读原因 | 保留旧消费者的只读保护。即使显式允许读取 PR76，旧桌面的[计划转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)仍以 `studio.flow_plan.pr76_unsupported_in_legacy_ui` 拒绝。单独提高读取能力无法运行 |
+| 计划与物性 | [Studio 共享入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)将无回路或单撕裂回流计划转换为 `Pr76FlowPlan`。用[本地上下文](../../crates/rf-property-package/src/pr76.rs)检查焓模型，调用[受控执行](../../crates/rf-solver/src/pr76_execution.rs) | 执行只用冻结输入，返回求解结果或带原始诊断的失败。宿主负责文件、进度和取消。CLI 使用 `UncontrolledSolve` |
+| 原桌面接收 | [后台运行](../../apps/radishflow-studio/src/workspace_run_owner/mod.rs)检查执行资格、待运行 ID 和授权。求解桥接先接收回执再核对冻结计划与结果类型。[旧路径回归](../../apps/radishflow-studio/src/solver_bridge/execution_tests.rs)覆盖重开、重复接收与过期成功或失败 | 旧[求解桥接](../../apps/radishflow-studio/src/solver_bridge/execution.rs)仍接收 `LocalThermoContext`。只读会话不改写工作区、历史或草稿 |
+
+#### 只读会话与结果有效期
+
+[Pr76ReviewSession](../../apps/radishflow-studio/src/pr76_review.rs) 由桌面宿主持有。接口不启动线程、不监听文件，也不写工程或保存结果。
+
+1. `open` 从只读对象保留的 v4 原文按 `FlowPlanSupport::Pr76` 重新解析。未知必需能力或非 PR76 计划均拒绝。会话固定文档、原文摘要和计划，打开不计算。换工程或读取新修订须新建会话。
+2. `prepare` 先撤销旧任务并清除结果，再读指定清单和载荷。只接受 `LocalBundled` 和普通文件，校验失败也不恢复旧结果。宿主可将返回的任务交给工作线程，用 `run_id` 识别进度，调用 `execute` 后交回一次性回执。
+3. `cancel` 仅撤销目标运行的接收资格，求解器在检查点协作停止。换包、清除选择和关闭会话也通知工作线程停止。`accept` 先用 [`rf-app`](../../crates/rf-app/src/flow_run.rs) 排除过期回执，再重读当前包并核对描述和规范化载荷指纹。只有当前运行能发布结果或失败诊断。
+4. `result` 在包到期时隐藏结果，读取时不访问磁盘。宿主收到外部文件变更通知时调用 `revalidate_package`，包变化或无法验证时清除绑定和结果。相同路径、ID 和版本不能替代内容校验。
+
+[egui 宿主](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76.rs)将会话与路径输入保存在只读页。准备、接收和复核会同步读取包，数值计算在工作线程执行，进度只保留最近一次检查点。同一帧先处理取消、改路径或关闭，再接收已结束的任务。切换页面后，线程句柄留在 `ReadyAppState`，由[后台轮询](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs)回收。回收前继续判忙，原工程的自动运行保持分离。退出沿用既有等待逻辑。包文件在窗口重新获得焦点或手动复核时检查，不持续监听。工程绑定打开时的快照，查看磁盘上的新修订需要重开。
+
+#### 同一工程的回归基线
+
+[随附样例测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)只改临时副本。每次命令前后比较目录和文件字节。组分按 ID 对齐，工程和包的组分顺序不同。
+
+| 输入 | 查询与执行对照 |
+| --- | --- |
+| 完整合成包 | 核对修订 1、方法、包 ID、版本、规范化数据指纹和 35 000 W 热负荷。核对五股物流、两相出口、逐组分与能量收支。另起查询仍为 `not_run` |
+| 同路径改为修订 2、40 000 W | 旧请求在工程阶段返回 `project_conflict`，无步骤与查询。重新查询后用新文件摘要执行，包保持不变，按新热负荷独立复算收支 |
+| 先成功，再原位去掉一对交互参数并重建清单 | 查询在请求阶段退出 2。执行在步骤阶段退出 4，均为 `run_start_failed` / `invalid_data`。步骤无结果，流程查询为 `not_run`。两组分 ID 只在消息中可见。原位补回后指纹和查询恢复，重新执行才收敛。[六对逐项与篡改对照](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)另验未更新清单时的 `integrity_mismatch` |
+| 单个组分缺理想气体焓数据 | 包可查询，保留 TP 能力，缺少焓与 PH 能力。执行在求解前返回 `property_package.pr76.missing_enthalpy_model`。步骤与流程查询都保留带包指纹的 `failed` 结果，无流股。另有[二元回流对照](../../apps/radishflow-studio/tests/headless_cli/v17.rs) |
+
+[只读会话回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)对照两档热负荷和回流的流股、相组成与设备能量衡算，验证同路径换包、取消、重开及迟到的成功和失败回执。只读页操作与待验范围见[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)。界面直接使用结构化结果，不解析 CLI JSON 或从错误文案推断对象，不回退演示模型。

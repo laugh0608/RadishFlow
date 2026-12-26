@@ -29,6 +29,92 @@ fn apply(app: &mut AppState, command: FlowPlanCommand) -> bool {
 }
 
 #[test]
+fn legacy_plan_editor_cannot_replace_or_adopt_pr76() {
+    let mut app = app();
+    let pr76 = FlowPlanConfiguration::Pr76 {
+        heat_duties_w: BTreeMap::new(),
+    };
+    for (current, candidate) in [
+        (FlowPlanConfiguration::Acyclic, pr76.clone()),
+        (pr76.clone(), partitioned()),
+        (
+            pr76,
+            FlowPlanConfiguration::Pr76 {
+                heat_duties_w: [("heater".into(), 10.0)].into(),
+            },
+        ),
+    ] {
+        let workspace = &mut app.workspace;
+        workspace.flow_plan = FlowPlanState::from_loaded(current);
+        workspace
+            .flow_plan
+            .set_draft(FlowPlanDraft::new(workspace, candidate));
+        let original = workspace.flow_plan.clone();
+        let err = workspace.apply_flow_plan_draft().unwrap_err();
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("flow.plan.pr76_edit_unsupported")
+        );
+        assert_eq!(workspace.flow_plan, original);
+    }
+}
+
+#[test]
+fn pr76_duty_rejects_conflicting_input_and_deletion_without_mutating_history() {
+    use crate::{BuiltinUnitKind, CommandValue, DocumentCommand};
+    use std::time::UNIX_EPOCH;
+    let mut app = app();
+    let heater = app
+        .create_builtin_unit(BuiltinUnitKind::Heater, UNIX_EPOCH)
+        .unwrap()
+        .unit_id;
+    let mut app = AppState::new(app.workspace.document);
+    app.workspace.flow_plan = FlowPlanState::from_loaded(FlowPlanConfiguration::Pr76 {
+        heat_duties_w: [(heater.clone(), 35_000.0)].into(),
+    });
+    let command = DocumentCommand::SetUnitParameter {
+        unit_id: heater.clone(),
+        parameter: "outlet_temperature_k".into(),
+        value: CommandValue::Number(355.0),
+    };
+    let before = app.workspace.clone();
+    let err = app
+        .workspace
+        .commit_input_document_command(command, UNIX_EPOCH)
+        .unwrap_err();
+    assert_eq!(
+        err.context().diagnostic_code(),
+        Some("solver.pr76.conflicting_heat_specifications")
+    );
+    let err = app.delete_unit(&heater, UNIX_EPOCH).unwrap_err();
+    assert_eq!(
+        err.context().diagnostic_code(),
+        Some("solver.pr76.unknown_heat_duty_target")
+    );
+    assert_eq!(
+        err.context().related_unit_ids(),
+        std::slice::from_ref(&heater)
+    );
+    assert_eq!(app.workspace, before);
+    let valve = app
+        .create_builtin_unit(BuiltinUnitKind::Valve, UNIX_EPOCH)
+        .unwrap()
+        .unit_id;
+    app.undo_document_command(UNIX_EPOCH).unwrap().unwrap();
+    assert!(!app.workspace.document.flowsheet.units.contains_key(&valve));
+    assert_eq!(app.workspace.flow_plan, before.flow_plan);
+    app.workspace.drafts.active_target = Some(crate::InspectorTarget::Unit(heater.clone()));
+    let preview = app
+        .update_unit_inspector_draft(
+            &heater,
+            crate::UnitInspectorDraftField::OutletTemperatureK,
+            "355",
+        )
+        .unwrap();
+    assert_eq!(preview.validation, crate::DraftValidationState::Invalid);
+}
+
+#[test]
 fn composition_draft_converts_mole_percent_and_binds_the_selected_component() {
     use rf_solver::equation_oriented::{
         EquationOptions, MaterialPort, PortBinding, ProductMoleFractionTarget, ProductTarget,

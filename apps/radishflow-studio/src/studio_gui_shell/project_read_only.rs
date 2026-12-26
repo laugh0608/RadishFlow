@@ -7,6 +7,7 @@ mod detachment;
 mod h3;
 mod h3_flow;
 mod inlet_editor;
+pub(super) mod pr76;
 
 use association_editor::{AssociationEditorView, EditorAction};
 
@@ -68,6 +69,7 @@ impl ReviewControls {
 pub(super) struct ReadOnlyProjectView {
     pub(super) path: PathBuf,
     pub(super) project: Box<radishflow_studio::StudioReadOnlyProject>,
+    pr76: Option<Box<pr76::Review>>,
     h3: h3::ReviewState,
     h3_flow: h3_flow::ReviewState,
     independent_tab: bool,
@@ -76,7 +78,7 @@ pub(super) struct ReadOnlyProjectView {
     association_editable: bool,
     editor: Option<AssociationEditorView>,
     focus_edit: bool,
-    association_notice: Option<String>,
+    open_notice: Option<String>,
 }
 impl ReadOnlyProjectView {
     pub(super) fn new(
@@ -88,9 +90,24 @@ impl ReadOnlyProjectView {
                 project.as_ref(),
                 StudioReadOnlyProject::H3(_) | StudioReadOnlyProject::H3Flow(_)
             ) && StudioH3AssociationEditor::supports_original(project.original_json());
+        let (pr76, open_notice) = match project.as_ref() {
+            StudioReadOnlyProject::V4(_) => match pr76::Review::open(&project) {
+                Ok(review) => (Some(Box::new(review)), None),
+                // Unknown capabilities remain opaque, with their original read-only reasons.
+                Err(e)
+                    if e.context().diagnostic_code()
+                        == Some("studio.pr76_review.unsupported_project") =>
+                {
+                    (None, None)
+                }
+                Err(e) => (None, Some(e.to_string())),
+            },
+            _ => (None, None),
+        };
         Self {
             path,
             project,
+            pr76,
             h3: h3::ReviewState::default(),
             h3_flow: h3_flow::ReviewState::default(),
             independent_tab: false,
@@ -99,7 +116,7 @@ impl ReadOnlyProjectView {
             association_editable,
             editor: None,
             focus_edit: false,
-            association_notice: None,
+            open_notice,
         }
     }
 
@@ -114,10 +131,10 @@ impl ReadOnlyProjectView {
     fn enter_association_editor(&mut self, member: EquipmentCaseKey) {
         match AssociationEditorView::open(&self.path, self.project.original_json(), member) {
             Ok(editor) => {
-                self.association_notice = None;
+                self.open_notice = None;
                 self.editor = Some(editor);
             }
-            Err(error) => self.association_notice = Some(error.to_string()),
+            Err(error) => self.open_notice = Some(error.to_string()),
         }
     }
 }
@@ -140,6 +157,10 @@ impl ReadyAppState {
                 let window = self.platform_host.snapshot().window_model();
                 self.render_bottom_drawer(ctx, &window);
             }
+        }
+        if self.has_pr76_review() {
+            self.render_pr76_review(ctx);
+            return true;
         }
         if self
             .read_only_project
@@ -185,17 +206,30 @@ impl ReadyAppState {
                     .document_path
                     .as_deref()
                     .is_none_or(|path| !paths_match(path, &view.path)),
-            edit_available: view.association_editable && self.h3_flow_run.is_idle(),
+            edit_available: view.association_editable
+                && self.h3_flow_run.is_idle()
+                && self.pr76_run.is_none(),
             focus_edit: std::mem::take(&mut view.focus_edit),
             edit: None,
             unlink: None,
         };
-        if let Some(notice) = &view.association_notice {
-            egui::TopBottomPanel::bottom("h3-association-open-notice").show(ctx, |ui| {
+        if let Some(notice) = &view.open_notice {
+            egui::TopBottomPanel::bottom("review-open-notice").show(ctx, |ui| {
                 ui.add(egui::Label::new(notice).wrap());
             });
         }
         if let StudioReadOnlyProject::H3Flow(project) = view.project.as_mut() {
+            if self.pr76_run.is_some() && !close_requested && !escape {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.spinner();
+                    ui.label(tr(
+                        self.locale,
+                        "正在结束上一次只读计算…",
+                        "Finishing the previous read-only run…",
+                    ));
+                });
+                return true;
+            }
             let idle = project.activity(&self.h3_flow_run).is_none();
             controls.edit_available &= idle;
             controls.inlet_available &= idle;
@@ -427,6 +461,13 @@ impl ReadyAppState {
 impl ReadyAppState {
     pub(super) fn check_project_event_access(&self, event: &StudioGuiEvent) -> RfResult<()> {
         if self.read_only_project.is_some() && event_requires_editable_workspace(event) {
+            if self.has_pr76_review() {
+                return Err(rf_types::RfError::invalid_input(tr(
+                    self.locale,
+                    "工程只读。请在只读页选择物性包并运行 PR76。",
+                    "This project is read-only. Select a package and run PR76 in the review.",
+                )));
+            }
             if self
                 .read_only_project
                 .as_ref()

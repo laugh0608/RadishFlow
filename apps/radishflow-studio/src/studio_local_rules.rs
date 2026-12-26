@@ -31,23 +31,36 @@ struct MaterialStreamEndpoints {
 }
 
 pub fn generate_local_canvas_suggestions(app_state: &AppState) -> Vec<CanvasSuggestion> {
-    generate_local_canvas_suggestions_for_flowsheet(
-        &app_state.workspace.document.flowsheet,
-        app_state.workspace.reserved_stream_identities(),
-    )
+    let workspace = &app_state.workspace;
+    generate_suggestions(StreamIdentityAllocation {
+        flowsheet: &workspace.document.flowsheet,
+        reserved: workspace.reserved_stream_identities(),
+        use_demo_defaults: !matches!(
+            workspace.flow_plan.current(),
+            rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+        ),
+    })
 }
 struct StreamIdentityAllocation<'a> {
     flowsheet: &'a Flowsheet,
     reserved: &'a BTreeSet<StreamId>,
+    use_demo_defaults: bool,
 }
+
+#[cfg(test)]
 fn generate_local_canvas_suggestions_for_flowsheet(
     flowsheet: &Flowsheet,
     reserved: &BTreeSet<StreamId>,
 ) -> Vec<CanvasSuggestion> {
-    let allocation = StreamIdentityAllocation {
+    generate_suggestions(StreamIdentityAllocation {
         flowsheet,
         reserved,
-    };
+        use_demo_defaults: true,
+    })
+}
+
+fn generate_suggestions(allocation: StreamIdentityAllocation<'_>) -> Vec<CanvasSuggestion> {
+    let flowsheet = allocation.flowsheet;
     let endpoints = material_stream_endpoints(flowsheet);
     let connectable_source_only_streams = connectable_source_only_streams(flowsheet, &endpoints);
     let mut suggestions = Vec::new();
@@ -186,7 +199,11 @@ fn build_missing_feed_outlet_suggestions(
         .with_acceptance(CanvasSuggestionAcceptance::MaterialConnection(
             CanvasSuggestedMaterialConnection {
                 stream: CanvasSuggestedStreamBinding::Create {
-                    stream: default_source_stream(flowsheet, stream_id, stream_name),
+                    stream: if allocation.use_demo_defaults {
+                        default_source_stream(flowsheet, stream_id, stream_name)
+                    } else {
+                        MaterialStreamState::new(stream_id, stream_name)
+                    },
                 },
                 source_unit_id: unit_id,
                 source_port: port.name.clone(),
@@ -281,11 +298,11 @@ fn build_single_inlet_outlet_unit_suggestions(
             .with_acceptance(CanvasSuggestionAcceptance::MaterialConnection(
                 CanvasSuggestedMaterialConnection {
                     stream: CanvasSuggestedStreamBinding::Create {
-                        stream: default_single_inlet_outlet_stream(
-                            unit_kind,
-                            stream_id,
-                            stream_name,
-                        ),
+                        stream: if allocation.use_demo_defaults {
+                            default_single_inlet_outlet_stream(unit_kind, stream_id, stream_name)
+                        } else {
+                            MaterialStreamState::new(stream_id, stream_name)
+                        },
                     },
                     source_unit_id: unit_id,
                     source_port: outlet.name.clone(),

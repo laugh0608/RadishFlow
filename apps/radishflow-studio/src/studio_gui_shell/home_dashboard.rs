@@ -244,6 +244,16 @@ impl ReadyAppState {
         }
 
         if ui
+            .add_sized(
+                [ui.available_width(), 40.0],
+                egui::Button::new(self.pr76_new_label()),
+            )
+            .clicked()
+        {
+            self.create_pr76_project();
+        }
+        ui.add_space(5.0);
+        if ui
             .add(
                 egui::Button::new(home_text(self.locale, HomeText::NewBlankCase))
                     .fill(egui::Color32::from_rgb(230, 239, 252))
@@ -581,7 +591,7 @@ impl ReadyAppState {
             .window_model()
             .property_page
             .flowsheet_modeling_enabled;
-        if flowsheet_modeling_enabled {
+        if self.is_pr76_authoring() || flowsheet_modeling_enabled {
             StudioShellScreen::Workbench
         } else {
             StudioShellScreen::Property
@@ -716,11 +726,7 @@ impl ReadyAppState {
                         if let Some(notice) = self.project_open.notice.clone() {
                             self.render_home_project_operation_actions(ui);
                             render_project_notice(ui, &notice);
-                            render_project_save_state(
-                                ui,
-                                &window.runtime.workspace_document.save_state,
-                                self.locale,
-                            );
+                            render_project_save_state(ui, &self.window_save_state(), self.locale);
                         }
                         self.render_home_message_row(
                             ui,
@@ -933,7 +939,7 @@ fn parent_display(project_path: &Path) -> String {
 fn recent_case_tile_from_path(
     project_path: &Path,
 ) -> radishflow_studio::StudioGuiWindowHomeCaseTileModel {
-    let opened = super::read_studio_gui_project(project_path).ok();
+    let opened = radishflow_studio::read_studio_project_for_editing(project_path).ok();
     let document = match &opened {
         Some(radishflow_studio::StudioProjectOpen::Editable(app)) => Some(&app.workspace.document),
         _ => None,

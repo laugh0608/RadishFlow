@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Open-Source References
 
-更新时间：2026-12-17
+更新时间：2026-12-25
 
 ## 文档目的
 
@@ -58,6 +62,20 @@
 3. 长期稳态、动态、瞬态及多求解方式的领域边界见 [模拟平台规划](simulation-platform.md)；不因参考项目庞大而提前引入无消费者的框架或整套实现。
 
 下列项目条目中的 `M3/M4` 价值判断保留为原 MVP 选型背景，不作为现行优先级。许可证描述也不代替引入具体版本前的重新核验；收录参考项目不代表批准引入第三方依赖或数据，也不改变现有排期。
+
+## 长期重点跟踪的开源项目
+
+### ReShiki
+
+2026-12-23 根据[问药之旅的介绍](https://mp.weixin.qq.com/s/WS-dcKEupHvMG53osS3W4A)，对照 [ReShiki 官网](https://reshiki.com/)与[上游仓库](https://github.com/Ameyanagi/ReShiki)的 0.18.0 说明。重点跟踪分子结构编辑、跨格式交换和计算结果的来源标注，服务于[组分创建与物性估算](../topics/property/component-authoring.md)。本次仅审阅公开说明，未安装、集成或验证计算精度。
+
+| 跟踪范围 | 复核重点 |
+| --- | --- |
+| [浏览器编辑器](https://reshiki.com/developer/npm-package/) | 关注 WASM 嵌入、名称与结构互转、二维编辑和三维预览。未来可在 Tauri 2 中评估离线使用、取消和错误恢复，现有桌面对照不依赖它 |
+| [无界面转换库](https://reshiki.com/developer/npm-headless/) | 比较 SMILES、MOL、InChI 的读写和结构保真度。上游示例中 `C~C` 的任意键会画成单键，单独调用转换函数拿不到警告。评估时须核对 `read` 返回的警告及原输入 |
+| [桌面分子计算](https://reshiki.com/guide/calculation-frequencies/) | 分开记录 xTB 与 OrbMol 等模型实际贡献的结果、版本和限制。考察其对目标性质预测的价值，保留独立验证要求 |
+
+在上游有相关版本变化或准备评审对应功能时，对照[发布记录](https://github.com/Ameyanagi/ReShiki/releases)更新本节，注明版本、行为差异、已核证据及对本项目的影响。上游原作声明 MIT 或 Apache-2.0 双许可。具体版本的 LICENSE、NOTICE、第三方代码、附带数据、模型权重及分发条件须分别复核。跟踪不引入依赖，也不授权移植、打包或自动上传用户结构。
 
 ## 可直接借鉴代码的参考项目
 
@@ -166,6 +184,24 @@
 **许可按内容区分。** [核心工具](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/NOTICE)、[模板附带的技能与脚本](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/.claude/skills/NOTICE.md)以及[案例库代码](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/NOTICE)采用 `AGPL-3.0-or-later`，案例库的 LCI 安装器单列为 MIT。工艺数据与设计默认 CC BY 4.0，逐案例核对例外。[格式仓](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/NOTICE)的代码、生成的 JSON Schema 和 `overlays/` 采用 Apache-2.0，规范、符合性测试资料与示例采用 CC BY 4.0。第三方资料另核。
 
 本条仅借鉴架构、行为和测试组织，不复制源码、改写移植或导入数据。沿用现有 JSON、稳定身份、正式事务与结果资格，基础功能不依赖 Git、DEXPI、多文件容器或外部 Agent。[论文 v1](https://arxiv.org/html/2611.07947v1) 的工程验证限制见 [W46 初审](../devlogs/2026-11/2026-W46.md#2026-11-14两篇文章复核与工程变更规划吸收)与 [W51 复核](../devlogs/2026-12/2026-W51.md#2026-12-17-cheme-as-code-参考复核)。
+
+### CAAF
+
+2026-12-22 从 [AI4ChemE 的解读](https://mp.weixin.qq.com/s/M6uMlKUXa8-69pADVn-_nQ)追溯到 Trinh 等人的[预印本 arXiv:2611.27725v1](https://arxiv.org/abs/2611.27725v1)。微信文末编号指向另一篇论文，以下以题名匹配的原文为准。
+
+在固定拓扑的醋酸甲酯流程中，工程师收紧操作范围，选取 16 个候选交由 COCO 复算。论文报告的碳收率平均绝对误差 0.0085 仅描述这些点上代理预测与 COCO 的差异。表 2 前两点碳收率只差 0.1 个百分点，第二点再沸器负荷低 33.3 kW。比较时应同时展示产量、能耗和约束余量，便于工程师权衡。[原文第 20–22 页](https://arxiv.org/pdf/2611.27725#page=20)
+
+借鉴[失败隔离](https://arxiv.org/pdf/2611.27725#page=7)与[人工调整约束](https://arxiv.org/pdf/2611.27725#page=24)的工作方式，转入[流程工况研究规划](../topics/engineering/flowsheet-studies.md)。不将论文数值用作本仓误差限或工业精度依据。未复现论文、引入其框架或导入数据，代码、模型和数据的复用条件另审。
+
+### SE-BO
+
+2026-12-25 对照[化工研学社的中文解读](https://mp.weixin.qq.com/s/P7TnOOSJ7oMc1rnirDPDQA)与 Cui、Yang、Zhu、Wang 的论文 [Hybrid smart enumeration and Bayesian optimization for efficient optimization of single distillation column system designs](https://www.sciencedirect.com/science/article/pii/S009813542600428X)（[DOI 10.1016/j.compchemeng.2026.109976](https://doi.org/10.1016/j.compchemeng.2026.109976)）。本次核对范围为解读正文、论文摘要及公开章节片段。
+
+论文以单精馏塔系统的总年度费用为目标，把智能枚举的下界筛选和贝叶斯优化引导的动态筛选结合起来。四个案例采用 Aspen Plus 的 RadFrac 和 NRTL。作者报告，混合方法在所报独立运行中均达到智能枚举的参考最优值，严格评价次数和平均总耗时分别为智能枚举的 3.2%–13.1% 和 28.2%–44.5%。
+
+按中文解读，原方法在搜索后期删除一批期望改进量（EI）最低的候选。把启动阈值提高到 25% 时，案例 1、4 的参考最优达成率降到 80%。低 EI 无法证明该候选一定更差。RadishFlow 的 [P7 搜索对照](../topics/engineering/flowsheet-studies.md#搜索方法的对照试验)拟保留这些点供后续补算，另以[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)研究塔板与换热设备的相互影响。
+
+上述结果限论文算例。未复现原研究，未引入程序、数据或依赖。论文的参数、命中率和耗时比例不作为本仓默认值、验收线或 PR76 精度依据。后续如需复用材料，按来源逐项审查。
 
 ### `Flowstead`
 

@@ -23,6 +23,21 @@ impl ReadyAppState {
             .project_departure_checkpoint()
     }
 
+    pub(super) fn window_save_state(&self) -> rf_ui::ProjectSaveState {
+        let mut state = self
+            .platform_host
+            .modeling_inputs()
+            .workspace
+            .project_save_state();
+        state.pending_input_count += self.pr76_specs.pending_count();
+        state
+    }
+
+    pub(super) fn remember_project_departure(&mut self) {
+        self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
+        self.pr76_specs.remember_departure();
+    }
+
     pub(super) fn validate_project_departure(&mut self) -> bool {
         if self.unit_settings.is_open() {
             self.project_open.notice = Some(ProjectOpenNotice {
@@ -33,8 +48,10 @@ impl ReadyAppState {
             return false;
         }
         let current = self.project_departure_checkpoint();
-        if self.project_open.departure_checkpoint.as_ref() != Some(&current) {
-            self.project_open.departure_checkpoint = Some(current);
+        if self.project_open.departure_checkpoint.as_ref() != Some(&current)
+            || !self.pr76_specs.departure_matches()
+        {
+            self.remember_project_departure();
             self.report_stale_departure();
             return false;
         }
@@ -88,9 +105,12 @@ impl ReadyAppState {
         } else {
             return false;
         };
-        let affected_keys = action
-            .discard_scope()
-            .pending_keys(&self.platform_host.modeling_inputs().workspace.drafts.fields);
+        let scope = action.discard_scope();
+        if self.guard_pr76_drafts(&scope) {
+            return true;
+        }
+        let affected_keys =
+            scope.pending_keys(&self.platform_host.modeling_inputs().workspace.drafts.fields);
         if affected_keys.is_empty() {
             if matches!(action, StudioInputAction::Delete(_)) {
                 self.execute_confirmed_input_action(StudioConfirmedInputAction {
@@ -116,6 +136,9 @@ impl ReadyAppState {
         &mut self,
         request: StudioConfirmedInputAction,
     ) -> bool {
+        if self.guard_pr76_drafts(&request.action.discard_scope()) {
+            return false;
+        }
         let Some(window_id) = self.current_window_id() else {
             return false;
         };
@@ -264,6 +287,17 @@ impl ReadyAppState {
 
     pub(super) fn render_project_departure_inputs(&self, ui: &mut egui::Ui) {
         let workspace = &self.platform_host.modeling_inputs().workspace;
+        if self.pr76_specs.pending_count() > 0 {
+            ui.label(format!(
+                "{} {}",
+                locale::tr(
+                    self.locale,
+                    "离开将放弃以下未应用的规格。",
+                    "Leaving discards the pending specifications for"
+                ),
+                self.pr76_specs.pending_names()
+            ));
+        }
         for target in workspace.equipment_editor.pending_targets() {
             ui.label(format!(
                 "{}：{}",

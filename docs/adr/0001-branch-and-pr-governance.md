@@ -4,7 +4,7 @@ maintenance: normative
 
 # ADR 0001: Branch And PR Governance
 
-更新时间：2026-12-21
+更新时间：2026-12-24
 
 ## 状态
 
@@ -149,3 +149,5 @@ PR 中适用的 Rust、.NET 和打包 job 在治理通过后并行，聚合等�
 本仓采用 [Radish 系列资产规则 v1](https://github.com/RadishIntelligence/.github/tree/main/asset-policy/v1)。单个二进制超过 5 MiB 时须登记例外，新增二进制合计超过 10 MiB 时提示复核。本仓的输出路径和例外以 [policy.tsv](../../.radish-assets/policy.tsv) 为准。
 
 新克隆在仓库根目录运行 `git config --local core.hooksPath .githooks` 启用本地钩子。PR 检查会核对新增提交中的资产。可用 `bash .radish-assets/check.sh --staged` 检查暂存区。
+
+同一组钩子和 PR 工作流另验[单文件体量](../development/toolchain-and-validation.md#单文件体量门禁)。资产与单文件体量分别判定。

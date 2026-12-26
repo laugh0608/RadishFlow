@@ -496,6 +496,18 @@ pub(crate) fn preflight_workspace_run(
     index: Option<&StoredAuthCacheIndex>,
     command: &WorkspaceRunCommand,
 ) -> WorkspaceRunPreflight {
+    if matches!(
+        app.workspace.flow_plan.current(),
+        rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+    ) {
+        return WorkspaceRunPreflight::Blocked {
+            package_id: None,
+            blocked: StudioWorkspaceRunBlocked {
+                reason: StudioWorkspaceRunBlockedReason::FlowPlanNotReady,
+                message: "PR76 editing supports modeling and saving. Open for read-only review to run with a local package.".into(),
+            },
+        };
+    }
     if let Some(blocked) = workspace_pending_flow_draft_block(app)
         .or_else(|| workspace_pending_inspector_draft_block(app))
     {

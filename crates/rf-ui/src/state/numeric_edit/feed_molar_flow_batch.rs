@@ -43,6 +43,12 @@ impl WorkspaceState {
     }
 
     fn is_watched_feed_flow(&self, reference: &StableVariableReference) -> bool {
+        if matches!(
+            self.flow_plan.current(),
+            crate::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+        ) {
+            return false;
+        }
         let variable = reference.variable();
         let (ObjectId::Stream(stream), VariableSection::Inputs, VariableField::MolarFlow) =
             (&variable.object, variable.section, &variable.field)

@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # CAPE-OPEN Boundary
 
-更新时间：2026-12-13
+更新时间：2026-12-24
 
 > 本文定义接口边界并保留历史验证说明。具体迭代与验证安排见 [当前状态](../status/current.md)。native 句柄生命周期契约见 [适配层专题](../topics/capeopen-pmc-adapter.md#native-engine-生命周期)。
 
@@ -38,6 +42,21 @@ CAPE-OPEN 定义组件互操作契约，不要求模拟器内部照搬 COM 对�
 | `1.1_Y23-12` | 581 | `3c60dba4dcb99e2ef7581d570c50578f23cf6bf1dcb9072f302e7359ea5781d8` | [固定版本原件](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/CO_Documentation_set_1.1_Y23-12) |
 
 两套 C# 示例附带的 CHM 各有三份。三份不同内容的原件已归入本地资料仓 `RFR-0035`，逐文件清单记录六条原始路径。需要离线查看时按清单取回原件。[CapeOpenMixerExample_CSharp 原始目录](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/CapeOpenMixerExample_CSharp) · [MyCO-CSharp 原始目录](https://github.com/laugh0608/RadishFlow/tree/a26de5b2f1008cbbb78936653fcbd53af017dfe0/adapters/reference/MyCO-CSharp)
+
+示例附带的 805 份说明文件按主仓相对路径归档至本地资料仓 `RFR-0040`。可按该编号的清单离线恢复，或从同一提交查看[IdealThermo 帮助](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/COIdealThermoExample/Doc)、[C++ 示例说明](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/CapeOpenMixerExample_Cpp/CPP%20Source%20Documentation)和 [C# 接口说明及导出副本](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/CapeOpenMixerExample_CSharp/Documentation)。公开构建和测试不依赖这些归档。
+
+### 历史参考工程与校准源码
+
+2026-12-24 将两个独立 C# 参考工程按原路径分别归档。公开构建和测试均不依赖这两个工程。下列固定提交与归档时的目录内容一致。
+
+| 历史目录 | 本地资料编号 | 恢复范围 |
+| --- | --- | --- |
+| [CapeOpen-NeqSimExcel](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/MyCO-CSharp/CapeOpen-NeqSimExcel) | `RFR-0041` | 275 个文件。原快照缺少 `NeqSim.sln` 引用的五份 `.csproj`。 |
+| [MyMixerTest](https://github.com/laugh0608/RadishFlow/tree/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/MyCO-CSharp/MyMixerTest) | `RFR-0042` | 70 个文件。保留自研混合器、工程内的 CapeOpen 副本、注册与安装工程。 |
+
+两份归档均已独立解压，逐文件与源快照比对一致。NeqSim 原归档保持不变。研究仓另存同版本的三份补件（`RFR-0043`），合计可恢复该上游提交跟踪的 278 个文件。余下两份仅有跨版本参考（`RFR-0044`），未并入同版目录。未验证历史工程的构建、注册或宿主运行。
+
+正式适配层继续使用主仓中的三份校准源码。[接口标识](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Guids/CapeOpenInterfaceIds.cs)依据 [COGuids1.cs](../../adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs) 和 [ThrmIDL.cs](../../adapters/reference/MyCO-CSharp/CapeOpen/CapeOpen/ThrmIDL.cs)，[异常码](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Errors/CapeOpenErrorHResults.cs)依据 [errorIDL.cs](../../adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs)。
 
 ## 互操作方向与符合性证据
 

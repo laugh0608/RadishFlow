@@ -1,40 +1,27 @@
+---
+maintenance: living
+---
+
 # UI Inspiration Reference
 
-更新时间：2026-05-23
+更新时间：2026-12-24
 
 ## 用途
 
-用途：整理一组优秀产品截图给 RadishFlow 后续 UI 专题提供视觉语言、排版、信息密度和交互状态参考。
-读者：负责 RadishFlow Studio、单元模块 UI、控制面 UI、移动端或只读视图设计与实现的开发者和设计协作者。
-不包含：可直接照搬的界面稿、品牌复刻、图标资产、完整主题系统、`.pen` 设计稿或当前阶段必须立即实现的 UI 任务。
-
-这些截图只作为设计灵感和评审参照。RadishFlow 后续应吸收其中的设计方法，例如布局节奏、留白、分组、状态表达和信息密度控制，而不是复制任何产品的品牌、图标、具体配色、组件外观或页面结构。
+供 Studio 和相关界面的设计者评审分区、留白、信息密度与交互状态。参考产品的品牌、图标、配色和页面结构不得照搬。后续任务与工具选择见 [UI 专题计划](studio-ui-topic-plan.md#设计工具与文档规则)。
 
 ## 资产位置
 
-本批参考截图来自用户在 2026-05-22 收集的 AFFINE、1Panel、Discourse、GitHub、Cloudflare 和 CodexApp 界面，共 17 张，已复制到：
+2026-05-22 收集的 17 张截图已按原路径归档至本地资料仓 `RFR-0039`。可从[固定提交的截图索引](https://github.com/laugh0608/RadishFlow/blob/c1583074c016eb0bf9033154e07d91ac0a71ea13/docs/architecture/ui-inspiration-reference.md#资产位置)逐张查阅。评审时可直接按下表定位设计问题。
 
-`docs/architecture/assets/studio-ui/inspiration-20260522/`
-
-| 来源 | 文件 | 主要参考点 |
-| --- | --- | --- |
-| AFFINE | [affine-doc-list-sidebar-calendar.png](assets/studio-ui/inspiration-20260522/affine-doc-list-sidebar-calendar.png) | 三栏页面的柔和分区、导航密度、右侧辅助面板和列表扫读节奏 |
-| AFFINE | [affine-settings-modal-appearance.png](assets/studio-ui/inspiration-20260522/affine-settings-modal-appearance.png) | 大尺寸设置弹窗、左侧类别导航、圆润控件和低噪声表单布局 |
-| AFFINE | [affine-document-properties-editor.png](assets/studio-ui/inspiration-20260522/affine-document-properties-editor.png) | 文档编辑主舞台、右侧属性栏、元数据标签和正文留白 |
-| Cloudflare | [cloudflare-account-home-analytics-cards.png](assets/studio-ui/inspiration-20260522/cloudflare-account-home-analytics-cards.png) | 控制台首页的卡片分组、指标摘要、侧栏导航和主操作入口 |
-| Cloudflare | [cloudflare-access-overview-actions-metrics.png](assets/studio-ui/inspiration-20260522/cloudflare-access-overview-actions-metrics.png) | 任务导向 overview 页面、快速操作、建议列表和右侧指标列 |
-| GitHub | [github-repository-file-list-about.png](assets/studio-ui/inspiration-20260522/github-repository-file-list-about.png) | 顶部导航、仓库文件表、右侧 about 面板和操作区密度 |
-| GitHub | [github-profile-repository-list.png](assets/studio-ui/inspiration-20260522/github-profile-repository-list.png) | 左侧身份信息、右侧列表、过滤控件和条目摘要 |
-| GitHub | [github-account-settings-sections.png](assets/studio-ui/inspiration-20260522/github-account-settings-sections.png) | 设置页分组、左侧导航、危险操作隔离和表单段落节奏 |
-| Discourse | [discourse-topic-list-categories.png](assets/studio-ui/inspiration-20260522/discourse-topic-list-categories.png) | 论坛 topic 列表、分类标签、活动数据和侧栏频道组织 |
-| Discourse | [discourse-chat-channel-thread.png](assets/studio-ui/inspiration-20260522/discourse-chat-channel-thread.png) | 聊天频道的轻量侧栏、消息纵向节奏和底部输入区 |
-| Discourse | [discourse-admin-dashboard-activity.png](assets/studio-ui/inspiration-20260522/discourse-admin-dashboard-activity.png) | 管理面板的信息中心、统计表、推荐列表和活动摘要 |
-| Discourse | [discourse-admin-traffic-analytics.png](assets/studio-ui/inspiration-20260522/discourse-admin-traffic-analytics.png) | 数据看板中的图表密度、网格、标题和时间序列表达 |
-| 1Panel | [onepanel-file-manager-table.png](assets/studio-ui/inspiration-20260522/onepanel-file-manager-table.png) | 管理型文件表格、顶部批量命令、路径栏和侧栏模块导航 |
-| 1Panel | [onepanel-app-store-grid.png](assets/studio-ui/inspiration-20260522/onepanel-app-store-grid.png) | 应用商店卡片网格、筛选、分页、标签和安装动作 |
-| 1Panel | [onepanel-monitoring-dashboard-charts.png](assets/studio-ui/inspiration-20260522/onepanel-monitoring-dashboard-charts.png) | 监控看板图表布局、时间范围控件和低饱和曲线配色 |
-| CodexApp | [codex-settings-general-permissions.png](assets/studio-ui/inspiration-20260522/codex-settings-general-permissions.png) | 温和圆润的设置页、宽松内容列、权限分组和开关控件 |
-| CodexApp | [codex-connection-permissions-detail.png](assets/studio-ui/inspiration-20260522/codex-connection-permissions-detail.png) | 连接详情页、状态 chip、权限表单和可维护的纵向节奏 |
+| 来源 | 张数 | 参考场景和关注点 |
+| --- | ---: | --- |
+| AFFINE | 3 | 文档列表、属性编辑、外观设置。比较三栏密度、辅助面板和弹窗分组 |
+| Cloudflare | 2 | 账户总览和访问控制。观察关键操作与指标的主次关系 |
+| GitHub | 3 | 仓库文件、个人项目列表和账户设置。观察路径、元数据和危险操作的分区 |
+| Discourse | 4 | 主题列表、聊天、管理概览和流量分析。区分阅读、讨论和指标浏览 |
+| 1Panel | 3 | 文件管理、应用列表和监控图表。比较表格、卡片和工具栏的密度 |
+| CodexApp | 2 | 通用设置和连接权限。观察权限说明、开关和详情的排列 |
 
 ## 总体设计启发
 
@@ -134,18 +121,14 @@
 
 ## 未来 UI 专题中的使用方式
 
-启动后续 UI 专题时，应把本文件作为设计前置材料之一，并按以下顺序使用：
-
-1. 先确定端点清单：Studio 客户端本体、单元模块 UI、服务端 / 控制面、移动端或只读视图。
-2. 为每个端点建立 `.pen` 设计稿，不把多个端点混在一个文件里。
-3. 设计稿必须先解决信息架构和工作流，再细化视觉样式。
-4. 每个设计稿评审时都要说明参考了哪些截图，以及只吸收了哪些设计原则。
-5. 代码实现前，将评审结论同步到 `docs/architecture/studio-ui-design-guidelines.md` 或对应专题文档。
-6. 实现时继续遵守 presentation / command / state 边界；视觉改动不得绕过正式 UI 模型直接堆 shell 私有状态。
+1. 先明确端点、主要任务和状态流转，再细化视觉样式。按端点组织设计包，同一工作台的相关任务共同评审。
+2. 按[设计工具与文档规则](studio-ui-topic-plan.md#设计工具与文档规则)保留可编辑源稿、预览和评审记录。既有 Pencil 稿只作历史参考。
+3. 评审时说明借鉴的场景和设计原则，开发前将结论写入[设计规范](studio-ui-design-guidelines.md)或对应专题。
+4. 实现沿用 presentation / command / state 边界，所有操作经正式 UI 模型派发。
 
 ## 评审清单
 
-后续 `.pen` 设计稿或真实 UI 改动可以用下面问题自检：
+评审设计稿和实际界面时逐项核对。
 
 - 这个页面是否一眼能看出主任务、当前状态和下一步动作？
 - 侧栏、主内容和详情面板是否各自职责稳定？

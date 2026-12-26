@@ -118,6 +118,7 @@ fn authoring_tasks_with_progress(
     progress: &AuthoringProgress,
 ) -> Vec<AuthoringTask> {
     match case {
+        AuthoringCaseKind::Pr76 => Vec::new(),
         AuthoringCaseKind::MixerFlash => vec![
             AuthoringTask {
                 key: AuthoringTaskKey::PropertyPackageSelected,
@@ -480,6 +481,7 @@ fn has_stream_between_units(
 
 fn authoring_case_title(locale: StudioShellLocale, case: AuthoringCaseKind) -> &'static str {
     match (locale, case) {
+        (_, AuthoringCaseKind::Pr76) => "PR76",
         (StudioShellLocale::En, AuthoringCaseKind::MixerFlash) => "Mixer-Flash Case",
         (StudioShellLocale::En, AuthoringCaseKind::HeaterFlash) => "Heater-Flash Case",
         (StudioShellLocale::ZhCn, AuthoringCaseKind::MixerFlash) => "Mixer-Flash 小案例",
@@ -489,6 +491,8 @@ fn authoring_case_title(locale: StudioShellLocale, case: AuthoringCaseKind) -> &
 
 fn authoring_case_detail(locale: StudioShellLocale, case: AuthoringCaseKind) -> &'static str {
     match (locale, case) {
+        (StudioShellLocale::En, AuthoringCaseKind::Pr76) => "Place units in any order.",
+        (StudioShellLocale::ZhCn, AuthoringCaseKind::Pr76) => "可自由放置设备。",
         (StudioShellLocale::En, AuthoringCaseKind::MixerFlash) => {
             "Follow this checklist to build Feed + Feed -> Mixer -> Flash Drum from a blank project."
         }

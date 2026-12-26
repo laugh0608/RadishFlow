@@ -4,7 +4,7 @@ maintenance: living
 
 # Run First Flowsheet
 
-更新时间：2026-12-21
+更新时间：2026-12-24
 
 ## 目的
 
@@ -89,6 +89,8 @@ target/debug/radishflow-studio --headless execute examples/automation/bundled-tp
 ## 6. 从空白项目建模
 
 首页「新建项目」会先进入「物性」页。从[建模输入前置项](author-small-cases.md#建模输入前置项)开始，选择物性包与组分后再放置单元。
+
+使用 PR76 时请选择[新建空白 PR76 工程](studio-quick-start.md#从空白-pr76-工程开始)，直接进入流程图。无回路工程可先保存，补齐并应用后自动计算。重开先查阅，需要时点「恢复自动」。复算回流或独立核对已保存的文件时，使用「文件 → PR76 只读复算…」。
 
 ## 7. MVP β 小案例作者路径
 

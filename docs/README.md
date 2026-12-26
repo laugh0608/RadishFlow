@@ -7,6 +7,7 @@
 
 - [当前状态、优先级与暂缓项](status/current.md) · [实施顺序与阶段出口](radishflow-mvp-roadmap.md) · [长期模拟平台](architecture/simulation-platform.md)
 - [专题归属、设计与验收入口](topics/README.md) · [架构与进度图](architecture/architecture-map.html)
+- [命令行、可编程自动化与 AI Agent 集成规划](topics/command-line-and-automation.md)
 - [项目介绍与快速开始](../README.md) · [首版回归范围](mvp/scope.md)
 
 <a id="guides"></a>
@@ -50,4 +51,4 @@
 
 - [周志和专项附录](devlogs/README.md) · [MVP α](mvp/alpha-acceptance-checklist.md) · [MVP β](mvp/beta-acceptance-checklist.md) · [历史里程碑](radishflow-mvp-roadmap.md#历史规划与详细入口)
 - [历史 staging 记录](releases/v26.5.1-dev.md)
-- 已停用的旧稿　[架构草案](radishflow-architecture-draft.md) · [建仓清单](radishflow-startup-checklist.md) · [CAPE-OPEN 资产提取清单](radishflow-capeopen-asset-checklist.md)
+- 已停用的旧稿　[架构草案](deprecated/radishflow-architecture-draft.md) · [建仓清单](deprecated/radishflow-startup-checklist.md) · [CAPE-OPEN 资产提取清单](deprecated/radishflow-capeopen-asset-checklist.md)

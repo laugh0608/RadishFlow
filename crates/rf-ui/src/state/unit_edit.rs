@@ -125,15 +125,24 @@ impl AppState {
 
     /// Delete one unit as a single document transaction. Streams remain explicit objects.
     pub fn delete_unit(&mut self, unit_id: &UnitId, changed_at: DateTimeUtc) -> RfResult<u64> {
-        let mut flowsheet = self.workspace.document.flowsheet.clone();
-        flowsheet.remove_unit(unit_id)?;
-        let revision = self.commit_document_change(
+        self.delete_unit_recording(
+            unit_id,
+            changed_at,
             DocumentCommand::DeleteUnit {
                 unit_id: unit_id.clone(),
             },
-            flowsheet,
-            changed_at,
-        )?;
+        )
+    }
+
+    pub(super) fn delete_unit_recording(
+        &mut self,
+        unit_id: &UnitId,
+        changed_at: DateTimeUtc,
+        command: DocumentCommand,
+    ) -> RfResult<u64> {
+        let mut flowsheet = self.workspace.document.flowsheet.clone();
+        flowsheet.remove_unit(unit_id)?;
+        let revision = self.commit_document_change(command, flowsheet, changed_at)?;
         self.workspace.drafts.fields.retain(|_, draft| !matches!(draft,
             DraftValue::Numeric(session) if session.variable().object == crate::variable_browser::ObjectId::Unit(unit_id.clone())));
         self.workspace.prune_focus_against_document();

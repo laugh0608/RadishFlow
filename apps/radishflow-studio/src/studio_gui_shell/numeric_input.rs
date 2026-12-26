@@ -63,6 +63,8 @@ impl ReadyAppState {
         let Some(window_id) = self.current_window_id() else {
             return false;
         };
+        let applying =
+            self.is_pr76_authoring() && matches!(command, NumericEditCommand::Commit { .. });
         let result = self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::NumericEdit(command),
@@ -70,6 +72,8 @@ impl ReadyAppState {
         self.refresh_numeric_field(field);
         if let Err(error) = &result {
             self.platform_host.record_activity_line(error.to_string());
+        } else if applying && field.issue.is_none() && field.generation.is_none() {
+            self.pr76_auto.applied();
         }
         result.is_ok()
     }
@@ -324,6 +328,24 @@ impl ReadyAppState {
             });
         }
         let mut edit_state = output.state;
+        // A missing PR76 pressure still displays an inherited value. Let
+        // typing replace that hint, without selecting an existing draft.
+        if located
+            && matches!(surface, NumericEditSurface::Inspector)
+            && field.source == NumericFieldSource::Inherited
+            && field.variable.field == rf_ui::variable_browser::VariableField::OutletPressure
+            && !field.pending
+            && !field.composing
+            && !response.changed()
+            && self.is_pr76_authoring()
+        {
+            edit_state
+                .cursor
+                .set_char_range(Some(egui::text::CCursorRange::two(
+                    egui::text::CCursor::new(0),
+                    egui::text::CCursor::new(raw.chars().count()),
+                )));
+        }
         // The session owns paired text/unit history. Do not leave a second text-only undo stack.
         edit_state.clear_undoer();
         let cursor = edit_state.cursor.char_range();

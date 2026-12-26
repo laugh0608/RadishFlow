@@ -8,6 +8,7 @@ pub(super) struct PendingUnitDeletion {
     unit_id: rf_types::UnitId,
     name: String,
     bindings: Vec<(String, String)>,
+    duty_w: Option<f64>,
 }
 
 impl ReadyAppState {
@@ -19,14 +20,27 @@ impl ReadyAppState {
         let rf_ui::InspectorTarget::Unit(unit_id) = &detail.target else {
             return;
         };
+        let scope = rf_ui::InputDiscardScope::Object(detail.target.clone());
+        if self.guard_pr76_drafts(&scope) {
+            return;
+        }
         let document = &snapshot.runtime.workspace_document;
         self.pending_unit_deletion = Some(PendingUnitDeletion {
             checkpoint: self.input_checkpoint(),
+            duty_w: match self
+                .platform_host
+                .modeling_inputs()
+                .workspace
+                .flow_plan
+                .current()
+            {
+                rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { heat_duties_w } => {
+                    heat_duties_w.get(unit_id).copied()
+                }
+                _ => None,
+            },
             revision: document.revision,
-            affected: self.describe_affected_inputs(
-                &rf_ui::InputDiscardScope::Object(rf_ui::InspectorTarget::Unit(unit_id.clone()))
-                    .pending_keys(&document.input_edits),
-            ),
+            affected: self.describe_affected_inputs(&scope.pending_keys(&document.input_edits)),
             unit_id: unit_id.clone(),
             name: detail.title.clone(),
             bindings: detail
@@ -105,6 +119,13 @@ impl ReadyAppState {
                         } else {
                             "Delete this unit and its port bindings. Connected stream parameters and other units' connections are preserved. Undo can restore the unit."
                         });
+                        if let Some(watts)=pending.duty_w{
+                            ui.label(if zh{
+                                format!("同时移除运行计划中的 {watts} W 热负荷。撤销会一并恢复。")
+                            }else{
+                                format!("Also remove the {watts} W duty from the plan. Undo restores both.")
+                            });
+                        }
                         if !pending.affected.is_empty() {
                             ui.label(if zh {
                                 "确认后放弃以下未提交输入；其他对象的编辑保留，数值会话重新校验。"

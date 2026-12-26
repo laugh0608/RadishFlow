@@ -1,0 +1,27 @@
+{
+  "schema_version": 17,
+  "project": "recycle.rfproj.json",
+  "property_package_manifest": "full-manifest.json",
+  "property_package_payload": "full-payload.json",
+  "queries": [
+    {
+      "id": "q-plan",
+      "query": {
+        "kind": "plan"
+      }
+    },
+    {
+      "id": "q-pkg",
+      "query": {
+        "kind": "property_package"
+      }
+    },
+    {
+      "id": "q-flow",
+      "query": {
+        "kind": "results",
+        "scope": "flow"
+      }
+    }
+  ]
+}

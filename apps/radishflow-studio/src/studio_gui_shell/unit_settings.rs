@@ -329,7 +329,7 @@ impl ReadyAppState {
                     ui.end_row();
                 }
             });
-            render_project_save_state(ui, &document.save_state, self.locale);
+            render_project_save_state(ui, &self.window_save_state(), self.locale);
             if units != *document.presentation.display_units() {
                 super::state_presentation::light_state_surface(ui, |ui| {
                     ui.colored_label(

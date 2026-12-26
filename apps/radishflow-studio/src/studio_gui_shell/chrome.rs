@@ -17,7 +17,9 @@ impl ReadyAppState {
                 ui.heading(window.header.title);
                 ui.separator();
                 render_wrapped_small(ui, &window.runtime.workspace_document.title);
-                if self.screen != StudioShellScreen::Equipment {
+                if self.is_pr76_authoring() && self.screen != StudioShellScreen::Equipment {
+                    ui.strong(self.pr76_run_status());
+                } else if self.screen != StudioShellScreen::Equipment {
                     render_status_chip(
                         ui,
                         self.locale
@@ -39,6 +41,13 @@ impl ReadyAppState {
                             egui::Color32::from_rgb(160, 120, 40),
                         );
                     }
+                }
+                if self.pr76_specs.pending_count() > 0 {
+                    render_status_chip(
+                        ui,
+                        locale::tr(self.locale, "规格待应用", "Pending specifications"),
+                        egui::Color32::from_rgb(160, 120, 40),
+                    );
                 }
                 if window.runtime.workspace_document.has_unsaved_changes {
                     render_status_chip(
@@ -64,6 +73,9 @@ impl ReadyAppState {
             let context_toolbar = match self.screen {
                 StudioShellScreen::Property => Some(&window.property_context_toolbar),
                 StudioShellScreen::Workbench => Some(&window.flowsheet_context_toolbar),
+                StudioShellScreen::Run | StudioShellScreen::Results if self.is_pr76_authoring() => {
+                    None
+                }
                 StudioShellScreen::Run => Some(&window.run_context_toolbar),
                 StudioShellScreen::Results => Some(&window.result_context_toolbar),
                 StudioShellScreen::Home | StudioShellScreen::Equipment => None,
@@ -72,10 +84,10 @@ impl ReadyAppState {
                 ui.separator();
                 self.render_context_toolbar(ui, context_toolbar);
             }
-            if self.screen == StudioShellScreen::Results {
+            if self.screen == StudioShellScreen::Results && !self.is_pr76_authoring() {
                 self.render_result_output_actions(ui, window);
             }
-            if self.screen != StudioShellScreen::Equipment {
+            if self.screen != StudioShellScreen::Equipment && !self.is_pr76_authoring() {
                 self.render_run_draft_notice(ui, window.runtime.latest_solve_snapshot.is_some());
                 self.render_failure_recovery_action(ui, window);
             }
@@ -145,12 +157,13 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         toolbar: &radishflow_studio::StudioGuiWindowContextToolbarModel,
     ) {
+        let pr76 = self.screen == StudioShellScreen::Workbench && self.is_pr76_authoring();
         ui.horizontal_wrapped(|ui| {
             ui.small(
                 egui::RichText::new(self.locale.runtime_label(toolbar.title).as_ref()).strong(),
             );
             for section in &toolbar.sections {
-                if section.items.is_empty() {
+                if section.items.is_empty() || (pr76 && section.title == "Run") {
                     continue;
                 }
                 if context_toolbar_section_is_top_bar_summary_only(toolbar.title, section.title) {
@@ -161,20 +174,42 @@ impl ReadyAppState {
                     egui::RichText::new(self.locale.runtime_label(section.title).as_ref())
                         .color(egui::Color32::from_rgb(92, 104, 117)),
                 );
+                let summary_only = (pr76 && section.title == "Review")
+                    || context_toolbar_item_status_is_top_bar_summary_only(
+                        toolbar.title,
+                        section.title,
+                    );
                 for item in &section.items {
-                    self.render_context_toolbar_item(ui, toolbar.title, section.title, item);
+                    if pr76
+                        && matches!(
+                            item.target,
+                            StudioGuiWindowContextToolbarItemTarget::ResultsTable
+                        )
+                    {
+                        self.render_pr76_results_button(
+                            ui,
+                            locale::tr(self.locale, "流程结果表", "Flow results table"),
+                        );
+                    } else {
+                        self.render_context_toolbar_item(ui, item, !summary_only);
+                    }
                 }
             }
+            if pr76 {
+                ui.separator();
+                self.render_pr76_review_counts(ui);
+            }
         });
-        self.render_context_toolbar_statuses(ui, toolbar);
+        if !pr76 {
+            self.render_context_toolbar_statuses(ui, toolbar);
+        }
     }
 
     fn render_context_toolbar_item(
         &mut self,
         ui: &mut egui::Ui,
-        toolbar_title: &str,
-        section_title: &str,
         item: &radishflow_studio::StudioGuiWindowContextToolbarItemModel,
+        show_status: bool,
     ) {
         let label = self.locale.runtime_label(
             self.background_command_label(item.command_id.as_deref().unwrap_or(""), &item.label),
@@ -227,9 +262,7 @@ impl ReadyAppState {
                 }
             }
         }
-        if let Some(status_label) = item.status_label.as_deref()
-            && !context_toolbar_item_status_is_top_bar_summary_only(toolbar_title, section_title)
-        {
+        if show_status && let Some(status_label) = item.status_label.as_deref() {
             render_status_chip(
                 ui,
                 self.locale.runtime_label(status_label).as_ref(),
@@ -240,6 +273,10 @@ impl ReadyAppState {
 
     fn render_file_top_menu(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
         ui.menu_button(self.locale.text(ShellText::File), |ui| {
+            if ui.button(self.pr76_new_label()).clicked() {
+                self.create_pr76_project();
+                ui.close_menu();
+            }
             if ui
                 .button(self.locale.text(ShellText::NewBlankProject))
                 .clicked()
@@ -252,6 +289,17 @@ impl ReadyAppState {
                 .clicked()
             {
                 self.open_project_from_picker();
+                ui.close_menu();
+            }
+            if ui
+                .button(locale::tr(
+                    self.locale,
+                    "PR76 只读复算…",
+                    "PR76 read-only review…",
+                ))
+                .clicked()
+            {
+                self.pick_project(ProjectOpenMode::ReviewPr76);
                 ui.close_menu();
             }
             ui.menu_button(self.locale.text(ShellText::OpenExample), |ui| {
@@ -332,16 +380,24 @@ impl ReadyAppState {
         }
         let flowsheet_response = ui
             .add_enabled(
-                window.property_page.flowsheet_modeling_enabled,
+                self.is_pr76_authoring() || window.property_page.flowsheet_modeling_enabled,
                 egui::SelectableLabel::new(
                     self.screen == StudioShellScreen::Workbench,
                     self.locale.text(ShellText::Flowsheet),
                 ),
             )
             .on_hover_text(
-                self.locale
-                    .runtime_label(&window.property_page.flowsheet_modeling_detail)
-                    .as_ref(),
+                if self.is_pr76_authoring() {
+                    std::borrow::Cow::Borrowed(locale::tr(
+                        self.locale,
+                        "可先搭图，随时保存。",
+                        "Build the flowsheet and save at any time.",
+                    ))
+                } else {
+                    self.locale
+                        .runtime_label(&window.property_page.flowsheet_modeling_detail)
+                }
+                .as_ref(),
             );
         if flowsheet_response.clicked() {
             self.enter_flowsheet_modeling_from_property();
@@ -617,9 +673,15 @@ impl ReadyAppState {
                 window.layout_state.scope.layout_key
             ))
             .auto_shrink([false, false])
-            .show(ui, |ui| match self.left_sidebar_tab {
-                StudioShellLeftSidebarTab::Project => self.render_project_navigator(ui, window),
-                StudioShellLeftSidebarTab::Palette => self.render_canvas_palette(ui, window),
+            .show(ui, |ui| {
+                if self.is_pr76_authoring() {
+                    self.render_pr76_guide(ui);
+                    ui.separator();
+                }
+                match self.left_sidebar_tab {
+                    StudioShellLeftSidebarTab::Project => self.render_project_navigator(ui, window),
+                    StudioShellLeftSidebarTab::Palette => self.render_canvas_palette(ui, window),
+                }
             });
     }
 
@@ -675,17 +737,6 @@ impl ReadyAppState {
         self.render_project_objects_section(ui, window, document);
         ui.add_space(8.0);
 
-        self.render_project_section_header(
-            ui,
-            match self.locale {
-                StudioShellLocale::En => "Review status",
-                StudioShellLocale::ZhCn => "审阅状态",
-            },
-            match self.locale {
-                StudioShellLocale::En => "Results and diagnostics read the current run state.",
-                StudioShellLocale::ZhCn => "结果和诊断只读消费当前运行状态。",
-            },
-        );
         self.render_project_review_section(ui, window);
     }
 
@@ -694,6 +745,15 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         document: &radishflow_studio::StudioGuiWorkspaceDocumentSnapshot,
     ) {
+        if self.is_pr76_authoring() {
+            self.render_project_tree_row(
+                ui,
+                locale::tr(self.locale, "物性方法", "Property method"),
+                "PR76",
+                None,
+            );
+            return;
+        }
         if matches!(
             self.platform_host
                 .modeling_inputs()
@@ -778,43 +838,6 @@ impl ReadyAppState {
         {
             self.render_project_object_button(ui, item);
         }
-    }
-
-    fn render_project_review_section(&self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
-        self.render_project_tree_row(
-            ui,
-            self.locale.text(ShellText::Results),
-            "",
-            Some(
-                window
-                    .runtime
-                    .latest_solve_snapshot
-                    .as_ref()
-                    .map(|snapshot| snapshot.stream_count)
-                    .unwrap_or(0),
-            ),
-        );
-        self.render_project_tree_row(
-            ui,
-            self.locale.text(ShellText::Diagnostics),
-            "",
-            Some(
-                window
-                    .runtime
-                    .latest_solve_snapshot
-                    .as_ref()
-                    .map(|snapshot| snapshot.diagnostic_count)
-                    .or_else(|| {
-                        window.runtime.latest_failure.as_ref().and_then(|failure| {
-                            failure
-                                .diagnostic_detail
-                                .as_ref()
-                                .map(|detail| detail.diagnostic_count)
-                        })
-                    })
-                    .unwrap_or(0),
-            ),
-        );
     }
 
     fn render_project_section_header(&self, ui: &mut egui::Ui, title: &str, detail: &str) {
@@ -1023,7 +1046,9 @@ impl ReadyAppState {
         );
         ui.add_space(6.0);
 
-        self.render_authoring_checklists(ui, window);
+        if !self.is_pr76_authoring() {
+            self.render_authoring_checklists(ui, window);
+        }
         ui.add_space(8.0);
 
         let normalized_filter = normalized_module_palette_filter(&self.module_palette_filter);
@@ -1033,6 +1058,11 @@ impl ReadyAppState {
                 .options
                 .iter()
                 .filter(|option| category.matches(option.kind))
+                .filter(|option| {
+                    use radishflow_studio::StudioGuiCanvasPlaceUnitKind::*;
+                    !self.is_pr76_authoring()
+                        || matches!(option.kind, Feed | Heater | Valve | FlashDrum)
+                })
                 .filter(|option| module_palette_option_matches(option, &normalized_filter))
                 .collect::<Vec<_>>();
 
@@ -1243,16 +1273,7 @@ impl ReadyAppState {
         {
             self.render_project_departure_inputs(ui);
         }
-        render_project_save_state(
-            ui,
-            &self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .save_state,
-            self.locale,
-        );
+        render_project_save_state(ui, &self.window_save_state(), self.locale);
         ui.horizontal_wrapped(|ui| {
             if let Some(notice) = self.project_open.notice.as_ref() {
                 render_project_notice(ui, notice);
@@ -1303,6 +1324,12 @@ impl ReadyAppState {
     }
 
     fn render_bottom_workbench(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
+        if self.is_pr76_authoring() {
+            egui::ScrollArea::vertical()
+                .id_salt("pr76-run-summary")
+                .show(ui, |ui| self.render_pr76_run_summary(ui));
+            return;
+        }
         let available_width = ui.available_width();
         if matches!(
             self.bottom_drawer_tab,
@@ -1680,6 +1707,9 @@ impl ReadyAppState {
         hovered_drop_target: &mut bool,
     ) {
         egui::CentralPanel::default().show(ctx, |ui| {
+            if self.screen == StudioShellScreen::Workbench && self.render_pr76_detail(ui) {
+                return;
+            }
             if self.screen == StudioShellScreen::Run {
                 egui::ScrollArea::vertical()
                     .id_salt("material-balance-page")
@@ -1704,6 +1734,12 @@ impl ReadyAppState {
                             RunDiagnosticSurface::MaterialBalance,
                         );
                     });
+                return;
+            }
+            if self.is_pr76_authoring() && self.screen == StudioShellScreen::Results {
+                egui::ScrollArea::both()
+                    .id_salt("pr76-results")
+                    .show(ui, |ui| self.render_pr76_results(ui));
                 return;
             }
             if self.screen == StudioShellScreen::Results

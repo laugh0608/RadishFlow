@@ -82,6 +82,7 @@ pub fn select_property_package_at(
     command: StudioPropertyPackageSelectionCommand,
     changed_at: rf_ui::DateTimeUtc,
 ) -> RfResult<PropertyPackageSelectionOutcome> {
+    crate::studio_project_component_selection::ensure_builtin_selection_allowed(app_state)?;
     if builtin_property_package(&command.package_id).is_none() {
         return Err(RfError::invalid_input(format!(
             "property package `{}` is not an enabled built-in Studio package",

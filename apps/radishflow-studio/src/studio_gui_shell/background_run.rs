@@ -228,7 +228,9 @@ impl ReadyAppState {
         self.platform_host.record_activity_line(message);
     }
     pub(super) fn background_busy(&self) -> bool {
-        !self.h3_flow_run.is_idle()
+        self.pr76_auto.busy()
+            || self.pr76_run.is_some()
+            || !self.h3_flow_run.is_idle()
             || self
                 .background_runs
                 .as_ref()
@@ -237,6 +239,9 @@ impl ReadyAppState {
     pub(super) fn replace_background_host(&mut self, host: StudioGuiPlatformHost) {
         self.background_action(Action::Detach);
         self.platform_host = host;
+        self.pr76_auto.detach();
+        self.pr76_basis = Default::default();
+        self.pr76_specs = Default::default();
         self.run_diagnostic_navigation = None;
         self.execution_trace = Default::default();
         self.flow_path = Default::default();
@@ -246,6 +251,10 @@ impl ReadyAppState {
         }
     }
     pub(super) fn poll_background_runs(&mut self, ctx: &egui::Context) {
+        // An attached review handles cancellation before collecting a queued reply.
+        if !self.has_pr76_review() {
+            self.poll_pr76_run(ctx);
+        }
         let linked_review = self
             .read_only_project
             .as_ref()
@@ -262,7 +271,12 @@ impl ReadyAppState {
         }
         if self.background_runs.is_some() {
             self.background_action(Action::Poll {
-                attached: self.read_only_project.is_none() || linked_review,
+                // Reattaching also enables automatic submissions. Wait until a
+                // cancelled review worker has actually exited.
+                attached: !self.is_pr76_authoring()
+                    && !self.pr76_auto.busy()
+                    && self.pr76_run.is_none()
+                    && (self.read_only_project.is_none() || linked_review),
             });
         }
         if self.background_busy() {
@@ -447,6 +461,9 @@ impl ReadyAppState {
         })
     }
     pub(super) fn background_command_enabled(&self, command: &str) -> bool {
+        if self.is_pr76_authoring() && pr76_authoring::blocked_command(command) {
+            return false;
+        }
         !matches!(
             command,
             "run_panel.run_manual" | "run_panel.resume_workspace"
@@ -460,6 +477,7 @@ impl ReadyAppState {
     }
     pub(super) fn can_start_background_flow(&self) -> bool {
         self.read_only_project.is_none()
+            && !self.is_pr76_authoring()
             && !self.background_busy()
             && !self.flow_plan_draft_blocks_run_and_output()
     }
@@ -798,7 +816,9 @@ impl ReadyAppState {
             return;
         }
         self.close_read_only_project();
+        self.pr76_auto.pause();
         self.background_action(Action::BeginShutdown);
+        self.pr76_specs.remember_departure();
         self.pending_run_exit = Some(PendingRunExit {
             window_id,
             requested_at: std::time::Instant::now(),

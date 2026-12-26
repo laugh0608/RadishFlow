@@ -122,6 +122,7 @@ pub fn prepare_product_composition_save(
 
 pub(super) fn studio_save_support(plan: &FlowPlanConfiguration) -> FlowPlanSupport {
     match plan {
+        FlowPlanConfiguration::Pr76 { .. } => FlowPlanSupport::Pr76,
         FlowPlanConfiguration::SinglePhase(_) => FlowPlanSupport::SinglePhase,
         FlowPlanConfiguration::SinglePhaseRecycle(_) => FlowPlanSupport::SinglePhaseRecycle,
         FlowPlanConfiguration::EquationOriented(options)
@@ -168,12 +169,7 @@ fn prepare_plan_save(
         unreachable!("application input is editable");
     };
     let required_capabilities = project_v4::required_capabilities(inputs);
-    let prepared = project_v4::prepare_write_with_support(
-        path,
-        &project,
-        FileOverwritePolicy::Allow,
-        support,
-    )?;
+    let prepared = prepare_project_write(path, &project, support)?;
     let compatibility = flow_plan::prepared_compatibility(app, &prepared, &required_capabilities);
     Ok(PreparedFlowPlanSave {
         support,
@@ -184,7 +180,23 @@ fn prepare_plan_save(
     })
 }
 
+pub(super) fn prepare_project_write(
+    path: &Path,
+    project: &ProjectV4Read,
+    support: FlowPlanSupport,
+) -> RfResult<PreparedProjectV4Write> {
+    let prepared =
+        project_v4::prepare_write_with_support(path, project, FileOverwritePolicy::Allow, support)?;
+    if support == FlowPlanSupport::Pr76 {
+        pr76_edit::check_target(&prepared)?;
+    }
+    Ok(prepared)
+}
+
 impl PreparedFlowPlanSave {
+    pub fn contents_sha256(&self) -> String {
+        self.prepared.contents_sha256()
+    }
     pub fn support(&self) -> FlowPlanSupport {
         self.support
     }

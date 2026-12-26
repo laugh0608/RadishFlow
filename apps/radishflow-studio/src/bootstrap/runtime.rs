@@ -629,6 +629,42 @@ impl BootstrapSession {
                     ..Default::default()
                 });
             }
+            StudioBackgroundRunAction::EditPr76Specification {
+                access,
+                expected,
+                unit,
+                spec,
+            } => {
+                if access != crate::flow_actions::FlowEditAccess::Editable {
+                    return Err(rf_types::RfError::invalid_input(
+                        "Cannot change a read-only project",
+                    )
+                    .with_diagnostic_code("studio.pr76.not_editable"));
+                }
+                let changed = self.app_state.apply_pr76_specification(
+                    &expected,
+                    &unit,
+                    *spec,
+                    SystemTime::now(),
+                )?;
+                if changed {
+                    self.refresh_local_canvas_suggestions();
+                }
+                return Ok(crate::StudioBackgroundRunReply {
+                    changed,
+                    ..Default::default()
+                });
+            }
+            StudioBackgroundRunAction::EditPr76Basis { access, edit } => {
+                let changed = edit.commit(&mut self.app_state, access, SystemTime::now())?;
+                if changed {
+                    self.refresh_local_canvas_suggestions();
+                }
+                return Ok(crate::StudioBackgroundRunReply {
+                    changed,
+                    ..Default::default()
+                });
+            }
             StudioBackgroundRunAction::ConfigureMaterial {
                 expected,
                 access,
@@ -751,6 +787,8 @@ impl BootstrapSession {
             | StudioBackgroundRunAction::ConfigureFlowPlan { .. }
             | StudioBackgroundRunAction::FlowPlanDraft { .. }
             | StudioBackgroundRunAction::EditFlow { .. }
+            | StudioBackgroundRunAction::EditPr76Specification { .. }
+            | StudioBackgroundRunAction::EditPr76Basis { .. }
             | StudioBackgroundRunAction::Install(_)
             | StudioBackgroundRunAction::ConfigureMaterial { .. }
             | StudioBackgroundRunAction::RunMaterial { .. } => unreachable!(),
@@ -776,9 +814,20 @@ impl BootstrapSession {
         mut app_state: rf_ui::AppState,
     ) -> RfResult<Self> {
         let cache_root = PropertyPackageCacheRoot::temporary("studio-bootstrap")?;
+        // The shell's demonstration credentials have no component mapping to a PR76 project.
+        let empty;
+        let seed_flow = if matches!(
+            app_state.workspace.flow_plan.current(),
+            rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+        ) {
+            empty = rf_model::Flowsheet::new("Bootstrap");
+            &empty
+        } else {
+            &app_state.workspace.document.flowsheet
+        };
         let seeded_auth_cache = seed_sample_auth_cache(
             cache_root.path(),
-            &app_state.workspace.document.flowsheet,
+            seed_flow,
             BOOTSTRAP_MVP_PROPERTY_PACKAGE_ID,
             config.entitlement_seed,
         )?;
@@ -1183,7 +1232,9 @@ impl BootstrapSession {
         else {
             return Ok(None);
         };
-        let revision = self.app_state.delete_unit(&unit_id, SystemTime::now())?;
+        let revision = self
+            .app_state
+            .delete_unit_with_plan(&unit_id, SystemTime::now())?;
         self.refresh_local_canvas_suggestions();
         self.dispatch_automatic_run_after_canvas_write_if_needed()?;
         Ok(Some(revision))

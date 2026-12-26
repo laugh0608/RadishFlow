@@ -1,0 +1,880 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>四组分闪蒸 · RadishFlow Studio 工作台草稿 01</title>
+<style>
+:root {
+  --ink:#172e30; --muted:#5b6d73; --line:#d9e2e2; --rule:#e6eceb; --soft:#f6f9f8;
+  --tint:#e6f4ee; --green:#137858; --deep:#105d48; --blue:#2a6892; --bad:#b84029;
+  --left:clamp(224px,16.1vw,266px); --right:clamp(275px,20.4vw,335px);
+  font:13px/1.45 Inter,-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); font-variant-numeric:tabular-nums; background:white;
+}
+* { box-sizing:border-box }
+body,h1,h2,h3,p { margin:0 }
+body { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden }
+button,input,select { color:inherit; font:inherit; border:0; background:none; padding:0 }
+button,select,label:has(input[type=checkbox]) { cursor:pointer }
+button,.flex,.tab,.actions,label.flag { display:inline-flex; gap:7px; align-items:center; white-space:nowrap }
+button { min-height:29px; justify-content:center; border-radius:5px; padding:4px 8px }
+button:hover:not(:disabled) { background:#edf3f1; color:var(--deep) }
+button:disabled { cursor:default; opacity:.45 }
+button:focus-visible,input:focus-visible,select:focus-visible,[tabindex]:focus-visible { outline:2px solid #29a982; outline-offset:-2px }
+input[type=checkbox] { margin:0; accent-color:var(--green); height:14px; width:14px }
+input { min-width:0 }
+[hidden] { display:none!important }
+svg.icon { height:17px; width:17px; flex:none; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.tight { padding:4px 6px }
+.grow { flex:1 }
+.light { color:var(--muted) }
+.good { color:var(--deep) }
+.bad { color:var(--bad) }
+.small { font-size:12px }
+.bold { font-weight:600 }
+.line { width:1px; height:24px; background:var(--line); margin:0 6px; flex:none }
+.bar { display:flex; align-items:center; gap:6px; flex:none; border-bottom:1px solid var(--line); background:white }
+.primary,button.primary:hover:not(:disabled) { background:var(--green); color:white; font-weight:550; padding:6px 16px; border:1px solid #0001 }
+button.primary:hover:not(:disabled) { background:var(--deep) }
+.outline { background:white; border:1px solid #cad6d4; padding:6px 12px }
+.strip { height:46px; flex:none; padding:0 16px; color:#fff; background:#143738; border:0; gap:12px }
+.brand { gap:9px; font-size:17px; font-weight:650; letter-spacing:-.45px }
+.brand svg { height:27px; width:27px }
+.brand span { color:#b9d4cf; font-weight:400; margin-left:-4px }
+.strip .line { background:#ffffff32; height:18px }
+.project { color:#eef8f7; font-weight:500; gap:8px }
+.project .icon { color:#a6c6c1; width:16px }
+.strip button { color:#eef7f6 }
+.strip button:hover:not(:disabled) { background:#ffffff18; color:white }
+.strip .mode { font-size:12px; color:#cde7df; border:1px solid #ffffff32; padding:4px 10px }
+.strip .action { min-width:101px; height:30px; color:#103932; background:#a6ebcd; font-weight:600 }
+.strip .action:hover:not(:disabled) { background:#c7f9e2; color:#112e25 }
+.strip .action.pause { background:#f7e6c3; color:#5e420e }
+.strip .state { font-size:12px; color:#d0e6e0 }
+.strip .state.alarm { color:#ffbeac }
+#nav { padding:0 13px; gap:4px; min-height:39px; overflow-x:auto; scrollbar-width:none }
+#nav button { height:39px; border-radius:0; position:relative; padding:0 15px; color:#44595d; font-weight:500 }
+#nav button.on { color:var(--deep); font-weight:650 }
+#nav button.on:after { content:""; position:absolute; bottom:0; height:3px; background:var(--green); left:9px; right:9px; border-radius:2px 2px 0 0 }
+#nav .tag { color:#657575; font-size:12px; padding-right:6px }
+#tools { height:62px; gap:3px; padding:4px 14px; background:#f8faf9; overflow:auto; scrollbar-width:thin }
+#tools button { flex-direction:column; gap:3px; min-width:48px; padding:4px 8px; font-size:12px; color:#364e52; height:51px }
+#tools svg { width:20px; height:20px; stroke-width:1.65 }
+#tools .line { height:34px; margin:0 10px }
+#tools .on,button.active { color:var(--deep); background:var(--tint) }
+.flags { display:flex; gap:13px; align-items:center; padding:0 10px; font-size:12px; color:#415559; white-space:nowrap }
+.flags span { color:var(--muted) }
+#shell { display:flex; flex:1; min-height:0; position:relative }
+aside { display:flex; flex-direction:column; flex:none; background:white; min-height:0 }
+#tree { width:var(--left); border-right:1px solid var(--line); background:#fafcfb }
+#inspector { width:var(--right); border-left:1px solid var(--line) }
+.title { font-weight:600; font-size:13px; height:39px; padding:0 10px 0 15px; background:#f6f9f8 }
+.title button { color:var(--muted) }
+.title button svg { height:15px; width:15px }
+.find { display:flex; align-items:center; gap:7px; margin:12px 12px 9px; background:white; border:1px solid #d4dedd; border-radius:5px; padding:0 9px; height:31px; flex:none; color:#718381 }
+.find input { width:100%; height:100%; color:var(--ink); font-size:12px }
+.find:focus-within { border-color:var(--green) }
+.find input:focus { outline:none }
+#branches { overflow:auto; padding:0 9px 9px; flex:1; scrollbar-width:thin }
+#branches button { width:100%; justify-content:flex-start; min-height:30px; padding:5px 7px; gap:7px; font-size:13px; color:#354e50; text-align:left }
+#branches .root { font-weight:650; color:var(--ink) }
+#branches .root svg { color:var(--green) }
+#branches .node { font-weight:550; margin-top:3px }
+#branches .node svg:first-child { width:13px; height:13px; color:#6b7f7f }
+#branches .node svg:nth-child(2) { color:#527572 }
+#branches .count { font-size:11px; color:#718584; margin-left:auto }
+#branches .child { padding-left:30px; position:relative }
+#branches .child:before { content:""; position:absolute; left:13px; height:100%; border-left:1px solid #d9e3df }
+#branches .child svg { width:16px; height:16px; color:#547283 }
+#branches .child.on { background:#def1e9; font-weight:600; color:#0c644b }
+#branches .child.on svg { color:#167556 }
+#branches .child .sub { color:#667977; font-size:12px; margin-left:2px; font-weight:400 }
+#branches .child.on .sub { color:#0d654b }
+#branches .child .hot { color:#bf7323 }
+#branches .child .cool { color:var(--blue) }
+#branches .child .liquid { color:var(--green) }
+#pack { justify-content:flex-start; border-top:1px solid var(--line); border-radius:0; padding:13px 14px; text-align:left; gap:10px }
+#pack > svg:first-child { width:21px; height:21px }
+#pack strong { display:block; font-weight:600; font-size:12px }
+#pack small { color:var(--muted); font-size:11px }
+#middle { flex:1; min-width:0; display:flex; flex-direction:column }
+#docs { height:39px; background:#eef3f2; gap:0; overflow-x:auto; scrollbar-width:none }
+#docs button { color:#56706f; padding:0 13px; border-radius:0; border-right:1px solid var(--line); height:100%; font-size:12px; min-width:max-content }
+#docs button.on { color:var(--deep); background:white; font-weight:600; box-shadow:inset 0 2px var(--green) }
+#docs .right { padding-right:12px; color:#5c7373; font-size:12px; white-space:nowrap }
+#canvas { flex:1; position:relative; min-height:0; overflow:hidden; background:#fff; isolation:isolate }
+#canvas.grid { background-image:radial-gradient(#cedcdd .8px,transparent .9px); background-position:center; background-size:19px 19px }
+#diagram { width:100%; height:100%; display:block; touch-action:none; user-select:none }
+#diagram.pan { cursor:grab }
+#diagram.pan:active { cursor:grabbing }
+#diagram [data-obj] { cursor:pointer; outline:none }
+#diagram .obj:hover .frame,#diagram .obj:focus-visible .frame { stroke:#549c8a; stroke-dasharray:4 3 }
+#diagram .obj.selected .frame { stroke:#0b8d68; stroke-dasharray:none; fill:#e9faf0; fill-opacity:.48 }
+#diagram .wire:hover .tube,#diagram .wire.selected .tube,#diagram .wire:focus-visible .tube { stroke-width:4; stroke:#008860 }
+#diagram .wire:hover rect,#diagram .wire.selected rect { stroke:#008860; fill:#effbf6 }
+#diagram text { pointer-events:none }
+#diagram .machine { filter:drop-shadow(0 3px 2px #24454520) }
+#diagram .symbol-label { font-size:15px; font-weight:650; fill:#213b43 }
+#diagram .subtitle { font-size:13px; fill:#526d71 }
+#diagram .data { font-size:13.5px; fill:#2e4c56 }
+#diagram .data-unit { fill:#526969; font-size:12px }
+#diagram .stream-id { font-size:13px; font-weight:650 }
+#snapshot { position:absolute; top:15px; left:16px; font-size:12px; border-radius:5px; border:1px solid #d7e3e1; background:#fffffff5; padding:5px 9px; color:#496065; pointer-events:none }
+#snapshot.warn { background:#fffbef; color:#865219; border-color:#e8d4ae }
+#snapshot.bad { background:#fff4f1; color:var(--bad); border-color:#eabeb4 }
+#legend { position:absolute; left:16px; bottom:17px; gap:14px; font-size:12px; color:#50686d; pointer-events:none; background:#fffffff0; padding:3px 5px }
+#legend i { display:inline-block; vertical-align:middle; width:19px; height:3px; border-radius:3px; margin-right:5px }
+#zoom { position:absolute; bottom:13px; right:14px; background:white; border-radius:6px; box-shadow:0 1px 4px #1737380c; border:1px solid var(--line); gap:0; padding:2px; color:#445f61 }
+#zoom button { min-height:26px; padding:2px 6px }
+#zoom .line { height:15px; margin:0 3px }
+#zoom .icon { width:15px }
+#zoom output { min-width:46px; text-align:center; font-size:12px }
+#dock { border-top:1px solid #ccd9d7; flex:none; min-height:36px; overflow:hidden; background:white }
+.tabs { padding:0 10px; height:36px; gap:3px; background:#f7f9f9 }
+.tabs button { min-height:35px; padding:0 12px; border-radius:0; color:#506669; font-size:12.5px }
+.tabs .on { color:var(--deep); box-shadow:inset 0 -2px var(--green); font-weight:600 }
+.tabs svg.icon { width:16px; height:16px }
+.tabs .counter { padding:0 6px; background:#e7eeeb; font-size:11px; border-radius:8px }
+.tabs .counter.bad { background:#f9e4dc }
+#dockbody { overflow:auto; scrollbar-width:thin }
+#dockbody.palette { padding:9px 12px; display:flex; gap:6px; align-items:center }
+.model { flex:1; flex-direction:column; gap:2px; color:#3f565d; min-width:62px; max-width:100px; font-size:12px }
+.model svg { height:40px; width:56px }
+.model:hover { box-shadow:inset 0 0 0 1px #badacc }
+#dockbody.sheet { height:195px }
+#dockbody.notes { min-height:100px; max-height:175px }
+#inspect { overflow:auto; flex:1; scrollbar-width:thin }
+.identity { display:flex; align-items:center; padding:18px 15px 15px; gap:12px }
+.identity .pic { width:46px; height:46px; border-radius:9px; background:var(--soft); display:grid; place-items:center }
+.identity svg { width:37px; height:37px }
+.identity h1 { font-size:17px; letter-spacing:.1px }
+.identity .light { font-size:12px; margin-top:2px }
+#inspect .tabs { background:white; height:37px; gap:6px }
+#inspect .tabs button { flex:1; font-size:13px; height:37px }
+.section { padding:15px 16px; border-bottom:1px solid var(--rule) }
+h3 { font-size:13px; font-weight:650; display:flex; align-items:center; gap:6px; margin-bottom:12px }
+.detailRow { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 0; font-size:12.5px }
+.detailRow > :first-child { color:var(--muted) }
+.detailRow b { font-weight:500 }
+label.field { display:block; color:#3b5055; margin:12px 0 6px; font-size:12px; font-weight:500 }
+.control { display:flex; align-items:center; height:34px; width:100%; flex:none; border:1px solid #c7d4d3; border-radius:5px; overflow:hidden; background:white; gap:8px; padding:0 10px }
+.control:focus-within { border-color:var(--green); box-shadow:0 0 0 2px #b9e4d358 }
+.control input { flex:1; outline:none; font-size:14px }
+.control input:focus-visible { outline:none }
+.control span { min-width:43px; padding:0 0 0 10px; text-align:center; border-left:1px solid var(--line); color:var(--muted); font-size:12px }
+.presets { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:9px 0 12px; font-size:12px; color:var(--muted) }
+.presets button { padding:2px 9px; min-height:24px; border:1px solid var(--line) }
+.presets button.on { color:var(--deep); background:var(--tint); border-color:#a1d4be }
+.formButtons { display:flex; align-items:center; gap:8px; margin-top:14px }
+.formButtons button { flex:1 }
+.formButtons .primary { flex:1.7 }
+.conn { padding:7px 0; font-size:12px; width:100%; justify-content:flex-start; color:#506669 }
+.conn strong { font-weight:550; color:var(--blue) }
+.conn .icon { width:15px }
+#extend { margin:12px 15px; color:var(--deep); border-color:#c7d9d4 }
+#summary { min-height:27px; padding:0 13px; border-top:1px solid #ccdad6; border-bottom:0; background:#f2f6f5; font-size:12px; color:#496160; gap:12px; white-space:nowrap; overflow:hidden }
+#summary .line { height:13px; margin:0 1px }
+#summary .icon { width:14px; height:14px }
+#summary button { min-height:24px; padding:1px 3px }
+table { width:100%; border-collapse:separate; border-spacing:0; text-align:right; font-size:12px; white-space:nowrap; color:#2b444a }
+td,th { padding:6px 12px; border-right:1px solid var(--rule); border-bottom:1px solid var(--rule) }
+th { font-weight:550; color:#52666e; background:#f5f8f7; position:sticky; top:0; z-index:1 }
+td:first-child,th:first-child { text-align:left }
+td button { min-height:18px; padding:0; color:#236481 }
+tbody tr.on { background:var(--tint) }
+tbody tr[data-obj]:hover { background:#eef7f4; cursor:pointer }
+.note { display:flex; align-items:center; gap:9px; padding:12px 16px; border-bottom:1px solid var(--line); font-size:12px }
+.note b { display:block; font-size:13px; margin-bottom:3px }
+.note.error { background:#fff6f3; color:#93351f }
+.note button { margin-left:auto }
+dialog { max-width:min(95vw,900px); width:780px; padding:0; color:var(--ink); box-shadow:0 24px 80px #15322d38; border:1px solid var(--line); border-radius:10px; max-height:88vh; scrollbar-width:thin }
+dialog::backdrop { background:#16313444 }
+dialog .title { height:48px; font-size:15px; position:sticky; top:0; z-index:2; background:#f5f8f7 }
+dialog .title .icon { width:19px; height:19px }
+dialog .section { padding:20px 24px }
+dialog .section h3 { font-size:14px }
+dialog .cols { display:grid; grid-template-columns:1fr 1fr; gap:28px }
+dialog .actions { width:100%; justify-content:flex-end; padding:13px 22px; gap:8px; background:#fafcfb; border-top:1px solid var(--rule); flex-wrap:wrap }
+dialog .actions .light { margin-right:auto }
+dialog .section p { margin:6px 0 11px; color:#536663; line-height:1.7 }
+dialog .item { display:flex; width:100%; padding:13px 12px; align-items:center; text-align:left; justify-content:flex-start; gap:15px; white-space:normal }
+dialog .item b { display:block; font-size:14px; padding-bottom:3px }
+dialog .item .icon { width:22px; height:22px; color:var(--deep) }
+dialog .wide { overflow:auto; border:1px solid var(--line); border-radius:6px; margin-top:12px }
+dialog .link { color:var(--deep); font-weight:550 }
+dialog .wide th { position:static }
+dialog.narrow { width:500px }
+dialog.results { width:900px }
+#snack { position:fixed; left:50%; bottom:44px; transform:translateX(-50%); padding:10px 17px; background:#1a3a39; color:white; border-radius:6px; z-index:4; max-width:92vw; box-shadow:0 5px 12px #1233 }
+/* Keep the zoom control out of the product labels when vertical room is tight. */
+#canvas { container-type:size }
+@container (min-aspect-ratio: 185/100) {
+  #zoom { left:50%; right:auto; transform:translateX(-50%) }
+}
+@container (max-width:660px) { #legend { display:none } }
+#middle.page #canvas,#middle.page #dock,#shell:has(.page) #inspector { display:none }
+#middle.page #panel { flex:1; width:100%; min-width:0; max-width:none; max-height:none; position:relative; inset:auto; margin:0; box-shadow:none; border:0; border-radius:0; overflow:auto }
+#middle.page #panel .title { position:absolute; height:1px; width:1px; overflow:hidden; clip-path:inset(50%); padding:0 }
+#middle.page #panel .title button { display:none }
+#middle.page #panel .section { padding:20px 26px }
+#middle.page #panel .cols { gap:36px }
+#middle.page #panel .cols .section { padding-inline:0 }
+#middle.page #panel h3 { color:var(--deep); margin-bottom:14px }
+#middle.page #panel .detailRow { padding-block:8px; border-bottom:1px solid #eff3f1 }
+#middle.page #panel .actions { white-space:normal }
+#middle.page #panel .preview { display:flex; align-items:center; gap:12px; padding:0 0 18px; border-bottom:1px solid var(--line); margin-bottom:20px }
+#middle.page #panel .preview svg { width:60px; height:60px }
+#middle.page #panel .preview b { font-size:16px }
+#middle.page #panel .control { max-width:360px }
+#middle.page #panel .wide :is(th,td) { padding:9px 12px; font-size:13px }
+.split { height:16px; margin:24px 0 15px; background:#148575; border-radius:4px; overflow:hidden }
+.split div { height:100%; background:#367cb2; border-right:2px solid white }
+#middle.page #panel .share { display:flex; justify-content:space-between; font-size:13px; gap:8px; flex-wrap:wrap }
+@media(max-width:1240px) {
+  :root { --left:212px; --right:264px }
+  #tools .line { margin:0 4px }
+  #tools button { padding:3px 5px; min-width:42px }
+  .flags { gap:8px; padding:0 4px }
+  #tools .flags span,.low { display:none }
+  .strip { gap:7px }
+  #nav button { padding:0 12px }
+  .section { padding:12px }
+}
+@media(max-width:1080px) {
+  #tree { position:absolute; z-index:2; height:100%; box-shadow:5px 0 18px #1039281a }
+  #tools button { min-width:39px }
+  .strip .divider,.project small,#docs .right { display:none }
+  #nav button { padding:0 9px }
+  .tabs button { padding:0 9px }
+}
+@media(max-height:780px) {
+  #tools { height:53px; padding:1px 12px }
+  #tools button { gap:1px; height:45px }
+  #dockbody.palette { padding:2px 9px }
+  .model svg { height:31px }
+  #dockbody.sheet { height:158px }
+  #dockbody.sheet :is(td,th) { padding-block:3px }
+  .identity { padding:9px 14px }
+  #branches button { min-height:26px; padding-block:3px }
+  .section { padding:11px 14px }
+  #docs { height:34px }
+  #legend { bottom:8px }
+  #snapshot { top:7px }
+}
+@media(max-width:850px) {
+  #inspector { position:absolute; right:0; z-index:2; height:100%; box-shadow:-4px 0 15px #10392813 }
+  #nav .tag,.project,.strip .line,.brand span,#tools .flags,#tools .soft,#summary .optional { display:none }
+  .strip { padding:0 8px; gap:4px }
+  .strip .mode { font-size:11px; padding:3px 5px }
+  .strip .action { min-width:78px; padding:3px 5px }
+  #legend { display:none }
+  dialog .cols { grid-template-columns:1fr; gap:14px }
+  #middle.page #panel .cols { gap:6px }
+  #tools { scrollbar-width:none }
+}
+@media(max-width:590px) {
+  #nav button { padding:0 10px }
+  .brand { font-size:0; gap:0 }
+  .strip .state,#docs .extra,#summary .line,#summary .minor { display:none }
+  .tabs { padding:0 4px }
+  .tabs button { padding:0 6px; gap:4px }
+  #dockbody.palette { gap:1px }
+  #dockbody.sheet { height:158px }
+  #summary { padding:0 6px; gap:5px; font-size:11px }
+  .note { padding:9px; flex-wrap:wrap }
+  dialog .section { padding:13px }
+}
+</style>
+</head>
+<body>
+<header class="bar strip">
+  <div class="brand flex"><svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round" stroke-width="4.1"><path d="M5 25V9q0-4 4-4h11a6 6 0 0 1 0 12h-8" stroke="#dcfff1"/><path d="M13 12h2.5M14 18l9 9h4" stroke="#64d6a8"/></svg>RadishFlow <span>Studio</span></div>
+  <span class="line"></span><div class="project flex" id="file"></div><span class="grow"></span>
+  <button id="scene" class="mode" data-do="scene"></button><span class="line divider"></span>
+  <span id="state" class="state flex" aria-live="polite"></span>
+  <button id="run" class="action" data-do="run"></button>
+  <button id="help" class="tight" data-do="help" title="评审说明" aria-label="评审说明"></button>
+</header>
+<nav id="nav" class="bar" aria-label="主导航"></nav>
+<div id="tools" class="bar" role="toolbar" aria-label="流程图工具"></div>
+<main id="shell">
+  <aside id="tree" aria-label="工程浏览器">
+    <div class="bar title">工程浏览器<span class="grow"></span><button data-do="tree" title="收起工程树" aria-label="收起工程树" class="tight" id="hideTree"></button></div>
+    <label class="find" id="find"><input type="search" id="query" aria-label="查找设备或流股" placeholder="查找设备或流股"></label>
+    <div id="branches"></div><button id="pack" data-do="package"></button>
+  </aside>
+  <section id="middle" aria-label="流程图工作区">
+    <div id="docs" class="bar"></div>
+    <div id="canvas" class="grid">
+      <svg id="diagram" role="group" aria-label="进料、加热、节流和闪蒸" viewBox="0 0 940 460"></svg>
+      <div id="snapshot" class="flex"></div>
+      <div id="legend" class="flex"><span><i style="background:#577487"></i>物料</span><span><i style="background:#367cb2"></i>气相</span><span><i style="background:#118676"></i>液相</span></div>
+      <div id="zoom" class="flex"></div>
+    </div>
+    <section id="dock" aria-label="模型与数据"><div id="docktabs" class="bar tabs"></div><div id="dockbody"></div></section>
+  </section>
+  <aside id="inspector" aria-label="属性检查器">
+    <div class="bar title">属性检查器<span class="grow"></span><button id="hideInspector" data-do="inspector" title="收起属性" aria-label="收起属性" class="tight"></button></div>
+    <div id="inspect"></div>
+    <button class="outline" id="extend" data-do="detail"></button>
+  </aside>
+</main>
+<footer class="bar" id="summary"></footer>
+<dialog id="panel" aria-labelledby="panelTitle"></dialog>
+<div id="snack" hidden role="status"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <linearGradient id="steel">
+    <stop stop-color="#96b2bf"/><stop offset=".14" stop-color="#c7dbe4"/><stop offset=".36" stop-color="#f3fbff"/>
+    <stop offset=".65" stop-color="#e1eff5"/><stop offset="1" stop-color="#86a3b2"/>
+  </linearGradient>
+  <linearGradient id="liquid">
+    <stop stop-color="#4baba9"/><stop offset=".3" stop-color="#a9e5dc"/><stop offset=".7" stop-color="#74cbc4"/><stop offset="1" stop-color="#278f94"/>
+  </linearGradient>
+  <linearGradient id="heat" x1="0" y1="0" x2=".4" y2="1">
+    <stop stop-color="#fffdf5"/><stop offset=".55" stop-color="#ffebc6"/><stop offset="1" stop-color="#f4bb6a"/>
+  </linearGradient>
+  <linearGradient id="metal" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#fbffff"/><stop offset=".42" stop-color="#d9e9f0"/><stop offset="1" stop-color="#7894a4"/>
+  </linearGradient>
+  <g id="feedArt" stroke="#246f65" stroke-linejoin="round" stroke-width="2">
+    <path d="M-29-20H5L28 0 5 20H-29l8-20Z" fill="#d7f2ea"/>
+    <path d="M-11 0H9m-8-8 8 8-8 8" stroke-width="3" fill="none"/>
+  </g>
+  <g id="heaterArt" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M-48-6h96V6h-96z" fill="url(#metal)" stroke="#6b7f84" stroke-width="1.6"/>
+    <circle r="40" fill="url(#heat)" stroke="#945626" stroke-width="2.3"/>
+    <circle r="34" fill="#fffdfa" stroke="#db9148" stroke-width="1.6"/>
+    <path d="M-32 0h9l7-15L-6 15 5-15 15 15 22 0h10" fill="none" stroke="#cc611f" stroke-width="3.7"/>
+    <path d="M-24-23Q0-43 24-23" fill="none" stroke="#fff" stroke-width="2.2"/>
+  </g>
+  <g id="valveArt" fill="url(#metal)" stroke="#38596f" stroke-linejoin="round" stroke-width="2">
+    <path d="M0 0v-27M-6-27H6M-15-34h30v7h-30z" fill="#628095"/>
+    <path d="M-36-20 36 20V-20L-36 20Z"/>
+    <circle r="6" fill="#f4f9fa"/>
+    <path d="M-40-21h5v42h-5zM35-21h5v42h-5z"/>
+  </g>
+  <g id="flashArt" stroke="#415e6c" stroke-width="1.9" stroke-linejoin="round">
+    <path d="M-7-101H7v202H-7zM-49-6H0V6h-49zM-24 68v34h-7v-34M24 68v34h7v-34M-36 102h16m40 0h16" fill="url(#steel)"/>
+    <path d="M-36-62C-36-97 36-97 36-62V62C36 97-36 97-36 62Z" fill="url(#steel)"/>
+    <path d="M-35 22c22 4 43-7 70 1V62c0 33-70 33-70 0Z" fill="url(#liquid)" stroke="none"/>
+    <path d="M-35 22c22 4 43-7 70 1" fill="none" stroke="#298f8d"/>
+    <path d="M-36-61h72M-36 61h72" fill="none" stroke-width="1.1"/>
+    <path d="M-32-42H32M-32-37H32" stroke="#6a909b" stroke-width="2" stroke-dasharray="3 2"/>
+    <path d="M-19-55v106" stroke="white" stroke-opacity=".6" stroke-width="4" stroke-linecap="round"/>
+    <path d="M-35 0h24v8" fill="none" stroke="#708997" stroke-width="3"/>
+    <g fill="#eaffff" stroke="#479e9d" stroke-width="1"><circle cx="12" cy="32" r="3.5"/><circle cx="4" cy="44" r="2.4"/><circle cx="-8" cy="35" r="2"/><circle cx="18" cy="50" r="2"/></g>
+  </g>
+  <g id="mixerArt" fill="url(#steel)" stroke="#3e6476" stroke-width="2.4" stroke-linejoin="round">
+    <path d="M-42-24h16v-10L28-7v7h15v5H28v4l-54 26V24h-16M-26-24v48" fill="none"/>
+    <path d="M-26-34 29-7V8L-26 35Z"/>
+  </g>
+  <g id="coolerArt">
+    <circle r="39" stroke="#35749b" stroke-width="2.5" fill="#e2f5ff"/>
+    <path d="M-28 0h56M-14-24l28 48m-28 0 28-48M-18-8l-6 8 6 8M18-8l6 8-6 8M-16-13l5-7 9-1M16 13l-5 7-9 1M-16 13l5 7 9 1M16-13l-5-7-9-1" fill="none" stroke="#247caa" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+  <g id="pumpArt" stroke="#3d6172" stroke-width="2.3" stroke-linejoin="round">
+    <path d="M-24 14-35 37H31L22 12M-43-4h14v9h-14" fill="#a3bbc4"/>
+    <path d="M0-32h38v13H25A32 32 0 1 1 0-32Z" fill="url(#steel)"/>
+    <circle r="17" fill="#c8dce1"/><path d="M-8-11 11 0-8 11Z" fill="#577a8d"/>
+  </g>
+</defs>
+</svg>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const paths={
+  flash:'M8 6a4 3 0 0 1 8 0v12a4 3 0 0 1-8 0ZM8 9h8m-8 6h8M4 12h4m4-9V1m0 20v2',
+  file:'M6 2h8l5 5v15H5V2zM14 2v6h5M8 13h8m-8 4h6',
+  home:'M3 10 12 3l9 7v11h-7v-7h-4v7H3Z', lab:'M9 3h6M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M7 14h10',
+  flow:'M3 3h7v6H3zM14 15h7v6h-7zM6 9v9h8M10 6h8v5m-3-3 3 3 3-3',
+  run:'M5 3v18l15-9Z', pause:'M6 4h4v16H6zM14 4h4v16h-4z', stop:'M6 6h12v12H6Z',
+  unit:'M7 7a5 4 0 0 1 10 0v10a5 4 0 0 1-10 0ZM7 8h10M7 16h10M3 12h4M17 9h4M8 20v2m8-2v2',
+  chart:'M3 4v17h18M7 16v-5m5 5V5m5 11V8', table:'M3 4h18v16H3zM3 9h18M3 14h18M10 9v11',
+  down:'m6 9 6 6 6-6', next:'m9 6 6 6-6 6', up:'m6 15 6-6 6 6', plus:'M4 12h16M12 4v16', minus:'M4 12h16',
+  check:'m5 12 5 5L20 6', ok:'M22 12A10 10 0 1 1 12 2a10 10 0 0 1 10 10M7 12l3 3 7-7',
+  time:'M22 12A10 10 0 1 1 12 2a10 10 0 0 1 10 10M12 6v6l4 2',
+  search:'M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Zm-2 6 5 5',
+  left:'M3 4h18v16H3zM9 4v16',right:'M3 4h18v16H3zM15 4v16',
+  pointer:'m4 3 6 18 3-7 7-3Z',hand:'M7 12V6a1.5 1.5 0 0 1 3 0V4a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1 3 0v6q0 7-6 7h-1q-3 0-5-3l-4-6q-1-3 2-2l2 2Zm3-6v5m3-5v5m3-3v4',
+  grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  fit:'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6M8 8h8v8H8z',
+  undo:'m8 5-5 5 5 5M3 10h11q6 0 6 6v3',redo:'m16 5 5 5-5 5m5-5H10q-6 0-6 6v3',
+  box:'m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10M7 5l9 5',
+  heater:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM3 12h4l2-4 4 8 3-7 2 3h3',
+  valve:'M3 8l18 12V8L3 20ZM12 14V4M8 4h8',feed:'M3 6h11l7 6-7 6H3l3-6Z',
+  stream:'M2 12h19m-6-6 6 6-6 6',folder:'M2 5h7l2 2h11v13H2ZM2 10h20',
+  warn:'M10 4q2-3 4 0l8 15q1 2-2 2H4q-3 0-2-2ZM12 9v5m0 3v.2',close:'m5 5 14 14M5 19 19 5',
+  help:'M22 12A10 10 0 1 1 12 2a10 10 0 0 1 10 10M9 9a3 3 0 1 1 4 3q-1 0-1 2m0 3v.1',
+  link:'M14 10a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l3-3M10 14a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-3 3',
+  pulse:'M2 12h5l3-9 4 18 3-9h5',detail:'M13 4H4v16h16v-9M15 3h6v6m0-6L11 13',save:'M3 3h14l4 4v14H3ZM7 3v6h9V3M7 21v-8h10v8',
+  sliders:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4h4v4H7zm6 6h4v4h-4zm-6 6h4v4H7z',
+  pin:'M7 3h10l-1 7 4 5H4l4-5ZM12 15v7',stack:'m12 3 10 5-10 5L2 8Zm-10 9 10 5 10-5M2 16l10 5 10-5',
+  eye:'M2 12q10-16 20 0-10 16-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  dots:'M5 12h.5m6 0h.5m6 0h.5'
+};
+const icon=(key,cl='')=>`<svg class="icon ${cl}" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}"/></svg>`;
+const btn=(cmd,label='',glyph='',cl='',extra='')=>`<button data-do="${cmd}" class="${cl}" ${extra}>${glyph?icon(glyph):''}${label}</button>`;
+const tiny=(cmd,glyph,title)=>btn(cmd,'',glyph,'tight',`title="${title}" aria-label="${title}"`);
+const pipe='<span class="line"></span>', space='<span class="grow"></span>';
+const art=(type)=>`<svg aria-hidden="true" viewBox="-55 -50 110 100"><use href="#${type}Art" transform="scale(${type==='flash'?.47:1})"/></svg>`;
+const objects=[
+  ['F-101','原料进料','feed'],['E-101','加热器','heater'],['VLV-101','节流阀','valve'],['V-101','闪蒸罐','flash'],
+  ['S-01','进料','stream'],['S-02','加热出口','stream'],['S-03','节流出口','stream'],['S-04','气相产品','stream'],['S-05','液相产品','stream']
+];
+const ports=[[-1,0],[0,1],[1,2],[2,3,4]];
+const metrics=['温度','压力','摩尔流量'],units=['K','kPa','mol/s'];
+// Frozen responses from the public, synthetic CLI v17 example. No solver runs in this page.
+const samples={"35":[[330.0,5000.0,10.0,[0.22,0.18,0.25,0.35],-12099.581481437182],[354.3824819635605,5000.0,10.0,[0.22,0.18,0.25,0.35],-8599.581481437344],[331.2513948162725,2000.0,10.0,[0.22,0.18,0.25,0.35],-8599.581481437468],[331.2513948162699,2000.0,4.878461307962516,[0.403950575405393,0.2666543705940061,0.2167263289559113,0.11266872504468961],419.6025869835951],[331.2513948162699,2000.0,5.121538692037484,[0.04478004782276804,0.09745840077983943,0.2816944431201559,0.5760671082772367],-17190.698946895995]],"40":[[330.0,5000.0,10.0,[0.22,0.18,0.25,0.35],-12099.581481437182],[357.57781718855733,5000.0,10.0,[0.22,0.18,0.25,0.35],-8099.581481439135],[333.7801514325776,2000.0,10.0,[0.22,0.18,0.25,0.35],-8099.5814814392725],[333.7801514325787,2000.0,5.071318366117444,[0.39184365049307696,0.26351055002711643,0.22296701765151056,0.12167878182829608],543.4294526308922],[333.7801514325787,2000.0,4.928681633882556,[0.04318317035224968,0.0940726430358888,0.27781532061887887,0.5849288659929827],-16992.722354483172]],"30":[[330.0,5000.0,10.0,[0.22,0.18,0.25,0.35],-12099.581481437182],[351.1131989736502,5000.0,10.0,[0.22,0.18,0.25,0.35],-9099.58148143487],[328.6471246005554,2000.0,10.0,[0.22,0.18,0.25,0.35],-9099.581481432971],[328.64712460055534,2000.0,4.688716585066651,[0.4165581322979301,0.2695025996450268,0.2099671863759436,0.10397208168109956],294.62314905506696],[328.64712460055534,2000.0,5.311283414933349,[0.04648160475793504,0.10098852752193348,0.28534033161518857,0.567189536104943],-17392.63602464115]]};
+let selected=1,tab=0,dock='palette',previousDock='palette',mode='review',duty=35,last=35,draft='35',broken=false;
+let sides=[innerWidth>1080,innerWidth>850],flags=[true,true,true],zoom=1,dx=0,dy=0,tool='select',drag=null;
+let past=[],future=[],timer=0,sequence=0,toastTimer=0,groups=[true,true,true],dialogKind='',runNumber=0;
+const active=()=>mode==='ready'&&!broken&&last===duty;
+const sample=()=>samples[last];
+const changed=()=>draft.trim()===''||Number(draft)!==duty;
+const allowed=()=>['30','35','40'].includes(String(Number(draft)))&&/^\d+(\.\d+)?$/.test(draft.trim());
+const modeText=()=>({review:'查阅中',ready:'自动',busy:'计算中',paused:'已暂停',error:'缺少参数',cancel:'正在取消'})[mode];
+function resultText(){
+  if(active())return '当前结果';
+  if(broken)return '未开始计算 · 上次结果';
+  if(mode==='busy')return '重算中 · 上次结果';
+  if(last!==duty)return '结果已过期';
+  return '上次结果';
+}
+const precision=[2,0,4];
+const num=(s,i)=>s[i].toFixed(precision[i]);
+function badge(){
+  return `${icon(active()?'ok':broken?'warn':'time')}${resultText()} · ${last} kW`;
+}
+function notify(message){
+  clearTimeout(toastTimer);$('snack').textContent=message;$('snack').hidden=false;
+  toastTimer=setTimeout(()=>$('snack').hidden=true,3200);
+}
+function stream(i,path,x,y,endX,endY,lead){
+  const color=['#567486','#567486','#567486','#337cb2','#128675'][i];
+  const s=sample()[i],id=i+4;
+  const rows=metrics.map((m,k)=>k).filter(k=>flags[k]);
+  const height=rows.length*19+6;
+  const ty=i===4?y+17:y-17-height;
+  const datum=rows.map((k,r)=>`<text x="${x+7}" y="${ty+16+19*r}" text-anchor="end" font-weight="550" class="data">${num(s,k)}</text>
+    <text x="${x+13}" y="${ty+16+19*r}" class="data-unit">${units[k]}</text>`).join('');
+  return `<g data-obj="${id}" class="wire ${id===selected?'selected':''}" tabindex="0" role="button" aria-label="${objects[id].slice(0,2).join(' ')}">
+    <path d="${path}" fill="none" stroke="transparent" stroke-width="22"/>
+    <path d="${path}" class="tube" fill="none" stroke="${color}" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M${endX} ${endY}l-10-5v10Z" fill="${color}"/>
+    <path d="M${x} ${y}V${lead}" fill="none" stroke="${color}" opacity=".68" stroke-width="1.1"/>
+    <rect x="${x-28}" y="${y-11}" width="56" height="22" rx="4" fill="white" stroke="${color}"/>
+    <text class="stream-id" text-anchor="middle" fill="${color}" x="${x}" y="${y+4.6}">${objects[id][0]}</text>
+    ${rows.length?`<rect x="${x-53}" y="${ty}" width="106" height="${height}" rx="5" fill="#fffffff5" stroke="#d6e2e4"/>${datum}`:''}</g>`;
+}
+function equipment(i,x,y,r,h,offset){
+  const [code,name,type]=objects[i],on=i===selected;
+  const handles=on?[-r,r].flatMap(a=>[-h,h].map(b=>`<rect x="${a-3.2}" y="${b-3.2}" width="6.4" height="6.4" rx="1" fill="white" stroke="#008964" stroke-width="1.6"/>`)).join(''):'';
+  return `<g class="obj ${on?'selected':''}" data-obj="${i}" tabindex="0" role="button" aria-label="${code} ${name}" transform="translate(${x} ${y})">
+    <rect class="frame" x="${-r}" y="${-h}" width="${2*r}" height="${2*h}" stroke-width="1.7" rx="4" fill="transparent" stroke="transparent"/>
+    <use class="machine" href="#${type}Art"/>${handles}
+    <g text-anchor="middle" transform="translate(${i===3?94:0} ${offset})"><text class="symbol-label">${code}</text>
+    <text class="subtitle" y="19">${name}</text>${i===1?`<text y="40" font-size="14" fill="#a2551e" font-weight="600">${duty.toFixed(1)} kW</text>`:''}</g>
+  </g>`;
+}
+function diagram(){
+  $('diagram').innerHTML=`<g id="plot">
+    ${stream(0,'M90 226H214',152,176,214,226,226)}
+    ${stream(1,'M310 226H433',371,176,433,226,226)}
+    ${stream(2,'M513 226H609',562,176,609,226,226)}
+    ${stream(3,'M658 126V115Q658 106 667 106H903',807,106,903,106,106)}
+    ${stream(4,'M658 326V345Q658 354 667 354H903',807,354,903,354,354)}
+    <text x="900" y="132" text-anchor="end" fill="#2e709d" font-size="14" font-weight="600">气相产品</text>
+    <text x="900" y="337" text-anchor="end" fill="#0e7968" font-size="14" font-weight="600">液相产品</text>
+    ${equipment(0,62,226,35,27,80)}
+    ${equipment(1,262,226,53,52,80)}
+    ${equipment(2,473,226,45,40,80)}
+    ${equipment(3,658,226,48,109,0)}
+  </g>`;
+  $('snapshot').innerHTML=badge();
+  $('snapshot').className='flex '+(broken?'bad':last!==duty?'warn':'');
+  $('diagram').classList.toggle('pan',tool==='pan');
+  $('zoom').innerHTML=tiny('minus','minus','缩小')+'<output id="scale"></output>'+tiny('plus','plus','放大')+pipe+tiny('fit','fit','适合窗口');
+  transform();
+}
+function transform(){
+  $('plot').setAttribute('transform',`translate(${470+dx} ${230+dy}) scale(${zoom}) translate(-470 -230)`);
+  $('scale').textContent=Math.round(zoom*100)+'%';
+}
+function magnify(factor){
+  zoom=Math.max(.65,Math.min(2.7,zoom*factor));transform();
+}
+function chrome(){
+  $('file').innerHTML=icon('file')+'四组分闪蒸 <small>·&nbsp; PR76</small>';
+  $('scene').innerHTML=icon('sliders')+'演示情景'+icon('down');
+  $('help').innerHTML=icon('help');
+  $('state').innerHTML=icon(broken?'warn':mode==='review'?'eye':mode==='ready'?'ok':'pulse')+modeText();
+  $('state').classList.toggle('alarm',broken);
+  const running=['busy','ready'].includes(mode);
+  $('run').innerHTML=icon(running?'pause':'run')+(running?'暂停':mode==='cancel'?'取消中':'恢复自动');
+  $('run').classList.toggle('pause',running);
+  $('run').disabled=mode==='cancel';
+  $('nav').innerHTML=[['home','主页','home'],['package','物性','lab'],['equipment','设备','unit'],['canvas','流程图','flow'],['activity','流程运行','pulse'],['results','流程结果','chart']].map(([a,b,c])=>btn(a,b,c,a==='canvas'?'on':'')).join('')+space+'<span class="tag flex">'+icon('stack')+'交互草稿 01</span>';
+  const command=(cmd,label,glyph,code='')=>btn(cmd,label,glyph,code==='on'?'on':code==='soft'?'soft':'',code==='off'?'disabled':'');
+  $('tools').innerHTML=command('save','保存','save')+command('undo','撤销','undo',past.length?'':'off')+command('redo','重做','redo',future.length?'':'off')+pipe+
+    command('select','选择','pointer',tool==='select'?'on':'')+command('pan','平移','hand',tool==='pan'?'on':'')+command('fit','适应','fit')+command('grid','网格','grid',$('canvas').classList.contains('grid')?'on':'')+pipe+
+    command('models','模型库','box')+command('sheet','流股表','table')+command('notes','诊断','pulse')+pipe+
+    command('tree','工程树','left','soft')+command('inspector','属性','right','soft')+space+
+    `<div class="flags"><span>流股标注</span>${metrics.map((m,i)=>`<label class="flag"><input type="checkbox" data-flag="${i}" ${flags[i]?'checked':''}>${m}</label>`).join('')}</div>`;
+  $('tree').hidden=!sides[0];$('inspector').hidden=!sides[1];
+  $('hideTree').innerHTML=icon('left');$('hideInspector').innerHTML=icon('right');
+  $('docs').innerHTML=btn('canvas','主流程图','flow','on')+btn('sheet','流股数据','table','extra')+space+`<span class="right flex">${icon('box')}4 个单元　5 股物流</span>`;
+  $('summary').innerHTML=btn('package',broken?'物性包缺参':'PR76 · 合成包',broken?'warn':'lab',broken?'bad':'good')+pipe+
+    '<span>稳态</span>'+pipe+'<span class="minor">SI 单位制</span>'+pipe+
+    btn('notes',broken?'1 个问题':'无问题',broken?'warn':'ok',broken?'bad':'')+space+
+    '<span class="optional">四组分无回路样例</span>'+pipe+'<span class="flex">'+icon('stack')+'离线回放</span>';
+}
+function tree(){
+  const q=$('query').value.trim().toLowerCase();
+  const match=t=>t.toLowerCase().includes(q);
+  const node=(i)=>{
+    const [id,name,glyph]=objects[i];
+    if(!match(id+' '+name))return '';
+    const symbol=icon(glyph,i===1?'hot':i===7?'cool':i===8?'liquid':'');
+    return btn('obj'+i,symbol+id+`<span class="sub">${name}</span>`,'','child '+(i===selected?'on':''));
+  };
+  const group=(idx,title,glyph,body,n)=>!body?'':btn('group'+idx,icon(glyph)+title+`<span class="count">${n}</span>`,groups[idx]||q?'down':'next','node')+(groups[idx]||q?body:'');
+  $('branches').innerHTML=btn('canvas','四组分闪蒸','flow','root')+
+    group(0,'物性与组分','lab',match('PR76 物性与组分')?btn('package','PR76 物性包','box','child'):'',4)+
+    group(1,'单元操作','folder',[0,1,2,3].map(node).join(''),4)+
+    group(2,'物料流股','folder',[4,5,6,7,8].map(node).join(''),5)+
+    (q?'':btn('results','流程结果','chart','node'));
+  $('pack').innerHTML=icon(broken?'warn':'box',broken?'bad':'good')+`<span><strong>PR76 物性包</strong><small>${broken?'缺少二元交互参数':'4 个组分 · 6 对参数'}</small></span>`+space+icon('next');
+}
+const row=(a,b)=>`<div class="detailRow"><span>${a}</span><b>${b}</b></div>`;
+const section=(name,content)=>`<div class="section"><h3>${name}</h3>${content}</div>`;
+function connections(id){
+  const part=(s,label)=>s<0?'':btn('obj'+(s+4),label+space+`<strong>${objects[4+s][0]}</strong> ${objects[4+s][1]}`+icon('next'),'stream','conn');
+  return section('连接流股',ports[id].map((s,i)=>part(s,i===0?'入口':id!==3?'出口':i===1?'气相出口':'液相出口')).join(''));
+}
+function readStream(s){
+  return section(badge(),metrics.map((m,i)=>row(m,num(s,i)+' '+units[i])).join('')+row('摩尔焓',(s[4]/1000).toFixed(3)+' kJ/mol'))+
+    section('摩尔分率',s[3].map((x,i)=>row('组分 '+('ABCD'[i]),x.toFixed(5))).join(''));
+}
+function editor(prefix){
+  return `<label class="field" for="${prefix}Duty">热负荷</label>
+    <div class="control"><input id="${prefix}Duty" maxlength="8" inputmode="decimal" autocomplete="off" aria-label="热负荷 kW" data-duty><span>kW</span></div>
+    <div class="presets">样例 ${[30,35,40].map(k=>btn('k'+k,k+'','',Number(draft)===k?'on':'')).join('')}</div>
+    <div class="small light" data-msg></div>
+    <div class="formButtons">${btn('discard','还原','','outline')+btn('apply','应用','check','primary')}</div>`;
+}
+function syncInput(){
+  document.querySelectorAll('[data-duty]').forEach(el=>{if(el.value!==draft)el.value=draft;});
+  document.querySelectorAll('[data-msg]').forEach(el=>{
+    el.className='small '+(!allowed()?'bad':changed()?'good':'light');
+    el.textContent=!allowed()?'仅有 30、35、40 kW 三组回放数据':changed()?'未应用 · 工程值 '+duty+' kW':'已应用 '+duty+' kW';
+  });
+  document.querySelectorAll('.presets button').forEach(b=>b.classList.toggle('on',Number(b.textContent)===Number(draft)));
+  document.querySelectorAll('[data-do="apply"]').forEach(b=>b.disabled=!allowed()||(!changed()&&mode!=='review')||mode==='cancel');
+  document.querySelectorAll('[data-do="discard"]').forEach(b=>b.disabled=!changed());
+}
+function inspect(){
+  const [id,name,glyph]=objects[selected];
+  let content='';
+  const tabs=selected<4?['参数','连接','结果']:['流股数据','上下游'];
+  if(selected>=4) {
+    const links=[[0,1],[1,2],[2,3],[3],[3]][selected-4];
+    content=tab?section('关联单元',links.map(i=>btn('obj'+i,objects[i][0]+' '+objects[i][1],objects[i][2],'conn')).join('')):readStream(sample()[selected-4]);
+  } else if(tab===2)content=readStream(sample()[ports[selected][1]]);
+  else if(tab===1)content=connections(selected);
+  else {
+    const details=[
+      row('温度','330 K')+row('压力','5 000 kPa')+row('摩尔流量','10 mol/s'),
+      row('指定方式','热负荷')+editor('quick'),
+      row('出口压力','2 000 kPa')+row('过程','等焓节流'),
+      row('操作方式','绝热闪蒸')+row('出口压力','2 000 kPa')
+    ];
+    content=section('操作参数',details[selected])+connections(selected);
+    const s=sample()[ports[selected][1]];
+    content+=section('出口状态'+space+`<span class="small light">${active()?'当前':'上次'} · ${last} kW</span>`,row('温度',num(s,0)+' K')+row('压力',num(s,1)+' kPa'));
+  }
+  $('inspect').innerHTML=`<div class="identity"><div class="pic">${selected<4?art(glyph):icon(glyph)}</div><div><h1>${id}</h1><div class="light">${name} · ${['Feed','Heater','Valve','Flash'][selected]||'Material'}</div></div></div>
+    <div class="bar tabs">${tabs.map((s,i)=>btn('tab'+i,s,'',i===tab?'on':'')).join('')}</div>`+content;
+  $('extend').innerHTML=icon('detail')+(selected<4?'详细设置':'完整流股数据');
+  syncInput();
+}
+function streamTable(full=false){
+  const head=['流股','温度 / K','压力 / kPa','流量 / mol·s⁻¹',...(full?['A','B','C','D']:['摩尔焓 / kJ·mol⁻¹'])];
+  return `<table><thead><tr>${head.map(s=>`<th>${s}</th>`).join('')}</tr></thead>
+   <tbody>${sample().map((s,i)=>`<tr class="${i+4===selected?'on':''}" data-obj="${i+4}">
+    <td>${btn('obj'+(i+4),objects[i+4].slice(0,2).join('　'))}</td>${[num(s,0),num(s,1),num(s,2),...(full?s[3].map(x=>x.toFixed(4)):[(s[4]/1000).toFixed(4)])].map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+}
+function notes(){
+  const state=mode==='busy'?'正在计算 '+duty+' kW':mode==='review'?'打开工程后可先查阅。首次应用或恢复自动后重算。':mode==='cancel'?'已请求取消当前计算':mode==='paused'?'已暂停。恢复自动后仅重算最后应用的设定。':'已收敛 · '+last+' kW';
+  return broken?`<div class="note error">${icon('warn')}<div><b>物性包缺少二元交互参数</b>comp-c 与 comp-a 缺少记录，计算尚未开始。</div>${btn('package','查看物性包','lab','outline')}</div>`:
+    `<div class="note">${icon(active()?'ok':'time','good')}<div><b>${state}</b>PR76　·　${resultText()} ${last} kW</div>${btn('activity','运行详情','pulse','outline')}</div>`;
+}
+function drawer(){
+  const item=(id,txt,ic)=>btn(id,txt,ic,dock===id?'on':'');
+  $('docktabs').innerHTML=item('palette','模型库','box')+item('sheet','流股表','table')+item('notes','诊断'+`<span class="counter ${broken?'bad':''}">${broken?1:0}</span>`,'pulse')+space+
+    (dock==='sheet'?btn('results','完整结果','detail','low'):'')+tiny('collapse',dock?'down':'up',dock?'收起底栏':'展开底栏');
+  $('dockbody').className=dock;
+  $('dockbody').innerHTML=dock==='sheet'?streamTable():dock==='notes'?notes():dock==='palette'?
+    [['feed','进料'],['mixer','混合器'],['heater','加热器'],['cooler','冷却器'],['pump','泵'],['valve','节流阀'],['flash','闪蒸罐']].map(([k,t])=>btn('model-'+k,art(k)+t,'','model')).join(''):'';
+}
+function render(){
+  const field=document.activeElement;
+  const caret=field?.id==='quickDuty'?[field.selectionStart,field.selectionEnd]:null;
+  chrome();tree();diagram();inspect();drawer();
+  if(caret&&$('quickDuty')){
+    $('quickDuty').focus({preventScroll:true});
+    $('quickDuty').setSelectionRange(...caret);
+  }
+}
+$('find').insertAdjacentHTML('afterbegin',icon('search'));
+render();
+// One document in memory. A new sequence revokes the pending playback even if the duty is identical.
+let saved={duty:35,last:35,broken:false};
+function remember(){
+  if(changed()){notify('还有未应用的热负荷，请先应用或还原');return}
+  if(['busy','cancel'].includes(mode)){notify('请等待本次回放结束');return}
+  saved={duty,last,broken};
+  notify('草稿已暂存于本页，可在「主页」重开。未写入工程文件。');
+}
+function reopen(snapshot){
+  $('snack').hidden=true;
+  clearTimeout(timer);sequence++;
+  ({duty,last,broken}=snapshot);
+  draft=String(duty);past=[];future=[];selected=1;tab=0;mode='review';
+  $('query').value='';groups=[true,true,true];sides=[innerWidth>1080,innerWidth>850];
+  zoom=1;dx=dy=0;tool='select';dock='palette';flags=[true,true,true];runNumber=0;
+  $('canvas').classList.add('grid');render();
+}
+function fail(){
+  clearTimeout(timer);sequence++;
+  broken=true;mode='error';dock='notes';render();
+}
+function start(delay=1600){
+  if(mode==='cancel')return;
+  if(changed()){notify('请先应用或还原加热器的草稿');select(1);return}
+  if(broken){fail();return}
+  const ticket=++sequence, input=duty;
+  clearTimeout(timer);runNumber++;mode='busy';render();
+  timer=setTimeout(()=>{
+    if(ticket!==sequence||input!==duty||broken)return;
+    mode='ready';last=input;render();refreshPanel();
+  },delay);
+}
+function runAction(){
+  if(mode==='cancel')return;
+  if(mode==='busy'){
+    clearTimeout(timer);
+    const ticket=++sequence;
+    mode='cancel';render();
+    timer=setTimeout(()=>{
+      if(ticket!==sequence)return;
+      mode='paused';render();refreshPanel();
+      notify('已取消本次计算。恢复自动后只计算最新参数。');
+    },450);
+  }else if(mode==='ready'){mode='paused';render()}
+  else if(broken){fail();openPanel('package')}
+  else start();
+}
+function commit(next,record){
+  if(record&&next!==duty){past.push(duty);future=[]}
+  duty=next;draft=String(duty);
+  if(mode==='review'||mode==='busy'||mode==='ready')start();
+  else {render();notify('已应用 '+duty+' kW，仍处于暂停状态')}
+}
+function select(i){
+  if($('panel').open)closePanel();
+  selected=i;tab=0;
+  if(innerWidth>850)sides[1]=true;
+  if(innerWidth<=1080)sides[0]=false;
+  if(innerWidth<=850)sides[1]=true;
+  tree();diagram();inspect();drawer();$('inspect').scrollTop=0;
+  $('inspector').hidden=!sides[1];$('tree').hidden=!sides[0];
+}
+function showDock(next){
+  dock=next;if(next)previousDock=next;drawer();
+}
+function menuItem(cmd,glyph,name,detail){
+  return btn(cmd,`<span><b>${name}</b><span class="light small">${detail}</span></span>`+space+icon('next'),glyph,'item');
+}
+function panelContent(kind){
+  const [id,name]=objects[selected];
+  switch(kind){
+    case 'scene':return ['演示情景','sliders','narrow',`<div class="section">
+      ${menuItem('reset','eye','打开工程 · 35 kW','查阅上次结果，选择 40 kW 并应用。')}
+      ${menuItem('testPause','pause','批量改参','开始回放 40 kW，点暂停取消，再应用多个设定。')}
+      ${menuItem('missing','warn','缺一对交互参数','进入诊断，定位物性包，补回合成记录后恢复自动。')}
+      </div>`,'切换情景将替换本次演示中的修改。'];
+    case 'home':return ['主页','home','narrow',`<div class="section">
+      ${menuItem('close','flow','返回四组分闪蒸','继续当前工作区。')}
+      ${menuItem('reopen','file','重开暂存的工程',`热负荷 ${saved.duty} kW · 打开后先查阅，当前草稿会被替换。`)}
+      ${menuItem('scene','sliders','切换演示情景','查看自动重算、暂停和缺参恢复。')}</div>`,'暂存仅在当前页面有效。'];
+    case 'package':return ['物性与组分','lab','',section('PR76 · 四组分合成包',
+      row('包标识','synthetic-quaternary-v17')+row('版本','2026.12.1')+row('二元交互参数',broken?'<strong class="bad">缺 1 对 / 共 6 对</strong>':'6 对齐全')+
+      `<div class="wide"><table><thead><tr><th>组分 ID</th><th>名称</th><th>进料摩尔分率</th></tr></thead><tbody>${['Light','Medium','Heavy','Heaviest'].map((n,i)=>`<tr><td>comp-${'abcd'[i]}</td><td>${n}</td><td>${sample()[0][3][i].toFixed(4)}</td></tr>`).join('')}</tbody></table></div>`)+
+      (broken?`<div class="note error">${icon('warn')}<div><b>comp-c 与 comp-a 的交互参数缺失</b>从原合成包恢复这条显式零值记录，随后手动恢复自动计算。</div>${btn('repair','恢复示例参数','undo','outline')}</div>`:''),
+      '仅用于软件回归的合成数据。'];
+    case 'equipment':return ['设备','unit','narrow',section('当前流程的单元操作',objects.slice(0,4).map(([code,title,g],i)=>menuItem('obj'+i,g,code+'　'+title,'定位到主流程图')).join('')),'本稿仅演示流程对象，独立设备校核另行评审。'];
+    case 'activity':return ['流程运行','pulse','',section('运行状态',row('调度',modeText())+row('回放次数',String(runNumber))+row('当前热负荷',duty+' kW')+row('物性与计划','PR76 / 无回路稳态')+row('所示数据',resultText()+' · '+last+' kW'))+
+      (broken?notes():''),'本页使用预先计算的合成记录。',btn('run',mode==='ready'||mode==='busy'?'暂停':'恢复自动','','primary',mode==='cancel'?'disabled':'')];
+    case 'results': {
+      const rates=sample(), delta=rates[3][2]+rates[4][2]-rates[0][2];
+      const energy=rates[3][2]*rates[3][4]+rates[4][2]*rates[4][4]-rates[0][2]*rates[0][4]-last*1000;
+      return ['流程结果','chart','results',section(badge(),`<p>四组分闪蒸 · A / B / C / D 为摩尔分率。点流股位号返回流程图。</p><div class="wide">${streamTable(true)}</div>`)+
+        `<div class="section cols"><div><h3>进出口收支</h3>${row('总摩尔流量残差',delta.toExponential(2)+' mol/s')+row('能量残差',energy.toExponential(2)+' W')+row('加热器热负荷',last+' kW')}</div>
+        <div><h3>产品摩尔流量占比</h3>
+          <div class="split"><div style="width:${rates[3][2]/rates[0][2]*100}%"></div></div>
+          <div class="share"><b style="color:var(--blue)">气相 · ${(rates[3][2]/rates[0][2]*100).toFixed(2)}%</b><b class="good">液相 · ${(rates[4][2]/rates[0][2]*100).toFixed(2)}%</b></div>
+          <p>以进料 ${rates[0][2].toFixed(2)} mol/s 为基准。</p>
+        </div></div>`,
+        active()?'合成样例 · 当前输入已收敛':'仅供查阅，表中数据属于上次计算。'];
+    }
+    case 'detail':return [id+'　'+name+' · 详细设置','sliders','',
+      `<div class="section cols"><div><div class="preview">${art(objects[selected][2])}<div><b>${id} · ${name}</b><div class="light">主流程图　/　PR76</div></div></div><h3>运行规格</h3>${selected===1?row('指定方式','热负荷')+editor('full'):'<p>此单元在本次回放中仅供查阅。</p>'+row('模型',name)}
+        ${connections(selected)}</div><div>${readStream(sample()[ports[selected][1]])}</div></div>`,
+      '与右侧检查器共用草稿。关闭后保留未应用的输入。'];
+    case 'models':return ['模型库','box','narrow',section('当前样例',`<p>选择已使用的模型可定位流程对象。新增设备和连线留待建模评审。</p>${objects.slice(0,4).map(([code,title,g],i)=>menuItem('obj'+i,g,title,code)).join('')}`),'合成样例 · 固定拓扑'];
+    default:return ['工作台草稿 01','help','',section('调节加热器',
+      '<p>单击流程图中的 E-101，在右侧输入 30、35 或 40 kW，再点「应用」。双击设备可进入详细设置。应用与还原仅影响本页草稿。</p>')+
+      section('暂停与恢复','<p>打开工程先查阅。首次应用或恢复自动后开始回放。运行中点暂停会取消本次，暂停时可连续改参。通过右上角「演示情景」检查缺参恢复。</p>')+
+      section('查看结果','<p>可用滚轮缩放，画布空白区可拖动平移。底部流股表、工程树与图形可相互定位。计算数据来自四组分合成工程的 CLI v17 回执，等待时间仅为演示。</p>'),
+      '离线交互样稿 · 无后台连接、工程写入或真实求解。'];
+  }
+}
+function closePanel(){
+  const panel=$('panel');
+  panel.close();dialogKind='';
+  if($('middle').classList.contains('page')){
+    $('middle').classList.remove('page'); document.body.append(panel);
+    panel.replaceChildren();chrome();
+  }
+}
+function openPanel(kind){
+  dialogKind=kind;
+  const [title,glyph,size,content,note,extra='']=panelContent(kind);
+  const panel=$('panel');panel.className=size;
+  panel.innerHTML=`<div class="bar title" id="panelTitle">${icon(glyph)}${title}${space}${tiny('close','close','关闭')}</div>
+    ${content}<div class="actions"><span class="light small">${note}</span>${extra}${btn('close','返回流程图','','outline')}</div>`;
+  syncInput();
+  if(kind==='detail'||kind==='results'){
+    if(!panel.open){
+      $('middle').classList.add('page');$('middle').append(panel);
+      panel.show();panel.scrollTop=0;
+    }
+    $('docs').innerHTML=btn('canvas','主流程图','flow')+btn('current',title,glyph,'on')+space+tiny('close','close','关闭工作页');
+    if(kind==='results'){
+      document.querySelector('#nav .on')?.classList.remove('on');
+      document.querySelector('#nav [data-do="results"]').classList.add('on');
+    }
+  }else if(!panel.open)panel.showModal();
+}
+function refreshPanel(){
+  if($('panel').open&&['results','activity','detail'].includes(dialogKind)){
+    const field=document.activeElement;
+    const caret=field?.id==='fullDuty'?[field.selectionStart,field.selectionEnd]:null;
+    openPanel(dialogKind);
+    if(caret&&$('fullDuty')){
+      $('fullDuty').focus({preventScroll:true});$('fullDuty').setSelectionRange(...caret);
+    }
+  }
+}
+function dispatch(cmd){
+  $('snack').hidden=true;
+  if(cmd==='current')return;
+  if(cmd==='discard'){draft=String(duty);syncInput();return}
+  if(/^k\d+$/.test(cmd)){draft=cmd.slice(1);syncInput();return}
+  if($('panel').open)closePanel();
+  if(/^obj\d+$/.test(cmd)){select(Number(cmd.slice(3)));return}
+  if(/^tab\d+$/.test(cmd)){tab=Number(cmd.slice(3));inspect();return}
+  if(/^group\d+$/.test(cmd)){const k=Number(cmd.slice(5));groups[k]=!groups[k];tree();return}
+  if(cmd.startsWith('model-')){
+    const i=objects.findIndex(o=>o[2]===cmd.slice(6));
+    if(i>=0)select(i);else openPanel('models');
+    return;
+  }
+  switch(cmd){
+    case 'close':return;
+    case 'run':runAction();return;
+    case 'save':remember();return;
+    case 'apply':if(allowed())commit(Number(draft),true);return;
+    case 'undo':case 'redo':{
+      if(changed()){notify('请先应用或还原草稿');return}
+      const [from,to]=cmd==='undo'?[past,future]:[future,past];
+      if(from.length){to.push(duty);commit(from.pop(),false)}
+      return;
+    }
+    case 'reopen':reopen(saved);return;
+    case 'reset':reopen({duty:35,last:35,broken:false});return;
+    case 'testPause':reopen({duty:40,last:35,broken:false});start(5500);return;
+    case 'missing':reopen({duty:35,last:35,broken:false});fail();return;
+    case 'repair':broken=false;mode='paused';render();notify('已恢复合成记录，请点「恢复自动」重算');return;
+    case 'detail':openPanel(selected>=4?'results':'detail');return;
+    case 'tree':case 'inspector':{
+      const i=cmd==='tree'?0:1;
+      sides[i]=!sides[i];if(sides[i]&&innerWidth<=850)sides[1-i]=false;
+      chrome();return;
+    }
+    case 'canvas':case 'fit':zoom=1;dx=dy=0;transform();return;
+    case 'plus':magnify(1.12);return;
+    case 'minus':magnify(1/1.12);return;
+    case 'select':case 'pan':tool=cmd;chrome();diagram();return;
+    case 'grid':$('canvas').classList.toggle('grid');chrome();return;
+    case 'collapse':showDock(dock?'':previousDock||'palette');return;
+    case 'palette':case 'sheet':case 'notes':showDock(cmd);return;
+    case 'models':showDock('palette');return;
+    default:openPanel(cmd);
+  }
+}
+let previousHit={};
+document.addEventListener('click',e=>{
+  const cmd=e.target.closest('[data-do]')?.dataset.do;
+  if(cmd)dispatch(cmd);
+  else {
+    const obj=e.target.closest('[data-obj]');
+    if(obj&&(tool!=='pan'||!obj.closest('#diagram'))){
+      if($('panel').open)closePanel();
+      const hit=Number(obj.dataset.obj);
+      const twice=obj.closest('#diagram')&&previousHit.id===hit&&e.timeStamp-previousHit.time<440;
+      previousHit=obj.closest('#diagram')&&!twice?{id:hit,time:e.timeStamp}:{};
+      select(hit);
+      if(twice)dispatch('detail');
+    }
+    else if(e.target===$('panel')&&!$('middle').classList.contains('page')){
+      const bounds=$('panel').getBoundingClientRect();
+      if(e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||e.clientY>bounds.bottom)closePanel();
+    }
+  }
+});
+document.addEventListener('input',e=>{
+  if(e.target.id==='query')tree();
+  if(e.target.hasAttribute('data-duty')){draft=e.target.value;syncInput()}
+  if(e.target.hasAttribute('data-flag')){flags[e.target.dataset.flag]=e.target.checked;diagram()}
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Enter'&&e.target.hasAttribute('data-duty')&&allowed()&&mode!=='cancel'&&(changed()||mode==='review'))dispatch('apply');
+  if((e.key==='Enter'||e.key===' ')&&e.target.hasAttribute('data-obj')){
+    e.preventDefault();select(Number(e.target.dataset.obj));
+  }
+  if(e.key==='Escape'&&$('panel').open){e.preventDefault();closePanel();return}
+  if(e.key==='Escape'&&!$('panel').open){sides=[innerWidth>1080,innerWidth>850];tool='select';render()}
+});
+const graph=$('diagram');
+graph.addEventListener('wheel',e=>{e.preventDefault();magnify(e.deltaY>0?.94:1.06)},{passive:false});
+graph.addEventListener('pointerdown',e=>{
+  if(tool!=='pan'&&e.target.closest('[data-obj]'))return;
+  graph.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,dx,dy];
+});
+graph.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const scale=graph.getScreenCTM().a;
+  dx=drag[2]+(e.clientX-drag[0])/scale;dy=drag[3]+(e.clientY-drag[1])/scale;
+  transform();
+});
+graph.addEventListener('lostpointercapture',()=>drag=null);
+window.addEventListener('resize',()=>{
+  sides=[innerWidth>1080,innerWidth>850];chrome();refreshPanel();
+});
+</script>
+</body>
+</html>

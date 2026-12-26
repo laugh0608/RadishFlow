@@ -1,0 +1,262 @@
+{
+  "kind": "radishflow.project-file",
+  "schemaVersion": 4,
+  "requiredCapabilities": [
+    {
+      "id": "radishflow.flow-plan",
+      "version": 1
+    },
+    {
+      "id": "radishflow.pr76-steady-state",
+      "version": 1
+    }
+  ],
+  "document": {
+    "revision": 1,
+    "flowsheet": {
+      "name": "PR76 Acyclic CLI",
+      "components": {
+        "comp-a": {
+          "id": "comp-a",
+          "name": "Light",
+          "formula": null
+        },
+        "comp-b": {
+          "id": "comp-b",
+          "name": "Medium",
+          "formula": null
+        },
+        "comp-c": {
+          "id": "comp-c",
+          "name": "Heavy",
+          "formula": null
+        },
+        "comp-d": {
+          "id": "comp-d",
+          "name": "Heaviest",
+          "formula": null
+        }
+      },
+      "streams": {
+        "s-feed": {
+          "id": "s-feed",
+          "name": "Feed",
+          "temperature_k": 330.0,
+          "pressure_pa": 5000000.0,
+          "total_molar_flow_mol_s": 10.0,
+          "overall_mole_fractions": {
+            "comp-a": 0.22,
+            "comp-b": 0.18,
+            "comp-c": 0.25,
+            "comp-d": 0.35
+          },
+          "phases": []
+        },
+        "s-heated": {
+          "id": "s-heated",
+          "name": "Heated",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-liq": {
+          "id": "s-liq",
+          "name": "Liquid",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-throttled": {
+          "id": "s-throttled",
+          "name": "Throttled",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        },
+        "s-vap": {
+          "id": "s-vap",
+          "name": "Vapor",
+          "temperature_k": 298.15,
+          "pressure_pa": 101325.0,
+          "total_molar_flow_mol_s": 0.0,
+          "overall_mole_fractions": {},
+          "phases": []
+        }
+      },
+      "units": {
+        "u-feed": {
+          "id": "u-feed",
+          "name": "Feed",
+          "kind": "feed",
+          "ports": [
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-feed"
+            }
+          ]
+        },
+        "u-flash": {
+          "id": "u-flash",
+          "name": "Adiabatic Flash",
+          "kind": "flash_drum",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-throttled"
+            },
+            {
+              "name": "vapor",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-vap"
+            },
+            {
+              "name": "liquid",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-liq"
+            }
+          ],
+          "parameters": {
+            "outlet_pressure_pa": 2000000.0
+          }
+        },
+        "u-heater": {
+          "id": "u-heater",
+          "name": "Heater",
+          "kind": "heater",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-feed"
+            },
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-heated"
+            }
+          ]
+        },
+        "u-valve": {
+          "id": "u-valve",
+          "name": "JT Valve",
+          "kind": "valve",
+          "ports": [
+            {
+              "name": "inlet",
+              "direction": "inlet",
+              "kind": "material",
+              "stream_id": "s-heated"
+            },
+            {
+              "name": "outlet",
+              "direction": "outlet",
+              "kind": "material",
+              "stream_id": "s-throttled"
+            }
+          ],
+          "parameters": {
+            "outlet_pressure_pa": 2000000.0
+          }
+        }
+      }
+    },
+    "metadata": {
+      "documentId": "doc-pr76-acyclic",
+      "title": "PR76 Acyclic",
+      "schemaVersion": 1,
+      "createdAt": "1970-01-01T00:00:00Z",
+      "updatedAt": "1970-01-01T00:00:00Z"
+    }
+  },
+  "presentation": {
+    "displayUnits": [
+      {
+        "quantityId": "absolute_temperature",
+        "unitId": "kelvin"
+      },
+      {
+        "quantityId": "temperature_difference",
+        "unitId": "kelvin_difference"
+      },
+      {
+        "quantityId": "absolute_pressure",
+        "unitId": "pascal"
+      },
+      {
+        "quantityId": "molar_flow",
+        "unitId": "mole_per_second"
+      },
+      {
+        "quantityId": "mole_fraction",
+        "unitId": "mole_per_mole"
+      },
+      {
+        "quantityId": "molar_phase_fraction",
+        "unitId": "mole_per_mole"
+      },
+      {
+        "quantityId": "molar_enthalpy",
+        "unitId": "joule_per_mole"
+      },
+      {
+        "quantityId": "actual_volume_flow",
+        "unitId": "cubic_metre_per_second"
+      },
+      {
+        "quantityId": "mass_density",
+        "unitId": "kilogram_per_cubic_metre"
+      },
+      {
+        "quantityId": "velocity",
+        "unitId": "metre_per_second"
+      },
+      {
+        "quantityId": "duration",
+        "unitId": "second"
+      },
+      {
+        "quantityId": "length",
+        "unitId": "metre"
+      },
+      {
+        "quantityId": "area",
+        "unitId": "square_metre"
+      },
+      {
+        "quantityId": "volume",
+        "unitId": "cubic_metre"
+      },
+      {
+        "quantityId": "dimensionless_ratio",
+        "unitId": "one"
+      }
+    ]
+  },
+  "simulation": {
+    "steadyStatePlan": {
+      "method": {
+        "id": "radishflow.acyclic-pr76",
+        "version": 1
+      },
+      "pr76": {
+        "heatDutiesW": {
+          "u-heater": 35000.0
+        }
+      }
+    }
+  }
+}

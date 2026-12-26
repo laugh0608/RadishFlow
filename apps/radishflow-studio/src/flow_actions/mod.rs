@@ -1,6 +1,7 @@
 //! Application-local formal flow edits. No IO, runtime submission or editor selection.
 //! Legacy adapters retain their contracts; this entry additionally binds the input session.
 mod exact;
+pub mod pr76_basis;
 use crate::modeling_actions::{
     MaterialConnectionTarget, MaterialPortTarget, ModelingActionError, connect_material_target,
 };
@@ -301,6 +302,20 @@ fn stage_flow_edit(
             (FlowActionEffect::Written(variable), command)
         }
         FlowAction::CreateUnit(kind) => {
+            if matches!(
+                next.workspace.flow_plan.current(),
+                rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+            ) && !matches!(
+                kind,
+                BuiltinUnitKind::Feed
+                    | BuiltinUnitKind::Heater
+                    | BuiltinUnitKind::Valve
+                    | BuiltinUnitKind::FlashDrum
+            ) {
+                return Err(FlowActionError::Rejected(RfError::invalid_input(
+                    "PR76 authoring currently supports Feed, Heater, Valve and Flash Drum",
+                )));
+            }
             let receipt = next
                 .create_builtin_unit(*kind, changed_at)
                 .map_err(FlowActionError::Rejected)?;

@@ -77,6 +77,10 @@ impl ReadyAppState {
         ui.horizontal_wrapped(|ui| {
             ui.strong(self.locale.text(title));
             render_wrapped_label(ui, &window.runtime.workspace_document.flowsheet_name);
+            if self.is_pr76_authoring() {
+                // The PR76 drawer shows the editor's own run and diagnostic controls.
+                return;
+            }
             if self.screen == StudioShellScreen::Results
                 && ui
                     .button(text(self.locale, "计算过程", "Execution trace"))

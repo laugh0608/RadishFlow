@@ -65,7 +65,7 @@ pub(crate) fn apply_confirmed_input_action(
             StudioInputAction::Delete(target) => {
                 let now = std::time::SystemTime::now();
                 let revision = match target {
-                    InspectorTarget::Unit(id) => candidate.delete_unit(id, now)?,
+                    InspectorTarget::Unit(id) => candidate.delete_unit_with_plan(id, now)?,
                     InspectorTarget::Stream(id) => {
                         candidate
                             .delete_stream_and_connections(id, now)?

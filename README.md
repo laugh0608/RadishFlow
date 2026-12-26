@@ -5,9 +5,10 @@ RadishFlow 是一个以 Rust 为计算核心的流程模拟平台。当前从稳
 ## 当前定位
 
 - Rust Core 提供本地计算。桌面端采用 `egui`，[纯 CLI](docs/reference/headless-cli.md#构建与启动) 可独立构建。两种入口共用 [rf-app](docs/architecture/app-session-ownership.md) 的文档事务、撤销重做、输入校验、运行接收、结果资格和变量读取。
-- Studio 主路径使用演示物性或限定的显热模型。[PR76 稳态计算](docs/reference/headless-cli-v17.md)已有独立内核和无界面入口。求解收敛与软件回归不能证明真实工况的准确性，适用范围及验证缺口见[热力学模型](docs/thermo/mvp-model.md)。
+- Studio 的普通流程使用演示物性或限定的显热模型。[无回路 PR76 编辑](docs/topics/studio-main-workflow.md#可编辑工程实施与验收)支持从空白流程图开始，配置物性、编辑进料与加热器、撤销和保存。自动模式下补齐并应用输入即可计算。已保存的工程也可用 [egui 只读复算](docs/topics/studio-main-workflow.md#用随附工程只读复算)或 [CLI v17](docs/reference/headless-cli-v17.md) 执行。合成样例的验证范围见[热力学模型](docs/thermo/mvp-model.md)。
 - `.NET 10` 专职适配自有 CAPE-OPEN Unit Operation PMC，当前不加载第三方模型。Rust Core 不处理 COM，跨语言边界只允许句柄、基础数值、UTF-8 字符串和 JSON。
-- [私有控制面](docs/topics/platform/control-plane-service.md)独立规划，公开构建与本地计算无需 Go。
+- [D3 基础真实物性库](docs/thermo/pr76-evidence.md#d3-公开轻烃包准备)计划在公开仓免费、开放、离线提供。首批用甲烷、乙烷、丙烷和正丁烷跑通 PR76 流程。目前随附的四组分包使用合成参数，真实包和使用条款尚未交付。
+- 后续高级物性方法、大规模组分库、商业参数和专有算法归[私有商业仓与项目后端加密库](docs/architecture/commercial-boundary.md#基础真实物性库与私有扩展)。[私有控制面](docs/topics/platform/control-plane-service.md)独立规划，公开构建与本地计算无需 Go。
 
 ## 当前状态入口
 
@@ -62,8 +63,7 @@ pwsh ./scripts/check-text-files.ps1
 - `docs/`: 架构、MVP、边界、周志与迁移文档
 - `examples/`: 示例流程与 PME 验证样例
 - `tests/`: 数值回归与互操作测试
-- `scripts/`: 仓库检查、绑定生成、注册和打包脚本
-- `assets/`: 图标、主题与示例数据占位目录
+- `scripts/` 包含仓库检查、COM 类型库生成、注册和打包脚本
 
 ## 关键文档
 

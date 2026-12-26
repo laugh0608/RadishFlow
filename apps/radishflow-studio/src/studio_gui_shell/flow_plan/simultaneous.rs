@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PlanMethod {
+    Pr76,
     Acyclic,
     Partitioned,
     Simultaneous,
@@ -15,6 +16,7 @@ pub(super) enum PlanMethod {
 impl PlanMethod {
     pub(super) fn of(plan: &FlowPlanConfiguration) -> Self {
         match plan {
+            FlowPlanConfiguration::Pr76 { .. } => Self::Pr76,
             FlowPlanConfiguration::Acyclic => Self::Acyclic,
             FlowPlanConfiguration::SinglePhase(_) => Self::SinglePhase,
             FlowPlanConfiguration::SinglePhaseRecycle(_) => Self::SinglePhaseRecycle,
@@ -32,6 +34,7 @@ impl PlanMethod {
                 "固定温压物料方程 / 规格反算",
                 "Fixed-T/P equations / specification solve",
             ),
+            Self::Pr76 => tr(zh, "无回路 PR76", "Acyclic PR76"),
             Self::Acyclic => tr(zh, "无环序贯", "Acyclic sequential"),
             Self::SinglePhase => tr(zh, "单相显热序贯", "Single-vapor sensible heat"),
             Self::SinglePhaseRecycle => tr(zh, "单相显热回流", "Single-vapor sensible recycle"),
@@ -57,6 +60,9 @@ impl PlanMethod {
             Self::EquationOriented => FlowPlanConfiguration::EquationOriented(
                 rf_solver::equation_oriented::EquationOptions::new(boundary),
             ),
+            Self::Pr76 => FlowPlanConfiguration::Pr76 {
+                heat_duties_w: Default::default(),
+            },
             Self::Acyclic => FlowPlanConfiguration::Acyclic,
             Self::SinglePhase | Self::SinglePhaseRecycle => {
                 let properties = rf_solver::flow_plan::SinglePhaseOptions {

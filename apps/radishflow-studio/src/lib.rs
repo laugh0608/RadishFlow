@@ -33,6 +33,7 @@ pub mod material_balance_actions;
 pub mod modeling_actions;
 pub mod modeling_recommendations;
 pub mod modeling_specifications;
+pub mod pr76_review;
 mod property_package_cache_root;
 mod property_package_download;
 mod property_package_download_client;
@@ -122,10 +123,11 @@ pub use document_lifecycle_driver::{
     PreparedMixedRecycleSave, PreparedObjectIdentityInitialization, ProjectSaveCompatibility,
     StudioDocumentLifecycleAction, StudioDocumentLifecycleCommand, StudioH3AssociationEditor,
     StudioH3FlowReview, StudioH3Review, StudioProjectOpen, StudioReadOnlyProject,
-    dispatch_document_lifecycle, load_project_app_state, prepare_mixed_recycle_save,
-    prepare_mixed_serial_recycle_save, prepare_object_identity_initialization,
-    prepare_product_composition_save, project_save_compatibility, project_save_requires_upgrade,
-    project_save_version, read_studio_project, read_studio_project_for_review,
+    dispatch_document_lifecycle, load_project_app_state, open_studio_project_for_editing,
+    prepare_mixed_recycle_save, prepare_mixed_serial_recycle_save,
+    prepare_object_identity_initialization, prepare_product_composition_save,
+    project_save_compatibility, project_save_requires_upgrade, project_save_version,
+    read_studio_project, read_studio_project_for_editing, read_studio_project_for_review,
     read_studio_project_with_support,
 };
 pub use entitlement_control::{

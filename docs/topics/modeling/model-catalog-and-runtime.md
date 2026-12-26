@@ -4,7 +4,7 @@ maintenance: living
 
 # 模型目录、发现与运行实例
 
-更新时间：2026-12-21
+更新时间：2026-12-25
 
 ## 用途与状态
 
@@ -38,6 +38,8 @@ maintenance: living
 实现定位：[单元契约](../../../crates/rf-unitops/src/lib.rs)、[内建目录与工厂](../../../crates/rf-unitops/src/catalog.rs)、[调度](../../../crates/rf-solver/src/lib.rs)、[物性装配](../../../apps/radishflow-studio/src/solver_bridge.rs)。当前固定枚举和温压参数是 MVP 范围，不应被包装成已稳定的第三方模型协议。
 
 ## 模型定义、工程实例与运行实例
+
+远期按[行业清单](../platform/modular-delivery.md#行业组合与共享能力)发现候选模块，工程仍按模型身份与配置绑定。新增或移除行业预设不得重写已有绑定。目录可先展示描述，在任务预检时再核对可用实现、规格与数据，装配时固定实际版本。缺实现时保留可解释的引用，恢复规则归[插件专题](../platform/plugin-system.md#缺失依赖与工程恢复)。现有静态工厂不因此接受未知模型。
 
 | 概念 | 所有权与内容 | 生命周期 |
 | --- | --- | --- |

@@ -29,7 +29,8 @@ pub(super) fn check_inputs_with_plan(
         rf_ui::flow_plan::FlowPlanConfiguration::Mixed(o) => {
             rf_solver::mixed::assemble(flowsheet, o).map(|_| ())
         }
-        rf_ui::flow_plan::FlowPlanConfiguration::Acyclic => {
+        rf_ui::flow_plan::FlowPlanConfiguration::Acyclic
+        | rf_ui::flow_plan::FlowPlanConfiguration::Pr76 { .. } => {
             rf_solver::sequential_execution_order(flowsheet).map(|_| ())
         }
         rf_ui::flow_plan::FlowPlanConfiguration::SinglePhase(_)
