@@ -4,7 +4,7 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-25
+更新时间：2026-12-26
 
 > 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
 
@@ -84,10 +84,10 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 手动流程受理后「计算过程」跟随本次运行。自动重算、设备校核、独立物料和占用回执保留审阅位置。关闭日志前先轮询任务，在途回原按钮，回收后焦点交给可见页面。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
 - 结果表、复制与导出只读消费 Current `FlowResultRecord`。过期时显示提示。「计算过程」保留所选运行的身份，历史移除后提示不可用。仅当前结果所属运行提供「查看结果」。
 - 流程诊断与独立物料失败共用只读画布导航。端口标记和返回各自核对诊断动作或物料运行资格。失效时返回来源页并聚焦提示。
-- 底部 `结果表` 的 stream / unit 行必须派发正式 `inspector.focus_stream:*` / `inspector.focus_unit:*`，分别定位到右侧 `检查器` / `模块结果`，底部仍停留在 `结果表`。底部状态汇总只消费 `StudioGuiWindowStatusSummaryModel`，snapshot 一致性等低高度信息可以放在标题行，不另建 shell 私有摘要。
+- 现有通用底表的 stream / unit 行派发 `inspector.focus_stream:*` / `inspector.focus_unit:*`，定位右侧检查器或模块结果，底部保留结果表。底部汇总只消费 `StudioGuiWindowStatusSummaryModel`，快照一致性可放标题行，不另建私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。
 
-旧 Pencil 稿存档。按[工作台粗稿 03](studio-ui-topic-plan.md#工作台粗稿-03)已认可的方向和布局细化，02 作对照。交互和命令映射另审。实现时必须复用既有 `WorkspaceDocument`、inspector draft、command surface、run panel state 和 Current `FlowResultRecord`。布局变化不得新增私有选择、结果、诊断或参数缓存。
+旧 Pencil 稿存档，02 作对照。[03 首批](studio-workbench-03-audit.md#第一批交互决策)复用 `WorkspaceDocument`、检查器草稿与命令。通用流程沿用运行面板与 Current `FlowResultRecord`，PR76 编辑和只读各取本会话接收的结果。回图仅记返回位置，不新增私有选择、结果、诊断或参数缓存。
 
 ### 独立设备编辑边界
 

@@ -4,7 +4,7 @@ maintenance: living
 
 # Studio 主工作台与空白项目建模主路径
 
-更新时间：2026-12-24
+更新时间：2026-12-26
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -162,7 +162,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 [只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。[egui 离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)已覆盖只读页按键、选包、求解、取消与诊断。[macOS 实窗自动化](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验证原生选包、错误载荷恢复、回流计算中取消和同一工程重开。Windows / Linux 实窗待验。
 
-由 Studio 主路径维护软件验收，协同[应用层](../architecture/app-session-ownership.md#同一工程的运行职责)和[桌面设计](../architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。先让工程师用现有桌面走通，再对照 Tauri 2。CLI v17 只提供相同正式输入下的计算对照，编辑与保存由桌面执行。
+按[应用层职责](../architecture/app-session-ownership.md#同一工程的运行职责)和[03 首批验收脚本](../architecture/studio-workbench-03-audit.md#第一批可复查脚本)补 egui 对照。CLI v17 核对同输入计算。Tauri 2 另验。
 
 #### 用随附工程只读复算
 

@@ -6,7 +6,7 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 
 # Studio 无回路 PR76 可编辑工程方案
 
-更新时间：2026-12-24
+更新时间：2026-12-26
 
 供 Studio、应用层、存储和测试开发者评审[软件主线第二步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)。用[四组分合成工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)贯通空白建模、改参、撤销、保存重开与复算。实施状态和验收归 [Studio 主路径](../topics/studio-main-workflow.md#可编辑工程实施与验收)。已验收的[只读复算](../topics/studio-main-workflow.md#用随附工程只读复算)继续可用。
 
@@ -96,6 +96,8 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 - [CLI v17](../reference/headless-cli-v17.md)仍由请求提供两个物性文件，不读取桌面偏好。先查询新文件获取文档 ID 和工程文件摘要，再按同一包执行。对照时先核对包指纹，再按设备、端口与组分 ID 对齐输入输出。新建对象可有不同 ID，按对应拓扑比较，不复用样例请求的旧摘要。
 
 ## 已接入的接口与下一步
+
+2026-12-26 确认[工作台 03 首批交互](studio-workbench-03-audit.md#第一批交互决策)。接线时沿用设备整组事务、编辑控制器和本会话接收的结果。依据[主按钮状态表](studio-workbench-03-audit.md#04-计算状态与主按钮)区分查看、检查、取消和恢复。新交互尚待实现，以下为现有 egui 基线。
 
 [编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)提供 `read_studio_project_for_editing`，旧读者继续拒绝编辑 PR76。保存时只检查引用、端口绑定、热负荷及 v4 表达能力，不要求当前已能求解。切换为定负荷会清除设备出口温度。上次显式写入的流股模板不作为加热器规格。确认删除带负荷设备会一并删除计划条目。仅操作文档的删除仍拒绝留下悬空负荷。
 

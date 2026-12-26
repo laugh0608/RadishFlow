@@ -4,7 +4,7 @@ maintenance: living
 
 # 结果审阅、诊断与恢复
 
-更新时间：2026-12-24
+更新时间：2026-12-26
 
 迭代顺序见[当前状态](../status/current.md)。
 
@@ -38,7 +38,7 @@ maintenance: living
 已完成：
 
 - Result Inspector 可审阅 stream summary、composition、phase rows、unit latest step。
-- 底部结果表 stream / unit 行点击复用 `inspector.focus_stream:*` / `inspector.focus_unit:*`。
+- 通用底表点击行调用 `inspector.focus_stream:*` / `inspector.focus_unit:*`。
 - 右侧 `模块结果` current 态使用紧凑单元、状态、step、执行摘要和消费 / 产出流股 chip。
 - `window.status_summary` 可扫读 run、convergence、steps、diagnostics、snapshot 一致性和 unit result count。
 - 顶部 `结果工具栏` 不再展开所有 result focus command。
@@ -95,10 +95,8 @@ maintenance: living
 
 ### UI 与交互
 
-- 右侧模块结果只审阅当前选中单元。
-- 底部结果表承接当前 snapshot 的 stream / unit 列表。
-- 顶部结果工具栏承接入口和状态扫读，不渲染长对象清单。
-- 结果表不维护第二套选择状态。
+- 右侧审阅选中单元。底表列当前快照的单元与流股，共享选择。顶部只列入口和状态。
+- [工作台 03](../architecture/studio-workbench-03-audit.md#05-结果失效与恢复)待接入撤值、关注结果与回图。
 
 ### 双流股端口对照与缺值回归
 

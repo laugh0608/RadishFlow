@@ -31,7 +31,7 @@ maintenance: living
 
 ### 当前优先级
 
-1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。先细化单屏工作台交互，保留 egui 同工程基线供 Tauri 2 对照。D3 待审不阻塞桌面。影响正确性和结果归属的缺陷及时处理。
+1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。先补单屏工作台首批交互，保留 egui 同工程基线供 Tauri 2 对照。D3 待审不阻塞桌面。影响正确性和结果归属的缺陷及时处理。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 [QS0—QS4](../topics/flowsheet-modeling-and-solve.md) 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -51,7 +51,7 @@ maintenance: living
 ### 下一步
 
 - [ ] **贯通桌面工作流。** [状态与草稿复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)已覆盖收敛、暂停改参、草稿定位和 Cp 错误恢复。空白建图和运行中取消仍待实窗验证。回流编辑单独跟踪。
-- [ ] **细化单屏工作台。** [03 精细稿](../architecture/studio-ui-topic-plan.md#接下来的事项)保留紧凑布局和切页固定顶部。[物流与单元的关系](../topics/modeling/material-stream.md#物流与单元模块的关系)已确认。产品图符已离屏走查，待核对原生命令映射。
+- [ ] **工作台 03。** [首批七项交互](../architecture/studio-workbench-03-audit.md#第一批交互决策)已确认。先评审公共功率单位接入，再用 egui 核对 E-101 改参、失效撤值、关注结果与 S-04 回图返回原表。
 - [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。

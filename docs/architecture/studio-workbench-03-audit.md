@@ -1,0 +1,344 @@
+---
+maintenance: living
+status: partial
+statusNote: 31 项任务已审计。第一批七项交互已确认，产品接线与验收待做。
+---
+
+# 工作台 03 功能映射与能力缺口审计
+
+2026-12-26 · [Studio UI 专题](studio-ui-topic-plan.md#工作台粗稿-03) · [精细稿](designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html) · [第一批交互决策](#第一批交互决策) · [实施顺序](#实施顺序)
+
+这份附表供 Studio 设计、开发和验收人员评审 R0 路径与 R1 交互。以 `f971db39` 为基线，核对精细稿入口、手势及使用真实工程文件时还缺的步骤。新接口、工程格式变更与客户端迁移另审。全仓优先级以[当前状态](../status/current.md#下一步)为准。
+
+**先让工程师改完负荷，能核对两股出口的变化，再回到刚才查看的表格行。** 现有桌面已经支持改负荷、自动计算、撤销和重开。31 项任务按主要工作划分，9 项可复用，15 项需要适配，4 项缺少对应能力，3 项需另审。以下三处会直接影响首次接线。
+
+- 编辑区的热负荷只收 W，kW 是换算提示。精细稿的三档限制来自回放数据。正式输入需要复用设备草稿、单位换算和一次应用。
+- 编辑区拦截通用手动运行命令。暂停、恢复、撤销接收资格和结果发布均有 PR76 专用入口。已收敛时主按钮改为「查看结果」。
+- PR76 编辑结果和只读复算共用表格绘制，各自拥有结果。通用表的回图、双股对照和数值图层有可参考的实现，尚不能直接读取编辑区结果。
+
+## 跨页任务图
+
+```mermaid
+flowchart TD
+    home["首页或工程菜单"] -->|新建 PR76| pfd["工程浏览器与流程图"]
+    home -->|打开可编辑工程| review["先查阅，复核本地绑定"]
+    review --> pfd
+    pfd <-->|按需选包| basis["物性与组分"]
+    pfd <-->|选择对象| card["快改卡与详细设置"]
+    card -->|应用| check["预检与调度"]
+    review -->|恢复自动| check
+    check -->|缺连接| pfd
+    check -->|包级诊断| basis
+    check -->|字段诊断| card
+    check -->|当前结果已接收| table["流股表、组成与收支"]
+    table <-->|回图与返回原行| port["物流连线与产品图符"]
+    port -->|查看详情| card
+    pfd -->|保存正式值后重开| review
+    home -->|只读复算| disk["单独选工程和包，显式运行"]
+    disk --> isolated["只读结果与诊断，返回原工作区"]
+    home --> equipment["独立设备设计与校核"]
+```
+
+可以先搭图后选包。预检后根据输入情况进入待补全、暂停或运行。诊断能确定对象时回到原字段，只有包级信息时回物性页。设备库用于向 PFD 放置单元，独立设备任务另有入口。工程基础、工况及设置保留现有上下文，03 未展示的页面沿用[桌面主路径](../topics/studio-main-workflow.md#同一工程的桌面验收)。
+
+[样例文件](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)中的身份按下表核查。只用位号做示例或搜索，正式动作带当前会话与对象类型，按实际 ID 解析，跨工程及同名重建后重新验证。
+
+| 精细稿位号 | 样例 ID，按同一顺序 | 业务含义 |
+| --- | --- | --- |
+| F-101、E-101、VLV-101、V-101 | `u-feed`、`u-heater`、`u-valve`、`u-flash` | 进料、加热、节流、闪蒸四个单元 |
+| S-01、S-02、S-03 | `s-feed`、`s-heated`、`s-throttled` | 进料出口和两股过程物流，连接两端引用同一流股 |
+| S-04、S-05 | `s-vap`、`s-liq` | 样例指定的气、液产品。图符与流股共用身份，保持四单元五股物流 |
+
+## 第一批交互决策
+
+2026-12-26，项目所有者确认以下七项，作为 **E-101 改参至 S-04 回图** 的局部 R0／R1 实施依据。小标题按决策编号，正文列出对应的[功能映射](#功能映射)任务号。精细稿保留评审时的行为，差异以本节为准。首批面向无回路 PR76 编辑区，接线和验收待做。全局 R0、客户端迁移及新接口另审。
+
+### 01 选择与开卡
+
+对应任务 15、19。单击设备选中、高亮并显示快捷操作，单击普通物流线选中流股。双击对象或选中后按 Enter 打开属性卡。单击负荷标记直达规格，聚焦并选中数值。单击产品图符直达对应物流卡，连线与图符共用流股身份。
+
+保留紧凑布局。首次开卡垂直居中，已有卡片时单击其他对象，在原位切换内容。切换 Tab 时保持卡头和标签坐标不动，正文向下伸缩，空间不足只滚正文。关闭后重新打开再居中。
+
+### 02 热负荷与输入单位
+
+对应任务 21、28。快改与详情按设备共用一份草稿。允许自由填写符合规格的数值，例如 36.5 kW、38 kW 和明确的 0 W。30、35、40 kW 三档只留给合成演示。正式值以 W 保存，切换 W／kW 按同一全精度候选换算，不能改工程、触发求解或改变项目显示单位。非法或未完成的文本保留原文和原单位，提示原因并禁止应用。
+
+现有 [PR76 输入框](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms.rs)只接收 W，[公共量目录](../../crates/rf-types/src/units/catalog.rs)尚无功率。接入前单独评审功率量、换算复用与现有单位偏好的兼容性，避免各设备各写一套换算。本次确认的是交互需求，未变更公共接口和工程格式。
+
+### 03 提交、取消与草稿
+
+对应任务 21–23。沿用[单位事件表](../topics/units/input-drafts-and-interactions.md#u2-事件表)和[设备整组事务](studio-pr76-editing.md#命令与事务)。快改和详情检查同一台设备的全部改动，包含非当前页面的待提交项。
+
+| 操作 | 预期行为 |
+| --- | --- |
+| 只有热负荷发生有效变化，在该字段按 Enter | 等同点击应用。输入法确认候选词只结束组字，同一次按键不得提交 |
+| 还改了出口压力、规格模式等 | 列出字段及前后值，按钮显示「应用 2 项修改」等实际项数。字段回车不提交，须显式确认整组。成功只记一次可撤销变更，失败保留整组草稿 |
+| 按 Esc | 菜单展开时先关菜单。字段正在编辑时只取消该字段。详情页非编辑状态下返回快改卡，焦点回到「详细设置」，保留其余草稿。一次按键只处理一层 |
+| 点击「还原」 | 放弃当前设备整组未应用修改，恢复已应用值。已提交的变更另走工程撤销 |
+| 失焦、切页、切对象或保存 | 不隐式应用。切回可继续编辑。保存仅写正式值，提示未应用项。关闭或切换工程沿用离开保护 |
+
+### 04 计算状态与主按钮
+
+对应任务 09、22、24。右上角主按钮读取[编辑区状态](#状态与结果归属)。运行方式、待处理输入和任务进度分别显示，确保计算期间仍可取消，修复后能明确恢复。
+
+| 状态 | 主按钮 | 点击后的行为 |
+| --- | --- | --- |
+| 已收敛且无待处理输入 | 查看结果 | 打开当前流程结果，不重复计算 |
+| 有未应用草稿 | 查看草稿 | 定位到未应用字段 |
+| 正式输入不完整 | 检查 | 定位缺项、端口或物性页 |
+| 正在计算 | 取消 | 先撤销本次接收资格，再请求停止 |
+| 正在取消 | 取消中… | 禁用重复操作，等待后台回收 |
+| 已暂停，可恢复 | 恢复自动 | 重新检查最新已应用输入，满足条件才计算 |
+| 计算失败 | 查看问题 | 展示诊断并定位原因。修复后仍暂停，由用户恢复 |
+
+卡片底部在自动且应用后可计算时显示「应用并复算」，仍缺其他输入时显示「应用」，暂停时显示「仅应用」。多项修改显示实际项数，摘要一并说明应用后是否复算。无改动或输入非法时禁用应用。首批不增加强制复算，后续再评审状态菜单中的独立入口。
+
+### 05 结果失效与恢复
+
+对应任务 09、19、23、26–28。草稿阶段只要原结果仍有效，就标明读数对应的已应用工况。正式输入变化后，画布、悬停提示、卡片、表格与关注结果同步撤下旧数值，保留位号、连线、卡片位置和仍存在的表格行。用「—」配合计算中、已暂停或失败原因，保持布局稳定。只有匹配的成功回执可填回读数。
+
+首批不展示跨工况变化量。精细稿的相邻档位差值仅供演示，正式对照基准、可比条件与保留方式归任务 31。
+
+### 06 设备结果与关注结果
+
+对应任务 19、27。卡片分两区，均从同一次有效结果读取。
+
+- **设备自身结果**按直接端口展示进出口温压、流量和实际热负荷等。E-101 对应 S-01 与 S-02。
+- **关注结果**展示用户关心的其他对象变量。首批只在四组分样例中关联 V-101 的 S-04、S-05 气液出口流量。按实际流股 ID 读取与定位，其他工程不自动猜测关心哪个下游。缺失或失效时给出原因。
+
+示例展示不自动写入[工程关注清单](../topics/variable-browser/watch-list.md#归属与保存位置)，不触发保存或工程升级。后续通用配置复用变量浏览与[稳定引用](../topics/variable-browser/stable-references.md)，另审由用户添加、移除与排序的交互。
+
+### 07 表格选择、回图与返回原处
+
+对应任务 15、26、27。单击普通单元格用于选择和复制，拖选文字不跳页。单击位号或定位图标、双击数据行均回到画布，高亮并聚焦对应流股。可直接点「返回原表」，也可按 Enter 打开详情，再从卡片「返回原表」。直接从画布打开的卡片提供普通「流股表」入口。
+
+两条返回路径都恢复原页签、原行、键盘焦点、横纵滚动位置和展开程度。返回位置只属于视图会话，不能另存一份正式选择或结果。返回前复核工程会话、已接收结果和流股 ID。删除对象、结果失效或切换工程时清除返回目标，提示原因，禁止跳到同名新对象。原稿差异见[回图后再看详情](#回图后再看详情)。
+
+## 功能映射
+
+按 HTML 的 `dispatch` 和 `input` 两个分支表逐项归组，共 58 个动作键、9 个输入键。第二列只列这两组键。标注文字、鼠标、键盘、拖动和窗口事件另列，计数只用于核漏。参数变体按实际任务拆解，不能把这些键直接当成 Rust 命令或 IPC 名。
+
+**复用**表示已有相应业务行为。**适配**表示需要把已有来源接到 03。**缺口**表示在本次核查的目标路径未找到等价能力。**另审**表示还需决定行为或范围。末列是拟补验收，编号回指[现有证据](#代码与验证依据)。同一行中已有能力和待做部分分别列明。
+
+### 工程、物性与入口
+
+| 任务 | 稿内键 | 现有依据与差异 | 接线决定与补验 |
+| --- | --- | --- | --- |
+| 01 新建、打开、换场景 | `project` `new` | 复用 T1。`new_blank_host` 新建无回路计划，`open_for_editing` 检查可编辑性。稿中 empty、sample、saved、large 直接换本页数据 | 补真实文件选择和最近项目。回流走只读。取消、打不开或有未决草稿时保护原会话。54 对象场景仅用于布局 |
+| 02 暂存与重开 | `stash` | 适配 T1。稿中只复制本页模型。正式走 `file.save`、另存、覆盖复核、离开保护与独立布局保存 | 快捷键文案改为实际动作。空图、半图可存。保留未应用提示，重开只读正式值。外部改写后拒绝覆盖，布局失败可单独重试 |
+| 03 物性和组分 | `package` | 复用 T2。稿中展开固定的四组分和六对记录。正式由宿主选择本地清单和数据，`Pr76BasisEdit` 准备候选，`SetPr76Basis` 提交 | 补候选预览、受影响流股和确认。按组分 ID 保留配方，零分率仍算引用。换序、缺项、同 ID 同版本换内容、撤销后均复核 |
+| 04 演示缺参与恢复 | `broken` `repair` | 另审 T2、T6。稿中切换布尔值，损坏场景会清历史。真实缺参需保留原诊断 | 两键仅供演示。正式定位到包，修复数据后重新核验并显式恢复。区分显式零与缺记录，不自动补零、猜参数对、清历史或修改包 |
+| 05 工程树与筛选 | `tree` `finder` | 适配 T3。对象发现和动态定位命令可用。03 增加浮层、连续过滤与首项回车 | 树、搜索和画布共享正式选择。验证同名异 ID、空结果、删后过滤、远距定位和窄屏收回 |
+| 06 设置、帮助与返回 | `settings` `about` `closedlg` | 适配 T3。沿用设置、命令提示和焦点路由。稿中帮助只描述演示键位 | 对话框 Tab 循环，取消、Esc 或点击遮罩按离开规则返回发起控件。目标消失回安全入口，后台控件不得收到确认键 |
+| 07 本地命令和建议 | `cmd` `send` `suggest` | 适配 T3、T5。命令注册表能过滤和定位。稿中支持别名、模糊匹配和预设句式，精确同名会取首个，「添加加热器」直接建图 | 先做只读定位、检查和打开表。重名显式选择，未知输入保留提示。「E-101 40 kW」只准备草稿。创建走放置及预检，禁用项不可绕过。空白工程别名在稿中被排除 |
+| 08 助手、步骤与收展 | `assist` `expand` `closetray` | 适配 T3、T6。通用问题、建议与 PR76 诊断各有适用范围。稿中步骤是页面日志 | 保持输入框位置和未发送文本。按当前对象显示证据、下一步、来源与返回目标。无分析显示「未分析」，通知不夺焦点。暂不引入模型会话 |
+| 09 检查与状态菜单 | `check` `status` | 复用 T6。稿中统计空口和回放状态。实际 `preflight::check`、绑定状态、`pr76_run_status` 和任务状态共同决定反馈 | 点击检查只刷新依据或定位。区分待补全、阻断和运行失败。验顶部、助手、画布、表格同时更新，未检查不显示零问题 |
+
+### 画布与对象
+
+| 任务 | 稿内键 | 现有依据与差异 | 接线决定与补验 |
+| --- | --- | --- | --- |
+| 10 工具和菜单 | `tool` `object` | 适配 T3、T4。选择、平移、连线、文字四模式，空白与对象菜单不同 | 显式选择、在途放置和连线沿用画布状态。右键、Shift+F10 和「更多操作」核对同一目标。菜单开着时对象被删，执行前再查 |
+| 11 设备库与放置 | `add` `addhere` `libraryQ` `insert` | 复用 T4。`commit_canvas_pending_edit_at` 经 `FlowAction::CreateUnit`。03 列九类，PR76 无回路仅开放 Feed、Heater、Valve、FlashDrum | 按工程能力筛选。Cooler、Mixer、Splitter 在此被拦截。泵和手动产品块无对应编辑命令。验证工具条、双击空白、右键、搜索回车与取消，拒绝后不留历史 |
+| 12 连线与重连 | `wire` | 适配 T4。现有 `Connect`、`ConnectExact`、`Reconnect` 有不同预检。稿中默认首个空口、新建流股，拖至空白还能建单元并连接 | 兼容端口多选时显式指定。重连复用原 ID。拒绝自连、反向、占用和过期候选。无回路计划遇环阻止求解。建并连的失败回滚和撤销粒度另审，先保留两步 |
+| 13 断开和删除 | `remove` | 复用 T4、T5。演示级联删除。正式区分断开源端、目标端、两端、删除流股与删除单元。`delete_unit_with_plan` 联动热负荷 | 明示受影响端口、计划和引用。删单元保留相邻流股及另一端。验取消、撤销恢复负荷与端口、重连、旧结果撤下。文字框 Delete 只改文字 |
+| 14 标注与复制 | `notehere` `saveLabel` `copy` | 另审 T4。稿中 `labeltext` 由确认或回车读取，标注混在单元数组。复制只新建同类型，复制标注弹空框 | 先定标注存放、布局历史、复制字段、端口和引用边界。新 ID 不继承结果或运行资格。未实现前只提供同类新建 |
+| 15 定位与检查器 | `find` `edit` | 适配 T3、T7。`inspector.focus_stream:*`、`inspector.focus_unit:*` 和视口定位可用。PR76 表目前只改选中 ID | 定位选中并露出对象，编辑再开卡。连线、图符、相邻对象、树、表行都用同一正式选择。记住来源和焦点，见 26 |
+| 16 拖动设备与布局 | — | 复用 T1、T4。正式移动保存到布局附档。稿中把坐标随模型放入同一历史 | 验拖动、微移、指针中断、保存失败和重开。只改布局时输入修订、结果和计算次数不变。拖卡片不能移动设备 |
+| 17 视口 | `plus` `minus` `zoom100` `fit` `grid` `focus` | 适配 T4。已有空白平移、适配与定位。连续缩放、百分比复位、点阵开关和专注模式尚缺完整对应 | 验滚轮以指针为中心、Shift+滚轮横移、空格平移和缩放后命中。专注退出恢复上下文，临时定位不覆盖保存视口 |
+| 18 流股图层 | `layers` `layer` `density` | 缺口 T7。通用 `CanvasStreamLayer::project` 可投影温度、绝压、流量。PR76 当前只显示方向 | 保留未接入提示。先接位号和有效关键值，再接图例、变量与精简／标准／详细密度。换单位和缩放重排，旧化撤值保留方向，气液身份与数值色标可区分 |
+
+**产品端按[物流与单元的关系](../topics/modeling/material-stream.md#物流与单元模块的关系)实现。** 已有有效上游且无物料下游可判外送。产品、放空等用途另取工程依据，未知就标外送。未绑流股的空口、无效引用或冲突要显示诊断。稿中 `isTerminal` 和样例数组编号仅用于绘图。补验删 S-04 留空口、撤销恢复、接下游时图符消失、断开后复现，显式边界不重复绘制或计量。撕裂、初值、调和和复制器引用独立处理。只被复制器读取不会占用物料下游。
+
+### 卡片、输入与运行
+
+| 任务 | 稿内键 | 现有依据与差异 | 接线决定与补验 |
+| --- | --- | --- | --- |
+| 19 设备与流股卡 | `section` `closecard` | 适配 T3、T5、T7。已有检查器、端口和结果查询。设备为规格／结果／连接，流股为状态／组成／连接 | 首次居中，切页固定顶部，正文向下伸缩，不够时仅滚正文。拖动后再切页、窄窗、减少动效、关闭返回原对象、重开居中均复验。卡片切换不提交 |
+| 20 固定对照 | `pin` `unpin` | 缺口 T7。现有正式选择只有一个。稿中固定卡只读，窄于 760 CSS px 引导双股对照 | 固定仅保存当前会话中的对象引用。验证删对象、同名重建、换工程、换包和输入变化。不可展示旧值或把固定当成历史快照 |
+| 21 快改与详细设置 | `detail` `qinput` `detailLoad` `qUnit` `detailUnit` `preset` `choose` | 适配 T5。`pr76_spec_owner` 按 UnitId 复用草稿。`render_duty` 解析有限 W，另示 kW。稿中快选和命令只支持 30、35、40 kW | 补单位选择和命令写同一草稿。40 kW ⇄ 40000 W 无修订，验 0 W、38 kW、空值、`1e-`、非有限数与单位往返。非法草稿保留原文，禁止应用 |
+| 22 应用与还原 | `apply` `revert` | 复用 T5。`EditPr76Specification` → `apply_pr76_specification`。热负荷写计划，出口定温写单元，模式互斥 | 还原当前设备整组草稿。快改与详情共用校验，多项修改显式确认。同值不造历史，失败不部分提交。验定温切换、清规格和可选出口压力 |
+| 23 撤销和重做 | `undo` `redo` | 复用 T5、T6。`edit.undo`、`edit.redo` 和 `replay_pr76` 协调文档与计划。稿中复制页面模型 | 验仅改计划、仅改文档、两者联动、分支截断和草稿离开保护。撤销回同值也要拒绝旧任务。输入框文本撤销不回放工程 |
+| 24 执行与恢复 | `run` `pause` `stop` | 适配 T6。`render_pr76_controls` 配合 `sync_pr76_inputs`、`finish_pr76_frame` 与 `poll_editor_task`。稿中定时器模拟运行和取消 | 自动、查阅、暂停分别处理。取消先撤接收权，再等后台回收。恢复只取最新已应用输入。当前已有有效结果时不把恢复伪装成强制重算，另审手动重试 |
+| 25 其他设备规格 | — | 复用 T5。稿中 Feed、Valve、Flash 主要是固定摘要。现有表单支持完整进料、压力继承和两种闪蒸 | Feed 与出口共用温压、流量、归一组成整组应用。Valve 展示继承或指定压力。Flash 区分绝热和定温定压，压力缺项回字段，定温缺值不降级 |
+
+### 数据表与结果审阅
+
+| 任务 | 稿内键 | 现有依据与差异 | 接线决定与补验 |
+| --- | --- | --- | --- |
+| 26 打开、展开、回图 | `table` `wide` `closetable` | 适配 T7。`render_pr76_results` 已可打开完整结果。通用 `focus_result_table_stream` 可借鉴。PR76 缺底表与原行往返 | 验 R 开表、单击单元格选择复制、位号或双击行回图、Enter 查卡、返回原表、收表回按钮。只读页不得操作隐藏工作区 |
+| 27 流股与组成 | `tab` | 适配 T7。stream、comp 可取流量、温压、可选焓、整体与分相组成。稿中总计写死 100.000，现有 PR76 表按选中流股显示详情 | 补全股矩阵、来源去向、合计与悬停摘要。按流股、相和组分 ID 对齐。缺焓与零值分开，零流、组分乱序和无结果保留可解释状态 |
+| 28 显示单位 | `units` | 适配 T5、T7。通用表已有项目单位。当前 PR76 表固定 SI。稿中两组显示为 K、kPa、mol/s 和 °C、bar、kmol/h | 表、卡、图层和对照共用显示单位。内部 K、Pa、mol/s，区分绝对温度和温差。切换显示不改输入、草稿单位或结果资格 |
+| 29 同次双股对照 | `compare` `cmp0` `cmp1` | 缺口 T7。通用 `result_inspector_with_comparison` 有端口来源、组分对齐和差值。PR76 尚缺任意两股选择 | 两股必须属于同一已接收结果。首选真实气液出口，处理同股、无第二股、缺相、端口改变与回图。禁用时给原因，不写死 S-04 |
+| 30 物料收支 | — | 缺口 T7。balance 页按样例下标 0、3、4 算总量和各组分。现有 PR76 表列能量衡算，独立物料任务另有结果 | 从真实边界和相同结果汇总进出，含放空，排除内部回流。按未舍入值核算总量及各组分，核对与 CLI 一致。物料、能量分表 |
+| 31 跨工况变化 | — | 另审 T6、T7。change 页、热负荷卡变化量取前一档样例。正式改参会撤下当前结果 | 先审对照基准的来源、保留和可比条件。两次已接收且同对象、同口径才按原始 SI 求差。失败、撤销、换包或重开不得恢复旧资格。持久历史归[结果审阅](../topics/results-review-diagnostics.md) |
+
+### 回图后再看详情
+
+审计时用离线 Chromium 在 390、1280、1536 px 宽、900 px 高的窗口复查原稿。两条路径都从「摩尔组成」点 S-04 开始，回图时焦点都到了 S-04。
+
+| 回图后的动作 | 精细稿实测 | 第一批验收 |
+| --- | --- | --- |
+| 直接点「返回流股表」 | 恢复「摩尔组成」，焦点回到 S-04 的位号按钮 | 保持现有行为，并检查滚动位置 |
+| 按 Enter 看详情，再点卡片「流股表」 | 返回默认「流股表」，焦点落在标签而非原行。三种宽度一致 | 从表格进入的卡片提供明确的「返回原表」动作，按同一来源恢复。普通开表仍可使用默认页 |
+
+稿内 `openCard` 会清除 `fromTable`，`showTable` 因此重置页签。原稿还允许单击普通行直接回图，正式实现按[决策 07](#07-表格选择回图与返回原处)分开处理选取和定位。
+
+### 非按钮交互
+
+- **选择与打开。** 单击选择，已有卡片时可跟随切换。双击或 Enter 开卡，负荷标记和产品图符单击直达。空白单击收起，双击打开设备库。悬停只读工具提示与当前读数，拖动和连线时收起。出口可点选或拖放，右键或 Esc 取消。中断指针捕获不得留下半条线或半次移动。
+- **键盘。** 稿内 V/H/C/T 切工具，A/B/R 分别调设备、浏览器和表格，F、0、+、− 与 ? 控制视图和帮助。⌘ 或 Ctrl 配合 K、S、Z、Shift+Z 分别对应命令、保存、撤销和重做。正式按平台注册表核对冲突与可用性。输入法组字、文本框、模态确认优先，不截走字符或误触画布。
+- **焦点。** ↑↓ 选建议，Enter 接受，空输入打开助手。← →、Home、End 在卡片标签间移动。原稿 Esc 会直接关闭详情，正式实现先按[决策 03](#03-提交取消与草稿)处理输入。其余浮层逐级退出。窗口缩放后重算可用区域，保留标题、标签、操作栏与正文滚动。
+
+## 状态与结果归属
+
+**先判工程模式，再取该模式的结果。** 正式选择、计算输入、当前任务、视图位置分开保存。检查器、画布和表格不能各算一次「是否收敛」。
+
+| 路径 | 运行与读数来源 | 不允许的混用 |
+| --- | --- | --- |
+| 无回路 PR76 编辑 | [编辑控制器](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs)冻结输入，经 `execute_snapshot` 和 [FlowRunAcceptance](../../crates/rf-app/src/flow_run.rs) 接收。读 `pr76_auto.result`，选行用 `selected` | `blocked_command` 会拦截 `run_panel.run_manual`、`run_panel.set_active` 和 `run_panel.resume_workspace`。禁用原因在菜单、快捷键与执行处保持一致 |
+| 磁盘 PR76 只读，含回流 | [Pr76ReviewSession](../../apps/radishflow-studio/src/pr76_review.rs) 单独核对文件、包与运行，显式执行。与编辑区共用 `results::render` | 不回填隐藏工作区，不把只读运行与取消的验收计入编辑区 |
+| 通用流程和独立任务 | [通用查询](../../crates/rf-ui/src/result_query.rs)按 `FlowResultView::Current` 取值。独立物料与设备任务各有资格 | 不伪造通用快照来启用图层、比较、导出或物料收支。离线稿的 `last === model.q` 只适用于三档样例 |
+
+[现有自动计算规则](studio-pr76-editing.md#自动计算与失效)同时跟踪查阅／自动／暂停、输入完备度、任务进度与结果资格。下表给出 03 各入口应共同遵守的行为。
+
+| 条件或事件 | 允许操作、反馈与返回路径 | 验收要点 |
+| --- | --- | --- |
+| 新建空图、未选包、缺组分或端口 | 允许建图和保存，显示待补全，回物性页或端口 | 新建默认自动。无任务、无数值、不写失败历史 |
+| 已选包失效、同路径替换或缺参数 | 暂停，撤下失效值，展示原始诊断、重新选择或复核 | 复验清单与载荷、指纹、时效、组分和能力。同名同版本不足以继续，修复后显式恢复 |
+| 草稿未应用或非法 | 保留文本，定位到对象并允许还原。仍有效的已应用结果标清对应输入 | 写 40 kW 草稿时 35 kW 读数仍属已应用值。切页、保存和提示不得提交。待决编辑阻止新调度 |
+| 已应用、撤销、重做或切换计划 | 撤下失效结果，清除依赖该结果的选行和返回目标，保留仍有效的画布对象定位。重新预检，缺 Flash 压力回字段 | 单改负荷即使文档修订不动，计划代次仍改变。补成 2 MPa 且其余齐全，自动模式只算一次 |
+| 运行中继续改参 | 同时仅占一个流程任务位置。过时请求失去接收权，回收后再核对最新输入 | 重绘、保存和重复通知不多算。旧成功、旧失败都不覆盖新状态 |
+| 暂停、取消中、已回收 | 停止调度，先撤销在途接收资格，再请求停止。回收前显示正在取消 | 空闲暂停保留仍有效的结果。暂停后先后应用 30、40 kW，仅恢复最后一档。进度取实际后台状态，不能靠计时器 |
+| 求解失败 | 定位到有依据的设备或字段。例为进料 299 K 触发合成 Cp 温区错误，改回 330 K 再恢复 | 保留失败信息，不借用旧成功。修正后仍暂停，恢复成功才更新表格。EOS 声明范围另评 |
+| 接收成功 | 核对会话、正式输入身份和修订、计划代次、包绑定代次及指纹、一次性运行 ID 和结果类型 | 只有本次有效结果可同时更新状态、表、图和卡。缺值显示原因，不填零。显示偏好不重算 |
+| 切换、保存和重开 | 只保存有效正式输入。成功重开清历史，进入查阅。首次成功应用或显式恢复后再算 | 离开取消保留原会话。重开同路径也拒收旧回执。重新确认包本身不启动计算，旧固定卡和返回位置不可跨会话 |
+
+## 实施顺序
+
+按[软件主线四步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)安排。第一批交互已确认，后续新增范围仍按对应任务评审。表中范围编号指向上面的用户任务。
+
+| 顺序 | 范围与交付 | 退出依据 |
+| --- | --- | --- |
+| 1　改参与回图 | 09、15、19、21–24、26–28。先评审公共功率单位接入，再用 egui 现有控制器按[七项决策](#第一批交互决策)接通输入与提交、状态与读数、物流定位与返回 | 用下方脚本核对同一结果、一次应用和两条返回路径。拒绝通用运行旁路、隐式整组提交和失效值回填 |
+| 2　补齐正常与失败路径 | 01–04、09、11–13、16、25。接上真实新建、打开、选包、空白建图、修复、取消与保存恢复。覆盖编辑和只读隔离 | 空图及半图可续建，缺项补齐只算一次，错误修复需恢复，迟到回执被拒。对照 CLI v17，补编辑区空白建图和运行中取消的实窗证据 |
+| 3　用同一工程评估客户端 | 无回路可重放后，先做下方最小 Tauri 2 对照，再扩至建模、错误定位、保存重开及键盘。05–08、10、17 的最小导航随使用路径验证 | 按同一脚本记录功能差异、输入法、焦点、响应与资源消耗。保留 egui 回退，迁移范围另审。回流编辑单独跟踪 |
+| 4　按缺口扩展 | 补 05–08、10、17 的完整交互，依次做 18–20、27–30 的密度、单位、矩阵、同次比较和收支。31 先审可比性，14 先审存储与复制语义 | 逐项验收，换二元和四组分配套工程检查兼容性。批量编辑、导出、跨工况历史各按所属专题验证，不给首条路径增设前提 |
+
+### 第一批可复查脚本
+
+1. 以[四组分合成包与无回路工程](../reference/headless-cli-v17.md#复跑四组分合成样例)建立已接收的 35 kW 结果。核对五股物流。S-04、S-05 分别显示 4.8785、5.1215 mol/s。
+2. 单击 E-101 负荷标记，输入 40 kW，进入详情切为 W，显示 40000。退出字段编辑后在详情非编辑区按 Esc，焦点回到「详细设置」。草稿仍在，读数标明对应 35 kW。切页时顶部不动。只改负荷，按 Enter 应用，旧读数同步撤下，自动模式只启动一次。
+3. 成功后两股分别为 5.0713、4.9287 mol/s。核对 E-101 的 S-01／S-02 和关注区的 S-04／S-05。点「查看结果」不重算。从「摩尔组成」表选取、复制数值不会回图，点位号或双击行可定位 `s-vap`。按[两条返回路径](#回图后再看详情)检查页签、行、焦点、横纵滚动和展开程度，另从连接页定位 `u-flash`。用 `s-liq` 重复检查液相。
+4. 撤销回 35 kW，等新结果恢复首组读数。让上次任务此时才返回也不能覆盖。以 35、40、撤销三份保存件核对 [CLI v17 对照测试](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs)的端口、各相、分组分及能量收支。上述四位小数只用于显示核对，计算沿用原精度与断言。
+
+**单独复验容易误操作的分支。** 每组从原工程副本开始，避免污染上面的三份保存件。
+
+- 输入 `1e-` 再切单位，原文和单位不丢。以 38 kW 验证自由输入和全精度换算。输入法确认不触发提交。
+- 详情修改出口压力，再从快改修改负荷。字段回车不应同时提交两项。分别检查 Esc 只取消当前字段、「还原」放弃整组、显式确认后一次撤销恢复两项。
+- 暂停后应用 30、40 kW，只恢复最后一次。另验运行中取消、缺项定位、失败后修复再恢复。失效时表格保留位置但无旧读数，旧返回目标在结果失效、对象删除或换工程后均不可用。
+
+### Tauri 2 对照边界
+
+首个可比较片段沿用上述工程和回执。打开工程并确认本地包，选中加热器，改负荷并应用，显示忙闲、失败与取消，从有效表行回图，撤销后复核。先在原入口记录输入与输出，再用相同条件比较。完整原型仍要覆盖离线免登录建模、批量粘贴、错误回跳和保存重开。
+
+| 职责 | 可复用 | 仍需设计与评审 |
+| --- | --- | --- |
+| Rust 与应用层 | [同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)、文档事务、计划、接收资格、共享 PR76 执行入口 | 分离仍在 Studio 宿主中的调度、文件选择、草稿、包复核与生命周期。先核对调用边界，避免复制规则或把 egui 控件直接暴露为协议 |
+| 桌面宿主 | 现有命令和禁用判断作为行为对照 | 区分业务写入、打开文件等宿主动作与纯视图操作。重新核对会话、目标、输入与权限。拒绝、取消和窗口销毁有明确反馈。依赖、接口和文件授权另审 |
+| 呈现 | 03 的紧凑布局、固定标签位置和按需展开 | 前端只持有临时呈现状态和受控输入，结果按有效来源读取。平移、悬停和切页不执行求解。补长表复制粘贴、中文输入法、键盘、读屏标签与失焦恢复 |
+
+按[对照要求](studio-ui-topic-plan.md#桌面设计与原型顺序)预先约定硬件、窗口、图元数、表格行列、采样方法和预算，再测画布平移缩放／连线帧耗时、批量粘贴耗时、IPC 次数及字节量、峰值内存。macOS、Windows、Linux 分开记录，WebKitGTK 回退单验。账号只呈现公共离线状态，商业响应须标明模拟。54 对象的 HTML 回放没有平台性能结论。
+
+### 同期专题
+
+- 随现有桌面推进 [DS0](../topics/modeling/design-specifications.md#试算到正向复算)。沿用 02 与 QS3 独立稿，核对 35 mol% 候选、45 mol% 的 `TargetNotBracketed`、取消和旧候选拒绝。原正向计划只结束草稿，原组成计划另行移除目标与释放。采纳只改 α，另作正向复算核对目标。DS1 和 PR76 反算另审。
+- [D3](../thermo/pr76-evidence.md#eos-温压声明复核) 独立核对许可、参数、EOS 适用域和实测精度。合成收敛不能证明物理适用性。AF1 与回流编辑继续按[主路径](../topics/studio-main-workflow.md)跟踪，均不改变无回路对照顺序。
+
+## 代码与验证依据
+
+按任务分组列出可复查入口。表中测试用于确认已有行为和限制，前述拟补交互仍待实现及验证。
+
+| 组 | 实现入口 | 代表性测试与已核范围 |
+| --- | --- | --- |
+| T1 工程 | [编辑装载](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)、[保存](../../apps/radishflow-studio/src/studio_gui_shell/project_save.rs)、[离开保护](../../apps/radishflow-studio/src/studio_gui_shell/input_departure.rs) | [空图、半图与只读分流](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)、[覆盖确认](../../apps/radishflow-studio/src/studio_gui_shell/tests/save_as.rs)、[关闭与重试](../../apps/radishflow-studio/src/studio_gui_shell/tests/project_close.rs) |
+| T2 物性 | [候选](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)、[本机确认](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs) | [选包与恢复](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)、[CLI 缺参与工程快照](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs) |
+| T3 导航 | [命令表](../../apps/radishflow-studio/src/studio_gui_command_registry/mod.rs)、[键盘](../../apps/radishflow-studio/src/studio_gui_shell/keyboard.rs)、[问题定位](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | [过滤、定位与禁用](../../apps/radishflow-studio/src/studio_gui_shell/tests/command_palette.rs)、[键盘事件](../../apps/radishflow-studio/src/studio_gui_shell/tests/keyboard_events.rs) |
+| T4 建图 | [编辑限制](../../apps/radishflow-studio/src/studio_gui_shell/pr76_authoring.rs)、[动作预检](../../apps/radishflow-studio/src/flow_actions/mod.rs)、[画布](../../apps/radishflow-studio/src/studio_gui_shell/panels/canvas.rs) | [重连拒绝](../../apps/radishflow-studio/src/flow_actions/tests/reconnect.rs)、[移动与布局](../../apps/radishflow-studio/src/studio_gui_shell/tests/canvas.rs)、[删除确认](../../apps/radishflow-studio/src/studio_gui_shell/tests/unit_deletion.rs) |
+| T5 规格 | [对象草稿](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs.rs)、[W 输入](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms.rs)、[联合回放](../../crates/rf-ui/src/state/pr76_edit.rs) | [进料、负荷与定温切换](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)、[三份保存件对照](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs) |
+| T6 运行 | [分派](../../apps/radishflow-studio/src/studio_gui_shell/command_dispatch.rs)、[预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight.rs)、[调度](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs) | [暂停、同值撤销与迟到回执](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)、[压力、缺参、Cp 与图层限制](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs) |
+| T7 读数 | [编辑结果](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)、[共用表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)、[通用图层](../../apps/radishflow-studio/src/studio_gui_shell/canvas_stream_layer.rs) | [只读会话](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)、[通用双股比较](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_review/comparison.rs)、[独立物料任务](../../crates/rf-ui/src/material_balance/tests.rs) |
+
+本轮从仓库根目录用 `cargo test --locked --offline` 分目标定向运行，共 449 项通过。下表按目标合并互不重叠的筛选组。Studio 指 `radishflow-studio`，壳内模块名前缀为 `studio_gui_shell::`。
+
+| 目标 | 本次范围 | 通过 |
+| --- | --- | ---: |
+| `-p rf-app --test integration` | 文档、输入、计划、回执与查询 | 41 |
+| `-p rf-ui --lib` | 单元删除、画布、恢复、独立物料 | 50 |
+| Studio `--lib` | 命令表、快捷键、PR76 计划和只读会话、重连、QS1、宿主交互 | 75 |
+| Studio `--bin radishflow-studio` | PR76 自动计算、物性、规格与只读，工程生命周期、画布、图层、键盘、建模问题与建议、结果、单位和离开保护 | 270 |
+| Studio `--test headless_cli` | `v17::quaternary::examples::` 与 `v17::quaternary::review::` | 13 |
+
+本轮另用 Playwright 离屏复查[精细稿](designs/reviews/2026-12-26-studio-workbench-03-detail/README.md#数据和验证范围)。18 种窗口尺寸下两处产品图符共打开 36 次，另核对流股角色、删除与撤销、原坐标切页 35 次及改参等 27 项断言。上述检查通过，[经过详情再回表](#回图后再看详情)仍有差异。
+
+[既有 macOS 编辑区验收](studio-pr76-editing.md#macos-编辑区实窗验收)和[状态复验](studio-pr76-editing.md#状态与草稿显示复验)各自沿用原基线。本轮未新增实窗、真人、跨平台、真实物性或 Tauri 2 验收结论。
+
+<details>
+<summary>复跑本轮 Rust 定向测试</summary>
+
+在仓库根目录、依赖已缓存的环境下运行。此基线按下列命令顺序分别通过 165、105、50、35、41、40、6、7 项。后续模块改名时检查实际命中的用例。重连选择器的交互用例位于 `tests::canvas::stream_connections`。
+
+```sh
+cargo test --locked --offline -p radishflow-studio --bin radishflow-studio -- \
+  studio_gui_shell::pr76_auto:: \
+  studio_gui_shell::tests::pr76_ \
+  studio_gui_shell::tests::command_palette:: \
+  studio_gui_shell::tests::keyboard_events:: \
+  studio_gui_shell::tests::project_lifecycle:: \
+  studio_gui_shell::tests::save_as:: \
+  studio_gui_shell::tests::project_close:: \
+  studio_gui_shell::tests::canvas:: \
+  studio_gui_shell::tests::reconnect_picker:: \
+  studio_gui_shell::tests::unit_deletion:: \
+  studio_gui_shell::tests::result_review:: \
+  studio_gui_shell::tests::view_units::
+
+cargo test --locked --offline -p radishflow-studio --bin radishflow-studio -- \
+  studio_gui_shell::project_read_only::pr76:: \
+  studio_gui_shell::pr76_basis:: \
+  studio_gui_shell::pr76_specs:: \
+  studio_gui_shell::canvas_stream_layer:: \
+  studio_gui_shell::tests::canvas_navigation:: \
+  studio_gui_shell::tests::modeling_problems:: \
+  studio_gui_shell::tests::modeling_recommendations:: \
+  studio_gui_shell::tests::input_departure:: \
+  studio_gui_shell::tests::material_balance:: \
+  studio_gui_shell::tests::basic::bottom_results_table
+
+cargo test --locked --offline -p rf-ui --lib -- \
+  tests::unit_deletion:: \
+  tests::canvas:: \
+  tests::recovery:: \
+  material_balance::tests::
+
+cargo test --locked --offline -p radishflow-studio --lib -- \
+  flow_actions::tests::reconnect:: \
+  flow_actions::qs1_tests:: \
+  studio_gui_host::interaction_tests::
+
+cargo test --locked --offline -p rf-app --test integration
+
+cargo test --locked --offline -p radishflow-studio --lib -- \
+  studio_gui_command_registry:: \
+  studio_gui_shortcut_router:: \
+  document_lifecycle_driver::flow_plan::tests::pr76 \
+  pr76_review::
+
+cargo test --locked --offline -p radishflow-studio --test headless_cli -- \
+  v17::quaternary::examples::
+
+cargo test --locked --offline -p radishflow-studio --test headless_cli -- \
+  v17::quaternary::review::
+```
+
+</details>
