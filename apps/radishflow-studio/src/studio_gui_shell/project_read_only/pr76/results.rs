@@ -29,7 +29,7 @@ pub(in crate::studio_gui_shell) fn render(
         Pr76FlowExecutionOutcome::Cancelled => return,
     };
 
-    if let Some(stream) = stream_table(ui, l, streams, Some(streams), selected) {
+    if let Some(stream) = stream_table(ui, l, streams, selected) {
         phase_details(ui, l, Some(stream), stream.overall_mole_fractions.keys());
     }
     let balances = steps.iter().filter_map(|step| {
@@ -42,12 +42,12 @@ pub(in crate::studio_gui_shell) fn render(
 
 /// Build the editor's layout from the live flowsheet, never from a previous
 /// successful run. In particular the document's default TPZF is not a result.
-pub(in crate::studio_gui_shell) fn render_editor(
+pub(in crate::studio_gui_shell) fn render_editor_details(
     ui: &mut egui::Ui,
     l: StudioShellLocale,
     flow: &Flowsheet,
     snapshot: Option<&SolveSnapshot>,
-    selected: &mut Option<StreamId>,
+    selected: Option<&StreamId>,
 ) {
     ui.scope(|ui| {
         // Grid uses interact_size.x as its minimum column width. Reserve the
@@ -55,7 +55,7 @@ pub(in crate::studio_gui_shell) fn render_editor(
         let font = egui::TextStyle::Monospace.resolve(ui.style());
         let width = ui.fonts(|fonts| fonts.glyph_width(&font, '0')) * 15.0;
         ui.spacing_mut().interact_size.x = width.ceil();
-        let stream = stream_table(ui, l, &flow.streams, snapshot.map(|s| &s.streams), selected);
+        let stream = selected.and_then(|id| snapshot?.stream(id));
         if !flow.streams.is_empty() {
             phase_details(ui, l, stream, flow.components.keys());
         }
@@ -76,56 +76,59 @@ pub(in crate::studio_gui_shell) fn render_editor(
 
 type Streams = std::collections::BTreeMap<StreamId, MaterialStreamState>;
 
+pub(in crate::studio_gui_shell) fn stream_headers(l: StudioShellLocale) -> [&'static str; 6] {
+    [
+        tr(l, "流股 ID", "Stream ID"),
+        tr(l, "温度 (K)", "Temperature (K)"),
+        tr(l, "压力 (Pa)", "Pressure (Pa)"),
+        tr(l, "流量 (mol/s)", "Flow (mol/s)"),
+        tr(l, "摩尔焓 (J/mol)", "Molar enthalpy (J/mol)"),
+        tr(l, "名称", "Name"),
+    ]
+}
+
+pub(in crate::studio_gui_shell) fn stream_values(
+    stream: Option<&MaterialStreamState>,
+) -> [Option<f64>; 4] {
+    let overall = stream.and_then(|s| s.phases.iter().find(|p| p.label == PhaseLabel::Overall));
+    [
+        stream.map(|s| s.temperature_k),
+        stream.map(|s| s.pressure_pa),
+        stream.map(|s| s.total_molar_flow_mol_s),
+        overall.and_then(|p| p.molar_enthalpy_j_per_mol),
+    ]
+}
+
 fn stream_table<'a>(
     ui: &mut egui::Ui,
     l: StudioShellLocale,
-    topology: &Streams,
-    values: Option<&'a Streams>,
+    streams: &'a Streams,
     selected: &mut Option<StreamId>,
 ) -> Option<&'a MaterialStreamState> {
-    let available =
-        |id: &StreamId| topology.contains_key(id) && values.is_some_and(|v| v.contains_key(id));
-    if selected.as_ref().is_none_or(|id| !available(id)) {
-        *selected = values.and_then(|v| v.keys().find(|id| available(id)).cloned());
+    if selected.as_ref().is_none_or(|id| !streams.contains_key(id)) {
+        *selected = streams.keys().next().cloned();
     }
     ui.strong(tr(l, "流股表", "Streams"));
     table(ui, "pr76-streams", |ui| {
-        headers(
-            ui,
-            &[
-                tr(l, "流股 ID", "Stream ID"),
-                tr(l, "温度 (K)", "Temperature (K)"),
-                tr(l, "压力 (Pa)", "Pressure (Pa)"),
-                tr(l, "流量 (mol/s)", "Flow (mol/s)"),
-                tr(l, "摩尔焓 (J/mol)", "Molar enthalpy (J/mol)"),
-                tr(l, "名称", "Name"),
-            ],
-        );
-        for (id, row) in topology {
-            let stream = values.and_then(|values| values.get(id));
+        headers(ui, &stream_headers(l));
+        for (id, row) in streams {
             let response = ui
                 .push_id(id, |ui| {
-                    ui.add_enabled(
-                        stream.is_some(),
-                        egui::SelectableLabel::new(selected.as_ref() == Some(id), id.as_str()),
-                    )
+                    ui.selectable_label(selected.as_ref() == Some(id), id.as_str())
                 })
                 .inner;
             h3::reveal_focus(&response);
-            if stream.is_some() && response.clicked() {
+            if response.clicked() {
                 *selected = Some(id.clone());
             }
-            optional_number(ui, stream.map(|s| s.temperature_k));
-            optional_number(ui, stream.map(|s| s.pressure_pa));
-            optional_number(ui, stream.map(|s| s.total_molar_flow_mol_s));
-            let overall =
-                stream.and_then(|s| s.phases.iter().find(|p| p.label == PhaseLabel::Overall));
-            optional_number(ui, overall.and_then(|p| p.molar_enthalpy_j_per_mol));
+            for value in stream_values(Some(row)) {
+                optional_number(ui, value);
+            }
             ui.label(&row.name);
             ui.end_row();
         }
     });
-    selected.as_ref().and_then(|id| values?.get(id))
+    selected.as_ref().and_then(|id| streams.get(id))
 }
 
 fn energy_table<'a>(

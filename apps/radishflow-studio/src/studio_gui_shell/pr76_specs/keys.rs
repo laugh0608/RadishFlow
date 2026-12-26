@@ -39,7 +39,7 @@ impl ReadyAppState {
     }
 }
 
-fn plain_press(ctx: &egui::Context, key: egui::Key) -> bool {
+pub(in crate::studio_gui_shell) fn plain_press(ctx: &egui::Context, key: egui::Key) -> bool {
     ctx.input(|input| {
         input.events.iter().any(|event| {
             matches!(

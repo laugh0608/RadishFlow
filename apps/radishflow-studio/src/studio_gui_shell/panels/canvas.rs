@@ -526,7 +526,11 @@ impl ReadyAppState {
             viewport_transform.offset += delta;
             self.canvas_initial_viewport_fit
                 .set_offset(viewport_transform.offset);
-            scroll_to_canvas_target(ui, target.translate(delta).expand(24.0), layer_legend);
+            navigation::scroll_to_canvas_target(
+                ui,
+                target.translate(delta).expand(24.0),
+                layer_legend,
+            );
         }
         let current_viewport_offset = viewport_transform.offset;
         let painter = ui.painter_at(rect);
@@ -630,10 +634,12 @@ impl ReadyAppState {
                 selected,
                 readout.as_deref(),
             );
+            self.pr76_auto
+                .focus_table_stream(&stream_response, &stream.stream_id);
             if stream_response.has_focus() {
                 paint_canvas_viewport_stream_focus(&painter, geometry);
                 if stream_response.gained_focus() {
-                    scroll_to_canvas_target(ui, focus_rect, layer_legend);
+                    navigation::scroll_to_canvas_target(ui, focus_rect, layer_legend);
                 }
             }
             hovered_stream |= stream_response.hovered();
@@ -886,7 +892,7 @@ impl ReadyAppState {
             && !clicked_port
             && let Some(command_id) = clicked_stream_command
         {
-            self.select_canvas_stream(&command_id);
+            self.activate_canvas_stream(ui, &command_id);
         }
 
         let hovered_port = hovered_port_callout.is_some();
@@ -930,21 +936,6 @@ impl ReadyAppState {
             self.clear_canvas_selection();
         }
     }
-}
-
-fn scroll_to_canvas_target(
-    ui: &mut egui::Ui,
-    target: egui::Rect,
-    layer_legend: Option<egui::Rect>,
-) {
-    if let Some(legend) = layer_legend {
-        let with_legend = target.union(legend);
-        if with_legend.height() <= ui.clip_rect().height() {
-            ui.scroll_to_rect(with_legend, Some(egui::Align::Center));
-            return;
-        }
-    }
-    ui.scroll_to_rect(target, Some(egui::Align::Center));
 }
 
 fn canvas_can_pan_viewport(

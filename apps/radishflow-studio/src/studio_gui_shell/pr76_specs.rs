@@ -8,6 +8,7 @@ use rf_ui::{InspectorTarget, flow_plan::FlowPlanConfiguration};
 mod forms;
 mod keys;
 use forms::{Action, Form, FormView};
+pub(super) use keys::plain_press;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Surface {

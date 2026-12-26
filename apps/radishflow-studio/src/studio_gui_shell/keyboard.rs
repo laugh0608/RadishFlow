@@ -145,7 +145,10 @@ impl ReadyAppState {
             return;
         }
 
-        if self.pr76_escape(ctx, focus_context) || self.recommendation_preview_shortcuts(ctx) {
+        if self.pr76_escape(ctx, focus_context)
+            || self.pr76_table_shortcut(ctx, focus_context)
+            || self.recommendation_preview_shortcuts(ctx)
+        {
             return;
         }
 

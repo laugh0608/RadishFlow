@@ -101,6 +101,8 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 
 [设备与关注结果](studio-workbench-03-audit.md#06-设备结果与关注结果)共用该结果资格。设备按物料端口查直连流股。四组分样例加热器另列闪蒸气液出口，按实际 ID 定位画布与检查器。定位不改变规格草稿、工程关注清单或保存格式。
 
+[表格回图与返回](studio-workbench-03-audit.md#07-表格选择回图与返回原处)已接入 egui 编辑区。流程图底表、完整结果页和运行页共用选中行。单击数值可选取复制，点流股 ID、点「定位」或双击数据行可回图。按 Enter 开详情仍保留[原表位置](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/table.rs)。只在当前窗口保存来源页、页签、行与滚动位置，正式输入或绑定变更后清除返回目标。同一工程重开也须重新定位。只读复算继续在独立表格内选行。
+
 [编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)提供 `read_studio_project_for_editing`，旧读者继续拒绝编辑 PR76。保存时只检查引用、端口绑定、热负荷及 v4 表达能力，不要求当前已能求解。切换为定负荷会清除设备出口温度。上次显式写入的流股模板不作为加热器规格。确认删除带负荷设备会一并删除计划条目。仅操作文档的删除仍拒绝留下悬空负荷。
 
 [读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，[本机记录与换包](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)和[组分交互](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)已有回归。[规格编辑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)与[交错撤销和保存](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76_specs.rs)已覆盖第三步。[第四步](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)已覆盖预检、自动计算、暂停恢复和错误定位。[第五步](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)已验三份保存件的复算、旧摘要拒绝和保存异常恢复。[macOS 编辑区实窗](#macos-编辑区实窗验收)另验选包、补压、暂停改参、撤销、错误定位和冷启动。状态与草稿计数见[显示复验](#状态与草稿显示复验)。
@@ -126,7 +128,7 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 
 2026-12-24，基于首次验收记录 `7636d2ca` 修正显示。沿用 macOS 27.3 和四组分样例的独立副本。通过辅助功能操作本地构建的原生窗口，配置、物性包记录和工程均隔离。
 
-流程图工具栏与项目树审阅栏共用[编辑区计数](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)。「结果流股」统计当前已接收结果中的流股。「阻断问题」表示当前是否存在物性绑定失败、阻断预检或运行失败，取 0 或 1。待补全的输入和求解过程信息不计入。保留画布操作和模块结果入口，「流程结果表」在结果可用时打开 PR76 结果页。通用快照和旧结果导出保持独立。
+流程图工具栏与项目树审阅栏共用[编辑区计数](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)。「结果流股」统计当前已接收结果中的流股。「阻断问题」表示当前是否存在物性绑定失败、阻断预检或运行失败，取 0 或 1。待补全的输入和求解过程信息不计入。实窗复验时「流程结果表」打开 PR76 结果页。现已改为先开画布底表，可展开至结果页，改动仅验离屏。通用快照和旧结果导出保持独立。
 
 | 实窗操作 | 结果流股 | 阻断问题 | 核对结果 |
 | --- | ---: | ---: | --- |

@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 工作台 03 已离屏验证改参、计算与设备卡读数，表格回图待接，Tauri 2 未实施。
+statusNote: 工作台 03 已离屏验证改参、计算、设备卡读数与表格回图，选择与开卡待补。Tauri 2 未实施。
 ---
 
 # Studio UI 专题计划
@@ -145,7 +145,7 @@ flowchart TD
 
 #### 接下来的事项
 
-1. **接通改参与回图。** [功率单位](../topics/units/catalog-and-conversion.md#公共功率单位)、提交与取消、[计算主按钮](studio-workbench-03-audit.md#04-计算状态与主按钮)、[结果失效与恢复](studio-workbench-03-audit.md#05-结果失效与恢复)、[设备与关注结果](studio-workbench-03-audit.md#06-设备结果与关注结果)已离屏验证。按[首批脚本](studio-workbench-03-audit.md#第一批可复查脚本)接通表格回图与两条返回路径。
+1. **接通改参与回图。** [功率单位](../topics/units/catalog-and-conversion.md#公共功率单位)、提交与取消、[计算主按钮](studio-workbench-03-audit.md#04-计算状态与主按钮)、[结果失效与恢复](studio-workbench-03-audit.md#05-结果失效与恢复)、[设备与关注结果](studio-workbench-03-audit.md#06-设备结果与关注结果)及[表格回图与两条返回路径](studio-workbench-03-audit.md#07-表格选择回图与返回原处)已离屏验证。补齐选择与开卡，按[首批脚本](studio-workbench-03-audit.md#第一批可复查脚本)串验。
 2. **再补桌面对照。** 按[实施顺序](studio-workbench-03-audit.md#实施顺序)补 egui 建图、失败、取消与保存恢复证据。无回路可重放后用同一工程评估 Tauri 2，迁移另审。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 

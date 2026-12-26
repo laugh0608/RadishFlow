@@ -327,6 +327,9 @@ impl ReadyAppState {
             self.focus_specification_inspector(&title, target);
         }
         if let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector {
+            if self.render_pr76_card_navigation(ui, id) {
+                return;
+            }
             self.render_reconnect_picker(ui, id.as_str());
         }
 

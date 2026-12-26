@@ -21,6 +21,7 @@ mod preflight;
 mod preview;
 mod primary;
 mod readings;
+mod table;
 pub(super) use preview::SpecPreview;
 #[cfg(test)]
 mod tests;
@@ -90,6 +91,7 @@ pub(super) struct Controller {
     accepted_pass: u64,
     failure: Option<Failure>,
     selected: Option<StreamId>,
+    table: table::Navigation,
     #[cfg(test)]
     starts: usize,
 }
@@ -106,6 +108,7 @@ impl Default for Controller {
             accepted_pass: 0,
             failure: None,
             selected: None,
+            table: table::Navigation::default(),
             #[cfg(test)]
             starts: 0,
         }
@@ -133,8 +136,10 @@ impl Controller {
     pub(super) fn detach(&mut self) {
         self.cancel();
         let task = self.task.take();
+        let table = self.table.after_replacement();
         *self = Self::default();
         self.task = task;
+        self.table = table;
     }
 
     pub(super) fn applied(&mut self) {
@@ -179,6 +184,7 @@ impl ReadyAppState {
         {
             auto.cancel();
             auto.acceptance.input_changed();
+            auto.table.inputs_changed(&workspace.document.flowsheet);
             auto.result = None;
             auto.selected = None;
             auto.failure = None;

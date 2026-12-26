@@ -245,15 +245,16 @@ impl ReadyAppState {
         for line in [source, self.pr76_reading_note()] {
             ui.add(egui::Label::new(egui::RichText::new(line).small()).truncate());
         }
-        let auto = &mut self.pr76_auto;
-        let mut selected = auto.selected.take();
-        results::render_editor(
+        if self.render_pr76_table(ui) {
+            return;
+        }
+        let auto = &self.pr76_auto;
+        results::render_editor_details(
             ui,
             l,
             &self.platform_host.document().flowsheet,
             auto.snapshot(),
-            &mut selected,
+            auto.selected.as_ref(),
         );
-        auto.selected = selected;
     }
 }

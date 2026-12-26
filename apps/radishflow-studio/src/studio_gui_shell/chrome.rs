@@ -90,6 +90,7 @@ impl ReadyAppState {
             self.render_run_diagnostic_return(ui);
             self.render_execution_trace_return(ui);
             self.render_flow_path_return(ui);
+            self.render_pr76_table_return(ui);
             self.render_recycle_return(ui);
             self.render_project_operation_strip(ui);
             if self.screen != StudioShellScreen::Equipment
@@ -181,10 +182,7 @@ impl ReadyAppState {
                             StudioGuiWindowContextToolbarItemTarget::ResultsTable
                         )
                     {
-                        self.render_pr76_results_button(
-                            ui,
-                            locale::tr(self.locale, "流程结果表", "Flow results table"),
-                        );
+                        self.render_pr76_table_button(ui);
                     } else {
                         self.render_context_toolbar_item(ui, item, !summary_only);
                     }
@@ -402,11 +400,12 @@ impl ReadyAppState {
             StudioShellScreen::Run,
             self.locale.text(ShellText::FlowsheetRun),
         );
-        ui.selectable_value(
+        let results = ui.selectable_value(
             &mut self.screen,
             StudioShellScreen::Results,
             self.locale.text(ShellText::FlowsheetResults),
         );
+        self.pr76_auto.focus_results_if_unavailable(&results);
         match focus_screen.filter(|screen| *screen == self.screen) {
             Some(StudioShellScreen::Property) => property.request_focus(),
             Some(StudioShellScreen::Equipment) => equipment.request_focus(),
@@ -1706,37 +1705,17 @@ impl ReadyAppState {
                 return;
             }
             if self.screen == StudioShellScreen::Run {
-                egui::ScrollArea::vertical()
-                    .id_salt("material-balance-page")
-                    .show(ui, |ui| {
-                        self.render_flow_plan(ui);
-                        self.render_sensible_failure_targets(ui, window);
-                        self.render_run_diagnostic_return_notice(
-                            ui,
-                            RunDiagnosticSurface::FlowPlan,
-                        );
-                        ui.separator();
-                        ui.collapsing(
-                            if self.locale == StudioShellLocale::ZhCn {
-                                "物料衡算（独立任务）"
-                            } else {
-                                "Material balance (independent task)"
-                            },
-                            |ui| self.render_material_balance(ui),
-                        );
-                        self.render_run_diagnostic_return_notice(
-                            ui,
-                            RunDiagnosticSurface::MaterialBalance,
-                        );
-                    });
+                self.render_run_plan_page(ui, window);
                 return;
             }
             if self.is_pr76_authoring() && self.screen == StudioShellScreen::Results {
-                egui::ScrollArea::both()
-                    .id_salt("pr76-results")
+                let page = self
+                    .pr76_page_scroll("pr76-results")
                     .show(ui, |ui| self.render_pr76_results(ui));
+                self.record_pr76_page_offset(page.state.offset.y);
                 return;
             }
+            self.render_pr76_table_dock(ui);
             if self.screen == StudioShellScreen::Results
                 && self.render_results_comparison(ui, window)
             {

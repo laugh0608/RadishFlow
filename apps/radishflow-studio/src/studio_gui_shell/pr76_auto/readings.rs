@@ -26,7 +26,7 @@ impl Controller {
         }
     }
 
-    fn stream(&self, id: &StreamId) -> Option<&MaterialStreamState> {
+    pub(super) fn stream(&self, id: &StreamId) -> Option<&MaterialStreamState> {
         self.snapshot()?.stream(id)
     }
 }
