@@ -9,6 +9,8 @@ use rf_types::{
     units::{MeasurementUnit, QuantityKind},
 };
 
+mod unit;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::studio_gui_shell) enum ReadingState {
     Unavailable,
@@ -130,8 +132,7 @@ impl ReadyAppState {
         )
     }
 
-    fn pr76_stream_text(&self, id: &StreamId) -> String {
-        let stream = self.pr76_auto.stream(id);
+    fn stream_text(stream: Option<&MaterialStreamState>) -> String {
         let t = reading(stream.map(|s| s.temperature_k), "K");
         let p = reading(stream.map(|s| s.pressure_pa), "Pa");
         let flow = reading(stream.map(|s| s.total_molar_flow_mol_s), "mol/s");
@@ -144,25 +145,7 @@ impl ReadyAppState {
         id: &StreamId,
     ) {
         ui.small(egui::RichText::new(self.pr76_reading_note()).strong());
-        ui.label(self.pr76_stream_text(id));
-    }
-
-    pub(in crate::studio_gui_shell) fn render_pr76_heater_reading(
-        &mut self,
-        ui: &mut egui::Ui,
-        id: &UnitId,
-    ) {
-        self.sync_pr76_inputs();
-        let duty = self
-            .pr76_auto
-            .snapshot()
-            .and_then(|s| s.steps.iter().find(|step| &step.unit_id == id))
-            .and_then(|step| step.energy_balance.as_ref())
-            .map(|balance| balance.heat_duty_w);
-        ui.separator();
-        ui.small(self.pr76_reading_note());
-        let label = tr(self.locale, "实际热负荷", "Actual heat duty");
-        ui.label(format!("{label} · {}", reading(duty, "W")));
+        ui.label(Self::stream_text(self.pr76_auto.stream(id)));
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_canvas_status(&mut self, ui: &mut egui::Ui) {

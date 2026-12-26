@@ -3,7 +3,10 @@ use super::*;
 use std::path::Path;
 
 pub(super) fn converged() -> Session {
-    let mut s = Session::new();
+    converge(Session::new())
+}
+
+pub(super) fn converge(mut s: Session) -> Session {
     let base =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation/pr76-v17-synthetic");
     let dir = s._dir.path().canonicalize().unwrap();

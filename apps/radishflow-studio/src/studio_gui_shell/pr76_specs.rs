@@ -247,8 +247,8 @@ impl ReadyAppState {
             return;
         }
         self.render_pr76_form(ui, id, surface);
-        if self.platform_host.document().flowsheet.units[id].kind == "heater" {
-            self.render_pr76_heater_reading(ui, id);
+        if surface != Surface::FeedOutlet {
+            self.render_pr76_unit_readings(ui, id);
         }
     }
 

@@ -69,11 +69,13 @@ impl ReadyAppState {
             });
         }
 
-        let group = settings
+        let target = settings
             .selected_unit
             .as_ref()
-            .and_then(|unit| radishflow_studio::inspector_target_from_command_id(&unit.command_id))
-            .and_then(|target| self.pr76_spec_owner(&target));
+            .and_then(|unit| radishflow_studio::inspector_target_from_command_id(&unit.command_id));
+        let group = target
+            .as_ref()
+            .and_then(|target| self.pr76_spec_owner(target));
         if let Some(id) = &group {
             self.render_pr76_spec(ui, id, Surface::Unit);
         } else if let Some(summary) = settings.parameter_summary.as_ref() {
@@ -186,6 +188,11 @@ impl ReadyAppState {
             }
         }
 
+        if group.is_none()
+            && let Some(rf_ui::InspectorTarget::Unit(id)) = &target
+        {
+            self.render_pr76_unit_readings(ui, id);
+        }
         if !settings.ports.is_empty() {
             ui.add_space(4.0);
             ui.small(egui::RichText::new(self.locale.text(ShellText::InspectorPorts)).strong());
@@ -409,14 +416,15 @@ impl ReadyAppState {
             });
         }
 
-        if let Some(target) = &inspector
-            && let Some(id) = self.pr76_spec_owner(target)
-        {
+        let group = inspector
+            .as_ref()
+            .and_then(|target| self.pr76_spec_owner(target));
+        if let (Some(target), Some(id)) = (&inspector, &group) {
             let surface = match target {
                 rf_ui::InspectorTarget::Unit(_) => Surface::Unit,
                 rf_ui::InspectorTarget::Stream(_) => Surface::FeedOutlet,
             };
-            self.render_pr76_spec(ui, &id, surface);
+            self.render_pr76_spec(ui, id, surface);
             let name = match target {
                 rf_ui::InspectorTarget::Unit(id) => {
                     rf_ui::unit_inspector_draft_key(id, &rf_ui::UnitInspectorDraftField::Name)
@@ -498,8 +506,8 @@ impl ReadyAppState {
                     ),
                 );
             }
-            if let Some(rf_ui::InspectorTarget::Stream(id)) = inspector {
-                self.render_composition_actions(ui, detail, id);
+            if let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector {
+                self.render_composition_actions(ui, detail, id.clone());
             }
             for field in &detail.property_fields {
                 self.render_inspector_property_field(
@@ -510,6 +518,11 @@ impl ReadyAppState {
             }
         }
 
+        if group.is_none()
+            && let Some(rf_ui::InspectorTarget::Unit(id)) = &inspector
+        {
+            self.render_pr76_unit_readings(ui, id);
+        }
         if !detail.unit_ports.is_empty() {
             ui.add_space(4.0);
             ui.small(egui::RichText::new(self.locale.text(ShellText::InspectorPorts)).strong());

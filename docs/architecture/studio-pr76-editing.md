@@ -99,6 +99,8 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 
 工作台 03 的[提交与取消](studio-workbench-03-audit.md#03-提交取消与草稿)已接入 egui。单项热负荷回车和显式整组确认共用同一事务，正式值改变后才通知自动计算控制器。[主按钮与应用提示](studio-workbench-03-audit.md#04-计算状态与主按钮)已离屏验证。顶栏和底部共用恢复条件，查看结果不会重复启动。[结果失效与恢复](studio-workbench-03-audit.md#05-结果失效与恢复)已离屏验证。草稿保留已应用工况读数，正式输入或绑定变化后按当前拓扑留行，旧数值和结果选行同步清除。
 
+[设备与关注结果](studio-workbench-03-audit.md#06-设备结果与关注结果)共用该结果资格。设备按物料端口查直连流股。四组分样例加热器另列闪蒸气液出口，按实际 ID 定位画布与检查器。定位不改变规格草稿、工程关注清单或保存格式。
+
 [编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)提供 `read_studio_project_for_editing`，旧读者继续拒绝编辑 PR76。保存时只检查引用、端口绑定、热负荷及 v4 表达能力，不要求当前已能求解。切换为定负荷会清除设备出口温度。上次显式写入的流股模板不作为加热器规格。确认删除带负荷设备会一并删除计划条目。仅操作文档的删除仍拒绝留下悬空负荷。
 
 [读写回归](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)覆盖空计划、半张图、旧读者、身份与覆盖保护。[离屏操作](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_authoring.rs)覆盖主页、物性引导、保存弹窗和最近项目。按[实施与验收顺序](../topics/studio-main-workflow.md#可编辑工程实施与验收)，[本机记录与换包](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)和[组分交互](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)已有回归。[规格编辑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)与[交错撤销和保存](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76_specs.rs)已覆盖第三步。[第四步](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)已覆盖预检、自动计算、暂停恢复和错误定位。[第五步](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)已验三份保存件的复算、旧摘要拒绝和保存异常恢复。[macOS 编辑区实窗](#macos-编辑区实窗验收)另验选包、补压、暂停改参、撤销、错误定位和冷启动。状态与草稿计数见[显示复验](#状态与草稿显示复验)。

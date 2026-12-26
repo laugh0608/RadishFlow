@@ -86,6 +86,8 @@ pub(super) struct Controller {
     acceptance: FlowRunAcceptance,
     task: Option<Worker>,
     result: Option<Outcome>,
+    // Scope egui links to the pass that accepted this result, including on reopen.
+    accepted_pass: u64,
     failure: Option<Failure>,
     selected: Option<StreamId>,
     #[cfg(test)]
@@ -101,6 +103,7 @@ impl Default for Controller {
             acceptance: FlowRunAcceptance::new_session(),
             task: None,
             result: None,
+            accepted_pass: 0,
             failure: None,
             selected: None,
             #[cfg(test)]
@@ -345,7 +348,10 @@ impl ReadyAppState {
             return;
         }
         match reply {
-            Ok(Ok(outcome @ Outcome::Acyclic(_))) => auto.result = Some(outcome),
+            Ok(Ok(outcome @ Outcome::Acyclic(_))) => {
+                auto.result = Some(outcome);
+                auto.accepted_pass = ctx.cumulative_pass_nr();
+            }
             Ok(Ok(Outcome::Cancelled)) => auto.pause(),
             Ok(Ok(Outcome::Recycle(_))) => {
                 auto.fail(Failure::Worker("studio.pr76.unexpected_recycle".into()))
