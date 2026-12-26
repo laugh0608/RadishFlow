@@ -88,16 +88,19 @@ impl ReadyAppState {
                 .as_ref()
                 .map(|p| p.path.as_path())
                 .unwrap_or(Path::new(""));
-            if self.pr76_basis.inputs.render_fields(
+            let fields = self.pr76_basis.inputs.render_fields(
                 ui,
                 l,
                 project,
                 &mut *self.project_file_picker,
                 hint,
-            ) {
+            );
+            if fields.changed {
                 self.pr76_basis.edit_paths();
             }
-            ui.horizontal_wrapped(|ui| self.render_pr76_file_actions(ui));
+            ui.horizontal_wrapped(|ui| {
+                self.render_pr76_file_actions(ui, fields.first_missing.as_ref())
+            });
         });
         if self.pr76_basis.pending.is_some() {
             ui.spinner();
@@ -106,6 +109,29 @@ impl ReadyAppState {
         let failure = self.pr76_basis.binding_failure();
         if let Some(reason) = failure {
             ui.colored_label(ui.visuals().error_fg_color, reason);
+            if !busy {
+                let guidance = if self.pr76_basis.candidate.is_some() {
+                    tr(
+                        l,
+                        "候选包已通过校验。核对指纹和组分，确认并应用后仍需手动恢复计算。",
+                        "Candidate validated. Check the fingerprint and components, confirm and apply, then resume manually.",
+                    )
+                } else {
+                    tr(
+                        l,
+                        "修复或重新选择本地文件，再点「校验物性包」。确认后需手动恢复计算。",
+                        "Repair or reselect the local files, then validate and confirm the package. Resume runs manually.",
+                    )
+                };
+                ui.label(guidance);
+            }
+        }
+        if self.pr76_awaits_resume() && !busy && self.pr76_basis.candidate.is_none() {
+            ui.label(tr(
+                l,
+                "计算已暂停。点「恢复自动」按最新已应用的输入计算。",
+                "Runs paused. Select Resume automatic runs to calculate with the latest applied inputs.",
+            ));
         }
         if let Some(text) = self.pr76_basis.notice.as_deref()
             && Some(text) != failure
@@ -130,15 +156,23 @@ impl ReadyAppState {
         }
     }
 
-    fn render_pr76_file_actions(&mut self, ui: &mut egui::Ui) {
+    fn render_pr76_file_actions(
+        &mut self,
+        ui: &mut egui::Ui,
+        first_missing: Option<&egui::Response>,
+    ) {
         let l = self.locale;
-        if ui
-            .add_enabled(
-                self.pr76_basis.inputs.complete(),
-                egui::Button::new(tr(l, "校验物性包", "Validate package")),
-            )
-            .clicked()
-        {
+        let validate = ui.add_enabled(
+            first_missing.is_none(),
+            egui::Button::new(tr(l, "校验物性包", "Validate package")),
+        );
+        if self.pr76_basis.pending.is_none() {
+            self.focus_specification_section(
+                first_missing.unwrap_or(&validate),
+                radishflow_studio::modeling_specifications::SpecificationTarget::ProjectComponents,
+            );
+        }
+        if validate.clicked() {
             self.preview_pr76();
         }
         if self.pr76_basis.active.is_some()

@@ -63,6 +63,10 @@ impl ReadyAppState {
             && self.pending_identity_initialization.is_none()
     }
 
+    pub(in crate::studio_gui_shell) fn pr76_awaits_resume(&self) -> bool {
+        self.pr76_auto.mode == Mode::Paused && self.pr76_primary() == Primary::Resume
+    }
+
     pub(super) fn can_resume_pr76(&self) -> bool {
         let auto = &self.pr76_auto;
         auto.mode != Mode::Auto

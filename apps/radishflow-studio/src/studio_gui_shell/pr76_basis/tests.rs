@@ -433,7 +433,7 @@ fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
     let mut manifest = rf_store::read_property_package_manifest(&f.files.manifest).unwrap();
     manifest.expires_at = Some(SystemTime::now() + Duration::from_secs(3600));
     rf_store::write_property_package_manifest(&f.files.manifest, &manifest).unwrap();
-    let reason = first.load().unwrap_err();
+    let reason = first.load().unwrap_err().message(app.locale);
     assert!(reason.contains("property_package.metadata_mismatch"));
     app.pr76_basis.reject_binding(reason.clone());
     assert_eq!(app.pr76_basis.binding_failure(), Some(reason.as_str()));
@@ -449,6 +449,7 @@ fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
         second
             .load()
             .unwrap_err()
+            .message(app.locale)
             .contains("property_package.metadata_mismatch")
     );
     app.check_active_pr76();
@@ -463,14 +464,43 @@ fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
 }
 
 #[test]
+fn missing_pair_guidance_requires_a_diagnostic_and_two_component_references() {
+    let code = "thermo.pr76.missing_binary_parameter";
+    let message = |source| {
+        LoadFailure::Package(Box::new(PackageLoadError {
+            kind: PackageFailureKind::InvalidData,
+            package_id: None,
+            source,
+        }))
+        .message(StudioShellLocale::En)
+    };
+    let source = rf_types::RfError::thermo("comp-a / comp-c")
+        .with_diagnostic_code(code)
+        .with_related_component_id("comp-a");
+    let incomplete = message(source);
+    assert!(incomplete.contains(code) && incomplete.contains("comp-a / comp-c"));
+    assert!(!incomplete.contains("Missing binary interaction parameter"));
+    let pair = rf_types::RfError::thermo("unstructured text")
+        .with_related_component_id("comp-a")
+        .with_related_component_id("comp-c");
+    assert!(!message(pair.clone()).contains("comp-a / comp-c"));
+    let valid = message(pair.with_diagnostic_code(code));
+    assert!(valid.contains("Missing binary interaction parameter · comp-a / comp-c"));
+    assert!(valid.contains("explicit zero") && valid.contains("unstructured text"));
+}
+
+#[test]
 fn only_a_failed_check_of_the_confirmed_files_revokes_the_binding() {
     let f = Fixture::new();
     let mut app = f.saved();
     let approved = app.pr76_basis.binding().unwrap();
-    app.pr76_basis.inputs.set_paths(
-        &f.project.with_file_name("other-manifest.json"),
-        &f.project.with_file_name("other-payload.json"),
-    );
+    let other = Files {
+        manifest: f.project.with_file_name("other-manifest.json"),
+        payload: f.project.with_file_name("other-payload.json"),
+    };
+    app.pr76_basis
+        .inputs
+        .set_paths(&other.manifest, &other.payload);
     app.preview_pr76();
     assert!(!app.pr76_basis.validating());
     settle(&mut app);
@@ -478,11 +508,30 @@ fn only_a_failed_check_of_the_confirmed_files_revokes_the_binding() {
     assert!(app.pr76_basis.binding_failure().is_none());
     assert_eq!(app.pr76_basis.binding(), Some(approved));
 
+    // A separately validated copy can have the same fingerprint but different files.
+    fs::copy(&f.files.manifest, &other.manifest).unwrap();
+    fs::copy(&f.files.payload, &other.payload).unwrap();
+    app.preview_pr76();
+    settle(&mut app);
+    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files, other);
+    let unchecked = app.pr76_basis.selected.pop_first().unwrap();
+    let selected = app.pr76_basis.selected.clone();
+    assert!(!selected.is_empty());
     fs::write(&f.files.payload, b"invalid").unwrap();
     app.check_active_pr76();
     settle(&mut app);
+    app.sync_pr76_inputs();
     assert!(app.pr76_basis.binding().is_none());
     assert!(app.pr76_basis.binding_failure().is_some());
+    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files, other);
+    assert_eq!(app.pr76_basis.selected, selected);
+    app.pr76_basis.selected.insert(unchecked);
+    app.apply_pr76();
+    settle(&mut app);
+    app.sync_pr76_inputs();
+    assert_eq!(app.pr76_basis.active.as_ref().unwrap().files, other);
+    assert!(app.pr76_basis.binding_failure().is_none());
+    assert!(!app.pr76_auto.busy());
 }
 
 #[test]

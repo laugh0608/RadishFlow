@@ -59,14 +59,19 @@ impl ReadyAppState {
         }
     }
 
+    pub(super) fn locate_pr76_package(&mut self) {
+        self.run_log_origin = None;
+        self.focus_input_target(SpecificationTarget::ProjectComponents);
+    }
+
     pub(super) fn locate_pr76_problem(&mut self) {
         use SpecificationTarget as Target;
         self.run_log_origin = None;
         if self.pr76_basis.binding_failure().is_some() {
-            self.focus_input_target(Target::ProjectComponents);
+            self.locate_pr76_package();
         } else if let Some(issue) = &self.pr76_auto.issue {
             if issue.basis {
-                self.focus_input_target(Target::ProjectComponents);
+                self.locate_pr76_package();
             } else if let Some(target) = issue.connection.as_deref().cloned() {
                 self.focus_input_target(target);
             } else if let Some(unit) = issue.unit.clone() {
@@ -113,7 +118,7 @@ impl ReadyAppState {
                 }
             }
             // Package and missing-parameter errors may carry no object ID.
-            self.focus_input_target(Target::ProjectComponents);
+            self.locate_pr76_package();
         } else {
             self.show_pr76_diagnostics();
         }

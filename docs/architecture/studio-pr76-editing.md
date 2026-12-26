@@ -113,6 +113,16 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 3. 核验并应用四组分物性包。点「检查」依次补进料和 35 kW 热负荷。阀出口压力未填时沿用入口压力，显式输入 2 MPa 后生效。闪蒸温度留空表示绝热，压力必填。[数值编辑](../../crates/rf-ui/src/state/numeric_edit/transaction.rs)不从流股初值代填这两台设备的规格。空字段切换单位不产生待提交草稿。
 4. 点「检查」聚焦空白闪蒸压力。空回车、键入 2 MPa 尚未提交时均为零次启动。回车应用后只启动一次，再保存也不重算。气、液出口分别为 4.878461、5.121539 mol/s。按[同一工程对照方法](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)复核 CLI v17、五股物流、各相与收支。两端共享求解内核，物性精度另验。
 
+### 工作台 03 失败修复与显式恢复
+
+计算受阻时先点「查看问题」。[进料温度越界](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/calculation.rs)定位到温度字段。合成样例从 299 K 改回 330 K，点「仅应用」后仍暂停。物性包校验失败时，路径缺失先聚焦首个空字段，路径齐全则定位到「校验物性包」。[离屏回归](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/repair.rs)在 900 × 360 点视口滚出按钮后复查可见性和焦点。
+
+1. 在临时副本移除 `comp-a` 与 `comp-c` 的显式零值记录，同步清单摘要和字节数。点「重新核对」后暂停并撤下旧指纹和 56 个读数。保留 `property_package.invalid_data` 和 `thermo.pr76.missing_binary_parameter`，仅按底层提供的两个组分 ID 标出参数对。编辑器不猜测、不补零、不改包。
+2. 后台接收结果前复核失败也会撤销绑定，清除同路径的旧候选。[其他路径的候选与组分选择](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis/tests.rs)仍保留。外部修复后点「校验物性包」，核对指纹与组分。取消选择或确认时文件再次损坏，均不能恢复计算。
+3. 还原原文件后重新校验，点「确认并应用」。即使指纹相同也需重新确认。工程文件、文档、计划及撤销重做历史保持原样，旧结果不回填。点「恢复自动」才按已应用的 35 kW 计算一次。气、液出口分别为 4.878461、5.121539 mol/s，并核对组分与能量收支。
+
+[CLI v17](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)用同一合成样例的独立副本验证缺参阻断与原路径修复。以上证据限于离屏和临时文件，缺参修复尚未实窗验收。
+
 ## 工作台 03 选择与开卡
 
 [设备和流股卡](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/card.rs)跟随当前窗口的检查器选择。画布上的设备和普通物流线单击选中，双击或按 Enter 开卡。负荷标记单击打开规格并选中热负荷文本，已有其他模式的草稿时保留该模式。点空白处关闭卡片并清除选择。点「返回流程图」保留选择，键盘焦点回到原对象或入口。

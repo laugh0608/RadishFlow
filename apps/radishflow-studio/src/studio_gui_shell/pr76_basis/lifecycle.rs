@@ -177,24 +177,17 @@ impl ReadyAppState {
         let package = match result {
             Ok(p) if !p.expired() => p,
             other => {
-                if self
-                    .pr76_basis
-                    .candidate
-                    .as_ref()
-                    .is_some_and(|p| p.files == files)
-                {
-                    self.pr76_basis.candidate = None;
-                }
                 let failure = other.err().unwrap_or_else(|| {
                     LoadFailure::Invalid(PackageFailureKind::Expired.diagnostic_code().into())
                 });
                 if replaced
                     || (matches!(purpose, Purpose::Restore(_))
-                        && matches!(failure, LoadFailure::Invalid(_)))
+                        && !matches!(failure, LoadFailure::MissingFile(_)))
                 {
-                    self.pr76_basis.reject_binding(failure.message());
+                    self.pr76_basis.reject_binding(failure.message(self.locale));
                 } else {
-                    self.pr76_basis.notice = Some(failure.message());
+                    self.pr76_basis.discard_candidate_for(&files);
+                    self.pr76_basis.notice = Some(failure.message(self.locale));
                 }
                 return;
             }

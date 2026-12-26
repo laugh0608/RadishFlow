@@ -129,6 +129,37 @@ fn a_second_group_defers_scheduling_and_invalid_drafts_keep_their_focus() {
 }
 
 #[test]
+fn package_repair_focuses_the_first_missing_path_before_validation() {
+    let mut s = converged();
+    s.click("查看物性与组分");
+    fs::write(s._dir.path().join("full-payload.json"), b"invalid").unwrap();
+    s.click("重新核对");
+    s.settle_editor();
+    assert!(s.app.pr76_basis.binding_failure().is_some());
+    for field in ["清单", "数据"] {
+        s.select_all(field);
+        s.press(egui::Key::Backspace);
+    }
+    for (field, path) in [
+        ("清单", "full-manifest.json"),
+        ("数据", "full-payload.json"),
+    ] {
+        s.click("查看问题");
+        let tree = s.frame(vec![]);
+        assert!(button(&tree, "校验物性包").1.is_disabled());
+        assert_eq!(tree.focus, input(&tree, field).0);
+        s.frame(vec![egui::Event::Text(path.into())]);
+        focused(&mut s, field, path);
+    }
+    s.click("查看问题");
+    let tree = s.frame(vec![]);
+    let (id, validate) = button(&tree, "校验物性包");
+    assert_eq!(tree.focus, *id);
+    assert!(!validate.is_disabled());
+    assert_eq!(s.app.pr76_auto.accepted_run(), (1, None));
+}
+
+#[test]
 fn failure_goes_to_feed_temperature_and_fix_needs_explicit_resume() {
     let mut s = converged();
     s.select("u-feed");

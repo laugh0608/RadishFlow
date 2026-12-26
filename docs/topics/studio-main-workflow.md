@@ -180,11 +180,11 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 2. 选进料、加热器、阀和闪蒸罐，点画布放置。按端口预览创建或连接，在底栏确认。空图、半图均可存。首存选路径，核对 v4 后点「继续保存」。正文写正式输入，旁文件存位置。
 3. 进入物性页，选择[样例目录](../../examples/automation/pr76-v17-synthetic/)的 `full-manifest.json` 和 `full-payload.json`，点「校验物性包」。未命名工程使用选择器或绝对路径。已保存工程也可输入相对工程目录的路径。核对包 ID、版本和指纹，按稳定 ID 勾选或全选组分，点「确认并应用」。物性页再次校验文件后一次提交包 ID 和组分。切页不会代替应用。
 4. 保存后从「打开项目…」或最近项目重开，续接端口。本机记录、工程和双文件均匹配才显示「已绑定物性包」。点「编辑组分」可修改选择。取消流股仍引用的组分会显示受影响的流股 ID，并阻止应用。已有进料配方不随清单行序变化。
-5. 换包时先校验，再核对原包与候选包。重新获焦或点「重新核对」可发现原文件变化。同版本的新内容也须重新确认。「待确认物性包」缺旧指纹时须核实来源。点「忘记本机绑定」只移除本机记录和会话绑定，保留工程声明与组分。记录写入失败可在物性页单独重试。
+5. 换包先校验，再对照新旧包。重新获焦或点「重新核对」可发现外改。同版本改内容也须确认。缺旧指纹须核实来源。「忘记本机绑定」保留工程声明与组分，仅清本机记录和会话绑定。记录写入失败可在物性页重试。
 6. 选进料或其出口流股，填温压、摩尔流量和摩尔分率。增补组分保留温压与流量，新增分率留空。零分率填 0，归一后应用。右侧与「详细设置」共用草稿。切换不提交，保存只写正式值，离开前检查草稿。
 7. 双击开卡。点负荷标记改 W 或 kW，画布同步，重开用 W。出口压力留空沿用入口。清除热规格仍可保存。仅改负荷可回车，多项整组应用。Esc 取消当前字段，「还原」清本组草稿。35 改为 40 kW 再定温 370 K，两次撤销依次回到 40、35 kW。撤销前处理草稿，删除只检查相关草稿，可撤销。
 8. 新建自动，重开先查阅。阀未指定时无压降，设为 2 MPa。点「检查」补闪蒸压力 2 MPa，温度留空为绝热。设备卡查直连流股，底部查气液流量。按 R 开表，点 ID 回图，再返回原表。「查看结果」查分相与收支。回流用[只读复算](#用随附工程只读复算)。
-9. [主按钮](../architecture/studio-workbench-03-audit.md#04-计算状态与主按钮)定位草稿、问题或取消任务。有草稿仍读已应用值，[失效后留行撤值](../architecture/studio-workbench-03-audit.md#05-结果失效与恢复)。暂停可多次「仅应用」，恢复只算最新值。修复后须恢复。缺项可保存。
+9. [主按钮](../architecture/studio-workbench-03-audit.md#04-计算状态与主按钮)定位草稿和问题，或取消计算。草稿不改正式值，[失效后留行撤值](../architecture/studio-workbench-03-audit.md#05-结果失效与恢复)。缺项可存。暂停时可多次「仅应用」，恢复只算最新值。
 
 | 顺序 | 交付给工程师的能力 | 验收条件 |
 | --- | --- | --- |
@@ -215,11 +215,11 @@ cargo test --locked --offline --target-dir target/cli -p radishflow-studio --no-
 RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locked --offline -p radishflow-studio --bin radishflow-studio pr76_specs_ui::replay -- --nocapture
 ```
 
-[保存与恢复用例](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/recovery.rs)使用样例副本。写入失败保留原件、目标、脏状态、历史和结果，重试须再确认。外改阻止覆盖。正文已存且无新改动时只重试布局。压力草稿不落盘，离开仍提示。缺载荷重开无旧结果，移回后须确认。
+[保存与恢复](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/recovery.rs)用样例副本。写入失败保留原件、目标、脏状态、历史和结果，重试须确认。拒绝覆盖外改。正文已存且未再改时仅重试布局。压力草稿不落盘，离开仍提示。缺载荷重开无旧结果，移回须确认。
 
 #### 接下来的事项
 
-**第四阶段通过合成回归。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验证取消、恢复最新值与拒绝旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验证定位、回车应用、单次计算、失效与纠错。
+**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验取消、恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
 
 **第五阶段已通过离屏和独立进程对照。**
 

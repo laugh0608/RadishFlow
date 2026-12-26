@@ -8,7 +8,7 @@ fn table(s: &mut Session) -> TreeUpdate {
     s.frame(vec![])
 }
 
-fn check_empty(s: &mut Session, status: &str) {
+pub(super) fn check_empty(s: &mut Session, status: &str) {
     let frame = table(s);
     let text = labels(&frame);
     assert!(text.contains(status), "{status} in {text}");

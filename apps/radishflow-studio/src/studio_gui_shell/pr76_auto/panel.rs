@@ -168,7 +168,7 @@ impl ReadyAppState {
                 .clicked()
         {
             Self::consume_link_activation(ui);
-            self.screen = StudioShellScreen::Property;
+            self.locate_pr76_package();
         }
         if locate {
             Self::consume_link_activation(ui);

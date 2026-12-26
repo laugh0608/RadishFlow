@@ -4,7 +4,7 @@ use super::*;
 use locale::tr;
 use project_read_only::pr76::files::Selection;
 use rf_property_package::{
-    LoadedPr76PropertyPackage, PackageFailureKind, Pr76PropertyPackageDescriptor,
+    LoadedPr76PropertyPackage, PackageFailureKind, PackageLoadError, Pr76PropertyPackageDescriptor,
 };
 use rf_types::ComponentId;
 use serde::{Deserialize, Serialize};
@@ -75,13 +75,13 @@ impl Binding {
     }
 
     /// Run on the worker before execution and again before accepting the outcome.
-    pub(super) fn load(&self) -> Result<LoadedPr76PropertyPackage, String> {
-        let loaded = self.0.files.read_package().map_err(LoadFailure::message)?;
+    pub(super) fn load(&self) -> Result<LoadedPr76PropertyPackage, LoadFailure> {
+        let loaded = self.0.files.read_package()?;
         if Identity::from_loaded(&loaded) != self.0.identity {
-            return Err(format!(
+            return Err(LoadFailure::Invalid(format!(
                 "{} · 物性包已变更，请重新确认。Package changed. Confirm it again.",
                 PackageFailureKind::MetadataMismatch.diagnostic_code()
-            ));
+            )));
         }
         Ok(loaded)
     }
@@ -89,16 +89,43 @@ impl Binding {
 
 // A saved path may be stale after a move. A package which is still present
 // but fails validation must block the restored editor until explicit recovery.
-enum LoadFailure {
+#[derive(Debug)]
+pub(super) enum LoadFailure {
     MissingFile(String),
     Invalid(String),
+    Package(Box<PackageLoadError>),
 }
 
 impl LoadFailure {
-    fn message(self) -> String {
-        match self {
-            Self::MissingFile(reason) | Self::Invalid(reason) => reason,
+    pub(super) fn message(self, locale: StudioShellLocale) -> String {
+        let error = match self {
+            Self::MissingFile(reason) | Self::Invalid(reason) => return reason,
+            Self::Package(error) => error,
+        };
+        let context = error.source.context();
+        let kind = error.kind.diagnostic_code();
+        // Preserve the loader's diagnostic as well as its source. Only typed
+        // references can identify a pair. Never infer IDs from error prose.
+        let Some(code) = context.diagnostic_code().filter(|code| *code != kind) else {
+            return format!("{kind} · {}", error.source);
+        };
+        let detail = format!("{kind} · {code} · {}", error.source);
+        if code == "thermo.pr76.missing_binary_parameter"
+            && let [a, b] = context.related_component_ids()
+        {
+            let title = tr(
+                locale,
+                "缺少二元交互参数",
+                "Missing binary interaction parameter",
+            );
+            let hint = tr(
+                locale,
+                "请核对物性包。缺失记录不能当作显式零值。",
+                "Check the package. A missing record cannot be treated as an explicit zero.",
+            );
+            return format!("{title} · {a} / {b}\n{hint}\n{detail}");
         }
+        detail
     }
 }
 
@@ -118,15 +145,18 @@ impl Files {
         let loaded =
             radishflow_studio::pr76_review::load_local_pr76_package(&self.manifest, &self.payload)
                 .map_err(|e| {
-                    let reason = format!("{} · {}", e.kind.diagnostic_code(), e.source);
                     if e.kind == PackageFailureKind::ResourceUnavailable
                         && [&self.manifest, &self.payload]
                             .iter()
                             .any(|path| matches!(path.try_exists(), Ok(false)))
                     {
-                        LoadFailure::MissingFile(reason)
+                        LoadFailure::MissingFile(format!(
+                            "{} · {}",
+                            e.kind.diagnostic_code(),
+                            e.source
+                        ))
                     } else {
-                        LoadFailure::Invalid(reason)
+                        LoadFailure::Package(Box::new(e))
                     }
                 })?;
         if loaded.enthalpy_model().is_none() {
@@ -239,7 +269,23 @@ impl Basis {
         self.binding_failure.as_deref()
     }
 
+    fn discard_candidate_for(&mut self, files: &Files) {
+        if self
+            .candidate
+            .as_ref()
+            .is_some_and(|candidate| &candidate.files == files)
+        {
+            self.candidate = None;
+            self.selected.clear();
+        }
+    }
+
     pub(super) fn reject_binding(&mut self, reason: String) {
+        // A run can revoke a binding while Edit components is still open.
+        // Only the candidate based on those files lost its validation.
+        if let Some(binding) = self.binding() {
+            self.discard_candidate_for(&binding.0.files);
+        }
         self.invalidate();
         self.binding_failure = Some(reason.clone());
         self.notice = Some(reason);

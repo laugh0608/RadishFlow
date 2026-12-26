@@ -3,14 +3,15 @@ use egui::accesskit::{Action, ActionRequest, TreeUpdate};
 
 impl Session {
     fn frame(&mut self, events: Vec<egui::Event>) -> TreeUpdate {
+        self.frame_at(egui::vec2(1440.0, 1100.0), events)
+    }
+
+    fn frame_at(&mut self, size: egui::Vec2, events: Vec<egui::Event>) -> TreeUpdate {
         self.ctx
             .run(
                 egui::RawInput {
                     focused: true,
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1440.0, 1100.0),
-                    )),
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     events,
                     ..Default::default()
                 },
@@ -112,16 +113,7 @@ fn invalid_binary_pair_at_confirmed_paths_stops_before_solver_publication() {
     let mut s = Session::new(true);
     s.tick();
     s.queued();
-    let payload = s.root.path().join("full-payload.json");
-    let manifest = s.root.path().join("full-manifest.json");
-    let mut p = rf_store::read_pr76_property_package_payload(&payload).unwrap();
-    p.binary_interactions.remove(0);
-    let mut m = rf_store::read_property_package_manifest(&manifest).unwrap();
-    let integrity = rf_store::pr76_property_package_payload_integrity(&p).unwrap();
-    m.hash = integrity.hash;
-    m.size_bytes = integrity.size_bytes;
-    rf_store::write_pr76_property_package_payload(&payload, &p).unwrap();
-    rf_store::write_property_package_manifest(&manifest, &m).unwrap();
+    repair::remove_explicit_zero(&s);
     s.settle();
     assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
     assert!(s.app.pr76_auto.result.is_none());
@@ -137,6 +129,7 @@ fn invalid_binary_pair_at_confirmed_paths_stops_before_solver_publication() {
     assert!(labels(&s.frame(vec![])).contains("阻断问题 · 1"));
     s.click("定位到物性包");
     assert_eq!(s.app.screen, StudioShellScreen::Property);
+    repair::assert_validation_focus(&s.frame(vec![]));
 }
 
 #[test]
@@ -379,3 +372,4 @@ fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
 }
 
 mod readings;
+mod repair;

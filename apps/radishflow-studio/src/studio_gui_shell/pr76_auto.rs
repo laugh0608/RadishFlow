@@ -65,7 +65,7 @@ enum Failure {
 }
 
 type Computed = Result<Outcome, Pr76RunFailure>;
-type Reply = Result<Computed, String>;
+type Reply = Result<Computed, pr76_basis::LoadFailure>;
 
 struct Worker {
     ticket: FlowRunTicket,
@@ -364,7 +364,7 @@ impl ReadyAppState {
             }
             Ok(Err(error)) => auto.fail(Failure::Run(error)),
             Err(reason) => {
-                self.pr76_basis.reject_binding(reason);
+                self.pr76_basis.reject_binding(reason.message(self.locale));
                 auto.pause();
             }
         }
