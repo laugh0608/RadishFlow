@@ -19,7 +19,8 @@ impl ReadyAppState {
             .data_mut(|d| d.get_temp::<egui::Id>(owner()))
             .is_some_and(|id| ctx.memory(|m| m.has_focus(id) || m.had_focus_last_frame(id)));
         let detail = self.screen == StudioShellScreen::Workbench
-            && self.pr76_specs.detail.is_some()
+            && self.pr76_specs.card.is_some()
+            && !self.browser_expanded()
             && focus != StudioGuiFocusContext::TextInput;
         if !field && !detail {
             return false;

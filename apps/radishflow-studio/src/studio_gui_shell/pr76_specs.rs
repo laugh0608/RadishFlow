@@ -5,6 +5,7 @@ use locale::tr;
 use rf_types::UnitId;
 use rf_ui::{InspectorTarget, flow_plan::FlowPlanConfiguration};
 
+mod card;
 mod forms;
 mod keys;
 use forms::{Action, Form, FormView};
@@ -14,6 +15,7 @@ pub(super) use keys::plain_press;
 pub(super) enum Surface {
     Unit,
     FeedOutlet,
+    Card,
     Detail,
 }
 
@@ -22,15 +24,18 @@ pub(super) enum Focus {
     Edited,
     Pressure,
     Temperature,
+    Duty,
     Missing,
 }
 
 #[derive(Default)]
 pub(super) struct Editor {
     entries: BTreeMap<UnitId, Draft>,
-    detail: Option<UnitId>,
+    card: Option<card::Card>,
+    canvas_focus: Option<InspectorTarget>,
+    last_click: Option<egui::Id>,
     focus: Option<(UnitId, Focus)>,
-    return_focus: Option<(UnitId, u64)>,
+    return_focus: Option<(UnitId, Surface, u64)>,
     departure: BTreeMap<UnitId, Form>,
 }
 
@@ -85,7 +90,9 @@ impl Editor {
     }
     pub(super) fn close_detail(&mut self) {
         self.focus = None;
-        self.detail = None;
+        self.card = None;
+        self.canvas_focus = None;
+        self.last_click = None;
         self.return_focus = None;
     }
     pub(super) fn pending_count(&self) -> usize {
@@ -184,54 +191,7 @@ impl ReadyAppState {
             .pr76_spec_owner(target)
     }
 
-    fn return_from_pr76_detail(&mut self, ctx: &egui::Context) {
-        let Some(id) = self.pr76_specs.detail.take() else {
-            return;
-        };
-        let target = InspectorTarget::Unit(id.clone());
-        if self.pr76_spec_owner(&target).is_some() {
-            self.dispatch_ui_command(radishflow_studio::inspector_target_command_id(&target));
-            if self.right_sidebar_tab != StudioShellRightSidebarTab::ModuleSettings {
-                self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
-            }
-            if let Some(view) = self.current_window_id().map(rf_ui::DisplayUnitViewId) {
-                self.unit_settings.closed_inspectors.remove(&view);
-            }
-            // The sidebar may already have been painted when the Back button was clicked.
-            self.pr76_specs.return_focus = Some((id, ctx.cumulative_pass_nr() + 1));
-            ctx.request_repaint();
-        }
-    }
-
-    pub(super) fn render_pr76_detail(&mut self, ui: &mut egui::Ui) -> bool {
-        let Some(id) = self.pr76_specs.detail.clone() else {
-            return false;
-        };
-        if self
-            .pr76_spec_owner(&InspectorTarget::Unit(id.clone()))
-            .is_none()
-        {
-            self.pr76_specs.close_detail();
-            return false;
-        }
-        if ui
-            .button(tr(self.locale, "返回流程图", "Back to flowsheet"))
-            .clicked()
-        {
-            self.return_from_pr76_detail(ui.ctx());
-            return false;
-        }
-        ui.separator();
-        egui::ScrollArea::vertical()
-            .id_salt(("pr76-specification", &id))
-            .show(ui, |ui| {
-                self.render_pr76_spec(ui, &id, Surface::Detail);
-            });
-        true
-    }
-
     pub(super) fn render_pr76_spec(&mut self, ui: &mut egui::Ui, id: &UnitId, surface: Surface) {
-        let detail = surface == Surface::Detail;
         let locale = self.locale;
         let title = if self.platform_host.document().flowsheet.units[id].kind == "feed" {
             tr(locale, "进料规格", "Feed specification")
@@ -240,15 +200,18 @@ impl ReadyAppState {
         };
         ui.separator();
         ui.strong(format!("{title} · {}", id.as_str()));
-        if !detail
+        if surface == Surface::Unit
             && self.screen == StudioShellScreen::Workbench
-            && self.pr76_specs.detail.as_ref() == Some(id)
+            && self.pr76_specs.has_unit_card(id)
         {
             ui.small(tr(locale, "正在详细编辑", "Editing details"));
+            if !self.pr76_specs.on_results() {
+                self.render_pr76_unit_readings(ui, id);
+            }
             return;
         }
         self.render_pr76_form(ui, id, surface);
-        if surface != Surface::FeedOutlet {
+        if surface == Surface::Unit {
             self.render_pr76_unit_readings(ui, id);
         }
     }
@@ -304,13 +267,14 @@ impl ReadyAppState {
         }
         // An outlet and its Feed share one draft but have different widget IDs.
         // The snapshot painted in the navigation frame may still be the outlet.
-        let return_focus = surface == Surface::Unit
-            && self
-                .pr76_specs
+        let return_focus =
+            self.pr76_specs
                 .return_focus
                 .as_ref()
-                .is_some_and(|(unit, expiry)| {
-                    unit == id && ui.ctx().cumulative_pass_nr() <= *expiry
+                .is_some_and(|(unit, destination, expiry)| {
+                    surface == *destination
+                        && unit == id
+                        && ui.ctx().cumulative_pass_nr() <= *expiry
                 });
         if return_focus {
             self.pr76_specs.return_focus = None;
@@ -318,7 +282,9 @@ impl ReadyAppState {
         let focus = self
             .pr76_specs
             .focus
-            .take_if(|(unit, _)| surface == Surface::Unit && unit == id)
+            .take_if(|(unit, _)| {
+                !ui.is_sizing_pass() && surface != Surface::FeedOutlet && unit == id
+            })
             .map(|(_, focus)| focus);
         let enabled = !self.has_modal_dialog()
             && !self.command_palette.open
@@ -387,8 +353,7 @@ impl ReadyAppState {
             }
             Some(Action::Discard) => return,
             Some(Action::Details) => {
-                self.pr76_specs.detail = Some(id.clone());
-                self.screen = StudioShellScreen::Workbench;
+                self.open_pr76_unit_details(ui, id, surface);
             }
             _ => {}
         }

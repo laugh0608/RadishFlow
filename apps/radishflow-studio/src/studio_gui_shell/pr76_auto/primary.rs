@@ -57,7 +57,7 @@ impl ReadyAppState {
         }
     }
 
-    pub(super) fn pr76_controls_enabled(&self) -> bool {
+    pub(in crate::studio_gui_shell) fn pr76_controls_enabled(&self) -> bool {
         !self.has_modal_dialog()
             && !self.command_palette.open
             && self.pending_identity_initialization.is_none()

@@ -1701,9 +1701,6 @@ impl ReadyAppState {
         hovered_drop_target: &mut bool,
     ) {
         egui::CentralPanel::default().show(ctx, |ui| {
-            if self.screen == StudioShellScreen::Workbench && self.render_pr76_detail(ui) {
-                return;
-            }
             if self.screen == StudioShellScreen::Run {
                 self.render_run_plan_page(ui, window);
                 return;
@@ -1721,12 +1718,14 @@ impl ReadyAppState {
             {
                 return;
             }
+            let bounds = ui.available_rect_before_wrap();
             self.render_region(
                 ui,
                 window,
                 StudioGuiWindowDockRegion::CenterStage,
                 hovered_drop_target,
             );
+            self.render_pr76_card(ctx, bounds, window);
         });
     }
 

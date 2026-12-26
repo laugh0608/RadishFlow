@@ -139,6 +139,7 @@ impl ReadyAppState {
         path: &radishflow_studio::StudioGuiCanvasStreamLineViewModel,
     ) -> Option<OpenPathEnd> {
         if path.source.is_some() == path.sink.is_some()
+            || (self.is_pr76_authoring() && path.source.is_some())
             || self.flow_path_has_current_amount(&path.stream_id)
         {
             return None;

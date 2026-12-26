@@ -233,6 +233,7 @@ impl Field {
             );
             let focus = match keys.focus {
                 Some(Focus::Edited) => self.dirty(),
+                Some(Focus::Duty) => self.quantity == QuantityKind::Power,
                 Some(Focus::Pressure) => self.quantity == QuantityKind::AbsolutePressure,
                 Some(Focus::Temperature) => self.quantity == QuantityKind::AbsoluteTemperature,
                 Some(Focus::Missing) => !optional && self.required().is_err(),
@@ -240,6 +241,16 @@ impl Field {
             };
             if focus {
                 response.request_focus();
+                if keys.focus == Some(Focus::Duty) {
+                    let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+                    state
+                        .cursor
+                        .set_char_range(Some(egui::text::CCursorRange::two(
+                            egui::text::CCursor::new(0),
+                            egui::text::CCursor::new(self.text.chars().count()),
+                        )));
+                    state.store(ui.ctx(), id);
+                }
                 response.scroll_to_me(Some(egui::Align::Center));
                 keys.focus = None;
             }

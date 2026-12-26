@@ -26,7 +26,10 @@ impl Controller {
         }
     }
 
-    pub(super) fn stream(&self, id: &StreamId) -> Option<&MaterialStreamState> {
+    pub(in crate::studio_gui_shell) fn stream(
+        &self,
+        id: &StreamId,
+    ) -> Option<&MaterialStreamState> {
         self.snapshot()?.stream(id)
     }
 }
@@ -56,7 +59,7 @@ impl ReadyAppState {
         }
     }
 
-    pub(super) fn pr76_reading_note(&self) -> String {
+    pub(in crate::studio_gui_shell) fn pr76_reading_note(&self) -> String {
         let l = self.locale;
         match self.pr76_reading_state() {
             ReadingState::Unavailable => return self.pr76_unavailable_reason(),

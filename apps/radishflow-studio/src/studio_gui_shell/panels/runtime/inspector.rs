@@ -153,7 +153,9 @@ impl ReadyAppState {
             {
                 self.render_inspector_property_field(ui, field, None);
             }
-        } else if !settings.parameter_fields.is_empty() {
+        } else if !settings.parameter_fields.is_empty()
+            && !self.pr76_specs.editing_unit(target.as_ref())
+        {
             ui.add_space(4.0);
             ui.small(
                 egui::RichText::new(self.locale.text(ShellText::InspectorProperties)).strong(),
@@ -189,6 +191,7 @@ impl ReadyAppState {
         }
 
         if group.is_none()
+            && !self.pr76_specs.on_results()
             && let Some(rf_ui::InspectorTarget::Unit(id)) = &target
         {
             self.render_pr76_unit_readings(ui, id);
@@ -327,7 +330,7 @@ impl ReadyAppState {
             self.focus_specification_inspector(&title, target);
         }
         if let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector {
-            if self.render_pr76_card_navigation(ui, id) {
+            if !self.pr76_specs.has_stream_card(id) && self.render_pr76_card_navigation(ui, id) {
                 return;
             }
             self.render_reconnect_picker(ui, id.as_str());
@@ -443,7 +446,9 @@ impl ReadyAppState {
             {
                 self.render_inspector_property_field(ui, field, None);
             }
-        } else if !detail.property_fields.is_empty() {
+        } else if !detail.property_fields.is_empty()
+            && !self.pr76_specs.editing_unit(inspector.as_ref())
+        {
             ui.add_space(4.0);
             ui.small(
                 egui::RichText::new(self.locale.text(ShellText::InspectorProperties)).strong(),
@@ -522,6 +527,7 @@ impl ReadyAppState {
         }
 
         if group.is_none()
+            && !self.pr76_specs.on_results()
             && let Some(rf_ui::InspectorTarget::Unit(id)) = &inspector
         {
             self.render_pr76_unit_readings(ui, id);
@@ -687,7 +693,7 @@ impl ReadyAppState {
         });
     }
 
-    fn render_inspector_property_field(
+    pub(in crate::studio_gui_shell) fn render_inspector_property_field(
         &mut self,
         ui: &mut egui::Ui,
         field: &radishflow_studio::StudioGuiWindowInspectorTargetFieldModel,

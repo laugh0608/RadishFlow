@@ -3,7 +3,6 @@
 use super::*;
 use locale::tr;
 use pr76_specs::plain_press;
-use radishflow_studio::modeling_specifications::SpecificationTarget;
 use rf_ui::InspectorTarget;
 
 mod grid;
@@ -19,7 +18,6 @@ enum Tab {
 enum Stage {
     FocusStream,
     Canvas,
-    Card,
     Returning,
 }
 
@@ -253,6 +251,7 @@ impl ReadyAppState {
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_table_return(&mut self, ui: &mut egui::Ui) {
+        self.reconcile_pr76_card();
         if self.screen != StudioShellScreen::Workbench {
             self.pr76_auto.table.dock = false;
         }
@@ -278,14 +277,7 @@ impl ReadyAppState {
             });
         } else if let Some(v) = &self.pr76_auto.table.visit
             && v.stage != Stage::Returning
-            && (v.stage != Stage::Card
-                || self.browser_expanded()
-                || self.right_sidebar_tab != StudioShellRightSidebarTab::Inspector
-                || v.window.is_some_and(|id| {
-                    self.unit_settings
-                        .closed_inspectors
-                        .contains(&rf_ui::DisplayUnitViewId(id))
-                }))
+            && (!self.pr76_specs.has_stream_card(&v.stream) || self.browser_expanded())
         {
             let id = v.stream.clone();
             ui.horizontal_wrapped(|ui| {
@@ -321,6 +313,7 @@ impl ReadyAppState {
         let Some(visit) = &mut self.pr76_auto.table.visit else {
             return;
         };
+        self.pr76_specs.close_detail();
         visit.stage = Stage::Returning;
         self.screen = visit.screen;
         self.pr76_auto.table.dock = self.screen == StudioShellScreen::Workbench;
@@ -330,37 +323,6 @@ impl ReadyAppState {
             self.close_variable_browser();
         }
         ui.ctx().request_repaint();
-    }
-
-    pub(in crate::studio_gui_shell) fn activate_canvas_stream(
-        &mut self,
-        ui: &mut egui::Ui,
-        command: &str,
-    ) {
-        if self.is_pr76_authoring()
-            && self.pr76_controls_enabled()
-            && self.reconnect_picker.is_none()
-            && !ui.memory(|m| m.any_popup_open())
-            && plain_press(ui.ctx(), egui::Key::Enter)
-            && let Some(InspectorTarget::Stream(id)) =
-                radishflow_studio::inspector_target_from_command_id(command)
-        {
-            self.open_pr76_stream_card(ui, &id);
-        } else {
-            self.select_canvas_stream(command);
-        }
-    }
-
-    fn open_pr76_stream_card(&mut self, ui: &mut egui::Ui, id: &StreamId) {
-        if self.focus_input_target(SpecificationTarget::Stream(id.clone())) {
-            if let Some(visit) = &mut self.pr76_auto.table.visit
-                && visit.stream == *id
-            {
-                visit.stage = Stage::Card;
-            }
-            Self::consume_link_activation(ui);
-            ui.ctx().request_repaint();
-        }
     }
 
     /// Return true when the stream is selected on the canvas but its card has
@@ -377,7 +339,7 @@ impl ReadyAppState {
             && &visit.stream == id
         {
             match visit.stage {
-                Stage::Card => self.pr76_return_button(ui),
+                _ if self.pr76_specs.has_stream_card(id) => self.pr76_return_button(ui),
                 Stage::FocusStream | Stage::Canvas => {
                     if ui
                         .add_enabled(
@@ -390,7 +352,7 @@ impl ReadyAppState {
                         )
                         .clicked()
                     {
-                        self.open_pr76_stream_card(ui, id);
+                        self.open_pr76_object_card(ui, InspectorTarget::Stream(id.clone()));
                     }
                     return true;
                 }

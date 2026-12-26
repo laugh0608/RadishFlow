@@ -346,7 +346,8 @@ impl Form {
                     for option in [Mode::Temperature, Mode::Duty, Mode::Unspecified] {
                         let response = ui.selectable_value(mode, option, option.label(l));
                         if *mode == option
-                            && (keys.focus == Some(Focus::Missing) && *mode == Mode::Unspecified
+                            && (keys.focus == Some(Focus::Duty) && *mode != Mode::Duty
+                                || keys.focus == Some(Focus::Missing) && *mode == Mode::Unspecified
                                 || keys.focus == Some(Focus::Edited) && mode != original)
                         {
                             response.request_focus();

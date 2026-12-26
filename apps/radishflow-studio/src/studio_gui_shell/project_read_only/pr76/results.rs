@@ -162,7 +162,7 @@ fn energy_table<'a>(
     });
 }
 
-fn phase_details<'a>(
+pub(in crate::studio_gui_shell) fn phase_details<'a>(
     ui: &mut egui::Ui,
     l: StudioShellLocale,
     stream: Option<&MaterialStreamState>,
