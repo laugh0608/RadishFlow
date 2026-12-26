@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # 开发专题索引
 
 更新时间：2026-12-26
@@ -93,7 +97,7 @@
 
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
-| [Material Stream](modeling/material-stream.md) | 流程图建模与求解 | 结果审阅、物性基础；实现与验收在该专题 |
+| [Material Stream 物流股](modeling/material-stream.md) | 流程图建模与求解 | [物流与单元模块的关系](modeling/material-stream.md#物流与单元模块的关系) · 结果审阅、物性基础及工作台交互 |
 | [模型目录与运行实例](modeling/model-catalog-and-runtime.md) | 流程图建模与求解 | 物性基础；AF2 / MC 范围与证据在该专题 |
 | [通用反算与设计规格](modeling/design-specifications.md) | 流程图建模与求解 | [计算任务与求解策略](flowsheet-modeling-and-solve.md#计算任务与求解策略)分开规划，DS 操作与验收归独立专题 |
 | [多策略求解与装配](modeling/solver-strategies-and-assembly.md) | 流程图建模与求解 | 模型目录、物性、结果；QS 依赖和范围由本篇统筹 |

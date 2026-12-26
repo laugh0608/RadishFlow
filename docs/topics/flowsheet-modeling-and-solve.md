@@ -4,7 +4,7 @@ maintenance: living
 
 # 流程图建模与求解闭环
 
-更新时间：2026-12-24
+更新时间：2026-12-26
 
 > 迭代与优先级见[当前状态](../status/current.md)。
 
@@ -38,7 +38,7 @@ maintenance: living
 | Mixer 混合器 | [所属子专题](unitops/mixer.md) |
 | Valve 阀门 | [所属子专题](unitops/valve.md) |
 | Splitter 分流器 | [目录](modeling/model-catalog-and-runtime.md#qs1-分流模型扩展2026-10-31核心已实现) · [QS1](modeling/recycle-and-block-execution.md) · [保存与验收](modeling/recycle-project-and-consumers.md) |
-| Material Stream 物流股 | [所属子专题](modeling/material-stream.md) |
+| Material Stream 物流股 | [物流与单元模块的关系](modeling/material-stream.md#物流与单元模块的关系) · [验收标准](modeling/material-stream.md#验收标准) |
 | 模型目录、发现与运行实例 | [模型装配专题](modeling/model-catalog-and-runtime.md) |
 | 通用反算与设计规格 | [独立任务、操作与 DS0—DS2 验收](modeling/design-specifications.md) |
 | 多策略求解与问题装配 | [多策略专题](modeling/solver-strategies-and-assembly.md) |
