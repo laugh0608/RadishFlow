@@ -208,7 +208,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 表中为显示精度。先核对 v4 文档、正式规格与计划，再用 [CLI v17](../reference/headless-cli-v17.md#工程身份的复核) 查询每份文件的身份、摘要和包指纹。用本次查询值执行，按端口和组分 ID 比较五条流股、各相组成与焓以及四步计算。气液出口分别核对相标签、相分率和界面上的流股 ID 与流量，避免出口对调仍满足总收支。逐组分摩尔流量偏差上限为 1e-10 mol/s，能量残差上限为 1e-6 W，缩放残差上限为 1e-10。改负荷时文档修订不变，沿用旧摘要仍会拒绝执行。两端共享求解内核，此对照只验证工作流与结果一致性。
 
-普通测试调用进程内 CLI。要在 macOS 或 Linux 同时逐次对照关闭默认特性的 CLI 子进程，在仓库根目录执行下列命令。环境变量仅用于该测试，须指向本次构建的可执行文件。
+默认调用进程内 CLI。macOS 或 Linux 下可在仓库根目录逐次对照关闭默认特性的 CLI 子进程。测试变量须指向本次构建。
 
 ```sh
 cargo test --locked --offline --target-dir target/cli -p radishflow-studio --no-default-features
@@ -221,13 +221,13 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 
 **第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效，另验[取消与只读隔离](../architecture/studio-pr76-editing.md#工作台-03-运行中取消与只读隔离)。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
 
-**第五阶段已通过离屏和独立进程对照。**
+**第五阶段已验离屏、实窗和 CLI。**
 
-- [x] 按[同一工程对照](#新建工程与-cli-v17-对照)复算三份新保存件，核对端口、组分与收支。
+- [x] [复算三份保存件](#新建工程与-cli-v17-对照)，核对端口、组分与收支。
 - [x] 正文或布局写入失败、有草稿、缺包重开时，核对工程、历史、选包与结果资格。
-- [x] macOS 实窗已验选包、缺项定位、保存重开、暂停改参、撤销和纠错。
-- [x] [实窗复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
-- [ ] 实窗补验空白建图和运行中取消。
+- [x] macOS 实窗已验选包、定位缺项、重开、暂停改参、撤销和纠错。
+- [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
+- [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验空白建图、半图续建、运行中取消和恢复。
 - [ ] 按[单屏工作台评审安排](../architecture/studio-ui-topic-plan.md#接下来的事项)对照 E-101 改参与 S-04 定位。粗稿未接入产品。
 
 #### 完整工作流验收范围
