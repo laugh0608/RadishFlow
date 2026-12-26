@@ -91,18 +91,22 @@ impl ReadyAppState {
         self.sync_pr76_inputs();
         let l = self.locale;
         let action = self.pr76_primary();
-        ui.strong(self.pr76_run_status());
-        if self.pr76_inputs_pending() {
-            let pending = if self.pr76_specs.pending_count() > 0 {
-                tr(l, "规格待应用", "Pending specifications")
-            } else {
-                tr(l, "编辑待处理", "Pending edits")
-            };
-            render_status_chip(ui, pending, egui::Color32::from_rgb(160, 120, 40));
-        }
-        if self.pr76_basis.validating() {
-            ui.small(self.pr76_basis.status(l));
-        }
+        // Appearing or disappearing status labels must not renumber the
+        // Cancel button between a press and a release on the same attempt.
+        ui.scope(|ui| {
+            ui.strong(self.pr76_run_status());
+            if self.pr76_inputs_pending() {
+                let pending = if self.pr76_specs.pending_count() > 0 {
+                    tr(l, "规格待应用", "Pending specifications")
+                } else {
+                    tr(l, "编辑待处理", "Pending edits")
+                };
+                render_status_chip(ui, pending, egui::Color32::from_rgb(160, 120, 40));
+            }
+            if self.pr76_basis.validating() {
+                ui.small(self.pr76_basis.status(l));
+            }
+        });
         let enabled = self.pr76_controls_enabled()
             && match action {
                 Primary::Waiting | Primary::Cancelling => false,
@@ -127,9 +131,14 @@ impl ReadyAppState {
             ui.available_width()
         };
         let layout = egui::Layout::right_to_left(egui::Align::Center);
+        let attempt = self
+            .pr76_auto
+            .task
+            .as_ref()
+            .map(|worker| worker.cancel_scope);
         let clicked = ui
             .allocate_ui_with_layout(egui::vec2(width, 0.0), layout, |ui| {
-                ui.push_id(("pr76-primary", action), |ui| {
+                ui.push_id(("pr76-primary", action, attempt), |ui| {
                     ui.add_enabled(
                         enabled,
                         egui::Button::new(egui::RichText::new(label).strong())

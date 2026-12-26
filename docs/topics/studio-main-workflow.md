@@ -166,11 +166,11 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 #### 用随附工程只读复算
 
-1. 在 Studio 工作区通过「文件 → PR76 只读复算…」打开[样例目录](../../examples/automation/pr76-v17-synthetic/)的 `acyclic.rfproj.json` 或 `recycle.rfproj.json`。核对文档修订、方法、组分、热负荷和回流计划。打开只供查阅，「工程原文」可查看打开时的快照。
+1. 从「文件 → PR76 只读复算…」打开[样例目录](../../examples/automation/pr76-v17-synthetic/)的 `acyclic.rfproj.json` 或 `recycle.rfproj.json`。核对文档修订、方法、组分、热负荷和回流计划。在「工程原文」查看打开时的快照。
 2. 在清单与数据框分别输入 `full-manifest.json` 和 `full-payload.json`。相对路径以工程目录为准，macOS 和 Windows 也可用文件选择器。只读页使用本地内置包，不保存选择。
 3. 点「运行 PR76」或按 F5。计算时可按 Esc 取消。查看包 ID、版本、指纹和[流股表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)，选中流股 ID 查看各相流量、组成与焓。向下查看单元能量衡算，回流还显示迭代次数和验证残差。
 4. 失败时按[诊断](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/diagnostics.rs)核对可用的设备、端口、流股或组分，使用「定位到物性包」返回清单输入框。缺交互参数时保留原始错误，不从文案推断参数对。更换路径会立即清除旧结果，外部替换文件后可点「复核物性包」。修复后需重新运行。
-5. 点「返回工作区」关闭复核页。原工作区与只读工程独立，结果不写入文件，重开需重新选包。该流程不涉及工作台草稿中的改参、应用或自动重算。
+5. 点「返回工作区」关闭复核页。只读页只算磁盘副本，保留编辑区的草稿和结果。重开须重新选包。
 
 #### 可编辑工程实施与验收
 
@@ -219,12 +219,12 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 
 #### 接下来的事项
 
-**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验取消、恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
+**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效，另验[取消与只读隔离](../architecture/studio-pr76-editing.md#工作台-03-运行中取消与只读隔离)。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
 
 **第五阶段已通过离屏和独立进程对照。**
 
 - [x] 按[同一工程对照](#新建工程与-cli-v17-对照)复算三份新保存件，核对端口、组分与收支。
-- [x] 覆盖正文写入失败、布局旁文件失败、未应用草稿和缺包重开。分别检查工程、历史、选包与结果资格。
+- [x] 正文或布局写入失败、有草稿、缺包重开时，核对工程、历史、选包与结果资格。
 - [x] macOS 实窗已验选包、缺项定位、保存重开、暂停改参、撤销和纠错。
 - [x] [实窗复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [ ] 实窗补验空白建图和运行中取消。

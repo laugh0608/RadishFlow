@@ -253,6 +253,40 @@ fn startup_selects_files_runs_and_reviews_without_writing_or_modifying_the_hidde
 }
 
 #[test]
+fn returning_from_review_beats_f5_in_the_same_frame() {
+    let f = Fixture::new();
+    let (mut app, ctx) = f.open("acyclic.rfproj.json");
+    let tree = choose(&mut app, &ctx);
+    frame_with_events(
+        &mut app,
+        &ctx,
+        vec![
+            click(button(&tree, "Return to workspace")),
+            key(egui::Key::F5),
+        ],
+    );
+    assert!(!app.has_pr76_review() && !app.background_busy());
+}
+
+#[test]
+fn delayed_cancel_click_cannot_stop_a_second_read_only_run() {
+    let f = Fixture::new();
+    let (mut app, ctx) = f.open("acyclic.rfproj.json");
+    choose(&mut app, &ctx);
+    frame(&mut app, &ctx, Some(key(egui::Key::F5)));
+    wait_for_reply(&app);
+    let first = frame(&mut app, &ctx, None);
+    let stale = button(&first, "Cancel run");
+    assert!(review(&app).session.result().is_some());
+    frame(&mut app, &ctx, Some(key(egui::Key::F5)));
+    wait_for_reply(&app);
+    let second = frame(&mut app, &ctx, Some(click(stale)));
+    assert!(review(&app).session.result().is_some());
+    assert_ne!(stale, button(&second, "Cancel run"));
+    assert!(!app.background_busy());
+}
+
+#[test]
 fn queued_run_can_be_cancelled_then_retried_and_never_leaks_to_reopened_project() {
     let f = Fixture::new();
     let before = f.inventory();

@@ -2,6 +2,8 @@
 use super::*;
 use std::path::Path;
 
+mod review;
+
 pub(super) fn converged() -> Session {
     converge(Session::new())
 }

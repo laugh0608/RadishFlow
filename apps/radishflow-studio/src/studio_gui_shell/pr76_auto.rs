@@ -69,6 +69,8 @@ type Reply = Result<Computed, pr76_basis::LoadFailure>;
 
 struct Worker {
     ticket: FlowRunTicket,
+    // Widget identity only. Keep it across verification, never across attempts.
+    cancel_scope: thread::ThreadId,
     cancel: Arc<AtomicBool>,
     handle: JoinHandle<Reply>,
     verifying: bool,
@@ -215,6 +217,14 @@ impl ReadyAppState {
     }
 
     pub(super) fn finish_pr76_frame(&mut self, ctx: &egui::Context) {
+        self.finish_pr76_frame_with_progress(ctx, |_| {});
+    }
+
+    fn finish_pr76_frame_with_progress(
+        &mut self,
+        ctx: &egui::Context,
+        on_progress: impl FnMut(radishflow_studio::WorkspaceSolveProgress) + Send + 'static,
+    ) {
         let editing = self.is_pr76_authoring();
         if editing {
             self.check_pr76_declaration();
@@ -259,12 +269,13 @@ impl ReadyAppState {
             .name("pr76-authoring".into())
             .spawn(move || {
                 let loaded = binding.load()?;
-                Ok(execute_snapshot(&sheet, &plan, loaded, flag, |_| {}))
+                Ok(execute_snapshot(&sheet, &plan, loaded, flag, on_progress))
             });
         match handle {
             Ok(handle) => {
                 auto.task = Some(Worker {
                     ticket,
+                    cancel_scope: handle.thread().id(),
                     cancel,
                     handle,
                     verifying: false,
@@ -294,6 +305,7 @@ impl ReadyAppState {
         }
         let Worker {
             mut ticket,
+            cancel_scope,
             cancel,
             handle,
             verifying,
@@ -333,6 +345,7 @@ impl ReadyAppState {
                 Ok(handle) => {
                     auto.task = Some(Worker {
                         ticket,
+                        cancel_scope,
                         cancel,
                         handle,
                         verifying: true,

@@ -40,7 +40,9 @@ impl ReadyAppState {
             return;
         };
 
-        self.project_open.path_input = project_path.to_str().unwrap_or_default().to_owned();
+        if mode == ProjectOpenMode::Edit {
+            self.project_open.path_input = project_path.to_str().unwrap_or_default().to_owned();
+        }
         self.request_project_in_mode(project_path, "project picker", mode);
     }
 
@@ -283,24 +285,17 @@ impl ReadyAppState {
         }
         self.remember_project_departure();
         if self.window_save_state().needs_close_confirmation() {
-            self.project_open.pending_confirmation = Some(ProjectOpenRequest {
-                project_path: project_path.clone(),
+            let request = ProjectOpenRequest {
+                project_path,
                 source_label: source_label.to_string(),
                 mode,
-            });
+            };
+            self.project_open.notice = Some(request.confirmation_notice(self.locale));
+            self.project_open.pending_confirmation = Some(request);
             self.project_open.pending_blank_project_confirmation = false;
             self.project_open.pending_authoring_blank_project = None;
             self.project_open.pending_save_as_overwrite = None;
             self.project_open.pending_close_window_confirmation = None;
-            self.project_open.notice = Some(ProjectOpenNotice {
-                level: ProjectOpenNoticeLevel::Warning,
-                title: unsaved_changes_notice_title(self.locale).to_string(),
-                detail: open_project_discard_notice_detail(
-                    self.locale,
-                    source_label,
-                    &project_path,
-                ),
-            });
             return;
         }
 
@@ -383,6 +378,9 @@ impl ReadyAppState {
                     project_path,
                     project,
                 ));
+                if self.has_pr76_review() {
+                    self.project_open.notice = None;
+                }
                 self.command_palette.close();
                 self.pending_format_upgrade = None;
                 self.pending_identity_initialization = None;
@@ -1373,24 +1371,6 @@ pub(super) fn unsaved_changes_notice_title(locale: StudioShellLocale) -> &'stati
     }
 }
 
-fn open_project_discard_notice_detail(
-    locale: StudioShellLocale,
-    source_label: &str,
-    project_path: &std::path::Path,
-) -> String {
-    match locale {
-        StudioShellLocale::En => format!(
-            "Opening {source_label} will discard unsaved project content, display settings and unsubmitted input: {}",
-            project_path.display()
-        ),
-        StudioShellLocale::ZhCn => format!(
-            "打开{}会放弃未保存的工程内容、显示设置和未提交输入: {}",
-            localized_project_source_label(source_label),
-            project_path.display()
-        ),
-    }
-}
-
 fn create_blank_project_discard_notice_detail(locale: StudioShellLocale) -> String {
     match locale {
         StudioShellLocale::En => {
@@ -1497,7 +1477,7 @@ pub(super) fn current_workspace_remains_open_notice_detail(
     }
 }
 
-fn localized_project_source_label(source_label: &str) -> &'static str {
+pub(super) fn localized_project_source_label(source_label: &str) -> &'static str {
     match source_label {
         "example project" => "示例",
         "recent project" => "最近项目",

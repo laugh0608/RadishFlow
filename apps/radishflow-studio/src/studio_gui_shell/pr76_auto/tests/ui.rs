@@ -371,5 +371,6 @@ fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
     assert_eq!(s.app.pr76_auto.starts, 0);
 }
 
+mod cancellation;
 mod readings;
 mod repair;
