@@ -145,7 +145,7 @@ impl ReadyAppState {
             return;
         }
 
-        if self.recommendation_preview_shortcuts(ctx) {
+        if self.pr76_escape(ctx, focus_context) || self.recommendation_preview_shortcuts(ctx) {
             return;
         }
 
@@ -190,7 +190,7 @@ impl ReadyAppState {
             })
     }
 
-    fn has_modal_dialog(&self) -> bool {
+    pub(super) fn has_modal_dialog(&self) -> bool {
         self.platform_host
             .modeling_inputs()
             .workspace

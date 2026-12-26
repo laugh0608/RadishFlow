@@ -6,12 +6,14 @@ use rf_types::UnitId;
 use rf_ui::{InspectorTarget, flow_plan::FlowPlanConfiguration};
 
 mod forms;
+mod keys;
 use forms::{Action, Form};
 
 #[derive(Default)]
 pub(super) struct Editor {
     entries: BTreeMap<UnitId, Draft>,
     detail: Option<UnitId>,
+    return_focus: Option<(UnitId, u64)>,
     departure: BTreeMap<UnitId, Form>,
 }
 
@@ -62,6 +64,7 @@ impl Editor {
     }
     pub(super) fn close_detail(&mut self) {
         self.detail = None;
+        self.return_focus = None;
     }
     pub(super) fn pending_count(&self) -> usize {
         self.pending().count()
@@ -159,6 +162,25 @@ impl ReadyAppState {
             .pr76_spec_owner(target)
     }
 
+    fn return_from_pr76_detail(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.pr76_specs.detail.take() else {
+            return;
+        };
+        let target = InspectorTarget::Unit(id.clone());
+        if self.pr76_spec_owner(&target).is_some() {
+            self.dispatch_ui_command(radishflow_studio::inspector_target_command_id(&target));
+            if self.right_sidebar_tab != StudioShellRightSidebarTab::ModuleSettings {
+                self.right_sidebar_tab = StudioShellRightSidebarTab::Inspector;
+            }
+            if let Some(view) = self.current_window_id().map(rf_ui::DisplayUnitViewId) {
+                self.unit_settings.closed_inspectors.remove(&view);
+            }
+            // The sidebar may already have been painted when the Back button was clicked.
+            self.pr76_specs.return_focus = Some((id, ctx.cumulative_pass_nr() + 1));
+            ctx.request_repaint();
+        }
+    }
+
     pub(super) fn render_pr76_detail(&mut self, ui: &mut egui::Ui) -> bool {
         let Some(id) = self.pr76_specs.detail.clone() else {
             return false;
@@ -174,7 +196,7 @@ impl ReadyAppState {
             .button(tr(self.locale, "返回流程图", "Back to flowsheet"))
             .clicked()
         {
-            self.pr76_specs.close_detail();
+            self.return_from_pr76_detail(ui.ctx());
             return false;
         }
         ui.separator();
@@ -247,9 +269,26 @@ impl ReadyAppState {
                 ),
             );
         }
+        let return_focus = !detail
+            && self
+                .pr76_specs
+                .return_focus
+                .as_ref()
+                .is_some_and(|(unit, expiry)| {
+                    unit == id && ui.ctx().cumulative_pass_nr() <= *expiry
+                });
+        if return_focus {
+            self.pr76_specs.return_focus = None;
+        }
+        let enabled = !self.has_modal_dialog()
+            && !self.command_palette.open
+            && self.pending_identity_initialization.is_none();
         let action = ui
             .push_id(("pr76-spec", id, detail), |ui| {
-                draft.form.render(ui, locale, detail, !stale)
+                if !enabled {
+                    ui.disable();
+                }
+                draft.form.render(ui, locale, detail, !stale, return_focus)
             })
             .inner;
         match action {
@@ -266,8 +305,10 @@ impl ReadyAppState {
                     )
                 });
                 match result {
-                    Ok(_) => {
-                        self.pr76_auto.applied();
+                    Ok(reply) => {
+                        if reply.changed {
+                            self.pr76_auto.applied();
+                        }
                         self.project_open.notice = Some(ProjectOpenNotice {
                             level: ProjectOpenNoticeLevel::Info,
                             title: tr(locale, "规格已应用", "Specification applied").into(),
@@ -299,6 +340,9 @@ impl ReadyAppState {
                 self.screen = StudioShellScreen::Workbench;
             }
             _ => {}
+        }
+        if !draft.form.dirty() {
+            draft.error = None;
         }
         if let Some(error) = &draft.error {
             ui.colored_label(ui.visuals().error_fg_color, error);

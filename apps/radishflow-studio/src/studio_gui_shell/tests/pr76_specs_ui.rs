@@ -41,7 +41,7 @@ fn button<'a>(tree: &'a TreeUpdate, name: &str) -> &'a (NodeId, Node) {
 }
 
 impl Session {
-    fn choose_unit(&mut self, selector: &str, key: egui::Key) {
+    fn focus_unit(&mut self, selector: &str) -> NodeId {
         let tree = self.frame(vec![]);
         let target = tree
             .nodes
@@ -50,14 +50,24 @@ impl Session {
             .unwrap_or_else(|| panic!("missing {selector}\n{}", labels(&tree)))
             .0;
         self.action(target, Action::Focus);
+        target
+    }
+
+    fn press(&mut self, key: egui::Key) -> TreeUpdate {
+        let event = |pressed| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        self.frame(vec![event(true), event(false)])
+    }
+
+    fn choose_unit(&mut self, selector: &str, key: egui::Key) {
+        self.focus_unit(selector);
         for key in [egui::Key::Enter, key, egui::Key::Enter] {
-            self.frame(vec![egui::Event::Key {
-                key,
-                physical_key: Some(key),
-                pressed: true,
-                repeat: false,
-                modifiers: egui::Modifiers::NONE,
-            }]);
+            self.press(key);
             self.frame(vec![]);
         }
     }
@@ -145,7 +155,7 @@ impl Session {
         self.action(*target, Action::Click);
     }
 
-    fn replace(&mut self, name: &str, value: &str) {
+    fn select_all(&mut self, name: &str) {
         let target = input(&self.frame(vec![]), name).0;
         self.action(target, Action::Focus);
         let key = |pressed| egui::Event::Key {
@@ -156,6 +166,10 @@ impl Session {
             modifiers: egui::Modifiers::COMMAND,
         };
         self.frame(vec![key(true), key(false)]);
+    }
+
+    fn replace(&mut self, name: &str, value: &str) {
+        self.select_all(name);
         self.frame(vec![egui::Event::Text(value.to_owned())]);
         assert_eq!(input(&self.frame(vec![]), name).1.value(), Some(value));
     }
@@ -178,7 +192,7 @@ fn feed_inspector_and_details_share_one_draft_and_commit_only_the_complete_group
     let original = session.app.platform_host.document().clone();
     session.select("u-feed");
     session.replace("温度", "335 K");
-    session.click("详细编辑");
+    session.click("详细设置");
     assert_eq!(
         input(&session.frame(vec![]), "温度").1.value(),
         Some("335 K")
@@ -236,7 +250,7 @@ fn heater_power_input_and_view_units_have_independent_lifetimes() {
     assert_eq!(s.app.pr76_specs.pending_count(), 0);
     s.replace("热负荷", "1e-");
     s.choose_unit("热负荷 输入单位", egui::Key::Home);
-    s.click("详细编辑");
+    s.click("详细设置");
     let tree = s.frame(vec![]);
     assert_eq!(input(&tree, "热负荷").1.value(), Some("1e-"));
     assert!(button(&tree, "应用").1.is_disabled());
@@ -288,7 +302,7 @@ fn heater_duty_and_temperature_switch_replay_together_in_the_workbench() {
     assert_eq!(session.app.platform_host.document(), &original);
     session.click("定温");
     session.replace("出口温度", "370 K");
-    session.click("应用");
+    session.click("应用 2 项修改");
     session.heater(Some(370.0), None);
     assert_eq!(
         session.app.platform_host.document().revision,
@@ -309,7 +323,7 @@ fn heater_duty_and_temperature_switch_replay_together_in_the_workbench() {
     session.heater(Some(370.0), None);
     session.click("定负荷");
     session.replace("热负荷", "0");
-    session.click("应用");
+    session.click("应用 2 项修改");
     session.heater(None, Some(0.0));
 }
 
@@ -363,7 +377,7 @@ fn saving_excludes_unapplied_text_and_switching_projects_requires_confirmation()
         input(&session.frame(vec![]), "热负荷").1.value(),
         Some("1e-")
     );
-    session.click("放弃更改");
+    session.click("还原");
     session.heater(None, Some(40_000.0));
     session.app.dispatch_ui_command("edit.undo");
     session.heater(None, Some(35_000.0));
@@ -486,7 +500,7 @@ fn deletion_discloses_the_plan_effect_and_undo_restores_it() {
         input(&session.frame(vec![]), "温度").1.value(),
         Some("345 K")
     );
-    session.click("放弃更改");
+    session.click("还原");
     session.app.dispatch_ui_command("edit.undo");
     session.heater(None, Some(35_000.0));
     assert_eq!(session.app.platform_host.document().flowsheet, old);
@@ -552,7 +566,7 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     session.select("u-feed");
     session.replace("温度", "331");
     session.replace("压力", "4990000");
-    session.click("详细编辑");
+    session.click("详细设置");
     let field = "unit:u-flash:outlet_pressure_pa";
     assert_eq!(session.app.pr76_specs.pending_count(), 2);
     session.select("u-flash");
@@ -575,7 +589,7 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     assert!(!labels(&editor).contains("返回流程图"));
     assert_eq!(session.app.platform_host.document(), &original);
     session.heater(None, Some(35_000.0));
-    session.click("放弃更改");
+    session.click("还原");
     session.select("u-flash");
     session
         .app
@@ -594,4 +608,5 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     assert_eq!(session.app.window_save_state().pending_input_count, 0);
 }
 
+mod interaction;
 mod replay;

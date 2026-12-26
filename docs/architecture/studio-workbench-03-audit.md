@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 31 项任务已审计。首批功率单位已接入 egui，整条改参与回图路径待验。
+statusNote: 31 项任务已审计。egui 已接功率单位与规格提交、取消。计算状态与回图路径待验。
 ---
 
 # 工作台 03 功能映射与能力缺口审计
@@ -51,7 +51,7 @@ flowchart TD
 
 ## 第一批交互决策
 
-2026-12-26，项目所有者确认以下七项，作为 **E-101 改参至 S-04 回图** 的局部 R0／R1 实施依据。小标题按决策编号，正文列出对应的[功能映射](#功能映射)任务号。精细稿保留评审时的行为，差异以本节为准。首批面向无回路 PR76 编辑区，接线和验收待做。全局 R0、客户端迁移及新接口另审。
+2026-12-26，项目所有者确认以下七项，作为 **E-101 改参至 S-04 回图** 的局部 R0／R1 实施依据。小标题按决策编号，正文列出对应的[功能映射](#功能映射)任务号。精细稿保留评审时的行为，差异以本节为准。首批面向无回路 PR76 编辑区，分项记录实现和验收范围。全局 R0、客户端迁移及新接口另审。
 
 ### 01 选择与开卡
 
@@ -76,6 +76,10 @@ flowchart TD
 | 按 Esc | 菜单展开时先关菜单。字段正在编辑时只取消该字段。详情页非编辑状态下返回快改卡，焦点回到「详细设置」，保留其余草稿。一次按键只处理一层 |
 | 点击「还原」 | 放弃当前设备整组未应用修改，恢复已应用值。已提交的变更另走工程撤销 |
 | 失焦、切页、切对象或保存 | 不隐式应用。切回可继续编辑。保存仅写正式值，提示未应用项。关闭或切换工程沿用离开保护 |
+
+**egui 实施进度**　检查器与「详细设置」共用[加热器表单](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms.rs)。摘要按模式、当前模式的规格值、出口压力逐项比较。切回原模式可继续编辑，隐藏的另一种规格值不写入工程。按钮确认整组，无需再开一个弹窗。[键盘处理](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/keys.rs)只接受热负荷框内无修饰键的首次回车，组字和取消组字都不触发应用。
+
+[离屏交互测试](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/interaction.rs)覆盖逐层 Esc、返回焦点、单位弹窗、输入法事件、整组撤销重做与失败重试。[四组分回放](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs)用回车把 35 改到 40 kW，核对只启动一次新计算。保存、重开和撤销后的结果也已与 CLI v17 子进程对照。此处沿用原自动计算控制器。应用后是否复算的提示归下一项，原生输入法另验。
 
 ### 04 计算状态与主按钮
 
@@ -220,7 +224,7 @@ flowchart TD
 
 | 顺序 | 范围与交付 | 退出依据 |
 | --- | --- | --- |
-| 1　改参与回图 | 09、15、19、21–24、26–28。公共功率单位已接。继续用 egui 现有控制器按[七项决策](#第一批交互决策)接通提交与取消、状态与读数、物流定位与返回 | 用下方脚本核对同一结果、一次应用和两条返回路径。拒绝通用运行旁路、隐式整组提交和失效值回填 |
+| 1　改参与回图 | 09、15、19、21–24、26–28。功率单位、提交与取消已接。接着核对[计算状态与主按钮](#04-计算状态与主按钮)，再接读数、物流定位与返回 | 用下方脚本核对同一结果、一次应用和两条返回路径。拒绝通用运行旁路、隐式整组提交和失效值回填 |
 | 2　补齐正常与失败路径 | 01–04、09、11–13、16、25。接上真实新建、打开、选包、空白建图、修复、取消与保存恢复。覆盖编辑和只读隔离 | 空图及半图可续建，缺项补齐只算一次，错误修复需恢复，迟到回执被拒。对照 CLI v17，补编辑区空白建图和运行中取消的实窗证据 |
 | 3　用同一工程评估客户端 | 无回路可重放后，先做下方最小 Tauri 2 对照，再扩至建模、错误定位、保存重开及键盘。05–08、10、17 的最小导航随使用路径验证 | 按同一脚本记录功能差异、输入法、焦点、响应与资源消耗。保留 egui 回退，迁移范围另审。回流编辑单独跟踪 |
 | 4　按缺口扩展 | 补 05–08、10、17 的完整交互，依次做 18–20、27–30 的密度、单位、矩阵、同次比较和收支。31 先审可比性，14 先审存储与复制语义 | 逐项验收，换二元和四组分配套工程检查兼容性。批量编辑、导出、跨工况历史各按所属专题验证，不给首条路径增设前提 |
@@ -257,7 +261,7 @@ flowchart TD
 
 ## 代码与验证依据
 
-按任务分组列出可复查入口。表中测试用于确认已有行为和限制，前述拟补交互仍待实现及验证。
+按任务分组列出可复查入口。功能映射表保留审计时的差异，后续进展见[第一批交互决策](#第一批交互决策)。
 
 | 组 | 实现入口 | 代表性测试与已核范围 |
 | --- | --- | --- |
@@ -265,7 +269,7 @@ flowchart TD
 | T2 物性 | [候选](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)、[本机确认](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs) | [选包与恢复](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)、[CLI 缺参与工程快照](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs) |
 | T3 导航 | [命令表](../../apps/radishflow-studio/src/studio_gui_command_registry/mod.rs)、[键盘](../../apps/radishflow-studio/src/studio_gui_shell/keyboard.rs)、[问题定位](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | [过滤、定位与禁用](../../apps/radishflow-studio/src/studio_gui_shell/tests/command_palette.rs)、[键盘事件](../../apps/radishflow-studio/src/studio_gui_shell/tests/keyboard_events.rs) |
 | T4 建图 | [编辑限制](../../apps/radishflow-studio/src/studio_gui_shell/pr76_authoring.rs)、[动作预检](../../apps/radishflow-studio/src/flow_actions/mod.rs)、[画布](../../apps/radishflow-studio/src/studio_gui_shell/panels/canvas.rs) | [重连拒绝](../../apps/radishflow-studio/src/flow_actions/tests/reconnect.rs)、[移动与布局](../../apps/radishflow-studio/src/studio_gui_shell/tests/canvas.rs)、[删除确认](../../apps/radishflow-studio/src/studio_gui_shell/tests/unit_deletion.rs) |
-| T5 规格 | [对象草稿](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs.rs)、[W 输入](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms.rs)、[联合回放](../../crates/rf-ui/src/state/pr76_edit.rs) | [进料、负荷与定温切换](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)、[三份保存件对照](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs) |
+| T5 规格 | [对象草稿](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs.rs)、[W／kW 输入](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms.rs)、[联合回放](../../crates/rf-ui/src/state/pr76_edit.rs) | [进料、负荷与定温切换](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)、[三份保存件对照](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs) |
 | T6 运行 | [分派](../../apps/radishflow-studio/src/studio_gui_shell/command_dispatch.rs)、[预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight.rs)、[调度](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs) | [暂停、同值撤销与迟到回执](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)、[压力、缺参、Cp 与图层限制](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs) |
 | T7 读数 | [编辑结果](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)、[共用表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)、[通用图层](../../apps/radishflow-studio/src/studio_gui_shell/canvas_stream_layer.rs) | [只读会话](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)、[通用双股比较](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_review/comparison.rs)、[独立物料任务](../../crates/rf-ui/src/material_balance/tests.rs) |
 

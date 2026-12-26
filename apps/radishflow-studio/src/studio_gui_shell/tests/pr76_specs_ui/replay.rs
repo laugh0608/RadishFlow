@@ -63,7 +63,7 @@ impl Session {
         s.select("heater-1");
         s.click("定负荷");
         s.replace("热负荷", "35000");
-        s.click("应用");
+        s.click("应用 2 项修改");
         for unit in ["valve-1", "flash-1"] {
             assert_eq!(s.app.pr76_auto.accepted_run().0, 0);
             commit_unit_parameter(
@@ -251,7 +251,7 @@ fn blank_save_as_reopen_and_undo_match_cli_v17() {
         plan
     );
     s.replace("热负荷", "40 kW");
-    s.click("应用");
+    s.press(egui::Key::Enter);
     s.wait_for_run(2);
     assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40000"));
     s.click("本视图显示单位…");

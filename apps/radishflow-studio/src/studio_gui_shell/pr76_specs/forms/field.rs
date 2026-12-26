@@ -122,6 +122,40 @@ impl Field {
         !self.parsed().is_ok_and(|(si, _)| Some(si) == self.original)
     }
 
+    fn restore(&mut self) -> Result<(), NumericEditError> {
+        self.text = Self::display_text(self.quantity, self.display, self.original)?;
+        self.unit = self.display;
+        self.exact = self.original;
+        self.explicit = false;
+        Ok(())
+    }
+
+    pub(super) fn summary_value(&self, l: StudioShellLocale, original: bool) -> String {
+        let value = if original {
+            self.original
+        } else if self.text.is_empty() {
+            None
+        } else {
+            let Ok(value) = self.required() else {
+                return tr(l, "输入无效", "Invalid input").into();
+            };
+            Some(value)
+        };
+        let Some(value) = value else {
+            return match self.quantity {
+                QuantityKind::AbsolutePressure => tr(l, "沿用入口", "Inherit inlet"),
+                _ if original => tr(l, "未指定", "Unspecified"),
+                _ => tr(l, "待填写", "Required"),
+            }
+            .into();
+        };
+        // Compare both sides in the same unit without rounding away small edits.
+        match Self::display_text(self.quantity, self.display, Some(value)) {
+            Ok(text) => format!("{text} {}", self.display.definition().symbol),
+            Err(error) => l.numeric_error(&error).to_string(),
+        }
+    }
+
     pub(super) fn required(&self) -> RfResult<f64> {
         let (value, _) = self
             .parsed()
@@ -171,6 +205,7 @@ impl Field {
         l: StudioShellLocale,
         label: &str,
         optional: bool,
+        keys: &mut FieldKeys,
     ) {
         let hint = if optional {
             tr(l, "沿用入口", "Inherit inlet")
@@ -181,13 +216,25 @@ impl Field {
         let mut failure = None;
         ui.horizontal_wrapped(|ui| {
             let width = (ui.available_width() - 105.0).clamp(72.0, 220.0);
-            let edit = egui::TextEdit::singleline(&mut self.text)
-                .id_salt(("value", self.explicit.then_some(self.unit)))
-                .desired_width(width)
-                .hint_text(hint);
-            if ui.add(edit).labelled_by(label_id).changed() {
+            let popup = ui.memory(|m| m.any_popup_open());
+            let id = ui.make_persistent_id(("value", self.explicit.then_some(self.unit)));
+            let (response, changed) = keys.edit(
+                ui,
+                id,
+                self.quantity == QuantityKind::Power,
+                &mut self.text,
+                |ui, text| {
+                    let edit = egui::TextEdit::singleline(text)
+                        .id(id)
+                        .desired_width(width)
+                        .hint_text(hint);
+                    ui.add(edit).labelled_by(label_id)
+                },
+            );
+            if changed {
                 self.edited();
             }
+            let cancel_text = keys.cancel(ui, &response, popup);
             let choices = self
                 .quantity
                 .definition()
@@ -202,7 +249,10 @@ impl Field {
                 self.unit,
                 &choices,
             );
-            if let Some(selected) = choice.inner
+            if cancel_text || keys.cancel(ui, &choice.response, popup) {
+                failure = self.restore().err();
+                egui::text_edit::TextEditState::default().store(ui.ctx(), id);
+            } else if let Some(selected) = choice.inner
                 && let Err(e) = self.select(selected)
             {
                 failure = Some(e);

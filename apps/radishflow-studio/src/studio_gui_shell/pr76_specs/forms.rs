@@ -1,5 +1,6 @@
 //! The inspector and detail editor share this object draft. Only Apply converts
 //! the active specification into the document and plan transaction.
+use super::keys::FieldKeys;
 use super::*;
 use crate::studio_gui_shell::locale::tr;
 use rf_types::{
@@ -26,6 +27,46 @@ enum Mode {
     Temperature,
     Duty,
     Unspecified,
+}
+
+impl Mode {
+    fn label(self, l: StudioShellLocale) -> &'static str {
+        match self {
+            Self::Temperature => tr(l, "定温", "Fixed temperature"),
+            Self::Duty => tr(l, "定负荷", "Fixed duty"),
+            Self::Unspecified => tr(l, "未指定", "Unspecified"),
+        }
+    }
+}
+
+enum Change<'a> {
+    Mode(Mode, Mode),
+    Duty(&'a Field),
+    Temperature(&'a Field),
+    Pressure(&'a Field),
+}
+
+impl Change<'_> {
+    fn summary(&self, l: StudioShellLocale) -> String {
+        let (label, field) = match self {
+            Self::Mode(before, after) => {
+                return format!(
+                    "{}  {} → {}",
+                    tr(l, "规格模式", "Specification mode"),
+                    before.label(l),
+                    after.label(l)
+                );
+            }
+            Self::Duty(field) => (tr(l, "热负荷", "Heat duty"), field),
+            Self::Temperature(field) => (tr(l, "出口温度", "Outlet temperature"), field),
+            Self::Pressure(field) => (tr(l, "出口压力", "Outlet pressure"), field),
+        };
+        format!(
+            "{label}  {} → {}",
+            field.summary_value(l, true),
+            field.summary_value(l, false)
+        )
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -183,25 +224,47 @@ impl Form {
         }
     }
 
+    // A mode change clears the previous specification in the same operation.
+    // Only the active value can be written. Preserve inactive text for toggling back.
+    fn heater_changes(&self) -> impl Iterator<Item = Change<'_>> {
+        let (mode_change, value_change) = match &self.fields {
+            Fields::Heater {
+                mode,
+                original,
+                duty,
+            } => (
+                (mode != original).then_some(Change::Mode(*original, *mode)),
+                match mode {
+                    Mode::Temperature if self.temperature.dirty() => {
+                        Some(Change::Temperature(&self.temperature))
+                    }
+                    Mode::Duty if duty.dirty() => Some(Change::Duty(duty)),
+                    _ => None,
+                },
+            ),
+            Fields::Feed { .. } => return [None, None, None].into_iter().flatten(),
+        };
+        [
+            mode_change,
+            value_change,
+            self.pressure
+                .dirty()
+                .then_some(Change::Pressure(&self.pressure)),
+        ]
+        .into_iter()
+        .flatten()
+    }
+
     pub(super) fn dirty(&self) -> bool {
-        self.pressure.dirty()
-            || match &self.fields {
-                Fields::Feed { flow, fractions } => {
-                    self.temperature.dirty() || flow.dirty() || fractions.values().any(Field::dirty)
-                }
-                Fields::Heater {
-                    mode,
-                    original,
-                    duty,
-                } => {
-                    mode != original
-                        || match mode {
-                            Mode::Temperature => self.temperature.dirty(),
-                            Mode::Duty => duty.dirty(),
-                            Mode::Unspecified => false,
-                        }
-                }
+        match &self.fields {
+            Fields::Feed { flow, fractions } => {
+                self.pressure.dirty()
+                    || self.temperature.dirty()
+                    || flow.dirty()
+                    || fractions.values().any(Field::dirty)
             }
+            Fields::Heater { .. } => self.heater_changes().next().is_some(),
+        }
     }
 
     pub(super) fn input(&self) -> RfResult<Specification> {
@@ -240,31 +303,29 @@ impl Form {
         l: StudioShellLocale,
         detail: bool,
         current: bool,
+        return_focus: bool,
     ) -> Option<Action> {
+        let mut keys = FieldKeys::default();
         match &mut self.fields {
             Fields::Feed { flow, fractions } => {
                 ui.push_id("temperature", |ui| {
                     self.temperature
-                        .render(ui, l, tr(l, "温度", "Temperature"), false)
+                        .render(ui, l, tr(l, "温度", "Temperature"), false, &mut keys)
                 });
                 ui.push_id("pressure", |ui| {
                     self.pressure
-                        .render(ui, l, tr(l, "压力", "Pressure"), false)
+                        .render(ui, l, tr(l, "压力", "Pressure"), false, &mut keys)
                 });
                 ui.push_id("flow", |ui| {
-                    flow.render(ui, l, tr(l, "摩尔流量", "Molar flow"), false)
+                    flow.render(ui, l, tr(l, "摩尔流量", "Molar flow"), false, &mut keys)
                 });
-                render_composition(ui, l, fractions);
+                render_composition(ui, l, fractions, &mut keys);
             }
             Fields::Heater { mode, duty, .. } => {
                 ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(
-                        mode,
-                        Mode::Temperature,
-                        tr(l, "定温", "Fixed temperature"),
-                    );
-                    ui.selectable_value(mode, Mode::Duty, tr(l, "定负荷", "Fixed duty"));
-                    ui.selectable_value(mode, Mode::Unspecified, tr(l, "未指定", "Unspecified"));
+                    for option in [Mode::Temperature, Mode::Duty, Mode::Unspecified] {
+                        ui.selectable_value(mode, option, option.label(l));
+                    }
                 });
                 match mode {
                     Mode::Temperature => {
@@ -274,12 +335,13 @@ impl Form {
                                 l,
                                 tr(l, "出口温度", "Outlet temperature"),
                                 false,
+                                &mut keys,
                             )
                         });
                     }
                     Mode::Duty => {
                         ui.push_id("duty", |ui| {
-                            duty.render(ui, l, tr(l, "热负荷", "Heat duty"), false);
+                            duty.render(ui, l, tr(l, "热负荷", "Heat duty"), false, &mut keys);
                             if current {
                                 duty.render_applied(ui, l);
                             }
@@ -294,30 +356,51 @@ impl Form {
                     }
                 }
                 ui.push_id("pressure", |ui| {
-                    self.pressure
-                        .render(ui, l, tr(l, "出口压力", "Outlet pressure"), true)
+                    self.pressure.render(
+                        ui,
+                        l,
+                        tr(l, "出口压力", "Outlet pressure"),
+                        true,
+                        &mut keys,
+                    )
                 });
             }
         }
-        let mut action = None;
-        let dirty = self.dirty();
+        let changes = self.heater_changes().collect::<Vec<_>>();
+        let enabled = current && !keys.composing && self.dirty() && self.input().is_ok();
+        let submit = keys.submit_duty && matches!(changes.as_slice(), [Change::Duty(_)]);
+        let mut action = (enabled && submit).then_some(Action::Apply);
+        let apply = if changes.len() > 1 {
+            ui.small(tr(l, "本次将一起应用", "Apply together"));
+            for change in &changes {
+                ui.label(change.summary(l));
+            }
+            if matches!(l, StudioShellLocale::ZhCn) {
+                format!("应用 {} 项修改", changes.len())
+            } else {
+                format!("Apply {} changes", changes.len())
+            }
+        } else {
+            tr(l, "应用", "Apply").into()
+        };
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    current && dirty && self.input().is_ok(),
-                    egui::Button::new(tr(l, "应用", "Apply")),
-                )
-                .clicked()
-            {
+            if ui.add_enabled(enabled, egui::Button::new(apply)).clicked() {
                 action = Some(Action::Apply);
             }
             // Discard also resets transient input units and inactive fields
             // whose values do not count as a physical change.
-            if ui.button(tr(l, "放弃更改", "Discard changes")).clicked() {
+            if ui.button(tr(l, "还原", "Revert")).clicked() {
                 action = Some(Action::Discard);
             }
-            if !detail && ui.button(tr(l, "详细编辑", "Edit details")).clicked() {
-                action = Some(Action::Details);
+            if !detail {
+                let button = ui.button(tr(l, "详细设置", "Edit details"));
+                if return_focus {
+                    button.request_focus();
+                    button.scroll_to_me(None);
+                }
+                if button.clicked() {
+                    action = Some(Action::Details);
+                }
             }
         });
         action
@@ -335,6 +418,7 @@ fn render_composition(
     ui: &mut egui::Ui,
     l: StudioShellLocale,
     fields: &mut BTreeMap<ComponentId, Field>,
+    keys: &mut FieldKeys,
 ) {
     ui.separator();
     ui.strong(tr(l, "摩尔分率", "Mole fractions"));
@@ -348,7 +432,7 @@ fn render_composition(
     }
     for (key, field) in fields.iter_mut() {
         ui.push_id(("fraction", key), |ui| {
-            field.render(ui, l, key.as_str(), false)
+            field.render(ui, l, key.as_str(), false, keys)
         });
     }
     if let Ok(values) = composition(fields) {
