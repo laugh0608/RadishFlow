@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 物流与单元模块的关系已确认。工作台 03 以离线稿演示产品端定位，通用初值、调和与复制器仍属规划。
+statusNote: PR76 无回路编辑区已支持从外送图符定位流股，通用初值、调和与复制器仍属规划。
 ---
 
 # Material Stream 物流股专题
@@ -40,7 +40,7 @@ statusNote: 物流与单元模块的关系已确认。工作台 03 以离线稿�
 | 已有有效上游，未绑定物料下游 | 拓扑可推断流程出口。产品、放空等用途取决于工程定义。用途未知时只显示外送，保留继续连接的入口。 |
 | 单元出口未绑流股、流股缺上游、引用失效或端点重复 | 保留原连接诊断和修复入口。不能据此生成产品。断开目标端后保留原 ID 和[重连能力](../flowsheet-modeling-and-solve.md#候选与提交规则)。 |
 
-工作台 03 精细稿用 S-04、S-05 表示[四组分无回路样例](../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)的气、液产品。图符分别读取对应流股的状态，流程仍为 4 个单元、5 股物流。[回流样例](../../reference/headless-cli-v17.md)还含放空，不能把每个出口都当成产品。若画布已有显式产品块，同一出口只画一次。
+工作台 03 精细稿用 S-04、S-05 表示[四组分无回路样例](../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)的气、液产品。[PR76 编辑区](../../../apps/radishflow-studio/src/studio_gui_shell/panels/canvas/outlets.rs)在画布空间允许时，为只绑定一个受支持物料出口的流股显示外送图符。出现下游绑定或多个来源时不画该图符。图符与物流线定位同一流股，不增加设备或复制状态。样例仍为 4 个单元、5 股物流。[回流样例](../../reference/headless-cli-v17.md)还含放空，不能把每个出口都当成产品。若画布已有显式产品块，同一出口只画一次。
 
 ### 求解角色与赋初值
 

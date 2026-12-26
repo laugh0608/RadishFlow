@@ -248,8 +248,8 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 建议最小字段：
 
 - `document: FlowsheetDocument`
-- `document_path: Option<PathBuf>`
-- `last_saved_revision: Option<u64>`
+- `document_path: Option<PathBuf>`、`last_saved_revision: Option<u64>`
+- `last_saved_file_sha256: Option<String>`
 - `project_presentation: ProjectPresentationState`
 - `selection: SelectionState`
 - `panels: UiPanelsState`
@@ -263,7 +263,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 冻结边界：
 
 - `document` 是当前唯一打开文档
-- `document_path` 和 `last_saved_revision` 属于工作区运行态，不写入 `FlowsheetDocument`
+- 路径、保存修订和正文摘要只在工作区维护
 - `selection`、`panels`、`drafts` 都是瞬时 UI 状态，不能污染文档真相源
 - `command_history`、`solve_session`、`snapshot_history` 并列存在，互不吞并
 - `snapshot_history` 负责持有不可变快照实体，`SolveSessionState` 只保留引用
@@ -332,9 +332,9 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 这里有几条已经冻结的实现口径：
 
-- `WorkspaceState` 当前只持有一个 `FlowsheetDocument`
+- `WorkspaceState` 只持有一个 `FlowsheetDocument`
 - `AuthSessionState` 和 `EntitlementState` 当前挂在 `AppState` 外层，而不是混入工作区文档态
-- `document_path` / `last_saved_revision` 明确留在 `WorkspaceState`，不混进 `DocumentMetadata`
+- 保存基线归 `WorkspaceState`，不进入 `DocumentMetadata`
 - `FlowsheetDocument` 只表示用户编辑态，不持有求解器内部态或 UI 瞬时态
 - `SolveSessionState` 只引用快照，不直接内嵌完整结果对象
 - `WorkspaceState.snapshot_history` 明确承担快照所有权

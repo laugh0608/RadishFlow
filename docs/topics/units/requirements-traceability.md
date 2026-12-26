@@ -114,7 +114,7 @@ macOS [未绑定出口修复](../unitops/feed-source.md#修复未绑定出口与
 
 ### 2026-12-26 工作台功率接入
 
-[五项决策](catalog-and-conversion.md#公共功率单位)沿用已有要求。证据限 Rust 回归、egui 离屏输入和合成工程，不覆盖实窗输入法、跨平台及物性精度。
+[五项决策](catalog-and-conversion.md#公共功率单位)沿用已有要求。除 Rust 与 egui 离屏回归外，[macOS 实窗](../../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验合成工程的 W／kW 输入、整组提交保护和文本与工程撤销。视图功率覆盖仍按离屏证据，未验原生组字、跨平台或物性精度。
 
 | 关联要求 | 可复查证据 |
 | --- | --- |

@@ -162,7 +162,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 [只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。[egui 离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)已覆盖只读页按键、选包、求解、取消与诊断。[macOS 实窗自动化](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验证原生选包、错误载荷恢复、回流计算中取消和同一工程重开。Windows / Linux 实窗待验。
 
-按[应用层职责](../architecture/app-session-ownership.md#同一工程的运行职责)和[03 首批验收脚本](../architecture/studio-workbench-03-audit.md#第一批可复查脚本)补 egui 对照。CLI v17 核对同输入计算。Tauri 2 另验。
+[无回路实窗基线](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已对照 CLI v17。Tauri 2 尚未实施。
 
 #### 用随附工程只读复算
 
@@ -206,7 +206,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 | 40 kW | 357.577817 | 5.071318 | 4.928682 |
 | 撤销回 35 kW | 354.382482 | 4.878461 | 5.121539 |
 
-表中为显示精度。先核对 v4 文档、正式规格与计划，再用 [CLI v17](../reference/headless-cli-v17.md#工程身份的复核) 查询每份文件的身份、摘要和包指纹。用本次查询值执行，按端口和组分 ID 比较五条流股、各相组成与焓以及四步计算。气液出口分别核对相标签、相分率和界面上的流股 ID 与流量，避免出口对调仍满足总收支。逐组分摩尔流量偏差上限为 1e-10 mol/s，能量残差上限为 1e-6 W，缩放残差上限为 1e-10。改负荷时文档修订不变，沿用旧摘要仍会拒绝执行。两端共享求解内核，此对照只验证工作流与结果一致性。
+按显示精度列数。核对 v4 文档、正式规格与计划，按 [CLI v17](../reference/headless-cli-v17.md#工程身份的复核) 查询各文件身份、摘要和包指纹。按回执执行，逐端口和组分 ID 比较五股物流、各相组成与焓、四步计算。气液出口分别核对相标签、相分率和界面上的流股 ID 与流量，避免出口对调仍满足总收支。逐组分摩尔流量偏差上限为 1e-10 mol/s，能量残差上限为 1e-6 W，缩放残差上限为 1e-10。改负荷时文档修订不变，沿用旧摘要仍会拒绝执行。两端共享求解内核，此对照只验证工作流与结果一致性。
 
 默认调用进程内 CLI。macOS 或 Linux 下可在仓库根目录逐次对照关闭默认特性的 CLI 子进程。测试变量须指向本次构建。
 
@@ -228,7 +228,8 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] macOS 实窗已验选包、定位缺项、重开、暂停改参、撤销和纠错。
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
-- [x] [实窗串验](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验) E-101 改参、结果失效与恢复、S-04 回图和返回原表。
+- [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
+- [ ] [第三批](../architecture/studio-ui-topic-plan.md#接下来的事项)先定同工程对照范围、边界和指标。
 
 #### 完整工作流验收范围
 

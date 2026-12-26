@@ -4,7 +4,7 @@ maintenance: living
 
 # 项目生命周期与存储
 
-更新时间：2026-12-24
+更新时间：2026-12-26
 
 > 优先级见[当前状态](../status/current.md)。
 
@@ -169,7 +169,7 @@ Windows 保存已有文件继续先移出备份，再提交 staged 文件。2026
 
 ### U2 离开保护与保存状态
 
-新建、打开、关闭列出受影响的草稿。工程、计划、呈现、设备和关注清单各有保存基线。[工作区检查点](../architecture/app-session-ownership.md#第三批实施边界)变化须重验，原生路径即使显示相同也逐值比较。普通保存沿用原生路径，未命名才选路。取消或读取失败保留原会话，[带组成草稿重开](unitops/mixer.md#带组成草稿重开)成功后才放弃草稿。设置候选须先应用或取消。[关注清单保存](variable-browser/watch-list.md#操作与保存生命周期)
+新建、替换或关闭工程列出受影响的草稿。PR76 只读复算用磁盘文件，保留编辑区修改和草稿。工程、计划、呈现、设备、关注清单各有保存基线。[离开检查点](../architecture/app-session-ownership.md#第三批实施边界)逐值核对原生路径与保存基线。普通保存沿用原路径。取消或读取失败保留会话，[重开成功](unitops/mixer.md#带组成草稿重开)才弃稿。设置先应用或取消。[清单保存](variable-browser/watch-list.md#操作与保存生命周期)
 
 保存只写已提交内容和已应用配置。有草稿时「保存并关闭」保留窗口，可返回编辑或明确舍弃。关闭弹窗默认聚焦取消，Escape 取消关闭。快捷键、菜单和命令面板共用 v1 升级确认。弹窗隔离命令面板和全局快捷键。见[统一离开确认](units/input-drafts-and-interactions.md#i4-统一离开确认与失败保护)，macOS 多对象操作见 [I5 原生组合](units/input-drafts-and-interactions.md#i5-多对象草稿与离开保护原生验证)。迟到确认和失败事务已有自动与部分原生验证，余项按 [I5 延期节点](units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 补验。
 

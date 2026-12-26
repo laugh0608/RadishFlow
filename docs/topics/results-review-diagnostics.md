@@ -88,15 +88,15 @@ maintenance: living
 
 ### 命令与接口
 
-- stream 定位走 `inspector.focus_stream:*`。
-- unit 定位走 `inspector.focus_unit:*` 并进入匹配右侧模块结果。
-- recovery action 使用正式 Run Panel / Inspector target command。
-- 新结果入口必须能回到正式 command surface。
+- 流股用 `inspector.focus_stream:*` 定位。
+- 单元用 `inspector.focus_unit:*` 定位并打开对应模块结果。
+- 修复走运行面板或检查器的正式命令。
+- 新结果入口须能回到正式命令。
 
 ### UI 与交互
 
-- 右侧审阅选中单元。底表列当前快照的单元与流股，共享选择。顶部只列入口和状态。
-- [工作台 03](../architecture/studio-workbench-03-audit.md#05-结果失效与恢复)待接入撤值、关注结果与回图。
+- 通用快照的右栏审阅所选单元，底表列单元和流股，共享选择。顶栏只列入口与状态。
+- [PR76 实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验撤下旧值、样例关注结果及回图返回。
 
 ### 双流股端口对照与缺值回归
 
