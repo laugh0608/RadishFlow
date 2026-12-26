@@ -243,22 +243,18 @@ fn toolbar_canvas_and_project_review_follow_the_accepted_editor_run() {
     assert!(!en.contains("Run: Idle") && !en.contains("Snapshot missing"));
 }
 
-#[test]
-fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
-    use std::sync::mpsc;
-    for verifying in [false, true] {
-        let mut s = Session::new(true);
-        s.tick();
-        s.queued();
+impl Session {
+    // Hold a real completed reply while the UI renders a specific worker stage.
+    fn hold_reply(&mut self, verifying: bool) -> (std::sync::mpsc::Sender<()>, Arc<AtomicBool>) {
+        self.tick();
+        self.queued();
         if verifying {
-            s.tick();
-            s.queued();
+            self.tick();
+            self.queued();
         }
-        // Hold a real successful reply until the user has tried a second
-        // click. Neither the UI nor the test depends on solver timing.
-        let mut worker = s.app.pr76_auto.task.take().unwrap();
+        let mut worker = self.app.pr76_auto.task.take().unwrap();
         assert_eq!(worker.verifying, verifying);
-        let (tx, rx) = mpsc::channel();
+        let (tx, rx) = std::sync::mpsc::channel();
         let finished = worker.handle;
         worker.handle = thread::spawn(move || {
             let reply = finished.join().unwrap();
@@ -266,7 +262,16 @@ fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
             reply
         });
         let flag = worker.cancel.clone();
-        s.app.pr76_auto.task = Some(worker);
+        self.app.pr76_auto.task = Some(worker);
+        (tx, flag)
+    }
+}
+
+#[test]
+fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
+    for verifying in [false, true] {
+        let mut s = Session::new(true);
+        let (tx, flag) = s.hold_reply(verifying);
         s.app.dispatch_ui_command("canvas.begin_place_unit.feed");
         assert!(s.app.pr76_inputs_pending());
         let running = labels(&s.frame(vec![]));
@@ -372,3 +377,5 @@ fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
     assert_eq!(s.app.screen, StudioShellScreen::Property);
     assert_eq!(s.app.pr76_auto.starts, 0);
 }
+
+mod readings;

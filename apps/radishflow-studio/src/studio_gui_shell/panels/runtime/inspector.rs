@@ -342,7 +342,12 @@ impl ReadyAppState {
                 });
         }
 
-        if let Some(status) = detail.stream_result_status {
+        if self.is_pr76_authoring()
+            && let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector
+        {
+            self.sync_pr76_inputs();
+            self.render_pr76_stream_readings(ui, id);
+        } else if let Some(status) = detail.stream_result_status {
             ui.add_space(4.0);
             let heading = match status {
                 ResultStatus::Current if detail.latest_stream_result.is_some() => {

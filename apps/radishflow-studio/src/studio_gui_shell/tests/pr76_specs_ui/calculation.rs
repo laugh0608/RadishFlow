@@ -2,7 +2,7 @@
 use super::*;
 use std::path::Path;
 
-fn converged() -> Session {
+pub(super) fn converged() -> Session {
     let mut s = Session::new();
     let base =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation/pr76-v17-synthetic");

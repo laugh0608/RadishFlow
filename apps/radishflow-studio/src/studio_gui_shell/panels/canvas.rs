@@ -449,10 +449,10 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         canvas_width: f32,
     ) {
-        // Earlier controls can change selection or topology in this same egui frame.
-        // Resolve navigation and paint geometry from the same current presentation.
+        // Read topology and values after any changes from earlier controls.
         let mut window = self.platform_host.snapshot().window_model();
         self.project_canvas_recommendations(&mut window);
+        self.render_pr76_canvas_status(ui);
         let view = window.canvas.widget.view();
         let pending_edit = view.pending_edit.as_ref();
         let focus_callout = view.focus_callout.as_ref();
@@ -466,18 +466,7 @@ impl ReadyAppState {
                     .iter()
                     .find(|stream| stream.stream_id == id.as_str())
             });
-        let unqualified_path_end = flow_path.and_then(|path| {
-            if path.source.is_some() == path.sink.is_some()
-                || self.flow_path_has_current_amount(&path.stream_id)
-            {
-                return None;
-            }
-            Some(if path.source.is_none() {
-                OpenPathEnd::Source
-            } else {
-                OpenPathEnd::Sink
-            })
-        });
+        let unqualified_path_end = flow_path.and_then(|path| self.canvas_open_end(path));
         self.reconcile_canvas_viewport_navigation(view);
         let stream_coloring = self
             .canvas_stream_layer
@@ -600,10 +589,10 @@ impl ReadyAppState {
             let layer_stroke = stream_coloring
                 .as_ref()
                 .map(|layer| layer.stroke(&stream.stream_id));
-            let readout = stream_coloring
-                .as_ref()
-                .filter(|_| ui.is_rect_visible(line_bounds.expand(28.0)))
-                .and_then(|layer| layer.stream_readout(&stream.stream_id, self.locale));
+            let readout = ui
+                .is_rect_visible(line_bounds.expand(28.0))
+                .then(|| self.canvas_readout(&stream.stream_id, stream_coloring.as_ref()))
+                .flatten();
             paint_canvas_stream_line(&painter, geometry, selected, open_end, layer_stroke);
             if path_selected
                 && geometry.start != geometry.end
@@ -614,18 +603,19 @@ impl ReadyAppState {
                 paint_flow_path_motion(&painter, geometry, phase);
                 ui.ctx().request_repaint_after(Duration::from_millis(33));
             }
-            let label_rect = if open_end.is_none() && visible_segment.is_some() {
-                paint_canvas_stream_label(
-                    &painter,
-                    rect,
-                    geometry,
-                    stream,
-                    selected,
-                    readout.as_deref(),
-                )
-            } else {
-                None
-            };
+            let label_rect =
+                if visible_segment.is_some() && (open_end.is_none() || self.is_pr76_authoring()) {
+                    paint_canvas_stream_label(
+                        &painter,
+                        rect,
+                        geometry,
+                        stream,
+                        selected,
+                        readout.as_deref(),
+                    )
+                } else {
+                    None
+                };
             paint_canvas_stream_status_badges(&painter, geometry, &stream.status_badges);
             // Keep one stable accessible button per stream. The canvas resolves
             // pointer hits along the remaining visible line by distance.
@@ -633,7 +623,7 @@ impl ReadyAppState {
             let focus_rect = label_rect.unwrap_or_else(|| {
                 egui::Rect::from_center_size(a.lerp(b, 0.5), egui::Vec2::splat(8.0))
             });
-            let stream_response = streams::stream_button(
+            let stream_response = self.stream_button(
                 ui,
                 focus_rect.intersect(rect),
                 stream,
@@ -663,10 +653,16 @@ impl ReadyAppState {
         if let Some((stream, readout, id)) = line_at_pointer {
             if response.hovered() && !hovered_stream {
                 hovered_stream = true;
-                let hint = streams::hover_text(&stream.hover_text, readout.as_deref());
                 response
                     .clone()
-                    .on_hover_text_at_pointer(hint)
+                    .on_hover_ui_at_pointer(|ui| {
+                        self.canvas_hover(
+                            ui,
+                            &stream.hover_text,
+                            Some(&stream.stream_id),
+                            readout.as_deref(),
+                        )
+                    })
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
             }
             press_on_object |= press_origin.is_some();
@@ -752,7 +748,9 @@ impl ReadyAppState {
                             egui::Sense::hover()
                         },
                     )
-                    .on_hover_text(&port.hover_text)
+                    .on_hover_ui(|ui| {
+                        self.canvas_hover(ui, &port.hover_text, port.stream_id.as_deref(), None)
+                    })
                     .on_hover_cursor(if port.stream_command_id.is_some() {
                         egui::CursorIcon::PointingHand
                     } else {

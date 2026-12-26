@@ -246,7 +246,16 @@ impl ReadyAppState {
             ui.small(tr(locale, "正在详细编辑", "Editing details"));
             return;
         }
+        self.render_pr76_form(ui, id, surface);
+        if self.platform_host.document().flowsheet.units[id].kind == "heater" {
+            self.render_pr76_heater_reading(ui, id);
+        }
+    }
+
+    fn render_pr76_form(&mut self, ui: &mut egui::Ui, id: &UnitId, surface: Surface) {
         let source = Source::read(self, id);
+        let locale = self.locale;
+        let detail = surface == Surface::Detail;
         let (mut draft, stale) = match self.pr76_specs.entries.remove(id) {
             Some(old) if source.as_ref().ok() == Some(&old.source) => (old, false),
             Some(old) if old.form.dirty() => (old, true),

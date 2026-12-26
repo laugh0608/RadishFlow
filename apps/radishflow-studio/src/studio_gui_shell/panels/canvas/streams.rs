@@ -1,6 +1,20 @@
 //! Material stream geometry annotations and presentation on the process canvas.
 use super::*;
-use crate::studio_gui_shell::canvas_stream_layer::StreamLayerStroke;
+use crate::studio_gui_shell::canvas_stream_layer::{CanvasStreamColoring, StreamLayerStroke};
+
+impl ReadyAppState {
+    pub(super) fn canvas_readout(
+        &self,
+        id: &str,
+        layer: Option<&CanvasStreamColoring<'_>>,
+    ) -> Option<String> {
+        if self.is_pr76_authoring() {
+            Some(self.pr76_flow_text(&rf_types::StreamId::from(id)))
+        } else {
+            layer?.stream_readout(id, self.locale)
+        }
+    }
+}
 
 #[derive(Clone, Copy)]
 pub(super) enum OpenPathEnd {
@@ -119,29 +133,67 @@ pub(super) fn clip_stream_segment(
 
 pub(super) const HIT_RADIUS: f32 = 8.0;
 
-pub(super) fn hover_text(hint: &str, readout: Option<&str>) -> String {
-    readout.map_or_else(|| hint.to_owned(), |value| format!("{hint}\n{value}"))
-}
+impl ReadyAppState {
+    pub(super) fn canvas_open_end(
+        &self,
+        path: &radishflow_studio::StudioGuiCanvasStreamLineViewModel,
+    ) -> Option<OpenPathEnd> {
+        if path.source.is_some() == path.sink.is_some()
+            || self.flow_path_has_current_amount(&path.stream_id)
+        {
+            return None;
+        }
+        Some(if path.source.is_none() {
+            OpenPathEnd::Source
+        } else {
+            OpenPathEnd::Sink
+        })
+    }
 
-pub(super) fn stream_button(
-    ui: &egui::Ui,
-    bounds: egui::Rect,
-    stream: &radishflow_studio::StudioGuiCanvasStreamLineViewModel,
-    selected: bool,
-    readout: Option<&str>,
-) -> egui::Response {
-    let id = ui.make_persistent_id(format!("canvas-stream:{}", stream.line_id));
-    let response = ui.interact(bounds, id, egui::Sense::click());
-    response.widget_info(|| {
-        let label = readout.map_or_else(
-            || stream.name.clone(),
-            |value| format!("{} · {value}", stream.name),
-        );
-        egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label)
-    });
-    response
-        .on_hover_text(hover_text(&stream.hover_text, readout))
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
+    // Resolve details only while hovering the line, its label or a bound port.
+    pub(super) fn canvas_hover(
+        &self,
+        ui: &mut egui::Ui,
+        hint: &str,
+        id: Option<&str>,
+        readout: Option<&str>,
+    ) {
+        ui.set_max_width(ui.spacing().tooltip_width);
+        if self.is_pr76_authoring()
+            && let Some(id) = id
+        {
+            ui.label(hint);
+            self.render_pr76_stream_readings(ui, &rf_types::StreamId::from(id));
+        } else if let Some(value) = readout {
+            ui.label(format!("{hint}\n{value}"));
+        } else {
+            ui.label(hint);
+        }
+    }
+
+    pub(super) fn stream_button(
+        &self,
+        ui: &egui::Ui,
+        bounds: egui::Rect,
+        stream: &radishflow_studio::StudioGuiCanvasStreamLineViewModel,
+        selected: bool,
+        readout: Option<&str>,
+    ) -> egui::Response {
+        let id = ui.make_persistent_id(format!("canvas-stream:{}", stream.line_id));
+        let response = ui.interact(bounds, id, egui::Sense::click());
+        response.widget_info(|| {
+            let label = readout.map_or_else(
+                || stream.name.clone(),
+                |value| format!("{} · {value}", stream.name),
+            );
+            egui::WidgetInfo::selected(egui::WidgetType::Button, true, selected, label)
+        });
+        response
+            .on_hover_ui(|ui| {
+                self.canvas_hover(ui, &stream.hover_text, Some(&stream.stream_id), readout)
+            })
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+    }
 }
 
 pub(super) fn distance_sq_to_segment(point: egui::Pos2, [start, end]: [egui::Pos2; 2]) -> f32 {

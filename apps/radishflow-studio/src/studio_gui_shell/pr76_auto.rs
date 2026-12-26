@@ -20,6 +20,7 @@ mod panel;
 mod preflight;
 mod preview;
 mod primary;
+mod readings;
 pub(super) use preview::SpecPreview;
 #[cfg(test)]
 mod tests;

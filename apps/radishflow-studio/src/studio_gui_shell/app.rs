@@ -552,14 +552,13 @@ impl ReadyAppState {
     }
 
     pub(super) fn update(&mut self, ctx: &egui::Context) {
-        // Keep the accessible parent stable when a confirmation opens or closes.
+        let before = self.pr76_reading_state();
         let workspace = egui::Id::new("studio-workspace");
         ctx.accesskit_node_builder(workspace, |node| {
             node.set_role(egui::accesskit::Role::GenericContainer)
         });
         ctx.with_accessibility_parent(workspace, || self.update_window_contents(ctx, workspace));
-        // Apply edits, session changes and pause requests before settling any reply.
-        self.finish_pr76_frame(ctx);
+        self.finish_pr76_pass(ctx, before);
     }
 
     fn confirmation_owns_accesskit_input(&self) -> bool {

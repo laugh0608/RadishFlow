@@ -614,4 +614,5 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
 
 mod calculation;
 mod interaction;
+mod readings;
 mod replay;

@@ -9,7 +9,7 @@ impl Controller {
         binding_failed || self.failure.is_some() || self.issue.as_ref().is_some_and(|i| i.blocking)
     }
 
-    fn status(&self, l: StudioShellLocale, binding_failed: bool) -> &'static str {
+    pub(super) fn status(&self, l: StudioShellLocale, binding_failed: bool) -> &'static str {
         if self.busy() {
             if self.acceptance.pending().is_none() {
                 tr(l, "正在取消", "Cancelling")
@@ -46,10 +46,7 @@ impl ReadyAppState {
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_review_counts(&self, ui: &mut egui::Ui) {
-        let streams = match &self.pr76_auto.result {
-            Some(Outcome::Acyclic(snapshot)) => snapshot.streams.len(),
-            _ => 0,
-        };
+        let streams = self.pr76_auto.snapshot().map_or(0, |s| s.streams.len());
         let blocked = self
             .pr76_auto
             .has_blocker(self.pr76_basis.binding_failure().is_some());
@@ -108,11 +105,16 @@ impl ReadyAppState {
             ));
         }
         if self.pr76_inputs_pending() {
-            ui.small(tr(
+            let pending = tr(
                 l,
-                "有待处理的编辑。结果对应已应用值，处理完编辑后才能开始新计算。",
-                "Results reflect applied inputs. Resolve pending edits before a new run.",
-            ));
+                "处理完编辑后才能开始新计算。",
+                "Resolve edits before a new run.",
+            );
+            if self.pr76_auto.snapshot().is_some() {
+                ui.small(format!("{} · {pending}", self.pr76_reading_note()));
+            } else {
+                ui.small(pending);
+            }
         }
         let mut locate = false;
         let mut basis = false;
@@ -200,50 +202,58 @@ impl ReadyAppState {
 
     pub(in crate::studio_gui_shell) fn render_pr76_run_summary(&mut self, ui: &mut egui::Ui) {
         self.render_pr76_controls(ui);
-        if let Some(Outcome::Acyclic(snapshot)) = &self.pr76_auto.result {
-            let flow = &self.platform_host.document().flowsheet;
-            ui.horizontal_wrapped(|ui| {
-                for unit in flow.units.values().filter(|u| u.kind == "flash_drum") {
-                    for port in &unit.ports {
-                        let label = match port.name.as_str() {
-                            "vapor" => tr(self.locale, "气相", "Vapor"),
-                            "liquid" => tr(self.locale, "液相", "Liquid"),
-                            _ => continue,
-                        };
-                        if let Some(id) = &port.stream_id
-                            && let Some(stream) = snapshot.streams.get(id)
-                        {
-                            ui.label(format!(
-                                "{label} · {id}  {:.6} mol/s",
-                                stream.total_molar_flow_mol_s
-                            ));
-                        }
+        let flow = &self.platform_host.document().flowsheet;
+        ui.horizontal_wrapped(|ui| {
+            for unit in flow.units.values().filter(|u| u.kind == "flash_drum") {
+                for port in &unit.ports {
+                    let label = match port.name.as_str() {
+                        "vapor" => tr(self.locale, "气相", "Vapor"),
+                        "liquid" => tr(self.locale, "液相", "Liquid"),
+                        _ => continue,
+                    };
+                    if let Some(id) = &port.stream_id
+                        && flow.streams.contains_key(id)
+                    {
+                        ui.label(format!("{label} · {id}  {}", self.pr76_flow_text(id)));
                     }
                 }
-            });
-        }
+            }
+        });
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_results(&mut self, ui: &mut egui::Ui) {
         self.sync_pr76_inputs();
         let l = self.locale;
         ui.heading(tr(l, "PR76 流程结果", "PR76 flow results"));
-        let auto = &mut self.pr76_auto;
-        if let Some(outcome) = &auto.result {
-            if let Some(binding) = self.pr76_basis.binding() {
-                ui.small(format!(
-                    "{} · {}",
-                    tr(l, "物性包指纹", "Package fingerprint"),
-                    binding.fingerprint()
-                ));
-            }
-            results::render(ui, l, outcome, &mut auto.selected);
+        let source = if self.pr76_auto.snapshot().is_some()
+            && let Some(binding) = self.pr76_basis.binding()
+        {
+            format!(
+                "{} · {}",
+                tr(l, "物性包指纹", "Package fingerprint"),
+                binding.fingerprint()
+            )
         } else {
-            ui.label(tr(
+            tr(
                 l,
                 "当前输入尚无有效计算结果。",
                 "No accepted results for the current inputs.",
-            ));
+            )
+            .to_owned()
+        };
+        // Keep the table origin fixed. egui exposes the full text on hover.
+        for line in [source, self.pr76_reading_note()] {
+            ui.add(egui::Label::new(egui::RichText::new(line).small()).truncate());
         }
+        let auto = &mut self.pr76_auto;
+        let mut selected = auto.selected.take();
+        results::render_editor(
+            ui,
+            l,
+            &self.platform_host.document().flowsheet,
+            auto.snapshot(),
+            &mut selected,
+        );
+        auto.selected = selected;
     }
 }
