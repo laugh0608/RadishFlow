@@ -111,12 +111,13 @@ impl Session {
     }
 
     fn output(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+        self.output_at(egui::vec2(1440.0, 1200.0), events)
+    }
+
+    fn output_at(&mut self, size: egui::Vec2, events: Vec<egui::Event>) -> egui::FullOutput {
         let output = self.ctx.run(
             egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(1440.0, 1200.0),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                 focused: true,
                 events,
                 ..Default::default()

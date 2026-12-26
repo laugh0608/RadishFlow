@@ -366,6 +366,69 @@ fn adopting_an_inherited_value_is_a_real_transaction_even_when_value_is_identica
 }
 
 #[test]
+fn pr76_blank_pressure_cannot_adopt_a_default_or_become_pending_from_unit_choices() {
+    use crate::flow_plan::{FlowPlanConfiguration, FlowPlanState};
+    let mut app = app();
+    app.workspace.flow_plan = FlowPlanState::from_loaded(FlowPlanConfiguration::Pr76 {
+        heat_duties_w: Default::default(),
+    });
+    let valve = UnitId::new("v");
+    app.workspace
+        .document
+        .flowsheet
+        .units
+        .get_mut(&valve)
+        .unwrap()
+        .parameters
+        .outlet_pressure_pa = None;
+    app.workspace.drafts.active_target = Some(InspectorTarget::Unit(valve.clone()));
+    let variable = VariableId {
+        object: ObjectId::Unit(valve.clone()),
+        ..id(&app, VariableField::OutletPressure)
+    };
+    let before = app.workspace.document.clone();
+    assert!(
+        app.commit_unit_inspector_draft(
+            &valve,
+            UnitInspectorDraftField::OutletPressurePa,
+            UNIX_EPOCH
+        )
+        .unwrap()
+        .is_none()
+    );
+    app.begin_numeric_edit(variable.clone(), None).unwrap();
+    for unit in [U::Bar, U::Pascal, U::Bar] {
+        let generation = edit(&mut app, &variable, NumericEditEvent::SelectInputUnit(unit));
+        let field = app.workspace.numeric_field_presentation(&variable).unwrap();
+        assert_eq!(field.source, NumericFieldSource::Missing);
+        assert_eq!(field.input_unit, unit);
+        assert!(field.text.is_empty() && !field.can_apply && !field.pending);
+        assert_eq!(app.workspace.drafts.pending_count(), 0);
+        assert!(matches!(
+            app.commit_numeric_edit(&variable, generation, UNIX_EPOCH),
+            Err(NumericEditError::Incomplete)
+        ));
+    }
+    let generation = text(&mut app, &variable, "1e-");
+    assert_eq!(app.workspace.drafts.pending_count(), 1);
+    assert!(matches!(
+        app.edit_numeric(
+            &variable,
+            generation,
+            NumericEditEvent::SelectInputUnit(U::Pascal)
+        ),
+        Err(NumericEditError::Incomplete)
+    ));
+    assert_eq!(
+        app.workspace.numeric_edit(&variable).unwrap().raw_text(),
+        "1e-"
+    );
+    app.cancel_numeric_edit(&variable, generation).unwrap();
+    assert_eq!(app.workspace.drafts.pending_count(), 0);
+    assert_eq!(app.workspace.document, before);
+}
+
+#[test]
 fn inherited_source_changes_conflict_even_with_an_identical_number() {
     let mut app = app();
     let value = app.workspace.document.flowsheet.streams[&StreamId::new("s")].pressure_pa;

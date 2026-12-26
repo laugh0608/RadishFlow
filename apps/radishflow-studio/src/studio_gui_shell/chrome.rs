@@ -1092,6 +1092,10 @@ impl ReadyAppState {
             );
         }
 
+        if self.is_pr76_authoring() {
+            self.render_pr76_connections(ui, &window.canvas.widget);
+            return;
+        }
         let suggestions = &window.canvas.widget.view().suggestions;
         if !suggestions.is_empty() {
             ui.separator();
@@ -1121,21 +1125,7 @@ impl ReadyAppState {
                     )
                     .clicked()
                 {
-                    match window.canvas.widget.activate_suggestion(&suggestion.id) {
-                        radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionRequested {
-                            event,
-                            ..
-                        } => self.dispatch_event(event),
-                        radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionDisabled {
-                            ..
-                        }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionMissing {
-                            ..
-                        }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::Requested { .. }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::Disabled { .. }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::Missing { .. } => {}
-                    }
+                    self.dispatch_canvas_suggestion(&window.canvas.widget, &suggestion.id);
                 }
                 ui.add_space(6.0);
             }
@@ -1319,9 +1309,7 @@ impl ReadyAppState {
 
     fn render_bottom_workbench(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
         if self.is_pr76_authoring() {
-            egui::ScrollArea::vertical()
-                .id_salt("pr76-run-summary")
-                .show(ui, |ui| self.render_pr76_run_summary(ui));
+            self.render_pr76_bottom(ui);
             return;
         }
         let available_width = ui.available_width();

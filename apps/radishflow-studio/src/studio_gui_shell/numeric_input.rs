@@ -177,6 +177,39 @@ impl ReadyAppState {
         });
     }
 
+    fn pr76_specification_hint(&self, field: &NumericFieldPresentation) -> Option<&'static str> {
+        use rf_ui::variable_browser::{ObjectId, VariableField};
+        let ObjectId::Unit(id) = &field.variable.object else {
+            return None;
+        };
+        if !self.is_pr76_authoring() {
+            return None;
+        }
+        let unit = self.platform_host.document().flowsheet.units.get(id)?;
+        let missing = field.source == NumericFieldSource::Missing;
+        Some(match (unit.kind.as_str(), &field.variable.field, missing) {
+            ("valve", VariableField::OutletPressure, true) => locale::tr(
+                self.locale,
+                "未指定时沿用入口压力，无压降",
+                "Unspecified pressure follows the inlet with no pressure drop",
+            ),
+            ("flash_drum", VariableField::OutletPressure, true) => {
+                locale::tr(self.locale, "闪蒸压力必填", "Flash pressure is required")
+            }
+            ("flash_drum", VariableField::OutletTemperature, true) => locale::tr(
+                self.locale,
+                "未指定温度时按绝热定压闪蒸",
+                "No temperature specified · adiabatic flash at fixed pressure",
+            ),
+            ("flash_drum", VariableField::OutletTemperature, false) => locale::tr(
+                self.locale,
+                "已指定温度，按定温定压闪蒸",
+                "Specified temperature · flash at fixed temperature and pressure",
+            ),
+            _ => return None,
+        })
+    }
+
     fn render_numeric_field_contents(
         &mut self,
         ui: &mut egui::Ui,
@@ -194,19 +227,16 @@ impl ReadyAppState {
             ui.data_mut(|data| data.get_temp::<TypingGroup>(group_id).unwrap_or_default());
         ui.add_space(8.0);
         ui.colored_label(StudioStateTokens::TEXT, egui::RichText::new(label).strong());
-        ui.colored_label(
-            StudioStateTokens::SECONDARY,
-            match (zh, field.source) {
-                (true, NumericFieldSource::Specified) => "来源：指定",
-                (true, NumericFieldSource::Inherited) => "来源：继承；应用后显式指定",
-                (true, NumericFieldSource::Missing) => "来源：未知；尚未指定",
-                (false, NumericFieldSource::Specified) => "Source: specified",
-                (false, NumericFieldSource::Inherited) => {
-                    "Source: inherited; Apply makes it explicit"
-                }
-                (false, NumericFieldSource::Missing) => "Source: unknown; not specified",
-            },
-        );
+        let hint = self.pr76_specification_hint(&field);
+        let source = hint.unwrap_or(match (zh, field.source) {
+            (true, NumericFieldSource::Specified) => "来源：指定",
+            (true, NumericFieldSource::Inherited) => "来源：继承；应用后显式指定",
+            (true, NumericFieldSource::Missing) => "来源：未知；尚未指定",
+            (false, NumericFieldSource::Specified) => "Source: specified",
+            (false, NumericFieldSource::Inherited) => "Source: inherited; Apply makes it explicit",
+            (false, NumericFieldSource::Missing) => "Source: unknown; not specified",
+        });
+        ui.colored_label(StudioStateTokens::SECONDARY, source);
         let focused = ui.memory(|memory| memory.has_focus(id))
             || (ui.memory(|memory| memory.had_focus_last_frame(id))
                 && ui.input(|input| input.key_pressed(egui::Key::Escape)));
@@ -328,24 +358,6 @@ impl ReadyAppState {
             });
         }
         let mut edit_state = output.state;
-        // A missing PR76 pressure still displays an inherited value. Let
-        // typing replace that hint, without selecting an existing draft.
-        if located
-            && matches!(surface, NumericEditSurface::Inspector)
-            && field.source == NumericFieldSource::Inherited
-            && field.variable.field == rf_ui::variable_browser::VariableField::OutletPressure
-            && !field.pending
-            && !field.composing
-            && !response.changed()
-            && self.is_pr76_authoring()
-        {
-            edit_state
-                .cursor
-                .set_char_range(Some(egui::text::CCursorRange::two(
-                    egui::text::CCursor::new(0),
-                    egui::text::CCursor::new(raw.chars().count()),
-                )));
-        }
         // The session owns paired text/unit history. Do not leave a second text-only undo stack.
         edit_state.clear_undoer();
         let cursor = edit_state.cursor.char_range();
@@ -419,6 +431,12 @@ impl ReadyAppState {
         let issue_text = field
             .issue
             .as_ref()
+            // Focusing a blank PR76 field starts an edit session, not a partial draft.
+            .filter(|issue| {
+                !(hint.is_some()
+                    && !field.pending
+                    && matches!(issue, NumericFieldIssue::Incomplete))
+            })
             .map(|issue| self.locale.numeric_issue(issue));
         let composition_hint = ime_guard.then(|| {
             let unit = field.input_unit.definition().symbol;
@@ -528,6 +546,8 @@ impl ReadyAppState {
                 "{} · {} {}",
                 if field.pending {
                     if zh { "未提交" } else { "Uncommitted" }
+                } else if field.source == NumericFieldSource::Missing {
+                    if zh { "未指定" } else { "Not specified" }
                 } else if zh {
                     "已提交"
                 } else {

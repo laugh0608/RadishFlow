@@ -58,6 +58,20 @@ pub struct UnitInspectorDraftDiscardResult {
     pub active_target: InspectorTarget,
 }
 
+impl WorkspaceState {
+    // For PR76 a missing Valve pressure means no drop, and a missing Flash
+    // temperature selects adiabatic operation. Outlet templates specify neither.
+    pub(super) fn uses_explicit_pr76_parameters(&self, unit: &UnitNode) -> bool {
+        matches!(
+            self.flow_plan.current(),
+            crate::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+        ) && matches!(
+            BuiltinUnitKind::parse(&unit.kind),
+            Some(BuiltinUnitKind::Valve | BuiltinUnitKind::FlashDrum)
+        )
+    }
+}
+
 impl AppState {
     pub fn update_unit_inspector_draft(
         &mut self,
@@ -167,6 +181,9 @@ impl AppState {
                 .units
                 .get(unit_id)
                 .ok_or_else(|| RfError::missing_entity("unit", unit_id))?;
+            if self.workspace.uses_explicit_pr76_parameters(unit) {
+                return Ok(None);
+            }
             let Ok(Some(value)) = field.adoptable_value(flowsheet, unit) else {
                 return Ok(None);
             };

@@ -65,6 +65,14 @@ impl ReadyAppState {
         }
     }
 
+    // Grouped PR76 specifications live outside the workspace's numeric drafts.
+    fn check_specification_drafts(&self) -> Result<(), RecommendationError> {
+        if self.is_pr76_authoring() && self.pr76_specs.pending_count() != 0 {
+            return Err(RecommendationError::PendingDrafts);
+        }
+        Ok(())
+    }
+
     pub(super) fn accept_modeling_recommendation(&mut self) {
         let Some(review) = &self.modeling_problems.recommendation_ui.review else {
             return;
@@ -73,21 +81,34 @@ impl ReadyAppState {
             return;
         }
         let preview = review.preview.clone();
-        let outcome = self
-            .platform_host
-            .accept_modeling_recommendation(&mut self.modeling_problems.recommendations, &preview);
+        let outcome = self.check_specification_drafts().and_then(|()| {
+            self.platform_host.accept_modeling_recommendation(
+                &mut self.modeling_problems.recommendations,
+                &preview,
+            )
+        });
         if let Ok(receipt) = &outcome {
             self.platform_host.record_activity_line(format!(
                 "modeling recommendation {:?} committed at r{}; checks {:?}",
                 receipt.key.rule, receipt.revision, receipt.check_phase,
             ));
         }
-        self.modeling_problems
-            .recommendation_ui
-            .review
-            .as_mut()
-            .expect("review retained during dispatch")
-            .outcome = Some(outcome);
+        // Keep failed rechecks visible. Successful connections have a receipt
+        // in the PR76 summary, leaving room for the next placement.
+        if self.is_pr76_authoring()
+            && outcome
+                .as_ref()
+                .is_ok_and(|receipt| !matches!(receipt.check_phase, ModelingCheckPhase::Failed(_)))
+        {
+            self.close_recommendation_review();
+        } else {
+            self.modeling_problems
+                .recommendation_ui
+                .review
+                .as_mut()
+                .expect("review retained during dispatch")
+                .outcome = Some(outcome);
+        }
         self.refresh_active_modeling_readiness_notice();
     }
 
@@ -101,16 +122,17 @@ impl ReadyAppState {
             key,
             ignored,
         );
-        self.modeling_problems.recommendation_ui.notice = result.err();
-        if self
-            .modeling_problems
-            .recommendation_ui
-            .review
-            .as_ref()
-            .is_some_and(|r| &r.preview.recommendation().key == key)
+        if result.is_ok()
+            && self
+                .modeling_problems
+                .recommendation_ui
+                .review
+                .as_ref()
+                .is_some_and(|r| &r.preview.recommendation().key == key)
         {
-            self.modeling_problems.recommendation_ui.review = None;
+            self.close_recommendation_review();
         }
+        self.modeling_problems.recommendation_ui.notice = result.err();
     }
 
     pub(super) fn close_recommendation_review(&mut self) {
@@ -121,7 +143,28 @@ impl ReadyAppState {
         self.modeling_problems.recommendation_ui.notice = None;
     }
 
+    pub(super) fn dispatch_canvas_suggestion(
+        &mut self,
+        widget: &radishflow_studio::StudioGuiCanvasWidgetModel,
+        suggestion_id: &str,
+    ) {
+        match widget.activate_suggestion(suggestion_id) {
+            radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionRequested {
+                event, ..
+            } => self.dispatch_event(event),
+            radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionDisabled { .. }
+            | radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionMissing { .. }
+            | radishflow_studio::StudioGuiCanvasWidgetEvent::Requested { .. }
+            | radishflow_studio::StudioGuiCanvasWidgetEvent::Disabled { .. }
+            | radishflow_studio::StudioGuiCanvasWidgetEvent::Missing { .. } => {}
+        }
+    }
+
     pub(super) fn canvas_recommendation_key(&self, id: &str) -> Option<RecommendationKey> {
+        self.canvas_recommendation(id).map(|r| r.key.clone())
+    }
+
+    fn canvas_recommendation(&self, id: &str) -> Option<&ModelingRecommendation> {
         let suggestion = self
             .platform_host
             .modeling_inputs()
@@ -132,7 +175,7 @@ impl ReadyAppState {
             suggestion.acceptance.as_ref()?;
         self.modeling_problems.recommendations.entries().iter().find(|entry| {
             matches!(&entry.recommendation.action, RecommendedAction::MaterialConnection(current) if current == connection)
-        }).map(|entry| entry.recommendation.key.clone())
+        }).map(|entry| &entry.recommendation)
     }
 
     pub(super) fn canvas_suggestion_visible(&self, id: &str) -> bool {

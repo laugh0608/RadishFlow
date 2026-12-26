@@ -245,11 +245,10 @@ impl ReadyAppState {
                                             if ui
                                                 .add_enabled(
                                                     suggestion.explicit_accept_enabled,
-                                                    egui::Button::new(
-                                                        self.locale
-                                                            .runtime_label(suggestion.action_label)
-                                                            .as_ref(),
-                                                    ),
+                                                    egui::Button::new(self.canvas_preview_label(
+                                                        &suggestion.id,
+                                                        suggestion.action_label,
+                                                    )),
                                                 )
                                                 .clicked()
                                             {
@@ -267,23 +266,6 @@ impl ReadyAppState {
                         }
                     });
             });
-    }
-
-    fn dispatch_canvas_suggestion(
-        &mut self,
-        widget: &radishflow_studio::StudioGuiCanvasWidgetModel,
-        suggestion_id: &str,
-    ) {
-        match widget.activate_suggestion(suggestion_id) {
-            radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionRequested {
-                event, ..
-            } => self.dispatch_event(event),
-            radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionDisabled { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionMissing { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::Requested { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::Disabled { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::Missing { .. } => {}
-        }
     }
 
     fn render_canvas_object_action_strip(
@@ -401,7 +383,7 @@ impl ReadyAppState {
                     .add_enabled(
                         suggestion.explicit_accept_enabled,
                         egui::Button::new(
-                            self.locale.runtime_label(suggestion.action_label).as_ref(),
+                            self.canvas_preview_label(&suggestion.id, suggestion.action_label),
                         ),
                     )
                     .on_hover_text(
@@ -490,6 +472,15 @@ impl ReadyAppState {
         });
         let desired_size = egui::vec2(canvas_width.max(320.0), 280.0);
         let (rect, response) = ui.allocate_exact_size(desired_size, egui::Sense::click_and_drag());
+        if self.is_pr76_authoring() {
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Other,
+                    response.enabled(),
+                    locale::tr(self.locale, "流程图画布", "Flowsheet canvas"),
+                )
+            });
+        }
         let fit_to_content = self.canvas_viewport_fit_to_content_requested;
         let mut viewport_transform = if fit_to_content {
             canvas_viewport_transform(rect, unit_blocks, stream_lines)

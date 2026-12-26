@@ -4,7 +4,7 @@ use calculation::converged;
 use egui::{Event, Key, Pos2, Rect, pos2, vec2};
 use rf_ui::InspectorTarget;
 
-fn pointer(pos: Pos2, pressed: bool) -> Event {
+pub(super) fn pointer(pos: Pos2, pressed: bool) -> Event {
     Event::PointerButton {
         pos,
         button: egui::PointerButton::Primary,
@@ -13,19 +13,19 @@ fn pointer(pos: Pos2, pressed: bool) -> Event {
     }
 }
 
-fn hit(s: &mut Session, point: Pos2) {
+pub(super) fn hit(s: &mut Session, point: Pos2) {
     s.frame(vec![Event::PointerMoved(point), pointer(point, true)]);
     s.frame(vec![pointer(point, false)]);
 }
 
-fn settle(s: &mut Session) -> TreeUpdate {
+pub(super) fn settle(s: &mut Session) -> TreeUpdate {
     for _ in 0..3 {
         s.frame(vec![]);
     }
     s.frame(vec![])
 }
 
-fn rect(tree: &TreeUpdate, label: &str) -> Rect {
+pub(super) fn rect(tree: &TreeUpdate, label: &str) -> Rect {
     let b = tree
         .nodes
         .iter()
@@ -216,16 +216,7 @@ fn narrow_window_scrolls_only_the_card_body_and_never_hides_the_tab_strip() {
         let mut s = converged();
         s.ctx.style_mut(|style| style.animation_time = 0.);
         let draw = |s: &mut Session, events| {
-            s.ctx
-                .run(
-                    egui::RawInput {
-                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, height))),
-                        focused: true,
-                        events,
-                        ..Default::default()
-                    },
-                    |ctx| s.app.update(ctx),
-                )
+            s.output_at(vec2(width, height), events)
                 .platform_output
                 .accesskit_update
                 .unwrap()

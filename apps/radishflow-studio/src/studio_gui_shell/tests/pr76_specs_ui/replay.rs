@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod authoring;
 mod cli;
 #[path = "../../../../tests/support/pr76_snapshot.rs"]
 mod pr76_snapshot;
@@ -151,7 +152,13 @@ impl Session {
         );
         let (starts, result) = self.app.pr76_auto.accepted_run();
         assert!(result.is_none() && starts == 0);
-        let layout = read_studio_layout_file(studio_layout_path_for_project(path)).unwrap();
+        self.assert_saved_layout();
+        self.click("恢复自动");
+        self.wait_for_run(1);
+    }
+
+    fn assert_saved_layout(&self) {
+        let layout = read_studio_layout_file(studio_layout_path_for_project(&self.path)).unwrap();
         assert_eq!(layout.canvas_unit_positions.len(), 4);
         let window = self.app.platform_host.snapshot().window_model();
         for pos in &layout.canvas_unit_positions {
@@ -168,8 +175,6 @@ impl Session {
                 Some(rf_ui::CanvasPoint::new(pos.x, pos.y))
             );
         }
-        self.click("恢复自动");
-        self.wait_for_run(1);
     }
 
     fn compare_saved(&self, duty: f64, stale: Option<&Value>) -> Value {

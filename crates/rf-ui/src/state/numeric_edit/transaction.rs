@@ -64,9 +64,15 @@ impl WorkspaceState {
                     _ => return Err(NumericEditError::UnsupportedField),
                 };
                 let flow = &self.document.flowsheet;
-                field
-                    .baseline(flow, &flow.units[unit])
-                    .ok_or(NumericEditError::UnsupportedField)?
+                let unit = &flow.units[unit];
+                let baseline = field
+                    .baseline(flow, unit)
+                    .ok_or(NumericEditError::UnsupportedField)?;
+                if self.uses_explicit_pr76_parameters(unit) && !baseline.is_specified() {
+                    NumericInputBaseline::Missing
+                } else {
+                    baseline
+                }
             }
             _ => match descriptor.value {
                 Some(VariableValue::Number(value)) => NumericInputBaseline::Specified(value),
@@ -317,7 +323,13 @@ impl AppState {
                     si.map_or_else(String::new, |_| super::super::format_edit_number(display));
                 next.unit = unit;
                 next.origin = InputUnitOrigin::Explicit;
-                next.pending = true;
+                // A unit choice on a still-empty PR76 field is not an input.
+                // An incomplete typed draft was already rejected above.
+                next.pending = si.is_some()
+                    || !matches!(
+                        self.workspace.flow_plan.current(),
+                        crate::flow_plan::FlowPlanConfiguration::Pr76 { .. }
+                    );
                 next.parsed = si.map_or(NumericParseOutcome::Incomplete, |si| {
                     NumericParseOutcome::Value {
                         si,

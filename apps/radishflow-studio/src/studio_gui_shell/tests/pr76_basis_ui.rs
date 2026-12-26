@@ -45,7 +45,7 @@ fn fixture() -> PropertyPackageCacheRoot {
     dir
 }
 
-fn package_files() -> PropertyPackageCacheRoot {
+pub(super) fn package_files() -> PropertyPackageCacheRoot {
     let dir = PropertyPackageCacheRoot::temporary("pr76-basis-ui").unwrap();
     let source =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation/pr76-v17-synthetic");
@@ -388,6 +388,12 @@ fn regaining_focus_rechecks_content_even_when_the_id_and_version_match() {
     session.click("确认并应用");
     session.wait_text("已绑定物性包");
     assert_eq!(session.app.platform_host.document(), &applied);
+}
+
+pub(super) fn home_with_package_picker(root: &Path) -> (ReadyAppState, egui::Context) {
+    let mut session = Session::new(root);
+    session.app.screen = StudioShellScreen::Home;
+    (session.app, session.ctx)
 }
 
 pub(super) fn blank_with_package_picker() -> (PropertyPackageCacheRoot, ReadyAppState, egui::Context)
