@@ -1,5 +1,5 @@
 use super::*;
-use crate::studio_gui_shell::locale::tr;
+use crate::studio_gui_shell::{locale::tr, pr76_specs::Surface};
 use radishflow_studio::modeling_specifications::SpecificationTarget;
 use rf_ui::result_query::ResultStatus;
 
@@ -75,7 +75,7 @@ impl ReadyAppState {
             .and_then(|unit| radishflow_studio::inspector_target_from_command_id(&unit.command_id))
             .and_then(|target| self.pr76_spec_owner(&target));
         if let Some(id) = &group {
-            self.render_pr76_spec(ui, id, false);
+            self.render_pr76_spec(ui, id, Surface::Unit);
         } else if let Some(summary) = settings.parameter_summary.as_ref() {
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
@@ -407,7 +407,11 @@ impl ReadyAppState {
         if let Some(target) = &inspector
             && let Some(id) = self.pr76_spec_owner(target)
         {
-            self.render_pr76_spec(ui, &id, false);
+            let surface = match target {
+                rf_ui::InspectorTarget::Unit(_) => Surface::Unit,
+                rf_ui::InspectorTarget::Stream(_) => Surface::FeedOutlet,
+            };
+            self.render_pr76_spec(ui, &id, surface);
             let name = match target {
                 rf_ui::InspectorTarget::Unit(id) => {
                     rf_ui::unit_inspector_draft_key(id, &rf_ui::UnitInspectorDraftField::Name)

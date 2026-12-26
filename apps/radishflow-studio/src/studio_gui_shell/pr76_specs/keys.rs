@@ -53,6 +53,7 @@ fn plain_press(ctx: &egui::Context, key: egui::Key) -> bool {
 
 #[derive(Default)]
 pub(super) struct FieldKeys {
+    pub(super) focus: Option<Focus>,
     pub(super) submit_duty: bool,
     pub(super) composing: bool,
 }

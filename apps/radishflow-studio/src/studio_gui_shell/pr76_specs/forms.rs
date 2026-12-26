@@ -97,6 +97,16 @@ pub(super) fn display(app: &ReadyAppState, q: QuantityKind) -> MeasurementUnit {
         .effective_unit(app.current_window_id().map(rf_ui::DisplayUnitViewId), q)
 }
 
+pub(super) struct FormView<'a> {
+    pub app: &'a ReadyAppState,
+    pub id: &'a UnitId,
+    pub detail: bool,
+    pub current: bool,
+    pub return_focus: bool,
+    pub focus: Option<Focus>,
+    pub preview: &'a mut pr76_auto::SpecPreview,
+}
+
 impl Form {
     pub(super) fn new(app: &ReadyAppState, id: &UnitId) -> RfResult<Self> {
         let workspace = &app.platform_host.modeling_inputs().workspace;
@@ -297,15 +307,21 @@ impl Form {
         }
     }
 
-    pub(super) fn render(
-        &mut self,
-        ui: &mut egui::Ui,
-        l: StudioShellLocale,
-        detail: bool,
-        current: bool,
-        return_focus: bool,
-    ) -> Option<Action> {
-        let mut keys = FieldKeys::default();
+    pub(super) fn render(&mut self, ui: &mut egui::Ui, view: FormView<'_>) -> Option<Action> {
+        let FormView {
+            app,
+            id,
+            detail,
+            current,
+            return_focus,
+            focus,
+            preview,
+        } = view;
+        let l = app.locale;
+        let mut keys = FieldKeys {
+            focus,
+            ..Default::default()
+        };
         match &mut self.fields {
             Fields::Feed { flow, fractions } => {
                 ui.push_id("temperature", |ui| {
@@ -321,10 +337,22 @@ impl Form {
                 });
                 render_composition(ui, l, fractions, &mut keys);
             }
-            Fields::Heater { mode, duty, .. } => {
+            Fields::Heater {
+                mode,
+                original,
+                duty,
+            } => {
                 ui.horizontal_wrapped(|ui| {
                     for option in [Mode::Temperature, Mode::Duty, Mode::Unspecified] {
-                        ui.selectable_value(mode, option, option.label(l));
+                        let response = ui.selectable_value(mode, option, option.label(l));
+                        if *mode == option
+                            && (keys.focus == Some(Focus::Missing) && *mode == Mode::Unspecified
+                                || keys.focus == Some(Focus::Edited) && mode != original)
+                        {
+                            response.request_focus();
+                            response.scroll_to_me(Some(egui::Align::Center));
+                            keys.focus = None;
+                        }
                     }
                 });
                 match mode {
@@ -367,7 +395,17 @@ impl Form {
             }
         }
         let changes = self.heater_changes().collect::<Vec<_>>();
-        let enabled = current && !keys.composing && self.dirty() && self.input().is_ok();
+        let hint = (current && !keys.composing && self.dirty())
+            .then(|| self.input().ok())
+            .flatten()
+            .map(|spec| preview.hint(app, id, spec));
+        let enabled = hint.as_ref().is_some_and(|hint| hint.enabled);
+        if let Some(hint) = &hint
+            && !hint.enabled
+            && !hint.summary.is_empty()
+        {
+            ui.colored_label(ui.visuals().error_fg_color, &hint.summary);
+        }
         let submit = keys.submit_duty && matches!(changes.as_slice(), [Change::Duty(_)]);
         let mut action = (enabled && submit).then_some(Action::Apply);
         let apply = if changes.len() > 1 {
@@ -375,13 +413,20 @@ impl Form {
             for change in &changes {
                 ui.label(change.summary(l));
             }
+            if let Some(hint) = &hint
+                && hint.enabled
+            {
+                ui.small(&hint.summary);
+            }
             if matches!(l, StudioShellLocale::ZhCn) {
                 format!("应用 {} 项修改", changes.len())
             } else {
                 format!("Apply {} changes", changes.len())
             }
         } else {
-            tr(l, "应用", "Apply").into()
+            hint.as_ref()
+                .map_or(tr(l, "应用", "Apply"), |hint| hint.label)
+                .into()
         };
         ui.horizontal_wrapped(|ui| {
             if ui.add_enabled(enabled, egui::Button::new(apply)).clicked() {

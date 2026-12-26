@@ -18,6 +18,9 @@ use std::{
 mod locate;
 mod panel;
 mod preflight;
+mod preview;
+mod primary;
+pub(super) use preview::SpecPreview;
 #[cfg(test)]
 mod tests;
 
@@ -190,12 +193,15 @@ impl ReadyAppState {
         }
     }
 
-    fn pr76_inputs_pending(&self) -> bool {
+    fn pr76_workspace_pending(&self) -> bool {
         let w = &self.platform_host.modeling_inputs().workspace;
         w.drafts.pending_count() != 0
             || w.flow_plan.pending_count() != 0
             || w.canvas_interaction.pending_edit.is_some()
-            || self.pr76_specs.pending_count() != 0
+    }
+
+    fn pr76_inputs_pending(&self) -> bool {
+        self.pr76_workspace_pending() || self.pr76_specs.pending_count() != 0
     }
 
     pub(super) fn finish_pr76_frame(&mut self, ctx: &egui::Context) {

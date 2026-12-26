@@ -17,9 +17,8 @@ impl ReadyAppState {
                 ui.heading(window.header.title);
                 ui.separator();
                 render_wrapped_small(ui, &window.runtime.workspace_document.title);
-                if self.is_pr76_authoring() && self.screen != StudioShellScreen::Equipment {
-                    ui.strong(self.pr76_run_status());
-                } else if self.screen != StudioShellScreen::Equipment {
+                let pr76 = self.is_pr76_authoring();
+                if !pr76 && self.screen != StudioShellScreen::Equipment {
                     render_status_chip(
                         ui,
                         self.locale
@@ -42,13 +41,6 @@ impl ReadyAppState {
                         );
                     }
                 }
-                if self.pr76_specs.pending_count() > 0 {
-                    render_status_chip(
-                        ui,
-                        locale::tr(self.locale, "规格待应用", "Pending specifications"),
-                        egui::Color32::from_rgb(160, 120, 40),
-                    );
-                }
                 if window.runtime.workspace_document.has_unsaved_changes {
                     render_status_chip(
                         ui,
@@ -58,6 +50,9 @@ impl ReadyAppState {
                 }
                 if current_window_id.is_none() {
                     ui.small(self.locale.text(ShellText::NoActiveLogicalWindow));
+                }
+                if pr76 && self.screen != StudioShellScreen::Equipment {
+                    self.render_pr76_primary(ui);
                 }
             });
             ui.separator();

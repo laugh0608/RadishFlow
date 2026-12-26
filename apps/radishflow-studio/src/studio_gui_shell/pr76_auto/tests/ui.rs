@@ -242,3 +242,133 @@ fn toolbar_canvas_and_project_review_follow_the_accepted_editor_run() {
     }
     assert!(!en.contains("Run: Idle") && !en.contains("Snapshot missing"));
 }
+
+#[test]
+fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
+    use std::sync::mpsc;
+    for verifying in [false, true] {
+        let mut s = Session::new(true);
+        s.tick();
+        s.queued();
+        if verifying {
+            s.tick();
+            s.queued();
+        }
+        // Hold a real successful reply until the user has tried a second
+        // click. Neither the UI nor the test depends on solver timing.
+        let mut worker = s.app.pr76_auto.task.take().unwrap();
+        assert_eq!(worker.verifying, verifying);
+        let (tx, rx) = mpsc::channel();
+        let finished = worker.handle;
+        worker.handle = thread::spawn(move || {
+            let reply = finished.join().unwrap();
+            rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            reply
+        });
+        let flag = worker.cancel.clone();
+        s.app.pr76_auto.task = Some(worker);
+        s.app.dispatch_ui_command("canvas.begin_place_unit.feed");
+        assert!(s.app.pr76_inputs_pending());
+        let running = labels(&s.frame(vec![]));
+        assert!(running.contains(if verifying {
+            "正在核验结果"
+        } else {
+            "正在计算"
+        }));
+        s.click("取消");
+        assert!(flag.load(Ordering::Acquire));
+        assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+        assert!(s.app.pr76_auto.acceptance.pending().is_none());
+        let cancelling = s.frame(vec![]);
+        let (target, button) = cancelling
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some("取消中…"))
+            .unwrap();
+        assert!(button.is_disabled());
+        assert!(
+            !cancelling
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some("恢复自动"))
+        );
+        s.frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            target: *target,
+            action: Action::Click,
+            data: None,
+        })]);
+        assert!(s.app.pr76_auto.busy());
+        tx.send(()).unwrap();
+        s.settle();
+        assert!(s.app.pr76_auto.result.is_none());
+        assert_eq!(s.app.pr76_auto.starts, 1);
+        s.click("查看草稿");
+        assert!(s.app.pr76_inputs_pending());
+        s.app.dispatch_ui_command("canvas.cancel_pending_edit");
+        s.click("恢复自动");
+        s.settle();
+        assert_eq!(s.app.pr76_auto.starts, 2);
+        s.verify(35_000.0);
+    }
+}
+
+#[test]
+fn check_and_draft_actions_focus_the_flash_pressure_without_starting_a_run() {
+    let mut s = Session::new(false);
+    s.settle();
+    s.app.screen = StudioShellScreen::Results;
+    s.frame(vec![]);
+    s.click("检查");
+    let focus = s.frame(vec![]);
+    assert!(
+        focus
+            .nodes
+            .iter()
+            .any(|(id, n)| *id == focus.focus && n.label() == Some("闪蒸压力 Pa"))
+    );
+    s.frame(vec![egui::Event::Text("1e-".into())]);
+    assert!(s.app.pr76_inputs_pending());
+    s.app.screen = StudioShellScreen::Property;
+    s.click("查看草稿");
+    let tree = s.frame(vec![]);
+    assert!(tree.nodes.iter().any(|(id, n)| *id == tree.focus
+        && n.role() == egui::accesskit::Role::TextInput
+        && n.value() == Some("1e-")));
+    assert_eq!(s.app.pr76_auto.starts, 0);
+    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+}
+
+#[test]
+fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
+    let mut s = Session::new(true);
+    assert!(s.app.save_project());
+    s.app.open_recent_project(s.path.clone());
+    s.settle();
+    assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+    s.frame(vec![]);
+    let tree = s.frame(vec![]);
+    let old = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some("恢复自动"))
+        .unwrap()
+        .0;
+    s.app
+        .pr76_basis
+        .reject_binding("package.test.invalid".into());
+    s.frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+        target: old,
+        action: Action::Click,
+        data: None,
+    })]);
+    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_ne!(s.app.screen, StudioShellScreen::Property);
+    s.click("查看问题");
+    assert_eq!(s.app.screen, StudioShellScreen::Property);
+    assert!(labels(&s.frame(vec![])).contains("package.test.invalid"));
+    s.app.create_pr76_project();
+    s.frame(vec![]);
+    s.click("检查");
+    assert_eq!(s.app.screen, StudioShellScreen::Property);
+    assert_eq!(s.app.pr76_auto.starts, 0);
+}

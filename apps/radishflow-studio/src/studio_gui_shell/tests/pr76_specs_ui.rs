@@ -434,7 +434,9 @@ fn first_feed_on_a_partial_flowsheet_starts_blank_and_round_trips() {
         session.replace(field, value);
         assert_eq!(session.app.platform_host.document(), &original);
     }
-    session.click("应用");
+    assert_eq!(session.app.pr76_auto.accepted_run().0, 0);
+    session.click("应用并复算");
+    session.wait_for_run(1);
     let applied = session.app.platform_host.document().clone();
     assert_eq!(applied.revision, original.revision + 1);
     let feed = FeedInput::read(&applied.flowsheet, &"feed-1".into()).unwrap();
@@ -537,7 +539,9 @@ fn selecting_components_later_keeps_unsubmitted_feed_values_and_adds_blank_rows(
         assert_eq!(input(&tree, key).1.value().unwrap_or_default(), "");
         session.replace(key, "0.25");
     }
-    session.click("应用");
+    assert_eq!(session.app.pr76_auto.accepted_run().0, 0);
+    session.click("应用并复算");
+    session.wait_for_run(1);
     let values = FeedInput::read(
         &session.app.platform_host.document().flowsheet,
         &"feed-1".into(),
@@ -608,5 +612,6 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     assert_eq!(session.app.window_save_state().pending_input_count, 0);
 }
 
+mod calculation;
 mod interaction;
 mod replay;

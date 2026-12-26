@@ -103,9 +103,16 @@ impl ReadyAppState {
             ui.spinner();
             ui.ctx().request_repaint_after(Duration::from_millis(20));
         }
-        if let Some(text) = &self.pr76_basis.notice {
+        let failure = self.pr76_basis.binding_failure();
+        if let Some(reason) = failure {
+            ui.colored_label(ui.visuals().error_fg_color, reason);
+        }
+        if let Some(text) = self.pr76_basis.notice.as_deref()
+            && Some(text) != failure
+        {
             ui.add(egui::Label::new(text).wrap());
         }
+        self.render_pr76_property_failure(ui);
         if let Some(error) = &self.pr76_basis.cache_error {
             ui.colored_label(
                 ui.visuals().warn_fg_color,

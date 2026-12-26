@@ -151,6 +151,8 @@ fn missing_port_is_incomplete_but_dangling_or_duplicate_bindings_block() {
     let incomplete = check(&flow, &duties, true).unwrap_err();
     assert_eq!(incomplete.unit.as_ref(), Some(&valve));
     assert!(!incomplete.blocking && incomplete.en.contains("inlet"));
+    assert!(matches!(incomplete.connection.as_deref(),
+        Some(SpecificationTarget::Port(port)) if port.unit_id == valve && port.port_name == "inlet"));
     for (stream, code) in [
         ("missing", "missing_stream_reference"),
         ("s-feed", "duplicate_downstream_sink"),

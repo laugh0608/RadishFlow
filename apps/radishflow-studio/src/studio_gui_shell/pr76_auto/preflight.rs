@@ -1,5 +1,6 @@
 //! Check committed acyclic PR76 inputs without starting a solver or changing the document.
 //! Drafts and the freshness of the confirmed package belong to the editor.
+use radishflow_studio::modeling_specifications::SpecificationTarget;
 use rf_flowsheet::{
     pressure_context::document_pressure_context,
     specifications::{
@@ -18,6 +19,7 @@ mod tests;
 pub(super) struct Issue {
     pub(super) blocking: bool,
     pub(super) unit: Option<UnitId>,
+    pub(super) connection: Option<Box<SpecificationTarget>>,
     pub(super) pressure: bool,
     pub(super) basis: bool,
     pub(super) zh: String,
@@ -29,6 +31,7 @@ impl Issue {
         Self {
             blocking: false,
             unit: None,
+            connection: None,
             pressure: false,
             basis: false,
             zh: zh.into(),
@@ -59,6 +62,12 @@ impl Issue {
         Self {
             blocking: true,
             unit: context.related_unit_ids().first().cloned(),
+            connection: context
+                .related_port_targets()
+                .first()
+                .cloned()
+                .map(SpecificationTarget::Port)
+                .map(Box::new),
             zh: format!("{reason} · {detail}"),
             en: detail,
             pressure: false,
@@ -82,11 +91,14 @@ impl Issue {
                 _,
             ) => {
                 let name = &port.port_name;
-                Self::missing(
-                    &format!("请连接端口 {name}"),
-                    &format!("Connect port {name}"),
-                )
-                .at(&port.unit_id)
+                Self {
+                    connection: Some(Box::new(SpecificationTarget::Port(port.clone()))),
+                    ..Self::missing(
+                        &format!("请连接端口 {name}"),
+                        &format!("Connect port {name}"),
+                    )
+                    .at(&port.unit_id)
+                }
             }
             (
                 Some(
@@ -97,6 +109,7 @@ impl Issue {
                 Some(stream),
             ) => Self {
                 unit: context.related_unit_ids().first().cloned(),
+                connection: Some(Box::new(SpecificationTarget::Stream(stream.clone()))),
                 ..Self::missing(
                     &format!("请连接流股 {stream} 的上游出口"),
                     &format!("Connect the source for stream {stream}"),

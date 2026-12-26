@@ -63,6 +63,7 @@ impl Session {
         s.select("heater-1");
         s.click("定负荷");
         s.replace("热负荷", "35000");
+        assert!(labels(&s.frame(vec![])).contains("应用后仍有待检查的输入，暂不复算。"));
         s.click("应用 2 项修改");
         for unit in ["valve-1", "flash-1"] {
             assert_eq!(s.app.pr76_auto.accepted_run().0, 0);
@@ -78,7 +79,7 @@ impl Session {
         s
     }
 
-    fn settle_editor(&mut self) -> String {
+    pub(super) fn settle_editor(&mut self) -> String {
         let until = Instant::now() + Duration::from_secs(10);
         loop {
             let tree = self.frame(vec![]);
@@ -90,7 +91,7 @@ impl Session {
         }
     }
 
-    fn wait_for_run(&mut self, count: usize) {
+    pub(super) fn wait_for_run(&mut self, count: usize) {
         self.settle_editor();
         let (starts, result) = self.app.pr76_auto.accepted_run();
         assert!(
@@ -251,6 +252,7 @@ fn blank_save_as_reopen_and_undo_match_cli_v17() {
         plan
     );
     s.replace("热负荷", "40 kW");
+    assert!(!button(&s.frame(vec![]), "应用并复算").1.is_disabled());
     s.press(egui::Key::Enter);
     s.wait_for_run(2);
     assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40000"));

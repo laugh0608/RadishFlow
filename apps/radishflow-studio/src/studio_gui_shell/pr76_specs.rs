@@ -7,12 +7,28 @@ use rf_ui::{InspectorTarget, flow_plan::FlowPlanConfiguration};
 
 mod forms;
 mod keys;
-use forms::{Action, Form};
+use forms::{Action, Form, FormView};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Surface {
+    Unit,
+    FeedOutlet,
+    Detail,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Focus {
+    Edited,
+    Pressure,
+    Temperature,
+    Missing,
+}
 
 #[derive(Default)]
 pub(super) struct Editor {
     entries: BTreeMap<UnitId, Draft>,
     detail: Option<UnitId>,
+    focus: Option<(UnitId, Focus)>,
     return_focus: Option<(UnitId, u64)>,
     departure: BTreeMap<UnitId, Form>,
 }
@@ -21,6 +37,7 @@ struct Draft {
     form: Form,
     source: Source,
     error: Option<String>,
+    preview: pr76_auto::SpecPreview,
 }
 
 // Saving, renaming and editing another object should not invalidate the form.
@@ -62,7 +79,11 @@ impl Editor {
     pub(super) fn pending_units(&self) -> impl Iterator<Item = &UnitId> {
         self.pending().map(|(id, _)| id)
     }
+    pub(super) fn request_focus(&mut self, unit: UnitId, focus: Focus) {
+        self.focus = Some((unit, focus));
+    }
     pub(super) fn close_detail(&mut self) {
+        self.focus = None;
         self.detail = None;
         self.return_focus = None;
     }
@@ -203,12 +224,13 @@ impl ReadyAppState {
         egui::ScrollArea::vertical()
             .id_salt(("pr76-specification", &id))
             .show(ui, |ui| {
-                self.render_pr76_spec(ui, &id, true);
+                self.render_pr76_spec(ui, &id, Surface::Detail);
             });
         true
     }
 
-    pub(super) fn render_pr76_spec(&mut self, ui: &mut egui::Ui, id: &UnitId, detail: bool) {
+    pub(super) fn render_pr76_spec(&mut self, ui: &mut egui::Ui, id: &UnitId, surface: Surface) {
+        let detail = surface == Surface::Detail;
         let locale = self.locale;
         let title = if self.platform_host.document().flowsheet.units[id].kind == "feed" {
             tr(locale, "进料规格", "Feed specification")
@@ -234,6 +256,7 @@ impl ReadyAppState {
                         form: Form::new(self, id)?,
                         source,
                         error: None,
+                        preview: Default::default(),
                     })
                 });
                 match result {
@@ -269,7 +292,9 @@ impl ReadyAppState {
                 ),
             );
         }
-        let return_focus = !detail
+        // An outlet and its Feed share one draft but have different widget IDs.
+        // The snapshot painted in the navigation frame may still be the outlet.
+        let return_focus = surface == Surface::Unit
             && self
                 .pr76_specs
                 .return_focus
@@ -280,6 +305,11 @@ impl ReadyAppState {
         if return_focus {
             self.pr76_specs.return_focus = None;
         }
+        let focus = self
+            .pr76_specs
+            .focus
+            .take_if(|(unit, _)| surface == Surface::Unit && unit == id)
+            .map(|(_, focus)| focus);
         let enabled = !self.has_modal_dialog()
             && !self.command_palette.open
             && self.pending_identity_initialization.is_none();
@@ -288,7 +318,18 @@ impl ReadyAppState {
                 if !enabled {
                     ui.disable();
                 }
-                draft.form.render(ui, locale, detail, !stale, return_focus)
+                draft.form.render(
+                    ui,
+                    FormView {
+                        app: self,
+                        id,
+                        detail,
+                        current: !stale,
+                        return_focus,
+                        focus,
+                        preview: &mut draft.preview,
+                    },
+                )
             })
             .inner;
         match action {

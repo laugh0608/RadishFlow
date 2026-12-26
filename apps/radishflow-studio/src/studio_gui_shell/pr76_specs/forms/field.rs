@@ -231,6 +231,18 @@ impl Field {
                     ui.add(edit).labelled_by(label_id)
                 },
             );
+            let focus = match keys.focus {
+                Some(Focus::Edited) => self.dirty(),
+                Some(Focus::Pressure) => self.quantity == QuantityKind::AbsolutePressure,
+                Some(Focus::Temperature) => self.quantity == QuantityKind::AbsoluteTemperature,
+                Some(Focus::Missing) => !optional && self.required().is_err(),
+                None => false,
+            };
+            if focus {
+                response.request_focus();
+                response.scroll_to_me(Some(egui::Align::Center));
+                keys.focus = None;
+            }
             if changed {
                 self.edited();
             }

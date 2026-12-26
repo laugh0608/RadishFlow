@@ -5,7 +5,7 @@ use project_read_only::pr76::{diagnostics, results};
 impl Controller {
     // The editor reports one current blocker. Incomplete inputs and solver
     // information messages are not failures.
-    fn has_blocker(&self, binding_failed: bool) -> bool {
+    pub(super) fn has_blocker(&self, binding_failed: bool) -> bool {
         binding_failed || self.failure.is_some() || self.issue.as_ref().is_some_and(|i| i.blocking)
     }
 
@@ -13,6 +13,8 @@ impl Controller {
         if self.busy() {
             if self.acceptance.pending().is_none() {
                 tr(l, "正在取消", "Cancelling")
+            } else if self.task.as_ref().is_some_and(|worker| worker.verifying) {
+                tr(l, "正在核验结果", "Verifying results")
             } else {
                 tr(l, "正在计算", "Running")
             }
@@ -72,25 +74,27 @@ impl ReadyAppState {
         let l = self.locale;
         ui.horizontal_wrapped(|ui| {
             ui.strong(self.pr76_run_status());
-            if self.pr76_auto.mode == Mode::Auto {
+            if self.pr76_auto.mode == Mode::Auto && !self.pr76_auto.busy() {
                 if ui
-                    .button(tr(l, "暂停自动", "Pause automatic runs"))
+                    .add_enabled(
+                        self.pr76_controls_enabled(),
+                        egui::Button::new(tr(l, "暂停自动", "Pause automatic runs")),
+                    )
                     .clicked()
                 {
                     self.pr76_auto.pause();
                 }
-            } else {
-                let blocked = self.pr76_basis.binding_failure().is_some()
-                    || self.pr76_auto.issue.as_ref().is_some_and(|i| i.blocking);
-                if ui
+            } else if self.pr76_auto.mode == Mode::Paused
+                && (self.pr76_auto.result.is_some()
+                    || matches!(self.pr76_auto.failure, Some(Failure::Worker(_))))
+                && ui
                     .add_enabled(
-                        !blocked,
+                        self.pr76_controls_enabled() && self.can_resume_pr76(),
                         egui::Button::new(tr(l, "恢复自动", "Resume automatic runs")),
                     )
                     .clicked()
-                {
-                    self.pr76_auto.resume();
-                }
+            {
+                self.resume_pr76();
             }
             if self.screen != StudioShellScreen::Results {
                 self.render_pr76_results_button(ui, tr(l, "查看流程结果", "View flow results"));
@@ -106,11 +110,11 @@ impl ReadyAppState {
         if self.pr76_inputs_pending() {
             ui.small(tr(
                 l,
-                "有未应用的输入。仅使用已应用值，请先应用或放弃草稿。",
-                "Only applied values are used. Apply or discard pending edits.",
+                "有待处理的编辑。结果对应已应用值，处理完编辑后才能开始新计算。",
+                "Results reflect applied inputs. Resolve pending edits before a new run.",
             ));
         }
-        let mut target = None;
+        let mut locate = false;
         let mut basis = false;
         if let Some(reason) = self.pr76_basis.binding_failure() {
             ui.colored_label(ui.visuals().error_fg_color, reason);
@@ -119,7 +123,7 @@ impl ReadyAppState {
             let label = tr(l, &issue.zh, &issue.en);
             if let Some(unit) = &issue.unit {
                 if ui.link(format!("{unit} · {label}")).clicked() {
-                    target = Some((unit.clone(), issue.pressure));
+                    locate = true;
                 }
             } else {
                 ui.label(label);
@@ -130,8 +134,8 @@ impl ReadyAppState {
                 ui.visuals().error_fg_color,
                 tr(
                     l,
-                    "修复后请恢复自动计算。",
-                    "Resume automatic runs after correcting the issue.",
+                    "计算失败。修复后请恢复自动计算。",
+                    "Calculation failed. Resume automatic runs after correcting the issue.",
                 ),
             );
             match failure {
@@ -139,20 +143,7 @@ impl ReadyAppState {
                     ui.label(message);
                 }
                 Failure::Run(error) => {
-                    let diagnostic = match error {
-                        Pr76RunFailure::Package(e) => {
-                            ui.code(e.kind.diagnostic_code());
-                            &e.source
-                        }
-                        Pr76RunFailure::MissingEnthalpy(e) => e,
-                        Pr76RunFailure::Solve(e) => e.error(),
-                    };
-                    diagnostics::diagnostic(
-                        ui,
-                        l,
-                        &self.platform_host.document().flowsheet,
-                        diagnostic,
-                    );
+                    let diagnostic = self.render_pr76_run_failure(ui, error);
                     let context = diagnostic.context();
                     if let Some(unit) = context
                         .related_unit_ids()
@@ -162,7 +153,7 @@ impl ReadyAppState {
                             .link(format!("{} {unit}", tr(l, "定位设备", "Locate unit")))
                             .clicked()
                     {
-                        target = Some((unit.clone(), false));
+                        locate = true;
                     }
                     // Some parameter omissions only carry a package error, not a typed pair.
                     basis = true;
@@ -177,10 +168,34 @@ impl ReadyAppState {
             Self::consume_link_activation(ui);
             self.screen = StudioShellScreen::Property;
         }
-        if let Some((unit, pressure)) = target {
+        if locate {
             Self::consume_link_activation(ui);
-            self.locate_pr76_input(&unit, pressure);
+            self.locate_pr76_problem();
         }
+    }
+
+    pub(in crate::studio_gui_shell) fn render_pr76_property_failure(&self, ui: &mut egui::Ui) {
+        if let Some(Failure::Run(error)) = &self.pr76_auto.failure {
+            self.render_pr76_run_failure(ui, error);
+        }
+    }
+
+    fn render_pr76_run_failure<'a>(
+        &self,
+        ui: &mut egui::Ui,
+        error: &'a Pr76RunFailure,
+    ) -> &'a rf_types::RfError {
+        let l = self.locale;
+        let diagnostic = match error {
+            Pr76RunFailure::Package(e) => {
+                ui.code(e.kind.diagnostic_code());
+                &e.source
+            }
+            Pr76RunFailure::MissingEnthalpy(e) => e,
+            Pr76RunFailure::Solve(e) => e.error(),
+        };
+        diagnostics::diagnostic(ui, l, &self.platform_host.document().flowsheet, diagnostic);
+        diagnostic
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_run_summary(&mut self, ui: &mut egui::Ui) {

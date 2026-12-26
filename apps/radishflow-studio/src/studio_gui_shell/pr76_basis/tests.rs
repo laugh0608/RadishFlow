@@ -484,3 +484,41 @@ fn only_a_failed_check_of_the_confirmed_files_revokes_the_binding() {
     assert!(app.pr76_basis.binding().is_none());
     assert!(app.pr76_basis.binding_failure().is_some());
 }
+
+#[test]
+fn property_page_keeps_the_binding_error_until_reconfirmed_without_duplicating_notices() {
+    let f = Fixture::new();
+    let mut app = f.saved();
+    app.screen = StudioShellScreen::Property;
+    let ctx = egui::Context::default();
+    ctx.enable_accesskit();
+    let message = "property_package.metadata_mismatch";
+    let count = |app: &mut ReadyAppState| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1280.0, 1024.0),
+                )),
+                ..Default::default()
+            },
+            |ctx| app.update(ctx),
+        )
+        .platform_output
+        .accesskit_update
+        .unwrap()
+        .nodes
+        .iter()
+        // A label and its child text run both expose the same string.
+        .filter(|(_, n)| n.role() == egui::accesskit::Role::Label && n.value() == Some(message))
+        .count()
+    };
+    app.pr76_basis.reject_binding(message.into());
+    assert_eq!(count(&mut app), 1);
+    app.pr76_basis.edit_paths();
+    assert!(app.pr76_basis.notice.is_none());
+    assert_eq!(count(&mut app), 1);
+    f.apply(&mut app);
+    assert_eq!(count(&mut app), 0);
+    assert!(!app.pr76_auto.busy());
+}
