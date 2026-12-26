@@ -27,8 +27,9 @@ pub fn open_for_editing(path: &Path) -> RfResult<(StudioProjectOpen, Option<Stri
         return Ok((opened, None));
     };
     let parsed = project_v4::parse_with_support(original.original_json(), SUPPORT)?;
-    if let Some(app) = editable_pr76(&parsed, path)? {
+    if let Some(mut app) = editable_pr76(&parsed, path)? {
         let sha256 = rf_store::sha256_hex(original.original_json().as_bytes());
+        app.workspace.last_saved_file_sha256 = Some(sha256.clone());
         return Ok((StudioProjectOpen::Editable(Box::new(app)), Some(sha256)));
     }
     Ok((opened, None))
@@ -110,9 +111,44 @@ pub(super) fn prepare_save(app: &AppState, path: &Path) -> RfResult<PreparedFlow
         .ok_or_else(|| RfError::invalid_input("PR76 requires a prepared v4 project save"))
 }
 
-/// Recheck the exact target approved by the store, including Save As and
-/// identity initialization. The store rechecks the fingerprint again at commit.
-pub(super) fn check_target(prepared: &PreparedProjectV4Write) -> RfResult<()> {
+fn same_project_path(current: &Path, target: &Path) -> bool {
+    if current == target {
+        return true;
+    }
+    match (current.canonicalize(), target.canonicalize()) {
+        (Ok(source), Ok(destination)) => source == destination,
+        // The original may have disappeared. Compare the parent directories
+        // so an alternate spelling cannot silently recreate the missing file.
+        _ if current.file_name() == target.file_name() => {
+            let parent = |path: &Path| {
+                path.parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."))
+                    .canonicalize()
+                    .ok()
+            };
+            parent(current)
+                .zip(parent(target))
+                .is_some_and(|(a, b)| a == b)
+        }
+        _ => false,
+    }
+}
+
+/// Compare the store's snapshot to the bytes we opened or last wrote. A later
+/// change between preparation and commit is checked separately by the store.
+pub(super) fn check_target(app: &AppState, prepared: &PreparedProjectV4Write) -> RfResult<()> {
+    let workspace = &app.workspace;
+    if let Some(current) = workspace.document_path.as_deref()
+        && same_project_path(current, prepared.path())
+        && (prepared.target_fingerprint().is_none()
+            || prepared.target_fingerprint() != workspace.last_saved_file_sha256.as_deref())
+    {
+        return Err(RfError::invalid_input(
+            "PR76 project changed or was removed since opening or saving",
+        )
+        .with_diagnostic_code("store.project.save_target_changed"));
+    }
     let Some(expected) = prepared.target_fingerprint() else {
         return Ok(());
     };

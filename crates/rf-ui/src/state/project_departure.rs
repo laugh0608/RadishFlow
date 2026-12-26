@@ -17,6 +17,7 @@ pub struct ProjectDepartureCheckpoint {
     equipment_editor: EngineeringCheckpoint,
     watch_list: VariableWatchList,
     saved_revision: Option<u64>,
+    saved_file_sha256: Option<String>,
     project_path: Option<OsString>,
 }
 
@@ -31,6 +32,7 @@ impl WorkspaceState {
             equipment_editor: self.equipment_editor.checkpoint(),
             watch_list: self.variable_watch_list.clone(),
             saved_revision: self.last_saved_revision,
+            saved_file_sha256: self.last_saved_file_sha256.clone(),
             // Preserve the exact native spelling, including non-Unicode data
             // and separators that Path equality would normalize.
             project_path: self.document_path.clone().map(PathBuf::into_os_string),

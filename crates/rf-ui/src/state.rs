@@ -423,6 +423,9 @@ pub struct WorkspaceState {
     pub engineering: crate::engineering::EngineeringSession,
     pub equipment_editor: crate::engineering::editor::EquipmentEditorState,
     pub last_saved_revision: Option<u64>,
+    /// Exact file bytes accepted by the editor on open or last successful write.
+    /// Session metadata only. Never derived from the current editable inputs.
+    pub last_saved_file_sha256: Option<String>,
     pub canvas_interaction: CanvasInteractionState,
     pub selection: SelectionState,
     pub panels: UiPanelsState,
@@ -455,6 +458,7 @@ impl WorkspaceState {
             document_path: None,
             project_presentation: ProjectPresentationState::default(),
             last_saved_revision: None,
+            last_saved_file_sha256: None,
             canvas_interaction: CanvasInteractionState::default(),
             selection: SelectionState::default(),
             panels: UiPanelsState::from_preferences(panel_defaults),
@@ -542,16 +546,6 @@ impl WorkspaceState {
         if !active_target_exists {
             self.drafts.active_target = None;
         }
-    }
-
-    pub fn mark_saved(&mut self, path: impl Into<PathBuf>) {
-        let captured = self.current_object_identities();
-        if let Some(identities) = &mut self.object_identities {
-            identities.saved =
-                captured.expect("enabled object identities have a current projection");
-        }
-        self.document_path = Some(path.into());
-        self.last_saved_revision = Some(self.document.revision);
     }
 
     pub fn apply_snapshot_history_limit(&mut self, limit: usize) {

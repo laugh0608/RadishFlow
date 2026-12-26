@@ -71,7 +71,16 @@ impl ReadyAppState {
             .start(record.files, Purpose::Restore(record.identity));
     }
 
-    pub(in crate::studio_gui_shell) fn pr76_project_saved(&mut self, path: &Path, sha256: String) {
+    pub(in crate::studio_gui_shell) fn pr76_project_saved(&mut self, path: &Path) {
+        let Some(sha256) = self
+            .platform_host
+            .modeling_inputs()
+            .workspace
+            .last_saved_file_sha256
+            .clone()
+        else {
+            return;
+        };
         if self.saved_pr76_snapshot(path, sha256) {
             self.remember_pr76();
         }

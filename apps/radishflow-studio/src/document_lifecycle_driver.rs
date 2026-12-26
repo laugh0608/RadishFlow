@@ -533,6 +533,7 @@ pub fn dispatch_document_lifecycle(
         path,
         version,
         flow_capabilities,
+        None,
     ))
 }
 
@@ -542,6 +543,7 @@ fn publish_project_save(
     path: PathBuf,
     version: u32,
     flow_capabilities: Option<Vec<rf_store::project_v4::RequiredCapability>>,
+    saved_file_sha256: Option<String>,
 ) -> DocumentLifecycleOutcome {
     app_state.workspace.engineering.record_current_saved();
     let display_units = app_state
@@ -565,6 +567,7 @@ fn publish_project_save(
         );
     }
     app_state.mark_saved(path.clone());
+    app_state.workspace.last_saved_file_sha256 = saved_file_sha256;
     app_state.log_feed.push(
         AppLogLevel::Info,
         format!(

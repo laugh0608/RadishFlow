@@ -91,6 +91,13 @@ impl ReadyAppState {
         if self.read_only_project.is_some() {
             return false;
         }
+        if !confirm_overwrite
+            && self.layout_retry_pending()
+            && self.current_project_path() == Some(path.as_path())
+            && !self.window_save_state().has_unsaved_changes()
+        {
+            return self.retry_canvas_layout();
+        }
         let prepared = match self.platform_host.prepare_flow_plan_save(&path) {
             Ok(value) => value.map(Box::new),
             Err(error) => {
@@ -242,14 +249,6 @@ impl ReadyAppState {
             return false;
         };
         let save_as = !self.is_current_project_path(&path);
-        let digest = match &command {
-            StudioDocumentLifecycleCommand::SavePreparedFlowPlan { prepared, .. }
-                if self.is_pr76_authoring() =>
-            {
-                Some(prepared.contents_sha256())
-            }
-            _ => None,
-        };
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
             trigger: StudioRuntimeTrigger::DocumentLifecycle(command),
@@ -269,9 +268,7 @@ impl ReadyAppState {
                     },
                 }));
                 self.persist_saved_canvas_layout(save_as);
-                if let Some(digest) = digest {
-                    self.pr76_project_saved(&path, digest);
-                }
+                self.pr76_project_saved(&path);
                 true
             }
             Err(error) => {
@@ -291,6 +288,29 @@ impl ReadyAppState {
             "{} failed: {error}",
             if save_as { "save as" } else { "save" }
         ));
+        if !save_as
+            && error.context().diagnostic_code() == Some("store.project.save_target_changed")
+        {
+            self.project_open.notice = Some(ProjectOpenNotice {
+                level: ProjectOpenNoticeLevel::Error,
+                title: tr(
+                    self.locale,
+                    "工程文件已在外部变更",
+                    "Project file changed on disk",
+                )
+                .into(),
+                detail: format!(
+                    "{}\n{}",
+                    tr(
+                        self.locale,
+                        "原文件已被修改或删除，未覆盖。请将当前编辑另存为新副本，或核对后重新打开原文件。",
+                        "The original file was modified or removed. Save As a new copy to keep your edits, or review and reopen the original.",
+                    ),
+                    path.display()
+                ),
+            });
+            return;
+        }
         self.project_open.notice = Some(ProjectOpenNotice {
             level: ProjectOpenNoticeLevel::Error,
             title: if save_as {

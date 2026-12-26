@@ -92,8 +92,17 @@ statusNote: 无回路建图、选包、改参、联合撤销、自动计算与�
 
 - [新建入口](../../apps/radishflow-studio/src/studio_gui_shell/pr76_authoring.rs)创建空文档并装入无历史的空计划。`project_save_version` 识别该计划，即便未选包且图中没有设备也写 v4。通过[已有 v4 装配](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan.rs)保留非流程字段，禁止在保存时借道导出只包含模型的样例文件。
 - 现有 [v4 能力](../../crates/rf-store/src/project_v4/mod.rs)同时涵盖无回路和回流。不能只提高读取上限。明确匹配无回路方法、已支持的单元与全部必需能力，保留工程元数据、呈现、身份、关注清单和已有工程区数据。回流及无法无损回写的能力走原文只读，结构损坏报错。另存也不得用无回路计划覆盖回流文件。
-- 沿用[保存准备与提交](../../apps/radishflow-studio/src/document_lifecycle_driver/plan_save.rs)，对升级和覆盖按既有规则确认，写前复查源文档、计划、目标文件指纹与目标方法。取消、冲突或写入失败保留原文件、历史、脏状态和草稿。成功后分别更新[布局旁文件](../../apps/radishflow-studio/src/studio_gui_shell/project_layout_save.rs)与本机记录。二者失败分别提示并可重试，不把正文误报为失败，也不把旧记录标为新绑定。
+- [保存准备与提交](../../apps/radishflow-studio/src/document_lifecycle_driver/plan_save.rs)分两次核对原件。准备时比对打开或上次成功写入的文件字节摘要，即使文档修订未变也能发现外部改写。原件被改写或删除时，保存、同路径另存和原地启用稳定引用均受阻。可另存新副本。提交时仍复查源文档、计划和准备时的目标指纹。冲突不更新保存基线、历史、草稿或本机选包记录。
+- 正文写入成功后分别更新[画布布局](../../apps/radishflow-studio/src/studio_gui_shell/project_layout_save.rs)与本机记录。仅布局失败且没有新应用的修改时，再次保存只补写布局，不改正文和绑定记录。应用新负荷等修改后须重新核对正文。另存成功或重开后按照新工程的状态处理。
 - [CLI v17](../reference/headless-cli-v17.md)仍由请求提供两个物性文件，不读取桌面偏好。先查询新文件获取文档 ID 和工程文件摘要，再按同一包执行。对照时先核对包指纹，再按设备、端口与组分 ID 对齐输入输出。新建对象可有不同 ID，按对应拓扑比较，不复用样例请求的旧摘要。
+
+### 工作台 03 第二批 02 暂存与重开
+
+以下用例使用合成工程、临时文件和离屏编辑器，未做实窗验收。
+
+1. 打开 35 kW 工程，应用 40 kW，外部把磁盘文件改为 39 kW。保存、另存回原路径或原地启用稳定引用均须拒绝覆盖。原件保留 39 kW，编辑区保留 40 kW、未保存状态、历史和当前结果。另存新副本后重开应先查阅。
+2. 让 40 kW 正文写入成功、布局失败，再从外部改为 39 kW。修复布局后点保存，仅补写布局，保留草稿且不复算。再次保存正文仍须拒绝覆盖。若重试前已应用新的负荷，按完整保存流程复核。
+3. 成功重开后以读入的文件为准，原会话的重试状态不得沿用。见[保存准备与写入复查](../../apps/radishflow-studio/src/document_lifecycle_driver/flow_plan/tests/pr76.rs)和[离屏恢复回归](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/recovery.rs)。
 
 ## 工作台 03 选择与开卡
 

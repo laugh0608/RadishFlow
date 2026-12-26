@@ -59,6 +59,175 @@ fn reopen(s: &mut Session, path: &Path) {
     assert!(!s.app.window_save_state().needs_close_confirmation());
 }
 
+// Keep the project ID, revision and capabilities intact. A plan-only edit is
+// enough to make the editor's last disk snapshot stale.
+fn change_duty_on_disk(path: &Path, before: f64) -> Vec<u8> {
+    let mut project: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let duty = &mut project["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"]["u-heater"];
+    assert_eq!(duty.as_f64(), Some(before));
+    *duty = serde_json::json!(39_000.0);
+    let bytes = serde_json::to_vec(&project).unwrap();
+    fs::write(path, &bytes).unwrap();
+    assert!(matches!(
+        radishflow_studio::read_studio_project_for_editing(path).unwrap(),
+        radishflow_studio::StudioProjectOpen::Editable(_)
+    ));
+    bytes
+}
+
+#[test]
+fn external_edit_before_save_keeps_the_dirty_session_and_allows_a_new_copy() {
+    let (mut s, inputs) = with_unsaved_duty();
+    let external = change_duty_on_disk(&s.path, 35_000.0);
+    let before = s.app.project_departure_checkpoint();
+    for save_as in [false, true] {
+        let saved = if save_as {
+            s.app.request_save_project_as(s.path.clone(), true)
+        } else {
+            s.app.save_project()
+        };
+        assert!(!saved);
+        assert_eq!(fs::read(&s.path).unwrap(), external);
+        assert!(s.app.pending_format_upgrade.is_none());
+        assert!(s.app.project_open.pending_save_as_overwrite.is_none());
+        let notice = s.app.project_open.notice.as_ref().unwrap();
+        assert_eq!(notice.level, ProjectOpenNoticeLevel::Error);
+        assert!(notice.detail.contains("另存为"), "{}", notice.detail);
+        assert_eq!(s.app.project_departure_checkpoint(), before);
+        check_current(&mut s, &inputs, true);
+    }
+
+    let copy = s.path.with_file_name("local-copy.rfproj.json");
+    assert!(s.app.request_save_project_as(copy.clone(), true));
+    check_saved(&copy);
+    check_current(&mut s, &inputs, false);
+    assert!(s.app.save_project());
+    assert_eq!(fs::read(&s.path).unwrap(), external);
+    reopen(&mut s, &copy);
+    assert!(s.app.pr76_basis.binding().is_some());
+}
+
+#[test]
+fn layout_retry_after_external_edit_writes_only_the_sidecar() {
+    let (mut s, inputs) = with_unsaved_duty();
+    let layout = rf_store::studio_layout_path_for_project(&s.path);
+    fs::create_dir(&layout).unwrap();
+    s.app.update_canvas_viewport_offset(egui::vec2(-91.0, 42.0));
+    assert!(s.app.save_project());
+    check_saved(&s.path);
+    check_current(&mut s, &inputs, false);
+    let external = change_duty_on_disk(&s.path, 40_000.0);
+    let before = s.app.project_departure_checkpoint();
+    assert!(!s.app.save_project(), "the layout is still unwritable");
+    assert_eq!(
+        s.app.project_open.notice.as_ref().unwrap().level,
+        ProjectOpenNoticeLevel::Warning
+    );
+    assert_eq!(fs::read(&s.path).unwrap(), external);
+    fs::remove_dir(&layout).unwrap();
+    assert!(s.app.save_project());
+    assert_eq!(
+        s.app.project_open.notice.as_ref().unwrap().title,
+        "画布布局已保存"
+    );
+    assert_eq!(
+        load_persisted_canvas_viewport(&s.path).unwrap(),
+        Some(rf_ui::CanvasPoint::new(-91.0, 42.0))
+    );
+    assert_eq!(fs::read(&s.path).unwrap(), external);
+    assert_eq!(s.app.project_departure_checkpoint(), before);
+    check_current(&mut s, &inputs, false);
+    // The layout retry must neither accept the external bytes as our baseline
+    // nor leave subsequent saves stuck in layout-only mode.
+    assert!(!s.app.save_project());
+    assert_eq!(fs::read(&s.path).unwrap(), external);
+}
+
+#[test]
+fn position_only_retry_keeps_drafts_and_the_external_body() {
+    let (mut s, inputs) = with_unsaved_duty();
+    let layout = rf_store::studio_layout_path_for_project(&s.path);
+    fs::write(&layout, b"bad layout").unwrap();
+    assert!(s.app.save_project());
+    assert!(s.app.layout_retry_pending());
+    let external = change_duty_on_disk(&s.path, 40_000.0);
+    s.app.dispatch_ui_command("inspector.focus_unit:u-flash");
+    s.app.dispatch_inspector_field_draft_update(
+        radishflow_studio::inspector_draft_update_command_id("unit:u-flash:outlet_pressure_pa"),
+        "1e-",
+    );
+    let draft = s.app.input_checkpoint();
+    assert_eq!(s.app.window_save_state().pending_input_count, 1);
+    fs::remove_file(&layout).unwrap();
+    assert!(s.app.save_project());
+    assert!(layout.is_file());
+    assert_eq!(s.app.input_checkpoint(), draft);
+    assert_eq!(fs::read(&s.path).unwrap(), external);
+    check_current(&mut s, &inputs, false);
+}
+
+#[test]
+fn reopening_the_same_path_forgets_a_failed_layout_retry_and_reads_the_new_baseline() {
+    let (mut s, _) = with_unsaved_duty();
+    let layout = rf_store::studio_layout_path_for_project(&s.path);
+    fs::create_dir(&layout).unwrap();
+    assert!(s.app.save_project());
+    assert!(s.app.layout_retry_pending());
+    fs::remove_dir(&layout).unwrap();
+    let path = s.path.clone();
+    change_duty_on_disk(&path, 40_000.0);
+    reopen(&mut s, &path);
+    assert!(!s.app.layout_retry_pending());
+    assert!(s.app.save_project());
+    assert_eq!(s.app.pr76_auto.starts, 0);
+    let mut external = fs::read(&path).unwrap();
+    external.push(b'\n');
+    fs::write(&path, &external).unwrap();
+    assert!(!s.app.save_project());
+    assert_eq!(fs::read(&path).unwrap(), external);
+}
+
+#[test]
+fn new_plan_edit_after_layout_failure_requires_a_full_guarded_save() {
+    for changed_on_disk in [false, true] {
+        let (mut s, _) = with_unsaved_duty();
+        let layout = rf_store::studio_layout_path_for_project(&s.path);
+        fs::create_dir(&layout).unwrap();
+        assert!(s.app.save_project());
+        assert!(s.app.layout_retry_pending());
+        let revision = s.app.platform_host.document().revision;
+        s.heat(38_000.0);
+        s.settle();
+        assert_eq!(s.app.platform_host.document().revision, revision);
+        assert!(s.app.window_save_state().simulation_dirty);
+        fs::remove_dir(&layout).unwrap();
+        if changed_on_disk {
+            let external = change_duty_on_disk(&s.path, 40_000.0);
+            assert!(!s.app.save_project());
+            assert_eq!(fs::read(&s.path).unwrap(), external);
+            assert!(s.app.window_save_state().simulation_dirty);
+            assert!(!layout.exists());
+        } else {
+            assert!(s.app.save_project());
+            assert!(!s.app.window_save_state().has_unsaved_changes());
+            assert!(!s.app.layout_retry_pending());
+            let path = s.path.clone();
+            reopen(&mut s, &path);
+            let FlowPlanConfiguration::Pr76 { heat_duties_w } = s
+                .app
+                .platform_host
+                .modeling_inputs()
+                .workspace
+                .flow_plan
+                .current()
+            else {
+                panic!("expected PR76 plan")
+            };
+            assert_eq!(heat_duties_w[&UnitId::from("u-heater")], 38_000.0);
+        }
+    }
+}
+
 #[test]
 fn failed_save_as_preserves_the_original_and_retry_keeps_the_run_current() {
     let (mut s, inputs) = with_unsaved_duty();

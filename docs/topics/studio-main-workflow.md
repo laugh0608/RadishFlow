@@ -215,7 +215,7 @@ cargo test --locked --offline --target-dir target/cli -p radishflow-studio --no-
 RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locked --offline -p radishflow-studio --bin radishflow-studio pr76_specs_ui::replay -- --nocapture
 ```
 
-[保存与恢复用例](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/recovery.rs)另用随附工程的临时副本验证四种情况。正文写失败保留源文件、原目标、未保存状态、历史和结果，重试须再次确认。布局旁文件失败时正文已保存，补存布局不改变正文或重算。未应用的压力文本不落盘，离开前仍提示。缺载荷重开不带回旧结果，移回文件后仍需确认。
+[保存与恢复用例](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/recovery.rs)使用样例副本。写入失败保留原件、目标、脏状态、历史和结果，重试须再确认。外改阻止覆盖。正文已存且无新改动时只重试布局。压力草稿不落盘，离开仍提示。缺载荷重开无旧结果，移回后须确认。
 
 #### 接下来的事项
 

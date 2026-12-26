@@ -32,7 +32,7 @@ maintenance: living
 | --- | --- | --- |
 | v4 计划与单元 | 已有 v4、Splitter、分块、联立、EO、混合或单气相显热计划 | [QS1–QS4](#qs1-c-项目-v42026-10-31已实现)及[显热](unitops/heater-cooler.md#rust-core-单相显热规格)按实际能力读取，CLI 版本查[协议表](../reference/headless-cli.md#版本与兼容边界) |
 | v4 身份与关联 | 显式启用[对象创建身份](variable-browser/identity-storage.md)，[关注清单](variable-browser/watch-list.md#v4-存储与兼容)依赖该身份；[H3 流程关联](#h3-流程关联-v4-存储)绑定实际流股 | 首次加入能力即使外层仍为 v4 也须按升级规则确认。清单和关联随工程保存，重开不恢复正式计算结果 |
-| v4 PR76 | `radishflow.pr76-steady-state` v1 标识无回路或单撕裂回流计划，执行使用本地 PR76 v2 包 | [CLI v17](../reference/headless-cli-v17.md)只读磁盘，v16 查询只读元数据，v3 先拒绝 v4。egui [编辑入口](../architecture/studio-pr76-editing.md#工程读写与兼容)可保存未完成的无回路图、包 ID、组分、进料、定温或热负荷计划。回流、未支持的单元或必需能力只读。无回路编辑区可自动计算，独立[只读会话](../architecture/app-session-ownership.md#只读会话与结果有效期)支持复算。工程不写入本机包路径、绑定指纹或结果 |
+| v4 PR76 | `radishflow.pr76-steady-state` v1 标识无回路或单撕裂回流计划，执行使用本地 PR76 v2 包 | [CLI v17](../reference/headless-cli-v17.md)只读磁盘，v16 查询只读元数据，v3 先拒绝 v4。egui [编辑入口](../architecture/studio-pr76-editing.md#工程读写与兼容)可保存未完成的无回路图、包 ID、组分、进料、定温或热负荷计划。原件外改后拒绝覆盖。回流、未支持的单元或必需能力只读。无回路编辑区可自动计算，独立[只读会话](../architecture/app-session-ownership.md#只读会话与结果有效期)支持复算。工程不写入本机包路径、绑定指纹或结果 |
 | v3 | 已有 v3、工程输入非空，或[显示设置](units/unit-sets-and-persistence.md)无法投影到旧格式，且无 v4 条件 | [v3 工程区](../reference/project-v3-engineering.md)按能力解码，旧 inspect / run 拒绝 |
 | v1 / v2 | 其余普通新建或旧工程沿用 v2 写入器 | v1 读取保留原件，保存升级按确认流程执行 |
 
@@ -221,8 +221,8 @@ macOS 已验暂停时创建暂存文件失败，保留关闭确认、保存基�
 - [无界面 CLI](../reference/headless-cli.md) 只读取已有项目并修改本次内存副本，不派发保存、不写 sidecar / 偏好或认证缓存；响应中的修订与写入 receipt 不表示工程已经落盘。
 - [文档提交](../architecture/app-session-ownership.md#文档提交边界)推进修订并记录历史。撤销重做推进新修订，保留上次保存的修订。
 - 运行控制、保存和另存不进入文档历史。保存保留当前历史，成功重开从磁盘恢复修订并清空历史。
-- 保存写入已提交项目输入及已应用呈现配置，不自动应用 Inspector 草稿；单元显示名称随项目保存，单元位置按稳定 ID 写入 sidecar。
-- 项目保存成功后再同步当前单元位置。首次保存和另存为同时写入最近的手动视口。覆盖已有工程时，目标沿用源工程的手动视口或自动居中方式，并保留自己的窗口设置。布局写入失败后，工程已保存，修复布局文件并再次保存即可补写。[保存与重开验收](../devlogs/2026-11/2026-W49.md#2026-12-05-首次保存与另存时的画布视口)
+- 保存已提交输入、呈现配置和单元显示名，保留 Inspector 草稿。单元位置按稳定 ID 写入 sidecar。
+- 正文写入后同步单元位置。首次保存和另存沿用手动视口或自动居中，保留目标窗口设置。布局失败可补写，PR76 正文无新改动时仅重试布局。[保存与重开验收](../devlogs/2026-11/2026-W49.md#2026-12-05-首次保存与另存时的画布视口)
 
 ### UI 与交互
 

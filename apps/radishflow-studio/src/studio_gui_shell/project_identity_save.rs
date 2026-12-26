@@ -48,7 +48,6 @@ impl ReadyAppState {
             return;
         };
         let path = prepared.path().to_owned();
-        let digest = self.is_pr76_authoring().then(|| prepared.contents_sha256());
         let save_as = !self.is_current_project_path(&path);
         match self.dispatch_event_result(StudioGuiEvent::WindowTriggerRequested {
             window_id,
@@ -71,9 +70,7 @@ impl ReadyAppState {
                     self.project_open.notice = notice;
                 }
                 self.persist_saved_canvas_layout(save_as);
-                if let Some(digest) = digest {
-                    self.pr76_project_saved(&path, digest);
-                }
+                self.pr76_project_saved(&path);
             }
             Err(error) => {
                 self.identity_save_notice(ProjectOpenNoticeLevel::Error, error.to_string())

@@ -7,7 +7,6 @@ use super::*;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct PendingWindowClose {
     window_id: StudioWindowHostId,
-    retry_layout: bool,
 }
 
 impl ReadyAppState {
@@ -63,10 +62,8 @@ impl ReadyAppState {
         self.project_open.pending_blank_project_confirmation = false;
         self.project_open.pending_authoring_blank_project = None;
         self.project_open.pending_save_as_overwrite = None;
-        self.project_open.pending_close_window_confirmation = Some(PendingWindowClose {
-            window_id,
-            retry_layout: false,
-        });
+        self.project_open.pending_close_window_confirmation =
+            Some(PendingWindowClose { window_id });
         self.project_open.notice = None;
         self.platform_host
             .record_activity_line("close blocked by unsaved workspace changes".to_string());
@@ -79,9 +76,13 @@ impl ReadyAppState {
         {
             return;
         }
-        let Some(pending) = self.project_open.pending_close_window_confirmation else {
+        if self
+            .project_open
+            .pending_close_window_confirmation
+            .is_none()
+        {
             return;
-        };
+        }
         if let Some(review) = &self.project_open.pending_save_as_overwrite {
             self.render_close_save_target(
                 ctx,
@@ -91,7 +92,7 @@ impl ReadyAppState {
             return;
         }
         let state = self.window_save_state();
-        let layout_only = pending.retry_layout && !state.needs_close_confirmation();
+        let layout_only = self.layout_retry_pending() && !state.needs_close_confirmation();
 
         let response = egui::Modal::new(egui::Id::new("close-project-confirmation"))
             .show(ctx, |ui| {
@@ -198,23 +199,15 @@ impl ReadyAppState {
     }
 
     pub(super) fn save_pending_close_window(&mut self) -> bool {
-        let Some(pending) = self.project_open.pending_close_window_confirmation else {
-            return false;
-        };
-        if !self.validate_project_departure() {
+        if self
+            .project_open
+            .pending_close_window_confirmation
+            .is_none()
+        {
             return false;
         }
-        if pending.retry_layout
-            && !self
-                .platform_host
-                .snapshot()
-                .runtime
-                .workspace_document
-                .has_unsaved_changes
-        {
-            self.project_open.notice = None;
-            self.persist_saved_canvas_layout(false);
-            return self.finish_saved_close();
+        if !self.validate_project_departure() {
+            return false;
         }
         self.save_project() && self.finish_saved_close()
     }
@@ -226,19 +219,14 @@ impl ReadyAppState {
             || self.validate_project_departure()
     }
 
-    pub(super) fn record_close_layout_result(&mut self, saved: bool) {
-        if let Some(close) = self.project_open.pending_close_window_confirmation.as_mut() {
-            close.retry_layout = !saved;
-            // The project save advanced its baseline even if writing the layout failed.
-            self.remember_project_departure();
-        }
-    }
-
     pub(super) fn finish_saved_close(&mut self) -> bool {
-        let Some(pending) = self.project_open.pending_close_window_confirmation else {
-            return false;
-        };
-        if pending.retry_layout || self.window_save_state().needs_close_confirmation() {
+        if self
+            .project_open
+            .pending_close_window_confirmation
+            .is_none()
+            || self.layout_retry_pending()
+            || self.window_save_state().needs_close_confirmation()
+        {
             return false;
         }
         self.confirm_pending_close_window()
