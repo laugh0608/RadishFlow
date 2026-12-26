@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 工作台 03 首批七项已离屏串验。第二批建图、续建与取消已验 macOS 实窗。Tauri 2 未实施。
+statusNote: 工作台 03 已在 macOS 实窗验证改参与回图、建图续建及取消。Tauri 2 未实施。
 ---
 
 # Studio UI 专题计划
@@ -141,12 +141,12 @@ flowchart TD
 
 画布承载建模。对象卡片、工程浏览器和数据表按需打开。搜索与本地命令共用底部居中的输入框，左侧助手收展时保留位置和未发送文本。[03 精细稿](designs/reviews/2026-12-26-studio-workbench-03-detail/README.md)保留紧凑工具条。卡片首次居中，切页固定顶部，正文向下伸缩。[产品图符](../topics/modeling/material-stream.md#物流与单元模块的关系)定位原流股。离线仅回放三档合成记录。
 
-2026-12-26，项目所有者确认[第一批七项交互决策](studio-workbench-03-audit.md#第一批交互决策)，从选择 E-101、修改负荷到 S-04 回图与返回原表。范围限局部交互，实窗待验。
+2026-12-26，项目所有者确认[首批七项局部交互](studio-workbench-03-audit.md#第一批交互决策)。[macOS 实窗](studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、S-04 回图和返回原表。
 
 #### 接下来的事项
 
 1. **改参与回图。** [选择与开卡](studio-workbench-03-audit.md#01-选择与开卡)、[功率单位](../topics/units/catalog-and-conversion.md#公共功率单位)、提交与取消、[计算主按钮](studio-workbench-03-audit.md#04-计算状态与主按钮)、[结果失效与恢复](studio-workbench-03-audit.md#05-结果失效与恢复)、[设备与关注结果](studio-workbench-03-audit.md#06-设备结果与关注结果)及[表格回图与两条返回路径](studio-workbench-03-audit.md#07-表格选择回图与返回原处)已按[首批脚本](studio-workbench-03-audit.md#第一批可复查脚本)离屏串验。
-2. **再补桌面对照。** 按[实施顺序](studio-workbench-03-audit.md#实施顺序)补 egui 建图、失败、取消与保存恢复证据。无回路可重放后用同一工程评估 Tauri 2，迁移另审。
+2. **准备桌面对照。** 按[实施顺序](studio-workbench-03-audit.md#实施顺序)用同一无回路工程评估 Tauri 2，迁移另审。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理

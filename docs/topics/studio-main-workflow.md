@@ -227,8 +227,8 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] 正文或布局写入失败、有草稿、缺包重开时，核对工程、历史、选包与结果资格。
 - [x] macOS 实窗已验选包、定位缺项、重开、暂停改参、撤销和纠错。
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
-- [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验空白建图、半图续建、运行中取消和恢复。
-- [ ] 按[单屏工作台评审安排](../architecture/studio-ui-topic-plan.md#接下来的事项)对照 E-101 改参与 S-04 定位。粗稿未接入产品。
+- [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
+- [x] [实窗串验](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验) E-101 改参、结果失效与恢复、S-04 回图和返回原表。
 
 #### 完整工作流验收范围
 
