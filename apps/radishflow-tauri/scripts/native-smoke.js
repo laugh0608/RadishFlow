@@ -44,6 +44,43 @@
   }
   document.title = 'rf-smoke:reconnected'
   await new Promise(resolve => setTimeout(resolve, 150))
+
+  // Use the same input and command buttons as the ordinary WebView.
+  const stage = '__CANCEL_PHASE__'
+  await click('details')
+  const input = await waitFor('#spec-value')
+  if (input.value !== '35000') throw Error('expected the original duty in W')
+  const apply = async watts => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    set.call(input, String(watts))
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await click('apply')
+    await waitFor('.studio:not([data-result]) #apply:disabled')
+  }
+  const draining = async () => {
+    await waitFor('.studio[data-phase=draining]:not([data-result]) #sync:enabled')
+    if (document.querySelector('#cancel-run, #resume-auto, #save:enabled') ||
+        !document.querySelector('footer').textContent.includes('正在取消')) {
+      throw Error('draining did not retire the previous run')
+    }
+  }
+  await apply(39000)
+  const oldButton = await waitFor('.studio[data-phase=' + stage + '] #cancel-run:enabled')
+  oldButton.click()
+  await draining()
+  await apply(30000)
+  await draining()
+  await apply(40000)
+  await waitFor('.studio[data-phase=idle]:not([data-result]) #resume-auto:enabled')
+  if (oldButton.isConnected) throw Error('old cancellation still attached')
+  await click('resume-auto')
+  const fresh = await waitFor('.studio[data-phase=idle][data-result]')
+  const diagram = fresh.querySelector('.process-diagram').textContent
+  if (fresh.dataset.result === before.id || !['40 kW', '5.0713', '4.9287'].every(v => diagram.includes(v))) {
+    throw Error('restarted with stale input or result')
+  }
+  document.title = 'rf-smoke:resumed'
+  await new Promise(resolve => setTimeout(resolve, 150))
   document.title = 'rf-smoke:close'
   await click('return')
   await waitFor('.studio:not(:has(dialog)) #sync:enabled')

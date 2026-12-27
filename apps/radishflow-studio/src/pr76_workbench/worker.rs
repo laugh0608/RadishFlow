@@ -42,6 +42,14 @@ pub(super) struct Worker {
 }
 
 impl Worker {
+    #[cfg(all(test, unix))]
+    pub(super) fn panic_before_delivery(&mut self) {
+        assert!(self.computing());
+        let failure = thread::spawn(|| panic!("test: computation panicked before delivery"));
+        let original = std::mem::replace(&mut self.handle, failure);
+        assert!(matches!(original.join(), Ok(Finished::Run(Ok(_)))));
+    }
+
     pub(super) fn finished(&self) -> bool {
         self.handle.is_finished()
     }
@@ -344,13 +352,20 @@ impl Workbench {
         let consent = current && self.close.is_none();
         let mut full = false;
         let result = match handle.join() {
-            Err(_) => {
+            Err(_) if let Some((_, id)) = run => {
                 let e = worker_error();
-                if let Some((_, id)) = run {
-                    self.session.worker_failed(&id, e.code.clone());
+                // Check authority before worker_failed releases the slot. An
+                // obsolete panic must not abort a pending close or reschedule.
+                let revoked = self.session.pending() != Some(&id);
+                self.session.worker_failed(&id, e.code.clone());
+                if revoked {
+                    eprintln!("[radishflow-studio] revoked PR76 {phase:?} worker panicked");
+                    Ok(Outcome::Cancelled)
+                } else {
+                    Err(e)
                 }
-                Err(e)
             }
+            Err(_) => Err(worker_error()),
             Ok(Finished::Open(_) | Finished::Package(_)) if !consent => Ok(Outcome::Cancelled),
             Ok(Finished::Open(opened)) => opened.map(|(copy, app)| {
                 self.session = EditSession::default();

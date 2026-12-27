@@ -49,6 +49,8 @@ pub fn run(window: WebviewWindow, rx: Receiver<Message>, copy: PropertyPackageCa
     let host = window.state::<Host>();
     let mut workbench = Workbench::new(copy.path().to_owned());
     let mut view = None;
+    #[cfg(all(feature = "native-smoke", debug_assertions))]
+    let mut probe = host.smoke.then(crate::smoke::Cancellation::default);
     while !workbench.is_closed() {
         let reply = match rx.recv_timeout(Duration::from_millis(10)) {
             Ok(Message::Loading) => {
@@ -92,6 +94,10 @@ pub fn run(window: WebviewWindow, rx: Receiver<Message>, copy: PropertyPackageCa
             Err(RecvTimeoutError::Disconnected) => break,
         };
         if let Some(reply) = reply {
+            #[cfg(all(feature = "native-smoke", debug_assertions))]
+            if let Some(probe) = &mut probe {
+                probe.observe(&reply);
+            }
             if host.smoke {
                 eprintln!(
                     "[native-smoke] view={} seq={} request={:?} {:?}",
@@ -103,7 +109,15 @@ pub fn run(window: WebviewWindow, rx: Receiver<Message>, copy: PropertyPackageCa
         if let Some(ticket) = workbench.take_picker() {
             host::choose(&window, copy.path(), ticket);
         }
+        #[cfg(all(feature = "native-smoke", debug_assertions))]
+        if probe.as_ref().is_some_and(|p| p.hold_poll()) {
+            continue;
+        }
         if let Some(reply) = workbench.poll() {
+            #[cfg(all(feature = "native-smoke", debug_assertions))]
+            if let Some(probe) = &mut probe {
+                probe.observe(&reply);
+            }
             publish(&mut workbench, &mut view, reply);
         }
     }

@@ -109,7 +109,7 @@ fn page_event(window: WebviewWindow, event: PageLoadEvent) -> tauri::Result<()> 
             ))?;
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             if host.smoke {
-                window.eval(include_str!("../../scripts/native-smoke.js"))?;
+                window.eval(crate::smoke::script())?;
             }
         }
     }

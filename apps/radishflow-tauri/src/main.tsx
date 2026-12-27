@@ -12,7 +12,7 @@ import { Specification } from './Specification'
 
 const phases: Record<Phase, string> = {
   idle: '就绪', picking: '选择文件', checking: '检查物性包', confirming: '确认物性包',
-  opening: '正在打开', solving: '正在计算', verifying: '复核结果', draining: '回收任务',
+  opening: '正在打开', solving: '正在计算', verifying: '接收前复核物性包', draining: '等待上次任务结束',
   saving: '保存中', closed: '已关闭',
 }
 
@@ -152,7 +152,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
   const targets = issue ? [...issue.unitIds, ...issue.streamIds, ...issue.componentIds] : []
   const mode = c.mode === 'auto' ? '自动计算' : c.mode === 'paused' ? '已暂停' : '检查输入'
-  const phase = c.phase !== 'idle' ? phases[c.phase] : result ? mode + ' · 已复核' : s.package.bound ? mode : '待绑定物性包'
+  const cancelling = c.phase === 'draining' && c.mode === 'paused'
+  const phase = cancelling ? '正在取消 · 回收结束后可手动恢复'
+    : c.phase !== 'idle' ? phases[c.phase]
+    : result ? mode + ' · 已复核' : s.package.bound ? mode : '待绑定物性包'
   return <div className="studio" data-view={frame.viewId} data-session={frame.sessionId}
     data-phase={c.phase} data-result={result?.resultId} data-dirty={String(c.dirty)}>
     <header>
@@ -180,9 +183,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
             onClick={() => select(selected ? null : 'heaterDuty')}>详细设置</button>
           <fieldset disabled={pending}>
             <button id="undo" disabled={!undo} onClick={() => undo && send({ command: 'undo', payload: { historyId: undo } })}>撤销</button>
-            {runId && <button onClick={() => send({ command: 'cancel_run', payload: { runId } })}>取消计算</button>}
-            {c.canPause && <button onClick={() => send({ command: 'pause_auto' })}>暂停自动计算</button>}
-            {c.canResume && <button onClick={() => send({ command: 'resume_auto' })}>恢复自动计算</button>}
+            {runId && <button key={JSON.stringify([frame.viewId, frame.sessionId, runId])}
+              id="cancel-run" onClick={() => send({ command: 'cancel_run', payload: { runId } })}>取消计算</button>}
+            {cancelling && <button disabled>取消中…</button>}
+            {!runId && c.canPause && <button onClick={() => send({ command: 'pause_auto' })}>暂停自动计算</button>}
+            {c.canResume && <button id="resume-auto" onClick={() => send({ command: 'resume_auto' })}>恢复自动计算</button>}
             <button id="sync" aria-label="刷新工作台快照" title="刷新工作台快照"
               onClick={() => send({ command: 'get_snapshot' })}>
               <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">

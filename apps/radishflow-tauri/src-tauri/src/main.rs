@@ -1,6 +1,8 @@
 mod host;
 mod sample;
 mod session;
+#[cfg(all(feature = "native-smoke", debug_assertions))]
+mod smoke;
 
 fn main() {
     host::run();

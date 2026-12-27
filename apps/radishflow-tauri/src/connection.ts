@@ -49,11 +49,19 @@ function dispatch(frame: Frame, action: Command, typing?: Typing) {
   awaiting = request
   publish({ frame: recovery ? null : frame, pending: true, typing })
   expectReceipt()
-  void invoke('workbench_command', { request }).catch(fail)
+  void invoke('workbench_command', { request }).catch(error => {
+    // The subscription can acknowledge or replace this request before the
+    // invoke promise settles. A late transport error has no newer authority.
+    if (awaiting === request) fail(error)
+    else console.warn('工作台旧请求的通信错误', request.requestId, error)
+  })
 }
 
 export function send(action: Command) {
-  if (status.frame && !awaiting) dispatch(status.frame, action)
+  const { frame } = status
+  if (!frame || awaiting) return
+  if (action.command === 'cancel_run' && action.payload.runId !== frame.snapshot.controls.runId) return
+  dispatch(frame, action)
 }
 
 function write(frame: Frame, typing: Typing) {
@@ -86,6 +94,18 @@ function incoming(reply: Reply) {
   if (status.disconnected) return
   const before = recovery ?? status.frame
   if (recovery && (reply.requestId !== awaiting?.requestId || reply.viewId !== recovery.viewId)) return
+  // Out-of-scope requests are rejected without consuming a view sequence.
+  // They carry no snapshot and must never become the new baseline.
+  if (before && !recovery && reply.protocolVersion === PROTOCOL_VERSION &&
+      reply.sequence === 0 && reply.data === null && reply.outcome === 'rejected' &&
+      reply.diagnostic?.code === 'studio.workbench.stale' && reply.requestId) {
+    if (reply.viewId !== before.viewId || reply.sessionId !== before.sessionId ||
+        reply.requestId !== awaiting?.requestId) return
+    window.clearTimeout(deadline)
+    awaiting = null
+    publish({ frame: before, pending: false, error: '操作已过期，请核对当前状态。 · ' + reply.diagnostic.code })
+    return
+  }
   let frame: Frame
   try {
     if (recovery && reply.data?.kind !== 'snapshot') throw Error('无法恢复工作台快照。')
@@ -103,7 +123,7 @@ function incoming(reply: Reply) {
   if (frame === before) return
   const sent = awaiting
   let typing = status.typing
-  if (!before || sent?.requestId === reply.requestId) {
+  if (!before || before.sessionId !== frame.sessionId || sent?.requestId === reply.requestId) {
     window.clearTimeout(deadline)
     awaiting = null
     recovery = null

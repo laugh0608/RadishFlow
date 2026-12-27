@@ -65,7 +65,7 @@ flowchart TD
     Tauri -->|Channel 快照与增量| Web
     Tauri -->|串行调用| Workbench[Studio 2A 共享命令与生命周期]
     Workbench -->|规格与物性包确认| Edit
-    Workbench -->|任务回收与发布| Auto
+    Workbench -->|按运行 ID 撤销接收资格、回收与发布| Auto
     Workbench -->|副本保存| Store
     Auto --> PR
     Auto -->|运行接收| Doc

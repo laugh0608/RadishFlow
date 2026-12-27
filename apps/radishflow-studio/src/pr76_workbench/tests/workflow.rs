@@ -370,5 +370,6 @@ fn cancel_either_stage_drains_before_restarting_latest_and_old_cancel_is_inert()
     }
 }
 
+mod cancelled;
 mod guards;
 mod lifetime;

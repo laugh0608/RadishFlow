@@ -120,3 +120,98 @@ test('a rejection, newer edit, or lost Enter permission stops the earlier submis
     assert.equal(connection.current().pending, false)
   }
 })
+
+function runFrame(sequence, requestId, runId, phase = 'solving') {
+  const reply = snapshot(sequence, requestId)
+  reply.data.value.controls = { mode: 'auto', runId, phase }
+  return reply
+}
+
+function stale(request) {
+  return {
+    protocolVersion: 1, sessionId: request.sessionId, viewId: request.viewId,
+    sequence: 0, requestId: request.requestId, outcome: 'rejected', data: null,
+    diagnostic: { code: 'studio.workbench.stale', message: 'stale request' },
+  }
+}
+
+async function running(t, name) {
+  const { connection, calls } = await page(t, name)
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  replies.onmessage(runFrame(1, '1', 'A'))
+  return { connection, calls, emit: reply => replies.onmessage(reply) }
+}
+
+test('a cancellation belongs to one run, including verification, never its replacement', async t => {
+  const { connection, calls, emit } = await running(t, 'run')
+  const cancelA = { command: 'cancel_run', payload: { runId: 'A' } }
+  emit(runFrame(2, null, 'A', 'verifying'))
+  connection.send(cancelA)
+  assert.deepEqual(calls[1].request.action, cancelA)
+  emit(runFrame(3, '2', null, 'draining'))
+  emit(runFrame(4, null, 'B'))
+  connection.send(cancelA)
+  assert.equal(calls.length, 2)
+  connection.send({ command: 'cancel_run', payload: { runId: 'B' } })
+  assert.equal(calls[2].request.action.payload.runId, 'B')
+  emit(runFrame(3, null, 'A'))
+  emit(stale(calls[1].request))
+  assert.equal(connection.current().frame.snapshot.controls.runId, 'B')
+  assert.equal(connection.current().pending, true)
+  emit(runFrame(5, '3', null, 'draining'))
+  assert.equal(connection.current().pending, false)
+})
+
+test('a replacement session retires a pending request and ignores its later rejection', async t => {
+  const { connection, calls, emit } = await running(t, 'new-session')
+  connection.send({ command: 'get_snapshot' })
+  const opening = calls[1].request
+  emit({ ...runFrame(2, 'other', 'B'), sessionId: 'new' })
+  const state = connection.current()
+  assert.equal(state.pending, false)
+  emit(stale(opening))
+  assert.equal(connection.current(), state)
+  assert.equal(state.frame.sessionId, 'new')
+  connection.send({ command: 'get_snapshot' })
+  emit(stale(calls[2].request))
+  assert.equal(connection.current().frame, state.frame)
+  assert.match(connection.current().error, /studio.workbench.stale/)
+  assert.equal(connection.current().pending, false)
+})
+
+test('a failed recovery is explicit and never unmasks the old result', async t => {
+  const { connection, calls, emit } = await running(t, 'recovery')
+  emit({ ...runFrame(3, null, 'A'), data: { kind: 'changes', value: [] } })
+  assert.equal(connection.current().frame, null)
+  emit(stale(calls[1].request))
+  assert.equal(connection.current().disconnected, true)
+  assert.equal(connection.current().frame, null)
+})
+
+test('late transport failure after recovery cannot disconnect the new snapshot', async t => {
+  const { connection, calls, emit } = await running(t, 'late-invoke')
+  const warning = t.mock.method(console, 'warn', () => {})
+  const invoke = window.__TAURI_INTERNALS__.invoke
+  const delayed = Promise.withResolvers()
+  window.__TAURI_INTERNALS__.invoke = () => delayed.promise
+  connection.send({ command: 'cancel_run', payload: { runId: 'A' } })
+  window.__TAURI_INTERNALS__.invoke = invoke
+  emit({ ...runFrame(3, null, 'A'), data: { kind: 'changes', value: [] } })
+  assert.equal(calls[1].request.action.command, 'get_snapshot')
+  emit(runFrame(4, calls[1].request.requestId, 'B'))
+  const restored = connection.current()
+  const obsolete = Error('obsolete transport')
+  delayed.reject(obsolete)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(warning.mock.callCount(), 1)
+  assert.deepEqual(warning.mock.calls[0].arguments.slice(1), ['2', obsolete])
+  assert.equal(connection.current(), restored)
+  assert.equal(restored.frame.snapshot.controls.runId, 'B')
+  window.__TAURI_INTERNALS__.invoke = async () => { throw Error('current transport') }
+  connection.send({ command: 'get_snapshot' })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(connection.current().disconnected, true)
+  assert.match(connection.current().error, /current transport/)
+})

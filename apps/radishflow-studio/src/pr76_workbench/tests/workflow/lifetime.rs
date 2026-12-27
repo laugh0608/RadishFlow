@@ -16,6 +16,55 @@ impl Client {
 }
 
 #[test]
+fn late_panic_cannot_interrupt_cancellation_rescheduling_or_exit() {
+    for verifying in [false, true] {
+        for action in ["active", "cancel", "replace", "close"] {
+            let mut c = Client::confirmed();
+            let package = c.view.package.bound.clone();
+            c.heat("39");
+            if verifying {
+                c.finish(Outcome::Accepted);
+            }
+            let run_id = c.view.controls.run_id.clone().unwrap();
+            c.w.worker.as_mut().unwrap().panic_before_delivery();
+            match action {
+                "active" => {
+                    let error = c.finish(Outcome::Rejected).unwrap();
+                    assert_eq!(error.code, "studio.pr76.worker_failed");
+                    assert_eq!(c.view.issue.as_ref().unwrap().code, error.code);
+                    assert_eq!(c.view.controls.mode, RunMode::Paused);
+                    assert!(c.view.controls.can_resume);
+                    assert_eq!(c.view.package.bound, package);
+                    continue;
+                }
+                "cancel" => c.ok(CancelRun { run_id }),
+                "replace" => c.heat("40"),
+                "close" => {
+                    c.close();
+                    c.resolve(Discard);
+                }
+                _ => unreachable!(),
+            }
+            assert_eq!(c.view.controls.phase, Phase::Draining);
+            assert!(c.finish(Outcome::Cancelled).is_none());
+            assert!(c.view.result.is_none() && c.view.issue.is_none());
+            if action == "close" {
+                assert!(c.w.is_closed());
+                continue;
+            }
+            assert_eq!(c.view.package.bound, package);
+            if action == "cancel" {
+                assert!(c.view.controls.can_resume);
+                c.heat("40");
+                c.ok(ResumeAuto);
+            }
+            c.settle();
+            c.readings(5.071318);
+        }
+    }
+}
+
+#[test]
 fn close_drains_either_worker_stage_and_return_does_not_revive_it() {
     for verify in [false, true] {
         for give_up in [false, true] {
