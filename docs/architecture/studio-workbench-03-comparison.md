@@ -14,7 +14,7 @@ statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回�
 
 ## 最小原型实施范围
 
-首版限 macOS 单窗口、免登录离线、四组分无回路 PR76 合成工程。桌面路线是 Rust + Tauri 2，前端建议采用 React + TypeScript。React 负责组件和交互，TypeScript 描述视图数据与动作。框架、依赖版本、通信接口与文件权限另审。本阶段不引入新依赖。
+首版限 macOS 单窗口、免登录离线、四组分无回路 PR76 合成工程。桌面路线是 Rust + Tauri 2，前端采用 React + TypeScript。React 负责组件和交互，TypeScript 描述视图数据与动作。[接入评审](#tauri-2-接入评审)已明确接口和权限。2A 不引入新依赖。
 
 | 顺序 | 实施范围 | 进入下一步的依据 |
 | --- | --- | --- |
@@ -80,7 +80,7 @@ statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回�
 
 2026-12-27，已将[共享编辑会话](studio-pr76-editing.md#共享编辑会话)接入 egui。关闭默认特性可独立检查预检、改参、撤销、失败修复、取消、重绑和结果身份。现有界面继续使用同一工作区和原有规格事务。见[无窗口回归](../../apps/radishflow-studio/src/pr76_edit_session/tests.rs)、[离屏回放](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs)和[验证记录](../devlogs/2026-12/2026-W52.md#2026-12-27-pr76-共享编辑会话)。
 
-**第一阶段已完成无窗口和 egui 离屏验证。** 02、03、06 已沿同一套规格草稿重放。窗口绘制、输入法组字、焦点、文件对话框和本机记录仍在宿主。下一步评审最小原型的依赖、命令参数、返回数据、文件授权和窗口关闭时的任务回收。Tauri 2 未接线，未采集原生性能。
+**第一阶段已完成无窗口和 egui 离屏验证。** 02、03、06 已沿同一套规格草稿重放。窗口绘制、输入法组字、焦点、文件对话框和本机记录仍在宿主。接入范围见[评审结论](#tauri-2-接入评审)。Tauri 2 未接线，未采集原生性能。
 
 ### 规格草稿与提交保护
 
@@ -91,6 +91,44 @@ statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回�
 3. **过期动作。** 保存或编辑其他设备后，来源兼容的文本可重新展示。先前准备的提交不可沿用。放弃重建、改回同值、计划撤销、同路径重开和同包重新确认都要拒绝旧提交。egui 的应用与还原按钮用 `DraftId` 隔离旧点击，已接收结果仍按 `ResultId` 定位。离开工程时另核对全部待应用组。
 
 见[无窗口提交测试](../../apps/radishflow-studio/src/pr76_edit_session/tests/drafts.rs)、[键盘和旧点击](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/interaction.rs)及[本轮验证](../devlogs/2026-12/2026-W52.md#2026-12-27-pr76-规格草稿与提交保护)。
+
+## Tauri 2 接入评审
+
+2026-12-27，确认采用 Rust + Tauri 2 + React + TypeScript 做候选客户端。既定七步和性能调查口径不变。保留 egui，迁移和平台扩展另审。
+
+- **2A 共享命令与视图。** 在 Studio 库中、不启用默认特性，复用 `AppState` 和 `EditSession`。无窗口验证选包、编辑、保存、任务回收、异常与视图重连。主窗口独占一个可写工作区。
+- **2B 单窗口宿主。** 独立原型接入命令、通道、原生文件选择与退出。复核依赖及权限，实测未授权命令拒绝、离线运行、窗口重载和退出。
+- **2C 工作台。** React 呈现 SVG 流程图、属性卡、流股表和诊断。回放[七步](#同工程操作表)，再用两端保存件和 CLI v17 对照。批量输入、建图和多平台另验。
+
+### 命令与视图
+
+内部协议 v1 的 15 项动作如下。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
+
+| 命令 | 参数与返回约束 |
+| --- | --- |
+| `attach_workbench`、`get_snapshot` | 首次或重载时接入并发新视图身份，返回快照。后续查询不启动任务 |
+| `open_sample_copy` | 宿主提供独立样例副本。成功后轮换会话和动作身份，未确认包时不运行 |
+| `select_package`、`confirm_package` | 选择两文件，展示候选身份。凭候选 ID 再读、复核、提交工程声明并建立新绑定 |
+| `update_draft`、`switch_unit` | 携草稿身份和字段，仅 E-101 负荷与进料温度可写。提交原文，W／kW 切换在 Rust 完成 |
+| `apply_draft`、`discard_draft` | 前者携提交身份和意图，后者携草稿身份。保留原检查点，拒绝迟到动作 |
+| `undo` | 核对原历史位置与输入，复用联合撤销。文本框内撤销由输入控件处理 |
+| `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复，或凭运行身份撤权。宿主只按共享会话的调度决策启动 |
+| `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
+
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作载荷，首次连接例外。回执关联请求、会话、视图和递增序号，区分 `accepted`、`rejected`、`cancelled`，返回变更和结构化诊断。异步工作已受理与最终成功分开报告。身份均由 Rust 发放，前端传回字符串。运行票据、检查点、可写工程、绑定与待提交件留在 Rust。旧请求拒绝，无权跨窗口或跨会话重放。
+
+初始快照提供拓扑、正式输入、草稿、包、可用动作、运行与保存状态。后续只发变化，结果按 `resultId` 替换或立即撤下。诊断保留求解码、消息和对象 ID，文件错误移除路径。乱序丢弃，序号缺口重新取快照。React 保留组字、选区、页签、视口、焦点和滚动。编辑操作串行确认，组字回车不提交。平移、缩放、悬停和复制留在前端。回图按会话、结果和流股核对。
+
+### 文件与退出
+
+1. 仅启用主窗口本地页面，显式列出 capability、`AppManifest::commands` 和允许命令，避免注册命令默认对所有窗口开放。关闭远程页面、任意网络、通用文件读写与 Shell。参见 [Capabilities](https://v2.tauri.app/security/capabilities/)、[权限](https://v2.tauri.app/security/permissions/)和 [CSP](https://v2.tauri.app/security/csp/)。
+2. 宿主在独立目录准备固定三份副本。只授权当前工程副本写入，清单和载荷只读。限制普通文件、目录边界和链接，禁止覆盖原件。用 Rust [非阻塞选择器](https://v2.tauri.app/plugin/dialog/)选取，取消保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。暂不开放另存为、布局补写、最近文件与偏好持久化。
+3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
+4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。超时只提示，等待时返回保持暂停，保存失败留在原工程。
+
+### 原型依赖范围
+
+建议在 `apps/radishflow-tauri/` 放置独立前端和 `src-tauri/`，独立 Cargo 工作区与锁文件，构建单列。Rust 侧限 `tauri`、`tauri-build`、`tauri-plugin-dialog` 2.x、Serde、JSON 和关闭默认特性的 Studio。前端使用 React、React DOM、TypeScript、Vite、React 插件和 `@tauri-apps/api`、`@tauri-apps/cli` 2.x。先用 SVG、HTML 表格和 CSS。确切版本、许可、锁文件、macOS 本地 block 补丁及离线构建待 2B 前核对。关闭 desktop 仍有 reqwest 传递链，禁止原型调用控制面。
 
 ## 采样与候选预算
 

@@ -356,7 +356,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 - [对象与端口枚举](../../crates/rf-app/src/flow_objects.rs)、[流股](../../crates/rf-app/src/stream_query.rs)及[单元](../../crates/rf-app/src/unit_input.rs)读取、[规格检查](../../crates/rf-app/src/specification_check.rs)和[稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共用校验。创建身份的分配与保存留在工作区。
 - [双进料重开](#双进料重开回归清单)、停供、同修订分支、计划代次及[交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已按对应离屏与 CLI 范围核对。
 
-`FlowPlanState` 依赖求解配置，离开检查点依赖呈现与设备，均留在 `rf-ui`。[工作台第三批](studio-ui-topic-plan.md#接下来的事项)待审原型接入。
+`FlowPlanState` 依赖求解配置，离开检查点依赖呈现与设备，均留在 `rf-ui`。[工作台第三批](studio-ui-topic-plan.md#接下来的事项)先验 2A 命令。
 
 ### 同一工程的运行职责
 
