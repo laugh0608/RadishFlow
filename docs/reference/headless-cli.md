@@ -263,7 +263,7 @@ AF4c-2 提供 `radishflow-studio --headless execute request.json`。请求必填
 - 工程数值为 `{quantity, value_si}`。绑定为 `{kind:"direct", value, source}`、`{kind:"basis", basis}` 或 `{kind:"override", basis, value, source, reason}`；覆盖理由不得为空。
 - SourceData：kind、title、reference、locator、publication_version、adoption_note、review、applicability、observations；accessed_on 为可选 ISO 日期。applicability 包含 fluid_system、phase、scope，可选 operating_conditions（temperature_k / pressure_pa）。observation 包含 id、quantity、original_value、original_unit、canonical_value、conversion_note、depends_on；依赖为 source 引用与 observation_id。
 - Sizing case：name、purpose、fluid_system、geometry_applicability、case_applicability、applicability_sources、inputs。GeometryData：applicability、applicability_sources、inputs、axial_sections。RatingCaseData：name、purpose、fluid_system、applicability、applicability_sources、inputs。
-- geometry_applicability 包含 internals_description，可选 orientation / gas_direction / geometry；case_applicability 的 service / k_basis / flow_basis 均可省略。数值 inputs 和 axial_sections 是显式字段枚举到绑定的映射；字段 / quantity 由 fields 查询和[类型目录](../../apps/radishflow-studio/src/headless/v3/enums.rs)确定，不接受任意字段或单位。
+- geometry_applicability 包含 internals_description，可选 orientation / gas_direction / geometry；case_applicability 的 service / k_basis / flow_basis 均可省略。数值 inputs 和 axial_sections 是显式字段枚举到绑定的映射；字段 / quantity 由 fields 查询和[类型目录](../../apps/radishflow-studio/src/headless/protocol/enums.rs)确定，不接受任意字段或单位。
 
 每步回执包含 outcome、实际身份 / 版本 outputs、影响；无变化为 unchanged，不推进版本。检查为 checked 并返回结构化 issues，有问题仍是成功检查。第一处失败或待确认停止后续动作；queries 对停止时正式状态逐项执行，不能覆盖原动作错误。原 project 快照仍表示装载输入，各步版本见回执。
 

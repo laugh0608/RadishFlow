@@ -242,7 +242,7 @@ D3 先区分[进料、单元出口和迭代试探点的越界行为](#eos-温压
 
 #### EOS 温压声明复核
 
-纯组分与二元对的 `validityDomain` 经[装配](../../crates/rf-property-package/src/pr76.rs)传入内核。两层都要求上下限是有限正数。[存储层](../../crates/rf-store/src/pr76_package.rs)允许上下限相等，[热力学层](../../crates/rf-thermo/src/pr76/validation.rs)要求下限严格小于上限。[CLI v17](../../apps/radishflow-studio/src/headless/v17.rs)返回的 `ideal_gas_temperature_domain_k` 只表示理想气体 Cp 温区。`applicability_notices` 来自载荷。
+纯组分与二元对的 `validityDomain` 经[装配](../../crates/rf-property-package/src/pr76.rs)传入内核。上下限须为有限正数。[存储层](../../crates/rf-store/src/pr76_package.rs)允许上下限相等，[热力学层](../../crates/rf-thermo/src/pr76/validation.rs)要求下限严格小于上限。[CLI v17](../../apps/radishflow-studio/src/headless/flowsheet/pr76.rs)的 `ideal_gas_temperature_domain_k` 仅指理想气体 Cp 温区。`applicability_notices` 来自载荷。
 
 12 月 22 日在[四组分合成样例](../reference/headless-cli-v17.md#复跑四组分合成样例)的临时副本中，每次只改一个纯组分或一个二元对的一个区间。按规范载荷重算清单摘要和字节数。分别查询、执行无回路（进料 330 K、5 MPa）和回流（350 K、3.5 MPa）工程，逐次检查文件未变。下表每行对应（4 个组分 + 6 个二元对）× 2 种物理量 × 2 份工程，共 40 组查询和执行。
 

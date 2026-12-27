@@ -59,7 +59,7 @@
 | CLI v4–v7 协议 | 按各版本的计划能力读取，身份 v1 视作未支持。只读查询仅给安全元数据与原因，执行在任何步骤或资源装载前拒绝。CLI v7 的计划上限为 `FlowPlanSupport::Mixed`，对象身份支持独立传入。 |
 | 低层 legacy `write_project_file` | 历史函数只验证待写 v1/v2 内容，随后允许替换目标。新构建检查目标版本，拒绝覆盖可识别的 v4 及更新工程，保留普通 v1/v2 写入及已确认的非工程文件覆盖行为。 |
 
-启用后本片不提供降级保存。需要旧版本继续编辑或运行时，可在迁移时保留未启用的原文件，副本的后续修改由各自路径管理。兼容验证分别覆盖 Studio、CLI 和上表列出的项目 writer。 [v4 能力探测](../../../crates/rf-store/src/project_v4/mod.rs) · [CLI 版本分派](../../../apps/radishflow-studio/src/headless/v3/mod.rs) · [legacy writer](../../../crates/rf-store/src/json.rs)
+启用后本片不提供降级保存。需要旧版本继续编辑或运行时，可在迁移时保留未启用的原文件，副本的后续修改由各自路径管理。兼容验证分别覆盖 Studio、CLI 和上表列出的项目 writer。 [v4 能力探测](../../../crates/rf-store/src/project_v4/mod.rs) · [CLI 版本分派](../../../apps/radishflow-studio/src/headless/protocol/dispatch.rs) · [legacy writer](../../../crates/rf-store/src/json.rs)
 
 ## 验收
 

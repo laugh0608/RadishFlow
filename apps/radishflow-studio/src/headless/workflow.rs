@@ -1,5 +1,5 @@
 //! Sequential v2 modeling operations. Only successful prior steps bind identities.
-use super::{apply_write, document, failure, protocol::*};
+use super::{apply_write, document, failure, legacy::*};
 use crate::modeling_actions::{
     MaterialPortTarget, ModelingAction, ModelingActionEffect, ModelingActionError,
     ModelingActionRequest, available_material_connections, dispatch_modeling_action,

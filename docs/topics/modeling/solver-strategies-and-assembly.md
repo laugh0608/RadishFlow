@@ -157,7 +157,7 @@ Studio、通用 CLI 计划和旧工程 FFI 使用 [`rf-solver::execution::execut
 | [模型目录](../../../crates/rf-unitops/src/catalog.rs)、[局部执行](../../../crates/rf-unitops/src/lib.rs) | 六类静态定义 / 工厂；`UnitOperation::run` 读取局部输入并返回出口 | 可复用模型 / 端口身份、输入验证与实际物理关系；目录服务需求不是 EO / 动态能力声明，局部 run 不是任意点的残差函数 |
 | [SM 求解](../../../crates/rf-solver/src/lib.rs)、[控制边界](../../../crates/rf-solver/src/control.rs) | solver 内部拓扑顺序、流股映射、局部计算和步骤记录 | 当前无回路执行；单元前后可取消，不能中断单元或 flash 内部求值；尚无独立分块计划对象、变量—方程关联或时间状态 |
 | [完成接收](../../../apps/radishflow-studio/src/solver_bridge/execution.rs)、[任务 owner](../../../apps/radishflow-studio/src/workspace_run_owner/mod.rs) | worker 退出 / join 后形成真实终态，owner 独占借用 AppState 检查回执再发布 | 执行成功与 `Applied / Discarded` 分开；取消会撤销资格。已成功算完但尚未接收的结果也可能被丢弃，不改写成计算失败或发布成功 |
-| [结果资格](../../../crates/rf-ui/src/result_query.rs)、[GUI 守卫](../../../apps/radishflow-studio/src/result_review.rs)、[CLI 投影](../../../apps/radishflow-studio/src/headless/v3/results.rs) | 已接收结果携带执行时包指纹 / 实现来源；消费时重验 Current / Stale / Missing / Failed | 资格规则可复用；`SolveSnapshot.steps` 是单元顺序，sequence 是结果序号，均不是时间、非线性迭代或收敛轨迹 |
+| [结果资格](../../../crates/rf-ui/src/result_query.rs)、[GUI 守卫](../../../apps/radishflow-studio/src/result_review.rs)、[CLI 投影](../../../apps/radishflow-studio/src/headless/results/mod.rs) | 已接收结果含执行时包指纹与实现来源；消费时重验 Current / Stale / Missing / Failed | 资格规则可复用；`SolveSnapshot.steps` 是单元顺序，sequence 是结果序号，均不是时间、非线性迭代或收敛轨迹 |
 
 物性上下文拥有数据与算法服务，不等于数学可变工作区。后者的试算变量、Jacobian、误差估计与时间积分缓存应由一次执行拥有，不能放进工程模型、授权缓存、Undo 历史或 GUI 控件。墙钟 `SystemTime` 用于授权与运行记录，物理时间以任务自己的 SI 秒表示，两者不可互换。
 

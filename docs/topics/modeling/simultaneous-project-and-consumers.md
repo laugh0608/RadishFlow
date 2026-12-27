@@ -21,7 +21,7 @@
 | [运行桥](../../../apps/radishflow-studio/src/solver_bridge/execution.rs) / [worker](../../../apps/radishflow-studio/src/workspace_run_owner/worker.rs) | job 已冻结图 / 配置 / 选包请求，加载包后 Ready 授权，再分派；两种控制与载荷；一次性回执、取消和 join 已存在 | 新 ModularControl / progress / success / failure / cancel 分支；保留一份 worker 名额 |
 | [资格](../../../crates/rf-ui/src/flow_run.rs) / [结果](../../../crates/rf-ui/src/flow_results.rs) / [来源](../../../crates/rf-ui/src/result_query.rs) | 输入＋计划资格已贯穿接收和读取；成功载荷两类，失败证据只有 partitioned；方法摘要为已存 DTO 的确定性编码 | 独立联立结果 / 失败证据与实际版本；扩展所有载荷匹配和输出守卫，不能只接成功分支 |
 | [规格检查](../../../apps/radishflow-studio/src/modeling_specifications/checks.rs) | 拓扑检查只分派旧两种计划，循环压力 AwaitingExecution 仅识别 Partitioned | 新方法走 QS2 装配；继续区分静态就绪与实际包 / 热状态验证 |
-| [CLI 加载](../../../apps/radishflow-studio/src/headless/v3/mod.rs) / [v4 DTO](../../../apps/radishflow-studio/src/headless/v4/protocol.rs) / [结果投影](../../../apps/radishflow-studio/src/headless/v4/results.rs) | v3 拒绝工程 v4；v4 只给共享 parser 设置外层最大值 4，词汇和结果仅有原两种方法 | 新协议独立 DTO；旧 v4 增加固定能力边界，不能随共享 parser 支持 QS2 而扩大语义 |
+| [CLI 加载](../../../apps/radishflow-studio/src/headless/project/mod.rs) / [v4 DTO](../../../apps/radishflow-studio/src/headless/protocol/plan.rs) / [结果投影](../../../apps/radishflow-studio/src/headless/flowsheet/sequential/results.rs) | v3 拒绝工程 v4；v4 只给共享 parser 设置外层最大值 4，词汇和结果仅有原两种方法 | 新协议独立 DTO；旧 v4 增加固定能力边界，不能随共享 parser 支持 QS2 而扩大语义 |
 
 已具备的 Splitter 字段、ConnectExact、身份分配、单 worker、双资格与结果查询均复用。`rf-model` 不增加 solver 配置；store 不依赖 solver / UI，应用转换连接 wire DTO 与 typed options。只在同语义处复用转换、单位、局部 I/O 和计数；不创建统一求解器大 DTO，不重做 QS1-C。
 

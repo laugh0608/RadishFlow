@@ -1,11 +1,11 @@
 //! Shared ordered execution and response publication, independent of request version.
-use super::v3::{protocol::*, references::Bindings};
+use super::protocol::{references::Bindings, wire::*};
 use serde_json::{Value, json};
 pub(super) trait StepIdentity {
     fn id(&self) -> &str;
     fn target(&self) -> Option<ObjectRef>;
 }
-impl StepIdentity for super::v3::actions::Step {
+impl StepIdentity for super::protocol::actions::Step {
     fn id(&self) -> &str {
         &self.id
     }

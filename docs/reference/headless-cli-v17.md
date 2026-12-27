@@ -119,5 +119,5 @@ target/cli/debug/radishflow-studio --headless execute examples/automation/pr76-v
 
 同一份含 PR76 能力的 v4 工程，读者支持的外层版本与具体能力分别决定行为。
 
-- [v3](../../apps/radishflow-studio/src/headless/v3/mod.rs) 在工程版本检查阶段拒绝 v4（`unsupported_capability`）。
+- [v3](../../apps/radishflow-studio/src/headless/project/mod.rs) 在工程版本检查阶段拒绝 v4（`unsupported_capability`）。
 - v16 能识别 v4。上述合成测试用 `queries: []` 核对到退出码 `0`、`project.read_only: true` 和 `project.read_only_reason: "unsupported_capability"`。该结果仅说明可以查询只读元数据，不授予执行或保存能力。

@@ -21,7 +21,7 @@ maintenance: living
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。[Tauri 2 单窗口](studio-workbench-03-comparison.md#2b-单窗口接入)已接共享会话 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。[Tauri 2 对照原型](studio-workbench-03-comparison.md#2b-单窗口接入)已接共享会话 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于 `../Private/RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -156,7 +156,9 @@ AF2b 已将 [CachedPropertyPackageProvider](../../crates/rf-property-package/src
 - 项目使用 `*.rfproj.json`，布局使用 `<project>.rfstudio-layout.json`；授权缓存与 token 不进入项目文件。
 - Studio 已内嵌 Inter / SourceHanSansSC 字体，不依赖固定的系统 CJK 字体名称。
 
-`rf-app` 读取单元和流股数值，`rf-ui` 组织变量描述与写入，受控创建 / 连接 / 运行调用和本地 CLI 置于 Studio 应用层。CLI 复用现有事务与运行链路。关闭默认 `desktop` 特性后不编译原生壳。接口范围见 [无界面参考](../reference/headless-cli.md)。 AF4b 的 `Studio::flow_actions`、`rf-ui::EquipmentAction` 与 `Studio::run_actions` 分别承接流程编辑、设备输入 / 检查和计算回执；各自校验领域输入上下文，编辑不需要物性缓存。GUI 复用正式事务与草稿守卫，旧 CLI 适配保持。AF5b 的 `FlowResultReview` 将共享查询投影到 GUI，结果动作与输出以领域身份重验；设备历史独立折叠，计算表输出冻结执行来源。新版 `headless::v3` 使用专用严格 DTO 和同次原始字节指纹，影响确认在隔离副本准备并按摘要重放；独立设备运行入口不接收流程缓存，仍使用相同运行资格和结果模型。
+`rf-app` 读取单元和流股数值，`rf-ui` 组织变量描述与写入，受控创建 / 连接 / 运行调用和本地 CLI 置于 Studio 应用层。CLI 复用现有事务与运行链路。关闭默认 `desktop` 特性后不编译原生壳。接口范围见 [无界面参考](../reference/headless-cli.md)。 AF4b 的 `Studio::flow_actions`、`rf-ui::EquipmentAction` 与 `Studio::run_actions` 分别承接流程编辑、设备输入 / 检查和计算回执；各自校验领域输入上下文，编辑不需要物性缓存。GUI 复用正式事务与草稿守卫，旧 CLI 适配保持。AF5b 的 `FlowResultReview` 将共享查询投影到 GUI，结果动作与输出以领域身份重验；设备历史独立折叠，计算表输出冻结执行来源。`headless::protocol` 使用专用严格 DTO 和同次原始字节指纹，影响确认在隔离副本准备并按摘要重放；独立设备运行入口不接收流程缓存，仍使用相同运行资格和结果模型。
+
+Studio 的 `headless/` 由[协议分派](../../apps/radishflow-studio/src/headless/protocol/dispatch.rs)选择查询、执行与计划类型。v8 只开放查询。[工程读取](../../apps/radishflow-studio/src/headless/project/mod.rs)按协议限制能力，`flowsheet/` 处理流程编辑和求解计划，`recycle/` 处理已保存的回流方案，`equipment/` 负责设备编辑与校核，`results/` 提供公共结果及衡算诊断。协议号与工程文件版本分别维护。
 
 U1 的公共单位定义与转换位于 `rf-types::units`；`rf-ui` 变量元数据引用量类型。U2 已接通项目呈现保存、个人默认、数值会话及首批控件 / 视图覆盖，剩余交互与验收见 [单位专题](../topics/units-and-quantity-system.md)；CLI 保持规范 SI 契约。
 
@@ -244,7 +246,7 @@ Studio 已形成多层 host / driver / runtime / snapshot / window model，以�
 | 计算结果 → 当前 / 过期 → 查询 | [UI 快照与会话](../../crates/rf-ui/src/run.rs) 有 snapshot ID、sequence、revision；[变量浏览器](../../crates/rf-ui/src/variable_browser/mod.rs) 过滤过期值 | 快照无显式文档身份，浏览器注释要求调用方保证同工作区；字符串 snapshot ID 不能替代跨会话资格验证。当前同步隔离可用，后台运行前必须防同 ID 重开、旧运行覆盖新运行，并冻结模型 / 参数来源 | AF3 / AF5 |
 | 问题 → 定位 → 修正 / 重算 | [solver 诊断](../../crates/rf-solver/src/lib.rs) 已含结构化代码、对象及端口；Run Panel 与 A1 / A2 已提供恢复路径 | `SolveFailureContext::from_error` 仍有从消息解析身份的兼容分支；尚非统一运行事件与过程记录。后续事件需携带结构化身份，不扩张文本解析来承担跨模块契约 | AF3 / AF5 |
 | 设备输入 → 计算 → 采纳 / 输出 | [EngineeringSession](../../crates/rf-ui/src/engineering/mod.rs)、[计算请求与结果](../../crates/rf-ui/src/engineering/results.rs) 已有输入冻结、请求身份、代次和结果资格；C1 与矩阵输出已接通 | 设备是独立功能链，尚未和流程结果建立物理工况关联；这部分属于 C3，不能当成本轮应直接修复的普通连线。基础阶段只复用生命周期经验、统一发现与结果来源呈现 | AF3 / AF4 / AF5；物理关联仍属 C3 |
-| GUI ↔ CLI ↔ 后续自动化 | [headless](../../apps/radishflow-studio/src/headless/mod.rs) 复用应用动作与变量写入；[动作元数据](../../crates/rf-ui/src/variable_browser/actions.rs) 已描述创建、连接和运行等能力 | CLI 明确调用 `load_legacy_project_app_state`，只读磁盘并限旧工程；v3 设备任务未进入该协议。浏览器对象仅 Unit / Stream，现有有序请求不等于 GUI 录制 / 回放，C ABI / PMC 也不等于完整 App 自动化 | AF4 |
+| GUI ↔ CLI ↔ 后续自动化 | [headless](../../apps/radishflow-studio/src/headless/mod.rs) 复用应用动作与变量写入；[动作元数据](../../crates/rf-ui/src/variable_browser/actions.rs) 已描述创建、连接和运行等能力 | `inspect` 和 `run` 由 `load_legacy_project_app_state` 只读打开旧工程。设备任务用版本化查询和执行入口。浏览器对象仅 Unit / Stream，现有有序请求不等于 GUI 录制 / 回放，C ABI / PMC 也不等于完整 App 自动化 | AF4 |
 | 画布 → 工程对象 → 其他视图 | Studio 承担实际绘制与交互，正式操作通过模型 / 应用状态；[`rf-canvas`](../../crates/rf-canvas/src/lib.rs) 仅占位 | 功能已在 Studio，缺的是目标职责拆分，不能报告为“没有画布”。按功能联动和复用需要迁移绘制职责，不为补齐目录先整体搬家 | AF4 按实际需要 |
 | 工程图 → 执行计划 → 数学问题 | [顺序 solver](../../crates/rf-solver/src/lib.rs) 拓扑执行并拒绝回路；单元接收局部输入 / 服务 | 尚无循环块收敛、EO 残差装配、时间状态或空间离散。当前 `UnitOperation::run` / `ThermoProvider` 不是这些能力的通用接口；先检查边界，再按真实模型增加能力 | AF6；算法实施仍归 QS / P3—P6 |
 

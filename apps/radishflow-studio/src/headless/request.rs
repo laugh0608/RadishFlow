@@ -1,5 +1,5 @@
 //! Strict versioned wire requests, normalized without changing v1's contract.
-use super::{Failure, failure, protocol::*, workflow::*};
+use super::{Failure, failure, legacy::*, workflow::*};
 use serde::{
     Deserialize, Deserializer,
     de::{MapAccess, Visitor, value::MapAccessDeserializer},

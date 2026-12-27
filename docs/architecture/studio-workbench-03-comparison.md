@@ -128,7 +128,7 @@ statusNote: 2C 已验回图、两阶段取消、视口操作与 macOS 简体拼�
 
 ### 原型依赖范围
 
-[独立原型](../../apps/radishflow-tauri/README.md)分别锁定 npm 与 Cargo 依赖。Tauri 2.13.1、tauri-build 2.8.1、dialog 2.9.0 与关闭默认特性的 Studio 库同进程运行。前端使用 React 19.3.1、TypeScript 6.0.3 与 Vite 8.4.6。精确版本、许可元数据、MPL-2.0 传递依赖和 block 补丁适用性见[依赖记录](../../apps/radishflow-tauri/README.md#固定版本和许可记录)。根工作区不构建此原型。保留 egui、CLI、根锁文件和打包流程。
+[独立原型](../../experiments/radishflow-tauri/README.md)分别锁定 npm 与 Cargo 依赖。Tauri 2.13.1、tauri-build 2.8.1、dialog 2.9.0 与关闭默认特性的 Studio 库同进程运行。前端使用 React 19.3.1、TypeScript 6.0.3 与 Vite 8.4.6。精确版本、许可元数据、MPL-2.0 传递依赖和 block 补丁适用性见[依赖记录](../../experiments/radishflow-tauri/README.md#固定版本和许可记录)。根工作区不构建此原型。保留 egui、CLI、根锁文件和打包流程。
 
 ### 2A 无窗口实现
 
@@ -160,49 +160,49 @@ statusNote: 2C 已验回图、两阶段取消、视口操作与 macOS 简体拼�
 
 ### 2B 单窗口接入
 
-[宿主](../../apps/radishflow-tauri/src-tauri/src/host.rs)只创建本地 macOS 主窗口。[权限](../../apps/radishflow-tauri/src-tauri/capabilities/main.json)仅允许 `attach_workbench` 和 `workbench_command`。前者接收页面代号和通道，由 Rust 构造连接动作。后者只解析已有协议中的另 14 项动作。前端不接收路径，不能调用文件插件或直接运行求解器。
+[宿主](../../experiments/radishflow-tauri/src-tauri/src/host.rs)只创建本地 macOS 主窗口。[权限](../../experiments/radishflow-tauri/src-tauri/capabilities/main.json)仅允许 `attach_workbench` 和 `workbench_command`。前者接收页面代号和通道，由 Rust 构造连接动作。后者只解析已有协议中的另 14 项动作。前端不接收路径，不能调用文件插件或直接运行求解器。
 
-[协调线程](../../apps/radishflow-tauri/src-tauri/src/session.rs)独占会话，串行转交请求、选择回调、任务回收和退出。每次加载先断开旧视图，再向新页面提供代号和就绪通知。[前端](../../apps/radishflow-tauri/src/connection.ts)兼容两种加载顺序。消息缺失时隐藏旧读数，只接受本视图重取的快照。原生关窗和菜单退出均先阻止默认动作，等待共享会话确认、任务结束和副本释放。
+[协调线程](../../experiments/radishflow-tauri/src-tauri/src/session.rs)独占会话，串行转交请求、选择回调、任务回收和退出。每次加载先断开旧视图，再向新页面提供代号和就绪通知。[前端](../../experiments/radishflow-tauri/src/connection.ts)兼容两种加载顺序。消息缺失时隐藏旧读数，只接受本视图重取的快照。原生关窗和菜单退出均先阻止默认动作，等待共享会话确认、任务结束和副本释放。
 
-[前端页面](../../apps/radishflow-tauri/src/main.tsx)打开固定三文件副本，按组分 ID 展示进料与候选包，确认后显示四台设备、五股物流和气液出口。支持暂停、恢复、取消和保存。仅合成样例可用。未核对真实物性来源或工况适用范围。
+[前端页面](../../experiments/radishflow-tauri/src/main.tsx)打开固定三文件副本，按组分 ID 展示进料与候选包，确认后显示四台设备、五股物流和气液出口。支持暂停、恢复、取消和保存。仅合成样例可用。未核对真实物性来源或工况适用范围。
 
 [本机自检](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b)已验证真实 IPC、权限拒绝、选包后确认、求解、保存、重载和关窗。自检由调试宿主代选，普通窗口使用异步原生选择器。[普通窗口验收](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)已用原生面板验证选择、取消和错选。macOS 的默认 Quit 曾直接退出，现将应用菜单和 ⌘Q 转交 Tauri 的退出请求。复验重复请求、返回与保存并退出。此结论仅覆盖应用菜单、⌘Q 与关窗，未覆盖 Dock 与系统注销。
 
 ### 2C 规格编辑
 
-从流程图选 E-101 或 F-101，进入[设备规格](../../apps/radishflow-tauri/src/Specification.tsx)。切换设备保留草稿，图上和五股读数仍对应已应用规格。W/kW 切换、提交资格、撤销与计算状态由 Rust 决定。输入框内保留文本编辑快捷键。非编辑区按 Esc 返回「详细设置」，按 ⌘Z 请求工程撤销。
+从流程图选 E-101 或 F-101，进入[设备规格](../../experiments/radishflow-tauri/src/Specification.tsx)。切换设备保留草稿，图上和五股读数仍对应已应用规格。W/kW 切换、提交资格、撤销与计算状态由 Rust 决定。输入框内保留文本编辑快捷键。非编辑区按 Esc 返回「详细设置」，按 ⌘Z 请求工程撤销。
 
-[前端按回执发送](../../apps/radishflow-tauri/src/connection.ts)草稿。同一字段连续输入时，只保留最后一份待发原文。只改热负荷可按回车，等最后一份原文匹配且 Rust 允许后，使用新提交标识应用。拒绝、新输入、关闭或断线恢复时不补交旧回车。输入法组字期间不提交。进料须点「应用规格」。
+[前端按回执发送](../../experiments/radishflow-tauri/src/connection.ts)草稿。同一字段连续输入时，只保留最后一份待发原文。只改热负荷可按回车，等最后一份原文匹配且 Rust 允许后，使用新提交标识应用。拒绝、新输入、关闭或断线恢复时不补交旧回车。输入法组字期间不提交。进料须点「应用规格」。
 
 [普通窗口与 CLI v17 对照](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-规格编辑)覆盖 01、02、03、05、06 的部分操作。已验草稿、应用、暂停撤销、诊断定位、修复后显式恢复和五份实际保存件。未计每步启动数。设备规格里的五行摘要显示温度和摩尔流量，「查看结果」打开下方流股表。
 
 ### 2C 流股表与回图
 
-[流股表](../../apps/radishflow-tauri/src/StreamTable.tsx)按工程位号排列五行，按流股 ID 取已接收的温度、压力、流量与摩尔焓。摩尔组成按组分 ID 读总体分率，求和后再格式化为 mol%，缺项时合计留空标记。展开页附单元能量收支，归一化残差无量纲。[流股详情](../../apps/radishflow-tauri/src/StreamPanel.tsx)分别列总体、液相与气相，缺相或缺焓显示「—」。
+[流股表](../../experiments/radishflow-tauri/src/StreamTable.tsx)按工程位号排列五行，按流股 ID 取已接收的温度、压力、流量与摩尔焓。摩尔组成按组分 ID 读总体分率，求和后再格式化为 mol%，缺项时合计留空标记。展开页附单元能量收支，归一化残差无量纲。[流股详情](../../experiments/radishflow-tauri/src/StreamPanel.tsx)分别列总体、液相与气相，缺相或缺焓显示「—」。
 
-按[操作表 04](#同工程操作表)，单击数值选行，拖选片段或复制整格都留在原表。点位号、定位或双击行回到[流程图](../../apps/radishflow-tauri/src/ProcessDiagram.tsx)。反向选择连线时同步露出表行，点产品图符直接开详情。回图后可直接返回，也可先按 Enter 查看详情。改选其他对象即放弃原返回位置。
+按[操作表 04](#同工程操作表)，单击数值选行，拖选片段或复制整格都留在原表。点位号、定位或双击行回到[流程图](../../experiments/radishflow-tauri/src/ProcessDiagram.tsx)。反向选择连线时同步露出表行，点产品图符直接开详情。回图后可直接返回，也可先按 Enter 查看详情。改选其他对象即放弃原返回位置。
 
-[导航状态](../../apps/radishflow-tauri/src/streamNavigation.ts)只留在当前视图。核对视图、会话、文档和结果身份，以及工程和结果中是否仍有该流股。返回时恢复页签、底表或展开页、选行、表内双轴及页面纵向偏移，聚焦位号时禁止自动滚动。草稿和暂停保留已接收结果。撤销或重算撤下结果时清除选择、详情与返回位置，保留表行，禁用旧入口。浏览和复制不发送工作台命令。
+[导航状态](../../experiments/radishflow-tauri/src/streamNavigation.ts)只留在当前视图。核对视图、会话、文档和结果身份，以及工程和结果中是否仍有该流股。返回时恢复页签、底表或展开页、选行、表内双轴及页面纵向偏移，聚焦位号时禁止自动滚动。草稿和暂停保留已接收结果。撤销或重算撤下结果时清除选择、详情与返回位置，保留表行，禁用旧入口。浏览和复制不发送工作台命令。
 
-[验收记录](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-流股表与回图)区分普通实窗、离屏回放和[状态测试](../../apps/radishflow-tauri/scripts/streams.test.mjs)。
+[验收记录](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-流股表与回图)区分普通实窗、离屏回放和[状态测试](../../experiments/radishflow-tauri/scripts/streams.test.mjs)。
 
 ### 2C 任务取消与迟到回执
 
-第 07 步使用既有的 `cancel_run`。求解与接收前复核共用一个运行 ID。[取消按钮](../../apps/radishflow-tauri/src/main.tsx)绑定视图、会话与运行，切换到新任务时替换按钮。取消先撤销本次接收资格，自动计算转为暂停。回收期间可继续应用规格，不能保存或恢复。回收后由用户显式恢复，只计算最新输入。
+第 07 步使用既有的 `cancel_run`。求解与接收前复核共用一个运行 ID。[取消按钮](../../experiments/radishflow-tauri/src/main.tsx)绑定视图、会话与运行，切换到新任务时替换按钮。取消先撤销本次接收资格，自动计算转为暂停。回收期间可继续应用规格，不能保存或恢复。回收后由用户显式恢复，只计算最新输入。
 
 [线程回收](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)先核对接收资格，再释放占用。[取消回归](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/cancelled.rs)在后台已完成、宿主尚未取回时撤权。迟到的成功、Cp 越界、载荷损坏与文件缺失都不能发布结果、改写诊断或解除绑定。已撤权的线程异常记录到宿主日志，按取消回收，不打断后续调度或已确认的关闭。当前任务的异常仍报告失败。
 
-[页面连接](../../apps/radishflow-tauri/src/connection.ts)按请求匹配通信错误。序号为零且无数据的过期拒绝不推进视图序号。旧请求不能解除新请求的等待或断开已恢复的连接。缺帧后隐藏旧读数，完整快照恢复失败时提示重连。
+[页面连接](../../experiments/radishflow-tauri/src/connection.ts)按请求匹配通信错误。序号为零且无数据的过期拒绝不推进视图序号。旧请求不能解除新请求的等待或断开已恢复的连接。缺帧后隐藏旧读数，完整快照恢复失败时提示重连。
 
 [macOS 受控实窗](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-任务取消与迟到回执)分别在求解、复核阶段取消 39 kW。回收前应用 30 和 40 kW，恢复后仅启动一次 40 kW。调试宿主控制回收顺序，未测自然取消时延。
 
 ### 2C 流程图视口与中文组字
 
-[流程图视口](../../apps/radishflow-tauri/src/DiagramViewport.tsx)用会话、视图和工程身份限定生命周期。展开表格时保留中心与倍率，新会话复位，重算只影响结果及其选择。回图或键盘聚焦时按设备或流股标记的实际边界平移，优先露出读数。返回位置仍由流股表保存。
+[流程图视口](../../experiments/radishflow-tauri/src/DiagramViewport.tsx)用会话、视图和工程身份限定生命周期。展开表格时保留中心与倍率，新会话复位，重算只影响结果及其选择。回图或键盘聚焦时按设备或流股标记的实际边界平移，优先露出读数。返回位置仍由流股表保存。
 
-[坐标换算](../../apps/radishflow-tauri/src/diagramView.ts)按 SVG 等比适配后的实际比例换算屏幕位移。100% 为完整样例的适配倍率，原型取 50% 至 300%，滚轮围绕指针连续缩放，按钮与键盘以视口中心缩放。空白拖动、空格配合拖动、中键、方向键和横向滚动只改变本地视口。拖动期间捕获指针，释放、取消或失焦后结束。视口操作不改工程、草稿、撤销历史或运行状态，不增加工作台命令。
+[坐标换算](../../experiments/radishflow-tauri/src/diagramView.ts)按 SVG 等比适配后的实际比例换算屏幕位移。100% 为完整样例的适配倍率，原型取 50% 至 300%，滚轮围绕指针连续缩放，按钮与键盘以视口中心缩放。空白拖动、空格配合拖动、中键、方向键和横向滚动只改变本地视口。拖动期间捕获指针，释放、取消或失焦后结束。视口操作不改工程、草稿、撤销历史或运行状态，不增加工作台命令。
 
-[输入法预编辑](../../apps/radishflow-tauri/src/draftComposition.ts)随当前规格字段存在。开始组字时撤销[队列](../../apps/radishflow-tauri/src/connection.ts)里尚未提交的回车，保留之前的草稿输入。组字期间不校验中间串，禁止切单位、放弃或应用。组字结束后合并本次输入事件，以按键释放或当前事件轮次结束为界，只把确认文本交给 Rust 更新草稿。Esc 取消或未确认就失焦，丢弃预编辑。关闭、切换字段或卸载时清理延迟处理。
+[输入法预编辑](../../experiments/radishflow-tauri/src/draftComposition.ts)随当前规格字段存在。开始组字时撤销[队列](../../experiments/radishflow-tauri/src/connection.ts)里尚未提交的回车，保留之前的草稿输入。组字期间不校验中间串，禁止切单位、放弃或应用。组字结束后合并本次输入事件，以按键释放或当前事件轮次结束为界，只把确认文本交给 Rust 更新草稿。Esc 取消或未确认就失焦，丢弃预编辑。关闭、切换字段或卸载时清理延迟处理。
 
 [普通实窗和离屏证据](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-流程图视口与中文组字)覆盖 02 的有效数值选词反例、04 的放大后定位与返回。系统简体拼音下第一次回车确认 `4e4 W`，第二次独立回车才应用 40 kW。鼠标拖动和滚轮已验 Chromium 离屏，普通窗口的定向事件未观察到位移，仍需原生复验。接下来按七步同条件对照，性能另测，保留 egui。
 

@@ -1,19 +1,23 @@
-//! CLI v4 increments. Ordering, historical actions, domain impact review and
+//! Shared plan execution. Ordering, base actions, domain impact review and
 //! resource authorization remain shared with existing automation consumers.
 
-use super::v3 as old;
-use super::v4::protocol::*;
+use super::{
+    flowsheet::{edit, equation},
+    project,
+    protocol::{self, plan::*, version},
+    results,
+};
 use crate::{
     StudioProjectOpen,
     flow_actions::{FlowAction, FlowEditAccess},
     modeling_actions::{MaterialConnectionTarget, MaterialPortTarget},
 };
-use old::{
+use protocol::{
     confirmation::Aliases,
-    protocol::{
+    references::{Bindings, Executions},
+    wire::{
         Code, Failure, FlowReceipt, Output, QueryReply, QueryValue, Response, Scope, Stage, Status,
     },
-    references::{Bindings, Executions},
 };
 use rf_ui::{
     AppState,
@@ -25,7 +29,7 @@ pub(super) fn invalid(message: impl Into<String>) -> Failure {
     Failure::new(Stage::Request, Code::InvalidRequest, message)
 }
 pub(super) fn domain(error: rf_types::RfError) -> Failure {
-    old::errors::blocked(
+    protocol::errors::blocked(
         json!({"code":error.context().diagnostic_code()}),
         error.to_string(),
     )
@@ -42,11 +46,11 @@ pub(super) fn query_file<P: PlanProtocol>(
     bytes: &[u8],
     response: &mut Response,
 ) -> Result<(), Failure> {
-    let request: QueryRequest = serde_json::from_slice(bytes).map_err(old::invalid_request)?;
+    let request: QueryRequest = serde_json::from_slice(bytes).map_err(protocol::invalid_request)?;
     debug_assert_eq!(request.schema_version, P::VERSION);
-    old::validate_ids(request.queries.iter().map(|q| q.id.as_str()))?;
+    protocol::validate_ids(request.queries.iter().map(|q| q.id.as_str()))?;
     let (opened, snapshot) =
-        old::load_project_version(&project_path(path, &request.project)?, P::VERSION)?;
+        project::load_project_version(&project_path(path, &request.project)?, P::VERSION)?;
     response.project = Some(snapshot);
     let refs = Bindings::default();
     let executions = Executions::default();
@@ -61,13 +65,14 @@ pub(super) fn execute_file<P: PlanProtocol>(
     bytes: &[u8],
     response: &mut Response,
 ) -> Result<(), Failure> {
-    let request: ExecuteRequest<P> = serde_json::from_slice(bytes).map_err(old::invalid_request)?;
+    let request: ExecuteRequest<P> =
+        serde_json::from_slice(bytes).map_err(protocol::invalid_request)?;
     debug_assert_eq!(request.schema_version, P::VERSION);
-    old::validate_ids(request.steps.iter().map(|s| s.id.as_str()))?;
-    old::validate_ids(request.queries.iter().map(|q| q.id.as_str()))?;
+    protocol::validate_ids(request.steps.iter().map(|s| s.id.as_str()))?;
+    protocol::validate_ids(request.queries.iter().map(|q| q.id.as_str()))?;
     // Validate the exact same resource vocabulary before reading any project or cache.
-    let validation = old::actions::ExecuteRequest {
-        schema_version: 3,
+    let validation = protocol::actions::ExecuteRequest {
+        schema_version: version::BASIC,
         project: request.project.clone(),
         expected_project: request.expected_project.clone(),
         flow_resources: request.flow_resources.clone(),
@@ -78,9 +83,9 @@ pub(super) fn execute_file<P: PlanProtocol>(
             .filter_map(|s| match &s.action {
                 Action::New(NewAction::RunFlow {
                     expected_revision, ..
-                }) => Some(old::actions::Step {
+                }) => Some(protocol::actions::Step {
                     id: s.id.clone(),
-                    action: old::actions::Action::RunFlow {
+                    action: protocol::actions::Action::RunFlow {
                         expected_revision: expected_revision.clone(),
                     },
                     confirmation: s.confirmation.clone(),
@@ -89,11 +94,11 @@ pub(super) fn execute_file<P: PlanProtocol>(
             })
             .collect(),
     };
-    if P::VERSION < super::v11::VERSION || validation.flow_resources.is_some() {
-        old::runs::validate_resources(&validation)?;
+    if P::VERSION < version::SINGLE_PHASE || validation.flow_resources.is_some() {
+        protocol::runs::validate_resources(&validation)?;
     }
     let (opened, snapshot) =
-        old::load_project_version(&project_path(path, &request.project)?, P::VERSION)?;
+        project::load_project_version(&project_path(path, &request.project)?, P::VERSION)?;
     let file_hash = snapshot.file_sha256.clone();
     let matches_id = request.expected_project.document_id == snapshot.document_id;
     let matches_hash = request.expected_project.file_sha256 == snapshot.file_sha256;
@@ -142,19 +147,19 @@ pub(super) fn execute_file<P: PlanProtocol>(
                 path,
             ),
             Action::Legacy(action) => {
-                let legacy = old::actions::Step {
+                let legacy = protocol::actions::Step {
                     id: step.id.clone(),
                     action: action.clone(),
                     confirmation: step.confirmation.clone(),
                 };
-                if old::runs::is_run(action) {
+                if protocol::runs::is_run(action) {
                     no_confirmation(step)?;
-                    if P::VERSION >= super::v11::VERSION
-                        && matches!(action, old::actions::Action::RunFlow { .. })
+                    if P::VERSION >= version::SINGLE_PHASE
+                        && matches!(action, protocol::actions::Action::RunFlow { .. })
                     {
                         return Err(invalid("run_flow requires expected_plan_revision"));
                     }
-                    old::runs::execute(
+                    protocol::runs::execute(
                         app,
                         &legacy,
                         refs,
@@ -169,10 +174,10 @@ pub(super) fn execute_file<P: PlanProtocol>(
                         .map(|s| json!({"id":s.id,"action":s.action}))
                         .collect();
                     let mut review = json!({"steps":prefix,"flow_plan":P::wire(app.workspace.flow_plan.current())?,"in_memory_required_project_schema_version":crate::project_save_version(app)});
-                    if P::VERSION >= 5 {
+                    if P::VERSION >= version::SIMULTANEOUS {
                         review["in_memory_required_capabilities"] = required_capabilities(app)?;
                     }
-                    old::execute::step_action_review(
+                    protocol::execute::step_action_review(
                         app,
                         &legacy,
                         refs,
@@ -204,7 +209,7 @@ fn required_version<P: PlanProtocol>(
 ) -> Result<(), Failure> {
     if let Some(project) = &mut response.project {
         project.in_memory_required_project_schema_version = Some(crate::project_save_version(app));
-        if P::VERSION >= 5 {
+        if P::VERSION >= version::SIMULTANEOUS {
             project.in_memory_required_capabilities = Some(required_capabilities(app)?);
         }
     }
@@ -250,7 +255,7 @@ fn new_action<P: PlanProtocol>(
     refs: &mut Bindings,
     executions: &mut Executions,
     plans: &mut BTreeMap<String, u64>,
-    resources: Option<&old::actions::FlowResources>,
+    resources: Option<&protocol::actions::FlowResources>,
     path: &Path,
 ) -> Result<(Value, Option<Failure>), Failure> {
     no_confirmation(step)?;
@@ -266,7 +271,7 @@ fn new_action<P: PlanProtocol>(
                 app.workspace.flow_plan.revision(),
                 plans,
             )?;
-            return super::v6::adoption::execute(
+            return equation::adoption::execute(
                 app,
                 refs,
                 executions,
@@ -331,7 +336,7 @@ fn new_action<P: PlanProtocol>(
             )?;
             // The selected protocol builds the result below. Avoid projecting a v3 result first.
             let mut run = if let Some(resources) = resources {
-                old::runs::execute_flow(
+                protocol::runs::execute_flow(
                     app,
                     &step.id,
                     executions,
@@ -340,14 +345,14 @@ fn new_action<P: PlanProtocol>(
                 )
             } else {
                 let reply = crate::StudioAppFacade::new().run_workspace_project_model(app);
-                let (mut receipt, error) = old::runs::reply_value(reply, &step.id, executions);
+                let (mut receipt, error) = protocol::runs::reply_value(reply, &step.id, executions);
                 receipt["diagnostic"] = app
                     .workspace
                     .flow_result()
                     .diagnostic()
-                    .map(old::results::flow_diagnostic)
+                    .map(results::flow_diagnostic)
                     .unwrap_or(Value::Null);
-                old::runs::RunStep { receipt, error }
+                protocol::runs::RunStep { receipt, error }
             };
             run.receipt["plan_revision"] = json!(app.workspace.flow_plan.revision());
             run.receipt["result"] = P::flow(app, executions)?;
@@ -390,7 +395,7 @@ fn new_action<P: PlanProtocol>(
             sink,
             stream,
         } => {
-            let port = |p: &old::actions::Port| -> Result<MaterialPortTarget, Failure> {
+            let port = |p: &protocol::actions::Port| -> Result<MaterialPortTarget, Failure> {
                 Ok(MaterialPortTarget {
                     unit_id: refs.resolve(&p.unit, Output::Unit)?.into(),
                     port: p.port.clone(),
@@ -406,7 +411,7 @@ fn new_action<P: PlanProtocol>(
             )
         }
     };
-    let reply = old::flow::apply(app, refs, expected, action)?;
+    let reply = edit::apply(app, refs, expected, action)?;
     refs.0.insert(step.id.clone(), reply.outputs.clone());
     let mut receipt = reply.receipt;
     receipt["outputs"] = json!(reply.outputs);
@@ -485,10 +490,10 @@ fn queries<P: PlanProtocol>(
                 QueryKind::Plan(PlanQuery::Actions { .. }) => {
                     let project_model = app.workspace.flow_plan.current().project_model_method().is_some();
                     let mut actions=json!([{"kind":"configure_flow_plan","expected_plan_revision":true,"requires_resources":false},{"kind":"run_flow","expected_revision":true,"expected_plan_revision":true,"requires_resources":!project_model}]);
-                    if P::VERSION>=6 {actions.as_array_mut().expect("array").push(json!({"kind":"adopt_eo_split_fraction","expected_revision":true,"expected_plan_revision":true,"requires_current_request_execution":true,"caller_value":false}));}
+                    if P::VERSION >= version::EQUATION {actions.as_array_mut().expect("array").push(json!({"kind":"adopt_eo_split_fraction","expected_revision":true,"expected_plan_revision":true,"requires_current_request_execution":true,"caller_value":false}));}
                     Ok(actions)
                 },
-                QueryKind::Legacy(old::protocol::QueryKind::Results { scope: Scope::Flow }) => {
+                QueryKind::Legacy(protocol::wire::QueryKind::Results { scope: Scope::Flow }) => {
                     if let Some(receipt) = flow_receipt.get_or_init(|| {
                         qualified_v4_flow_receipt(app, executions, steps, response)
                     }) {
@@ -501,8 +506,8 @@ fn queries<P: PlanProtocol>(
                     }
                     P::flow(app, executions)
                 }
-                QueryKind::Legacy(old::protocol::QueryKind::Actions { scope }) => {
-                    old::query::editable(app, &old::protocol::QueryKind::Actions { scope: scope.clone() }, refs, executions).map(|mut value| {
+                QueryKind::Legacy(protocol::wire::QueryKind::Actions { scope }) => {
+                    protocol::query::editable(app, &protocol::wire::QueryKind::Actions { scope: scope.clone() }, refs, executions).map(|mut value| {
                     if matches!(scope, Scope::Project | Scope::Flow) && let Some(actions) = value.as_array_mut() {
                         actions.push(json!({"kind":"connect_exact","execution":"inline","modifies_inputs":true,"undoable":true,"callable":true}));
                         for action in actions.iter_mut() {
@@ -513,19 +518,19 @@ fn queries<P: PlanProtocol>(
                             }
                         }
                     }
-                    if P::VERSION >= 6 && matches!(scope,Scope::Project|Scope::Flow) {
+                    if P::VERSION >= version::EQUATION && matches!(scope,Scope::Project|Scope::Flow) {
                         value.as_array_mut().expect("actions array").push(json!({"kind":"adopt_eo_split_fraction","execution":"inline","modifies_inputs":true,"undoable":true,"callable":true,"expected_revision":true,"expected_plan_revision":true,"requires_current_request_execution":true,"caller_value":false}));
                     }
                     value
                     })
                 }
-                QueryKind::Legacy(kind) => old::query::editable(app, kind, refs, executions),
+                QueryKind::Legacy(kind) => protocol::query::editable(app, kind, refs, executions),
             },
             StudioProjectOpen::ReadOnly(project) => Ok(
                 json!({"read_only":true,"document_id":project.metadata().document_id.as_str(),"project_schema_version":project.schema_version(),"reasons":project.reason_summary()}),
             ),
         };
-        old::query::push_reply(&query.id, result, response);
+        protocol::query::push_reply(&query.id, result, response);
     }
 }
 
@@ -561,7 +566,7 @@ pub(super) fn validate_saved_flow_run(
 ) -> Result<(), Failure> {
     let workspace = &app.workspace;
     refs.revision(
-        &old::actions::RevisionRef::Number(expected_revision),
+        &protocol::actions::RevisionRef::Number(expected_revision),
         Output::Document,
         workspace.document.metadata.document_id.as_str(),
         workspace.document.revision,
@@ -578,7 +583,7 @@ pub(super) fn validate_saved_flow_run(
         .flow_plan
         .current()
         .validate_for(&workspace.document.flowsheet)
-        .map_err(|error| old::errors::blocked(plan_diagnostic(&error), error.to_string()))
+        .map_err(|error| protocol::errors::blocked(plan_diagnostic(&error), error.to_string()))
 }
 
 pub(super) fn plan_diagnostic(error: &rf_types::RfError) -> Value {
@@ -605,7 +610,9 @@ fn v4_partitioned_failure_cannot_borrow_an_unrelated_run_receipt() {
     let steps = [Step::<Plan> {
         id: "limit".into(),
         action: Action::New(NewAction::RunFlow {
-            expected_revision: old::actions::RevisionRef::Number(app.workspace.document.revision),
+            expected_revision: protocol::actions::RevisionRef::Number(
+                app.workspace.document.revision,
+            ),
             expected_plan_revision: PlanRevision::Number(app.workspace.flow_plan.revision()),
         }),
         confirmation: None,

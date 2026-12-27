@@ -38,7 +38,7 @@ maintenance: living
 | [正式计划](../../../crates/rf-ui/src/flow_plan.rs)、[存储 DTO](../../../crates/rf-store/src/project_v4/plan.rs) | 三种方法，shape 与图就绪分层、独立计划历史、ID 保留 | 新增独立 EO 配置；规格与数值配置属于计划，Jacobian / 匹配 / 执行索引不进工程对象 |
 | [运行资格](../../../crates/rf-ui/src/flow_run.rs)、[运行 bridge](../../../apps/radishflow-studio/src/solver_bridge/execution.rs) | 已有冻结输入＋计划、Ready 复验、单 worker、取消 / join | 增加 EO 载荷与检查点，复用所有权和双资格，不另起执行服务 |
 | [结果](../../../crates/rf-ui/src/flow_results.rs)、[计划动作](../../../apps/radishflow-studio/src/flow_plan_actions.rs) | 当前结果没有 EO / 释放参数含义，也没有反算候选采纳事务 | 新增 EO 结果、规格证据与正式采纳动作；不能把候选直接写回参数或伪装旧 steps |
-| [v4 reader](../../../crates/rf-store/src/project_v4/mod.rs)、[CLI v5](../../../apps/radishflow-studio/src/headless/v5/mod.rs) | parser 最新支持 Simultaneous；v5 严格词汇已包含三种方法 | 固定旧消费者能力范围；提案为工程 v4 新能力＋独立 CLI v6，旧协议不随共享 parser 扩展 |
+| [v4 reader](../../../crates/rf-store/src/project_v4/mod.rs)、[CLI v5](../../../apps/radishflow-studio/src/headless/flowsheet/simultaneous/mod.rs) | parser 最新支持 Simultaneous；v5 严格词汇已包含三种方法 | 固定旧消费者能力范围；提案为工程 v4 新能力＋独立 CLI v6，旧协议不随共享 parser 扩展 |
 
 ## D01：物理范围、正向与反算案例
 

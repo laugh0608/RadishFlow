@@ -142,7 +142,7 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 [StableVariableReads](../../../crates/rf-ui/src/variable_browser/stable_reference.rs)只借用当前工作区。每条引用先检查身份，再按单元或流股 ID 复用该对象的正式标量。输入和结果分开查找。同一 ID 的旧引用、跨工程引用以及缺字段的错误各自返回，不污染其余行。
 
 - [Studio 关注清单](watch-list.md#列表与详情的读取)按本次绘制的可见范围和选中项取值。详情与列表共用行，动作执行时重新核对工作区。
-- [CLI v8](../../../apps/radishflow-studio/src/headless/v8.rs)每个请求独立读取。整份工程保护仍先于引用解析，逐项回执保持请求顺序。转换为只读回执时复制所需字段并移除写入动作。
+- [CLI v8](../../../apps/radishflow-studio/src/headless/project/variables.rs)每个请求独立读取。整份工程保护仍先于引用解析，逐项回执保持请求顺序。转换为只读回执时复制所需字段并移除写入动作。
 - [字段对照](../../../crates/rf-ui/src/variable_browser/tests.rs)覆盖完整目录、单字段和标量子集。[交错关注行](../../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/watch_list/tests.rs)覆盖两个流股的输入和结果，穿插旧身份与非法引用。草稿不改变正式读数，提交后过期结果保留来源，撤下数值与复制资格。
 
 ### 普通目录的可见字段读取
@@ -177,20 +177,20 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 
 ### CLI v3 当前结果查询
 
-[流程结果入口](../../../apps/radishflow-studio/src/headless/v3/results.rs)先检查工作区结果资格。只有 `current` 生成 `fields`。运行回执记录执行时的结果，后续查询按查询时的正式输入判断。过期、失败和缺失都不返回字段数组。
+[流程结果入口](../../../apps/radishflow-studio/src/headless/results/mod.rs)先检查工作区结果资格。只有 `current` 生成 `fields`。运行回执记录执行时的结果，后续查询按查询时的正式输入判断。过期、失败和缺失都不返回字段数组。
 
 - [应用层](../../../crates/rf-app/src/stream_query.rs)按文档的流股顺序访问结果，沿用同一套组分、相态、缺项及来源处理。快照的记录顺序不决定输出顺序。额外记录不生成对象，重复 ID 取首条。
 - [变量浏览器](../../../crates/rf-ui/src/variable_browser/variables.rs)按本次查询规模选择快照查找方式。当前只有流股产生结果字段，因此跳过单元、名称和模板输入。与单对象读取共用字段描述、数值约束与状态。以后新增单元结果时须同步扩展遍历和[全量搜索对照](../../../crates/rf-ui/src/variable_browser/tests.rs)。
-- CLI 逐项调用 [`flow_field`](../../../apps/radishflow-studio/src/headless/v3/query.rs)，无效值仍隐藏。生成的 JSON 字段数组直接移入回执。[旧版 `inspect`](../../../apps/radishflow-studio/src/headless/mod.rs)继续用完整搜索返回输入和结果。
+- CLI 逐项调用 [`flow_field`](../../../apps/radishflow-studio/src/headless/protocol/query.rs)，无效值仍隐藏。生成的 JSON 字段数组直接移入回执。[旧版 `inspect`](../../../apps/radishflow-studio/src/headless/mod.rs)继续用完整搜索返回输入和结果。
 - [进程测试](../../../apps/radishflow-studio/tests/headless_cli/v3.rs)对照公开示例四条流股的逐对象字段、运行回执和查询。求解后修改闪蒸温度，原回执不变，查询保留原来源并撤下字段。[本机测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v3-当前结果查询)单独记录字段构造、回执组装及编码，未设置时限。
 
 ### CLI v3 运行回执复用
 
 `execute` 中的 `run_flow` 已输出完整结果，步骤后的同一份 `results / flow` 查询可以读取该回执。复用范围只在本次 v3 请求内。
 
-1. [执行入口](../../../apps/radishflow-studio/src/headless/v3/execute.rs)完成全部已执行步骤后，首次遇到流程结果查询时检查工作区资格。只对 `Current` 且有执行证据的结果，用实际运行 ID 找到本次请求内的 `run_flow` 步骤。[执行器](../../../apps/radishflow-studio/src/headless/engine.rs)按顺序发布已尝试步骤的回执，遇到失败即停止。不能按修订号推断来源，同一修订可多次求解。
-2. [响应](../../../apps/radishflow-studio/src/headless/v3/protocol.rs)持有不可变步骤回执。后续只读查询共享已核对的回执，序列化时只读取其中的 `result`。每个查询仍有各自的 ID、位置和完整输出。普通查询保持原路径，单项报错不阻止后续成功项。
-3. 过期、失败、缺失或无法绑定本次执行时，按[工作区现状](../../../apps/radishflow-studio/src/headless/v3/results.rs)生成查询结果，早先步骤的回执保持原样。独立 `query` 与设备结果不复用流程回执。v4 另验计划资格与版本能力。
+1. [执行入口](../../../apps/radishflow-studio/src/headless/protocol/execute.rs)完成全部已执行步骤后，首次遇到流程结果查询时检查工作区资格。只对 `Current` 且有执行证据的结果，用实际运行 ID 找到本次请求内的 `run_flow` 步骤。[执行器](../../../apps/radishflow-studio/src/headless/engine.rs)按顺序发布已尝试步骤的回执，遇到失败即停止。不能按修订号推断来源，同一修订可多次求解。
+2. [响应](../../../apps/radishflow-studio/src/headless/protocol/wire.rs)持有不可变步骤回执。后续只读查询共享已核对的回执，序列化时只读取其中的 `result`。每个查询仍有各自的 ID、位置和完整输出。普通查询保持原路径，单项报错不阻止后续成功项。
+3. 过期、失败、缺失或无法绑定本次执行时，按[工作区现状](../../../apps/radishflow-studio/src/headless/results/mod.rs)生成查询结果，早先步骤的回执保持原样。独立 `query` 与设备结果不复用流程回执。v4 另验计划资格与版本能力。
 
 [本机进程测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v3-运行回执复用)覆盖 0、1、4 次附加查询。共享减少内存中的重复字段，输出字节数不变。[进程回归](../../../apps/radishflow-studio/tests/headless_cli/v3.rs)覆盖同修订复算、运行后改输入、复算成功和失败、混合查询与错误顺序。
 
@@ -199,8 +199,8 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 [计划执行入口](../../../apps/radishflow-studio/src/headless/planned.rs)处理 `run_flow` 时，只构造当前协议需要的步骤结果。v4–v7、v10–v12 和 v16 共用这个入口，各自决定返回的字段及支持的能力。
 
 - 请求级资源、工程身份和只读检查保持原顺序。进入运行步骤后，先检查计划修订，再核对已应用计划与资源是否匹配，随后解析文档修订或前序步骤引用。通过这些检查后才读取物性缓存。
-- 使用物性包时直接调用 [`execute_flow`](../../../apps/radishflow-studio/src/headless/v3/runs.rs)取得运行身份、接收结果和诊断。使用工程自带物性时继续走本地模型。由当前协议的 `P::flow` 一次生成步骤的 `result`，不再先构造一份 v3 结果再覆盖。
-- [v4 结果](../../../apps/radishflow-studio/src/headless/v4/results.rs)继续区分无回路与分块回流，保留实际计划、流股、块报告和求解成本。失败证据仍在 `diagnostic_evidence`。运行后改计划，原回执保留执行时的结果，后续查询重新判断资格。
+- 使用物性包时直接调用 [`execute_flow`](../../../apps/radishflow-studio/src/headless/protocol/runs.rs)取得运行身份、接收结果和诊断。使用工程自带物性时继续走本地模型。由当前协议的 `P::flow` 一次生成步骤的 `result`，不再先构造一份 v3 结果再覆盖。
+- [v4 结果](../../../apps/radishflow-studio/src/headless/flowsheet/sequential/results.rs)继续区分无回路与分块回流，保留实际计划、流股、块报告和求解成本。失败证据仍在 `diagnostic_evidence`。运行后改计划，原回执保留执行时的结果，后续查询重新判断资格。
 - [步骤构造对照](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v4-运行回执)分别核对执行次数、字段构造次数、输出和内存。
 
 ### CLI v4 请求内结果复用
@@ -208,18 +208,18 @@ macOS 真实 CLI 进程验收通过，另以 VB2 实窗保存的 r3 文件字节
 一次 `execute` 的所有步骤结束后，工作区和已发布回执在查询期间保持不变。[查询入口](../../../apps/radishflow-studio/src/headless/planned.rs)在首次遇到 `results / flow` 时判断一次能否共享，后续同类查询沿用这个判断。
 
 1. 仅对 CLI v4 的无回路与固定温压分块计划启用。[工作区](../../../crates/rf-ui/src/result_query.rs)先按会话、输入、计划代次和快照判断 `Current`，再核对计划与结果类型。改回相同配置也须重新运行。
-2. 从来源取实际运行 ID，通过本次请求的执行记录定位 `run_flow` 步骤，按已发布顺序借用[不可变回执](../../../apps/radishflow-studio/src/headless/v3/protocol.rs)。同修订复算后取新运行。后续步骤若在启动前因修订冲突被拒，查询仍可读取原来合格的结果。
+2. 从来源取实际运行 ID，通过本次请求的执行记录定位 `run_flow` 步骤，按已发布顺序借用[不可变回执](../../../apps/radishflow-studio/src/headless/protocol/wire.rs)。同修订复算后取新运行。后续步骤若在启动前因修订冲突被拒，查询仍可读取原来合格的结果。
 3. 对固定温压分块计划的 `Failed`，工作区须持有当前分块失败证据。本次实际运行 ID 对应的 `run_flow` 还须与终止执行的 `step / run_failed` 指向同一步，才可复用该步的失败结果。只返回当次诊断与证据。早先的成功回执和已完成的块都不能提供正式字段。
 4. 资格不符或找不到回执时，调用本版结果查询。无回路失败、启动失败、物性包过期未进入求解、过期结果及缺失结果都走这条路径。独立 `query`、计划、动作、设备及其他计划协议沿用各自的查询路径。
 
-每个查询仍按请求顺序输出完整的 `value` 或错误，首个错误决定外层状态。分块结果与运行回执的流股、块、成本及实测耗时逐项相同。见[序列化前检查](../../../apps/radishflow-studio/src/headless/v3/v4_tests.rs)、[真实进程回归](../../../apps/radishflow-studio/tests/headless_cli/v4.rs)和[完整请求测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v4-请求内结果复用)。
+每个查询仍按请求顺序输出完整的 `value` 或错误，首个错误决定外层状态。分块结果与运行回执的流股、块、成本及实测耗时逐项相同。见[序列化前检查](../../../apps/radishflow-studio/src/headless/tests/sequential.rs)、[真实进程回归](../../../apps/radishflow-studio/tests/headless_cli/v4.rs)和[完整请求测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v4-请求内结果复用)。
 
 ### CLI v4 编码与写出
 
 同一结果即使只在内存中构造一次，每条查询仍要输出完整字段。原先在写入前将全部 JSON 编码到一个字节数组，追加查询时这份数组继续增长。[分段测量](../../devlogs/2026-12/2026-W51.md#2026-12-19-cli-v4-编码与写出)确认大工程的峰值内存随输出量上升。
 
-- [v4 执行入口](../../../apps/radishflow-studio/src/headless/v3/mod.rs)在全部步骤及查询结束后，用 64 KiB 的 `BufWriter` 写出单份格式化 JSON，末尾追加一个 LF 并刷新。仅限制编码时的额外缓冲，响应对象、完整输出长度和单次底层写入大小不受此值限制。
-- 写入失败立即停止，丢弃未写完的缓冲，防止析构时再次写入。序列化、写入或刷新失败都向 stderr 报错并退出 5。消费者须检查退出码，不能采信部分响应。[短写与失败回归](../../../apps/radishflow-studio/src/headless/v3/v4_tests.rs)覆盖中途断开、末尾换行失败和刷新失败。
+- [v4 执行入口](../../../apps/radishflow-studio/src/headless/protocol/mod.rs)在全部步骤及查询结束后，用 64 KiB 的 `BufWriter` 写出单份格式化 JSON，末尾追加一个 LF 并刷新。仅限制编码时的额外缓冲，响应对象、完整输出长度和单次底层写入大小不受此值限制。
+- 写入失败立即停止，丢弃未写完的缓冲，防止析构时再次写入。序列化、写入或刷新失败都向 stderr 报错并退出 5。消费者须检查退出码，不能采信部分响应。[短写与失败回归](../../../apps/radishflow-studio/src/headless/tests/sequential.rs)覆盖中途断开、末尾换行失败和刷新失败。
 - 只调整 CLI v4 的 `execute`。独立 `query` 和其他协议保持原路径。保留步骤与查询各自的编码，未引入持久缓存或多条事件输出。
 
 ### CLI v4 重复编码评估

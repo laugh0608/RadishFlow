@@ -141,7 +141,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 2. 从 [`read_studio_project_for_review`](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 读取候选。版本探测失败、正文错误和整份只读分别处理。只读审阅有独立分支，普通只读视图分离后台任务，H3 流程审阅另有处理。两者都不走可编辑宿主替换。
 3. 可编辑候选必须成功构造 `StudioGuiPlatformHost` 并装载手动视口。正文或布局失败只更新相应提示与日志，保留当前工程、历史、草稿、快照、后台任务与最近列表。布局文件缺失和已有文件损坏分别处理。
 4. [`replace_background_host`](../../apps/radishflow-studio/src/studio_gui_shell/background_run.rs) 分离旧任务、换入宿主、清理导航、挂回共享所有者。再刷新检查与界面，更新最近项目。任务运行号、工程修订、成功快照序号分别计数。[回执接收](#哪些变化影响确认和回执)只结算一次。
-5. CLI 每次请求单独装配。[同一份字节](../../apps/radishflow-studio/src/headless/project_file.rs)用于摘要、版本探测和解析。[版本化入口](../../apps/radishflow-studio/src/headless/v3/mod.rs)按协议限制工程版本、计划能力和对象身份。CLI v4 只接受对应的 Sequential 范围，桌面审阅支持更宽的计划与设备能力。共享装载不能放宽旧协议，CLI 不读取桌面偏好或布局，不提交文件。
+5. CLI 逐请求装配。[同一份字节](../../apps/radishflow-studio/src/headless/project/file.rs)用于摘要、版本探测和解析。[版本化入口](../../apps/radishflow-studio/src/headless/project/mod.rs)按协议限定版本、计划和对象身份。CLI v4 只接受对应的 Sequential 范围，桌面审阅支持更宽的计划与设备能力。共享装载不能放宽旧协议，CLI 不读取桌面偏好或布局，不提交文件。
 
 ## 双进料重开回归清单
 
@@ -180,7 +180,7 @@ cargo test --locked --offline -p radishflow-studio --test headless_cli shared_fl
 | 文档 | [rf-app](../../crates/rf-app/src/lib.rs) 定义 `DocumentId`、`DocumentMetadata`、`FlowsheetDocument` 和 `DateTimeUtc`（`SystemTime`）。[rf-ui](../../crates/rf-ui/src/lib.rs) 直接重导出相同类型，工作区只持有一份可写文档 |
 | 新建与重开 | [空白工程](../../apps/radishflow-studio/src/bootstrap/seed.rs)用 `new` 从 r0 开始，初始时间相同。可编辑 v1–v4 由 [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) 将解码后的流程、全部元数据与磁盘修订一次交给 `from_revision`。文档元数据版本和工程文件版本分别保留，装载不生成命令或编辑时间 |
 | 正式修改 | [工作区](../../crates/rf-ui/src/state.rs)现经 [`DocumentSessionMut`](../../crates/rf-app/src/document_session.rs)完成[提交](#文档提交边界)与[回放](#文档历史回放)。变更时推进一次修订、更新 `updated_at` 并撤销旧输入资格，保留文档身份和创建时间 |
-| 依赖 | Studio 与 `rf-ui` 直接依赖 `rf-app`，后者只直接依赖 `rf-model`。文件解码在 `rf-store`，版本与能力判定、[只读查询](../../apps/radishflow-studio/src/headless/v3/query.rs)、设备及 H3 路径未迁移 |
+| 依赖 | Studio 与 `rf-ui` 直接依赖 `rf-app`，后者只直接依赖 `rf-model`。文件解码在 `rf-store`，版本与能力判定、[只读查询](../../apps/radishflow-studio/src/headless/protocol/query.rs)、设备及 H3 路径未迁移 |
 | 首批保留 | 当时只迁文档构造与修订。后续迁移见[进展与待办](#接下来的事项)。选路、布局、最近项目、弹窗、面板和焦点仍由壳处理 |
 
 [文档测试](../../crates/rf-app/tests/document.rs)覆盖新建、恢复、替换。[装载回归](../../apps/radishflow-studio/src/document_lifecycle_driver/presentation_tests.rs)用创建与更新时间不同的 v2 工程验证旧导出路径、已存修订、历史、脏状态及文件字节。在仓库根目录执行下列命令，再跑[重开清单](#双进料重开回归清单)和全仓检查。
@@ -368,7 +368,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 | 位置 | 现行行为 | 共享运行要保留的边界 |
 | --- | --- | --- |
-| [CLI v17](../../apps/radishflow-studio/src/headless/v17.rs) | `load_pr76_project` 按 `FlowPlanSupport::Pr76` 读 v4。执行前核对文档 ID 和工程原始字节 SHA-256。每次按请求重读清单和数据，工程文件未固定包指纹 | 工程修订与物性包身份分开核对。CLI 保留路径解析、请求校验、退出码和 JSON，只读磁盘。不同请求不共享计算结果 |
+| [CLI v17](../../apps/radishflow-studio/src/headless/flowsheet/pr76.rs) | `load_pr76_project` 按 `FlowPlanSupport::Pr76` 读 v4。执行前核对文档 ID 和工程原始字节 SHA-256。每次重读清单和数据，工程文件未固定包指纹 | 工程修订与物性包身份分开核对。CLI 保留路径解析、请求校验、退出码和 JSON，只读磁盘。不同请求不共享计算结果 |
 | [工作区打开](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs) | `open_studio_project_for_editing` 返回编辑用工程和对应原文字节摘要。与 `read_studio_project_for_editing` 一样，在原只读判断后用同一份 v4 原文检查计划、单元和往返一致性，支持无回路 Feed、Heater、Valve 与 Flash Drum | 仅可无损回写才进入编辑。重开不自动计算，回流和未知能力继续只读。保存准备另查目标方法与文件指纹 |
 | [只读复算与旧入口](../../apps/radishflow-studio/src/document_lifecycle_driver.rs) | `read_studio_project_for_review` 声明 `MixedSerialRecycle`。[存储层](../../crates/rf-store/src/project_v4/mod.rs)发现不支持 `radishflow.pr76-steady-state / 1`，返回原文与只读原因 | 保留旧消费者的只读保护。即使显式允许读取 PR76，旧桌面的[计划转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)仍以 `studio.flow_plan.pr76_unsupported_in_legacy_ui` 拒绝。单独提高读取能力无法运行 |
 | 计划与物性 | [Studio 共享入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)将无回路或单撕裂回流计划转换为 `Pr76FlowPlan`。用[本地上下文](../../crates/rf-property-package/src/pr76.rs)检查焓模型，调用[受控执行](../../crates/rf-solver/src/pr76_execution.rs) | 执行只用冻结输入，返回求解结果或带原始诊断的失败。宿主负责文件、进度和取消。CLI 使用 `UncontrolledSolve` |
