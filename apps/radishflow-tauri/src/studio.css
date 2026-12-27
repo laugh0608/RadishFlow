@@ -40,8 +40,8 @@ button.primary { background: var(--green); color: white; border-color: var(--gre
 button.primary:hover:enabled { background: #086451 }
 button:disabled { opacity: .55; cursor: default }
 :focus-visible { outline: 3px solid #45aeec; outline-offset: 2px }
-fieldset { display: grid; grid-template-columns: minmax(0,1fr) clamp(302px,25vw,360px); border: 0; padding: 0 }
-fieldset, main, .canvas, aside { min-width: 0; min-height: 0 }
+.workspace { display: grid; grid-template-columns: minmax(0,1fr) clamp(302px,25vw,360px); border: 0; padding: 0 }
+.workspace, fieldset, main, .canvas, aside { min-width: 0; min-height: 0 }
 main { display: flex; flex-direction: column }
 .toolbar { flex: 0 0 54px; gap: 16px }
 .toolbar button { padding: 5px 10px; height: 31px; font-size: 13px }

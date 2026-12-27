@@ -69,18 +69,18 @@ pub fn choose(window: &WebviewWindow, dir: &Path, ticket: Picker) {
     let host = window.state::<Host>();
     let tx = host.tx.clone();
     let root = dir.to_owned();
-    let finish = move |result| {
+    let finish = move |files| {
+        let result = sample::from_dialog(&root, files);
         if tx.send(Message::Picked(ticket, result)).is_err() {
             eprintln!("selection returned after shutdown");
         }
     };
     #[cfg(all(feature = "native-smoke", debug_assertions))]
     if host.smoke {
-        let paths = vec![
-            dir.join("full-payload.json"),
-            dir.join("full-manifest.json"),
-        ];
-        finish(sample::selection(dir, paths).map(Some));
+        finish(Some(vec![
+            dir.join("full-payload.json").into(),
+            dir.join("full-manifest.json").into(),
+        ]));
         return;
     }
     window
@@ -90,20 +90,7 @@ pub fn choose(window: &WebviewWindow, dir: &Path, ticket: Picker) {
         .set_title("同时选择 full-manifest.json 与 full-payload.json")
         .set_directory(dir)
         .add_filter("JSON", &["json"])
-        .pick_files(move |files| {
-            finish(
-                files
-                    .map(|files| {
-                        let paths = files
-                            .into_iter()
-                            .map(|f| f.into_path())
-                            .collect::<Result<Vec<_>, _>>()
-                            .map_err(|_| "仅限本地样例文件。")?;
-                        sample::selection(&root, paths)
-                    })
-                    .transpose(),
-            );
-        });
+        .pick_files(finish);
 }
 
 fn page_event(window: WebviewWindow, event: PageLoadEvent) -> tauri::Result<()> {
@@ -136,11 +123,55 @@ fn local_page(url: &tauri::Url) -> bool {
     )
 }
 
+// On macOS the predefined Quit item invokes AppKit terminate: directly.
+// A regular menu action goes through Tauri's preventable ExitRequested instead.
+#[cfg(target_os = "macos")]
+fn install_quit(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem};
+    const QUIT: &str = "quit-workbench";
+    builder
+        .menu(|app| {
+            let menu = Menu::default(app)?;
+            let top = menu.items()?;
+            let application = top
+                .first()
+                .and_then(MenuItemKind::as_submenu)
+                .ok_or_else(|| std::io::Error::other("missing macOS application menu"))?;
+            let items = application.items()?;
+            let quit = items
+                .last()
+                .and_then(MenuItemKind::as_predefined_menuitem)
+                .ok_or_else(|| std::io::Error::other("missing macOS Quit item"))?;
+            // Fail closed on changes to Tauri's default menu. Never leave two
+            // handlers competing for the same shortcut.
+            if quit.text()? != PredefinedMenuItem::quit(app, None)?.text()? {
+                return Err(std::io::Error::other("unexpected macOS application menu").into());
+            }
+            application.remove(quit)?;
+            application.append(&MenuItem::with_id(
+                app,
+                QUIT,
+                "退出 RadishFlow",
+                true,
+                Some("CmdOrCtrl+Q"),
+            )?)?;
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == QUIT {
+                app.exit(0);
+            }
+        })
+}
+
 pub fn run() {
     let smoke = cfg!(all(feature = "native-smoke", debug_assertions))
         && std::env::var("RADISHFLOW_NATIVE_SMOKE").as_deref() == Ok("1");
     let (tx, rx) = mpsc::channel();
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = install_quit(builder);
+    let app = builder
         .manage(Host {
             tx,
             page: AtomicU64::new(0),

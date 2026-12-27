@@ -1,0 +1,61 @@
+.inspector h2 button { font-size: 13px; padding: 4px 10px }
+.devices, .input-row, .unit-switch { display: flex; align-items: center }
+.devices { margin: 0 18px 17px; background: #eff4f5; border-radius: 8px; padding: 3px }
+.devices button {
+  flex: 1;
+  padding: 6px 0;
+  font-size: 13px;
+  background: transparent;
+  border-color: transparent;
+}
+.devices [aria-pressed=true] {
+  background: white;
+  border-color: #d8e5e5;
+  box-shadow: 0 1px 3px #285b6010;
+  color: var(--green);
+  font-weight: 650;
+}
+.devices i { background: #d58124; height: 6px; width: 6px }
+.spec .row { justify-content: space-between }
+.spec label { font-weight: 600 }
+.spec .changed { color: #975313 }
+.spec button { margin-top: 0; height: 35px; font-size: 13px }
+.input-row { gap: 9px; margin: 10px 0 7px }
+.input-row input {
+  flex: 1;
+  min-width: 0;
+  color: #17333f;
+  border: 1px solid #b9cbce;
+  border-radius: 7px;
+  font: 550 17px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 6px 10px;
+  font-variant-numeric: tabular-nums;
+}
+.input-row input:focus { border-color: var(--green); outline: 3px solid #10ad8b27 }
+.input-row input[aria-invalid=true] { border-color: #cc6440; outline-color: #cc64402e }
+.input-row b { width: 38px; font-weight: 550 }
+.unit-switch { padding: 2px; border: 1px solid var(--line); border-radius: 7px }
+.unit-switch button { width: 41px; height: 33px; border: 0 }
+.unit-switch [aria-pressed=true] { background: var(--mint); color: var(--green); font-weight: 700 }
+#draft-help { margin-bottom: 14px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+#draft-help.invalid { color: #973715 }
+.readings td, .readings th { padding-block: 6px }
+.readings td:nth-child(2), .readings th:nth-child(2) { text-align: right }
+.readings small { display: block; margin-top: 11px }
+[data-stream=s-vap] td:first-child { color: #096aad }
+[data-stream=s-liq] td:first-child { color: var(--green) }
+.toolbar [aria-pressed=true] { color: var(--green); border-color: #80b8ac; background: var(--mint) }
+.toolbar fieldset { display: flex; gap: 9px; padding: 0; border: none }
+@media (max-height: 715px) {
+  .inspector h2 { height: 44px }
+  .devices { margin-bottom: 10px }
+  .readings td, .readings th { padding-block: 4px }
+  .readings table { margin-top: 6px }
+}
+@media (max-width: 1120px) {
+  .toolbar { gap: 9px; padding-inline: 14px }
+  .toolbar small { display: none }
+}
+/* The SVG draws its own dashed keyboard-focus outline. */
+.process-diagram [data-field]:focus { outline: none }
+[role=alert] button { display: inline-flex; margin-left: 10px; padding: 2px 8px; font-size: 13px }

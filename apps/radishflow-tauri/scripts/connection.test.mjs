@@ -61,3 +61,62 @@ test('a gap hides the frame until a new snapshot from this view arrives', async 
   assert.equal(connection.current().pending, false)
   assert.equal(calls.length, 3)
 })
+
+async function editor(t, name) {
+  const { connection, calls } = await page(t, name)
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  let sequence = 0
+  function receipt(text, options = {}) {
+    const { enter = true, outcome = 'accepted', requestId = calls.at(-1).request?.requestId ?? '1' } = options
+    const reply = snapshot(++sequence, requestId)
+    reply.outcome = outcome
+    reply.data.value.controls = { canOpen: false, canEdit: true }
+    reply.data.value.drafts = [{
+      field: 'heaterDuty', draftId: 'draft-' + sequence, submissionId: 'apply-' + sequence,
+      unit: 'kW', text, canEdit: true, canDutyEnter: enter,
+    }]
+    replies.onmessage(reply)
+  }
+  receipt('35')
+  return { connection, calls, receipt }
+}
+
+test('fast input keeps the latest text and Enter waits for its actual submission ID', async t => {
+  const { connection, calls, receipt } = await editor(t, 'fast')
+  connection.edit('heaterDuty', '4')
+  connection.edit('heaterDuty', '40')
+  connection.edit('heaterDuty', '40.0', true)
+  assert.equal(calls.length, 2)
+  assert.equal(connection.current().typing.text, '40.0')
+  receipt('35', { requestId: null })
+  assert.equal(calls.length, 2)
+  receipt('4')
+  assert.deepEqual(calls[2].request.action, {
+    command: 'update_draft', payload: { field: 'heaterDuty', draftId: 'draft-3', text: '40.0' },
+  })
+  receipt('40.0')
+  assert.deepEqual(calls[3].request.action, {
+    command: 'apply_draft', payload: { intent: 'dutyEnter', submissionId: 'apply-4' },
+  })
+  receipt('40.0', { enter: false })
+  assert.equal(connection.current().pending, false)
+  assert.equal(connection.current().typing, undefined)
+})
+
+test('a rejection, newer edit, or lost Enter permission stops the earlier submission', async t => {
+  for (const mode of ['rejected', 'changed', 'blocked']) {
+    const { connection, calls, receipt } = await editor(t, mode)
+    connection.edit('heaterDuty', '40')
+    connection.edit('heaterDuty', '40', true)
+    if (mode === 'changed') connection.edit('heaterDuty', '41')
+    receipt('40', { enter: mode !== 'blocked', outcome: mode === 'rejected' ? 'rejected' : 'accepted' })
+    if (mode === 'changed') {
+      assert.equal(calls.at(-1).request.action.payload.text, '41')
+      receipt('41')
+    }
+    assert.ok(!calls.some(call => call.request?.action.command === 'apply_draft'))
+    assert.equal(connection.current().pending, false)
+  }
+})

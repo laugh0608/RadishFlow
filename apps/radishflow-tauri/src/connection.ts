@@ -1,14 +1,21 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
-import type { Action, Frame, Reply, Request } from './protocol.ts'
+import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
-type Status = { frame: Frame | null, error?: string, pending?: boolean, disconnected?: boolean }
+type Typing = { field: FieldKey, text: string, enter?: boolean }
+type Status = {
+  frame: Frame | null
+  error?: string
+  pending?: boolean
+  disconnected?: boolean
+  typing?: Typing
+}
 
 let status: Status = { frame: null }
 const listeners = new Set<() => void>()
 let serial = 1
-let awaiting: string | null = null
+let awaiting: Request | null = null
 let recovery: Frame | null = null
 let openOnArrival = true
 let deadline: number | undefined
@@ -34,23 +41,51 @@ function expectReceipt() {
   deadline = window.setTimeout(() => fail('工作台未响应，请重新连接。'), 8000)
 }
 
-export function send(action: Command) {
-  const frame = status.frame
-  if (!frame || awaiting) return
+function dispatch(frame: Frame, action: Command, typing?: Typing) {
   const request: Request = {
     protocolVersion: PROTOCOL_VERSION, requestId: String(++serial),
     sessionId: frame.sessionId, viewId: frame.viewId, action,
   }
-  awaiting = request.requestId
-  publish({ frame: recovery ? null : frame, pending: true })
+  awaiting = request
+  publish({ frame: recovery ? null : frame, pending: true, typing })
   expectReceipt()
   void invoke('workbench_command', { request }).catch(fail)
+}
+
+export function send(action: Command) {
+  if (status.frame && !awaiting) dispatch(status.frame, action)
+}
+
+function write(frame: Frame, typing: Typing) {
+  const { field, text } = typing
+  const draft = frame.snapshot.drafts.find(d => d.field === field)
+  if (!draft?.canEdit || !frame.snapshot.controls.canEdit) return false
+  if (draft.text !== text) {
+    dispatch(frame, { command: 'update_draft', payload: { field, draftId: draft.draftId, text } }, typing)
+    return true
+  }
+  if (typing.enter && field === 'heaterDuty' && draft.canDutyEnter && draft.submissionId) {
+    dispatch(frame, {
+      command: 'apply_draft', payload: { submissionId: draft.submissionId, intent: 'dutyEnter' },
+    })
+    return true
+  }
+  return false
+}
+
+// Keep only the latest unacknowledged text. No queued command ever carries
+// a draft or submission token from the previous review.
+export function edit(field: FieldKey, text: string, enter = false) {
+  if (!status.frame) return
+  const typing = { field, text, enter }
+  if (!awaiting) write(status.frame, typing)
+  else if (status.typing?.field === field) publish({ ...status, typing })
 }
 
 function incoming(reply: Reply) {
   if (status.disconnected) return
   const before = recovery ?? status.frame
-  if (recovery && (reply.requestId !== awaiting || reply.viewId !== recovery.viewId)) return
+  if (recovery && (reply.requestId !== awaiting?.requestId || reply.viewId !== recovery.viewId)) return
   let frame: Frame
   try {
     if (recovery && reply.data?.kind !== 'snapshot') throw Error('无法恢复工作台快照。')
@@ -66,15 +101,23 @@ function incoming(reply: Reply) {
     return
   }
   if (frame === before) return
-  if (!before || awaiting === reply.requestId) {
+  const sent = awaiting
+  let typing = status.typing
+  if (!before || sent?.requestId === reply.requestId) {
     window.clearTimeout(deadline)
     awaiting = null
     recovery = null
+    if (typing && sent?.action.command === 'update_draft' && reply.outcome === 'accepted' &&
+        sent.sessionId === frame.sessionId && !frame.snapshot.close) {
+      const draft = frame.snapshot.drafts.find(d => d.field === typing?.field)
+      if (draft?.text === sent.action.payload.text && write(frame, typing)) return
+    }
+    typing = undefined
   }
   const error = reply.diagnostic
     ? reply.diagnostic.message + ' · ' + reply.diagnostic.code
     : undefined
-  publish({ frame, pending: !!awaiting, error })
+  publish({ frame, pending: !!awaiting, error, typing })
   const first = openOnArrival
   openOnArrival = false
   if (first && frame.snapshot.controls.canOpen && !frame.snapshot.graph && !error) {

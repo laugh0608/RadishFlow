@@ -1,4 +1,5 @@
-import type { Snapshot, StreamResult, UnitView } from './protocol'
+import { useState, type ReactNode } from 'react'
+import type { FieldKey, Snapshot, StreamResult, UnitView } from './protocol'
 
 const ink = '#17333f'
 const pipe = '#456777'
@@ -40,20 +41,43 @@ function Materials() {
   )
 }
 
+type Selection = {
+  selected: FieldKey | null
+  onSelect: (field: FieldKey) => void
+}
+
+type DeviceProps = Selection & {
+  field: FieldKey
+  label: string
+  children: ReactNode
+}
+
+function EditableDevice({ field, label, selected, onSelect, children }: DeviceProps) {
+  const [focused, setFocused] = useState(false)
+  const active = selected === field
+  const feed = field === 'feedTemperature'
+  return (
+    <g role="button" tabIndex={0} aria-label={label} aria-pressed={active} data-field={field}
+      transform={feed ? 'translate(58 0)' : 'translate(248 0)'} cursor="pointer"
+      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+      onClick={() => onSelect(field)}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        if (!event.repeat) onSelect(field)
+      }}>
+      <title>{label}</title>
+      <rect x={feed ? -49 : -60} y={feed ? -36 : -56} width={feed ? 98 : 120} height={feed ? 136 : 202}
+        rx="12" fill="transparent" stroke={active ? liquid : focused ? gas : 'none'}
+        strokeDasharray={focused ? '5 3' : undefined} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+      {children}
+    </g>
+  )
+}
+
 function Equipment() {
   return (
     <g stroke={pipe} strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
-      <g transform="translate(58 0)" stroke="#10796c">
-        <path d="M-36 -26H6L40 0 6 26H-36L-20 0Z" fill="url(#pfd-feed)" strokeWidth="2.4" />
-        <path d="M-8 0H16M7 -9l9 9-9 9" fill="none" strokeWidth="3.4" />
-      </g>
-      <g transform="translate(248 0)">
-        <path d="M-53 -7H53V7H-53Z" />
-        <circle r="46" fill="url(#pfd-heat)" stroke="#bd581d" strokeWidth="2.4" />
-        <circle r="39" fill="#fffdf7" stroke="#f0b577" strokeWidth="1.5" />
-        <path d="M-39 0H-27L-17 -18 -5 18 8 -18 21 14 27 0H39"
-          fill="none" stroke="#de6925" strokeWidth="4" />
-      </g>
       <g transform="translate(450 0)">
         <path d="M-3 -14v-29h6v29" />
         <rect x="-22" y="-48" width="44" height="9" rx="2" fill="#71909d" />
@@ -150,8 +174,8 @@ function Caption({ unit, name, x, y }: { unit: UnitView; name: string; x: number
   )
 }
 
-/** Fixed 2B sample layout. Resolve ports and readings by ID, never by row position. */
-export function ProcessDiagram({ snapshot }: { snapshot: Snapshot }) {
+/** Fixed sample layout. Resolve ports and readings by ID, never by row position. */
+export function ProcessDiagram({ snapshot, selected, onSelect }: { snapshot: Snapshot } & Selection) {
   const { graph, result } = snapshot
   if (!graph) return null
   const unit = (id: string) => graph.units.find(u => u.id === id)
@@ -178,7 +202,7 @@ export function ProcessDiagram({ snapshot }: { snapshot: Snapshot }) {
 
   return (
     <svg className="process-diagram" width="100%" height="100%" viewBox="0 0 1000 560"
-      role="img" aria-labelledby="pfd-title" aria-describedby="pfd-description"
+      role="group" aria-labelledby="pfd-title" aria-describedby="pfd-description"
       fontSize="16" strokeLinecap="round" strokeLinejoin="round">
       <title id="pfd-title">{title}</title>
       <desc id="pfd-description">
@@ -194,11 +218,28 @@ export function ProcessDiagram({ snapshot }: { snapshot: Snapshot }) {
         {vapor && <Product stream={vapor} vapor />}
         {liquidOut && <Product stream={liquidOut} vapor={false} />}
         <Equipment />
-        <Caption unit={feed} name="原料进料" x={58} y={62} />
-        <Caption unit={heater} name="加热器" x={248} y={78} />
+        <EditableDevice field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
+          selected={selected} onSelect={onSelect}>
+          <g stroke="#10796c" filter="url(#pfd-depth)">
+            <path d="M-36 -26H6L40 0 6 26H-36L-20 0Z" fill="url(#pfd-feed)" strokeWidth="2.4" />
+            <path d="M-8 0H16M7 -9l9 9-9 9" fill="none" strokeWidth="3.4" />
+          </g>
+          <Caption unit={feed} name="原料进料" x={0} y={62} />
+        </EditableDevice>
+        <EditableDevice field="heaterDuty" label={`编辑 ${heater.tag} 热负荷，已应用 ${duty} kW`}
+          selected={selected} onSelect={onSelect}>
+          <g stroke={pipe} strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
+            <path d="M-53 -7H53V7H-53Z" />
+            <circle r="46" fill="url(#pfd-heat)" stroke="#bd581d" strokeWidth="2.4" />
+            <circle r="39" fill="#fffdf7" stroke="#f0b577" strokeWidth="1.5" />
+            <path d="M-39 0H-27L-17 -18 -5 18 8 -18 21 14 27 0H39"
+              fill="none" stroke="#de6925" strokeWidth="4" />
+          </g>
+          <Caption unit={heater} name="加热器" x={0} y={78} />
+          <text y="132" textAnchor="middle" fontSize="18" fontWeight="650" fill="#b95416">{duty} kW</text>
+        </EditableDevice>
         <Caption unit={valve} name="节流阀" x={450} y={62} />
         <Caption unit={flash} name="闪蒸罐" x={750} y={-5} />
-        <text x="248" y="132" textAnchor="middle" fontSize="18" fontWeight="650" fill="#b95416">{duty} kW</text>
       </g>
     </svg>
   )

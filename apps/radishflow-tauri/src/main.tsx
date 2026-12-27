@@ -1,10 +1,11 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connect, current, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
-import type { CloseChoice, Phase, Snapshot } from './protocol'
+import type { CloseChoice, FieldKey, Phase, Snapshot } from './protocol'
 import brand from './brand.svg'
 import './studio.css'
+import { Specification } from './Specification'
 
 const phases: Record<Phase, string> = {
   idle: '就绪', picking: '选择文件', checking: '检查物性包', confirming: '确认物性包',
@@ -12,7 +13,7 @@ const phases: Record<Phase, string> = {
   saving: '保存中', closed: '已关闭',
 }
 
-function PackagePanel({ snapshot }: { snapshot: Snapshot }) {
+function PackagePanel({ snapshot, pending }: { snapshot: Snapshot, pending?: boolean }) {
   const { graph, controls, package: { bound, candidate, candidateId } } = snapshot
   const info = candidate ?? bound
   const feed = graph?.streams.find(s => s.feed)?.feed
@@ -32,11 +33,11 @@ function PackagePanel({ snapshot }: { snapshot: Snapshot }) {
         <details><summary>载荷指纹</summary><code>{info.fingerprint}</code></details>
       </> : <p>在样例目录内按住 ⌘，同时选择 <b>full-manifest.json</b> 和 <b>full-payload.json</b>。确认物性包后自动计算。</p>}
       {candidateId && <button id="confirm" className="primary"
-        disabled={!controls.canSelectPackage}
+        disabled={pending || !controls.canSelectPackage}
         onClick={() => send({ command: 'confirm_package', payload: { candidateId } })}>
         确认并计算
       </button>}
-      <button id="select" className={info ? '' : 'primary'} disabled={!controls.canSelectPackage}
+      <button id="select" className={info ? '' : 'primary'} disabled={pending || !controls.canSelectPackage}
         onClick={() => send({ command: 'select_package' })}>{info ? '重新选择物性包' : '选择物性包'}</button>
     </section>
     {graph && <section>
@@ -80,7 +81,29 @@ function Departure({ snapshot }: { snapshot: Snapshot }) {
 }
 
 function App() {
-  const { frame, pending, error, disconnected } = useSyncExternalStore(subscribe, current)
+  const status = useSyncExternalStore(subscribe, current)
+  const { frame, pending, error, disconnected } = status
+  const [selected, select] = useState<FieldKey | null>(null)
+  const detail = useRef<HTMLButtonElement>(null)
+  const undo = frame?.snapshot.controls.historyId
+  useEffect(() => {
+    function shortcuts(e: KeyboardEvent) {
+      if (!frame || frame.snapshot.close || e.isComposing || e.keyCode === 229 ||
+          e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement ||
+          (e.target instanceof HTMLElement && e.target.isContentEditable)) return
+      if (e.key === 'Escape' && selected) {
+        e.preventDefault()
+        select(null)
+        detail.current?.focus()
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.altKey) {
+        e.preventDefault()
+        if (!pending && undo && !e.repeat) send({ command: 'undo', payload: { historyId: undo } })
+      }
+    }
+    window.addEventListener('keydown', shortcuts)
+    return () => window.removeEventListener('keydown', shortcuts)
+  }, [frame, pending, selected, undo])
   if (!frame) return <div className="connecting">
     <img src={brand} alt="" /> {error || '正在连接工作台…'}
     {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
@@ -91,14 +114,16 @@ function App() {
   const feed = graph?.streams.find(stream => stream.feed)?.feed
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
+  const targets = issue ? [...issue.unitIds, ...issue.streamIds, ...issue.componentIds] : []
   const mode = c.mode === 'auto' ? '自动计算' : c.mode === 'paused' ? '已暂停' : '检查输入'
-  const phase = c.phase !== 'idle' ? phases[c.phase] : result ? '已复核' : s.package.bound ? mode : '待绑定物性包'
+  const phase = c.phase !== 'idle' ? phases[c.phase] : result ? mode + ' · 已复核' : s.package.bound ? mode : '待绑定物性包'
   return <div className="studio" data-view={frame.viewId} data-session={frame.sessionId}
     data-phase={c.phase} data-result={result?.resultId} data-dirty={String(c.dirty)}>
     <header>
       <div className="brand"><img src={brand} alt="" />RadishFlow</div>
       <div className="document">四组分闪蒸 <small>样例副本</small></div>
       <div className="grow" />
+      {c.pendingDrafts > 0 && <small className="badge">{c.pendingDrafts} 项草稿未应用</small>}
       <small>{c.dirty ? '有未保存修改' : c.savedSha256 && '已保存'}</small>
       <button id="save" disabled={pending || !saveId || !c.dirty}
         onClick={() => saveId && send({ command: 'save_copy', payload: { saveId } })}>
@@ -107,25 +132,37 @@ function App() {
         </svg>保存副本
       </button>
     </header>
-    <fieldset disabled={pending}>
+    <div className="workspace">
       <main>
         <div className="toolbar">
           <h2>流程图</h2>
           {graph && <small>{graph.units.length} 台设备　{graph.streams.length} 股物流</small>}
           <div className="grow" />
-          {runId && <button onClick={() => send({ command: 'cancel_run', payload: { runId } })}>取消计算</button>}
-          {c.canPause && <button onClick={() => send({ command: 'pause_auto' })}>暂停自动计算</button>}
-          {c.canResume && <button onClick={() => send({ command: 'resume_auto' })}>恢复自动计算</button>}
-          <button id="sync" aria-label="刷新工作台快照" title="刷新工作台快照"
-            onClick={() => send({ command: 'get_snapshot' })}>
-            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
-              <path d="M17 8a7 7 0 1 0 0 5M17 3v5h-5" />
-            </svg>
-          </button>
+          <button id="details" ref={detail} disabled={!graph} aria-pressed={!!selected}
+            onClick={() => select(selected ? null : 'heaterDuty')}>详细设置</button>
+          <fieldset disabled={pending}>
+            <button id="undo" disabled={!undo} onClick={() => undo && send({ command: 'undo', payload: { historyId: undo } })}>撤销</button>
+            {runId && <button onClick={() => send({ command: 'cancel_run', payload: { runId } })}>取消计算</button>}
+            {c.canPause && <button onClick={() => send({ command: 'pause_auto' })}>暂停自动计算</button>}
+            {c.canResume && <button onClick={() => send({ command: 'resume_auto' })}>恢复自动计算</button>}
+            <button id="sync" aria-label="刷新工作台快照" title="刷新工作台快照"
+              onClick={() => send({ command: 'get_snapshot' })}>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <path d="M17 8a7 7 0 1 0 0 5M17 3v5h-5" />
+              </svg>
+            </button>
+          </fieldset>
         </div>
-        {message && <div role="alert">{message}</div>}
+        {message && <div role="alert">{message}
+          {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
+          {!error && issue?.unitIds.includes('u-feed') &&
+            <button onClick={() => {
+              if (selected === 'feedTemperature') document.querySelector<HTMLInputElement>('#spec-value')?.select()
+              else select('feedTemperature')
+            }}>定位进料温度</button>}
+        </div>}
         <div className="canvas">
-          {graph ? <ProcessDiagram snapshot={s} /> :
+          {graph ? <ProcessDiagram snapshot={s} selected={selected} onSelect={select} /> :
             <button disabled={!c.canOpen} onClick={() => send({ command: 'open_sample_copy' })}>
               {c.canOpen ? '打开样例副本' : phases[c.phase]}</button>}
         </div>
@@ -135,8 +172,10 @@ function App() {
           <div className="grow" /><i className="gas" />气相 <i className="liquid" />液相
         </div>
       </main>
-      <PackagePanel snapshot={s} />
-    </fieldset>
+      {selected && graph
+        ? <Specification snapshot={s} status={status} selected={selected} select={select} />
+        : <PackagePanel snapshot={s} pending={pending} />}
+    </div>
     <footer role="status">
       <i />已连接　 ·　 本地 Rust 会话 <div className="grow" />
       {graph && <span>修订 {graph.revision}</span>}<b title={issue?.code}>{guidance && c.phase === 'idle' ? issue.message : phase}</b>

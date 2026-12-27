@@ -6,6 +6,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+use tauri_plugin_dialog::FilePath;
+
 const MANIFEST: &str = "full-manifest.json";
 const PAYLOAD: &str = "full-payload.json";
 
@@ -45,7 +47,22 @@ pub fn prepare(
     Ok(root)
 }
 
-pub fn selection(root: &Path, mut paths: Vec<PathBuf>) -> Result<Files, &'static str> {
+/// Only an explicit cancellation has no selection. Invalid paths must be
+/// reported to the user, not treated as an empty or partial selection.
+pub fn from_dialog(
+    root: &Path,
+    files: Option<Vec<FilePath>>,
+) -> Result<Option<Files>, &'static str> {
+    let Some(files) = files else { return Ok(None) };
+    let paths = files
+        .into_iter()
+        .map(FilePath::into_path)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| "仅限本地样例文件。")?;
+    selection(root, paths).map(Some)
+}
+
+fn selection(root: &Path, mut paths: Vec<PathBuf>) -> Result<Files, &'static str> {
     paths.sort();
     if paths != [root.join(MANIFEST), root.join(PAYLOAD)] {
         return Err("请同时选择当前样例的 full-manifest.json 和 full-payload.json。");
@@ -59,6 +76,27 @@ pub fn selection(root: &Path, mut paths: Vec<PathBuf>) -> Result<Files, &'static
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dialog_distinguishes_cancel_invalid_input_and_a_local_pair() {
+        let root = prepare(None).unwrap();
+        let dir = root.path();
+        assert_eq!(from_dialog(dir, None), Ok(None));
+        assert!(from_dialog(dir, Some(vec![])).is_err());
+        let manifest = FilePath::Path(dir.join(MANIFEST));
+        let project = FilePath::Path(dir.join("acyclic.rfproj.json"));
+        let non_local = FilePath::Url("https://example.invalid/full-payload.json".parse().unwrap());
+        for invalid in [project, non_local] {
+            let error = from_dialog(dir, Some(vec![manifest.clone(), invalid])).unwrap_err();
+            assert!(!error.contains(dir.to_str().unwrap()));
+        }
+        let payload = FilePath::Url(tauri::Url::from_file_path(dir.join(PAYLOAD)).unwrap());
+        let selection = from_dialog(dir, Some(vec![payload, manifest]))
+            .unwrap()
+            .unwrap();
+        assert_eq!(selection.manifest, dir.join(MANIFEST));
+        assert_eq!(selection.payload, dir.join(PAYLOAD));
+    }
 
     #[test]
     fn only_the_two_files_of_this_copy_are_accepted() {
