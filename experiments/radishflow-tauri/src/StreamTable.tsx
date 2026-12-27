@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type ClipboardEvent } from 'react'
 import type { GraphView, Snapshot, StepView } from './protocol'
-import { reading, type Action, type Navigation } from './streamNavigation'
+import { reading, type Action, type Navigation, type Position } from './streamNavigation'
 import { composition, properties, propertiesLabels, valueText } from './streamValues'
 import './streams.css'
 
@@ -37,6 +37,32 @@ function copyCell(e: ClipboardEvent<HTMLTableCellElement>) {
   e.preventDefault()
 }
 
+function restoreTable(page: HTMLElement, grid: HTMLElement, tag: HTMLElement, position: Position) {
+  const restore = () => {
+    page.scrollTop = position.pageTop
+    grid.scrollTop = position.top
+    grid.scrollLeft = position.left
+  }
+  restore()
+  tag.focus({ preventScroll: true })
+
+  // WebKit can reveal a partly visible tag after an accessibility press.
+  // Correct that single frame only while this return still owns the focus.
+  const input = new AbortController()
+  const frame = requestAnimationFrame(() => {
+    input.abort()
+    if (document.activeElement === tag) restore()
+  })
+  const cancel = () => {
+    input.abort()
+    cancelAnimationFrame(frame)
+  }
+  for (const event of ['wheel', 'pointerdown', 'keydown', 'focusout']) {
+    page.addEventListener(event, cancel, { capture: true, passive: true, signal: input.signal })
+  }
+  return cancel
+}
+
 export function StreamTable({ graph, snapshot, nav, go }: Props) {
   const grid = useRef<HTMLDivElement>(null)
   const page = useRef<HTMLDivElement>(null)
@@ -51,14 +77,9 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
     if (!box || !page.current || !focus) return
     const tag = box.querySelector<HTMLButtonElement>('tr[aria-selected=true] button')
     if (focus.at === 'table') {
-      if (focus.restore) {
-        page.current.scrollTop = focus.restore.pageTop
-        box.scrollTop = focus.restore.top
-        box.scrollLeft = focus.restore.left
-      }
+      if (focus.restore && tag) return restoreTable(page.current, box, tag, focus.restore)
       const destination = tag ?? box
       destination.focus({ preventScroll: true })
-      if (focus.restore) return
     }
     if ((focus.at === 'diagram' || focus.at === 'table' || focus.at === 'card') && tag) {
       tag.scrollIntoView({ block: 'nearest', inline: 'nearest' })

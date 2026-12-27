@@ -109,6 +109,9 @@ fn page_event(window: WebviewWindow, event: PageLoadEvent) -> tauri::Result<()> 
             ))?;
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             if host.smoke {
+                // The command-line launcher may leave the WebView in the background.
+                // Focus is part of the keyboard and table-return checks.
+                window.set_focus()?;
                 window.eval(crate::smoke::script())?;
             }
         }
@@ -204,6 +207,13 @@ pub fn run() {
                             eprintln!("workbench handshake failed: {error}");
                         }
                     });
+            #[cfg(all(feature = "native-smoke", debug_assertions))]
+            let window =
+                if smoke && std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("workflow") {
+                    window.inner_size(980., 650.)
+                } else {
+                    window
+                };
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             let window = window.on_document_title_changed(move |window, title| {
                 if smoke && title.starts_with("rf-smoke:") {

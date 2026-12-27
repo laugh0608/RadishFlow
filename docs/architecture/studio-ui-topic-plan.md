@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: macOS 已验 egui 改参、回图、续建和取消。Tauri 2 已验回图、取消、键盘平移、按钮缩放和系统拼音。
+statusNote: macOS 已对照 egui 和 Tauri 2 合成工程七步。Tauri 另验原生视口操作与拼音组字。保留 egui，双端性能待测。
 ---
 
 # Studio UI 专题计划
@@ -146,7 +146,7 @@ flowchart TD
 #### 接下来的事项
 
 1. **共享编辑会话。** [第三批第一阶段](studio-workbench-03-comparison.md#第一阶段进度)已验无窗口与 egui 离屏路径，含草稿、单位和提交保护。
-2. **[原型接入](studio-workbench-03-comparison.md#tauri-2-接入评审)。** [2B](studio-workbench-03-comparison.md#2b-单窗口接入)已验选包、取消、重载、关窗和菜单退出。[2C](studio-workbench-03-comparison.md#2c-流程图视口与中文组字)已验改参、失败修复、流股表往返、两阶段取消、视口操作和系统简体拼音。补验原生鼠标拖动与滚轮，按七步对照两端，保留 egui。
+2. **[原型接入](studio-workbench-03-comparison.md#tauri-2-接入评审)。** [2B](studio-workbench-03-comparison.md#2b-单窗口接入)已验选包、取消、重载、关窗和菜单退出。[2C 双端七步对照](studio-workbench-03-comparison.md#2c-双端七步对照)已核对五对保存件，补验 Tauri 原生拖动、滚轮并修复末行回焦偏移。保留 egui，按[采样方案](studio-workbench-03-comparison.md#采样与候选预算)校准后再测性能。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理

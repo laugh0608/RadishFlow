@@ -1,0 +1,207 @@
+// Only injected into a debug native-smoke WebView. The picker returns this copy's pair.
+// These DOM events test the bundled UI, not OS input delivery or the system clipboard.
+;(async () => {
+  const failure = '__CASE__' === 'failure'
+  const find = selector => document.querySelector(selector)
+  const studio = () => find('.studio')
+  const assert = (ok, what) => { if (!ok) throw Error(what) }
+  const wait = async (what, check = () => find(what)) => {
+    for (let i = 0; i < 180; i++) {
+      const value = check()
+      if (value) return value
+      if (find('.connecting button')) break
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    throw Error('waiting for ' + what + ': ' + (find('[role=alert]') ?? document.body).innerText.slice(0, 220))
+  }
+  const click = async selector => (await wait(selector + ':enabled')).click()
+  const pick = async selector => (await wait(selector)).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  const key = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+  const idle = () => studio()?.dataset.phase === 'idle' && find('.toolbar fieldset:not(:disabled)')
+  const result = async (raised, old) => {
+    const id = await wait('new accepted result', () => {
+      const current = studio()?.dataset.result
+      return idle() && current !== old && current
+    })
+    const text = find('.process-diagram').textContent
+    const expected = raised ? ['40 kW', '5.0713', '4.9287'] : ['35 kW', '4.8785', '5.1215']
+    assert(expected.every(v => text.includes(v)) && !find('[role=alert]'), 'unexpected readings')
+    return id
+  }
+  const save = async () => {
+    const id = studio().dataset.result
+    await click('#save')
+    await wait('saved', () => idle() && studio().dataset.dirty === 'false')
+    assert(studio().dataset.result === id, 'save changed result')
+  }
+  const text = async value => {
+    const input = await wait('#spec-value:not([readonly])')
+    input.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+    await wait('review ' + value, () => idle() && input.value === value &&
+      (value === '1e-' ? input.matches('[aria-invalid=true]') : find('#apply:enabled')))
+    return input
+  }
+  await click('#select')
+  await wait('#confirm:enabled')
+  assert(!studio().dataset.result && find('.pkg').textContent === 'synthetic-quaternary-v17', 'package preview')
+  await click('#confirm')
+  const original = await result(false)
+  if (failure) {
+    await pick('[data-field=feedTemperature]')
+    await text('299')
+    await click('#apply')
+    const issue = () => find('[role=alert]')?.textContent
+    await wait('Cp failure', () => idle() && !studio().dataset.result && issue())
+    const message = issue()
+    assert(['thermo.pr76.temperature_outside_cp_domain', 'u-feed', 's-feed', 'comp-d']
+      .every(v => message.includes(v)), 'wrong Cp failure')
+    await save()
+    assert(issue() === message, 'save cleared diagnostic')
+    await pick('[data-field=heaterDuty]')
+    await wait('.unit-switch')
+    await click('[role=alert] button')
+    await wait('temperature focus', () => find('#spec-value:focus')?.value === '299')
+    await text('330')
+    await click('#apply')
+    await wait('repair pending', () => idle() && !studio().dataset.result && !issue() &&
+      find('#resume-auto:enabled') && find('#apply:disabled'))
+    await click('#resume-auto')
+    await result(false, original)
+    await save()
+  } else {
+    await save()
+    await pick('[data-field=heaterDuty]')
+    await click('.unit-switch button:last-child')
+    await wait('kW', () => idle() && find('.unit-switch button:last-child[aria-pressed=true]'))
+    await text('1e-')
+    await click('.unit-switch button:first-child')
+    await wait('invalid switch', () => find('[role=alert]')?.textContent.includes('studio.pr76.unit_switch'))
+    assert(find('#spec-value').value === '1e-' && find('.unit-switch [aria-pressed=true]').textContent === 'kW',
+      'invalid switch changed text or unit')
+    await text('40')
+    await click('.unit-switch button:first-child')
+    await wait('W draft', () => idle() && find('#spec-value').value === '40000' &&
+      find('.unit-switch button:first-child[aria-pressed=true]'))
+    find('#details').focus()
+    key(document.activeElement, 'Escape')
+    await wait('exit details', () => !find('#spec-value') && find('#details:focus'))
+    assert(studio().dataset.result === original && studio().dataset.dirty === 'false', 'draft committed')
+    await click('#details')
+    const draft = await wait('#spec-value')
+    assert(draft.value === '40000' && find('.spec small').textContent.includes('35 kW'), 'draft lost')
+    key(draft, 'Enter')
+    const raised = await result(true, original)
+    await save()
+    for (const [id, value] of [['s-feed', '330.00'], ['s-heated', '357.58'], ['s-vap', '5.0713'], ['s-liq', '4.9287']]) {
+      assert(find('.readings [data-stream=' + id + ']').textContent.includes(value), id + ' reading')
+    }
+    await click('.readings button')
+    await click('.table-tabs button:last-child')
+    await wait('table[aria-label="流股摩尔组成"]')
+    const position = () => {
+      const box = find('.sheet-body > .grid-scroll')
+      return [box.scrollLeft, box.scrollTop, box.parentElement.scrollTop]
+    }
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    for (const [id, mode, details] of [
+      ['s-vap', 'bottom', false], ['s-liq', 'bottom', true],
+      ['s-vap', 'bottom', true], ['s-liq', 'bottom', false],
+      ['s-vap', 'expanded', true], ['s-liq', 'expanded', false],
+      ['s-vap', 'expanded', false], ['s-liq', 'expanded', true],
+    ]) {
+      if (mode === 'expanded' && find('.stream-table.bottom')) await click('.table-bar > button:not([aria-label])')
+      await wait('.stream-table.' + mode)
+      const row = '[data-row=' + id + ']'
+      await pick(row + ' td[tabindex]')
+      await wait(row + '[aria-selected=true]')
+      if (mode === 'bottom' && id === 's-vap' && !details) {
+        const cell = find(row + ' td[tabindex]')
+        cell.focus()
+        window.getSelection().removeAllRanges()
+        const copy = new Event('copy', { bubbles: true, cancelable: true })
+        const clipboard = new Map()
+        Object.defineProperty(copy, 'clipboardData', { value: { setData: (type, text) => clipboard.set(type, text) } })
+        cell.dispatchEvent(copy)
+        assert(copy.defaultPrevented && clipboard.get('text/plain') === '39.184365' &&
+          find(row + '[aria-selected=true] td:focus') && !find('#back-to-table'), 'copy changed row or value')
+      }
+      const box = find('.sheet-body > .grid-scroll')
+      assert(box.querySelectorAll('tr[data-row]').length === 5, 'stream count')
+      box.scrollLeft = 73
+      const edge = mode === 'bottom' && id === 's-liq'
+      box.scrollTop = edge ? box.scrollHeight - box.clientHeight - 11 : 47
+      box.parentElement.scrollTop = 31
+      await nextFrame()
+      const before = position()
+      if (edge) {
+        const button = find(row + ' button').getBoundingClientRect()
+        const bottom = box.getBoundingClientRect().bottom
+        assert(button.top < bottom && button.bottom > bottom, 'last tag must be partly visible')
+      }
+      assert(box.scrollWidth <= box.clientWidth || before[0] > 0, 'horizontal scroll')
+      assert(box.scrollHeight <= box.clientHeight || before[1] > 0, 'vertical scroll')
+      await click(row + ' button')
+      const stream = await wait('[data-pfd-stream=' + id + '][aria-pressed=true]:focus')
+      if (details) {
+        key(stream, 'Enter')
+        await wait('#stream-card:focus')
+        assert(find('#stream-card').textContent.includes('流股详情'), 'stream details')
+      }
+      // On macOS an AXPress on Return can reveal the focused last tag again
+      // after focus({preventScroll:true}). Reproduce that late scroll in WebKit.
+      let shifted = false
+      const expected = before.slice()
+      if (edge) {
+        const lateReveal = e => {
+          if (!e.target.matches(row + ' button')) return
+          document.removeEventListener('focusin', lateReveal)
+          const grid = e.target.closest('.grid-scroll')
+          queueMicrotask(() => {
+            // An immediate wheel gesture takes precedence over restoring the old position.
+            if (!details) grid.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 11 }))
+            grid.scrollTop = grid.scrollHeight
+            shifted = grid.scrollTop !== before[1]
+            if (!details) expected[1] = grid.scrollTop
+          })
+        }
+        document.addEventListener('focusin', lateReveal)
+      }
+      await click('#back-to-table')
+      await wait('.stream-table.' + mode + ' ' + row + '[aria-selected=true] button:focus')
+      await nextFrame()
+      assert(!edge || shifted, 'missing simulated late reveal')
+      assert(find('.table-tabs button:last-child[aria-pressed=true]') &&
+        position().every((v, i) => v === expected[i]), mode + ' ' + id + ' return ' + expected + ' -> ' + position())
+    }
+    await click('[data-row=s-liq] button')
+    await wait('#back-to-table')
+    await pick('[data-pfd-unit=u-flash]')
+    await wait('[data-pfd-unit=u-flash][aria-pressed=true]')
+    assert(!find('#back-to-table'), 'stale return after changing unit')
+    await click('#show-streams')
+    await pick('[data-row=s-vap] td[tabindex]')
+    await wait('[data-row=s-vap][aria-selected=true]')
+    await click('.toolbar fieldset button:not([id])')
+    await wait('#resume-auto:enabled')
+    assert(studio().dataset.result === raised, 'pause lost current result')
+    await click('#undo')
+    await wait('.studio:not([data-result]) [data-row=s-vap] button:disabled')
+    assert(document.querySelectorAll('tr[data-row]').length === 5 && !find('[data-row] td[tabindex]') &&
+      !find('[data-row] button:enabled') && !find('#back-to-table'), 'stale rows')
+    find('[data-row=s-vap] button').click()
+    assert(find('.stream-table') && !find('#back-to-table'), 'stale navigation')
+    await click('#resume-auto')
+    const reverted = await result(false, raised)
+    assert(reverted !== original && !find('[data-row][aria-selected=true]'), 'undo reused stale result')
+    await save()
+    await click('#details')
+    key(await text('40000'), 'Enter')
+    const automatic = await result(true, reverted)
+    await click('#undo')
+    await result(false, automatic)
+  }
+  document.title = 'rf-smoke:close'
+  await click('#discard')
+})().catch(error => { document.title = 'rf-smoke:error ' + error })

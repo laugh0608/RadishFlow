@@ -2,7 +2,7 @@
 
 [工作台 03 接入评审](../../docs/architecture/studio-workbench-03-comparison.md#tauri-2-接入评审)将 Tauri 2 列为候选客户端。本实验只用 PR76 合成样例与 egui 对照。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)持有工程、规格、任务和保存权限。保留现有 Studio 与 CLI 入口。
 
-完成[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#同工程操作表)、保存件与 CLI v17 复算比对及双端性能调查后，再评审是否迁移。获准转正后将客户端移入 `apps/`，同步构建、验证与发布流程。若停止评估，保留对照记录并移除原型及独立构建入口。
+[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。双端性能和扩展场景待验。获准转正后将客户端移入 `apps/`，同步构建、验证与发布流程。若停止评估，保留对照记录并移除原型及独立构建入口。
 
 ## 构建边界
 
@@ -87,7 +87,7 @@ cargo build --offline --locked
 
 求解和接收前复核物性包时都可以点「取消计算」。取消后自动计算暂停，旧任务即使已经算完也不能回填读数。显示「取消中…」时仍可应用新规格，需等后台任务回收后再点「恢复自动计算」。只计算最后一次应用的规格。空闲时点「暂停自动计算」会保留当前有效读数。
 
-四组分样例可能在点击前已完成。要稳定复现[第 07 步](../../docs/architecture/studio-workbench-03-comparison.md#2c-任务取消与迟到回执)，用下面的两轮自检。
+四组分样例可能在点击前已完成。要稳定复现[第 07 步](../../docs/architecture/studio-workbench-03-comparison.md#2c-任务取消与迟到回执)，见下方自检的后两轮。
 
 ### 脚本化实窗
 
@@ -99,6 +99,27 @@ node scripts/native-smoke.mjs
 cargo build --manifest-path src-tauri/Cargo.toml --locked --offline
 ```
 
-[自检](scripts/native-smoke.js)通过真实页面点击选包、确认与保存，检查未获授权的改标题命令被拒绝、35 kW 气液出口读数、新视图保留原会话和结果、关窗返回及再次关闭。选择器回调由宿主代选固定文件。原生选包、取消、⌘Q 和应用菜单退出另见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
+[启动脚本](scripts/native-smoke.mjs)依次启动四个独立窗口，逐轮检查 Rust 回执、运行和结果身份。每轮限 45 秒，超时只停止本轮子进程并报告失败。正常退出释放副本，强制停止可能留下临时副本。调试窗口会请求焦点，宿主代选固定文件。原生选包、取消、⌘Q 和应用菜单退出另见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
 
-[启动脚本](scripts/native-smoke.mjs)用独立副本分别验证求解和复核阶段。重连后应用 39 kW，取消，依次应用 30、40 kW，回收后显式恢复。检查两次修改期间无旧结果、物性包仍绑定、只重算一次 40 kW。[调试宿主](src-tauri/src/smoke.rs)只推迟回收，不阻塞计算线程，不能据此测量取消耗时。每轮限 45 秒，超时只停止本轮子进程并报告失败。正常退出释放副本，强制停止可能留下临时副本。
+- [前两轮](scripts/native-smoke-workflow.js)用 WebView 页面事件走真实 IPC。第一轮用 980 × 650 内容区，核对 35 → 40 → 暂停撤销 → 恢复、三次保存、自动改参和自动撤销。S-04、S-05 在底表和展开页分别直接返回和经详情返回，复现末行聚焦后滚动与用户立即滚动两种情况。复制事件只写内存。第二轮验证 299 K 失败、保存后定位、修复 330 K 和显式恢复。
+- [后两轮](scripts/native-smoke.js)检查越权改标题被拒、35 kW 出口读数、保存、重连、关窗返回和再次关闭。分别在求解和复核阶段取消 39 kW，依次应用 30、40 kW，回收后显式恢复。期间无旧结果、物性包仍绑定、只重算一次 40 kW。[调试宿主](src-tauri/src/smoke.rs)只推迟回收，不阻塞计算线程，不能据此测量取消耗时。
+
+### 双端保存件复算
+
+从[同工程操作表](../../docs/architecture/studio-workbench-03-comparison.md#同工程操作表)的固定三文件开始，分别用 egui、Tauri 普通窗口和独立副本。每次保存成功后、下次改动前，把该端的 `acyclic.rfproj.json`、`full-manifest.json`、`full-payload.json` 及已有布局文件原样复制到各自根目录的以下子目录。
+
+| 目录 | 取样时机 |
+| --- | --- |
+| `base35`、`heat40`、`undo35` | 同一次会话的步骤 01、03、05 |
+| `fail299`、`fixed330` | 步骤 06 从另一份原始副本开始，分别在失败与修复后保存 |
+
+从本目录执行。将三个变量设为两端的取样根目录和输入目录以外尚不存在的输出目录。CLI 使用独立目标目录，避免覆盖桌面程序。
+
+```sh
+cargo build --manifest-path ../../Cargo.toml --offline --locked --target-dir ../../target/cli \
+  -p radishflow-studio --no-default-features --bin radishflow-studio
+node scripts/compare-saved.mjs "$PWD/../../target/cli/debug/radishflow-studio" \
+  "$EGUI_SNAPSHOTS" "$TAURI_SNAPSHOTS" "$NEW_EVIDENCE"
+```
+
+[复算脚本](scripts/compare-saved.mjs)逐份核对工程、包与文件摘要，独立执行查询、旧摘要拒绝和当前身份复算。确认输入文件未变，逐对比较计划、包、五股分相组成、焓、单元收支或失败诊断。输出 `summary.json` 和每次请求、回执、进程状态。请求带本机路径，保留在本地。省略最后一个参数时自动创建临时目录。

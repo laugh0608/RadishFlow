@@ -6,8 +6,42 @@ import { fileURLToPath } from 'node:url'
 if (process.platform !== 'darwin') throw Error('macOS required')
 const binary = fileURLToPath(new URL('../src-tauri/target/debug/radishflow-tauri', import.meta.url))
 
-function verifyCancellation(log, stage) {
-  const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
+function verifySaves(rows, inputs) {
+  const saves = rows.flatMap((r, i) => r.phase === 'saving' ? [i] : [])
+  assert.deepEqual(saves.map(i => [rows[i].watts, rows[i].kelvin]), inputs)
+  for (const i of saves) {
+    const before = rows[i]
+    const after = rows[i + 1]
+    assert.ok(before.dirty && after.phase === 'idle' && !after.dirty && after.outcome === 'accepted')
+    assert.match(after.sha256, /^[a-f0-9]{64}$/)
+    assert.notEqual(after.sha256, before.sha256)
+    assert.equal(after.result, before.result)
+    assert.equal(!!after.result, before.kelvin !== 299)
+  }
+}
+
+function verifyWorkflow(rows, stage) {
+  const failure = stage === 'failure'
+  const inputs = [[35000, 330], failure ? [35000, 299] : [40000, 330], [35000, 330]]
+  const saves = failure ? inputs.slice(1) : inputs.slice()
+  if (!failure) inputs.push([40000, 330], [35000, 330])
+  const launches = rows.filter(r => r.phase === 'solving')
+  assert.deepEqual(launches.map(r => [r.watts, r.kelvin]), inputs)
+  assert.equal(new Set(launches.map(r => r.run)).size, inputs.length)
+  const verifying = rows.filter(r => r.phase === 'verifying')
+  assert.deepEqual(verifying.map(r => r.run), launches.map(r => r.run))
+  assert.ok([...launches, ...verifying].every(r => r.run && r.bound && !r.result))
+  const publications = rows.filter((r, i) => r.result && r.result !== rows[i - 1]?.result)
+  assert.deepEqual(publications.map(r => [r.watts, r.kelvin]), inputs.filter(([, k]) => k !== 299))
+  assert.equal(new Set(publications.map(r => r.result)).size, publications.length)
+  verifySaves(rows, saves)
+  assert.deepEqual(rows.filter(r => r.outcome === 'rejected').map(r => r.diagnostic),
+    failure ? [] : ['studio.pr76.unit_switch'])
+  console.log(stage, 'launches', launches.length, 'results', publications.length, 'saves', saves.length)
+}
+
+function verifyCancellation(rows, stage) {
+  verifySaves(rows, [[35000, 330]])
   const running = rows.filter(r => r.run)
   const ids = [...new Set(running.map(r => r.run))]
   assert.equal(ids.length, 3, 'initial, cancelled, latest')
@@ -35,7 +69,7 @@ function verifyCancellation(log, stage) {
   console.log(stage, 'cancelled and collected, latest 40 kW resumed once')
 }
 
-for (const stage of ['solving', 'verifying']) {
+for (const stage of ['workflow', 'failure', 'solving', 'verifying']) {
   const child = spawn(binary, [], {
     env: { ...process.env, RADISHFLOW_NATIVE_SMOKE: '1', RADISHFLOW_SMOKE_STAGE: stage },
     stdio: ['ignore', 'inherit', 'pipe'],
@@ -49,8 +83,15 @@ for (const stage of ['solving', 'verifying']) {
   })
   const [code, signal] = await once(child, 'close')
   assert.equal(code, 0, 'native host failed or timed out: ' + signal)
-  assert.doesNotMatch(log, /rf-smoke:error|Rejected/)
+  assert.doesNotMatch(log, /rf-smoke:error/)
+  assert.equal((log.match(/\bRejected\b/g) ?? []).length, stage === 'workflow' ? 1 : 0)
+  const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
+  if (stage === 'workflow' || stage === 'failure') {
+    assert.deepEqual(steps, ['close', 'drained'])
+    verifyWorkflow(rows, stage)
+    continue
+  }
   assert.deepEqual(steps, ['denied', 'saved', 'reconnected', 'resumed', 'close', 'returned', 'close', 'drained'])
-  verifyCancellation(log, stage)
+  verifyCancellation(rows, stage)
 }

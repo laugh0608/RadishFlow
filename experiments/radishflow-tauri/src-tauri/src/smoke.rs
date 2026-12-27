@@ -1,4 +1,4 @@
-//! Debug-only step 07. Defer collection, never the worker, UI or IPC.
+//! Debug-only comparison. Only step 07 defers collection, never the worker, UI or IPC.
 //! The regular host has no checkpoints or extra commands.
 use radishflow_studio::pr76_workbench::{Change, Controls, GraphView, Phase, Reply, Update};
 
@@ -11,6 +11,10 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("workflow" | "failure")) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    {
+        return include_str!("../../scripts/native-smoke-workflow.js").replace("__CASE__", case);
+    }
     let target = match stage() {
         Phase::Verifying => "verifying",
         _ => "solving",
@@ -22,13 +26,20 @@ pub fn script() -> String {
 pub struct Cancellation {
     controls: Option<Controls>,
     watts: Option<f64>,
+    kelvin: Option<f64>,
     result: Option<String>,
     bound: bool,
     closing: bool,
 }
 
-fn duty(graph: &GraphView) -> Option<f64> {
-    graph.units.iter().find(|u| u.id == "u-heater")?.heat_duty_w
+fn inputs(graph: &GraphView) -> (Option<f64>, Option<f64>) {
+    let duty = graph
+        .units
+        .iter()
+        .find(|u| u.id == "u-heater")
+        .and_then(|u| u.heat_duty_w);
+    let feed = graph.streams.iter().find_map(|s| s.feed.as_ref());
+    (duty, feed.map(|f| f.temperature_k))
 }
 
 impl Cancellation {
@@ -36,7 +47,7 @@ impl Cancellation {
         match &reply.data {
             Some(Update::Snapshot(s)) => {
                 self.controls = Some(s.controls.clone());
-                self.watts = s.graph.as_ref().and_then(duty);
+                (self.watts, self.kelvin) = s.graph.as_ref().map(inputs).unwrap_or_default();
                 self.result = s.result.as_ref().map(|r| r.result_id.clone());
                 self.bound = s.package.bound.is_some();
                 self.closing = s.close.is_some();
@@ -45,7 +56,9 @@ impl Cancellation {
                 for change in items {
                     match change {
                         Change::Controls(c) => self.controls = Some(c.clone()),
-                        Change::Graph(g) => self.watts = g.as_ref().and_then(duty),
+                        Change::Graph(g) => {
+                            (self.watts, self.kelvin) = g.as_ref().map(inputs).unwrap_or_default();
+                        }
                         Change::Result(r) => self.result = r.as_ref().map(|r| r.result_id.clone()),
                         Change::Package(p) => self.bound = p.bound.is_some(),
                         Change::Close(c) => self.closing = c.is_some(),
@@ -61,6 +74,8 @@ impl Cancellation {
                 serde_json::json!({
                     "phase": c.phase, "mode": c.mode, "run": c.run_id, "canResume": c.can_resume,
                     "watts": self.watts, "result": self.result, "bound": self.bound, "outcome": reply.outcome,
+                    "kelvin": self.kelvin, "dirty": c.dirty, "sha256": c.saved_sha256,
+                    "diagnostic": reply.diagnostic.as_ref().map(|d| &d.code),
                 })
             );
         }
@@ -70,7 +85,12 @@ impl Cancellation {
         let Some(c) = &self.controls else {
             return false;
         };
-        if self.closing {
+        if self.closing
+            || matches!(
+                std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
+                Ok("workflow" | "failure")
+            )
+        {
             return false;
         }
         // Let the real UI cancel the 39 kW run, then apply 30 and 40 kW
