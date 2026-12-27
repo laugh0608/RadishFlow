@@ -61,10 +61,10 @@ flowchart TD
     Joint -->|保存正式输入与计划| Store
     Joint -->|无回路正式输入| Auto[Studio 共享编辑会话 · 预检、调度与接收]
     Web[规划 · React + TypeScript] -.->|命令与视图| Tauri[规划 · Tauri 2 单窗口与文件授权]
-    Tauri -.->|调用| Workbench[规划 · Studio 2A 共享命令与生命周期]
-    Workbench -.->|规格与物性包确认| Edit
-    Workbench -.->|任务回收与发布| Auto
-    Workbench -.->|副本保存| Store
+    Tauri -.->|调用| Workbench[Studio 2A 共享命令与生命周期]
+    Workbench -->|规格与物性包确认| Edit
+    Workbench -->|任务回收与发布| Auto
+    Workbench -->|副本保存| Store
     Auto --> PR
     Auto -->|运行接收| Doc
     UI -->|PR76 只读页| Review[Studio 只读会话 API]

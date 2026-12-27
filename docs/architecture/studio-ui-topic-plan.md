@@ -146,7 +146,7 @@ flowchart TD
 #### 接下来的事项
 
 1. **共享编辑会话。** [第三批第一阶段](studio-workbench-03-comparison.md#第一阶段进度)已验无窗口与 egui 离屏路径，含草稿、单位和提交保护。
-2. **[原型接入](studio-workbench-03-comparison.md#tauri-2-接入评审)。** 2A 先验 Rust 命令和生命周期，2B 接单窗口，2C 用 React + TypeScript 完成七步。保留 egui。
+2. **[原型接入](studio-workbench-03-comparison.md#tauri-2-接入评审)。** [2A](studio-workbench-03-comparison.md#2a-无窗口实现) 已验 Rust 命令和生命周期，2B 接单窗口，2C 用 React + TypeScript 完成七步。保留 egui。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理

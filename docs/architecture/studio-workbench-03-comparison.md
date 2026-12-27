@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回归。Tauri 2 和原生性能对照未实施。
+statusNote: 共享会话已验。2A 命令、视图与生命周期通过无窗口回归。Tauri 2 和原生性能对照未实施。
 ---
 
 # 工作台 03 第三批 · egui 与 Tauri 2 同工程对照
@@ -106,7 +106,7 @@ statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回�
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
-| `attach_workbench`、`get_snapshot` | 首次或重载时接入并发新视图身份，返回快照。后续查询不启动任务 |
+| `attach_workbench`、`get_snapshot` | 首次接入或重载时分配新视图身份，返回快照。后续查询不启动任务 |
 | `open_sample_copy` | 宿主提供独立样例副本。成功后轮换会话和动作身份，未确认包时不运行 |
 | `select_package`、`confirm_package` | 选择两文件，展示候选身份。凭候选 ID 再读、复核、提交工程声明并建立新绑定 |
 | `update_draft`、`switch_unit` | 携草稿身份和字段，仅 E-101 负荷与进料温度可写。提交原文，W／kW 切换在 Rust 完成 |
@@ -129,6 +129,34 @@ statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回�
 ### 原型依赖范围
 
 建议在 `apps/radishflow-tauri/` 放置独立前端和 `src-tauri/`，独立 Cargo 工作区与锁文件，构建单列。Rust 侧限 `tauri`、`tauri-build`、`tauri-plugin-dialog` 2.x、Serde、JSON 和关闭默认特性的 Studio。前端使用 React、React DOM、TypeScript、Vite、React 插件和 `@tauri-apps/api`、`@tauri-apps/cli` 2.x。先用 SVG、HTML 表格和 CSS。确切版本、许可、锁文件、macOS 本地 block 补丁及离线构建待 2B 前核对。关闭 desktop 仍有 reqwest 传递链，禁止原型调用控制面。
+
+### 2A 无窗口实现
+
+[Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求。它与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原交互入口。2B 接入时遵循下列约定。
+
+1. 宿主在独占目录放置三份固定文件，调用 `Workbench::new`。首次发送 `attach_workbench`，会话、视图字段留空。使用回执分配的身份，打开工程成功时用新会话替换旧会话。重载前由宿主调用 `disconnect`，作废旧页面、候选和控件身份，保留工程、草稿与可回收的任务。
+2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
+3. [视图](../../apps/radishflow-studio/src/pr76_workbench/view.rs)在连接、打开成功和查询时发 `snapshot`，其余回执发 `changes`。按类型替换变化的区段，空值清除旧内容。负荷改动可能不改变文档修订。只用当前 `resultId` 加流股 ID 回图。[投影](../../apps/radishflow-studio/src/pr76_workbench/projection.rs)保留正式进料、端口、五股物流、相组成、焓、四步执行及收支，不将模板值当成计算结果。
+4. `select_package` 只请求选择。宿主用 `take_picker` 取一次性凭据，再用 `finish_picker` 交回两文件或取消。确认重读后复查候选和原检查点，按组分 ID 写声明。文件操作与计算互斥。[后台任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)由宿主持续调用 `poll` 回收，即使页面断开也要继续。求解到复核保留同一个运行 ID。异步状态更新的请求号可以为空。
+5. [退出](../../apps/radishflow-studio/src/pr76_workbench/lifecycle.rs)用 `request_close` 进入确认，直到 `is_closed` 才可放行。普通保存只写正式输入。存在未应用草稿时，保存并退出要求先返回处理草稿。已确认退出后返回保留暂停，过期打开和选择回调不能重新生效。
+6. [副本保护](../../apps/radishflow-studio/src/pr76_workbench/files.rs)限定独占目录中三份普通文件。核对初始工程原文摘要、规范化载荷指纹、包版本及组分。Unix 复核设备号、文件号及硬链接数。其他平台拒绝开启此原型。宿主仍需确保目录独占，边界检查无法隔离并发恶意文件替换。
+
+切换单位的请求示意，实际身份由连接与编辑回执提供。
+
+```json
+{
+  "protocolVersion": 1,
+  "requestId": "6",
+  "sessionId": "3",
+  "viewId": "2",
+  "action": {
+    "command": "switch_unit",
+    "payload": { "draftId": "7", "unit": "kW" }
+  }
+}
+```
+
+[无窗口回放](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow.rs)从快照和变更重建视图。另见[过期操作](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/guards.rs)、[退出反例](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/lifetime.rs)和[验证记录](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2a)。原生消息送达、窗口与实际文件对话框归 2B；表格返回、键盘和双端采样仍待后续。
 
 ## 采样与候选预算
 

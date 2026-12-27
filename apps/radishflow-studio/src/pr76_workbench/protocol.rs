@@ -1,0 +1,230 @@
+//! The serialized interface never accepts paths, raw workspaces, access flags or run tickets.
+use super::*;
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u8 = 1;
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    pub protocol_version: u8,
+    pub request_id: String,
+    #[serde(default)]
+    pub session_id: String,
+    #[serde(default)]
+    pub view_id: String,
+    pub action: Command,
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(
+    tag = "command",
+    content = "payload",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Command {
+    AttachWorkbench,
+    GetSnapshot,
+    OpenSampleCopy,
+    SelectPackage,
+    ConfirmPackage {
+        candidate_id: String,
+    },
+    UpdateDraft {
+        draft_id: String,
+        field: FieldKey,
+        text: String,
+    },
+    SwitchUnit {
+        draft_id: String,
+        unit: PowerUnit,
+    },
+    ApplyDraft {
+        submission_id: String,
+        intent: ApplyIntent,
+    },
+    DiscardDraft {
+        draft_id: String,
+    },
+    Undo {
+        history_id: String,
+    },
+    PauseAuto,
+    ResumeAuto,
+    CancelRun {
+        run_id: String,
+    },
+    SaveCopy {
+        save_id: String,
+    },
+    ResolveClose {
+        close_id: String,
+        choice: CloseChoice,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CloseChoice {
+    Save,
+    Discard,
+    Return,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Outcome {
+    Accepted,
+    Rejected,
+    Cancelled,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reply {
+    pub protocol_version: u8,
+    pub request_id: Option<String>,
+    pub session_id: String,
+    pub view_id: String,
+    pub sequence: u64,
+    pub outcome: Outcome,
+    pub diagnostic: Option<Diagnostic>,
+    pub data: Option<Update>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum Update {
+    Snapshot(Box<Snapshot>),
+    Changes(Vec<Change>),
+}
+
+/// Each changed section replaces the previous section, including explicit nulls.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum Change {
+    Graph(Option<GraphView>),
+    Drafts(Vec<DraftView>),
+    Package(PackageView),
+    Controls(Controls),
+    Result(Option<AcceptedResult>),
+    Issue(Option<Diagnostic>),
+    Close(Option<CloseView>),
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    pub graph: Option<GraphView>,
+    pub drafts: Vec<DraftView>,
+    pub package: PackageView,
+    pub controls: Controls,
+    pub result: Option<AcceptedResult>,
+    pub issue: Option<Diagnostic>,
+    pub close: Option<CloseView>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AcceptedResult {
+    pub result_id: String,
+    pub readings: ResultsView,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageSummary {
+    pub package_id: String,
+    pub version: String,
+    pub fingerprint: String,
+    pub component_ids: Vec<String>,
+    pub source: String,
+    pub has_enthalpy: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageView {
+    pub candidate_id: Option<String>,
+    pub candidate: Option<PackageSummary>,
+    pub bound: Option<PackageSummary>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    Idle,
+    Opening,
+    Picking,
+    Checking,
+    Confirming,
+    Solving,
+    Verifying,
+    Draining,
+    Saving,
+    Closed,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum RunMode {
+    Review,
+    Auto,
+    Paused,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Controls {
+    pub mode: RunMode,
+    pub phase: Phase,
+    pub run_id: Option<String>,
+    pub can_pause: bool,
+    pub can_resume: bool,
+    pub can_select_package: bool,
+    pub can_open: bool,
+    pub can_edit: bool,
+    pub history_id: Option<String>,
+    pub save_id: Option<String>,
+    pub saved_sha256: Option<String>,
+    pub dirty: bool,
+    pub pending_drafts: usize,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseView {
+    pub close_id: String,
+    pub waiting: bool,
+    pub can_save: bool,
+}
+
+impl Snapshot {
+    pub(super) fn diff(&self, old: &Self) -> Vec<Change> {
+        let mut changes = Vec::new();
+        if self.graph != old.graph {
+            changes.push(Change::Graph(self.graph.clone()));
+        }
+        if self.drafts != old.drafts {
+            changes.push(Change::Drafts(self.drafts.clone()));
+        }
+        if self.package != old.package {
+            changes.push(Change::Package(self.package.clone()));
+        }
+        if self.controls != old.controls {
+            changes.push(Change::Controls(self.controls.clone()));
+        }
+        if self.result != old.result {
+            changes.push(Change::Result(self.result.clone()));
+        }
+        if self.issue != old.issue {
+            changes.push(Change::Issue(self.issue.clone()));
+        }
+        if self.close != old.close {
+            changes.push(Change::Close(self.close.clone()));
+        }
+        changes
+    }
+}

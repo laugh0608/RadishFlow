@@ -258,6 +258,15 @@ impl Drafts {
         Ok(draft)
     }
 
+    /// Resolve an already reviewed control without refreshing its checkpoint.
+    /// A stale source may still be explicitly discarded by its current ID.
+    pub(crate) fn reviewed_mut(&mut self, unit: &UnitId, id: DraftId) -> RfResult<&mut Draft> {
+        self.entries
+            .get_mut(unit)
+            .filter(|draft| draft.id == id)
+            .ok_or_else(|| stale(unit))
+    }
+
     pub fn discard(&mut self, unit: &UnitId) {
         self.entries.remove(unit);
     }

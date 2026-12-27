@@ -35,6 +35,7 @@ pub mod modeling_recommendations;
 pub mod modeling_specifications;
 pub mod pr76_edit_session;
 pub mod pr76_review;
+pub mod pr76_workbench;
 mod property_package_cache_root;
 mod property_package_download;
 mod property_package_download_client;

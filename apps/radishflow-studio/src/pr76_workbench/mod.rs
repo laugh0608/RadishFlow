@@ -1,0 +1,350 @@
+//! Single-owner, framework-independent host for the four-component PR76 comparison.
+//! The desktop pumps poll() even when its view is disconnected. Only the host
+//! supplies the isolated copy directory, file picker replies and close requests.
+mod editing;
+mod files;
+mod lifecycle;
+mod projection;
+mod protocol;
+#[cfg(test)]
+mod tests;
+mod view;
+mod worker;
+
+pub use editing::{ApplyIntent, DraftView, FieldKey, PowerUnit};
+pub use projection::*;
+pub use protocol::*;
+pub use worker::Picker;
+
+use crate::{
+    flow_actions::{FlowEditAccess, pr76_basis::Pr76BasisEdit},
+    pr76_edit_session::{
+        EditSession, Mode, ResultId,
+        binding::{Binding, Files, Package},
+    },
+};
+use editing::Editing;
+use files::SampleCopy;
+use lifecycle::Departure;
+use rf_ui::{AppState, ProjectDepartureCheckpoint};
+use std::{
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+    time::SystemTime,
+};
+use worker::Worker;
+
+fn token() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .expect("workbench identity space exhausted")
+        .to_string()
+}
+
+fn stale() -> Diagnostic {
+    Diagnostic::new(
+        "studio.workbench.stale",
+        "This action belongs to an earlier review",
+    )
+}
+fn busy() -> Diagnostic {
+    Diagnostic::new("studio.workbench.busy", "Finish the active operation first")
+}
+
+struct Project {
+    app: AppState,
+    copy: SampleCopy,
+    binding: Option<Binding>,
+    candidate: Option<Candidate>,
+    package_error: Option<Diagnostic>,
+    history_id: String,
+    save_id: String,
+}
+
+struct Candidate {
+    id: String,
+    package: Package,
+    edit: Pr76BasisEdit,
+    checkpoint: ProjectDepartureCheckpoint,
+}
+
+impl Project {
+    fn changed(&mut self) {
+        self.save_id = token();
+        self.history_id = token();
+        self.candidate = None;
+    }
+}
+
+pub struct Workbench {
+    root: PathBuf,
+    project: Option<Project>,
+    session: EditSession,
+    editing: Editing,
+    session_id: String,
+    view_id: String,
+    sequence: u64,
+    last_request: u64,
+    published: Option<Snapshot>,
+    result: Option<(ResultId, String)>,
+    worker: Option<Worker>,
+    picker: Option<worker::Picking>,
+    close: Option<Departure>,
+    closed: bool,
+}
+
+impl Workbench {
+    /// The path is a host grant, never an IPC argument. Opening validates
+    /// the staged sample before it becomes an editable session.
+    pub fn new(sample_directory: PathBuf) -> Self {
+        Self {
+            root: sample_directory,
+            project: None,
+            session: EditSession::default(),
+            editing: Editing::default(),
+            session_id: token(),
+            view_id: String::new(),
+            sequence: 0,
+            last_request: 0,
+            published: None,
+            result: None,
+            worker: None,
+            picker: None,
+            close: None,
+            closed: false,
+        }
+    }
+
+    /// Invalidate the old page and any pending file consent. A worker still
+    /// owns its slot until poll() joins it; saving and computation survive.
+    pub fn disconnect(&mut self, view_id: &str) -> bool {
+        if view_id.is_empty() || self.view_id != view_id {
+            return false;
+        }
+        self.view_id.clear();
+        self.published = None;
+        self.editing = Editing::default();
+        if let Some(p) = &mut self.project {
+            p.changed();
+        }
+        if let Some(close) = &mut self.close {
+            close.id = token();
+        }
+        if self.picker.as_ref().is_some_and(|p| !p.issued) {
+            self.picker = None;
+        }
+        true
+    }
+
+    /// Request numbers are positive decimal strings, increasing within one
+    /// attachment. A retry cannot execute a former command a second time.
+    pub fn dispatch(&mut self, request: Request) -> Reply {
+        let Request {
+            protocol_version,
+            request_id,
+            view_id,
+            session_id,
+            action,
+        } = request;
+        let attach = matches!(action, Command::AttachWorkbench);
+        let full = attach || matches!(action, Command::GetSnapshot);
+        let valid_scope = if attach {
+            self.view_id.is_empty() && view_id.is_empty() && session_id.is_empty()
+        } else {
+            !self.view_id.is_empty() && self.view_id == view_id && self.session_id == session_id
+        };
+        let serial = request_id
+            .parse::<u64>()
+            .ok()
+            .filter(|n| *n != 0 && n.to_string() == request_id);
+        if protocol_version != PROTOCOL_VERSION
+            || !valid_scope
+            || self.closed
+            || serial.is_none_or(|v| !attach && v <= self.last_request)
+        {
+            return Reply {
+                protocol_version: PROTOCOL_VERSION,
+                request_id: Some(request_id),
+                view_id,
+                session_id,
+                sequence: 0,
+                outcome: Outcome::Rejected,
+                diagnostic: Some(if protocol_version != PROTOCOL_VERSION {
+                    Diagnostic::new("studio.workbench.protocol", "Unsupported protocol version")
+                } else {
+                    stale()
+                }),
+                data: None,
+            };
+        }
+        if attach {
+            self.view_id = token();
+            self.sequence = 0;
+        }
+        self.last_request = serial.expect("validated sequence");
+        self.sync();
+        let result = self.act(action, &request_id);
+        self.reply(Some(request_id), result, full)
+    }
+
+    fn act(&mut self, action: Command, request: &str) -> Result<Outcome, Diagnostic> {
+        use Command::*;
+        match action {
+            AttachWorkbench | GetSnapshot => return Ok(Outcome::Accepted),
+            ResolveClose { close_id, choice } => {
+                return self.resolve_close(&close_id, choice, request);
+            }
+            _ if self.close.is_some() => return Err(busy()),
+            OpenSampleCopy => {
+                if !self.can_open() {
+                    return Err(busy());
+                }
+                self.start_open(request)?;
+                return Ok(Outcome::Accepted);
+            }
+            _ => {}
+        }
+        if !self.can_edit() {
+            return Err(busy());
+        }
+        let p = self.project.as_mut().ok_or_else(stale)?;
+        let binding = p.binding.as_ref();
+        match action {
+            SelectPackage => {
+                if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
+                    return Err(busy());
+                }
+                p.candidate = None;
+                self.picker = Some(worker::Picking::new(&self.view_id, request));
+            }
+            ConfirmPackage { candidate_id } => self.start_confirmation(&candidate_id, request)?,
+            UpdateDraft {
+                draft_id,
+                field,
+                text,
+            } => {
+                if text.len() > 1024 {
+                    return Err(Diagnostic::new(
+                        "studio.workbench.input_length",
+                        "Numeric input exceeds 1024 bytes",
+                    ));
+                }
+                self.editing
+                    .update(&mut self.session, field, &draft_id, &text)?;
+                self.schedule()?;
+            }
+            SwitchUnit { draft_id, unit } => {
+                self.editing.switch(&mut self.session, &draft_id, unit)?;
+                self.schedule()?;
+            }
+            ApplyDraft {
+                submission_id,
+                intent,
+            } => {
+                self.editing.apply(
+                    &mut p.app,
+                    &mut self.session,
+                    binding,
+                    &submission_id,
+                    intent,
+                )?;
+                p.changed();
+                self.schedule()?;
+            }
+            DiscardDraft { draft_id } => {
+                self.editing.discard(&mut self.session, &draft_id)?;
+                self.schedule()?;
+            }
+            Undo { history_id } => {
+                if self.worker.is_some() {
+                    return Err(busy());
+                }
+                if history_id != p.history_id || !p.app.workspace.command_history.can_undo() {
+                    return Err(stale());
+                }
+                if self.session.drafts.pending_count() != 0 {
+                    return Err(busy());
+                }
+                p.app
+                    .undo_document_command(SystemTime::now())
+                    .map_err(Diagnostic::input)?;
+                p.changed();
+                self.sync();
+                self.schedule()?;
+            }
+            PauseAuto => {
+                if self.session.state().mode != Mode::Auto {
+                    return Err(busy());
+                }
+                self.session.pause();
+            }
+            ResumeAuto => {
+                if !self.can_resume() {
+                    return Err(busy());
+                }
+                self.session.resume();
+                self.schedule()?;
+            }
+            CancelRun { run_id } => {
+                let id = self
+                    .worker
+                    .as_ref()
+                    .and_then(|w| w.attempt(&run_id))
+                    .ok_or_else(stale)?;
+                if !self.session.cancel(id) {
+                    return Err(stale());
+                }
+            }
+            SaveCopy { save_id } => {
+                if p.save_id != save_id {
+                    return Err(stale());
+                }
+                self.start_save(Some(request))?;
+            }
+            AttachWorkbench | GetSnapshot | OpenSampleCopy | ResolveClose { .. } => unreachable!(),
+        }
+        Ok(Outcome::Accepted)
+    }
+
+    fn sync(&mut self) {
+        let Some(p) = &mut self.project else { return };
+        if p.binding
+            .as_ref()
+            .is_some_and(|b| b.expired() || !b.matches_flow(&p.app.workspace.document.flowsheet))
+        {
+            p.binding = None;
+            p.package_error = Some(Diagnostic::new(
+                "studio.pr76.binding_expired",
+                "Confirm the package again",
+            ));
+            self.session.pause();
+        }
+        self.session.sync(&p.app.workspace, p.binding.as_ref());
+    }
+
+    fn can_open(&self) -> bool {
+        self.close.is_none()
+            && self.worker.is_none()
+            && self.picker.is_none()
+            && self.session.drafts.pending_count() == 0
+            && self.project.as_ref().is_none_or(|p| {
+                !p.app
+                    .workspace
+                    .project_save_state()
+                    .needs_close_confirmation()
+            })
+    }
+    fn can_edit(&self) -> bool {
+        self.project.is_some()
+            && self.close.is_none()
+            && self.picker.is_none()
+            && self.worker.as_ref().is_none_or(Worker::computing)
+    }
+    fn can_resume(&self) -> bool {
+        self.can_edit()
+            && self.session.can_resume()
+            && self.project.as_ref().is_some_and(|p| {
+                p.binding.is_some() && !EditSession::workspace_pending(&p.app.workspace)
+            })
+    }
+}
