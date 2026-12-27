@@ -52,6 +52,8 @@ maintenance: living
 
 [D3 首包证据与待核条件](../thermo/pr76-evidence.md#d3-公开轻烃包准备)由物性系统牵头，协同[计划执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)、[存储](project-lifecycle-storage.md#工程版本与能力兼容矩阵)与 [CLI v17](../reference/headless-cli-v17.md)。
 
+[物性工作区：方法选择、公式与数据来源](property/methods-and-evidence.md)维护方法概览、公式与系数查阅、相图和测点对照的[分期与验收条件](property/methods-and-evidence.md#分期与验收条件)，协同[工程顾问的数值核对](engineering-advisor.md#物性问题的数值核对)。
+
 [组分目录与工程选择](property/component-catalog-and-selection.md)维护 Studio 查询、工程输入和引用保护的验收。[自定义组分、虚拟组分与物性估算](property/component-authoring.md)维护用户库、分子结构、馏分表征与参数审阅的分期和验收条件。数据、热力学、闪蒸、运行装配与物理验证分别路由到[父专题的职责表](property-basis-and-components.md#子专题关系)。[数据包的按需交付与复算](property-basis-and-components.md#数据包的按需交付与复算)衔接行业模块与工程恢复。
 
 ### 运行、消息与诊断

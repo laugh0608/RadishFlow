@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-25
+更新时间：2026-12-27
 
 ## 文档目的
 
@@ -156,6 +156,19 @@ maintenance: living
   - 但语言栈距离较远，当前以架构和算法组织参考为主，直接借鉴实现成本较高
 
 ## 只借鉴架构与行为的参考项目
+
+### 物性与流程模拟案例
+
+2026-12-27 阅读以下四篇文章，提取可复查的设计场景。以下材料仅供参考。未复现外部算例，未引入外部代码、数据或视频素材。
+
+| 参考与核对范围 | 对项目的启发 |
+| --- | --- |
+| [状态方程、活度系数模型和交互参数](https://mp.weixin.qq.com/s/C2g_CnSj_Bl3J87fb-Q4bQ) · [NIST 的 NRTL 参数说明](https://trc.nist.gov/TDE/Help/TDE103b/Model_Fitting_Control_Center/Activity_Coefficient_Model_Fitting/Activity_Coeff_Models_%28Binaries%29/NRTL-AC-Model.htm) | [方法选择页](../topics/property/methods-and-evidence.md#先看本次工程用了什么)按物系、相态、任务和参数依据解释覆盖。文中的压力分界、典型参数范围和缺参经验不作为自动选模或补值规则 |
+| [Aspen Plus 复杂精馏怎么搭（一）](https://mp.weixin.qq.com/s/wG96bti7KUdxg75vCU7miw) | [复杂精馏](../topics/equipment-design-and-rating.md#复杂精馏的连接与规格)用双冷凝器、塔顶分相和塔釜零采出分别检查级号映射、规格冲突与零流语义。级号约定限该例 |
+| [多相反应器的神经算子与颗粒流体耦合](https://mp.weixin.qq.com/s/xulq9XpA_QJoHWYUUdaBLw) · [NeuralDEM 原文](https://arxiv.org/html/2411.09678v1)第 4、5 节 | [反应器模型](../topics/modeling/model-catalog-and-runtime.md#多相反应器的模型层次与局部闭合)分开验证流动、混合、传热和反应。论文的流化床对照限流场和颗粒输运，传热与反应为后续方向 |
+| [分层 Agent 与可溯源热化学查询](https://mp.weixin.qq.com/s/U9JoEjNnUobYF1wC3FeKDg) · [预印本摘要](https://doi.org/10.26434/chemrxiv.15009028/v1) · [正式题录](https://doi.org/10.1039/D6DD00753H) | 文章末尾 DOI 为占位符，按论文题名核对。借鉴[测点查询与数值核对](../topics/engineering-advisor.md#物性问题的数值核对)。未核实期刊全文的基准统计，不采用转述的比例设定验收目标 |
+
+**组分与物性设置演示。** 对项目所有者提供的《国产化工流程模拟软件开发：组分与物性设置》作离线画面抽查。约 02:28 可对照名称、结构和 CAS 号，03:19 与 04:23 可见文献、统计和用户输入记录，06:19 可并看公式、各段系数、曲线及出处，08:38 与 10:46 分别展示等温和等压相平衡表。将这些观察转成[从单元格查依据](../topics/property/methods-and-evidence.md#从单元格追到公式和出处)的交互要求。画面无法证明数据质量或计算实现。
 
 ### `DWSIM`
 
