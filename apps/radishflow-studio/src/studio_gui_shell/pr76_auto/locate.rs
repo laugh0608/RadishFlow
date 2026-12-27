@@ -50,7 +50,7 @@ impl ReadyAppState {
         } else if w.flow_plan.pending_count() != 0 {
             self.screen = StudioShellScreen::Run;
         } else {
-            let unit = self.pr76_specs.pending_units().next().cloned();
+            let unit = self.pr76_drafts().pending_units().next().cloned();
             if let Some(unit) = unit
                 && self.focus_input_target(SpecificationTarget::Unit(unit.clone()))
             {

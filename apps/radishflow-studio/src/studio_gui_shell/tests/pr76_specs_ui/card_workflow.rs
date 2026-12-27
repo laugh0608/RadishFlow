@@ -80,7 +80,7 @@ fn duty_marker_to_both_outlets_then_follow_the_flash_connection_and_undo() {
     assert_eq!(quick.focus, button(&quick, "详细设置").0);
     let (field, value) = input(&quick, "热负荷");
     assert_eq!(value.value(), Some("40000"));
-    assert_eq!(s.app.pr76_specs.pending_count(), 1);
+    assert_eq!(s.app.pr76_drafts().pending_count(), 1);
     outlets(&quick, "4.878461", "5.121539");
     s.wait_for_run(1);
     s.action(*field, Action::Focus);

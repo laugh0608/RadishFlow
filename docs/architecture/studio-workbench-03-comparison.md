@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 已评审职责、范围和测量口径。共享编辑会话已接入 egui，原型与原生性能对照未实施。
+statusNote: 共享编辑会话第一阶段已通过无窗口与 egui 离屏回归。Tauri 2 和原生性能对照未实施。
 ---
 
 # 工作台 03 第三批 · egui 与 Tauri 2 同工程对照
@@ -65,7 +65,7 @@ statusNote: 已评审职责、范围和测量口径。共享编辑会话已接�
 | --- | --- | --- |
 | 打开和保存 | [工程读取](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)检查 v4 可编辑性，宿主管理目标、覆盖确认、布局和偏好 | 宿主授权并选文件，Rust 检查原文、当前会话与目标。取消、文件外改、窗口关闭各有返回路径。视图不能自行读写工程 |
 | 选包和绑定 | [本地校验](../../apps/radishflow-studio/src/pr76_review.rs)读取普通文件，[编辑区绑定](../../apps/radishflow-studio/src/pr76_edit_session/binding.rs)区分每次确认 | 宿主管理候选与确认。运行前和接收前复核内容。撤销绑定再选同路径同指纹，旧任务仍失效 |
-| 编辑和撤销 | [rf-ui 规格事务](../../crates/rf-ui/src/state/pr76_edit.rs)检查离开检查点、待处理编辑和联合历史。单改负荷推进计划代次 | 视图保留输入原文、组合输入和焦点。Rust 复查目标与草稿冲突、转换单位、提交与撤销。只接受已应用输入，不能从上次保存文件重建当前计划 |
+| 编辑和撤销 | [rf-ui 规格事务](../../crates/rf-ui/src/state/pr76_edit.rs)检查离开检查点、待处理编辑和联合历史。单改负荷推进计划代次 | 视图保留输入法组字和焦点。[Rust 草稿](#规格草稿与提交保护)保留输入原文和精确 SI 值，复查目标与冲突、转换单位并提交。只接受已应用输入，不能从上次保存文件重建当前计划 |
 | 运行和接收 | [Studio 编辑会话](../../apps/radishflow-studio/src/pr76_edit_session/mod.rs)冻结文档、计划与绑定，调用[共享执行](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)。[rf-app](../../crates/rf-app/src/flow_run.rs)按票据接收一次 | 宿主启动并回收线程，编辑会话负责撤权、通知停止和包复核。Rust 按会话、输入、计划、撤权状态及本次运行决定能否发布。只读会话独立，前端不能按到达顺序覆盖结果 |
 | 呈现和导航 | [表格与返回规则](studio-workbench-03-audit.md#07-表格选择回图与返回原处)按已接收结果和流股 ID 定位 | 前端持有视口、临时选区、滚动和键盘焦点。会话、结果或对象失效即清返回目标。平移、悬停、复制和返回不启动计算 |
 
@@ -80,7 +80,17 @@ statusNote: 已评审职责、范围和测量口径。共享编辑会话已接�
 
 2026-12-27，已将[共享编辑会话](studio-pr76-editing.md#共享编辑会话)接入 egui。关闭默认特性可独立检查预检、改参、撤销、失败修复、取消、重绑和结果身份。现有界面继续使用同一工作区和原有规格事务。见[无窗口回归](../../apps/radishflow-studio/src/pr76_edit_session/tests.rs)、[离屏回放](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs)和[验证记录](../devlogs/2026-12/2026-W52.md#2026-12-27-pr76-共享编辑会话)。
 
-下一步沿 02、03、06 核对草稿原文、单位切换、检查点与提交保护能否脱离控件重放。窗口绘制、文件对话框和本机记录仍在宿主。Tauri 2 未接线，未采集原生性能。
+**第一阶段已完成无窗口和 egui 离屏验证。** 02、03、06 已沿同一套规格草稿重放。窗口绘制、输入法组字、焦点、文件对话框和本机记录仍在宿主。下一步评审最小原型的依赖、命令参数、返回数据、文件授权和窗口关闭时的任务回收。Tauri 2 未接线，未采集原生性能。
+
+### 规格草稿与提交保护
+
+[Drafts](../../apps/radishflow-studio/src/pr76_edit_session/specs/mod.rs) 按设备 ID 持有未应用文本。进料设备和出口共用一份。组分按 ID 补空行，已编辑的组分被移除时保留原文并阻止提交。加热器暂存两种模式的输入，仅当前模式进入正式规格。
+
+1. **编辑与预览。** [字段](../../apps/radishflow-studio/src/pr76_edit_session/specs/field.rs)区分原值、输入单位、显示单位和精确 SI 候选。切换 W／kW 不回读舍入后的字符串。非法后缀或未完成的 `1e-` 不能换单位。预览在临时副本上试用同一事务，不改工程、历史或已接收结果。
+2. **提交。** [Submission](../../apps/radishflow-studio/src/pr76_edit_session/specs/submit.rs) 固定设备、草稿版本、原文、整组候选、工作区检查点与本次包确认。执行时复查编辑权限、设备来源和原检查点。回车只允许单改负荷。通用检查器、计划和画布编辑未处理时拒绝整组，其他设备的规格草稿只推迟复算。成功后只清当前组。
+3. **过期动作。** 保存或编辑其他设备后，来源兼容的文本可重新展示。先前准备的提交不可沿用。放弃重建、改回同值、计划撤销、同路径重开和同包重新确认都要拒绝旧提交。egui 的应用与还原按钮用 `DraftId` 隔离旧点击，已接收结果仍按 `ResultId` 定位。离开工程时另核对全部待应用组。
+
+见[无窗口提交测试](../../apps/radishflow-studio/src/pr76_edit_session/tests/drafts.rs)、[键盘和旧点击](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/interaction.rs)及[本轮验证](../devlogs/2026-12/2026-W52.md#2026-12-27-pr76-规格草稿与提交保护)。
 
 ## 采样与候选预算
 

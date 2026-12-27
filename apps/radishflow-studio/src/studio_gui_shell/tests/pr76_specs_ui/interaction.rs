@@ -95,10 +95,10 @@ fn enter_accepting_an_ime_candidate_does_not_apply_the_duty() {
     ]);
     s.heater(None, Some(35_000.0));
     assert_text(&mut s, "热负荷", "38000");
-    assert_eq!(s.app.pr76_specs.pending_count(), 1);
+    assert_eq!(s.app.pr76_drafts().pending_count(), 1);
     s.press(Key::Enter);
     s.heater(None, Some(38_000.0));
-    assert_eq!(s.app.pr76_specs.pending_count(), 0);
+    assert_eq!(s.app.pr76_drafts().pending_count(), 0);
 }
 
 #[test]
@@ -115,7 +115,7 @@ fn cancelled_preedit_never_becomes_a_pending_edit_or_overwrites_a_draft() {
         ]);
         assert_text(&mut s, "热负荷", "38000");
         assert_eq!(
-            s.app.pr76_specs.pending_count(),
+            s.app.pr76_drafts().pending_count(),
             usize::from(cancel_with_escape)
         );
         if cancel_with_escape {
@@ -127,7 +127,7 @@ fn cancelled_preedit_never_becomes_a_pending_edit_or_overwrites_a_draft() {
             s.press(Key::Enter);
         }
         assert_text(&mut s, "热负荷", "35000");
-        assert_eq!(s.app.pr76_specs.pending_count(), 0);
+        assert_eq!(s.app.pr76_drafts().pending_count(), 0);
         s.heater(None, Some(35_000.0));
     }
 }
@@ -215,7 +215,7 @@ fn escape_peels_menu_then_field_then_details_and_revert_only_drops_this_object()
     assert_text(&mut s, "热负荷", "35000");
     assert_text(&mut s, "出口压力", "");
     assert_pressure(&s, None);
-    assert_eq!(s.app.pr76_specs.pending_count(), 1);
+    assert_eq!(s.app.pr76_drafts().pending_count(), 1);
     s.select("u-feed");
     assert_text(&mut s, "温度", "333 K");
 }
@@ -267,4 +267,24 @@ fn rejected_application_retains_all_draft_values_and_can_be_retried() {
     s.click("应用 2 项修改");
     s.heater(None, Some(38_000.0));
     assert_pressure(&s, Some(4_900_000.0));
+}
+
+#[test]
+fn delayed_apply_or_revert_cannot_target_the_next_equal_draft() {
+    let mut s = heater_editor();
+    s.replace("热负荷", "40 kW");
+    let old = s.frame(vec![]);
+    let apply = button(&old, "应用").0;
+    let revert = button(&old, "还原").0;
+    s.replace("热负荷", "42 kW");
+    s.replace("热负荷", "40 kW");
+    let current = s.frame(vec![]);
+    assert_ne!(apply, button(&current, "应用").0);
+    assert_ne!(revert, button(&current, "还原").0);
+    s.action(apply, Action::Click);
+    s.action(revert, Action::Click);
+    assert_text(&mut s, "热负荷", "40 kW");
+    s.heater(None, Some(35_000.0));
+    s.click("应用");
+    s.heater(None, Some(40_000.0));
 }

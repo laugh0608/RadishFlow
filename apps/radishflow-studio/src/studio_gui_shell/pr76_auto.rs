@@ -2,7 +2,7 @@
 //! view state, thread ownership and repaint requests out of the session.
 use super::*;
 use radishflow_studio::pr76_edit_session::{
-    Attempt, Completion, EditSession, Failure, Inputs, Job, Mode, ResultId, preflight,
+    Attempt, Completion, EditSession, Failure, Job, Mode, ResultId,
 };
 use radishflow_studio::pr76_review::Pr76RunFailure;
 use rf_solver::pr76_execution::Pr76FlowExecutionOutcome as Outcome;
@@ -16,7 +16,7 @@ mod preview;
 mod primary;
 mod readings;
 mod table;
-pub(super) use preview::SpecPreview;
+pub(super) use preview::hint as apply_hint;
 #[cfg(test)]
 mod tests;
 
@@ -30,7 +30,7 @@ struct Worker {
 
 #[derive(Default)]
 pub(super) struct Controller {
-    session: EditSession,
+    pub(super) session: EditSession,
     task: Option<Worker>,
     selected: Option<StreamId>,
     table: table::Navigation,
@@ -101,6 +101,10 @@ impl Controller {
     }
 }
 
+#[cfg(test)]
+use radishflow_studio::pr76_edit_session::Inputs;
+
+#[cfg(test)]
 fn current_inputs(app: &ReadyAppState) -> Inputs {
     Inputs::capture(
         &app.platform_host.modeling_inputs().workspace,
@@ -129,7 +133,7 @@ impl ReadyAppState {
     }
 
     fn pr76_inputs_pending(&self) -> bool {
-        self.pr76_workspace_pending() || self.pr76_specs.pending_count() != 0
+        self.pr76_workspace_pending() || self.pr76_drafts().pending_count() != 0
     }
 
     pub(super) fn finish_pr76_frame(&mut self, ctx: &egui::Context) {
@@ -165,7 +169,6 @@ impl ReadyAppState {
         if let Some(job) = self.pr76_auto.session.prepare(
             &self.platform_host.modeling_inputs().workspace,
             self.pr76_basis.binding().as_ref(),
-            self.pr76_specs.pending_count() != 0,
         ) {
             self.pr76_auto.spawn(job, None, on_progress);
             ctx.request_repaint();

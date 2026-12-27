@@ -2,6 +2,31 @@ use super::*;
 use crate::studio_gui_driver::layout_scope_window_id;
 
 impl StudioGuiPlatformHost {
+    /// Keep the existing runtime command and canvas refresh. Only the shared
+    /// session can turn a reviewed draft into a checked specification.
+    pub fn apply_pr76_draft(
+        &mut self,
+        session: &mut crate::pr76_edit_session::EditSession,
+        access: crate::flow_actions::FlowEditAccess,
+        binding: Option<&crate::pr76_edit_session::binding::Binding>,
+        request: crate::pr76_edit_session::specs::Submission,
+    ) -> RfResult<bool> {
+        let (unit, expected, spec) = session.drafts.checked_submission(
+            &self.modeling_inputs().workspace,
+            access,
+            binding,
+            request,
+        )?;
+        let reply =
+            self.background_run_action(crate::StudioBackgroundRunAction::EditPr76Specification {
+                access,
+                expected: Box::new(expected),
+                unit: unit.clone(),
+                spec: Box::new(spec),
+            })?;
+        Ok(session.finish_submission(&unit, reply.changed))
+    }
+
     pub fn dispatch_event(&mut self, event: StudioGuiEvent) -> RfResult<StudioGuiPlatformDispatch> {
         let dispatch = self.driver.dispatch_event(event)?;
         let native_timer_request = self.plan_native_timer_request();

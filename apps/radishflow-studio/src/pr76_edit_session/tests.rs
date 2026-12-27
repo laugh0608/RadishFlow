@@ -14,6 +14,8 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
+mod drafts;
+
 struct Editor {
     root: PropertyPackageCacheRoot,
     app: AppState,
@@ -62,11 +64,7 @@ impl Editor {
         assert!(edit.commit(&mut app, access, UNIX_EPOCH).unwrap());
         let mut session = EditSession::default();
         assert_eq!(session.state().mode, Mode::Review);
-        assert!(
-            session
-                .prepare(&app.workspace, Some(&binding), false)
-                .is_none()
-        );
+        assert!(session.prepare(&app.workspace, Some(&binding)).is_none());
         session.applied();
         assert_eq!(session.state().mode, Mode::Auto);
         Self {
@@ -116,7 +114,7 @@ impl Editor {
 
     fn prepare(&mut self) -> Option<Job> {
         self.session
-            .prepare(&self.app.workspace, Some(&self.binding), false)
+            .prepare(&self.app.workspace, Some(&self.binding))
     }
 
     fn verification(&mut self, solve: Job) -> Job {
@@ -188,11 +186,16 @@ impl Editor {
 fn plan_only_edit_and_undo_produce_three_distinct_results_at_one_revision() {
     let mut e = Editor::open();
     let revision = e.app.workspace.document.revision;
-    assert!(
-        e.session
-            .prepare(&e.app.workspace, Some(&e.binding), true)
-            .is_none()
-    );
+    let heater = UnitId::from("u-heater");
+    let draft = e
+        .session
+        .drafts
+        .review(&e.app.workspace, &heater, None, Some(&e.binding))
+        .unwrap();
+    draft.edit(|form| form.pressure.replace("1e-"));
+    assert_eq!(e.session.drafts.pending_count(), 1);
+    assert!(e.prepare().is_none());
+    e.session.drafts.discard(&heater);
     e.run();
     let original = e.result(35_000.0);
     e.heat(40_000.0);

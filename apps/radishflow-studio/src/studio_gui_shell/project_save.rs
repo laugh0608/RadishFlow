@@ -256,7 +256,7 @@ impl ReadyAppState {
             Ok(dispatch) => {
                 let revision = dispatch.dispatch.window.runtime.workspace_document.revision;
                 let pending = self.window_save_state().pending_input_count;
-                let specs = self.pr76_specs.pending_names();
+                let specs = self.pr76_pending_names();
                 self.project_open.pending_save_as_overwrite = None;
                 let preferences_notice = self.record_and_persist_recent_project(path.clone());
                 self.project_open.notice = Some(preferences_notice.unwrap_or(ProjectOpenNotice {

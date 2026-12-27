@@ -58,13 +58,13 @@ impl ReadyAppState {
             .modeling_inputs()
             .workspace
             .project_save_state();
-        state.pending_input_count += self.pr76_specs.pending_count();
+        state.pending_input_count += self.pr76_drafts().pending_count();
         state
     }
 
     pub(super) fn remember_project_departure(&mut self) {
         self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-        self.pr76_specs.remember_departure();
+        self.pr76_auto.session.drafts.remember_departure();
     }
 
     pub(super) fn validate_project_departure(&mut self) -> bool {
@@ -78,7 +78,7 @@ impl ReadyAppState {
         }
         let current = self.project_departure_checkpoint();
         if self.project_open.departure_checkpoint.as_ref() != Some(&current)
-            || !self.pr76_specs.departure_matches()
+            || !self.pr76_drafts().departure_matches()
         {
             self.remember_project_departure();
             self.report_stale_departure();
@@ -324,7 +324,7 @@ impl ReadyAppState {
             return;
         }
         let workspace = &self.platform_host.modeling_inputs().workspace;
-        if self.pr76_specs.pending_count() > 0 {
+        if self.pr76_drafts().pending_count() > 0 {
             ui.label(format!(
                 "{} {}",
                 locale::tr(
@@ -332,7 +332,7 @@ impl ReadyAppState {
                     "离开将放弃以下未应用的规格。",
                     "Leaving discards the pending specifications for"
                 ),
-                self.pr76_specs.pending_names()
+                self.pr76_pending_names()
             ));
         }
         for target in workspace.equipment_editor.pending_targets() {

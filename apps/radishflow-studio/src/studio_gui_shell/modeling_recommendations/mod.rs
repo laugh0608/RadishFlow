@@ -67,7 +67,7 @@ impl ReadyAppState {
 
     // Grouped PR76 specifications live outside the workspace's numeric drafts.
     fn check_specification_drafts(&self) -> Result<(), RecommendationError> {
-        if self.is_pr76_authoring() && self.pr76_specs.pending_count() != 0 {
+        if self.is_pr76_authoring() && self.pr76_drafts().pending_count() != 0 {
             return Err(RecommendationError::PendingDrafts);
         }
         Ok(())

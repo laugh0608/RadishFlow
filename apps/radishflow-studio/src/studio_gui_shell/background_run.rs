@@ -818,7 +818,7 @@ impl ReadyAppState {
         self.close_read_only_project();
         self.pr76_auto.pause();
         self.background_action(Action::BeginShutdown);
-        self.pr76_specs.remember_departure();
+        self.pr76_auto.session.drafts.remember_departure();
         self.pending_run_exit = Some(PendingRunExit {
             window_id,
             requested_at: std::time::Instant::now(),

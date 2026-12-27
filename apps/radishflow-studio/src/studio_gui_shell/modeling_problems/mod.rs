@@ -715,7 +715,7 @@ impl ReadyAppState {
 
     fn render_draft_menu(&mut self, ui: &mut egui::Ui, keys: &[String]) {
         let specs = if self.is_pr76_authoring() {
-            self.pr76_specs.pending_count()
+            self.pr76_drafts().pending_count()
         } else {
             0
         };
@@ -732,7 +732,7 @@ impl ReadyAppState {
                     "Drafts are not checked; navigation preserves edits.",
                 ));
                 if specs > 0 {
-                    let units: Vec<_> = self.pr76_specs.pending_units().cloned().collect();
+                    let units: Vec<_> = self.pr76_drafts().pending_units().cloned().collect();
                     for unit in units {
                         let label = format!(
                             "{} · {unit}",

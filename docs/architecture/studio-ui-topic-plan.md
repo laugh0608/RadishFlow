@@ -30,7 +30,7 @@ statusNote: 工作台 03 已在 macOS 实窗验证改参与回图、建图续建
 
 针对现有 `egui` 界面文字与边框堆砌偏多、PFD 图形交互与高密度工程表格体验受限的问题，项目所有者于 2026-12-14 确认桌面端演进路线为 **Rust（`crates/rf-app`）+ Tauri 2**：
 
-- **复用应用层。** [纯 CLI](../reference/headless-cli.md#构建与启动)与 egui 共用 [rf-app 的文档事务、输入、回执与查询](app-session-ownership.md#接下来的事项)。[共享编辑会话](studio-pr76-editing.md#共享编辑会话)负责无回路预检和接收。宿主保留草稿交互、线程和窗口。Tauri 2 原型尚未开工。
+- **复用应用层。** [纯 CLI](../reference/headless-cli.md#构建与启动)与 egui 共用 [rf-app 的文档事务、输入、回执与查询](app-session-ownership.md#接下来的事项)。[共享编辑会话](studio-pr76-editing.md#共享编辑会话)负责规格草稿、单位切换、提交保护、无回路预检和接收。宿主保留组字、焦点、线程和窗口。Tauri 2 原型尚未开工。
 - **首阶段人机交互基线**：不追求华丽装饰，优先打通符合化工工程师直觉的 5 个核心画面——① 简洁主视角切换（物性 / 流程图 / 设备 / 结果表）；② 图形化 PFD 画布（拖拽放置、端口连线、双击调参、悬停状态）；③ 类 Excel 高密度工程表格（选组分与全流程流股汇总表，支持复制粘贴）；④ 一键运行与错误对象直观高亮定位；⑤ 账号与物性包状态胶囊（区分公开基础包与后端授权商业包）。
 - **跨平台兼容性边界**：Windows（WebView2）与 macOS（WKWebView）为主力目标，保持与主流 Web 特性兼容；Linux（WebKitGTK，尤其 NVIDIA + Wayland 环境）需单列渲染回退与打包验证，不因采用 Tauri 2 推导 Linux 原生验收已完成。
 - **分步验收。** [最小原型](studio-workbench-03-comparison.md#最小原型实施范围)先打开合成工程副本，对照 egui 与 CLI 的运行、错误定位、结果、草稿、撤销和副本保存。完整原型再验离线建模和保存重开。账号区先展示公共离线状态，商业状态用显式标注的模拟响应，真实联调归控制面专题。
@@ -145,8 +145,8 @@ flowchart TD
 
 #### 接下来的事项
 
-1. **复核共享编辑会话。** [第三批第一阶段](studio-workbench-03-comparison.md#第一阶段进度)已验无窗口和 egui 离屏路径。继续核对草稿、单位和提交保护。
-2. **再做[最小原型](studio-workbench-03-comparison.md#最小原型实施范围)。** macOS 单窗口，按七步脚本对照。React + TypeScript 为前端候选。依赖、接口与文件授权另审，保留 egui 回退。
+1. **共享编辑会话。** [第三批第一阶段](studio-workbench-03-comparison.md#第一阶段进度)已验无窗口与 egui 离屏路径，含草稿、单位和提交保护。
+2. **评审[最小原型](studio-workbench-03-comparison.md#最小原型实施范围)接入。** 先核对依赖、命令与数据、文件授权和关窗回收。React + TypeScript 为前端候选。通过后在 macOS 单窗口按七步脚本对照，保留 egui 回退。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理

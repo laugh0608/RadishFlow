@@ -55,12 +55,13 @@ flowchart TD
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
     CLI -->|v17| PR[Studio · PR76 计划转换与受控执行]
-    UI -->|无回路 PR76 编辑| Edit[设备草稿与本机包确认]
-    Edit -->|应用| Joint[rf-ui 文档与计划联合撤销]
+    UI -->|无回路 PR76 设备输入与本机包确认| Edit[Studio 共享会话 · 规格草稿与单位]
+    Edit -->|检查草稿和原检查点后整组应用| Joint[rf-ui 文档与计划联合撤销]
     Joint -->|文档变更| Doc
     Joint -->|保存正式输入与计划| Store
     Joint -->|无回路正式输入| Auto[Studio 共享编辑会话 · 预检、调度与接收]
-    Tauri[规划 · Tauri 2 单窗口原型] -.->|复用编辑会话| Auto
+    Tauri[规划 · Tauri 2 单窗口原型] -.->|复用规格编辑| Edit
+    Tauri -.->|复用运行控制| Auto
     Auto --> PR
     Auto -->|运行接收| Doc
     UI -->|PR76 只读页| Review[Studio 只读会话 API]

@@ -93,7 +93,7 @@ impl ReadyAppState {
         ui.scope(|ui| {
             ui.strong(self.pr76_run_status());
             if self.pr76_inputs_pending() {
-                let pending = if self.pr76_specs.pending_count() > 0 {
+                let pending = if self.pr76_drafts().pending_count() > 0 {
                     tr(l, "规格待应用", "Pending specifications")
                 } else {
                     tr(l, "编辑待处理", "Pending edits")

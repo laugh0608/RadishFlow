@@ -80,7 +80,7 @@ impl ReadyAppState {
             {
                 append(id, *watts);
             } else {
-                for id in self.pr76_specs.pending_units() {
+                for id in self.pr76_drafts().pending_units() {
                     if let Some(watts) = heat_duties_w.get(id) {
                         append(id, *watts);
                     }

@@ -85,11 +85,11 @@ impl ReadyAppState {
         ui.group(|ui| {
             ui.strong(self.pr76_run_status());
             ui.small(self.pr76_basis.status(locale));
-            if self.pr76_specs.pending_count() > 0 {
+            if self.pr76_drafts().pending_count() > 0 {
                 ui.label(format!(
                     "{} {}",
                     locale::tr(locale, "规格待应用", "Pending specifications"),
-                    self.pr76_specs.pending_names()
+                    self.pr76_pending_names()
                 ));
             }
             if empty {

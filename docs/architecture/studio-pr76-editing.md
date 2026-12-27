@@ -44,7 +44,7 @@ statusNote: 无回路编辑已有离屏与磁盘回归。macOS 实窗已验建�
 | 新建、打开、保存 | [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs)和[保存准备](../../apps/radishflow-studio/src/document_lifecycle_driver/plan_save.rs)按实际方法分派。新增无回路编辑入口，保留原只读入口。解析成功且可以完整回写才换入工作区 |
 | 放置、连线、应用、撤销 | 复用 [rf-app 文档提交与回放](app-session-ownership.md#文档提交边界)及 [rf-ui 计划状态](../../crates/rf-ui/src/flow_plan.rs)。检查器只发命令，单一可写工作区持有正式值 |
 | 物性与组分 | [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)按稳定 ID 准备候选，复查工作区、草稿和时效，以 `SetPr76Basis` 一次提交包 ID 与组分。已有组分保留名称、分子式及配方，取消仍被任一流股或相组成引用的 ID 会报告受影响流股，零分率也算引用。未引用组分可明确取消，允许先选包、暂不选组分 |
-| 进料与加热器 | [检查器和详细页](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs.rs)按设备 ID 共用未应用文本。Feed 出口也指向同一份[进料规格](../../crates/rf-ui/src/pr76_feed.rs)。变量浏览器可以定位，单值写入、单独改组成和批量流量不能绕过整组校验。重命名仍可单独操作 |
+| 进料与加热器 | [规格草稿](../../apps/radishflow-studio/src/pr76_edit_session/specs/mod.rs)按设备 ID 共享原文。Feed 出口也指向同一份[进料规格](../../crates/rf-ui/src/pr76_feed.rs)。变量浏览器可以定位，单值写入、单独改组成和批量流量不能绕过整组校验。重命名仍可单独操作 |
 | 方法与计划 | [FlowPlanConfiguration](../../crates/rf-solver/src/flow_plan.rs) 的 `Pr76` 分支保存热负荷映射。[编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)从 `StoredFlowPlan::Pr76` 还原，[保存转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)按能力写回。包路径、已加载模型和界面状态均不进计划 |
 | 检查、调度、接收 | [桌面宿主](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs)协调各类任务的忙闲和线程。[共享编辑会话](#共享编辑会话)持有[运行凭据](../../crates/rf-app/src/flow_run.rs)。经[共享 PR76 入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)执行，隔离演示物性调度 |
 | 表格与诊断 | 复用[只读结果表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)展示当前输入的流股、分相和能量衡算。诊断按设备或端口 ID 定位，只有包级信息就回物性页。编辑区没有接入旧结果导出入口 |
@@ -94,7 +94,7 @@ statusNote: 无回路编辑已有离屏与磁盘回归。macOS 实窗已验建�
 
 [egui 宿主](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs)负责启动线程、重绘和回收。求解及复核都在工作线程执行。每次退出后将回执交给 `collect`，启动失败或线程异常则报告 `worker_failed`。会话决定是否派发复核、接收或丢弃。两阶段沿用同一运行 ID，取消和重开保留占用直到回收。包错误只拒绝当前绑定。
 
-仅接收成功后分配进程内 `ResultId`，供流股表、设备结果和回图使用。它不入工程，也不授予接收权。未完成的编辑文本、焦点、滚动及本机记录仍归宿主。[第三批进度](studio-workbench-03-comparison.md#第一阶段进度)
+仅接收成功后分配进程内 `ResultId`，供流股表、设备结果和回图使用。它不入工程，也不授予接收权。会话还持有[规格草稿、单位与提交检查点](studio-workbench-03-comparison.md#规格草稿与提交保护)。输入法组字、焦点、滚动及本机记录归宿主。
 
 ## 工程读写与兼容
 

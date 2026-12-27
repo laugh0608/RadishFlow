@@ -57,6 +57,7 @@ pub(super) struct FieldKeys {
     pub(super) focus: Option<Focus>,
     pub(super) submit_duty: bool,
     pub(super) composing: bool,
+    pub(super) edited: bool,
 }
 
 // egui writes Preedit directly into the supplied buffer. Keep it out of

@@ -103,7 +103,7 @@ flowchart TD
 
 [草稿与问题定位](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/locate.rs)先处理会阻止整组应用的检查器、画布或计划编辑，再按设备 ID 找规格草稿。检查可定位到物性页、设备库、未连接端口或字段。进料温度触发合成 Cp 越界后，点「查看问题」回到进料温度，修复后仍须恢复。物性包绑定失败的原诊断保留至解除阻断。
 
-[应用提示](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preview.rs)在内存副本上应用当前设备的候选规格，并按候选流程图、负荷计划和已确认绑定预检。重开查阅时，首次有效应用会转为自动。还有其他设备草稿时先应用当前组，暂不启动。预览不读取包文件、不启动任务，不保证求解收敛。正式提交仍走原事务，后台照常复验物性包。
+[共享草稿预览](../../apps/radishflow-studio/src/pr76_edit_session/specs/mod.rs)在内存副本上应用当前设备的候选规格，并按候选流程图、负荷计划和已确认绑定预检。重开查阅时，首次有效应用会转为自动。还有其他设备草稿时先应用当前组，暂不启动。预览不读取包文件、不启动任务，不保证求解收敛。正式提交仍走原事务，后台照常复验物性包。
 
 [主按钮离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)在求解和二次核验阶段分别延迟交付真实合成回执，验证撤权、禁用和回收。[规格回放](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/calculation.rs)覆盖跨页焦点、缺项与补齐、暂停应用、失败修复、重开、查看不重算，以及中英文 520、900、1440 点宽的顶栏按钮位置。原生取消见[第二批验收](#实施顺序)。
 
@@ -274,7 +274,7 @@ flowchart TD
 
 | 职责 | 可复用 | 仍需设计与评审 |
 | --- | --- | --- |
-| Rust 与应用层 | [同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)、文档事务、计划、接收资格、共享 PR76 执行入口 | [共享会话](studio-pr76-editing.md#共享编辑会话)已处理调度决策与包复核。继续核对宿主草稿、文件授权和生命周期，避免复制规则 |
+| Rust 与应用层 | [同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)、文档事务、计划、接收资格、共享 PR76 执行入口 | [共享会话](studio-workbench-03-comparison.md#规格草稿与提交保护)已处理规格、单位、提交、调度与包复核。待审命令、文件授权和生命周期 |
 | 桌面宿主 | 现有命令和禁用判断作为行为对照 | 区分业务写入、打开文件等宿主动作与纯视图操作。重新核对会话、目标、输入与权限。拒绝、取消和窗口销毁有明确反馈。依赖、接口和文件授权另审 |
 | 呈现 | 03 的紧凑布局、固定标签位置和按需展开 | 前端只持有临时呈现状态和受控输入，结果按有效来源读取。平移、悬停和切页不执行求解。补长表复制粘贴、中文输入法、键盘、读屏标签与失焦恢复 |
 
@@ -295,7 +295,7 @@ flowchart TD
 | T2 物性 | [候选](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)、[本机确认](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs) | [选包与恢复](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_basis_ui.rs)、[CLI 缺参与工程快照](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs) |
 | T3 导航 | [命令表](../../apps/radishflow-studio/src/studio_gui_command_registry/mod.rs)、[键盘](../../apps/radishflow-studio/src/studio_gui_shell/keyboard.rs)、[问题定位](../../apps/radishflow-studio/src/studio_gui_shell/modeling_problems/mod.rs) | [过滤、定位与禁用](../../apps/radishflow-studio/src/studio_gui_shell/tests/command_palette.rs)、[键盘事件](../../apps/radishflow-studio/src/studio_gui_shell/tests/keyboard_events.rs) |
 | T4 建图 | [编辑限制](../../apps/radishflow-studio/src/studio_gui_shell/pr76_authoring.rs)、[动作预检](../../apps/radishflow-studio/src/flow_actions/mod.rs)、[画布](../../apps/radishflow-studio/src/studio_gui_shell/panels/canvas.rs) | [重连拒绝](../../apps/radishflow-studio/src/flow_actions/tests/reconnect.rs)、[移动与布局](../../apps/radishflow-studio/src/studio_gui_shell/tests/canvas.rs)、[删除确认](../../apps/radishflow-studio/src/studio_gui_shell/tests/unit_deletion.rs) |
-| T5 规格 | [对象草稿](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs.rs)、[W／kW 输入](../../apps/radishflow-studio/src/studio_gui_shell/pr76_specs/forms.rs)、[联合回放](../../crates/rf-ui/src/state/pr76_edit.rs) | [进料、负荷与定温切换](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)、[三份保存件对照](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs) |
+| T5 规格 | [对象草稿](../../apps/radishflow-studio/src/pr76_edit_session/specs/form.rs)、[W／kW 输入](../../apps/radishflow-studio/src/pr76_edit_session/specs/field.rs)、[联合回放](../../crates/rf-ui/src/state/pr76_edit.rs) | [进料、负荷与定温切换](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui.rs)、[三份保存件对照](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs) |
 | T6 运行 | [分派](../../apps/radishflow-studio/src/studio_gui_shell/command_dispatch.rs)、[预检](../../apps/radishflow-studio/src/pr76_edit_session/preflight.rs)、[调度](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs) | [暂停、同值撤销与迟到回执](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)、[压力、缺参、Cp 与图层限制](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs) |
 | T7 读数 | [编辑结果](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)、[共用表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)、[通用图层](../../apps/radishflow-studio/src/studio_gui_shell/canvas_stream_layer.rs) | [只读会话](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)、[通用双股比较](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_review/comparison.rs)、[独立物料任务](../../crates/rf-ui/src/material_balance/tests.rs) |
 

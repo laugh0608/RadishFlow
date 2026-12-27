@@ -3,6 +3,7 @@
 //! report a worker failure). Revocation never frees a still-running slot.
 pub mod binding;
 pub mod preflight;
+pub mod specs;
 
 use crate::WorkspaceSolveProgress;
 use crate::pr76_review::{Pr76RunFailure, execute_snapshot};
@@ -154,6 +155,7 @@ struct Active {
 }
 
 pub struct EditSession {
+    pub drafts: specs::Drafts,
     inputs: Option<Inputs>,
     state: State,
     acceptance: FlowRunAcceptance,
@@ -164,6 +166,7 @@ pub struct EditSession {
 impl Default for EditSession {
     fn default() -> Self {
         Self {
+            drafts: specs::Drafts::default(),
             inputs: None,
             state: State::default(),
             acceptance: FlowRunAcceptance::new_session(),
@@ -232,6 +235,7 @@ impl EditSession {
     pub fn can_resume(&self) -> bool {
         self.state.mode != Mode::Auto
             && !self.busy()
+            && self.drafts.pending_count() == 0
             && self.rejected.is_none()
             && self.state.issue.is_none()
             && !matches!(self.state.failure, Some(Failure::Run(_)))
@@ -254,7 +258,7 @@ impl EditSession {
     /// to forget selection and visits scoped to the previous result.
     pub fn sync(&mut self, workspace: &WorkspaceState, binding: Option<&Binding>) -> bool {
         let FlowPlanConfiguration::Pr76 { heat_duties_w } = workspace.flow_plan.current() else {
-            let changed = self.inputs.is_some();
+            let changed = self.inputs.is_some() || self.drafts.pending_count() != 0;
             if changed {
                 self.detach();
             }
@@ -267,6 +271,9 @@ impl EditSession {
         } else {
             binding
         };
+        if !self.drafts.belongs_to(workspace) {
+            self.detach();
+        }
         let current = Inputs::capture(workspace, binding.cloned());
         if self
             .inputs
@@ -307,21 +314,16 @@ impl EditSession {
             || w.canvas_interaction.pending_edit.is_some()
     }
 
-    /// The caller owns file dialogs, package validation and any non-workspace
-    /// text drafts. The only inputs frozen here are the committed model and plan.
-    pub fn prepare(
-        &mut self,
-        w: &WorkspaceState,
-        binding: Option<&Binding>,
-        pending_specs: bool,
-    ) -> Option<Job> {
+    /// File dialogs and package selection belong to the caller. Pending object
+    /// drafts block scheduling, but never enter the committed model or plan.
+    pub fn prepare(&mut self, w: &WorkspaceState, binding: Option<&Binding>) -> Option<Job> {
         self.sync(w, binding);
         if self.busy()
             || self.state.mode != Mode::Auto
             || self.state.result.is_some()
             || self.state.issue.is_some()
             || self.rejected.is_some()
-            || pending_specs
+            || self.drafts.pending_count() != 0
             || Self::workspace_pending(w)
         {
             return None;

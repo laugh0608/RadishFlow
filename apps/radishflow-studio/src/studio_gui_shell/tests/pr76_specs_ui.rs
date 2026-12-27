@@ -248,7 +248,7 @@ fn heater_power_input_and_view_units_have_independent_lifetimes() {
     assert_eq!(input(&tree, "热负荷").1.value(), Some("35"));
     assert!(labels(&tree).contains("已应用 35000 W"));
     assert!(button(&tree, "应用").1.is_disabled());
-    assert_eq!(s.app.pr76_specs.pending_count(), 0);
+    assert_eq!(s.app.pr76_drafts().pending_count(), 0);
     s.replace("热负荷", "1e-");
     s.choose_unit("热负荷 输入单位", egui::Key::Home);
     s.click("详细设置");
@@ -573,7 +573,7 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     session.replace("压力", "4990000");
     session.click("详细设置");
     let field = "unit:u-flash:outlet_pressure_pa";
-    assert_eq!(session.app.pr76_specs.pending_count(), 2);
+    assert_eq!(session.app.pr76_drafts().pending_count(), 2);
     session.select("u-flash");
     session
         .app
