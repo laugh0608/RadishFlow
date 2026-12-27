@@ -30,7 +30,7 @@ statusNote: 优先贯通桌面操作，通用反算作为独立计算任务进�
 | 1 · 已有基础 | [无界面应用层](architecture/app-session-ownership.md#接下来的事项) | 纯 CLI 可独立构建，文档事务、输入、运行接收、结果资格与查询已阶段性收口。完整会话与调度仍有宿主职责，随下列用户路径继续归并 |
 | 3 · 软件主线 | [本地流程与桌面体验](topics/studio-main-workflow.md#同一工程的桌面验收) | 用合成工程核对 CLI 与 egui，再以同一工程评估 Tauri 2。补齐交互、功能与扩展验证，保留现行入口 |
 | 2 · 并行交付目标 | [D3 公开基础真实物性库](thermo/pr76-evidence.md#d3-公开轻烃包准备) | 甲烷、乙烷、丙烷、正丁烷与 PR76。按[首包证据要求](thermo/mvp-model.md#首个真实物性包的证据要求)核准用途、参数和适用域。先跑通 Feed → 定温定压 Flash Drum，验证焓和 PH 后再加热、节流、绝热闪蒸。公开包、工程、请求、使用条款与误差说明能支持[无账号离线复算](thermo/pr76-evidence.md#首版交付物与离线复算) |
-| 4 · 后置 | [私有 Go 控制面](topics/platform/control-plane-service.md#分阶段切片) | 公开本地流程离线跑通、原型评估完成后，才在 `RadishFlowCommercial/` 开始 M1。合成原型演示不能单独放行。四个接口与 Rust 客户端通过契约对照，授权、下载、离线、过期拒绝和公共路径互不干扰 |
+| 4 · 后置 | [私有 Go 控制面](topics/platform/control-plane-service.md#分阶段切片) | 公开流程离线跑通并完成原型评估后，再在 `../Private/RadishFlowCommercial/` 启动 M1。合成演示不单独放行。四接口与 Rust 客户端完成契约对照，授权、下载、离线、过期拒绝与公共路径互不干扰 |
 | 5 | 扩展模型与独立验收 | 公共底座完善通用接口、回流与设备等功能。按场景评估 SRK、PVF、水蒸气等扩展。后续高级物性方法、大规模组分库、商业参数及专有算法统一归[私有商业仓与后端加密库](architecture/commercial-boundary.md#基础真实物性库与私有扩展)。分开记录合成演示、公开基准与商业留出验证 |
 
 #### 软件主线的开发顺序

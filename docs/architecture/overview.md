@@ -23,7 +23,7 @@ maintenance: living
 | Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
 | Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。[Tauri 2 单窗口](studio-workbench-03-comparison.md#2b-单窗口接入)已接共享会话 |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
-| 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
+| 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于 `../Private/RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
 已有小流程覆盖 `Feed -> Flash Drum`、`Feed -> Heater/Cooler/Valve -> Flash Drum`、`Feed + Feed -> Mixer -> Flash Drum`。用户路径和验收证据见 [Studio 主路径](../topics/studio-main-workflow.md) 与 [MVP β 验收记录](../mvp/beta-acceptance-checklist.md)。
 
@@ -200,7 +200,7 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 ### 外部控制面
 
-目标采用 OIDC Authorization Code + PKCE、独立控制面与派生物性资产分发，本地求解热路径不改为远端 RPC。2026-12-14 确认控制面服务端改为 **Go** 实现，落位于本地商业仓 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层模式；主仓保持零 Go 依赖，仅保留客户端 DTO、缓存与下载编排。已存在的客户端与缓存代码不表示服务端、身份安全存储集成或真实业务授权已经交付。
+目标采用 OIDC Authorization Code + PKCE、独立控制面与派生物性资产分发，本地求解热路径不改为远端 RPC。2026-12-14 确认控制面服务端改为 **Go** 实现，落位于 `../Private/RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层模式；主仓保持零 Go 依赖，仅保留客户端 DTO、缓存与下载编排。已存在的客户端与缓存代码不表示服务端、身份安全存储集成或真实业务授权已经交付。
 
 [认证授权架构](auth-entitlement-architecture.md) 保留目标契约；[控制面专题](../topics/platform/control-plane-service.md) 记录规划范围与未开工状态。
 
@@ -211,7 +211,7 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
 2. **用小流程贯通各入口。** 从[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)开始，复用装配、执行和诊断。选包与方法能力由数据和领域层提供，桌面与 CLI 分别负责交互和协议。换组分时核对数据驱动范围，扩方法时核对受影响的单元、计划和接口。
 3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，复用 [PR76 共享编辑会话](studio-pr76-editing.md#共享编辑会话)，在 Tauri 2 单窗口继续[同工程对照](studio-workbench-03-comparison.md#同工程操作表)。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#首版交付物与离线复算)在公开仓准备免费、开放、离线可用的四种轻烃基础库，沿相同入口复算真实 PR76 工程。
-4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
+4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `../Private/RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展
 

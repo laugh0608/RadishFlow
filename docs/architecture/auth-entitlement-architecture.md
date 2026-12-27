@@ -2,7 +2,7 @@
 
 更新时间：2026-12-23
 
-> 2026-12-14 确认控制面服务端采用 Go，落位于本地商业仓 `RadishFlowCommercial/`。`.NET 10` 专职 CAPE-OPEN / COM 适配。现有 Rust 客户端为对照基线。服务端契约待双方核对，本地流程和桌面原型评估后再启动实现，见[控制面专题](../topics/platform/control-plane-service.md#双端接口矩阵)与[当前状态](../status/current.md)。
+> 2026-12-14 确认控制面服务端用 Go，落位 `../Private/RadishFlowCommercial/`。`.NET 10` 专职 CAPE-OPEN / COM。现有 Rust 客户端作对照。契约待核对，本地流程与原型评估后开工，见[控制面专题](../topics/platform/control-plane-service.md#双端接口矩阵)与[当前状态](../status/current.md)。
 
 未来账户规划见 [账户、登录与 Radish 联合身份专题](../topics/platform/account-and-federated-login.md)。该草案新增对 RadishMind 产品账户映射与独立业务授权做法的评估；是否引入产品账户、独立密码登录或产品会话，须经专题 M0 决策后再更新本文。本文现有“不自建第二套用户 / 账号密码体系”和桌面 Bearer 契约不因草案建立而被替换。
 
@@ -24,7 +24,7 @@
 2. Rust Studio UI
 3. .NET 10 CAPE-OPEN Bridge
 
-认证、授权与远端资产保护属于 **外部控制面**，不是 RadishFlow 桌面进程内部的新业务层；2026-12-14 正式确认该控制面采用 **Go** 实现，落位于本地私有仓 `RadishFlowCommercial/`。
+认证、授权与远端资产保护属 **外部控制面**，非桌面新业务层；2026-12-14 确认用 **Go** 实现于 `../Private/RadishFlowCommercial/`。
 
 ## 软件许可、产品授权与操作权限
 
@@ -96,7 +96,7 @@ RadishFlow 虽然是桌面客户端，但后续会承载一部分高价值、不
 - RadishFlow 不自建第二套用户系统
 - RadishFlow 另建自己的 **授权与资产控制面 API**，但可以部署在 Radish 平台内
 - 当前建议把这部分能力称为 `RadishFlow Control Plane`
-- `RadishFlow Control Plane` 2026-12-14 正式确认采用 **Go** 实现，落位于 `RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层模式
+- `RadishFlow Control Plane` 2026-12-14 确认用 **Go** 实现于 `../Private/RadishFlowCommercial/`，参考 `Radish` 分层模式
 
 控制面职责：
 
@@ -117,7 +117,7 @@ RadishFlow 虽然是桌面客户端，但后续会承载一部分高价值、不
 
 2026-12-14 更新以下技术口径：
 
-- 控制面 API 采用 **Go** 实现，置于本地私有仓 `RadishFlowCommercial/`，参考 `Radish` 的 **仓储（Repository）→ 服务（Service）→ API（Handler/Router）** 三层分层模式（主仓零 Go 依赖）
+- 控制面 API 用 **Go** 实现于 `../Private/RadishFlowCommercial/`，参考 `Radish` **仓储→服务→API** 三层模式（主仓零 Go 依赖）
 - `.NET 10` 专职保留在主仓负责 CAPE-OPEN / COM 适配层，不与控制面服务端混写
 - `Radish.Auth` 继续提供 OIDC / OAuth 2.0 身份源，控制面只消费已认证主体与 claims，不重做第二套登录系统
 - 物性派生包下载优先采用对象存储 / CDN / 下载网关，由控制面签发短时票据或签名 URL
@@ -281,7 +281,7 @@ RadishFlow Studio
 
 建议最小资源：
 
-- 实现形态为 **Go** REST API（`RadishFlowCommercial/`，仓储 / 服务 / API 分层）
+- 形态：**Go** REST API（`../Private/RadishFlowCommercial/`，仓储/服务/API）
 
 - `GET /api/radishflow/entitlements/current`
   - 返回当前用户的 `EntitlementSnapshot`

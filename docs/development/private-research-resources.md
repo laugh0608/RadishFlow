@@ -1,6 +1,6 @@
 # 私有工程资料管理
 
-更新时间：2026-12-14
+更新时间：2026-12-27
 
 用途：规定非公开标准、图书、物性数据、参考模拟与工程依据的本地管理，以及公开仓库的提交和打包边界。
 
@@ -10,7 +10,7 @@
 
 ## 仓库与访问边界
 
-- 本地研究仓位于 `<RadishFlow>/RadishFlowResearch/`，商业仓位于 `<RadishFlow>/RadishFlowCommercial/`。两仓使用各自的 `.git` 和 `dev` 分支，主仓不记录子模块、gitlink 或私仓远端地址。
+- 本地研究仓位于与主仓平级外部目录 `../Private/RadishFlowResearch/`，商业仓位于 `../Private/RadishFlowCommercial/`（与主仓物理隔离，不再嵌套于主仓根目录）。两仓使用各自的 `.git` 和 `dev` 分支，主仓不记录子模块、gitlink 或私仓远端地址。
 - 两仓均无远端，本地 pre-push 拒绝推送。商业实现、获准派生参数与客户交付范围见[公私边界方案](../architecture/commercial-boundary.md)。
 - 当前仅限本地管理，不配置远端、不上传资料，也不配置 LFS、云同步或自动下载。今后共享、托管和备份方案按实际使用权限另行审定。
 - 主项目源码许可证不适用于第三方资料。持有文件、能够阅读或存于私有目录，都不表示获得再分发许可；使用权限和技术审阅状态分别登记。
@@ -45,7 +45,7 @@
 
 ## 防误提交
 
-- 主仓库 `.gitignore` 忽略 `/RadishFlowResearch/` 和 `/RadishFlowCommercial/`，`.gitattributes` 对根条目及内容设置 `export-ignore`。忽略、归档、索引、资产和打包检查也覆盖旧目录名 `private-resources`、`private-commercial`，保护尚未改名的工作区。无需创建旧名链接。
+- 两仓已物理迁出主仓至 `../Private/`；主仓库 `.gitignore` 仍继续忽略 `/RadishFlowResearch/` 和 `/RadishFlowCommercial/`，`.gitattributes` 对根条目及内容保留 `export-ignore`，索引、资产和打包检查同步覆盖旧目录名 `private-resources`、`private-commercial`，防止误放回公开仓或旧工作区误提交。无需创建旧名链接。
 - `cargo run --locked --quiet -p xtask -- check-private-resources` 检查主仓库索引：拒绝私有路径、gitlink，以及指向私有目录的已暂存符号链接；同时确认忽略规则生效。检查在读取文件正文前停止，不打印私有文件名或内容。
 - 正式 `check-repository-governance` / `check-repo` 自动执行该检查，公开 CI 不需要访问私有仓库。
 - 当前维护工作区通过 `core.hooksPath=.githooks` 使用版本化 hook。pre-commit 先调用 `scripts/hooks/pre-commit` 检查私有路径，再运行公共资产检查。pre-push 和 PR 的资产差异检查也拒绝两个私仓根条目及其内容。其他克隆启用前先核对本地已有 hook。hook 使用离线锁定依赖的 xtask，缺少工具或缓存时提交失败，不自动下载。

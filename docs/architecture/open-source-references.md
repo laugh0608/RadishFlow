@@ -8,7 +8,7 @@ maintenance: living
 
 ## 文档目的
 
-用途：维护 `RadishFlow` 可参考的开源流程模拟、热力学与工程计算项目及引入边界。本地扩展的公开数据库、工程标准、全厂基准与学术文献采集计划清单另见 `RadishFlowResearch/catalog/open-resources-acquisition-plan.md`（公开构建不依赖该本地目录）。
+用途：维护 `RadishFlow` 可参考的开源流程模拟、热力学与工程计算项目及引入边界。本地扩展的公开数据库、工程标准、全厂基准与学术文献采集计划清单另见 `../Private/RadishFlowResearch/catalog/open-resources-acquisition-plan.md`（公开构建不依赖该本地目录）。
 读者：选择外部参考、设计领域接口或评估第三方实现的维护者。
 不包含：商业产品能力对标、已批准依赖清单和未来功能排期。
 

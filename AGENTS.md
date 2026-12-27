@@ -34,7 +34,7 @@
 - **两级方案确认**：审阅或诊断保持只读；需求明确且不触及架构、阶段边界、接口契约、安全、依赖或热力学/许可边界时直接实施。
 - **高风险先查证再确认**：存在实质歧义或触及上述高风险边界时，先完成独立只读查证，再一次性集中列出方案与待确认项。
 - **带建议提问**：遇到无法确定、需要项目所有者决策的事项时，提出问题的同时须附带推荐方案或建议及简短理由。
-- **私有仓查证与降级**：涉及工程方法、物性数据、参考软件或商业验收时，先查本地 `RadishFlowResearch/` / `RadishFlowCommercial/` 并按[资料使用规则](docs/development/private-research-resources.md)区分来源与许可；无权读取时明确标注“未核查（私仓不可访问）”，仅基于公开证据推进。
+- **私有仓查证与降级**：涉及工程方法、物性数据、参考软件或商业验收时，先查本地 `../Private/RadishFlowResearch/` / `../Private/RadishFlowCommercial/` 并按[资料使用规则](docs/development/private-research-resources.md)区分来源与许可；无权读取时明确标注“未核查（私仓不可访问）”，仅基于公开证据推进。
 - **原子工作流包与防 AI 噪音**：未要求提交时只交付本地差异与验证结果；用户可一次授权整条“精确提交 → 推 dev → PR → 合入 master/main → 快进回流 dev”原子流；默认不将 push、PR 或部署作为下一步建议或反复追问。
 
 ## 子代理调度
@@ -66,7 +66,7 @@
 ### P0 不可逾越红线
 
 - 严禁未授权自动 `git commit`、改写共享历史，或使用 `reset` / `checkout` / 清理覆盖脏工作区。
-- 严禁编造不可访问的私仓数据，或将 `RadishFlowResearch/` / `RadishFlowCommercial/` 私有原始资料带入公开仓与打包产物。
+- 严禁编造不可访问的私仓数据，或将 `../Private/RadishFlowResearch/` / `../Private/RadishFlowCommercial/` 私有原始资料带入公开仓与打包产物。
 - 严禁在 Rust Core 引入 COM 语义/类型，或在全链路偏离 SI 基本单位（K / Pa / mol/s）。
 - 严禁通过删除断言、静默吞错或放宽检查掩盖失败与漂移，或未经授权跨工作区修改外部参考仓/整包迁入其代码。
 
@@ -76,7 +76,7 @@
 - **控制面隔离**：私有控制面与公共构建、本地计算保持隔离。
 - **SI 基本单位与层隔离**：全链路统一使用 SI 基本单位（温度 K、压力 Pa、摩尔流量 mol/s）；CAPE-OPEN / COM 语义只留在 `.NET` 适配层。
 - **`rf-model` 边界**：`rf-model` 只承载对象模型，不提前承载求解策略或 COM 语义。
-- **公私仓与外部参考边界**：公开仓与 `RadishFlowResearch/`、`RadishFlowCommercial/` 严格隔离；`CapeOpenCore` 与 `DWSIM` 仅作语义、架构与测试参考。
+- **公私仓与外部参考边界**：公开仓与 `../Private/RadishFlowResearch/`、`../Private/RadishFlowCommercial/` 物理隔离；`CapeOpenCore` 与 `DWSIM` 仅作语义、架构与测试参考。
 - **验证与真相源**：按风险分层验证并核对 `docs/status/current.md` 基线；架构、接口、项目格式或规则变更须同步更新 `docs/` 真相源。
 
 ## Git、验证与高频命令

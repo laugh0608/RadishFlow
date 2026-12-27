@@ -99,7 +99,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用下表的历史语义�
 
 ## 操作授权与环境边界
 
-非公开工程资料按 [私有资料管理](private-research-resources.md) 处理。`RadishFlowResearch/` 是独立本地仓库，不是公开源码或子模块；读取授权不包含上传、公开摘录或运行宏。原件和资料清单留在研究仓。获准派生参数和客户模块归独立的本地商业仓 `RadishFlowCommercial/`，主仓库只记录允许公开的结论。
+非公开工程资料按 [私有资料管理](private-research-resources.md) 处理。`../Private/RadishFlowResearch/` 是位于主仓外的独立本地仓库，不是公开源码或子模块；读取授权不包含上传、公开摘录或运行宏。原件和资料清单留在研究仓。获准派生参数和客户模块归独立的本地商业仓 `../Private/RadishFlowCommercial/`，主仓库只记录允许公开的结论。
 
 ### 直接执行范围
 
