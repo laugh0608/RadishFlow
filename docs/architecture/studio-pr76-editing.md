@@ -6,7 +6,7 @@ statusNote: 无回路编辑已有离屏与磁盘回归。macOS 实窗已验建�
 
 # Studio 无回路 PR76 可编辑工程方案
 
-更新时间：2026-12-26
+更新时间：2026-12-27
 
 供 Studio、应用层、存储和测试开发者评审[软件主线第二步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)。用[四组分合成工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)贯通空白建模、改参、撤销、保存重开与复算。实施状态和验收归 [Studio 主路径](../topics/studio-main-workflow.md#可编辑工程实施与验收)。已验收的[只读复算](../topics/studio-main-workflow.md#用随附工程只读复算)继续可用。
 
@@ -122,6 +122,18 @@ statusNote: 无回路编辑已有离屏与磁盘回归。macOS 实窗已验建�
 3. 还原原文件后重新校验，点「确认并应用」。即使指纹相同也需重新确认。工程文件、文档、计划及撤销重做历史保持原样，旧结果不回填。点「恢复自动」才按已应用的 35 kW 计算一次。气、液出口分别为 4.878461、5.121539 mol/s，并核对组分与能量收支。
 
 [CLI v17](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)用同一合成样例的独立副本验证缺参阻断与原路径修复。以上证据限于离屏和临时文件，缺参修复尚未实窗验收。
+
+#### 失败保存件与 CLI v17 复算
+
+[离屏回放](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay.rs)从空白工程建图，在同一路径依次保存三次。加热负荷始终为 35000 W。按[复跑命令](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)指定独立 CLI，可逐次比对进程内与子进程的退出码和完整标准输出。
+
+| 进料温度 | 编辑区 | [CLI v17](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/replay/cli.rs) |
+| --- | --- | --- |
+| 330 K | 第一次收敛，保存 v4 正式输入 | 查询未运行，按本次文件身份执行成功，核对五股物流、各相、焓和收支 |
+| 299 K | 第二次计算失败，无有效结果。保存后诊断仍指向 `feed-1`、实际出口流股和 `comp-d` | 退出 4，`run_failed`。结果与步骤的诊断一致，`thermo.pr76.temperature_outside_cp_domain` 和消息与编辑区相同。失败结果不含流股和设备计算步骤 |
+| 330 K | 「查看问题」聚焦温度。「仅应用」清除诊断，仍只有两次启动。「恢复自动」后第三次收敛 | 重新保存后执行成功，完整结果查询与首次相同 |
+
+后两次先用上一版摘要请求，均以 `project_conflict` 退出 2，无步骤或查询回执。每版都核对已保存输入、计划与绑定指纹。CLI 只读操作前后，工程、布局、清单、载荷和偏好文件字节不变。本项只验合成工程的失败与恢复，未做原生窗口复验。
 
 ### 工作台 03 运行中取消与只读隔离
 

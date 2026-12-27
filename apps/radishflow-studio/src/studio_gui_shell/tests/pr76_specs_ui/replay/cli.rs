@@ -42,7 +42,12 @@ fn expected_project(id: &Value) -> Value {
     json!({"document_id": id["document_id"],"file_sha256": id["file_sha256"]})
 }
 
-pub(super) fn replay(s: &Session, stale: Option<&Value>) -> Value {
+pub(super) enum Expected<'a> {
+    Completed,
+    SolveFailure(&'a rf_types::RfError),
+}
+
+pub(super) fn replay(s: &Session, stale: Option<&Value>, expected: Expected<'_>) -> Value {
     let dir = s.path.parent().unwrap();
     let path = dir.join("request.json");
     let files = [
@@ -119,6 +124,8 @@ pub(super) fn replay(s: &Session, stale: Option<&Value>) -> Value {
     body["steps"] = json!([{"id":"run","action":{"kind":"run_pr76_flow"}}]);
     body["queries"].as_array_mut().unwrap().truncate(1);
     if let Some(old) = stale {
+        assert_eq!(old["document_id"], id["document_id"]);
+        assert_ne!(old["file_sha256"], id["file_sha256"]);
         body["expected_project"] = expected_project(old);
         let rejected = request(&path, "execute", &body, 2);
         assert_eq!(rejected["project"], *id);
@@ -128,12 +135,38 @@ pub(super) fn replay(s: &Session, stale: Option<&Value>) -> Value {
         assert_eq!(bytes(), before);
     }
     body["expected_project"] = expected_project(id);
-    let reply = request(&path, "execute", &body, 0);
+    let exit = match expected {
+        Expected::Completed => 0,
+        Expected::SolveFailure(_) => 4,
+    };
+    let reply = request(&path, "execute", &body, exit);
     assert_eq!(bytes(), before);
     assert_eq!(reply["project"], *id);
+    assert_eq!(reply["steps"].as_array().unwrap().len(), 1);
+    assert_eq!(reply["queries"].as_array().unwrap().len(), 1);
     let flow = &reply["queries"][0]["value"];
-    assert_eq!(reply["steps"][0]["outcome"], "completed");
-    assert_eq!(reply["steps"][0]["result"], *flow);
+    let step = &reply["steps"][0];
+    match expected {
+        Expected::Completed => {
+            assert_eq!(step["outcome"], "completed");
+            assert_eq!(flow["status"], "converged");
+        }
+        Expected::SolveFailure(error) => {
+            assert_eq!(step["outcome"], "failed");
+            assert_eq!(step["error"], reply["error"]);
+            assert_eq!(reply["error"]["code"], "run_failed");
+            assert_eq!(flow["status"], "failed");
+            assert_eq!(flow["diagnostic"], reply["error"]["details"]["diagnostic"]);
+            assert_eq!(
+                flow["diagnostic"]["code"],
+                error.context().diagnostic_code().unwrap()
+            );
+            assert_eq!(flow["diagnostic"]["message"], error.message());
+            assert!(flow.get("streams").is_none());
+            assert!(flow.get("steps").is_none());
+        }
+    }
+    assert_eq!(step["result"], *flow);
     assert_eq!(flow["method"], "radishflow.acyclic-pr76/1");
     for key in ["package_id", "version", "implemented_capabilities"] {
         assert_eq!(flow["property_package"][key], package[key]);

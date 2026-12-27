@@ -351,6 +351,13 @@ impl Controller {
     pub(in crate::studio_gui_shell) fn accepted_run(&self) -> (usize, Option<&Outcome>) {
         (self.starts, self.result.as_ref())
     }
+
+    pub(in crate::studio_gui_shell) fn solve_failure(&self) -> Option<&rf_types::RfError> {
+        match &self.failure {
+            Some(Failure::Run(Pr76RunFailure::Solve(error))) => Some(error.error()),
+            _ => None,
+        }
+    }
 }
 
 mod recovery;
