@@ -72,7 +72,7 @@ $NativeLibDir = [System.IO.Path]::GetFullPath($NativeLibDir)
 $smokeProject = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.SmokeTests\RadishFlow.CapeOpen.SmokeTests.csproj'
 
 if (-not $SkipBuild) {
-    $cargoArgs = @('build', '-p', 'rf-ffi')
+    $cargoArgs = @('build', '--locked', '-p', 'rf-ffi')
     if ($Configuration -eq 'Release') {
         $cargoArgs += '--release'
     }
@@ -85,7 +85,7 @@ if (-not (Test-Path -LiteralPath $NativeLibDir)) {
     throw "Native library directory was not found: $NativeLibDir"
 }
 
-Invoke-CheckedCommand -Command 'dotnet' -Arguments @(
+$smokeArgs = @(
     'run',
     '--project',
     $smokeProject,
@@ -94,9 +94,10 @@ Invoke-CheckedCommand -Command 'dotnet' -Arguments @(
     '--no-build',
     '--',
     '--native-lib-dir',
-    $NativeLibDir,
-    '--unitop-scenario',
-    $UnitOpScenario
+    $NativeLibDir
 )
+
+Invoke-CheckedCommand -Command 'dotnet' -Arguments ($smokeArgs + @('--mode', 'adapter'))
+Invoke-CheckedCommand -Command 'dotnet' -Arguments ($smokeArgs + @('--mode', 'unitop', '--unitop-scenario', $UnitOpScenario))
 
 Write-Host '.NET CAPE-OPEN smoke passed.'

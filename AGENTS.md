@@ -84,6 +84,7 @@
 - **常态开发与分支**：常态串行任务直接在 `dev` 开发（`dev` 不启用 branch protection，普通 push 不触发 CI），不自动创建临时分支或 worktree；隔离、并行写入、高风险改动或外部贡献使用 `agent/<topic>` 或对应主题分支，细则见 [ADR 0001](docs/adr/0001-branch-and-pr-governance.md)。
 - **主线 PR 与回灌底线**：`master` / `main` 只通过 PR 合并（允许 merge / rebase，禁用 squash）；合并到 `master` / `main` 后须先将最新主线回灌并推送到 `dev`（可快进优先 fast-forward，禁止使用 rebase、reset、force push）。
 - **机械兜底与规范**：提交卫生（Conventional Commits）与 AI 署名由 `.githooks/commit-msg` 强制拦截；文本格式、文档体量、链接与仓库治理由下方检查脚本兜底，代码风格与拆分见[代码风格](docs/development/code-style.md)，架构图同步见[协作规则](docs/development/agent-collaboration.md#架构进度图同步)。
+- **目录结构**：遵守[目录结构门禁](docs/development/toolchain-and-validation.md#目录结构门禁)。提交及推送由钩子增量检查，PR 与手动 Release 用 `bash .radish-layout/check.sh --audit` 全量检查。
 - **单文件体量门禁**：单文件源码与文档体量由 `.radish-size/check.sh`（`.radish-size/policy.tsv`）在 Git 钩子与 CI 强制约束（行数、UTF-8 字节数、最长单行与非空行平均字节数四维硬上限；存量超标文件只许缩小或持平，禁止压成长行规避）。
 
 ```sh

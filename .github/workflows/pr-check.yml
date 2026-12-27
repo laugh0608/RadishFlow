@@ -43,6 +43,9 @@ jobs:
           RADISH_SIZE_HEAD: ${{ github.event.pull_request.head.sha }}
         run: bash .radish-size/check.sh --range "$RADISH_SIZE_BASE" "$RADISH_SIZE_HEAD"
 
+      - name: Check repository layout
+        run: bash .radish-layout/check.sh --audit
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.96.0
         with:

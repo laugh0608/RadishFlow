@@ -9,11 +9,11 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.Interop
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.SmokeTests", "RadishFlow.CapeOpen.SmokeTests\RadishFlow.CapeOpen.SmokeTests.csproj", "{7D026E2D-62A0-4512-B709-4EB99885D4DA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.UnitOp.Mvp", "RadishFlow.CapeOpen.UnitOp.Mvp\RadishFlow.CapeOpen.UnitOp.Mvp.csproj", "{3C3D9C19-5E93-4B1D-9A85-0C2F0E363F66}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.UnitOp", "RadishFlow.CapeOpen.UnitOp\RadishFlow.CapeOpen.UnitOp.csproj", "{3C3D9C19-5E93-4B1D-9A85-0C2F0E363F66}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests", "RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.csproj", "{CBB88A85-D325-423A-8D5F-97461E2E2BDE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.UnitOp.ContractTests", "RadishFlow.CapeOpen.UnitOp.ContractTests\RadishFlow.CapeOpen.UnitOp.ContractTests.csproj", "{CBB88A85-D325-423A-8D5F-97461E2E2BDE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost", "RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost.csproj", "{6D6C73E6-1C01-4CC9-8346-1EF78AC8E80D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.UnitOp.SampleHost", "RadishFlow.CapeOpen.UnitOp.SampleHost\RadishFlow.CapeOpen.UnitOp.SampleHost.csproj", "{6D6C73E6-1C01-4CC9-8346-1EF78AC8E80D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RadishFlow.CapeOpen.Registration", "RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj", "{67F6CDE4-9F2D-48DB-A5AE-82928A3D4D10}"
 EndProject

@@ -20,6 +20,14 @@ maintenance: normative
 - PR 选择与聚合由 `xtask` 维护。`dev` 按整个 merge-base 差异路由；稳定主线和手动 Release 仍完整验证。具体范围见 [ADR 0001](../adr/0001-branch-and-pr-governance.md)。不缓存验证结论、不增加自动重试或跨 revision 接续。
 - 测试数量不能代替成本和覆盖分析；先量化慢用例、fixture 与跨层断言的职责，再收敛确实冗余的组合。领域边界、存储恢复、互操作及真实进程契约不因瘦身而删除。
 
+## 目录结构门禁
+
+[目录检查器](../../.radish-layout/check.sh)和[策略](../../.radish-layout/policy.tsv)随仓库分发。仓库根目录运行 `bash .radish-layout/check.sh --audit` 检查 Git 索引与本地嵌套仓。提交钩子使用 `--staged`，推送钩子将同一组引用分别传给资产、体量和目录检查。PR 和手动 Release 在 Repo Hygiene 中做全量目录审计。
+
+- 正式源码按领域组织，协议分派集中维护版本号。技术选型放在 `experiments/`，说明转正或移除条件。个人运行配置留在本地。
+- 根工作区的 `third_party/rust/block/` 是构建补丁，须随仓保留。公开构建与门禁不读取仓外私有资料或参考源码。
+- 升级家族 `layout-policy/v1` 时核对脚本 SHA-256 和策略版本。确需过渡时，逐条写明规则、限定路径、原因和退出条件。
+
 ## 单文件体量门禁
 
 [体量脚本](../../.radish-size/check.sh)按文件类别检查行数、UTF-8 字节数、最长单行字节数和非空行平均字节数。平均值在至少 20 个非空行时参与检查。新增文件须满足适用的预算，已有文件仍超限的指标不得比父版本增加。采用基线和参考工程豁免见[仓库策略](../../.radish-size/policy.tsv)。

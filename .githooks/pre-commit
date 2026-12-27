@@ -2,4 +2,5 @@
 set -eu
 scripts/hooks/pre-commit
 bash .radish-assets/check.sh --staged
-exec bash .radish-size/check.sh --staged
+bash .radish-size/check.sh --staged
+exec bash .radish-layout/check.sh --staged

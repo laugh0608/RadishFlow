@@ -8,7 +8,7 @@ maintenance: living
 
 ## 用途
 
-供维护者确认近期目标、暂停项和验证边界。设计与逐项验收见[专题索引](../topics/README.md)，历史结果见[周志](../devlogs/README.md)。
+设计和验收见[专题索引](../topics/README.md)，历史结果见[周志](../devlogs/README.md)。
 
 ## 当前结论
 
@@ -60,7 +60,7 @@ maintenance: living
 - [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 11 月 V-202 两版各三轮未复现面板不可见。12 月另有一次取消后回到 Home，待现场证据。
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。
 
-前期代表验证及平台缺口按[专题索引](../topics/README.md)查阅。已接通的能力不自动取得跨平台、工程精度或发布资格。
+前期验证与平台缺口见[专题索引](../topics/README.md)。已接通的能力不自动取得跨平台、工程精度或发布资格。
 
 ### 相关规划
 
@@ -100,10 +100,10 @@ maintenance: living
 ## 当前验证基线
 
 - 文档改动执行 `xtask` 治理、文本、篇幅和 diff 检查。篇幅及分类回归按[验证细则](../development/toolchain-and-validation.md#验证成本与唯一归属)单独执行。工具或编排变化另跑 `cargo test --locked -p xtask`。
-- 阶段收口或跨模块治理在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
-- `check-repo` 检查治理、文本、格式、严格 Clippy 和测试。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 完整门禁。
+- 阶段收口或跨模块验证在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
+- `check-repo` 覆盖治理、文本、格式、严格 Clippy 和测试。钩子与 CI 另查资产、体量和目录。主线执行 [ADR](../adr/0001-branch-and-pr-governance.md) 完整门禁。
 - 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
-- 重要验证受沙盒、restore、project reference 或 native 装载限制时，先告知并申请最小宿主复验。
+- 沙盒、还原、项目引用或原生装载影响验证时，先告知并申请最小宿主复验。
 
 - [12 月 27 日工作台 2C](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-流程图视口与中文组字)已验组字保护。根工作区 3,172 项通过，忽略一项计时。[前两批验收](../devlogs/2026-12/2026-W52.md#2026-12-26-日终复核)
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。
@@ -121,4 +121,4 @@ maintenance: living
 
 - 本文只维护现状、优先级、临时基线与暂缓项；稳定文档导航统一见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
 - 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W52](../devlogs/2026-12/2026-W52.md)。
-- 先更新专题或治理文档，再同步这里的摘要。
+- 先更新专题或治理文档，再同步摘要。

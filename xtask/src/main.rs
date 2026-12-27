@@ -415,7 +415,7 @@ mod tests {
         assert!(should_check_text_path("README.md"));
         assert!(should_check_text_path("xtask/Cargo.toml"));
         assert!(should_check_text_path(
-            "adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp/typelib/RadishFlow.CapeOpen.UnitOp.Mvp.idl"
+            "adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp/typelib/RadishFlow.CapeOpen.UnitOp.idl"
         ));
         assert!(should_check_text_path(".dockerignore"));
         assert!(!should_check_text_path("assets/logo.png"));

@@ -16,7 +16,7 @@ internal static class RegistrationExecutable
                 return 0;
             }
 
-            var descriptor = CapeOpenRegistrationDescriptor.CreateUnitOperationMvp(
+            var descriptor = CapeOpenRegistrationDescriptor.CreateUnitOperation(
                 options.Action,
                 options.Scope,
                 options.ExecutionMode,

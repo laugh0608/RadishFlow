@@ -4,7 +4,7 @@ maintenance: normative
 
 # CAPE-OPEN Boundary
 
-更新时间：2026-12-24
+更新时间：2026-12-27
 
 > 本文定义接口边界并保留历史验证说明。具体迭代与验证安排见 [当前状态](../status/current.md)。native 句柄生命周期契约见 [适配层专题](../topics/capeopen-pmc-adapter.md#native-engine-生命周期)。
 
@@ -161,7 +161,9 @@ RadishFlow 的 CAPE-OPEN 适配层不以任何单个示例项目为蓝本，而�
 - `rf-ffi` 只暴露句柄、基础数值、UTF-8 字符串、JSON 快照和稳定错误码
 - `RadishFlow.CapeOpen.Interop` 负责沉淀标准接口骨架、GUID、HRESULT 与 ECape 语义契约
 - `RadishFlow.CapeOpen.Adapter` 负责把 Rust ABI 收口为 .NET 可消费能力，并映射到 CAPE-OPEN 语义
-- `RadishFlow.CapeOpen.UnitOp.Mvp` 负责最小自有 Unit Operation PMC 骨架，不提前扩张到完整 Thermo PMC 或第三方模型加载
+- `RadishFlow.CapeOpen.UnitOp` 负责最小自有 Unit Operation PMC 骨架，不提前扩张到完整 Thermo PMC 或第三方模型加载
+
+工程、程序集、托管命名空间与 IDL / TLB 文件使用 `RadishFlow.CapeOpen.UnitOp`。保留[已冻结的注册标识](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Registration/README.md#当前冻结的组件标识)、类型库名称和 GUID。原有注册记录仍指向旧路径，重建工程不会更新注册表。历史 PME 记录保留当时的路径和标识。
 
 对外与对内的自由度边界应明确为：
 
@@ -213,7 +215,7 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - `flowsheet_get_snapshot_json` 与 `stream_get_snapshot_json` 分别导出已加载工程最近成功的整份快照与单股结果。后续求解失败时，该快照仍可读取。本次求解是否成功以 `flowsheet_solve` 返回状态为准。
 - 返回状态码当前分为两层：FFI 前置错误（如空指针、非法 UTF-8、未加载 flowsheet / 未生成 snapshot）与 `rf_types::ErrorCode` 映射的内核错误；结构化错误 JSON 当前会额外带出 `ffiStatus`、`code`、`diagnosticCode`、`relatedUnitIds`、`relatedStreamIds` 与 `relatedPortTargets`
 - 三单元及以上回路触发通用 `solver.topological_ordering` 时，`flowsheet_solve` 返回 `RfFfiStatus::InvalidInput`（100）。`engine_last_error_json` 保留诊断码，`relatedUnitIds` 包含受阻单元，`relatedStreamIds` 和 `relatedPortTargets` 携带回路流股及入口。[Rust C ABI 回归](../devlogs/2026-12/2026-W50.md#2026-12-08-af4-af5-多单元回路诊断)
-- 无回路求解的组分校验错误携带出错流股身份。求解步骤合并被消费与明确关联的流股并去重，Feed 无入口时仍在 `relatedStreamIds` 返回出错的出口流股。托管契约验证该流股、单元 ID 和诊断码经异常映射进入 `UnitOperationCalculationFailure`。 [托管回归](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests/ContractTests.NativeExecution.cs)
+- 无回路求解的组分校验错误携带出错流股身份。求解步骤合并被消费与明确关联的流股并去重，Feed 无入口时仍在 `relatedStreamIds` 返回出错的出口流股。托管契约验证该流股、单元 ID 和诊断码经异常映射进入 `UnitOperationCalculationFailure`。 [托管回归](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.ContractTests/ContractTests.NativeExecution.cs)
 - 固定 K TP 的相分率不唯一或数值不确定均由 `flowsheet_solve` 返回 `RfFfiStatus::Flash`（105）。`engine_last_error_json` 保留对应 `diagnosticCode`、实际失败单元 `relatedUnitIds` 和相关流股 `relatedStreamIds`。按最近成功快照规则处理失败回执。此证据覆盖 Rust C ABI。[实测记录](../devlogs/2026-12/2026-W50.md#2026-12-07-p3-固定-k-tp-正式接入)
 - 物性包文件加载验证 manifest / payload 的注册资格。求解所需热力学数据缺失时，`flowsheet_solve` 返回对应内核状态，例如 `RfFfiStatus::Thermo` 与 `ffiStatus=thermo`。
 
@@ -222,8 +224,8 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - engine 当前内置一份与仓库示例 flowsheet 对齐的 demo property package，用于打通 Rust Core 调用链
 - engine 当前同时允许从本地 `manifest/payload` 文件注册真实 package；相同 `package_id` 会覆盖当前 registry 中已有条目
 - 当前还未引入 auth cache、本地缓存目录、COM 注册流程或 CAPE-OPEN 接口编排
-- 当前 `rf-ffi` 仍已导出整份 `SolveSnapshot` JSON 与单股 stream snapshot JSON，但 `UnitOp.Mvp` 对外结果面已先收口为两条最小契约：成功时是 `status / summary / diagnostics`，失败时是 `error / requestedOperation / nativeStatus / summary`；不再直接把整份 snapshot JSON 或 native error JSON 作为 PMC 公开结果面
-- 当前 `UnitOp.Mvp` 之上又已补出统一只读查询面 `GetCalculationReport()`，把“尚无结果 / 最近成功 / 最近失败”收口到单一 report DTO，供后续最小 host / PME 只读消费面复用
+- 当前 `rf-ffi` 仍已导出整份 `SolveSnapshot` JSON 与单股 stream snapshot JSON，但 `UnitOp` 对外结果面已先收口为两条最小契约：成功时是 `status / summary / diagnostics`，失败时是 `error / requestedOperation / nativeStatus / summary`；不再直接把整份 snapshot JSON 或 native error JSON 作为 PMC 公开结果面
+- 当前 `UnitOp` 之上又已补出统一只读查询面 `GetCalculationReport()`，把“尚无结果 / 最近成功 / 最近失败”收口到单一 report DTO，供后续最小 host / PME 只读消费面复用
 - 在该统一查询面之上，当前又补出 `GetCalculationReportState()` 与 `GetCalculationReportHeadline()` 两条最小标量元数据入口，让后续最小 host / PME 可直接读取报告状态与标题，不必先消费自定义 DTO
 - 在该元数据面之上，当前又补出 `GetCalculationReportDetailKeyCount()`、`GetCalculationReportDetailKey(int)` 与 `GetCalculationReportDetailValue(string)` 这一组最小 detail 键值读取入口，让后续最小 host / PME 既可枚举稳定 detail key，又可按 key 读取值，而不必再从展示文本里反解析 `status`、`highestSeverity`、`diagnosticCount`、`requestedOperation` 或 `nativeStatus`
 - 当前又已把 stable detail key 清单正式冻结到公开 catalog `UnitOperationCalculationReportDetailCatalog`，用来声明 success / failure 两条路径的 canonical key 顺序，避免宿主只能靠 README 或周志文本猜测 key 名字
@@ -237,7 +239,7 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - 在 action execution 之外，当前又补出 `UnitOperationHostValidationRunner` 与 `UnitOperationHostCalculationRunner`，把 `Validate()` / `Calculate()` 之后的正式 `host view + follow-up` 一并收口到库内；最小 host 现在不必在调用后继续手工补读 `session/report/execution` 再判断下一步
 - 在 validation/calculation outcome 之上，当前又补出 `UnitOperationHostRoundOrchestrator`、`UnitOperationHostRoundRequest`、`UnitOperationHostRoundOutcome` 与 `UnitOperationHostRoundStopKind`，把“可选 action execution -> 可选 supplemental object mutations -> 可选 validate -> 可选 calculate”这一条最常见宿主 round 主路径继续收口为正式结果；这层统一返回 initial/final host views、可选 phase outcome、最终 follow-up 与 stop kind，但仍不扩张成完整 smoke driver 或 PME 生命周期框架
 - 在独立 `SampleHost` 之上，当前又补出 `PmeLikeUnitOperationHost / PmeLikeUnitOperationSession / PmeLikeUnitOperationInput` 薄宿主入口，把外部宿主最常见的“打开 unit session -> 提供 flowsheet/package/port material object -> 执行正式 host round -> 读取正式结果 -> 关闭 session”整理为更接近 PME host 的最小接线蓝本；这层只复用正式 reader / planner / round outcome，不复用 `SmokeTests` driver DSL
-- `UnitOp.Mvp` 内部当前又已把 `_initialized / _terminated / _disposed` 三布尔状态收口为 `UnitOperationLifecycleState`，并将 `EvaluateValidation()` 与 `Calculate()` 各自拆成显式阶段 helper；validation/calculation/report 的状态迁移也已统一进入正式 transition helper，避免宿主主线继续推进时出现隐式状态漂移
+- `UnitOp` 内部当前又已把 `_initialized / _terminated / _disposed` 三布尔状态收口为 `UnitOperationLifecycleState`，并将 `EvaluateValidation()` 与 `Calculate()` 各自拆成显式阶段 helper；validation/calculation/report 的状态迁移也已统一进入正式 transition helper，避免宿主主线继续推进时出现隐式状态漂移
 
 当前不允许在边界上直接传递以下内容：
 
@@ -256,13 +258,13 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - `ProgID / CLSID / CurVer / CapeDescription / Programmable / ThreadingModel` 等 discovery 所需注册树已基本补齐
 - `CoCreateInstance` 当前已可成功，说明 COM class 激活不再是首要阻塞
 - `DWSIM / COFE` 的真实阻塞点已转为晚绑定 `IDispatch` 首次调用时报 `0x80131165 Type library is not registered`
-- 当前仓库已补入冻结的 `IDL` 真相源、可脚本再生成的 `TLB` 产物与 `scripts/gen-typelib.ps1`；`Registration` dry-run / execute 当前也已正式纳入真实 `UnitOp.Mvp` 输出目录解析、`comhost runtime layout` 预检、`TypeLib GUID/version` 预检、`RegisterTypeLib(ForUser)` / `UnRegisterTypeLib(ForUser)` 调用，以及 `TypeLib` 树备份/回滚
+- 当前仓库已补入冻结的 `IDL` 真相源、可脚本再生成的 `TLB` 产物与 `scripts/gen-typelib.ps1`；`Registration` dry-run / execute 当前也已正式纳入真实 `UnitOp` 输出目录解析、`comhost runtime layout` 预检、`TypeLib GUID/version` 预检、`RegisterTypeLib(ForUser)` / `UnRegisterTypeLib(ForUser)` 调用，以及 `TypeLib` 树备份/回滚
 - 同日真实复验又确认 `pwsh` 的 `0x800080A5` 来自宿主已预加载的 `.NET 9.0.10` 与当前 PMC 目标 `.NET 10.0.0` runtime 不兼容，因此后续 native COM 探测不应默认使用 `pwsh`
 - 当前新的未完成项已从“如何完成标准 TypeLib 注册”进一步收口为“在 `Windows PowerShell 5` / PME 这类 classic late-bound 宿主下补齐剩余 typelib 兼容细节，并重新完成 `DWSIM + COFE` 人工复验”
 
 截至 2026-04-25，`Windows PowerShell 5` 下的默认 late-bound `ICapeUtilities` 探测已继续推进：
 
-- `Interop` / `UnitOp.Mvp` 程序集当前均显式声明与冻结 TLB 一致的 assembly-level `Guid / TypeLibVersion`
+- `Interop` / `UnitOp` 程序集当前均显式声明与冻结 TLB 一致的 assembly-level `Guid / TypeLibVersion`
 - `RadishFlowCapeOpenUnitOperation`、parameter/port collection、parameter/port placeholder 当前均已补出显式 `ComDefaultInterface`
 - `New-Object -ComObject`、`Initialize()`、`Parameters.Count()`、`Parameters.Item(1).Specification` 与 `Terminate()` 已通过，先前 `0x80131165` 不再复现
 - `ICapeUnit` 当前通过 `QueryInterface` 返回 `S_OK`，但 `Ports / Validate / Calculate` 仍需要真实 PME 或强类型宿主路径复验
@@ -300,28 +302,28 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - 已确认 CAPE-OPEN interface/category GUID 常量唯一来源
 - 第一版 ECape 异常基类、HRESULT 常量与语义化异常类型
 - `ECapeRoot` / `ECapeUser` / `ECapeBadInvOrder` / `ECapeBadCOParameter` 等最小异常契约、IID 与 DispId 校准
-- `RadishFlow.CapeOpen.UnitOp.Mvp` 中不含注册的最小 PMC 类骨架、状态机与内部配置入口
-- `UnitOp.Mvp` 中用于 `Ports` / `Parameters` 的最小占位对象集合，以及基于对象状态的 `Validate()` 前置检查
-- `UnitOp.Mvp` 中经由 `RadishFlow.CapeOpen.Adapter` 调用 `rf-ffi` 的最小 `Calculate()` 求解接线，以及基于 native snapshot JSON / error JSON 材料化出的最小成功结果契约与失败摘要契约
-- `UnitOp.Mvp` 中基于上述结果对象继续收口出的最小只读 result/report access，以及建立在其上的标量元数据入口、可枚举 detail 键值读取入口、最小文本导出面与标量逐行读取入口，不要求外部宿主自己拼装成功结果、失败摘要或 headline/detail 文本
-- `UnitOp.Mvp` 中最小 `ICapeUnitReport` 兼容面，用于让 PME 能枚举默认报告、读取/设置 selected report，并通过标准 `ProduceReport(ref string)` 取得同一份 calculation report 文本
-- `UnitOp.Mvp` 中最小 `IPersistStreamInit` / `IPersistStorage` / `IOleObject` 兼容面，用于让 PME 在把 Unit Operation 加入 flowsheet 画布、做持久化探测或 OLE container embedding 探测时能稳定取得 CLSID、初始化新对象、读取 user type、设置 host/client site 和尺寸；当前不引入真实持久化、可视嵌入或 in-place activation，也不把 PME / OLE 语义下沉到 Rust core
+- `RadishFlow.CapeOpen.UnitOp` 中不含注册的最小 PMC 类骨架、状态机与内部配置入口
+- `UnitOp` 中用于 `Ports` / `Parameters` 的最小占位对象集合，以及基于对象状态的 `Validate()` 前置检查
+- `UnitOp` 中经由 `RadishFlow.CapeOpen.Adapter` 调用 `rf-ffi` 的最小 `Calculate()` 求解接线，以及基于 native snapshot JSON / error JSON 材料化出的最小成功结果契约与失败摘要契约
+- `UnitOp` 中基于上述结果对象继续收口出的最小只读 result/report access，以及建立在其上的标量元数据入口、可枚举 detail 键值读取入口、最小文本导出面与标量逐行读取入口，不要求外部宿主自己拼装成功结果、失败摘要或 headline/detail 文本
+- `UnitOp` 中最小 `ICapeUnitReport` 兼容面，用于让 PME 能枚举默认报告、读取/设置 selected report，并通过标准 `ProduceReport(ref string)` 取得同一份 calculation report 文本
+- `UnitOp` 中最小 `IPersistStreamInit` / `IPersistStorage` / `IOleObject` 兼容面，用于让 PME 在把 Unit Operation 加入 flowsheet 画布、做持久化探测或 OLE container embedding 探测时能稳定取得 CLSID、初始化新对象、读取 user type、设置 host/client site 和尺寸；当前不引入真实持久化、可视嵌入或 in-place activation，也不把 PME / OLE 语义下沉到 Rust core
 - 建立在公开 report API 之上的库内宿主消费 helper，以及基于该 helper 的最小 sectioned host report 口径
 - 建立在 configuration/action-plan/port-material/execution/report 正式快照之上的库内统一 host session snapshot，用于减少外部宿主在边界层重复汇总整体状态
 - 建立在 action plan 之上的 action execution request planning helper，用于把宿主输入显式规划为可执行 request batch，并报告 missing inputs / lifecycle-only / unsupported action；该 helper 是库内正式边界，区别于 smoke driver 的完整生命周期编排
 - 建立在 action execution / validation / calculation outcome 之上的 host round orchestration helper，用于把最常见的宿主 round 主路径收口到统一结果；该 helper 是库内正式边界，但不替代 smoke driver、PME adapter 或完整工作流框架
-- 独立的 `RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost` console，用于演示外部 host 如何只复用正式 `host view / request planner / round outcome / session-report-execution-material readers`，而不依赖 smoke driver
-- `SampleHost` 内的 PME-like 薄宿主 session，用于把上述正式消费路径整理成更接近真实 PME host 的入口形状；它仍不做 COM 注册、不驱动外部 PME、不加载第三方 CAPE-OPEN 模型，也不把完整 PME 生命周期框架提前塞进 `UnitOp.Mvp`
-- `UnitOp.Mvp` 中的 `UnitOperationComIdentity`，用于冻结自有 MVP Unit Operation PMC 的 `CLSID / ProgID / Versioned ProgID` 与 COM-visible class 元数据
+- 独立的 `RadishFlow.CapeOpen.UnitOp.SampleHost` console，用于演示外部 host 如何只复用正式 `host view / request planner / round outcome / session-report-execution-material readers`，而不依赖 smoke driver
+- `SampleHost` 内的 PME-like 薄宿主 session，用于把上述正式消费路径整理成更接近真实 PME host 的入口形状；它仍不做 COM 注册、不驱动外部 PME、不加载第三方 CAPE-OPEN 模型，也不把完整 PME 生命周期框架提前塞进 `UnitOp`
+- `UnitOp` 中的 `UnitOperationComIdentity`，用于冻结自有 MVP Unit Operation PMC 的 `CLSID / ProgID / Versioned ProgID` 与 COM-visible class 元数据
 - `RadishFlow.CapeOpen.Registration` 当前已从纯 dry-run/preflight console 前推为“默认 dry-run、显式 `--execute` 才写入”的受限执行工具；它会继续输出组件注册计划、CAPE-OPEN categories、已实现接口清单，以及 `register / unregister`、`current-user / local-machine` 下的 registry key plan，但默认仍不写注册表
-- registration plan 当前明确把 `.NET comhost` 路径解析列为执行前 `Verify` 步骤，不把旧 `.NET Framework` `mscoree.dll` 注册口径写成未来事实；preflight 当前会确认真实 `UnitOp.Mvp` 输出目录中的 `RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll` 路径、PE 机器类型、`UnitOp.Mvp.runtimeconfig/deps` sidecar、当前进程位数、scope 权限口径、目标 registry key 现状和备份范围
+- registration plan 当前明确把 `.NET comhost` 路径解析列为执行前 `Verify` 步骤，不把旧 `.NET Framework` `mscoree.dll` 注册口径写成未来事实；preflight 当前会确认真实 `UnitOp` 输出目录中的 `RadishFlow.CapeOpen.UnitOp.comhost.dll` 路径、PE 机器类型、`UnitOp.runtimeconfig/deps` sidecar、当前进程位数、scope 权限口径、目标 registry key 现状和备份范围
 - `Registration` 当前执行门控已冻结为：`--execute`、与 `action/scope/classid-prefix` 绑定的 confirmation token、无 `Fail` preflight、`local-machine` elevation 检查、`CLSID / ProgID / Versioned ProgID / TypeLib` 四棵树 JSON 备份、execution log，以及失败时按最新备份自动 rollback
 - `Registration` 当前 execute `register` 还会在 `CLSID\{...}` 下写入 classic COM 所需的 `TypeLib` 关联值，避免只注册 `TypeLib` 树却不把 CLSID 回链到 typelib GUID
 - 仓库根 `scripts/register-com.ps1` 当前已作为正式注册脚本入口，统一负责 build、环境变量重定向、confirmation token 提示和对 `Registration.exe` 的调用；真实 register / unregister 默认优先通过这条入口进入
 - `docs/capeopen/pme-validation.md` 当前已冻结目标 PME 人工验证说明、执行型注册门控与安装/反安装运行手册；`examples/pme-validation/` 当前也已补出验证记录模板，用于沉淀真实 PME 记录而不是继续把验证字段只留在文档正文里
-- `UnitOp.Mvp` 当前已补入 `typelib/RadishFlow.CapeOpen.UnitOp.Mvp.idl` 与 `typelib/RadishFlow.CapeOpen.UnitOp.Mvp.tlb`，并可通过 `<ComHostTypeLibrary ...>` 挂入 `.NET comhost`；`tlb` 当前可通过 `scripts/gen-typelib.ps1` 从 IDL 重新生成，也会随 `UnitOp.Mvp` 与 `Registration` 输出一并复制，供 dry-run / execute 直接消费
+- `UnitOp` 当前已补入 `typelib/RadishFlow.CapeOpen.UnitOp.idl` 与 `typelib/RadishFlow.CapeOpen.UnitOp.tlb`，并可通过 `<ComHostTypeLibrary ...>` 挂入 `.NET comhost`；`tlb` 当前可通过 `scripts/gen-typelib.ps1` 从 IDL 重新生成，也会随 `UnitOp` 与 `Registration` 输出一并复制，供 dry-run / execute 直接消费
 - `SmokeTests` 中更接近真实宿主的最小 driver 路径，用于固定 `Initialize -> 配参数 -> 连端口 -> Validate -> Calculate -> 读结果 -> Terminate` 正式调用顺序、最小必需输入与 `InvocationOrder / Validation / Native` 三类失败分类
-- `RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests` 这种不依赖外部 NuGet 测试框架的库侧 contract baseline，用于锁定 `UnitOp.Mvp` 的行为语义，而不是把这部分契约只留在 console 输出里
+- `RadishFlow.CapeOpen.UnitOp.ContractTests` 这种不依赖外部 NuGet 测试框架的库侧 contract baseline，用于锁定 `UnitOp` 的行为语义，而不是把这部分契约只留在 console 输出里
 
 当前暂不推进的内容：
 
@@ -331,7 +333,7 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 - 自动化 PME 验证工具
 - 端口集合、参数集合、多报告菜单与 `Collection/Parameter/UnitPort` 语义的完整 CAPE-OPEN 实现
 - PME 互调测试代码
-- 将当前验证型 `UnitOperationSmokeHostDriver` 直接上移为 `UnitOp.Mvp` 正式库 API；在它被证明不仅服务当前 smoke 验证样板之前，先继续保留在 `SmokeTests`
+- 将当前验证型 `UnitOperationSmokeHostDriver` 直接上移为 `UnitOp` 正式库 API；在它被证明不仅服务当前 smoke 验证样板之前，先继续保留在 `SmokeTests`
 - 把 COBIA 作为当前主线运行时或因此提前改写既定 COM 兼容路径
 
 当前推荐的最小外部 host 路径为：
@@ -345,7 +347,7 @@ Rust 与 `.NET 10` 之间的正式边界应保持简单稳定：
 
 当前推荐的真实 PME 前置验证路径为：
 
-- 先通过 `cargo check`、`UnitOp.Mvp` build、`Registration` build、contract tests build 与 `SampleHost` build
+- 先通过 `cargo check`、`UnitOp` build、`Registration` build、contract tests build 与 `SampleHost` build
 - 再运行 `ContractTests` 与 `SampleHost`，确认正式 host-facing 消费路径仍可调用
 - 再优先通过 `pwsh .\scripts\register-com.ps1` 运行 dry-run，确认 `comhost`、位数、registry key 现状与备份范围
 - dry-run 当前也应确认 `ResolvedTypeLibraryPath`、`type library identity` 预检结果，以及 `RegisterTypeLibrary / UnregisterTypeLibrary` 计划步骤

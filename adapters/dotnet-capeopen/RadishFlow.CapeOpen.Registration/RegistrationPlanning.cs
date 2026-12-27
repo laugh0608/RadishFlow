@@ -37,7 +37,7 @@ internal static class CapeOpenComHostPathResolver
             return Path.GetFullPath(explicitPath);
         }
 
-        var fileName = "RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll";
+        var fileName = "RadishFlow.CapeOpen.UnitOp.comhost.dll";
         var candidates = CapeOpenUnitOperationOutputLocator.EnumerateCandidateOutputDirectories(componentType)
             .Select(directory => Path.Combine(directory, fileName))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -55,7 +55,7 @@ internal static class CapeOpenComHostPathResolver
 internal static class CapeOpenUnitOperationOutputLocator
 {
     private const string CargoTomlFileName = "Cargo.toml";
-    private const string UnitOperationProjectRelativePath = @"adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp";
+    private const string UnitOperationProjectRelativePath = @"adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp";
 
     public static IReadOnlyList<string> EnumerateCandidateOutputDirectories(Type componentType)
     {
@@ -201,8 +201,8 @@ internal static class CapeOpenComHostRuntimeLayoutInspector
         var directory = Path.GetDirectoryName(comHostPath) ?? Environment.CurrentDirectory;
         return new[]
         {
-            Path.Combine(directory, "RadishFlow.CapeOpen.UnitOp.Mvp.runtimeconfig.json"),
-            Path.Combine(directory, "RadishFlow.CapeOpen.UnitOp.Mvp.deps.json"),
+            Path.Combine(directory, "RadishFlow.CapeOpen.UnitOp.runtimeconfig.json"),
+            Path.Combine(directory, "RadishFlow.CapeOpen.UnitOp.deps.json"),
         }
             .Where(path => !File.Exists(path))
             .ToArray();
@@ -300,10 +300,10 @@ internal static class CapeOpenRegistrationPreflightChecker
 
         var missingSidecars = CapeOpenComHostRuntimeLayoutInspector.GetMissingSidecars(comHostPath);
         return missingSidecars.Count == 0
-            ? Pass("comhost runtime layout", "Resolved comhost directory contains UnitOp.Mvp runtimeconfig/deps sidecars required for .NET COM activation.")
+            ? Pass("comhost runtime layout", "Resolved comhost directory contains UnitOp runtimeconfig/deps sidecars required for .NET COM activation.")
             : Fail(
                 "comhost runtime layout",
-                $"Resolved comhost directory is missing required UnitOp.Mvp runtime sidecars: {string.Join(", ", missingSidecars)}");
+                $"Resolved comhost directory is missing required UnitOp runtime sidecars: {string.Join(", ", missingSidecars)}");
     }
 
     private static CapeOpenPreflightCheck CheckScopePermission(
@@ -342,9 +342,9 @@ internal static class CapeOpenRegistrationPreflightChecker
         try
         {
             var identity = CapeOpenTypeLibraryInspector.Inspect(typeLibraryPath);
-            var expectedGuid = Guid.Parse(RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryId);
+            var expectedGuid = Guid.Parse(RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryId);
             var expectedVersion = CapeOpenTypeLibraryVersionParser.Parse(
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryVersion);
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryVersion);
             if (identity.Guid != expectedGuid)
             {
                 return Fail(
@@ -377,7 +377,7 @@ internal static class CapeOpenRegistrationPreflightChecker
         var prefix = scope == CapeOpenRegistrationScope.CurrentUser
             ? "HKCU"
             : "HKLM";
-        var keys = CapeOpenRegistryKeySet.CreateUnitOperationMvp();
+        var keys = CapeOpenRegistryKeySet.CreateUnitOperation();
 
         foreach (var keyPath in keys.AllTopLevelKeys)
         {
@@ -435,13 +435,13 @@ internal sealed record CapeOpenRegistryKeySet(
 {
     public IReadOnlyList<string> AllTopLevelKeys => [ClassIdKey, ProgIdKey, VersionedProgIdKey, TypeLibraryKey];
 
-    public static CapeOpenRegistryKeySet CreateUnitOperationMvp()
+    public static CapeOpenRegistryKeySet CreateUnitOperation()
     {
         return new CapeOpenRegistryKeySet(
-            ClassIdKey: $@"Software\Classes\CLSID\{{{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassId}}}",
-            ProgIdKey: $@"Software\Classes\{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ProgId}",
-            VersionedProgIdKey: $@"Software\Classes\{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.VersionedProgId}",
-            TypeLibraryKey: $@"Software\Classes\TypeLib\{{{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryId}}}");
+            ClassIdKey: $@"Software\Classes\CLSID\{{{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassId}}}",
+            ProgIdKey: $@"Software\Classes\{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ProgId}",
+            VersionedProgIdKey: $@"Software\Classes\{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.VersionedProgId}",
+            TypeLibraryKey: $@"Software\Classes\TypeLib\{{{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryId}}}");
     }
 }
 
@@ -472,12 +472,12 @@ internal static class CapeOpenRegistryHiveAccessor
 
 internal static class CapeOpenRegistryBackupPlanBuilder
 {
-    public static IReadOnlyList<CapeOpenRegistryBackupPlanEntry> BuildUnitOperationMvpPlan(
+    public static IReadOnlyList<CapeOpenRegistryBackupPlanEntry> BuildUnitOperationPlan(
         CapeOpenRegistrationScope scope)
     {
         var hive = CapeOpenRegistryHiveAccessor.OpenRoot(scope);
         var hiveName = CapeOpenRegistryHiveAccessor.GetHiveName(scope);
-        var keySet = CapeOpenRegistryKeySet.CreateUnitOperationMvp();
+        var keySet = CapeOpenRegistryKeySet.CreateUnitOperation();
 
         return keySet.AllTopLevelKeys
             .Select(keyPath => new CapeOpenRegistryBackupPlanEntry(
@@ -492,9 +492,9 @@ internal static class CapeOpenRegistryBackupPlanBuilder
 internal static class CapeOpenRegistryPlanBuilder
 {
     private static readonly string UnitOperationClassIdValue =
-        $"{{{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassId}}}";
+        $"{{{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassId}}}";
 
-    public static IReadOnlyList<CapeOpenRegistryPlanEntry> BuildUnitOperationMvpPlan(
+    public static IReadOnlyList<CapeOpenRegistryPlanEntry> BuildUnitOperationPlan(
         CapeOpenRegistrationAction action,
         CapeOpenRegistrationScope scope,
         string comHostPath,
@@ -505,10 +505,10 @@ internal static class CapeOpenRegistryPlanBuilder
 
         var hive = CapeOpenRegistryHiveAccessor.GetHiveName(scope);
         const string classRoot = @"Software\Classes";
-        var clsidKey = $@"{classRoot}\CLSID\{{{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassId}}}";
-        var progIdKey = $@"{classRoot}\{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ProgId}";
-        var versionedProgIdKey = $@"{classRoot}\{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.VersionedProgId}";
-        var typeLibraryKey = $@"{classRoot}\TypeLib\{{{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryId}}}";
+        var clsidKey = $@"{classRoot}\CLSID\{{{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassId}}}";
+        var progIdKey = $@"{classRoot}\{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ProgId}";
+        var versionedProgIdKey = $@"{classRoot}\{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.VersionedProgId}";
+        var typeLibraryKey = $@"{classRoot}\TypeLib\{{{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryId}}}";
         var implementedCategoriesKey = $@"{clsidKey}\Implemented Categories";
 
         return action == CapeOpenRegistrationAction.Register
@@ -530,33 +530,33 @@ internal static class CapeOpenRegistryPlanBuilder
         [
             Verify(hive, $@"{clsidKey}\InprocServer32", "Resolve the generated .NET comhost DLL path before any real registry write."),
             RegisterTypeLibrary(hive, typeLibraryKey, unresolvedTypeLibraryPath, "Register the frozen COM type library required by late-bound IDispatch hosts."),
-            SetDefaultValue(hive, clsidKey, RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassDisplayName, "Expose the COM class display name."),
+            SetDefaultValue(hive, clsidKey, RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassDisplayName, "Expose the COM class display name."),
             SetDefaultValue(hive, $@"{clsidKey}\InprocServer32", unresolvedComHostPath, "Host the .NET class through the generated native comhost DLL."),
             SetValue(
                 hive,
                 $@"{clsidKey}\InprocServer32",
                 "ThreadingModel",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ThreadingModel,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ThreadingModel,
                 "Declare the COM threading model expected by classic CAPE-OPEN hosts."),
             SetDefaultValue(
                 hive,
                 $@"{clsidKey}\ProgID",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.VersionedProgId,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.VersionedProgId,
                 "Bind CLSID to the versioned ProgID subkey expected by classic COM registration."),
             SetDefaultValue(
                 hive,
                 $@"{clsidKey}\VersionIndependentProgID",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ProgId,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ProgId,
                 "Bind CLSID to the version-independent ProgID subkey expected by classic COM registration."),
             SetDefaultValue(
                 hive,
                 $@"{clsidKey}\Version",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ComVersion,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ComVersion,
                 "Expose the component version under the CLSID registration tree."),
             SetDefaultValue(
                 hive,
                 $@"{clsidKey}\TypeLib",
-                $"{{{RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryId}}}",
+                $"{{{RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryId}}}",
                 "Bind CLSID to the registered type library for classic late-bound COM hosts."),
             SetDefaultValue(
                 hive,
@@ -567,42 +567,42 @@ internal static class CapeOpenRegistryPlanBuilder
                 hive,
                 $@"{clsidKey}\CapeDescription",
                 "Name",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.DisplayName,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.DisplayName,
                 "Expose CAPE-OPEN display name metadata for host discovery UIs."),
             SetValue(
                 hive,
                 $@"{clsidKey}\CapeDescription",
                 "Description",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.Description,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.Description,
                 "Expose CAPE-OPEN description metadata for host discovery UIs."),
             SetValue(
                 hive,
                 $@"{clsidKey}\CapeDescription",
                 "CapeVersion",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.CapeVersion,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.CapeVersion,
                 "Expose the CAPE-OPEN version metadata used by host registries."),
             SetValue(
                 hive,
                 $@"{clsidKey}\CapeDescription",
                 "ComponentVersion",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ComponentVersion,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ComponentVersion,
                 "Expose the component version metadata used by host registries."),
             SetValue(
                 hive,
                 $@"{clsidKey}\CapeDescription",
                 "VendorURL",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.VendorUrl,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.VendorUrl,
                 "Expose vendor metadata for CAPE-OPEN host discovery UIs."),
             SetValue(
                 hive,
                 $@"{clsidKey}\CapeDescription",
                 "About",
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.About,
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.About,
                 "Expose about-text metadata for CAPE-OPEN host discovery UIs."),
-            SetDefaultValue(hive, progIdKey, RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassDisplayName, "Expose the stable ProgID display name."),
+            SetDefaultValue(hive, progIdKey, RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassDisplayName, "Expose the stable ProgID display name."),
             SetDefaultValue(hive, $@"{progIdKey}\CLSID", UnitOperationClassIdValue, "Bind stable ProgID to CLSID."),
-            SetDefaultValue(hive, $@"{progIdKey}\CurVer", RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.VersionedProgId, "Bind stable ProgID to its current versioned ProgID."),
-            SetDefaultValue(hive, versionedProgIdKey, RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassDisplayName, "Expose the versioned ProgID display name."),
+            SetDefaultValue(hive, $@"{progIdKey}\CurVer", RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.VersionedProgId, "Bind stable ProgID to its current versioned ProgID."),
+            SetDefaultValue(hive, versionedProgIdKey, RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassDisplayName, "Expose the versioned ProgID display name."),
             SetDefaultValue(hive, $@"{versionedProgIdKey}\CLSID", UnitOperationClassIdValue, "Bind versioned ProgID to CLSID."),
             SetDefaultValue(hive, $@"{implementedCategoriesKey}\{{{RadishFlow.CapeOpen.Interop.Guids.CapeOpenCategoryIds.CapeOpenObject}}}", string.Empty, "Advertise CAPE-OPEN object category."),
             SetDefaultValue(hive, $@"{implementedCategoriesKey}\{{{RadishFlow.CapeOpen.Interop.Guids.CapeOpenCategoryIds.UnitOperation}}}", string.Empty, "Advertise CAPE-OPEN Unit Operation category."),

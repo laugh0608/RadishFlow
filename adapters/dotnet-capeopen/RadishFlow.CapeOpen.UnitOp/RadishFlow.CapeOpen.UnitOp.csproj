@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>RadishFlow.CapeOpen.UnitOp</RootNamespace>
+    <AssemblyName>RadishFlow.CapeOpen.UnitOp</AssemblyName>
+    <EnableComHosting>true</EnableComHosting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\RadishFlow.CapeOpen.Adapter\RadishFlow.CapeOpen.Adapter.csproj" />
+    <ProjectReference Include="..\RadishFlow.CapeOpen.Interop\RadishFlow.CapeOpen.Interop.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ComHostTypeLibrary Include="typelib\RadishFlow.CapeOpen.UnitOp.tlb" Id="1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="typelib\RadishFlow.CapeOpen.UnitOp.tlb" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="RadishFlow.CapeOpen.UnitOp.ContractTests" />
+  </ItemGroup>
+</Project>

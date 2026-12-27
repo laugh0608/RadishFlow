@@ -50,8 +50,8 @@ internal sealed class RegistrationOptions
         Options:
           --action <register|unregister>           Registration action. Default: register
           --scope <current-user|local-machine>     Registry scope to plan. Default: current-user
-          --comhost <path>                         Optional explicit RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll path
-          --typelib <path>                         Optional explicit RadishFlow.CapeOpen.UnitOp.Mvp.tlb path
+          --comhost <path>                         Optional explicit RadishFlow.CapeOpen.UnitOp.comhost.dll path
+          --typelib <path>                         Optional explicit RadishFlow.CapeOpen.UnitOp.tlb path
           --execute                                Execute the planned registry changes after passing all gates
           --confirm <token>                        Required confirmation token for --execute
           --backup-dir <path>                      Optional backup/log output directory for --execute

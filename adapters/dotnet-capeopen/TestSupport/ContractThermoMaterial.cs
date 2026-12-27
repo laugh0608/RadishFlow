@@ -55,7 +55,7 @@ internal class ContractThermoMaterial : ICapeIdentification, ICapeThermoMaterial
         double pressurePa)
     {
         ComponentName = componentName;
-        ComponentDescription = "UnitOp.Mvp contract test CAPE-OPEN material object.";
+        ComponentDescription = "UnitOp contract test CAPE-OPEN material object.";
         _componentIds = componentIds;
         _componentNames = componentNames;
         _temperatureK = temperatureK;

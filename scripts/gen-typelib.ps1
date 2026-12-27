@@ -173,21 +173,21 @@ $repoRoot = Get-RepositoryRoot
 Set-Location -LiteralPath $repoRoot
 
 if ([string]::IsNullOrWhiteSpace($IdlPath)) {
-    $IdlPath = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\typelib\RadishFlow.CapeOpen.UnitOp.Mvp.idl'
+    $IdlPath = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp\typelib\RadishFlow.CapeOpen.UnitOp.idl'
 }
 else {
     $IdlPath = Resolve-OptionalPath -PathValue $IdlPath
 }
 
 if ([string]::IsNullOrWhiteSpace($TypeLibPath)) {
-    $TypeLibPath = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\typelib\RadishFlow.CapeOpen.UnitOp.Mvp.tlb'
+    $TypeLibPath = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp\typelib\RadishFlow.CapeOpen.UnitOp.tlb'
 }
 else {
     $TypeLibPath = Resolve-OptionalPath -PathValue $TypeLibPath
 }
 
 if ([string]::IsNullOrWhiteSpace($IntermediateDir)) {
-    $IntermediateDir = Join-Path $repoRoot 'artifacts\typelib\RadishFlow.CapeOpen.UnitOp.Mvp'
+    $IntermediateDir = Join-Path $repoRoot 'artifacts\typelib\RadishFlow.CapeOpen.UnitOp'
 }
 else {
     $IntermediateDir = Resolve-OptionalPath -PathValue $IntermediateDir
@@ -211,10 +211,10 @@ $midlEnvironment = switch ($Architecture) {
     'arm64' { 'arm64' }
 }
 
-$headerPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp.Mvp.h'
-$iidPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp.Mvp_i.c'
-$proxyPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp.Mvp_p.c'
-$dlldataPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp.Mvp_dlldata.c'
+$headerPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp.h'
+$iidPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp_i.c'
+$proxyPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp_p.c'
+$dlldataPath = Join-Path $IntermediateDir 'RadishFlow.CapeOpen.UnitOp_dlldata.c'
 
 $midlArgs = @(
     '/nologo',

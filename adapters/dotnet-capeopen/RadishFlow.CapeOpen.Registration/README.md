@@ -10,8 +10,8 @@
 - 列出将来注册时需要关联的 CAPE-OPEN component categories
 - 列出当前最小实现承诺的 CAPE-OPEN 接口面
 - 按 `register / unregister` 和 `current-user / local-machine` 生成将来会写入、删除或调用 `TypeLib` 注册 API 的执行计划
-- 解析并检查 `RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll`
-- 解析并检查 `RadishFlow.CapeOpen.UnitOp.Mvp.tlb`
+- 解析并检查 `RadishFlow.CapeOpen.UnitOp.comhost.dll`
+- 解析并检查 `RadishFlow.CapeOpen.UnitOp.tlb`
 - 只读检查目标 registry key 是否已存在，并输出备份范围
 - 在显式 `--execute` + `--confirm` 下执行 register / unregister
 - 在执行前导出四棵 registration tree 的 JSON 备份，并写出 execution log
@@ -39,13 +39,13 @@ dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration
 pwsh .\scripts\register-com.ps1
 ```
 
-重新生成 `UnitOp.Mvp` type library：
+重新生成 `UnitOp` type library：
 
 ```powershell
 pwsh .\scripts\gen-typelib.ps1
 ```
 
-该脚本会从 `RadishFlow.CapeOpen.UnitOp.Mvp.idl` 生成 `RadishFlow.CapeOpen.UnitOp.Mvp.tlb`，默认使用 `x64` MIDL 环境；若工具不在常见位置，可传入 `-MidlPath` 与 `-VcVarsPath`。
+该脚本会从 `RadishFlow.CapeOpen.UnitOp.idl` 生成 `RadishFlow.CapeOpen.UnitOp.tlb`，默认使用 `x64` MIDL 环境；若工具不在常见位置，可传入 `-MidlPath` 与 `-VcVarsPath`。
 
 日常 PME 调试注册入口：
 
@@ -53,7 +53,7 @@ pwsh .\scripts\gen-typelib.ps1
 pwsh .\scripts\pme-register-latest.ps1
 ```
 
-该入口默认会先构建最新 `rf-ffi`，再重新生成 `UnitOp.Mvp` TLB，最后通过受控注册脚本执行 `current-user` 注册。只有在明确复用现有 TLB 时才使用 `-SkipTypeLibGeneration`。
+该入口默认会先构建最新 `rf-ffi`，再重新生成 `UnitOp` TLB，最后通过受控注册脚本执行 `current-user` 注册。只有在明确复用现有 TLB 时才使用 `-SkipTypeLibGeneration`。
 
 JSON 输出：
 
@@ -76,13 +76,13 @@ dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration
 显式指定 comhost：
 
 ```powershell
-dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj -- --comhost .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll
+dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj -- --comhost .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.comhost.dll
 ```
 
 显式指定 type library：
 
 ```powershell
-dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj -- --typelib .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\typelib\RadishFlow.CapeOpen.UnitOp.Mvp.tlb
+dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj -- --typelib .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp\typelib\RadishFlow.CapeOpen.UnitOp.tlb
 ```
 
 执行型 register：
@@ -109,7 +109,9 @@ dotnet run --project .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration
 pwsh .\scripts\register-com.ps1 -Action unregister -Execute -ConfirmToken unregister-current-user-2F0E4C8F
 ```
 
-当前冻结的组件标识：
+## 当前冻结的组件标识
+
+组件工程、程序集与文件名统一使用 `RadishFlow.CapeOpen.UnitOp`。原有宿主通过下列注册标识发现组件，改名后沿用这些标识及类型库内部的 `RadishFlowCapeOpenUnitOpMvpLib` 符号。已有安装记录指向旧路径，构建新项目不会改写注册表。
 
 - `CLSID`: `2F0E4C8F-7C89-4DA7-A5D3-5F8C987D6718`
 - `ProgID`: `RadishFlow.CapeOpen.UnitOp.Mvp`
@@ -123,14 +125,14 @@ pwsh .\scripts\register-com.ps1 -Action unregister -Execute -ConfirmToken unregi
 - 默认 scope 为 `current-user`，即计划输出 `HKCU\Software\Classes\...`
 - `local-machine` 只输出 `HKLM\Software\Classes\...` 计划，不实际写入
 - `unregister` 当前会先计划 `TypeLib` 反注册，再输出待删除的 `CLSID / ProgID / Versioned ProgID / TypeLib` 树
-- 输出中的 `.NET COM hosting` 键值仍是前置规划；工具会先解析并校验 `RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll` 路径，当前不会退回旧 `.NET Framework` 的 `mscoree.dll` 注册口径
-- 当前默认也会解析 `RadishFlow.CapeOpen.UnitOp.Mvp.tlb` 路径；开发构建下该文件会随 `UnitOp.Mvp` 与 `Registration` 输出目录一起复制，必要时也可显式传入 `--typelib <path>`
-- `RadishFlow.CapeOpen.UnitOp.Mvp.tlb` 的仓库内源产物应通过 `scripts/gen-typelib.ps1` 从 IDL 重新生成；`scripts/pme-register-latest.ps1` 默认会在注册前执行这一步
-- preflight checks 只读检查 comhost 文件、comhost PE 机器类型、`UnitOp.Mvp.runtimeconfig/deps` sidecar、`TLB` 路径、`TypeLib GUID/version`、当前进程位数、scope 权限口径和目标 registry key 现状
+- 输出中的 `.NET COM hosting` 键值仍是前置规划；工具会先解析并校验 `RadishFlow.CapeOpen.UnitOp.comhost.dll` 路径，当前不会退回旧 `.NET Framework` 的 `mscoree.dll` 注册口径
+- 当前默认也会解析 `RadishFlow.CapeOpen.UnitOp.tlb` 路径；开发构建下该文件会随 `UnitOp` 与 `Registration` 输出目录一起复制，必要时也可显式传入 `--typelib <path>`
+- `RadishFlow.CapeOpen.UnitOp.tlb` 的仓库内源产物应通过 `scripts/gen-typelib.ps1` 从 IDL 重新生成；`scripts/pme-register-latest.ps1` 默认会在注册前执行这一步
+- preflight checks 只读检查 comhost 文件、comhost PE 机器类型、`UnitOp.runtimeconfig/deps` sidecar、`TLB` 路径、`TypeLib GUID/version`、当前进程位数、scope 权限口径和目标 registry key 现状
 - backup plan 只列出真实执行前应备份的 registry tree，不导出、不删除、不写入
-- 默认 comhost 路径当前会优先回到仓库内真实 `UnitOp.Mvp\bin\<Configuration>\<TFM>\` 输出目录，并要求该目录同时包含 `RadishFlow.CapeOpen.UnitOp.Mvp.runtimeconfig.json` 与 `RadishFlow.CapeOpen.UnitOp.Mvp.deps.json`；若只找到被复制到 `Registration\bin\...` 或 `ContractTests\bin\...` 的 comhost，但缺少 runtime sidecar，则不会被优先选中
-- 仓库脚本 `scripts/register-com.ps1` 当前也会默认显式传入 `UnitOp.Mvp\bin\<Configuration>\net10.0\RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll`
-- 默认 type library 路径优先从已解析的 comhost 同目录或其 `typelib\` 子目录推导；开发构建下当前会直接解析到 `UnitOp.Mvp\bin\Debug\net10.0\typelib\RadishFlow.CapeOpen.UnitOp.Mvp.tlb`
+- 默认 comhost 路径当前会优先回到仓库内真实 `UnitOp\bin\<Configuration>\<TFM>\` 输出目录，并要求该目录同时包含 `RadishFlow.CapeOpen.UnitOp.runtimeconfig.json` 与 `RadishFlow.CapeOpen.UnitOp.deps.json`；若只找到被复制到 `Registration\bin\...` 或 `ContractTests\bin\...` 的 comhost，但缺少 runtime sidecar，则不会被优先选中
+- 仓库脚本 `scripts/register-com.ps1` 当前也会默认显式传入 `UnitOp\bin\<Configuration>\net10.0\RadishFlow.CapeOpen.UnitOp.comhost.dll`
+- 默认 type library 路径优先从已解析的 comhost 同目录或其 `typelib\` 子目录推导；开发构建下当前会直接解析到 `UnitOp\bin\Debug\net10.0\typelib\RadishFlow.CapeOpen.UnitOp.tlb`
 
 当前执行门控口径：
 

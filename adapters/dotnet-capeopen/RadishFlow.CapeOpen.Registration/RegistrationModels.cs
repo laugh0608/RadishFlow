@@ -26,14 +26,14 @@ internal sealed record CapeOpenRegistrationDescriptor(
     bool RequiresPmeAutomation,
     bool SupportsThirdPartyCapeOpenModels)
 {
-    public static CapeOpenRegistrationDescriptor CreateUnitOperationMvp(
+    public static CapeOpenRegistrationDescriptor CreateUnitOperation(
         CapeOpenRegistrationAction action,
         CapeOpenRegistrationScope scope,
         CapeOpenRegistrationExecutionMode executionMode,
         string? comHostPath,
         string? typeLibraryPath)
     {
-        var unitOperationType = typeof(RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.RadishFlowCapeOpenUnitOperation);
+        var unitOperationType = typeof(RadishFlow.CapeOpen.UnitOp.UnitOperation.RadishFlowCapeOpenUnitOperation);
         var resolvedComHostPath = CapeOpenComHostPathResolver.Resolve(unitOperationType, comHostPath);
         var resolvedTypeLibraryPath = CapeOpenTypeLibraryPathResolver.Resolve(
             unitOperationType,
@@ -45,21 +45,21 @@ internal sealed record CapeOpenRegistrationDescriptor(
             executionMode,
             resolvedComHostPath,
             resolvedTypeLibraryPath);
-        var registryPlan = CapeOpenRegistryPlanBuilder.BuildUnitOperationMvpPlan(
+        var registryPlan = CapeOpenRegistryPlanBuilder.BuildUnitOperationPlan(
             action,
             scope,
             resolvedComHostPath,
             resolvedTypeLibraryPath);
-        var backupPlan = CapeOpenRegistryBackupPlanBuilder.BuildUnitOperationMvpPlan(scope);
+        var backupPlan = CapeOpenRegistryBackupPlanBuilder.BuildUnitOperationPlan(scope);
         return new CapeOpenRegistrationDescriptor(
-            ComponentName: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.DisplayName,
-            Description: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.Description,
-            ClassId: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassId,
-            ProgId: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ProgId,
-            VersionedProgId: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.VersionedProgId,
-            TypeLibraryId: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryId,
-            TypeLibraryVersion: RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryVersion,
-            AssemblyName: unitOperationType.Assembly.GetName().Name ?? "RadishFlow.CapeOpen.UnitOp.Mvp",
+            ComponentName: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.DisplayName,
+            Description: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.Description,
+            ClassId: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassId,
+            ProgId: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ProgId,
+            VersionedProgId: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.VersionedProgId,
+            TypeLibraryId: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryId,
+            TypeLibraryVersion: RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryVersion,
+            AssemblyName: unitOperationType.Assembly.GetName().Name ?? "RadishFlow.CapeOpen.UnitOp",
             TypeName: unitOperationType.FullName ?? unitOperationType.Name,
             ResolvedComHostPath: resolvedComHostPath,
             ResolvedTypeLibraryPath: resolvedTypeLibraryPath,
@@ -69,7 +69,7 @@ internal sealed record CapeOpenRegistrationDescriptor(
             RequiredConfirmToken: CapeOpenRegistrationConfirmationToken.Create(
                 action,
                 scope,
-                RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.ClassId),
+                RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.ClassId),
             Categories:
             [
                 new CapeOpenRegistrationCategory(

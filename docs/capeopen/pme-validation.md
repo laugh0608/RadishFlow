@@ -4,11 +4,13 @@ maintenance: living
 
 # CAPE-OPEN PME 人工验证说明
 
-更新时间：2026-12-21
+更新时间：2026-12-27
 
 ## 文档目的
 
 本文供适配层维护者和验证人员准备并记录自有 MVP Unit Operation PMC 的真实 PME 人工验证。
+
+工程改名后请按下文的新输出路径核对 comhost、sidecar 和 TLB。注册键仍使用[冻结的 ProgID](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Registration/README.md#当前冻结的组件标识)。
 
 当前文档只描述验证计划、执行前门控和记录口径，不代表仓库已经允许默认写 Windows Registry、自动化启动 PME，或加载第三方 CAPE-OPEN 模型。
 
@@ -16,9 +18,9 @@ maintenance: living
 
 当前允许：
 
-- 使用 `RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost` 验证正式 host-facing 消费路径
+- 使用 `RadishFlow.CapeOpen.UnitOp.SampleHost` 验证正式 host-facing 消费路径
 - 使用 `RadishFlow.CapeOpen.Registration` 输出 dry-run / preflight，并在获准后通过 execute 门控执行真实 register / unregister
-- 检查 `RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll` 是否存在、位数是否匹配、目标 registry key 是否已有冲突
+- 检查 `RadishFlow.CapeOpen.UnitOp.comhost.dll` 是否存在、位数是否匹配、目标 registry key 是否已有冲突
 - 记录将来 register / unregister 会涉及的 registry key、CAPE-OPEN categories 与备份范围
 - 编写目标 PME 人工验证记录
 
@@ -69,7 +71,7 @@ Windows 完整 contract 默认 `--test all`；macOS 可用 `--test managed` 执�
 
 每份记录只覆盖一个可人工安装、打开、列出并实例化该 Unit Operation 的宿主。DWSIM 和 COFE 分别执行[复验矩阵](#单入口单出口复验矩阵)，单个宿主通过不能覆盖另一个。
 
-按[验证模板](../../examples/pme-validation/pme-validation-record-template.md)记录版本、位数、架构、验证人员、日期、`RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll` 路径和注册范围（`current-user` 或 `local-machine`）。
+按[验证模板](../../examples/pme-validation/pme-validation-record-template.md)记录版本、位数、架构、验证人员、日期、`RadishFlow.CapeOpen.UnitOp.comhost.dll` 路径和注册范围（`current-user` 或 `local-machine`）。
 
 若目标 PME 只能读取机器级 COM 注册，则本仓库仍不应因此默认走 HKLM；只能在当前 execute 门控满足显式确认、权限检查、备份与回滚后再单独执行。
 
@@ -83,17 +85,17 @@ cargo build --locked -p rf-ffi
 if ($LASTEXITCODE -ne 0) { throw 'rf-ffi build failed' }
 $nativeDir = (Resolve-Path -LiteralPath '.\target\debug' -ErrorAction Stop).Path
 if (-not (Test-Path -LiteralPath (Join-Path $nativeDir 'rf_ffi.dll') -PathType Leaf)) { throw 'Missing rf_ffi.dll' }
-dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\RadishFlow.CapeOpen.UnitOp.Mvp.csproj -v minimal
+dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp\RadishFlow.CapeOpen.UnitOp.csproj -v minimal
 dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.Registration\RadishFlow.CapeOpen.Registration.csproj -v minimal
-dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.csproj -v minimal
-dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost.csproj -v minimal
+dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.ContractTests\RadishFlow.CapeOpen.UnitOp.ContractTests.csproj -v minimal
+dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.SampleHost\RadishFlow.CapeOpen.UnitOp.SampleHost.csproj -v minimal
 ```
 
 真实 PME 前还应先运行最小 contract / sample host：
 
 ```powershell
-.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\bin\Debug\net10.0-windows7.0\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.exe --native-lib-dir $nativeDir
-.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHost.exe --native-lib-dir $nativeDir
+.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.ContractTests\bin\Debug\net10.0-windows7.0\RadishFlow.CapeOpen.UnitOp.ContractTests.exe --native-lib-dir $nativeDir
+.\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.SampleHost\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.SampleHost.exe --native-lib-dir $nativeDir
 ```
 
 如果 `.NET 10` first-time use、restore、native path 或沙盒隔离导致结果与代码现状明显不符，应按仓库约定申请真实环境复验，而不是直接把失败归因到实现。
@@ -103,7 +105,7 @@ dotnet build .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.SampleHos
 真实写入前必须先执行 dry-run：
 
 ```powershell
-pwsh .\scripts\register-com.ps1 -Scope current-user -ComHostPath .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.Mvp.comhost.dll
+pwsh .\scripts\register-com.ps1 -Scope current-user -ComHostPath .\adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp\bin\Debug\net10.0\RadishFlow.CapeOpen.UnitOp.comhost.dll
 ```
 
 dry-run 输出必须人工确认：
@@ -192,7 +194,7 @@ pwsh .\scripts\register-com.ps1 -Action unregister -Execute -ConfirmToken unregi
 - 操作 PME UI
 - 加载第三方 CAPE-OPEN 模型
 - 生成安装包
-- 扩张 `UnitOp.Mvp` 的 host round 或 smoke driver DSL
+- 扩张 `UnitOp` 的 host round 或 smoke driver DSL
 
 ## 人工 PME 验证路径
 
@@ -212,7 +214,7 @@ pwsh .\scripts\register-com.ps1 -Action unregister -Execute -ConfirmToken unregi
 12. 读取报告或 PME 日志，确认成功结果或可诊断失败被稳定暴露。
 13. 关闭 PME 后执行 unregister，并确认组件不再出现在 PME discovery 入口中。
 
-若目标 PME 的调用顺序与上述顺序不同，应记录实际顺序、触发的 `UnitOp.Mvp` 状态、异常类型和 report/follow-up 输出；不要为了某个 PME 行为立即把临时兼容逻辑塞进 Rust core。
+若目标 PME 的调用顺序与上述顺序不同，应记录实际顺序、触发的 `UnitOp` 状态、异常类型和 report/follow-up 输出；不要为了某个 PME 行为立即把临时兼容逻辑塞进 Rust core。
 
 ## 通过标准
 
@@ -248,7 +250,7 @@ pwsh .\scripts\register-com.ps1 -Action unregister -Execute -ConfirmToken unregi
 
 - 先判断是否是注册信息、位数、权限或 comhost 路径问题
 - 再判断是否是 `.NET` COM-visible / marshalling / interface shape 问题
-- 再判断是否是 `UnitOp.Mvp` 对象运行时、collection、parameter 或 port 语义问题
+- 再判断是否是 `UnitOp` 对象运行时、collection、parameter 或 port 语义问题
 - 最后才考虑 host round / follow-up 层是否需要补正式 helper
 - 不把单个 PME 的非标准行为直接下沉到 Rust core
 
@@ -290,7 +292,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\configure-pme-dump
 
 ## PME 调用 trace
 
-`UnitOp.Mvp` 仍保留轻量 COM 调用 trace 钩子，用于未来定位真实 PME 调用顺序、COM marshalling 或 material object 读写问题。
+`UnitOp` 仍保留轻量 COM 调用 trace 钩子，用于未来定位真实 PME 调用顺序、COM marshalling 或 material object 读写问题。
 
 该 trace 默认关闭，不再固定写入仓库 `artifacts/pme-trace`。需要临时启用时，先在启动 PME 的同一用户环境中设置：
 
@@ -313,7 +315,7 @@ $env:RADISHFLOW_CAPEOPEN_TRACE_FILE = "radishflow-unitop-trace.log"
 
 当前已确认：
 
-- `IDL -> TLB -> ComHostTypeLibrary -> TypeLib 注册` 链路已具备执行路径，并已补齐 `Interop` / `UnitOp.Mvp` 程序集级 TLB identity 与主要 COM-visible class 的默认 interface 口径。
+- `IDL -> TLB -> ComHostTypeLibrary -> TypeLib 注册` 链路已具备执行路径，并已补齐 `Interop` / `UnitOp` 程序集级 TLB identity 与主要 COM-visible class 的默认 interface 口径。
 - 真实 Windows PowerShell 5 探测已确认 `New-Object -ComObject`、默认 `ICapeUtilities.Initialize()`、`Parameters.Count()`、`Parameters.Item(1).Specification` 与 `Terminate()` 均通过，先前 `0x80131165 Type library is not registered` 不再复现。
 - `DWSIM / COFE` 均已能发现、实例化并放置当前 PMC，也能连接 `Feed / Product` material streams；water/ethanol 复验样例下均已能完成收敛。
 - COFE 关闭 case 时的 material object release warning 已消失；端口连接会在连接期间保留 live PME material object 引用，并在断开/终止时释放本 UnitOp 持有的 RCW。

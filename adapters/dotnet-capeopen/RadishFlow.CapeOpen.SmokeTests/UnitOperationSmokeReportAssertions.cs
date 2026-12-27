@@ -1,5 +1,5 @@
 using RadishFlow.CapeOpen.Interop.Errors;
-using RadishFlow.CapeOpen.UnitOp.Mvp.Results;
+using RadishFlow.CapeOpen.UnitOp.Results;
 
 internal static class UnitOperationSmokeReportAssertions
 {
