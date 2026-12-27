@@ -215,3 +215,22 @@ test('late transport failure after recovery cannot disconnect the new snapshot',
   assert.equal(connection.current().disconnected, true)
   assert.match(connection.current().error, /current transport/)
 })
+
+test('starting IME composition revokes queued Enter but keeps the latest real draft', async t => {
+  const { connection, calls, receipt } = await editor(t, 'ime')
+  connection.edit('heaterDuty', '4')
+  connection.edit('heaterDuty', '40', true)
+  connection.cancelPendingEnter('heaterDuty')
+  assert.equal(connection.current().typing.text, '40')
+  receipt('4')
+  assert.equal(calls[2].request.action.command, 'update_draft')
+  assert.equal(calls[2].request.action.payload.text, '40')
+  receipt('40')
+  assert.equal(calls.length, 3)
+  assert.equal(connection.current().pending, false)
+  connection.edit('heaterDuty', '40', true)
+  assert.deepEqual(calls[3].request.action, {
+    command: 'apply_draft', payload: { intent: 'dutyEnter', submissionId: 'apply-3' },
+  })
+  receipt('40', { enter: false })
+})

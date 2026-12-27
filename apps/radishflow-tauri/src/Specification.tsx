@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { current, edit, send } from './connection'
+import { draftComposition } from './draftComposition'
+import { cancelPendingEnter, current, edit, send } from './connection'
 import type { DraftView, FieldKey, PowerUnit, Snapshot } from './protocol'
 import './specification.css'
 
@@ -21,7 +22,6 @@ function DraftInput({ draft, snapshot, status }: Pick<Props, 'snapshot' | 'statu
   const { pending, typing } = status
   const { graph, controls } = snapshot
   const input = useRef<HTMLInputElement>(null)
-  const composing = useRef(false)
   // Select only when opening a device. Acknowledgements must not move the caret.
   useLayoutEffect(() => { input.current?.select() }, [])
   const [preedit, setPreedit] = useState<string | null>(null)
@@ -31,6 +31,16 @@ function DraftInput({ draft, snapshot, status }: Pick<Props, 'snapshot' | 'statu
   const watts = graph?.units.find(u => u.id === 'u-heater')?.heatDutyW
   const applied = duty ? (watts == null ? '—' : watts / 1000 + ' kW') : (feed ? feed.temperatureK + ' K' : '—')
   const editable = controls.canEdit && draft.canEdit
+  const [ime] = useState(() => draftComposition(
+    setPreedit, text => edit(field, text), () => cancelPendingEnter(field),
+  ))
+  useLayoutEffect(() => () => ime.dispose(), [ime])
+  useLayoutEffect(() => {
+    if (!editable || snapshot.close) {
+      ime.dispose()
+      setPreedit(null)
+    }
+  }, [editable, snapshot.close, ime])
   const busy = pending || preedit !== null
   const unsent = typing?.field === field ? typing.text : null
   const changed = draft.dirty || unsent != null || preedit != null
@@ -50,22 +60,13 @@ function DraftInput({ draft, snapshot, status }: Pick<Props, 'snapshot' | 'statu
         aria-invalid={!!diagnostic} aria-describedby="draft-help"
         readOnly={!editable || (!!pending && unsent === null)}
         value={preedit ?? unsent ?? draft.text}
-        onChange={e => {
-          if (composing.current) setPreedit(e.target.value)
-          else edit(field, e.target.value)
-        }}
-        onCompositionStart={e => {
-          composing.current = true
-          setPreedit(e.currentTarget.value)
-        }}
-        onCompositionEnd={e => {
-          composing.current = false
-          setPreedit(null)
-          edit(field, e.currentTarget.value)
-        }}
+        onChange={e => ime.input(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)}
+        onCompositionStart={e => ime.start(e.currentTarget.value)}
+        onCompositionEnd={e => ime.end(e.currentTarget.value, e.data)}
+        onBlur={ime.blur}
+        onKeyUp={ime.keyUp}
         onKeyDown={e => {
-          if (e.key !== 'Enter' || composing.current || e.nativeEvent.isComposing ||
-              e.nativeEvent.keyCode === 229 || !duty || e.repeat || !editable) return
+          if (!ime.enter(e.nativeEvent) || !duty || !editable) return
           e.preventDefault()
           edit(field, e.currentTarget.value, true)
         }} />
@@ -75,7 +76,7 @@ function DraftInput({ draft, snapshot, status }: Pick<Props, 'snapshot' | 'statu
       </div> : <b>{unit}</b>}
     </div>
     <div id="draft-help" className={diagnostic ? 'invalid' : ''}>
-      {diagnostic ? diagnostic.message + ' · ' + diagnostic.code :
+      {preedit !== null ? '正在组字，确认候选词后再应用规格。' : diagnostic ? diagnostic.message + ' · ' + diagnostic.code :
         duty ? '单改热负荷可按回车应用。' : '点击应用后更新进料条件。'}
     </div>
     <div className="row">

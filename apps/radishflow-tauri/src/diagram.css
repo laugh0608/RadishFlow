@@ -24,3 +24,33 @@
   stroke-width: 2px;
   stroke-dasharray: 5 3;
 }
+
+.process-diagram {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+.process-diagram:focus-visible { outline-offset: -3px }
+.process-diagram.grabbing-ready * { cursor: grab }
+.process-diagram.dragging, .process-diagram.dragging * { cursor: grabbing }
+.pfd-zoom {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  margin-left: 12px;
+}
+.pfd-zoom button {
+  border: none;
+  padding: 0 7px;
+  height: 28px;
+  min-width: 29px;
+  font-size: 17px;
+}
+.pfd-zoom button:nth-child(2) { min-width: 54px; font-size: 13px }
+.pfd-zoom button:last-child { border-left: 1px solid var(--line); border-radius: 0 6px 6px 0 }
+@media (max-width: 1120px) {
+  .conditions { gap: 7px; padding-inline: 14px }
+}

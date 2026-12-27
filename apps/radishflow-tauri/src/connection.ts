@@ -90,6 +90,13 @@ export function edit(field: FieldKey, text: string, enter = false) {
   else if (status.typing?.field === field) publish({ ...status, typing })
 }
 
+// A new composition supersedes Enter even before its first input event.
+// Never replace the last confirmed text with an intermediate IME string.
+export function cancelPendingEnter(field: FieldKey) {
+  const { typing } = status
+  if (typing?.field === field && typing.enter) publish({ ...status, typing: { ...typing, enter: false } })
+}
+
 function incoming(reply: Reply) {
   if (status.disconnected) return
   const before = recovery ?? status.frame

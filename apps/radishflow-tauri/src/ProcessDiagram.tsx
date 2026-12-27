@@ -1,6 +1,7 @@
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ReadOnlyUnit } from './streamNavigation'
 import type { FieldKey, Snapshot, StreamResult, UnitView } from './protocol'
+import { DiagramViewport } from './DiagramViewport'
 import './diagram.css'
 
 const ink = '#17333f'
@@ -54,6 +55,23 @@ type DeviceProps = Selection & {
   children: ReactNode
 }
 
+// Defer Space until release so holding it can pan from a focused object.
+function activation(enter: () => void, space = enter) {
+  const eligible = (e: KeyboardEvent) => !e.repeat && !e.nativeEvent.isComposing &&
+    e.keyCode !== 229 && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
+  return {
+    onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Enter' && eligible(e)) {
+        e.preventDefault()
+        enter()
+      }
+    },
+    onKeyUp(e: KeyboardEvent) {
+      if (e.key === ' ' && !e.defaultPrevented && eligible(e)) space()
+    },
+  }
+}
+
 function EditableDevice({ field, label, selected, onSelect, children }: DeviceProps) {
   const [focused, setFocused] = useState(false)
   const active = selected === field
@@ -63,11 +81,7 @@ function EditableDevice({ field, label, selected, onSelect, children }: DevicePr
       transform={feed ? 'translate(58 0)' : 'translate(248 0)'} cursor="pointer"
       onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
       onClick={() => onSelect(field)}
-      onKeyDown={event => {
-        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return
-        event.preventDefault()
-        if (!event.repeat) onSelect(field)
-      }}>
+      {...activation(() => onSelect(field))}>
       <title>{label}</title>
       <rect x={feed ? -49 : -60} y={feed ? -36 : -56} width={feed ? 98 : 120} height={feed ? 136 : 202}
         rx="12" fill="transparent" stroke={active ? liquid : focused ? gas : 'none'}
@@ -122,6 +136,7 @@ type StreamSelection = {
 
 type DiagramProps = Selection & StreamSelection & {
   snapshot: Snapshot
+  expanded: boolean
   onUnit: (id: ReadOnlyUnit) => void
   activeUnit?: string
 }
@@ -160,11 +175,7 @@ function StreamTarget({ stream, selection, children }: {
       onDoubleClick={reading ? event => {
         if (!product(event.target)) onStreamDetails(id)
       } : undefined}
-      onKeyDown={reading ? event => {
-        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return
-        event.preventDefault()
-        if (!event.repeat) (event.key === 'Enter' ? onStreamDetails : onStream)(id)
-      } : undefined}>
+      {...reading && activation(() => onStreamDetails(id), () => onStream(id))}>
       <title>{stream.tag} · {reading ? '单击选择，双击或按回车查看详情' : '暂无当前结果'}</title>
       {children}
     </g>
@@ -226,11 +237,7 @@ function UnitTarget({ unit, name, active, onClick, children }: {
 }) {
   return <g className="pfd-target" role="button" tabIndex={0} data-pfd-unit={unit.id}
     aria-label={`选择 ${unit.tag} ${name}`} aria-pressed={active === unit.id} onClick={onClick}
-    onKeyDown={event => {
-      if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return
-      event.preventDefault()
-      if (!event.repeat) onClick()
-    }}>
+    {...activation(onClick)}>
     <title>选择 {unit.tag} {name}</title>
     {children}
   </g>
@@ -246,7 +253,7 @@ function Caption({ unit, name, x, y }: { unit: UnitView; name: string; x: number
 }
 
 /** Fixed sample layout. Resolve ports and readings by ID, never by row position. */
-export function ProcessDiagram({ snapshot, selected, onSelect, onUnit, activeUnit, ...selection }: DiagramProps) {
+export function ProcessDiagram({ snapshot, expanded, selected, onSelect, onUnit, activeUnit, ...selection }: DiagramProps) {
   const { graph, result } = snapshot
   if (!graph) return null
   const unit = (id: string) => graph.units.find(u => u.id === id)
@@ -272,11 +279,11 @@ export function ProcessDiagram({ snapshot, selected, onSelect, onUnit, activeUni
   const title = `${feed.tag} 进料、${heater.tag} 加热、${valve.tag} 节流与 ${flash.tag} 闪蒸流程`
 
   return (
-    <svg className="process-diagram" width="100%" height="100%" viewBox="0 0 1000 560"
-      role="group" aria-labelledby="pfd-title" aria-describedby="pfd-description"
-      fontSize="16" strokeLinecap="round" strokeLinejoin="round">
+    <DiagramViewport expanded={expanded} active={selected ?? activeUnit ?? selection.activeStream}
+      feed={graph.streams.find(s => s.feed)?.feed}>
       <title id="pfd-title">{title}</title>
       <desc id="pfd-description">
+        拖动空白处平移，按住空格可从图元拖动。滚轮缩放，按 0 适配全图。
         {heater.tag} 已应用热负荷 {duty} kW。
         {[inlet, heated, throttled, vapor, liquidOut].map(s => s && describe(s) + '。')}
       </desc>
@@ -330,6 +337,6 @@ export function ProcessDiagram({ snapshot, selected, onSelect, onUnit, activeUni
           <Caption unit={flash} name="闪蒸罐" x={750} y={-5} />
         </UnitTarget>
       </g>
-    </svg>
+    </DiagramViewport>
   )
 }

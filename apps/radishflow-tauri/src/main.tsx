@@ -147,7 +147,6 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const { graph, controls: c, result, issue } = s
   const { saveId, runId } = c
   const unit = graph?.units.find(u => u.id === device)
-  const feed = graph?.streams.find(stream => stream.feed)?.feed
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
   const targets = issue ? [...issue.unitIds, ...issue.streamIds, ...issue.componentIds] : []
@@ -205,19 +204,15 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
             }}>定位进料温度</button>}
         </div>}
         {nav.notice && <div className="nav-notice" role="status">{nav.notice}</div>}
-        {table !== 'expanded' && <><div className="canvas">
-          {graph ? <ProcessDiagram key={nav.scope} snapshot={s} selected={selected} onSelect={select}
-            activeStream={streamId} onStream={id => go({ type: 'diagram', id })}
-            onStreamDetails={id => go({ type: 'details', id })}
-            activeUnit={unit?.id} onUnit={device => go({ type: 'device', device })} /> :
+        {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}
+          selected={selected} onSelect={select} activeStream={streamId}
+          onStream={id => go({ type: 'diagram', id })}
+          onStreamDetails={id => go({ type: 'details', id })}
+          activeUnit={unit?.id} onUnit={device => go({ type: 'device', device })} /> :
+          <div className="canvas">
             <button disabled={!c.canOpen} onClick={() => send({ command: 'open_sample_copy' })}>
-              {c.canOpen ? '打开样例副本' : phases[c.phase]}</button>}
-        </div>
-        <div className="conditions">
-          <b>进料条件</b>
-          {feed && <span>{feed.temperatureK} K　 /　 {feed.pressurePa / 1000} kPa　 /　 {feed.totalMolarFlowMolS} mol/s</span>}
-          <div className="grow" /><i className="gas" />气相 <i className="liquid" />液相
-        </div></>}
+              {c.canOpen ? '打开样例副本' : phases[c.phase]}</button>
+          </div>}
         {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
       </main>
       {streamId && graph ? <StreamPanel key={streamId} graph={graph} snapshot={s} nav={nav} go={go} />
