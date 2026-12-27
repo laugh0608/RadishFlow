@@ -2,7 +2,7 @@ namespace RadishFlow.CapeOpen.Interop.Errors;
 
 public static class CapeOpenErrorHResults
 {
-    // Source: adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs
+    // Source: ../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs
     public const int ECapeUnknown = unchecked((int)0x80040501);
     public const int ECapeData = unchecked((int)0x80040502);
     public const int ECapeLicenceError = unchecked((int)0x80040503);

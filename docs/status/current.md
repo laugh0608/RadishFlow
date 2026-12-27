@@ -101,9 +101,9 @@ maintenance: living
 
 - 文档改动执行 `xtask` 治理、文本、篇幅和 diff 检查。篇幅及分类回归按[验证细则](../development/toolchain-and-validation.md#验证成本与唯一归属)单独执行。工具或编排变化另跑 `cargo test --locked -p xtask`。
 - 阶段收口或跨模块治理在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
-- `check-repo` 检查治理、文本、格式、严格 Clippy 和测试并计时。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 的完整门禁。
-- `adapters/reference/` 保留上游编码、BOM 和换行格式。
-- 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
+- `check-repo` 检查治理、文本、格式、严格 Clippy 和测试。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 完整门禁。
+- 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
+- 重要验证受沙盒、restore、project reference 或 native 装载限制时，先告知并申请最小宿主复验。
 
 - [12 月 27 日工作台 2C](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2c-流程图视口与中文组字)已验组字保护。根工作区 3,172 项通过，忽略一项计时。[前两批验收](../devlogs/2026-12/2026-W52.md#2026-12-26-日终复核)
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。

@@ -35,9 +35,7 @@ $textFileNames = @(
     "README.md"
 )
 
-$excludedPrefixes = @(
-    "adapters/reference/"
-)
+$excludedPrefixes = @()
 
 $utf8Strict = [System.Text.UTF8Encoding]::new($false, $true)
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)

@@ -34,7 +34,7 @@ CAPE-OPEN 定义组件互操作契约，不要求模拟器内部照搬 COM 对�
 
 ## CAPE-OPEN 规范参考原件
 
-两套完整说明资料保存在项目所有者的本地资料仓库 `RadishFlowResearch`。维护者可按下表核对本地 ZIP，公开读者可从固定提交查看原始目录。互操作代码用于校准 IID 和异常契约的示例源码继续放在 `adapters/reference/`。
+两套完整说明资料保存在项目所有者的本地资料仓库 `../Private/RadishFlowResearch/`。维护者可按下表核对本地 ZIP，公开读者可从固定提交查看原始目录。互操作代码用于校准 IID 和异常契约的外部示例源码已统一外置至本地 `../ThirdParty/RadishFlow/capeopen-reference/`（公开读者仍可按下方历史提交核对原件）。
 
 | 原目录版本 | 文件数 | 本地 ZIP 的 SHA-256 | 原始目录 |
 | --- | ---: | --- | --- |
@@ -56,7 +56,7 @@ CAPE-OPEN 定义组件互操作契约，不要求模拟器内部照搬 COM 对�
 
 两份归档均已独立解压，逐文件与源快照比对一致。NeqSim 原归档保持不变。研究仓另存同版本的三份补件（`RFR-0043`），合计可恢复该上游提交跟踪的 278 个文件。余下两份仅有跨版本参考（`RFR-0044`），未并入同版目录。未验证历史工程的构建、注册或宿主运行。
 
-正式适配层继续使用主仓中的三份校准源码。[接口标识](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Guids/CapeOpenInterfaceIds.cs)依据 [COGuids1.cs](../../adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs) 和 [ThrmIDL.cs](../../adapters/reference/MyCO-CSharp/CapeOpen/CapeOpen/ThrmIDL.cs)，[异常码](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Errors/CapeOpenErrorHResults.cs)依据 [errorIDL.cs](../../adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs)。
+正式适配层的校准依据来自上述外部参考源码中的三份文件（本机位于 `../ThirdParty/RadishFlow/capeopen-reference/`，公开历史原件见上表固定提交）。[接口标识](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Guids/CapeOpenInterfaceIds.cs)依据 `../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs` 和 `../ThirdParty/RadishFlow/capeopen-reference/MyCO-CSharp/CapeOpen/CapeOpen/ThrmIDL.cs`，[异常码](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Errors/CapeOpenErrorHResults.cs)依据 `../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs`。
 
 ## 互操作方向与符合性证据
 

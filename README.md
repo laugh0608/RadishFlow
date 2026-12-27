@@ -53,7 +53,7 @@ pwsh ./scripts/check-text-files.ps1
 - `LF` 换行
 - 文件末尾保留换行
 
-这些约束由 `.editorconfig`、`.gitattributes` 和 `xtask check-text-files` 共同保证。`adapters/reference/` 下的外部参考资料允许保留上游编码、BOM 和换行格式，不纳入严格文本门禁。
+这些约束由 `.editorconfig`、`.gitattributes` 和 `xtask check-text-files` 共同保证。外部 CAPE-OPEN 参考工程已统一迁出至仓外相对路径 `../ThirdParty/RadishFlow/capeopen-reference/`，不纳入本仓源码与文本门禁。
 
 ## 仓库结构
 
