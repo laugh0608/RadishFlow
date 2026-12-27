@@ -1,0 +1,101 @@
+.stream-table {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.stream-table.bottom { flex: 0 1 clamp(201px, 32vh, 302px) }
+.stream-table.expanded { flex: 1; border: none }
+.table-bar, .table-tabs { display: flex; align-items: center }
+.table-bar { padding: 9px 20px; gap: 10px }
+.table-bar button, .stream-panel h2 button { font-size: 13px; padding: 3px 10px }
+.table-tabs { margin-inline: 8px; padding: 2px; background: #eff4f5; border-radius: 7px }
+.table-tabs button { border-color: transparent; background: transparent }
+.table-tabs [aria-pressed=true] {
+  color: var(--green);
+  font-weight: 650;
+  border-color: #d5e6e4;
+  background: white;
+  box-shadow: 0 1px 2px #285b6012;
+}
+.sheet-body { min-height: 0; flex: 1 }
+.expanded .sheet-body { overflow: auto }
+.grid-scroll { overflow: auto; scrollbar-color: #b0c5ca transparent; overscroll-behavior: contain }
+.bottom .grid-scroll { height: 100% }
+.expanded .grid-scroll { overscroll-behavior-y: auto }
+.stream-table table, .phase-table table { white-space: nowrap; margin: 0; border-spacing: 0; border-collapse: separate }
+.stream-table td, .stream-table th { padding: 6px 14px; text-align: right; height: 36px }
+.stream-table tbody tr { background: white }
+.stream-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f3f7f8;
+  font-size: 12px;
+  border-block: 1px solid var(--line);
+}
+.stream-table td:first-child, .stream-table th:first-child {
+  position: sticky;
+  left: 0;
+  padding-left: 20px;
+  text-align: left;
+  box-shadow: 1px 0 #e2ebec;
+}
+.stream-table td:first-child { z-index: 1; background: inherit }
+.stream-table th:first-child { z-index: 3 }
+.sheet-body > .grid-scroll td:nth-last-child(2), .sheet-body > .grid-scroll th:nth-last-child(2) { text-align: left }
+.sheet-body > .grid-scroll td[tabindex] {
+  min-width: 124px;
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+  scroll-margin: 38px 0 0 80px;
+}
+.stream-table td:focus { outline: 1px solid #74b6aa; outline-offset: -2px; background: #dbf2ec }
+.grid-scroll:focus { outline: none }
+.stream-table td button {
+  display: inline-flex;
+  width: auto;
+  border: none;
+  border-radius: 3px;
+  font-size: 13px;
+  background: transparent;
+  padding: 0 3px;
+  color: var(--green);
+  font-weight: 600;
+  scroll-margin-block: 42px 8px;
+}
+.stream-table td button:enabled:hover { text-decoration: underline }
+.stream-table td button:disabled { color: var(--muted) }
+.stream-table tr[data-row]:hover { background: #f3faf8 }
+.stream-table tr[aria-selected=true] { background: var(--mint) }
+.stream-table tr[aria-selected=true] td:first-child { box-shadow: inset 3px 0 var(--green), 1px 0 #d7e8e6 }
+.stream-table tr[data-row=s-vap] td:first-child button { color: #096aad }
+.table-help, .nav-notice { border-top: 1px solid var(--line); font-size: 12px; padding: 5px 20px; color: var(--muted) }
+.nav-notice { background: #fff6e2; color: #80530e }
+.balances { padding: 20px 0 32px }
+.balances h3 { margin: 0 20px 12px }
+.stream-panel dl > div { display: contents }
+.stream-panel section { padding: 15px 18px }
+.stream-panel .row button { margin-top: 4px }
+.stream-panel .row:empty { display: none }
+.stream-panel #stream-card:focus { outline-offset: -3px }
+.stream-panel .phase-table { padding-inline: 10px }
+.phase-table h3 { margin: 0 8px 8px }
+.phase-table table { font-size: 12px }
+.phase-table th, .phase-table td { text-align: right; padding: 6px 3px }
+.phase-table th:first-child { text-align: left }
+@media (max-width: 1200px) {
+  .table-bar { padding-inline: 14px; gap: 7px }
+  .toolbar { gap: 8px; padding-inline: 14px }
+  .toolbar small { display: none }
+}
+@media (max-height: 715px) {
+  .table-bar { padding-block: 5px }
+  .stream-table.bottom td, .stream-table.bottom th { padding-block: 3px; height: 31px }
+  .stream-panel section { padding-block: 10px }
+}
+@media (max-width: 960px) {
+  .toolbar h2, .table-bar small { display: none }
+  .toolbar button, .table-bar button { padding-inline: 6px }
+}

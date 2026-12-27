@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from 'react'
+import type { ReadOnlyUnit } from './streamNavigation'
 import type { FieldKey, Snapshot, StreamResult, UnitView } from './protocol'
+import './diagram.css'
 
 const ink = '#17333f'
 const pipe = '#456777'
@@ -110,7 +112,19 @@ function Equipment() {
   )
 }
 
-type Stream = { tag: string; reading: StreamResult | undefined }
+type Stream = { id: string; tag: string; reading: StreamResult | undefined }
+
+type StreamSelection = {
+  activeStream: string | null
+  onStream: (id: string) => void
+  onStreamDetails: (id: string) => void
+}
+
+type DiagramProps = Selection & StreamSelection & {
+  snapshot: Snapshot
+  onUnit: (id: ReadOnlyUnit) => void
+  activeUnit?: string
+}
 
 function temperature(s: Stream) {
   return `${s.reading?.temperatureK.toFixed(2) ?? '—'} K`
@@ -120,12 +134,51 @@ function pressure(s: Stream) {
   return `${s.reading ? (s.reading.pressurePa / 1000).toFixed(0) : '—'} kPa`
 }
 
+function describe(s: Stream) {
+  const values = s.reading
+    ? `${temperature(s)}，${pressure(s)}，${s.reading.totalMolarFlowMolS.toFixed(4)} mol/s`
+    : '暂无结果'
+  return `${s.tag} ${values}`
+}
+
+function StreamTarget({ stream, selection, children }: {
+  stream: Stream; selection: StreamSelection; children: ReactNode
+}) {
+  const { id, reading } = stream
+  const { activeStream, onStream, onStreamDetails } = selection
+  const product = (target: EventTarget) => target instanceof Element && target.closest('[data-pfd-product]')
+  // A connector and its product symbol share a single keyboard stop.
+  return (
+    <g className="pfd-target" role="button" data-pfd-stream={id}
+      aria-label={describe(stream)} aria-pressed={!!reading && activeStream === id}
+      aria-disabled={!reading} tabIndex={reading ? 0 : undefined}
+      onClick={reading ? event => {
+        if (event.detail > 1) return
+        if (product(event.target)) onStreamDetails(id)
+        else onStream(id)
+      } : undefined}
+      onDoubleClick={reading ? event => {
+        if (!product(event.target)) onStreamDetails(id)
+      } : undefined}
+      onKeyDown={reading ? event => {
+        if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return
+        event.preventDefault()
+        if (!event.repeat) (event.key === 'Enter' ? onStreamDetails : onStream)(id)
+      } : undefined}>
+      <title>{stream.tag} · {reading ? '单击选择，双击或按回车查看详情' : '暂无当前结果'}</title>
+      {children}
+    </g>
+  )
+}
+
 function Pipe({ stream, from, to }: { stream: Stream; from: number; to: number }) {
   return (
     <g fill={pipe} textAnchor="middle">
-      <path d={`M${from} 0H${to - 5}`} stroke={pipe} strokeWidth="2.5" />
+      <path d={`M${from} 0H${to}`} stroke="transparent" strokeWidth="22" />
+      <path className="pfd-line" d={`M${from} 0H${to - 5}`} stroke={pipe} strokeWidth="2.5" />
       <path d={`M${to} 0l-10 -5v10Z`} />
       <g transform={`translate(${(from + to) / 2} -56)`}>
+        <rect className="pfd-mark" x="-40" y="-21" rx="8" width="80" height="70" fill="transparent" />
         <text fontWeight="650" fontSize="18">{stream.tag}</text>
         <text y="21">{temperature(stream)}</text>
         <text y="41">{pressure(stream)}</text>
@@ -138,11 +191,14 @@ function Product({ stream, vapor }: { stream: Stream; vapor: boolean }) {
   const color = vapor ? gas : liquid
   const label = vapor ? '气相' : '液相'
   const y = vapor ? -160 : 160
+  const route = `M645 ${vapor ? -107 : 109}V${y * 0.925}Q645 ${y} 657 ${y}H900`
   return (
     <g>
-      <path d={`M645 ${vapor ? -107 : 109}V${y * 0.925}Q645 ${y} 657 ${y}H900`}
-        fill="none" stroke={color} strokeWidth="2.5" />
-      <g transform={`translate(941 ${y})`}>
+      <path d={route} fill="none" stroke="transparent" strokeWidth="22" />
+      <path className="pfd-line" d={route} fill="none" stroke={color} strokeWidth="2.5" />
+      <g transform={`translate(941 ${y})`} data-pfd-product={stream.id}>
+        {stream.reading && <title>查看 {stream.tag} {label}产品详情</title>}
+        <rect x="-43" y="-30" width="86" height="91" fill="transparent" />
         <path d="M-40 0l-11 -5.5v11Z" fill={color} />
         <g stroke={color} filter="url(#pfd-depth)">
           <path d="M-40 -26H9L40 0 9 26H-40Z" fill={vapor ? '#e1f2ff' : '#dcf5ef'} strokeWidth="2.4" />
@@ -152,7 +208,7 @@ function Product({ stream, vapor }: { stream: Stream; vapor: boolean }) {
         <text y="53" fill={color} textAnchor="middle" fontWeight="600">产品</text>
       </g>
       <g transform={`translate(700 ${y - 108})`}>
-        <rect width="184" height="97" rx="12" fill="white" stroke="#cddfe2" />
+        <rect className="pfd-mark" width="184" height="97" rx="12" fill="white" stroke="#cddfe2" />
         <circle cx="18" cy="22" r="4.5" fill={color} />
         <text x="30" y="28" fill={color} fontWeight="650">{stream.tag} · {label}</text>
         <text x="14" y="58" fill={ink} fontSize="23" fontWeight="650">
@@ -165,6 +221,21 @@ function Product({ stream, vapor }: { stream: Stream; vapor: boolean }) {
   )
 }
 
+function UnitTarget({ unit, name, active, onClick, children }: {
+  unit: UnitView, name: string, active?: string, onClick: () => void, children: ReactNode
+}) {
+  return <g className="pfd-target" role="button" tabIndex={0} data-pfd-unit={unit.id}
+    aria-label={`选择 ${unit.tag} ${name}`} aria-pressed={active === unit.id} onClick={onClick}
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== ' ')) return
+      event.preventDefault()
+      if (!event.repeat) onClick()
+    }}>
+    <title>选择 {unit.tag} {name}</title>
+    {children}
+  </g>
+}
+
 function Caption({ unit, name, x, y }: { unit: UnitView; name: string; x: number; y: number }) {
   return (
     <g transform={`translate(${x} ${y})`} textAnchor="middle">
@@ -175,7 +246,7 @@ function Caption({ unit, name, x, y }: { unit: UnitView; name: string; x: number
 }
 
 /** Fixed sample layout. Resolve ports and readings by ID, never by row position. */
-export function ProcessDiagram({ snapshot, selected, onSelect }: { snapshot: Snapshot } & Selection) {
+export function ProcessDiagram({ snapshot, selected, onSelect, onUnit, activeUnit, ...selection }: DiagramProps) {
   const { graph, result } = snapshot
   if (!graph) return null
   const unit = (id: string) => graph.units.find(u => u.id === id)
@@ -190,7 +261,7 @@ export function ProcessDiagram({ snapshot, selected, onSelect }: { snapshot: Sna
     if (!id || (sink && !sink.ports.some(p => p.name === 'inlet' && p.streamId === id))) return
     const stream = graph.streams.find(s => s.id === id)
     if (!stream) return
-    return { tag: stream.tag, reading: result?.readings.streams.find(s => s.id === id) }
+    return { id, tag: stream.tag, reading: result?.readings.streams.find(s => s.id === id) }
   }
   const inlet = outlet(feed, 'outlet', heater)
   const heated = outlet(heater, 'outlet', valve)
@@ -207,16 +278,27 @@ export function ProcessDiagram({ snapshot, selected, onSelect }: { snapshot: Sna
       <title id="pfd-title">{title}</title>
       <desc id="pfd-description">
         {heater.tag} 已应用热负荷 {duty} kW。
-        {[inlet, heated, throttled, vapor, liquidOut].map(s => s &&
-          `${s.tag} ${s.reading ? `${temperature(s)}，${pressure(s)}，${s.reading.totalMolarFlowMolS.toFixed(4)} mol/s` : '暂无结果'}。`)}
+        {[inlet, heated, throttled, vapor, liquidOut].map(s => s && describe(s) + '。')}
       </desc>
       <Materials />
       <g transform="translate(0 310)">
-        {inlet && <Pipe stream={inlet} from={98} to={195} />}
-        {heated && <Pipe stream={heated} from={301} to={403} />}
-        {throttled && <Pipe stream={throttled} from={497} to={586} />}
-        {vapor && <Product stream={vapor} vapor />}
-        {liquidOut && <Product stream={liquidOut} vapor={false} />}
+        <g key={result?.resultId}>
+          {inlet && <StreamTarget stream={inlet} selection={selection}>
+            <Pipe stream={inlet} from={98} to={195} />
+          </StreamTarget>}
+          {heated && <StreamTarget stream={heated} selection={selection}>
+            <Pipe stream={heated} from={301} to={403} />
+          </StreamTarget>}
+          {throttled && <StreamTarget stream={throttled} selection={selection}>
+            <Pipe stream={throttled} from={497} to={586} />
+          </StreamTarget>}
+          {vapor && <StreamTarget stream={vapor} selection={selection}>
+            <Product stream={vapor} vapor />
+          </StreamTarget>}
+          {liquidOut && <StreamTarget stream={liquidOut} selection={selection}>
+            <Product stream={liquidOut} vapor={false} />
+          </StreamTarget>}
+        </g>
         <Equipment />
         <EditableDevice field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
           selected={selected} onSelect={onSelect}>
@@ -238,8 +320,15 @@ export function ProcessDiagram({ snapshot, selected, onSelect }: { snapshot: Sna
           <Caption unit={heater} name="加热器" x={0} y={78} />
           <text y="132" textAnchor="middle" fontSize="18" fontWeight="650" fill="#b95416">{duty} kW</text>
         </EditableDevice>
-        <Caption unit={valve} name="节流阀" x={450} y={62} />
-        <Caption unit={flash} name="闪蒸罐" x={750} y={-5} />
+        <UnitTarget unit={valve} name="节流阀" active={activeUnit} onClick={() => onUnit('u-valve')}>
+          <rect className="pfd-mark" x="400" y="-54" width="100" height="154" rx="12" fill="transparent" />
+          <Caption unit={valve} name="节流阀" x={450} y={62} />
+        </UnitTarget>
+        <UnitTarget unit={flash} name="闪蒸罐" active={activeUnit} onClick={() => onUnit('u-flash')}>
+          <rect className="pfd-mark" x="593" y="-104" width="104" height="221" rx="14" fill="transparent" />
+          <rect x="699" y="-32" width="100" height="72" fill="transparent" />
+          <Caption unit={flash} name="闪蒸罐" x={750} y={-5} />
+        </UnitTarget>
       </g>
     </svg>
   )

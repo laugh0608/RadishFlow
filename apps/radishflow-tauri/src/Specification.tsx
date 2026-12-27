@@ -11,6 +11,7 @@ const devices = [
 type Props = {
   snapshot: Snapshot
   status: ReturnType<typeof current>
+  showResults: () => void
   selected: FieldKey
   select: (field: FieldKey | null) => void
 }
@@ -88,11 +89,13 @@ function DraftInput({ draft, snapshot, status }: Pick<Props, 'snapshot' | 'statu
   </section>
 }
 
-function Readings({ snapshot }: { snapshot: Snapshot }) {
+function Readings({ snapshot, showResults }: Pick<Props, 'snapshot' | 'showResults'>) {
   const { graph, result, controls } = snapshot
   const streams = [...(graph?.streams ?? [])].sort((a, b) => a.tag.localeCompare(b.tag))
   return <section className="readings">
-    <h3>流股读数 <span>{result ? '已应用规格' : '暂无当前结果'}</span></h3>
+    <h3>流股读数 <span>{result ? '已应用规格' : '暂无当前结果'}</span>
+      <button onClick={showResults}>查看结果</button>
+    </h3>
     <table>
       <thead><tr><th>位号</th><th>温度 K</th><th>流量 mol/s</th></tr></thead>
       <tbody>{streams.map(s => {
@@ -107,7 +110,7 @@ function Readings({ snapshot }: { snapshot: Snapshot }) {
   </section>
 }
 
-export function Specification({ snapshot, status, selected, select }: Props) {
+export function Specification({ snapshot, status, selected, select, showResults }: Props) {
   const draft = snapshot.drafts.find(d => d.field === selected)
   return <aside className="inspector" aria-label="设备规格">
     <h2>设备规格 <button onClick={() => select(null)}>物性方法</button></h2>
@@ -118,6 +121,6 @@ export function Specification({ snapshot, status, selected, select }: Props) {
       </button>)}
     </div>
     {draft && <DraftInput key={draft.field} draft={draft} snapshot={snapshot} status={status} />}
-    <Readings snapshot={snapshot} />
+    <Readings snapshot={snapshot} showResults={showResults} />
   </aside>
 }

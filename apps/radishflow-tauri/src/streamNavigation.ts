@@ -1,0 +1,92 @@
+import type { FieldKey, Frame, Snapshot } from './protocol'
+
+export type TableMode = 'bottom' | 'expanded'
+export type TableTab = 'values' | 'composition'
+export type Position = { left: number, top: number, pageTop: number }
+export type ReadOnlyUnit = 'u-flash' | 'u-valve'
+export type Device = FieldKey | ReadOnlyUnit
+type Target =
+  | { kind: 'device', device: Device }
+  | { kind: 'stream', id: string, details: boolean, origin?: Position & { mode: TableMode, tab: TableTab } }
+
+export type Navigation = {
+  scope: string
+  resultId: string | undefined
+  target?: Target
+  mode?: TableMode
+  tab: TableTab
+  notice?: string
+  focus?: { at: 'diagram' | 'card' | 'unit' | 'opener' }
+    | { at: 'table', restore?: Position }
+}
+
+export type Action =
+  | { type: 'device', device: Device | null }
+  | { type: 'table', mode?: TableMode }
+  | { type: 'tab', tab: TableTab }
+  | { type: 'cell' | 'diagram' | 'details', id: string }
+  | { type: 'locate', id: string, position: Position }
+  | { type: 'return' }
+
+export function reading(snapshot: Snapshot, id: string) {
+  if (!snapshot.graph?.streams.some(s => s.id === id)) return
+  return snapshot.result?.readings.streams.find(r => r.id === id)
+}
+
+// The revision can stay fixed across duty edits. A result token is local to a
+// session and view, and even a matching token cannot restore a deleted object.
+export function reconcile(nav: Navigation | undefined, frame: Frame): Navigation {
+  const { graph, result } = frame.snapshot
+  const scope = JSON.stringify([frame.sessionId, frame.viewId, graph?.documentId])
+  const resultId = result?.resultId
+  if (nav?.scope !== scope) {
+    return { scope, resultId, tab: 'values',
+      notice: nav?.target?.kind === 'stream' ? '会话已切换，原流股选择已清除。' : undefined }
+  }
+  if (nav.target?.kind === 'stream' &&
+      (resultId !== nav.resultId || !reading(frame.snapshot, nav.target.id))) {
+    return { scope, resultId, tab: nav.tab, mode: nav.mode,
+      notice: nav.target.origin ? '无法返回原表 · 原计算结果已失效。' : '原流股选择已失效。' }
+  }
+  return resultId === nav.resultId ? nav : { ...nav, resultId }
+}
+
+export function navigate(previous: Navigation, frame: Frame, action: Action): Navigation {
+  const nav = reconcile(previous, frame)
+  if (nav !== previous) return nav
+  const { target, mode } = nav
+  const base = { ...nav, notice: undefined, focus: undefined }
+  switch (action.type) {
+    case 'device':
+      return { ...base, target: action.device ? { kind: 'device', device: action.device } : undefined,
+        mode: mode === 'bottom' ? mode : undefined,
+        focus: action.device === 'u-flash' || action.device === 'u-valve' ? { at: 'unit' } : undefined }
+    case 'tab':
+      return { ...base, tab: action.tab }
+    case 'table':
+      return { ...base, mode: action.mode,
+        target: target?.kind === 'stream' ? { ...target, origin: undefined } : target,
+        focus: action.mode ? { at: 'table' } : { at: 'opener' } }
+    case 'return':
+      if (target?.kind !== 'stream' || !target.origin) return nav
+      return { ...base, mode: target.origin.mode, tab: target.origin.tab,
+        target: { kind: 'stream', id: target.id, details: false },
+        focus: { at: 'table', restore: target.origin } }
+  }
+  if (!reading(frame.snapshot, action.id)) return nav
+  const same = target?.kind === 'stream' && target.id === action.id
+  const stream = { kind: 'stream' as const, id: action.id, details: false }
+  switch (action.type) {
+    case 'locate':
+      if (!mode) return nav
+      return { ...base, mode: undefined, focus: { at: 'diagram' },
+        target: { ...stream, origin: { ...action.position, mode, tab: nav.tab } } }
+    case 'cell':
+      return mode ? { ...base, target: stream } : nav
+    case 'details':
+      return { ...base, target: { ...stream, details: true, origin: same ? target.origin : undefined },
+        focus: { at: 'card' } }
+    case 'diagram':
+      return { ...base, target: { ...stream, origin: same ? target.origin : undefined }, focus: { at: 'diagram' } }
+  }
+}

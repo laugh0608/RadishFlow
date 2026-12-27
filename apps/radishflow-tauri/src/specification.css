@@ -39,6 +39,7 @@
 .unit-switch [aria-pressed=true] { background: var(--mint); color: var(--green); font-weight: 700 }
 #draft-help { margin-bottom: 14px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
 #draft-help.invalid { color: #973715 }
+.readings h3 button { font-size: 12px; width: auto; height: 26px; margin: 0; padding: 2px 6px; color: var(--green) }
 .readings td, .readings th { padding-block: 6px }
 .readings td:nth-child(2), .readings th:nth-child(2) { text-align: right }
 .readings small { display: block; margin-top: 11px }

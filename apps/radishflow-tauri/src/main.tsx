@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connect, current, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
-import type { CloseChoice, FieldKey, Phase, Snapshot } from './protocol'
+import type { CloseChoice, FieldKey, Frame, Phase, Snapshot } from './protocol'
 import brand from './brand.svg'
 import './studio.css'
+import { StreamPanel, UnitPanel } from './StreamPanel'
+import { StreamTable } from './StreamTable'
+import { navigate, reconcile, type Action } from './streamNavigation'
 import { Specification } from './Specification'
 
 const phases: Record<Phase, string> = {
@@ -82,16 +85,52 @@ function Departure({ snapshot }: { snapshot: Snapshot }) {
 
 function App() {
   const status = useSyncExternalStore(subscribe, current)
-  const { frame, pending, error, disconnected } = status
-  const [selected, select] = useState<FieldKey | null>(null)
+  const { frame, error, disconnected } = status
+  if (!frame) return <div className="connecting">
+    <img src={brand} alt="" /> {error || '正在连接工作台…'}
+    {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
+  </div>
+  return <Workbench frame={frame} status={status} />
+}
+
+function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof current> }) {
+  const { pending, error } = status
+  const [previous, setNav] = useState(() => reconcile(undefined, frame))
+  const nav = reconcile(previous, frame)
+  if (nav !== previous) setNav(nav)
+  const { target, mode: table, focus } = nav
+  const device = target?.kind === 'device' ? target.device : null
+  const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
+  const streamId = target?.kind === 'stream' ? target.id : null
+  const go = (action: Action) => setNav(navigate(nav, frame, action))
+  const select = (field: FieldKey | null) => go({ type: 'device', device: field })
+  useLayoutEffect(() => {
+    if (focus?.at === 'diagram') {
+      document.querySelector<SVGElement>('[data-pfd-stream][aria-pressed=true]')?.focus({ preventScroll: true })
+    } else if (focus?.at === 'unit') {
+      document.querySelector<SVGElement>('[data-pfd-unit][aria-pressed=true]')?.focus({ preventScroll: true })
+    } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
+    else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
+  }, [focus])
   const detail = useRef<HTMLButtonElement>(null)
-  const undo = frame?.snapshot.controls.historyId
+  const undo = frame.snapshot.controls.historyId
   useEffect(() => {
     function shortcuts(e: KeyboardEvent) {
-      if (!frame || frame.snapshot.close || e.isComposing || e.keyCode === 229 ||
+      if (frame.snapshot.close || e.isComposing || e.keyCode === 229 ||
           e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement ||
           (e.target instanceof HTMLElement && e.target.isContentEditable)) return
-      if (e.key === 'Escape' && selected) {
+      if (e.key.toLowerCase() === 'r' && frame.snapshot.graph && !e.repeat &&
+          !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        e.preventDefault()
+        go({ type: 'table', mode: table ?? 'bottom' })
+      }
+      if (e.key === 'Escape' && table) {
+        e.preventDefault()
+        go({ type: 'table', mode: table === 'expanded' ? 'bottom' : undefined })
+      } else if (e.key === 'Escape' && target?.kind === 'stream' && target.details) {
+        e.preventDefault()
+        go({ type: 'diagram', id: target.id })
+      } else if (e.key === 'Escape' && target) {
         e.preventDefault()
         select(null)
         detail.current?.focus()
@@ -103,14 +142,11 @@ function App() {
     }
     window.addEventListener('keydown', shortcuts)
     return () => window.removeEventListener('keydown', shortcuts)
-  }, [frame, pending, selected, undo])
-  if (!frame) return <div className="connecting">
-    <img src={brand} alt="" /> {error || '正在连接工作台…'}
-    {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
-  </div>
+  }, [frame, pending, nav, undo])
   const s = frame.snapshot
   const { graph, controls: c, result, issue } = s
   const { saveId, runId } = c
+  const unit = graph?.units.find(u => u.id === device)
   const feed = graph?.streams.find(stream => stream.feed)?.feed
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
@@ -135,9 +171,11 @@ function App() {
     <div className="workspace">
       <main>
         <div className="toolbar">
-          <h2>流程图</h2>
+          <h2>{table === 'expanded' ? '流程结果' : '流程图'}</h2>
           {graph && <small>{graph.units.length} 台设备　{graph.streams.length} 股物流</small>}
           <div className="grow" />
+          <button id="show-streams" disabled={!graph} aria-pressed={!!table} title="打开流股表 (R)"
+            onClick={() => go({ type: 'table', mode: table ? undefined : 'bottom' })}>流股表</button>
           <button id="details" ref={detail} disabled={!graph} aria-pressed={!!selected}
             onClick={() => select(selected ? null : 'heaterDuty')}>详细设置</button>
           <fieldset disabled={pending}>
@@ -161,8 +199,12 @@ function App() {
               else select('feedTemperature')
             }}>定位进料温度</button>}
         </div>}
-        <div className="canvas">
-          {graph ? <ProcessDiagram snapshot={s} selected={selected} onSelect={select} /> :
+        {nav.notice && <div className="nav-notice" role="status">{nav.notice}</div>}
+        {table !== 'expanded' && <><div className="canvas">
+          {graph ? <ProcessDiagram key={nav.scope} snapshot={s} selected={selected} onSelect={select}
+            activeStream={streamId} onStream={id => go({ type: 'diagram', id })}
+            onStreamDetails={id => go({ type: 'details', id })}
+            activeUnit={unit?.id} onUnit={device => go({ type: 'device', device })} /> :
             <button disabled={!c.canOpen} onClick={() => send({ command: 'open_sample_copy' })}>
               {c.canOpen ? '打开样例副本' : phases[c.phase]}</button>}
         </div>
@@ -170,10 +212,14 @@ function App() {
           <b>进料条件</b>
           {feed && <span>{feed.temperatureK} K　 /　 {feed.pressurePa / 1000} kPa　 /　 {feed.totalMolarFlowMolS} mol/s</span>}
           <div className="grow" /><i className="gas" />气相 <i className="liquid" />液相
-        </div>
+        </div></>}
+        {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
       </main>
-      {selected && graph
-        ? <Specification snapshot={s} status={status} selected={selected} select={select} />
+      {streamId && graph ? <StreamPanel key={streamId} graph={graph} snapshot={s} nav={nav} go={go} />
+        : unit && graph ? <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} />
+        : selected && graph
+        ? <Specification snapshot={s} status={status} selected={selected} select={select}
+          showResults={() => go({ type: 'table', mode: table ?? 'bottom' })} />
         : <PackagePanel snapshot={s} pending={pending} />}
     </div>
     <footer role="status">

@@ -1,0 +1,26 @@
+.pfd-target {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pfd-target[aria-disabled=true] { cursor: default }
+.pfd-target .pfd-mark { vector-effect: non-scaling-stroke }
+.pfd-target:where(:not([aria-disabled=true])):hover .pfd-mark {
+  stroke: #80b8ac;
+  stroke-width: 1.5px;
+}
+.pfd-target[aria-pressed=true] .pfd-line { stroke-width: 5 }
+.pfd-target[aria-pressed=true] .pfd-mark {
+  stroke: var(--green);
+  stroke-width: 2px;
+}
+.pfd-target[data-pfd-stream][aria-pressed=true] .pfd-mark {
+  fill: var(--mint);
+}
+/* Keep focus on the label, not the bounding box of the pipe and product. */
+.pfd-target:focus { outline: none }
+.pfd-target:focus-visible .pfd-mark {
+  stroke: #126ca8;
+  stroke-width: 2px;
+  stroke-dasharray: 5 3;
+}

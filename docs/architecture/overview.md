@@ -61,6 +61,7 @@ flowchart TD
     Joint -->|保存正式输入与计划| Store
     Joint -->|无回路正式输入| Auto[Studio 共享编辑会话 · 预检、调度与接收]
     Web[2C · React + TypeScript 规格编辑] -->|invoke| Tauri[2B · Tauri 2 单窗口与文件授权]
+    Web <-->|按当前结果和流股 ID 定位| StreamNav[视图内流股表、流程图与详情]
     Tauri -->|Channel 快照与增量| Web
     Tauri -->|串行调用| Workbench[Studio 2A 共享命令与生命周期]
     Workbench -->|规格与物性包确认| Edit
