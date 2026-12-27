@@ -131,6 +131,7 @@ maintenance: living
 | [远程计算与企业部署](platform/remote-compute-and-deployment.md) | 模拟平台 | 整任务执行、离线介质和企业内网。控制面和计算节点分别评审。[分阶段验证](platform/remote-compute-and-deployment.md#分阶段验证) |
 | [外部自动化的变量绑定与试算](variable-browser/external-automation.md) | 变量与对象浏览器 | VB3 / P2 的外部调用场景，协同应用层、任务与结果审阅。[接口边界与分期验收](variable-browser/external-automation.md#接口边界与分期验收) |
 | [间歇与连续混合流程](engineering/batch-continuous.md) | 工程基础与工况 | P5 工序、批次、库存与占用，协同单位、设备及[工作台](../architecture/studio-ui-topic-plan.md#混合流程的联动审阅)。[分期与验证](engineering/batch-continuous.md#从估算到动态验证) |
+| [求解策略协同与性能评估](modeling/solver-evaluation.md) | 流程图建模与求解 | P4 复核策略可用性，协同 P7 对照搜索预算。CPU / GPU 与离线算法实验各有[启动条件和验收依据](modeling/solver-evaluation.md#分期与验收条件) |
 | [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 从固定拓扑稳态研究起步，与 A3、流程求解、设备校核和结果审阅协同。[灵敏度分析](engineering/flowsheet-studies.md#灵敏度分析的变量与方程) · [约束与瓶颈识别](engineering/flowsheet-studies.md#约束与瓶颈识别) · [探索与验证](engineering/flowsheet-studies.md#快速探索与严格验证) · [混合流程比较](engineering/flowsheet-studies.md#混合流程的产能与方案比较) · [分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
 | [工程图纸数字化与模拟模型辅助构建](engineering/drawing-to-model.md) | 工程基础与工况 | DT0 可选扩展，先核对局部装置与工况。与流程建模、生命周期和 G3 / Q3 协同，[分期与验收](engineering/drawing-to-model.md#分期与验收条件)归该专题 |
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |

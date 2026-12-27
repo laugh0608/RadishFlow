@@ -4,7 +4,7 @@ maintenance: living
 
 # 流程图建模与求解闭环
 
-更新时间：2026-12-26
+更新时间：2026-12-27
 
 > 迭代与优先级见[当前状态](../status/current.md)。
 
@@ -42,6 +42,7 @@ maintenance: living
 | 模型目录、发现与运行实例 | [模型装配专题](modeling/model-catalog-and-runtime.md) |
 | 通用反算与设计规格 | [独立任务、操作与 DS0—DS2 验收](modeling/design-specifications.md) |
 | 多策略求解与问题装配 | [多策略专题](modeling/solver-strategies-and-assembly.md) |
+| 求解策略协同与性能评估 | [可用性、性能对照与离线实验](modeling/solver-evaluation.md#分期与验收条件)，未排期 |
 
 单元行为、参数、端口、结果和诊断归各子专题，本文维护跨单元边界。
 

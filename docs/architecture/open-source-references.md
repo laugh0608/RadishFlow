@@ -216,6 +216,22 @@ maintenance: living
 
 上述结果限论文算例。未复现原研究，未引入程序、数据或依赖。论文的参数、命中率和耗时比例不作为本仓默认值、验收线或 PR76 精度依据。后续如需复用材料，按来源逐项审查。
 
+### 元求解器、并行搜索与异构计算
+
+2026-12-27 将三篇文章中的方法归入[求解策略协同与性能评估](../topics/modeling/solver-evaluation.md)。下列结果由原团队报告。本仓未复现实验，未引入代码、模型、算例或依赖。公开说明不代表取得复用许可，后续按具体版本和材料另审。
+
+**Yuan-Solver 怎样组织不同方法？** [软件所联合晞德求索研发 AI 元求解器](https://mp.weixin.qq.com/s/zT4CHXwy8HvWGe6Tc2-pug)、[中科院软件所报道](https://is.cas.cn/xwdt/kyjz/202612/t20261225_8330390.html)和[项目说明](https://github.com/shaowei-cai-group/Yuan-Solver)介绍了按问题结构选择和改进算法、复用已有方法与求解记录的做法。以最小化实例 `supportcase22` 为例，混合整数规划（MIP）找到可行解，给出上界，再借助布尔可满足性（SAT）求解排除更低目标值。两步需要不同证据。
+
+流程模拟可借鉴[先核对能力、再比较策略](../topics/modeling/solver-evaluation.md#先解释可用性再比较策略)的思路。测试集上的求解记录不能证明流程模型正确或任意反算可解。
+
+**Local-MIP 怎样分配搜索预算？** [软件所在混合整数规划求解方面取得进展](https://mp.weixin.qq.com/s/mtd7c9YLwZwDkIYXJ9ryqg)与[软件所报道](https://is.cas.cn/xwdt/kyjz/202612/t20261214_8325033.html)区分围绕已有解改进和在其他区域探索的工作，按进展调整方向。报道中 128 线程的 20.77 倍中位加速，比较的是达到单线程 300 秒内最佳解质量所需的时间。
+
+限时内找到较好可行解与证明最优需要分别计量。前者启发 [P7 搜索对照](../topics/engineering/flowsheet-studies.md#并行搜索与进度调整)，AutoLocalMIP 的模块化算法开发另归[离线研发](../topics/modeling/solver-evaluation.md#离线改进求解算法)。
+
+**GPU 适合哪段计算？** [为什么传统求解器很难用好 GPU？](https://mp.weixin.qq.com/s/AXOH6JFqJC6n0gYi--_Esw)涉及两个层次。[NVIDIA AI Planner 案例](https://www.nvidia.com/en-us/case-studies/nvidia-ai-planner-supply-chain/)所述 144 倍改善覆盖从数据到情景分析的整套流程，不能单独归因于 GPU。
+
+[cuOpt 线性规划说明](https://docs.nvidia.com/cuopt/user-guide/latest/lp-features.html)列出以稀疏矩阵向量乘为主的 PDLP、GPU 障碍法与 CPU 对偶单纯形法等路径。应按数学结构和[实测开销](../topics/modeling/solver-evaluation.md#从-cpu-基准判断是否需要-gpu)评估。供应链案例还启发了[如何用工程对象和单位明确试算条件](../topics/engineering-advisor.md#把条件变化写成可审阅的试算)的方式。
+
 ### `Flowstead`
 
 - 项目：[`HazemMancy/Flowstead`](https://github.com/HazemMancy/Flowstead)
