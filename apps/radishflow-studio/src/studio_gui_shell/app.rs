@@ -171,10 +171,10 @@ impl ReadyAppState {
             StudioGuiPlatformHost::new(&config)
         };
         match host {
-            Ok(platform_host) => {
-                self.replace_background_host(platform_host);
+            Ok(host) => {
+                self.replace_background_host(host);
                 if self.is_pr76_authoring() {
-                    self.pr76_auto.resume();
+                    self.pr76_auto.applied();
                 }
                 self.close_read_only_project();
                 self.modeling_problems

@@ -6,12 +6,19 @@ impl Controller {
     // The editor reports one current blocker. Incomplete inputs and solver
     // information messages are not failures.
     pub(super) fn has_blocker(&self, binding_failed: bool) -> bool {
-        binding_failed || self.failure.is_some() || self.issue.as_ref().is_some_and(|i| i.blocking)
+        binding_failed
+            || self.session.state().failure.is_some()
+            || self
+                .session
+                .state()
+                .issue
+                .as_ref()
+                .is_some_and(|i| i.blocking)
     }
 
     pub(super) fn status(&self, l: StudioShellLocale, binding_failed: bool) -> &'static str {
         if self.busy() {
-            if self.acceptance.pending().is_none() {
+            if self.session.pending().is_none() {
                 tr(l, "正在取消", "Cancelling")
             } else if self.task.as_ref().is_some_and(|worker| worker.verifying) {
                 tr(l, "正在核验结果", "Verifying results")
@@ -20,9 +27,9 @@ impl Controller {
             }
         } else if self.has_blocker(binding_failed) {
             tr(l, "计算受阻", "Blocked")
-        } else if self.issue.is_some() {
+        } else if self.session.state().issue.is_some() {
             tr(l, "待补全", "Incomplete")
-        } else if self.result.is_some() {
+        } else if self.session.state().result.is_some() {
             tr(l, "已收敛", "Converged")
         } else {
             tr(l, "待计算", "Ready")
@@ -33,7 +40,7 @@ impl Controller {
 impl ReadyAppState {
     pub(in crate::studio_gui_shell) fn pr76_run_status(&self) -> String {
         let l = self.locale;
-        let mode = match self.pr76_auto.mode {
+        let mode = match self.pr76_auto.session.state().mode {
             Mode::Auto => tr(l, "自动", "Auto"),
             Mode::Paused => tr(l, "暂停", "Paused"),
             Mode::Review => tr(l, "查阅中", "Review"),
@@ -61,7 +68,7 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         label: &str,
     ) {
-        if self.pr76_auto.result.is_some() && ui.button(label).clicked() {
+        if self.pr76_auto.session.state().result.is_some() && ui.button(label).clicked() {
             self.screen = StudioShellScreen::Results;
         }
     }
@@ -71,7 +78,7 @@ impl ReadyAppState {
         let l = self.locale;
         ui.horizontal_wrapped(|ui| {
             ui.strong(self.pr76_run_status());
-            if self.pr76_auto.mode == Mode::Auto && !self.pr76_auto.busy() {
+            if self.pr76_auto.session.state().mode == Mode::Auto && !self.pr76_auto.busy() {
                 if ui
                     .add_enabled(
                         self.pr76_controls_enabled(),
@@ -81,9 +88,12 @@ impl ReadyAppState {
                 {
                     self.pr76_auto.pause();
                 }
-            } else if self.pr76_auto.mode == Mode::Paused
-                && (self.pr76_auto.result.is_some()
-                    || matches!(self.pr76_auto.failure, Some(Failure::Worker(_))))
+            } else if self.pr76_auto.session.state().mode == Mode::Paused
+                && (self.pr76_auto.session.state().result.is_some()
+                    || matches!(
+                        self.pr76_auto.session.state().failure,
+                        Some(Failure::Worker(_))
+                    ))
                 && ui
                     .add_enabled(
                         self.pr76_controls_enabled() && self.can_resume_pr76(),
@@ -97,7 +107,7 @@ impl ReadyAppState {
                 self.render_pr76_results_button(ui, tr(l, "查看流程结果", "View flow results"));
             }
         });
-        if self.pr76_auto.mode == Mode::Review {
+        if self.pr76_auto.session.state().mode == Mode::Review {
             ui.small(tr(
                 l,
                 "重开后先查阅。应用输入或恢复自动后计算。",
@@ -121,7 +131,7 @@ impl ReadyAppState {
         if let Some(reason) = self.pr76_basis.binding_failure() {
             ui.colored_label(ui.visuals().error_fg_color, reason);
             basis = true;
-        } else if let Some(issue) = &self.pr76_auto.issue {
+        } else if let Some(issue) = &self.pr76_auto.session.state().issue {
             let label = tr(l, &issue.zh, &issue.en);
             if let Some(unit) = &issue.unit {
                 if ui.link(format!("{unit} · {label}")).clicked() {
@@ -131,7 +141,7 @@ impl ReadyAppState {
                 ui.label(label);
             }
             basis = issue.basis;
-        } else if let Some(failure) = &self.pr76_auto.failure {
+        } else if let Some(failure) = &self.pr76_auto.session.state().failure {
             ui.colored_label(
                 ui.visuals().error_fg_color,
                 tr(
@@ -177,7 +187,7 @@ impl ReadyAppState {
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_property_failure(&self, ui: &mut egui::Ui) {
-        if let Some(Failure::Run(error)) = &self.pr76_auto.failure {
+        if let Some(Failure::Run(error)) = &self.pr76_auto.session.state().failure {
             self.render_pr76_run_failure(ui, error);
         }
     }

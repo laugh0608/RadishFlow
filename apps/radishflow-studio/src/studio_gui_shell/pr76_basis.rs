@@ -3,12 +3,13 @@
 use super::*;
 use locale::tr;
 use project_read_only::pr76::files::Selection;
-use rf_property_package::{
-    LoadedPr76PropertyPackage, PackageFailureKind, PackageLoadError, Pr76PropertyPackageDescriptor,
+use radishflow_studio::pr76_edit_session::binding::{
+    Binding, Files, Identity, LoadFailure, Package,
 };
+use rf_property_package::PackageFailureKind;
 use rf_types::ComponentId;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, path::Path, sync::Arc, thread::JoinHandle};
+use std::{collections::BTreeSet, path::Path, thread::JoinHandle};
 
 mod cache;
 mod components;
@@ -20,28 +21,6 @@ use cache::Cache;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Files {
-    manifest: PathBuf,
-    payload: PathBuf,
-}
-
-// Source, classification and no-lease policy are invariant in this loader.
-// Compare canonical verified content rather than raw JSON formatting.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Identity {
-    package_id: String,
-    version: String,
-    expires_at: Option<SystemTime>,
-    components: Vec<String>,
-    manifest_schema: u32,
-    payload_schema: u32,
-    fingerprint: String,
-    bytes: u64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Record {
     document_id: String,
     project_sha256: String,
@@ -49,168 +28,55 @@ struct Record {
     identity: Identity,
 }
 
-#[derive(Debug, Clone)]
-struct Package {
-    files: Files,
-    identity: Identity,
-    descriptor: Pr76PropertyPackageDescriptor,
-}
-
-/// A confirmation is a session-local generation. After revocation, even the
-/// same files and fingerprint cannot authorize an earlier worker's receipt.
-#[derive(Clone, Debug)]
-pub(super) struct Binding(Arc<Package>);
-
-impl PartialEq for Binding {
-    fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.0, &other.0)
-    }
-}
-
-impl Eq for Binding {}
-
-impl Binding {
-    pub(super) fn fingerprint(&self) -> &str {
-        &self.0.identity.fingerprint
-    }
-
-    /// Run on the worker before execution and again before accepting the outcome.
-    pub(super) fn load(&self) -> Result<LoadedPr76PropertyPackage, LoadFailure> {
-        let loaded = self.0.files.read_package()?;
-        if Identity::from_loaded(&loaded) != self.0.identity {
-            return Err(LoadFailure::Invalid(format!(
+pub(super) fn load_failure_message(error: LoadFailure, locale: StudioShellLocale) -> String {
+    let error = match error {
+        LoadFailure::RelativePath => {
+            return concat!(
+                "未命名工程请选择文件或输入绝对路径。",
+                "Use absolute paths before saving a project."
+            )
+            .into();
+        }
+        LoadFailure::Changed => {
+            return format!(
                 "{} · 物性包已变更，请重新确认。Package changed. Confirm it again.",
                 PackageFailureKind::MetadataMismatch.diagnostic_code()
-            )));
-        }
-        Ok(loaded)
-    }
-}
-
-// A saved path may be stale after a move. A package which is still present
-// but fails validation must block the restored editor until explicit recovery.
-#[derive(Debug)]
-pub(super) enum LoadFailure {
-    MissingFile(String),
-    Invalid(String),
-    Package(Box<PackageLoadError>),
-}
-
-impl LoadFailure {
-    pub(super) fn message(self, locale: StudioShellLocale) -> String {
-        let error = match self {
-            Self::MissingFile(reason) | Self::Invalid(reason) => return reason,
-            Self::Package(error) => error,
-        };
-        let context = error.source.context();
-        let kind = error.kind.diagnostic_code();
-        // Preserve the loader's diagnostic as well as its source. Only typed
-        // references can identify a pair. Never infer IDs from error prose.
-        let Some(code) = context.diagnostic_code().filter(|code| *code != kind) else {
-            return format!("{kind} · {}", error.source);
-        };
-        let detail = format!("{kind} · {code} · {}", error.source);
-        if code == "thermo.pr76.missing_binary_parameter"
-            && let [a, b] = context.related_component_ids()
-        {
-            let title = tr(
-                locale,
-                "缺少二元交互参数",
-                "Missing binary interaction parameter",
-            );
-            let hint = tr(
-                locale,
-                "请核对物性包。缺失记录不能当作显式零值。",
-                "Check the package. A missing record cannot be treated as an explicit zero.",
-            );
-            return format!("{title} · {a} / {b}\n{hint}\n{detail}");
-        }
-        detail
-    }
-}
-
-impl Files {
-    fn validate_paths(&self) -> Result<(), String> {
-        if !self.manifest.is_absolute() || !self.payload.is_absolute() {
-            return Err(
-                "未命名工程请选择文件或输入绝对路径。Use absolute paths before saving a project."
-                    .into(),
             );
         }
-        Ok(())
-    }
-
-    fn read_package(&self) -> Result<LoadedPr76PropertyPackage, LoadFailure> {
-        self.validate_paths().map_err(LoadFailure::Invalid)?;
-        let loaded =
-            radishflow_studio::pr76_review::load_local_pr76_package(&self.manifest, &self.payload)
-                .map_err(|e| {
-                    if e.kind == PackageFailureKind::ResourceUnavailable
-                        && [&self.manifest, &self.payload]
-                            .iter()
-                            .any(|path| matches!(path.try_exists(), Ok(false)))
-                    {
-                        LoadFailure::MissingFile(format!(
-                            "{} · {}",
-                            e.kind.diagnostic_code(),
-                            e.source
-                        ))
-                    } else {
-                        LoadFailure::Package(Box::new(e))
-                    }
-                })?;
-        if loaded.enthalpy_model().is_none() {
-            return Err(LoadFailure::Invalid("property_package.pr76.missing_enthalpy_model · 该包缺少 PR76 流程所需的焓模型。Missing enthalpy model.".into()));
+        LoadFailure::MissingEnthalpy => {
+            return concat!(
+                "property_package.pr76.missing_enthalpy_model · ",
+                "该包缺少 PR76 流程所需的焓模型。Missing enthalpy model."
+            )
+            .into();
         }
-        Ok(loaded)
+        LoadFailure::MissingFile(reason) | LoadFailure::Invalid(reason) => return reason,
+        LoadFailure::Package(error) => error,
+    };
+    let context = error.source.context();
+    let kind = error.kind.diagnostic_code();
+    // Preserve the loader's diagnostic as well as its source. Only typed
+    // references can identify a pair. Never infer IDs from error prose.
+    let Some(code) = context.diagnostic_code().filter(|code| *code != kind) else {
+        return format!("{kind} · {}", error.source);
+    };
+    let detail = format!("{kind} · {code} · {}", error.source);
+    if code == "thermo.pr76.missing_binary_parameter"
+        && let [a, b] = context.related_component_ids()
+    {
+        let title = tr(
+            locale,
+            "缺少二元交互参数",
+            "Missing binary interaction parameter",
+        );
+        let hint = tr(
+            locale,
+            "请核对物性包。缺失记录不能当作显式零值。",
+            "Check the package. A missing record cannot be treated as an explicit zero.",
+        );
+        return format!("{title} · {a} / {b}\n{hint}\n{detail}");
     }
-
-    fn load(self) -> Result<Package, LoadFailure> {
-        let loaded = self.read_package()?;
-        Ok(Package {
-            files: self,
-            identity: Identity::from_loaded(&loaded),
-            descriptor: loaded.descriptor().clone(),
-        })
-    }
-}
-
-impl Identity {
-    fn from_loaded(loaded: &LoadedPr76PropertyPackage) -> Self {
-        let manifest = loaded.manifest();
-        let provenance = loaded.provenance();
-        Self {
-            package_id: manifest.package_id.clone(),
-            version: manifest.version.clone(),
-            expires_at: manifest.expires_at,
-            components: manifest
-                .component_ids
-                .iter()
-                .map(|id| id.as_str().to_owned())
-                .collect(),
-            manifest_schema: provenance.manifest_schema_version,
-            payload_schema: provenance.payload_schema_version,
-            fingerprint: provenance.payload_fingerprint.clone(),
-            bytes: provenance.canonical_payload_size_bytes,
-        }
-    }
-}
-
-impl Package {
-    fn expired(&self) -> bool {
-        self.identity
-            .expires_at
-            .is_some_and(|until| SystemTime::now() >= until)
-    }
-
-    fn matches_document(&self, app: &ReadyAppState) -> bool {
-        let flow = &app.platform_host.document().flowsheet;
-        flow.property_package_id() == Some(self.identity.package_id.as_str())
-            && flow
-                .components
-                .keys()
-                .all(|id| self.descriptor.components.iter().any(|c| &c.id == id))
-    }
+    detail
 }
 
 #[derive(Clone, Debug)]
@@ -237,7 +103,7 @@ pub(super) struct Basis {
     saved: Option<SavedProject>,
     inputs: Selection,
     previous: Option<Identity>,
-    active: Option<Arc<Package>>,
+    active: Option<Binding>,
     applied: bool,
     binding_failure: Option<String>,
     candidate: Option<Package>,
@@ -251,7 +117,7 @@ pub(super) struct Basis {
 
 impl Basis {
     pub(super) fn binding(&self) -> Option<Binding> {
-        self.active.clone().map(Binding)
+        self.active.clone()
     }
 
     pub(super) fn applied(&self) -> bool {
@@ -261,7 +127,10 @@ impl Basis {
     pub(super) fn validating(&self) -> bool {
         self.pending.as_ref().is_some_and(|job| {
             !matches!(job.purpose, Purpose::Preview)
-                || self.active.as_ref().is_some_and(|p| p.files == job.files)
+                || self
+                    .active
+                    .as_ref()
+                    .is_some_and(|p| p.package().files() == &job.files)
         })
     }
 
@@ -273,7 +142,7 @@ impl Basis {
         if self
             .candidate
             .as_ref()
-            .is_some_and(|candidate| &candidate.files == files)
+            .is_some_and(|candidate| candidate.files() == files)
         {
             self.candidate = None;
             self.selected.clear();
@@ -284,7 +153,7 @@ impl Basis {
         // A run can revoke a binding while Edit components is still open.
         // Only the candidate based on those files lost its validation.
         if let Some(binding) = self.binding() {
-            self.discard_candidate_for(&binding.0.files);
+            self.discard_candidate_for(binding.package().files());
         }
         self.invalidate();
         self.binding_failure = Some(reason.clone());
@@ -295,9 +164,10 @@ impl Basis {
         self.previous = None;
         self.binding_failure = None;
         if self.active.as_ref().is_none_or(|active| {
-            active.files != package.files || active.identity != package.identity
+            active.package().files() != package.files()
+                || active.package().identity() != package.identity()
         }) {
-            self.active = Some(Arc::new(package));
+            self.active = Some(package.bind());
         }
     }
 
@@ -313,7 +183,7 @@ impl Basis {
 
     fn invalidate(&mut self) {
         if let Some(old) = self.active.take() {
-            self.previous = Some(old.identity.clone());
+            self.previous = Some(old.package().identity().clone());
         }
     }
 
@@ -340,7 +210,10 @@ impl Basis {
             }
             Err(error) => {
                 if matches!(purpose, Purpose::Restore(_))
-                    || self.active.as_ref().is_some_and(|p| p.files == files)
+                    || self
+                        .active
+                        .as_ref()
+                        .is_some_and(|p| p.package().files() == &files)
                 {
                     self.reject_binding(error.to_string());
                 } else {
@@ -367,7 +240,7 @@ impl ReadyAppState {
 
     fn apply_pr76(&mut self) {
         if let Some(package) = &self.pr76_basis.candidate {
-            let files = package.files.clone();
+            let files = package.files().clone();
             let checkpoint = self.project_departure_checkpoint();
             self.pr76_basis
                 .start(files, Purpose::Apply(Box::new(checkpoint)));
@@ -375,9 +248,9 @@ impl ReadyAppState {
     }
 
     fn check_active_pr76(&mut self) {
-        if let Some(package) = &self.pr76_basis.active {
+        if let Some(binding) = &self.pr76_basis.active {
             self.pr76_basis
-                .start(package.files.clone(), Purpose::Recheck);
+                .start(binding.package().files().clone(), Purpose::Recheck);
         }
     }
 
@@ -395,7 +268,7 @@ impl ReadyAppState {
                     "Package expired. Confirm it again."
                 )
             ));
-        } else if !active.matches_document(self) {
+        } else if !active.matches_flow(&self.platform_host.document().flowsheet) {
             self.pr76_basis.invalidate();
             self.pr76_basis.notice = Some(
                 tr(
@@ -444,7 +317,7 @@ impl ReadyAppState {
             .pr76_basis
             .active
             .as_ref()
-            .and_then(|p| p.identity.expires_at)
+            .and_then(|p| p.package().identity().expires_at())
             && let Ok(delay) = until.duration_since(SystemTime::now())
         {
             ctx.request_repaint_after(delay.min(Duration::from_secs(3600)));

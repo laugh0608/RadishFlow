@@ -47,13 +47,13 @@ impl SpecPreview {
                 .into(),
             };
         }
-        let inputs = Inputs::current(app);
+        let inputs = current_inputs(app);
         if !self
             .cached
             .as_ref()
             .is_some_and(|(old, value, _)| old.matches(&inputs) && *value == spec)
         {
-            let candidate = preview(app, unit, &spec, inputs.binding.is_some());
+            let candidate = preview(app, unit, &spec, inputs.binding().is_some());
             self.cached = Some((inputs, spec, candidate));
         }
         let (_, _, candidate) = self.cached.as_ref().expect("checked candidate");
@@ -72,7 +72,7 @@ impl SpecPreview {
                     summary: String::new(),
                 };
             }
-            _ if app.pr76_auto.mode == Mode::Paused => (
+            _ if app.pr76_auto.session.state().mode == Mode::Paused => (
                 tr(l, "仅应用", "Apply only"),
                 tr(
                     l,

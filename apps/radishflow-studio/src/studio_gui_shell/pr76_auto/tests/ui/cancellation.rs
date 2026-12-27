@@ -58,16 +58,16 @@ fn cancel_during_the_solve_drains_before_resuming_only_the_latest_plan() {
     assert_eq!(first.total_units, Some(4));
     assert_eq!(first.current_unit, Some("u-feed".into()));
     let worker = s.app.pr76_auto.task.as_ref().unwrap();
-    let flag = worker.cancel.clone();
+    let flag = worker.attempt.clone();
     assert!(!worker.verifying && !worker.handle.is_finished());
     assert_eq!(
-        s.app.pr76_auto.acceptance.pending(),
-        Some(worker.ticket.run_id())
+        s.app.pr76_auto.session.pending(),
+        Some(worker.attempt.run_id())
     );
     readings::check_empty(&mut s, "正在计算");
     s.click("取消");
-    assert!(s.app.pr76_auto.acceptance.pending().is_none());
-    assert!(flag.load(Ordering::Acquire));
+    assert!(s.app.pr76_auto.session.pending().is_none());
+    assert!(flag.is_cancelled());
     readings::check_empty(&mut s, "正在取消");
     for duty in [30_000., 40_000.] {
         s.heat(duty);
@@ -90,7 +90,7 @@ fn cancel_during_the_solve_drains_before_resuming_only_the_latest_plan() {
     s.settle();
     assert_eq!(progress.try_recv(), Err(mpsc::TryRecvError::Disconnected));
     assert!(!s.app.background_busy());
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     assert_eq!(s.app.platform_host.document().revision, revision);
     assert_eq!(s.app.pr76_basis.binding(), Some(binding));
     readings::check_empty(&mut s, "已暂停");
@@ -112,7 +112,7 @@ fn delayed_cancel_click_cannot_stop_a_replacement_run() {
     let stale = running_button(&mut s);
     s.heat(40_000.);
     s.frame(vec![]);
-    assert!(old_flag.load(Ordering::Acquire));
+    assert!(old_flag.is_cancelled());
     release.send(()).unwrap();
     s.queued();
     let (release, current_flag) = s.hold_reply(false);
@@ -122,11 +122,11 @@ fn delayed_cancel_click_cannot_stop_a_replacement_run() {
     release.send(()).unwrap();
     s.settle();
     assert!(
-        !current_flag.load(Ordering::Acquire),
+        !current_flag.is_cancelled(),
         "stale {stale:?} current {current:?}"
     );
     assert_ne!(stale, current);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
     assert_eq!(s.app.pr76_auto.starts, 2);
     s.verify(40_000.);
 }
@@ -142,18 +142,18 @@ fn same_path_reopen_rejects_verified_success_and_failure_but_cancelled_open_keep
         let (release, flag) = s.hold_reply(true);
         s.app.open_recent_project(s.path.clone());
         assert!(s.app.project_open.pending_confirmation.is_some());
-        assert!(!flag.load(Ordering::Acquire));
+        assert!(!flag.is_cancelled());
         s.click(if reopen {
             "仍然打开"
         } else {
             "取消打开"
         });
-        assert_eq!(flag.load(Ordering::Acquire), reopen);
+        assert_eq!(flag.is_cancelled(), reopen);
         release.send(()).unwrap();
         s.settle();
-        assert!(s.app.pr76_auto.failure.is_none());
+        assert!(s.app.pr76_auto.session.state().failure.is_none());
         if reopen {
-            assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+            assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
             assert_eq!(s.app.pr76_auto.accepted_run(), (0, None));
             assert!(s.app.pr76_basis.binding().is_none());
             s.app
@@ -194,8 +194,8 @@ fn cancel_outranks_late_solver_and_package_failures() {
         assert_eq!(cancel_button(&verifying), cancel);
         s.settle();
         let auto = &s.app.pr76_auto;
-        assert_eq!(auto.mode, Mode::Paused);
-        assert!(auto.result.is_none() && auto.failure.is_none());
+        assert_eq!(auto.session.state().mode, Mode::Paused);
+        assert!(auto.session.state().result.is_none() && auto.session.state().failure.is_none());
         assert_eq!(auto.starts, 1);
         assert!(s.app.pr76_basis.binding_failure().is_none());
         assert_eq!(s.app.pr76_basis.binding(), Some(confirmed));
@@ -232,7 +232,7 @@ fn review_waits_for_a_cancelled_editor_and_does_not_resume_it() {
     let next = s.frame(vec![activate(cancel)]);
     assert!(!labels(&next).contains("正在校验物性包"));
     assert_eq!(cancel, cancel_button(&next));
-    assert!(flag.load(Ordering::Acquire));
+    assert!(flag.is_cancelled());
     s.app.open_pr76_review(s.path.clone(), "review");
     assert!(s.app.has_pr76_review());
     for (name, value) in [
@@ -283,7 +283,7 @@ fn review_waits_for_a_cancelled_editor_and_does_not_resume_it() {
     s.click("返回工作区");
     readings::check_empty(&mut s, "已暂停");
     assert_eq!(s.app.pr76_auto.accepted_run(), (1, None));
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     s.click("恢复自动");
     s.settle();
     s.verify(35_000.);

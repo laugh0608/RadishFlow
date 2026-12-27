@@ -20,7 +20,7 @@ pub(in crate::studio_gui_shell) enum ReadingState {
 
 impl Controller {
     pub(super) fn snapshot(&self) -> Option<&SolveSnapshot> {
-        match &self.result {
+        match &self.session.state().result {
             Some(Outcome::Acyclic(snapshot)) => Some(snapshot),
             _ => None,
         }
@@ -99,10 +99,10 @@ impl ReadyAppState {
         if let Some(reason) = self.pr76_basis.binding_failure() {
             return reason.to_owned();
         }
-        if let Some(issue) = &auto.issue {
+        if let Some(issue) = &auto.session.state().issue {
             return tr(l, &issue.zh, &issue.en).into();
         }
-        if let Some(failure) = &auto.failure {
+        if let Some(failure) = &auto.session.state().failure {
             let reason = match failure {
                 Failure::Worker(message) => message,
                 Failure::Run(failure) => match failure {
@@ -119,7 +119,7 @@ impl ReadyAppState {
             };
             return format!("{} · {reason}", tr(l, "计算失败", "Calculation failed"));
         }
-        match auto.mode {
+        match auto.session.state().mode {
             Mode::Review => tr(l, "查阅中，尚未计算", "Reviewing, not yet run"),
             Mode::Paused => tr(l, "已暂停", "Paused"),
             Mode::Auto if self.pr76_inputs_pending() => tr(l, "等待处理草稿", "Waiting for edits"),

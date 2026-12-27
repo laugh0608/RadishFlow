@@ -138,7 +138,7 @@ impl ReadyAppState {
                 for (id, input) in &flow.streams {
                     let stream = auto.stream(id);
                     let active = stream.is_some() && enabled;
-                    let key = (auto.accepted_pass, table.tab, id, active);
+                    let key = (auto.session.state().result_id, table.tab, id, active);
                     let selected = actions.selected.as_ref() == Some(id);
                     let link = ui
                         .push_id(key, |ui| {

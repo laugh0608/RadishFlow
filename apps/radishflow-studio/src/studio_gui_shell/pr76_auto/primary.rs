@@ -36,7 +36,7 @@ impl ReadyAppState {
         // Even with pending text, the user must be able to revoke a reply
         // right up to the frame in which verification finishes.
         if auto.busy() {
-            return if auto.acceptance.pending().is_some() {
+            return if auto.session.pending().is_some() {
                 Primary::Cancel
             } else {
                 Primary::Cancelling
@@ -46,11 +46,11 @@ impl ReadyAppState {
             Primary::Draft
         } else if auto.has_blocker(self.pr76_basis.binding_failure().is_some()) {
             Primary::Problems
-        } else if auto.issue.is_some() {
+        } else if auto.session.state().issue.is_some() {
             Primary::Check
-        } else if auto.result.is_some() {
+        } else if auto.session.state().result.is_some() {
             Primary::Results
-        } else if auto.mode != Mode::Auto {
+        } else if auto.session.state().mode != Mode::Auto {
             Primary::Resume
         } else {
             Primary::Waiting
@@ -64,18 +64,15 @@ impl ReadyAppState {
     }
 
     pub(in crate::studio_gui_shell) fn pr76_awaits_resume(&self) -> bool {
-        self.pr76_auto.mode == Mode::Paused && self.pr76_primary() == Primary::Resume
+        self.pr76_auto.session.state().mode == Mode::Paused
+            && self.pr76_primary() == Primary::Resume
     }
 
     pub(super) fn can_resume_pr76(&self) -> bool {
-        let auto = &self.pr76_auto;
-        auto.mode != Mode::Auto
-            && !auto.busy()
+        self.pr76_auto.session.can_resume()
             && !self.pr76_inputs_pending()
             && !self.pr76_basis.validating()
             && self.pr76_basis.binding_failure().is_none()
-            && auto.issue.is_none()
-            && !matches!(auto.failure, Some(Failure::Run(_)))
     }
 
     pub(super) fn resume_pr76(&mut self) {
@@ -154,7 +151,11 @@ impl ReadyAppState {
         }
         Self::consume_link_activation(ui);
         match action {
-            Primary::Cancel => self.pr76_auto.pause(),
+            Primary::Cancel => {
+                if let Some(worker) = &self.pr76_auto.task {
+                    self.pr76_auto.session.cancel(worker.attempt.run_id());
+                }
+            }
             Primary::Resume => self.resume_pr76(),
             Primary::Results => {
                 if self.browser_expanded() {

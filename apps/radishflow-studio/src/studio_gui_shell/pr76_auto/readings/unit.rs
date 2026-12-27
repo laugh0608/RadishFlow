@@ -185,7 +185,7 @@ impl ReadyAppState {
         let enabled = available && self.pr76_controls_enabled();
         let key = (
             "pr76-port",
-            self.pr76_auto.accepted_pass,
+            self.pr76_auto.session.state().result_id,
             unit,
             role,
             id,

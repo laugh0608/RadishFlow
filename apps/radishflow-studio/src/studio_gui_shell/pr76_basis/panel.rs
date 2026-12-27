@@ -4,15 +4,15 @@ fn identity(ui: &mut egui::Ui, l: StudioShellLocale, title: &str, value: &Identi
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.strong(title);
-            ui.label(format!("{} · {}", value.package_id, value.version));
-            ui.small(format!("{} B", value.bytes));
+            ui.label(format!("{} · {}", value.package_id(), value.version()));
+            ui.small(format!("{} B", value.bytes()));
         });
         ui.add(
-            egui::Label::new(egui::RichText::new(&value.fingerprint).monospace().small())
+            egui::Label::new(egui::RichText::new(value.fingerprint()).monospace().small())
                 .wrap()
                 .selectable(true),
         );
-        if let Some(expiry) = value.expires_at {
+        if let Some(expiry) = value.expires_at() {
             ui.small(format!(
                 "{} {}",
                 tr(l, "到期时间", "Expires"),
@@ -185,7 +185,7 @@ impl ReadyAppState {
             && ui.button(tr(l, "编辑组分", "Edit components")).clicked()
             && let Some(active) = &self.pr76_basis.active
         {
-            let files = active.files.clone();
+            let files = active.package().files().clone();
             self.pr76_basis
                 .inputs
                 .set_paths(&files.manifest, &files.payload);
@@ -204,12 +204,17 @@ impl ReadyAppState {
         let l = self.locale;
         ui.add_space(5.0);
         if let Some(active) = &self.pr76_basis.active {
-            identity(ui, l, tr(l, "已确认", "Confirmed"), &active.identity);
+            identity(
+                ui,
+                l,
+                tr(l, "已确认", "Confirmed"),
+                active.package().identity(),
+            );
             ui.collapsing(
                 tr(l, "已确认的文件路径", "Confirmed file paths"),
                 |ui| {
-                    ui.label(active.files.manifest.display().to_string());
-                    ui.label(active.files.payload.display().to_string());
+                    ui.label(active.package().files().manifest.display().to_string());
+                    ui.label(active.package().files().payload.display().to_string());
                 },
             );
         } else if let Some(old) = &self.pr76_basis.previous {
@@ -246,11 +251,11 @@ impl ReadyAppState {
         let Some(package) = &basis.candidate else {
             return;
         };
-        identity(ui, l, tr(l, "候选包", "Candidate"), &package.identity);
+        identity(ui, l, tr(l, "候选包", "Candidate"), package.identity());
         let flow = &self.platform_host.document().flowsheet;
         if flow
             .property_package_id()
-            .is_some_and(|id| id != package.identity.package_id)
+            .is_some_and(|id| id != package.identity().package_id())
         {
             ui.colored_label(ui.visuals().warn_fg_color,tr(l,"换包将修改工程声明。请检查组分和流股。","Applying a different package changes the project. Check components and streams."));
         }
@@ -259,10 +264,10 @@ impl ReadyAppState {
             if ui.button(tr(l, "全选组分", "Select all")).clicked() {
                 basis
                     .selected
-                    .extend(package.descriptor.components.iter().map(|c| c.id.clone()));
+                    .extend(package.descriptor().components.iter().map(|c| c.id.clone()));
             }
         });
-        let available = &package.descriptor.components;
+        let available = &package.descriptor().components;
         let mut row = |id: &ComponentId, name: &str| {
             let mut selected = basis.selected.contains(id);
             if ui
@@ -291,7 +296,7 @@ impl ReadyAppState {
             .candidate
             .as_ref()
             .expect("selection is open");
-        let check = components::check(self, &candidate.descriptor, &self.pr76_basis.selected);
+        let check = components::check(self, candidate.descriptor(), &self.pr76_basis.selected);
         if let Err(e) = &check {
             ui.colored_label(ui.visuals().error_fg_color, e.to_string());
         }
@@ -309,9 +314,10 @@ impl ReadyAppState {
             if ui.button(tr(l, "取消选择", "Cancel selection")).clicked() {
                 self.pr76_basis.edit_paths();
                 if let Some(active) = &self.pr76_basis.active {
-                    self.pr76_basis
-                        .inputs
-                        .set_paths(&active.files.manifest, &active.files.payload);
+                    self.pr76_basis.inputs.set_paths(
+                        &active.package().files().manifest,
+                        &active.package().files().payload,
+                    );
                     self.check_active_pr76();
                 }
             }

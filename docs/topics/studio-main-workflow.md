@@ -219,7 +219,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 
 #### 接下来的事项
 
-**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效，另验[取消与只读隔离](../architecture/studio-pr76-editing.md#工作台-03-运行中取消与只读隔离)。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
+**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/pr76_edit_session/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效，另验[取消与只读隔离](../architecture/studio-pr76-editing.md#工作台-03-运行中取消与只读隔离)。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
 
 **第五阶段已验离屏、实窗和 CLI。**
 
@@ -229,7 +229,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
 - [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
-- [ ] [第三批](../architecture/studio-ui-topic-plan.md#接下来的事项)先定同工程对照范围、边界和指标。
+- [ ] [第三批](../architecture/studio-ui-topic-plan.md#接下来的事项)复核共享会话的草稿、单位与提交保护。
 
 #### 完整工作流验收范围
 

@@ -9,17 +9,17 @@ fn with_unsaved_duty() -> (Session, Inputs) {
     s.heat(39_000.0);
     s.app.dispatch_ui_command("edit.undo");
     s.settle();
-    let inputs = Inputs::current(&s.app);
-    assert!(inputs.binding.is_some());
+    let inputs = current_inputs(&s.app);
+    assert!(inputs.binding().is_some());
     check_current(&mut s, &inputs, true);
     (s, inputs)
 }
 
 fn check_current(s: &mut Session, inputs: &Inputs, dirty: bool) {
     s.settle();
-    assert!(inputs.matches(&Inputs::current(&s.app)));
+    assert!(inputs.matches(&current_inputs(&s.app)));
     assert_eq!(s.app.pr76_auto.starts, 1);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
     s.verify(40_000.0);
     let w = &s.app.platform_host.modeling_inputs().workspace;
     assert_eq!(w.project_save_state().simulation_dirty, dirty);
@@ -50,9 +50,12 @@ fn reopen(s: &mut Session, path: &Path) {
     s.app.open_recent_project(path.to_owned());
     s.settle();
     assert_eq!(s.app.current_project_path(), Some(path));
-    assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
     assert_eq!(s.app.pr76_auto.starts, 0);
-    assert!(s.app.pr76_auto.result.is_none() && s.app.pr76_auto.failure.is_none());
+    assert!(
+        s.app.pr76_auto.session.state().result.is_none()
+            && s.app.pr76_auto.session.state().failure.is_none()
+    );
     let w = &s.app.platform_host.modeling_inputs().workspace;
     assert!(!w.command_history.can_undo() && !w.flow_plan.can_undo());
     assert!(!w.command_history.can_redo() && !w.flow_plan.can_redo());
@@ -363,7 +366,7 @@ fn reopening_without_the_payload_needs_confirmation_and_cannot_reuse_results() {
     reopen(&mut s, &path);
     assert!(s.app.pr76_basis.binding().is_none());
     assert!(s.app.pr76_basis.binding_failure().is_none());
-    let issue = s.app.pr76_auto.issue.as_ref().unwrap();
+    let issue = s.app.pr76_auto.session.state().issue.as_ref().unwrap();
     assert!(issue.basis && !issue.blocking);
     assert!(
         s.app
@@ -380,8 +383,8 @@ fn reopening_without_the_payload_needs_confirmation_and_cannot_reuse_results() {
     s.app.bind_auto_test_package(&dir);
     s.settle();
     let binding = s.app.pr76_basis.binding().unwrap();
-    let old = inputs.binding.unwrap();
-    assert_ne!(binding, old);
+    let old = inputs.binding().unwrap();
+    assert_ne!(&binding, old);
     assert_eq!(binding.fingerprint(), old.fingerprint());
     assert_eq!(s.app.pr76_auto.starts, 1);
     s.verify(40_000.0);

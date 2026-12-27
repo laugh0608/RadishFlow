@@ -23,7 +23,7 @@ enum Stage {
 
 struct Visit {
     window: Option<StudioWindowHostId>,
-    accepted_pass: u64,
+    result_id: ResultId,
     stream: StreamId,
     screen: StudioShellScreen,
     tab: Tab,
@@ -206,7 +206,12 @@ impl ReadyAppState {
         ));
         self.pr76_auto.table.visit = Some(Visit {
             window: self.current_window_id(),
-            accepted_pass: self.pr76_auto.accepted_pass,
+            result_id: self
+                .pr76_auto
+                .session
+                .state()
+                .result_id
+                .expect("accepted stream"),
             stream,
             screen: self.screen,
             tab: self.pr76_auto.table.tab,
@@ -233,7 +238,7 @@ impl ReadyAppState {
         } else if !w.document.flowsheet.streams.contains_key(&visit.stream) {
             Some(Expired::Removed)
         } else if !self.is_pr76_authoring()
-            || self.pr76_auto.accepted_pass != visit.accepted_pass
+            || self.pr76_auto.session.state().result_id != Some(visit.result_id)
             || self.pr76_auto.stream(&visit.stream).is_none()
         {
             Some(Expired::Result)
@@ -294,7 +299,7 @@ impl ReadyAppState {
         let Some(visit) = &self.pr76_auto.table.visit else {
             return;
         };
-        let key = ("pr76-back", visit.accepted_pass, &visit.stream);
+        let key = ("pr76-back", visit.result_id, &visit.stream);
         let enabled = self.pr76_controls_enabled();
         let clicked = ui
             .push_id(key, |ui| {
@@ -362,7 +367,11 @@ impl ReadyAppState {
             let enabled = self.pr76_controls_enabled() && self.pr76_auto.stream(id).is_some();
             if ui
                 .push_id(
-                    ("pr76-open-stream", self.pr76_auto.accepted_pass, id),
+                    (
+                        "pr76-open-stream",
+                        self.pr76_auto.session.state().result_id,
+                        id,
+                    ),
                     |ui| {
                         ui.add_enabled(
                             enabled,

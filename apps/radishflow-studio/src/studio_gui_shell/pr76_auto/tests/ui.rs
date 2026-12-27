@@ -52,7 +52,7 @@ fn flash_link_to_pressure_then_enter_computes_once_and_renders_balances() {
     assert!(s.app.save_project());
     s.app.open_recent_project(s.path.clone());
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
     assert!(s.app.pr76_basis.binding().is_some());
     s.frame(vec![]);
     let incomplete = labels(&s.frame(vec![]));
@@ -77,7 +77,7 @@ fn flash_link_to_pressure_then_enter_computes_once_and_renders_balances() {
         modifiers: egui::Modifiers::NONE,
     };
     s.frame(vec![key(true), key(false)]);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
     assert_eq!(
         s.app.platform_host.document().flowsheet.units[&UnitId::from("u-flash")]
             .parameters
@@ -115,8 +115,8 @@ fn invalid_binary_pair_at_confirmed_paths_stops_before_solver_publication() {
     s.queued();
     repair::remove_explicit_zero(&s);
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
-    assert!(s.app.pr76_auto.result.is_none());
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
+    assert!(s.app.pr76_auto.session.state().result.is_none());
     assert!(
         s.app
             .pr76_basis
@@ -147,7 +147,7 @@ fn cp_failure_locates_the_feed_and_waits_for_explicit_resume() {
     assert_eq!(s.app.screen, StudioShellScreen::Workbench);
     s.feed(330.0);
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     assert_eq!(s.app.pr76_auto.starts, 1);
     s.click("恢复自动");
     s.settle();
@@ -238,7 +238,7 @@ fn toolbar_canvas_and_project_review_follow_the_accepted_editor_run() {
 
 impl Session {
     // Hold a real completed reply while the UI renders a specific worker stage.
-    fn hold_reply(&mut self, verifying: bool) -> (std::sync::mpsc::Sender<()>, Arc<AtomicBool>) {
+    fn hold_reply(&mut self, verifying: bool) -> (std::sync::mpsc::Sender<()>, Attempt) {
         self.tick();
         self.queued();
         if verifying {
@@ -254,7 +254,7 @@ impl Session {
             rx.recv_timeout(Duration::from_secs(10)).unwrap();
             reply
         });
-        let flag = worker.cancel.clone();
+        let flag = worker.attempt.clone();
         self.app.pr76_auto.task = Some(worker);
         (tx, flag)
     }
@@ -274,9 +274,9 @@ fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
             "正在计算"
         }));
         s.click("取消");
-        assert!(flag.load(Ordering::Acquire));
-        assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
-        assert!(s.app.pr76_auto.acceptance.pending().is_none());
+        assert!(flag.is_cancelled());
+        assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
+        assert!(s.app.pr76_auto.session.pending().is_none());
         let cancelling = s.frame(vec![]);
         let (target, button) = cancelling
             .nodes
@@ -298,7 +298,7 @@ fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
         assert!(s.app.pr76_auto.busy());
         tx.send(()).unwrap();
         s.settle();
-        assert!(s.app.pr76_auto.result.is_none());
+        assert!(s.app.pr76_auto.session.state().result.is_none());
         assert_eq!(s.app.pr76_auto.starts, 1);
         s.click("查看草稿");
         assert!(s.app.pr76_inputs_pending());
@@ -333,7 +333,7 @@ fn check_and_draft_actions_focus_the_flash_pressure_without_starting_a_run() {
         && n.role() == egui::accesskit::Role::TextInput
         && n.value() == Some("1e-")));
     assert_eq!(s.app.pr76_auto.starts, 0);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
 }
 
 #[test]
@@ -342,7 +342,7 @@ fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
     assert!(s.app.save_project());
     s.app.open_recent_project(s.path.clone());
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
     s.frame(vec![]);
     let tree = s.frame(vec![]);
     let old = tree
@@ -359,7 +359,7 @@ fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
         action: Action::Click,
         data: None,
     })]);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     assert_ne!(s.app.screen, StudioShellScreen::Property);
     s.click("查看问题");
     assert_eq!(s.app.screen, StudioShellScreen::Property);

@@ -47,7 +47,7 @@ impl ReadyAppState {
             .property_package_id();
         if saved.sha256 != record.project_sha256
             || record.document_id != self.pr76_document_id()
-            || declared != Some(record.identity.package_id.as_str())
+            || declared != Some(record.identity.package_id())
         {
             self.pr76_basis.notice = Some(
                 tr(
@@ -60,7 +60,7 @@ impl ReadyAppState {
             return;
         }
         if let Err(e) = record.files.validate_paths() {
-            self.pr76_basis.cache_error = Some(e);
+            self.pr76_basis.cache_error = Some(load_failure_message(e, self.locale));
             return;
         }
         self.pr76_basis.previous = Some(record.identity.clone());
@@ -116,8 +116,8 @@ impl ReadyAppState {
         let record = Record {
             document_id: self.pr76_document_id(),
             project_sha256: saved.sha256.clone(),
-            files: active.files.clone(),
-            identity: active.identity.clone(),
+            files: active.package().files().clone(),
+            identity: active.package().identity().clone(),
         };
         let result = super::super::file_target::save_target_fingerprint(&saved.path)
             .map_err(|e| e.to_string())
@@ -170,9 +170,13 @@ impl ReadyAppState {
     ) {
         // Revoke an old confirmation even when a new validation of the same
         // files fails. An unrelated, unsuccessful selection leaves it intact.
-        let old = self.pr76_basis.active.as_ref().filter(|p| p.files == files);
+        let old = self
+            .pr76_basis
+            .active
+            .as_ref()
+            .filter(|p| p.package().files() == &files);
         let replaced = old.is_some_and(
-            |p| !matches!(&result, Ok(new) if new.identity == p.identity && !new.expired()),
+            |p| !matches!(&result, Ok(new) if new.identity() == p.package().identity() && !new.expired()),
         );
         let package = match result {
             Ok(p) if !p.expired() => p,
@@ -184,10 +188,11 @@ impl ReadyAppState {
                     || (matches!(purpose, Purpose::Restore(_))
                         && !matches!(failure, LoadFailure::MissingFile(_)))
                 {
-                    self.pr76_basis.reject_binding(failure.message(self.locale));
+                    self.pr76_basis
+                        .reject_binding(load_failure_message(failure, self.locale));
                 } else {
                     self.pr76_basis.discard_candidate_for(&files);
-                    self.pr76_basis.notice = Some(failure.message(self.locale));
+                    self.pr76_basis.notice = Some(load_failure_message(failure, self.locale));
                 }
                 return;
             }
@@ -205,7 +210,8 @@ impl ReadyAppState {
         }
         match purpose {
             Purpose::Restore(expected)
-                if package.identity == expected && package.matches_document(self) =>
+                if package.identity() == &expected
+                    && package.matches_flow(&self.platform_host.document().flowsheet) =>
             {
                 self.pr76_basis.confirm(package);
             }
@@ -234,7 +240,7 @@ impl ReadyAppState {
                         .pr76_basis
                         .candidate
                         .as_ref()
-                        .is_some_and(|p| p.files == files)
+                        .is_some_and(|p| p.files() == &files)
                 {
                     self.pr76_basis
                         .inputs
@@ -247,7 +253,7 @@ impl ReadyAppState {
                     .pr76_basis
                     .candidate
                     .as_ref()
-                    .is_some_and(|c| c.files == files && c.identity == package.identity)
+                    .is_some_and(|c| c.files() == &files && c.identity() == package.identity())
                 {
                     self.pr76_basis.notice = Some(changed.into());
                     self.offer_pr76(package);
@@ -275,7 +281,7 @@ impl ReadyAppState {
                     return;
                 }
                 let selected = self.pr76_basis.selected.clone();
-                if let Err(error) = components::apply(self, &package.descriptor, &selected) {
+                if let Err(error) = components::apply(self, package.descriptor(), &selected) {
                     self.pr76_basis.notice = Some(error.to_string());
                     return;
                 }
@@ -283,7 +289,7 @@ impl ReadyAppState {
                 // Keep approved paths stable when Save As moves the base for new relative inputs.
                 self.pr76_basis
                     .inputs
-                    .set_paths(&package.files.manifest, &package.files.payload);
+                    .set_paths(&package.files().manifest, &package.files().payload);
                 self.pr76_basis.confirm(package);
                 self.pr76_basis.applied = true;
                 self.pr76_basis.notice = Some(

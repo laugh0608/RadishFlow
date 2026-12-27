@@ -68,10 +68,10 @@ fn has_button(tree: &TreeUpdate, label: &str) -> bool {
 
 fn assert_blocked(s: &mut Session, starts: usize) -> TreeUpdate {
     let tree = await_selection(s);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     assert!(s.app.pr76_basis.binding().is_none());
     assert_eq!(s.app.pr76_auto.starts, starts);
-    assert!(s.app.pr76_auto.result.is_none() && !s.app.pr76_auto.busy());
+    assert!(s.app.pr76_auto.session.state().result.is_none() && !s.app.pr76_auto.busy());
     let text = labels(&tree);
     for expected in [
         "暂停 · 计算受阻",
@@ -236,7 +236,7 @@ fn missing_pair_recheck_withdraws_readings_until_confirmed_and_explicitly_resume
     assert_ne!(old, new);
     assert_eq!(old.fingerprint(), new.fingerprint());
     assert_eq!(s.app.pr76_auto.starts, 1);
-    assert!(s.app.pr76_auto.result.is_none() && !s.app.pr76_auto.busy());
+    assert!(s.app.pr76_auto.session.state().result.is_none() && !s.app.pr76_auto.busy());
     let after = &s.app.platform_host.modeling_inputs().workspace;
     assert_eq!(after.document, before.document);
     assert_eq!(after.flow_plan, before.flow_plan);

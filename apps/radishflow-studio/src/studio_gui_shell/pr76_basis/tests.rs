@@ -1,5 +1,6 @@
 use super::*;
 use radishflow_studio::PropertyPackageCacheRoot;
+use rf_property_package::PackageLoadError;
 use std::{
     fs,
     time::{Instant, UNIX_EPOCH},
@@ -22,7 +23,7 @@ impl ReadyAppState {
         settle(self);
         let package = self.pr76_basis.candidate.as_ref().expect("candidate");
         self.pr76_basis.selected = package
-            .descriptor
+            .descriptor()
             .manifest
             .component_ids
             .iter()
@@ -135,7 +136,10 @@ fn restore_requires_original_path_document_and_exact_bytes() {
     let original = fs::read(&f.project).unwrap();
     assert_eq!(record.project_sha256, rf_store::sha256_hex(&original));
     assert_eq!(record.files, f.files);
-    assert_eq!(app.pr76_basis.active.unwrap().identity, record.identity);
+    assert_eq!(
+        app.pr76_basis.active.unwrap().package().identity(),
+        &record.identity
+    );
     let copy = f.project.with_file_name("copy.json");
     fs::copy(&f.project, &copy).unwrap();
     assert!(f.opened(&copy).pr76_basis.active.is_none());
@@ -175,13 +179,25 @@ fn confirmation_reloads_and_replacement_does_not_reuse_an_earlier_approval() {
     let mut app = f.opened(&f.project);
     assert!(app.pr76_basis.active.is_none());
     assert!(app.pr76_basis.binding_failure().is_none());
-    let first = app.pr76_basis.candidate.as_ref().unwrap().identity.clone();
+    let first = app
+        .pr76_basis
+        .candidate
+        .as_ref()
+        .unwrap()
+        .identity()
+        .clone();
     assert_ne!(Some(&first), app.pr76_basis.previous.as_ref());
     f.change_payload(None);
     app.apply_pr76();
     settle(&mut app);
     assert!(app.pr76_basis.active.is_none());
-    let updated = app.pr76_basis.candidate.as_ref().unwrap().identity.clone();
+    let updated = app
+        .pr76_basis
+        .candidate
+        .as_ref()
+        .unwrap()
+        .identity()
+        .clone();
     assert_ne!(first, updated);
     assert_eq!(before, fs::read(f.cache_path()).unwrap());
     let doc = app.platform_host.document().clone();
@@ -189,8 +205,13 @@ fn confirmation_reloads_and_replacement_does_not_reuse_an_earlier_approval() {
     settle(&mut app);
     assert_eq!(app.platform_host.document(), &doc);
     assert_eq!(
-        f.opened(&f.project).pr76_basis.active.unwrap().identity,
-        updated
+        f.opened(&f.project)
+            .pr76_basis
+            .active
+            .unwrap()
+            .package()
+            .identity(),
+        &updated
     );
 }
 
@@ -216,8 +237,9 @@ fn different_id_waits_for_save_and_save_as_preserves_the_original_record() {
             .pr76_basis
             .active
             .unwrap()
-            .identity
-            .package_id,
+            .package()
+            .identity()
+            .package_id(),
         "other-package"
     );
     assert_eq!(source, fs::read(&f.project).unwrap());
@@ -266,7 +288,7 @@ fn moved_files_invalid_origins_and_expired_manifests_cannot_be_confirmed() {
     app.pr76_basis.inputs.set_paths(m, p);
     app.preview_pr76();
     settle(&mut app);
-    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files, f.files);
+    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files(), &f.files);
     let data = f.files.payload.with_extension("moved");
     fs::rename(&f.files.payload, &data).unwrap();
     let mut app = f.opened(&f.project);
@@ -377,12 +399,12 @@ fn unchanged_payload_with_a_changed_manifest_still_needs_confirmation() {
     rf_store::write_property_package_manifest(&f.files.manifest, &manifest).unwrap();
     let mut app = f.opened(&f.project);
     assert!(app.pr76_basis.active.is_none());
-    let candidate = &app.pr76_basis.candidate.as_ref().unwrap().identity;
+    let candidate = app.pr76_basis.candidate.as_ref().unwrap().identity();
     assert_eq!(
-        candidate.fingerprint,
-        app.pr76_basis.previous.as_ref().unwrap().fingerprint
+        candidate.fingerprint(),
+        app.pr76_basis.previous.as_ref().unwrap().fingerprint()
     );
-    assert_eq!(candidate.expires_at, manifest.expires_at);
+    assert_eq!(candidate.expires_at(), manifest.expires_at);
     // The clean in-memory revision cannot supersede an externally changed file.
     let mut changed = fs::read(&f.project).unwrap();
     changed.push(b' ');
@@ -433,7 +455,7 @@ fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
     let mut manifest = rf_store::read_property_package_manifest(&f.files.manifest).unwrap();
     manifest.expires_at = Some(SystemTime::now() + Duration::from_secs(3600));
     rf_store::write_property_package_manifest(&f.files.manifest, &manifest).unwrap();
-    let reason = first.load().unwrap_err().message(app.locale);
+    let reason = load_failure_message(first.load().unwrap_err(), app.locale);
     assert!(reason.contains("property_package.metadata_mismatch"));
     app.pr76_basis.reject_binding(reason.clone());
     assert_eq!(app.pr76_basis.binding_failure(), Some(reason.as_str()));
@@ -446,10 +468,7 @@ fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
     assert_ne!(first, second);
     f.change_payload(None);
     assert!(
-        second
-            .load()
-            .unwrap_err()
-            .message(app.locale)
+        load_failure_message(second.load().unwrap_err(), app.locale)
             .contains("property_package.metadata_mismatch")
     );
     app.check_active_pr76();
@@ -467,12 +486,14 @@ fn worker_reload_checks_manifest_and_content_even_without_a_focus_event() {
 fn missing_pair_guidance_requires_a_diagnostic_and_two_component_references() {
     let code = "thermo.pr76.missing_binary_parameter";
     let message = |source| {
-        LoadFailure::Package(Box::new(PackageLoadError {
-            kind: PackageFailureKind::InvalidData,
-            package_id: None,
-            source,
-        }))
-        .message(StudioShellLocale::En)
+        load_failure_message(
+            LoadFailure::Package(Box::new(PackageLoadError {
+                kind: PackageFailureKind::InvalidData,
+                package_id: None,
+                source,
+            })),
+            StudioShellLocale::En,
+        )
     };
     let source = rf_types::RfError::thermo("comp-a / comp-c")
         .with_diagnostic_code(code)
@@ -513,7 +534,7 @@ fn only_a_failed_check_of_the_confirmed_files_revokes_the_binding() {
     fs::copy(&f.files.payload, &other.payload).unwrap();
     app.preview_pr76();
     settle(&mut app);
-    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files, other);
+    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files(), &other);
     let unchecked = app.pr76_basis.selected.pop_first().unwrap();
     let selected = app.pr76_basis.selected.clone();
     assert!(!selected.is_empty());
@@ -523,13 +544,16 @@ fn only_a_failed_check_of_the_confirmed_files_revokes_the_binding() {
     app.sync_pr76_inputs();
     assert!(app.pr76_basis.binding().is_none());
     assert!(app.pr76_basis.binding_failure().is_some());
-    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files, other);
+    assert_eq!(app.pr76_basis.candidate.as_ref().unwrap().files(), &other);
     assert_eq!(app.pr76_basis.selected, selected);
     app.pr76_basis.selected.insert(unchecked);
     app.apply_pr76();
     settle(&mut app);
     app.sync_pr76_inputs();
-    assert_eq!(app.pr76_basis.active.as_ref().unwrap().files, other);
+    assert_eq!(
+        app.pr76_basis.active.as_ref().unwrap().package().files(),
+        &other
+    );
     assert!(app.pr76_basis.binding_failure().is_none());
     assert!(!app.pr76_auto.busy());
 }

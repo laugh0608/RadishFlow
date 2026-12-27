@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-25
+更新时间：2026-12-27
 
 ## 用途
 
@@ -59,7 +59,8 @@ flowchart TD
     Edit -->|应用| Joint[rf-ui 文档与计划联合撤销]
     Joint -->|文档变更| Doc
     Joint -->|保存正式输入与计划| Store
-    Joint -->|无回路正式输入| Auto[编辑区预检与自动调度]
+    Joint -->|无回路正式输入| Auto[Studio 共享编辑会话 · 预检、调度与接收]
+    Tauri[规划 · Tauri 2 单窗口原型] -.->|复用编辑会话| Auto
     Auto --> PR
     Auto -->|运行接收| Doc
     UI -->|PR76 只读页| Review[Studio 只读会话 API]
@@ -202,7 +203,7 @@ Bridge 包含 Interop、Adapter、UnitOp.Mvp、Registration、ContractTests、Sm
 
 1. **会话与界面分开。** [字段归属](app-session-ownership.md#rf-ui-字段表)已覆盖 Studio 和 `rf-ui` 的重开路径。目标由 `crates/rf-app` 持有工程会话、文档生命周期、草稿提交与离开保护、命令事务和 Undo / Redo、变量查询与规格检查、后台运行、快照和控制面客户端编排。外壳保留窗口、面板、绘制、选中、输入焦点和平台交互。CLI 与 `egui` 平级调用，应用层不反向依赖界面，不复制可写文档。
 2. **用小流程贯通各入口。** 从[同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)开始，复用装配、执行和诊断。选包与方法能力由数据和领域层提供，桌面与 CLI 分别负责交互和协议。换组分时核对数据驱动范围，扩方法时核对受影响的单元、计划和接口。
-3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，再在 Tauri 2 原型复用相同操作与结果。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#首版交付物与离线复算)在公开仓准备免费、开放、离线可用的四种轻烃基础库，沿相同入口复算真实 PR76 工程。
+3. **同步设计工作台。** 用合成工程先验证 CLI 与 egui，复用 [PR76 共享编辑会话](studio-pr76-editing.md#共享编辑会话)，再在 [Tauri 2 最小原型](studio-workbench-03-comparison.md#最小原型实施范围)复用同一工程与操作。依据 [UI 对照](studio-ui-topic-plan.md#桌面设计与原型顺序)决定迁移。并行的 [D3](../thermo/pr76-evidence.md#首版交付物与离线复算)在公开仓准备免费、开放、离线可用的四种轻烃基础库，沿相同入口复算真实 PR76 工程。
 4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展

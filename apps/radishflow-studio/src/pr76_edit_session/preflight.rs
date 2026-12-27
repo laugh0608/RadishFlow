@@ -1,6 +1,6 @@
 //! Check committed acyclic PR76 inputs without starting a solver or changing the document.
 //! Drafts and the freshness of the confirmed package belong to the editor.
-use radishflow_studio::modeling_specifications::SpecificationTarget;
+use crate::modeling_specifications::SpecificationTarget;
 use rf_flowsheet::{
     pressure_context::document_pressure_context,
     specifications::{
@@ -16,14 +16,14 @@ use std::collections::BTreeMap;
 mod tests;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Issue {
-    pub(super) blocking: bool,
-    pub(super) unit: Option<UnitId>,
-    pub(super) connection: Option<Box<SpecificationTarget>>,
-    pub(super) pressure: bool,
-    pub(super) basis: bool,
-    pub(super) zh: String,
-    pub(super) en: String,
+pub struct Issue {
+    pub blocking: bool,
+    pub unit: Option<UnitId>,
+    pub connection: Option<Box<SpecificationTarget>>,
+    pub pressure: bool,
+    pub basis: bool,
+    pub zh: String,
+    pub en: String,
 }
 
 impl Issue {
@@ -120,11 +120,7 @@ impl Issue {
     }
 }
 
-pub(super) fn check(
-    flow: &Flowsheet,
-    duties: &BTreeMap<UnitId, f64>,
-    bound: bool,
-) -> Result<(), Issue> {
+pub fn check(flow: &Flowsheet, duties: &BTreeMap<UnitId, f64>, bound: bool) -> Result<(), Issue> {
     if !bound || flow.property_package_id().is_none() {
         return Err(Issue {
             basis: true,

@@ -69,7 +69,7 @@ impl ReadyAppState {
         self.run_log_origin = None;
         if self.pr76_basis.binding_failure().is_some() {
             self.locate_pr76_package();
-        } else if let Some(issue) = &self.pr76_auto.issue {
+        } else if let Some(issue) = &self.pr76_auto.session.state().issue {
             if issue.basis {
                 self.locate_pr76_package();
             } else if let Some(target) = issue.connection.as_deref().cloned() {
@@ -81,7 +81,7 @@ impl ReadyAppState {
             } else {
                 self.show_pr76_diagnostics();
             }
-        } else if let Some(Failure::Run(error)) = &self.pr76_auto.failure {
+        } else if let Some(Failure::Run(error)) = &self.pr76_auto.session.state().failure {
             if let Pr76RunFailure::Solve(error) = error {
                 let context = error.error().context();
                 let document = self.platform_host.document();

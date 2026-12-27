@@ -4,7 +4,7 @@ maintenance: living
 
 # 工程会话与界面状态归属
 
-更新时间：2026-12-26
+更新时间：2026-12-27
 
 本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
 
@@ -362,7 +362,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 [软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 在独立只读页选包和运行。
 
-无回路工作区持有文档和 `FlowPlanConfiguration::Pr76`，未选包可存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)一次提交包 ID 和组分。同 ID 换内容后重新确认不改文档修订。[本机校验与确认](../../apps/radishflow-studio/src/studio_gui_shell/pr76_basis.rs)归宿主，同次复核不换绑定，解绑再选须换代。进料与加热器草稿按设备 ID 保存，离开前另查。正式规格由 `rf-ui` 按[文档命令顺序](studio-pr76-editing.md#命令与事务)提交和回放。仅改负荷也推进计划代次，旧确认与回执失效。[自动计算](studio-pr76-editing.md#自动计算与失效)独立接收，不创建只读会话，不走演示物性。取消或换工程先撤销接收权，工作线程退出前保留任务占用。
+无回路工作区持有文档与 `FlowPlanConfiguration::Pr76`，未选包可存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)一起提交包 ID 和组分。同 ID 换内容不改文档修订。宿主选文件、确认并保存本机记录，同次复核保留绑定，解绑再选须换代。设备草稿按 ID 保存，离开前另查。`rf-ui` 按[事务顺序](studio-pr76-editing.md#命令与事务)提交和撤销。仅改负荷也推进计划代次。[Studio 共享编辑会话](studio-pr76-editing.md#共享编辑会话)独立预检、撤权与接收，隔离只读和演示路径。任务退出前保留占用。
 
 #### 入口和结果归属
 
