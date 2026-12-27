@@ -26,7 +26,7 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 
 ## 固定输入与结果依据
 
-1. 复用[四组分样例](../reference/headless-cli-v17.md#复跑四组分合成样例)。两个客户端各用独立临时目录和空白偏好，复制相同的[无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)、[清单](../../examples/automation/pr76-v17-synthetic/full-manifest.json)和[载荷](../../examples/automation/pr76-v17-synthetic/full-payload.json)。记录布局文件是否存在及其摘要。失败与取消各从原始副本开始。离线免登录，不覆盖随附文件。
+1. 复用[四组分样例](../reference/headless-cli-v17.md#复跑四组分合成样例)。egui 使用独立临时目录和空白偏好。Tauri 普通版每次启动都在应用数据目录新建[独立副本](../../experiments/radishflow-tauri/README.md#普通窗口)，退出后保留。两端使用相同的[无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)、[清单](../../examples/automation/pr76-v17-synthetic/full-manifest.json)和[载荷](../../examples/automation/pr76-v17-synthetic/full-payload.json)。记录布局文件是否存在及其摘要。失败与取消各从原始副本开始。离线免登录，不覆盖随附文件。
 2. 初始文档 `doc-pr76-acyclic`，v4，修订 1。按[执行请求](../../examples/automation/pr76-v17-synthetic/execute-acyclic.json)核对工程原始字节 SHA-256，按清单核对规范化载荷指纹。包为 `synthetic-quaternary-v17`，版本 `2026.12.1`。单独记录清单和载荷的原始文件摘要，保留包指纹用于内容对照。
 3. 进料 330 K、5 000 000 Pa、10 mol/s。按 `comp-a` 至 `comp-d` 分别为 0.22、0.18、0.25、0.35，按 ID 取值。阀出口和绝热闪蒸压力均为 2 000 000 Pa。E-101 为 `u-heater`，S-02、S-04、S-05 分别为 `s-heated`、`s-vap`、`s-liq`。空白建图测试会生成另一套 ID，须在各自工程内沿端口核对。
 
@@ -115,7 +115,7 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复，或凭运行身份撤权。宿主只按共享会话的调度决策启动 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作载荷，首次连接例外。回执关联请求、会话、视图和递增序号，区分 `accepted`、`rejected`、`cancelled`，返回变更和结构化诊断。异步工作已受理与最终成功分开报告。身份均由 Rust 发放，前端传回字符串。运行票据、检查点、可写工程、绑定与待提交件留在 Rust。旧请求拒绝，无权跨窗口或跨会话重放。
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作载荷，首次连接例外。回执关联请求、会话、视图和递增序号，区分 `accepted`、`rejected`、`cancelled`，返回变更和结构化诊断。异步工作已受理与最终成功分开报告。会话、视图和操作凭据由 Rust 发放。宿主将首个 `requestId` 设为 `"1"`，前端在本视图内递增编号。Rust 拒绝重复或倒退的请求号。运行票据、检查点、可写工程、绑定与待提交件留在 Rust。旧请求拒绝，无权跨窗口或跨会话重放。
 
 初始快照提供拓扑、正式输入、草稿、包、可用动作、运行与保存状态。后续只发变化，结果按 `resultId` 替换或立即撤下。诊断保留求解码、消息和对象 ID，文件错误移除路径。乱序丢弃，序号缺口重新取快照。React 保留组字、选区、页签、视口、焦点和滚动。编辑操作串行确认，组字回车不提交。平移、缩放、悬停和复制留在前端。回图按会话、结果和流股核对。
 
@@ -124,7 +124,7 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 1. 仅启用主窗口本地页面，显式列出 capability、`AppManifest::commands` 和允许命令，避免注册命令默认对所有窗口开放。关闭远程页面、任意网络、通用文件读写与 Shell。参见 [Capabilities](https://v2.tauri.app/security/capabilities/)、[权限](https://v2.tauri.app/security/permissions/)和 [CSP](https://v2.tauri.app/security/csp/)。
 2. 宿主在独立目录准备固定三份副本。只授权当前工程副本写入，清单和载荷只读。限制普通文件、目录边界和链接，禁止覆盖原件。用 Rust [非阻塞选择器](https://v2.tauri.app/plugin/dialog/)选取，取消保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。暂不开放另存为、布局补写、最近文件与偏好持久化。
 3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
-4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。超时只提示，等待时返回保持暂停，保存失败留在原工程。
+4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。确认退出后若在等待期间返回，保持暂停。保存失败留在原工程。
 
 ### 原型依赖范围
 
@@ -141,7 +141,7 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 5. [退出](../../apps/radishflow-studio/src/pr76_workbench/lifecycle.rs)用 `request_close` 进入确认，直到 `is_closed` 才可放行。普通保存只写正式输入。存在未应用草稿时，保存并退出要求先返回处理草稿。已确认退出后返回保留暂停，过期打开和选择回调不能重新生效。
 6. [副本保护](../../apps/radishflow-studio/src/pr76_workbench/files.rs)限定独占目录中三份普通文件。核对初始工程原文摘要、规范化载荷指纹、包版本及组分。Unix 复核设备号、文件号及硬链接数。其他平台拒绝开启此原型。宿主仍需确保目录独占，边界检查无法隔离并发恶意文件替换。
 
-切换单位的请求示意，实际身份由连接与编辑回执提供。
+下例为切换单位的请求。前端分配请求号，从连接和编辑回执取得其余身份。
 
 ```json
 {
@@ -162,11 +162,11 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 
 [宿主](../../experiments/radishflow-tauri/src-tauri/src/host.rs)只创建本地 macOS 主窗口。[权限](../../experiments/radishflow-tauri/src-tauri/capabilities/main.json)仅允许 `attach_workbench` 和 `workbench_command`。前者接收页面代号和通道，由 Rust 构造连接动作。后者只解析已有协议中的另 14 项动作。前端不接收路径，不能调用文件插件或直接运行求解器。
 
-[协调线程](../../experiments/radishflow-tauri/src-tauri/src/session.rs)独占会话，串行转交请求、选择回调、任务回收和退出。每次加载先断开旧视图，再向新页面提供代号和就绪通知。[前端](../../experiments/radishflow-tauri/src/connection.ts)兼容两种加载顺序。消息缺失时隐藏旧读数，只接受本视图重取的快照。原生关窗和菜单退出均先阻止默认动作，等待共享会话确认、任务结束和副本释放。
+[协调线程](../../experiments/radishflow-tauri/src-tauri/src/session.rs)独占会话，串行转交请求、选择回调、任务回收和退出。每次加载先断开旧视图，再向新页面提供代号和就绪通知。[前端](../../experiments/radishflow-tauri/src/connection.ts)兼容两种加载顺序。消息缺失时隐藏旧读数，只接受本视图重取的快照。连接或命令等待回执超过 8 秒时隐藏原视图并提示重连。原生关窗和菜单退出均先阻止默认动作，等待共享会话确认、任务回收和写盘结束。通信超时不会放行退出。
 
 [前端页面](../../experiments/radishflow-tauri/src/main.tsx)打开固定三文件副本，按组分 ID 展示进料与候选包，确认后显示四台设备、五股物流和气液出口。支持暂停、恢复、取消和保存。仅合成样例可用。未核对真实物性来源或工况适用范围。
 
-[本机自检](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b)已验证真实 IPC、权限拒绝、选包后确认、求解、保存、重载和关窗。自检由调试宿主代选，普通窗口使用异步原生选择器。[普通窗口验收](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)已用原生面板验证选择、取消和错选。macOS 的默认 Quit 曾直接退出，现将应用菜单和 ⌘Q 转交 Tauri 的退出请求。复验重复请求、返回与保存并退出。此结论仅覆盖应用菜单、⌘Q 与关窗，未覆盖 Dock 与系统注销。
+[本机自检](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b)已验证真实 IPC、权限拒绝、选包后确认、求解、保存、重载和关窗。调试自检由宿主代选临时文件，正常退出时释放临时副本。普通窗口使用异步原生选择器。[普通窗口验收](../devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)已用原生面板验证选择、取消和错选。macOS 的默认 Quit 曾直接退出，现将应用菜单和 ⌘Q 转交 Tauri 的退出请求。复验重复请求、返回与保存并退出。此结论仅覆盖应用菜单、⌘Q 与关窗，未覆盖 Dock 与系统注销。
 
 ### 2C 规格编辑
 
@@ -228,6 +228,14 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 
 评审后区分正确性要求、体验目标和资源调查基准，**尚无原生双端性能实测，不设为 CI 门禁**。先在 egui 校准可重复性，锁定条件后再测另一端。若条件或预算调整，保留原记录、说明原因并重测双方。
 
+### 接下来的事项
+
+- [ ] **先校准 egui。** 在同一台 Mac 上使用 release 构建，固定主工程、内容区、缩放和刷新率。保留一份能把输入、撤值、结果首帧与运行身份对应起来的记录，核对单调时钟、实际呈现帧和进程内存的采集范围。复跑同一动作，记录采集工具本身的开销。只取得重绘请求时，帧间隔记为未测。
+- [ ] **再校准 Tauri 2。** 用普通 release 构建，不启用 `native-smoke`。核对宿主、WebView 内容与 GPU 进程归属。把两个宿主命令的调用与 Channel 回执按方向计数，用视图、请求和运行身份关联异步结果，不能用 15 项业务动作的种类数代替消息条数。隐藏旧值、响应输入和计算完成分别计时。
+- [ ] **最后做配对采样。** 条件一致后，按[采集条件](#场景和采集条件)交替测量交互响应、平移缩放帧间隔、自然取消与回收、IPC 和内存。交付逐轮记录、配对差异、失败及缺测原因。保存件仍用 CLI v17 核对。保留 egui，扩展场景与迁移另审。
+
+首轮限两端能打开的四组分样例。Tauri 的[副本检查](../../apps/radishflow-studio/src/pr76_workbench/files.rs)限定原始工程摘要，目前不能装载压力工程或半图。取消未命中时如实计数。压力工程可以先记 egui 单端数据，连线与批量粘贴待完整原型支持。Tauri 确认关窗并完成回收后退出，缺少关闭工程后进程仍驻留 30 秒的可比样本。
+
 ### 场景和采集条件
 
 - 同一物理机、供电模式、系统、显示器、刷新率和缩放。记录 CPU、GPU、内存、系统与 WebView 版本、构建提交及特性。均用 release、同一 Rust 内核、关闭开发工具、中文界面和相同字体设置。建议 1280 × 800 逻辑点内容区、100% 应用缩放、60 Hz。窄窗和放大一级另验焦点与可达性。
@@ -258,6 +266,6 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 待测 | — | — | — | — | — | — | — |
 
-1. 按[最小原型实施范围](#最小原型实施范围)先验共享会话，再接界面。用 01–07 校准 egui，保留失败和取消反例。
+1. 以[七步正确性记录](#2c-双端七步对照)复查两端输入与结果身份。保留失败和取消反例，调试自检与 release 采样分开记录。
 2. 对照时先查错误结果、误写、错误焦点与拒收失败，再看响应与资源。任何结果归属错误须定位并复跑该行，不能用性能优势抵消。
 3. macOS、Windows 和 Linux 分开出结论。Linux 的 WebKitGTK 渲染与回退单验。完成建图、保存重开、键盘及批量操作等扩展对照后，再依据实测评审迁移范围。保留 egui，未覆盖平台和任务继续列明。

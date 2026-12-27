@@ -56,7 +56,10 @@ CAPE-OPEN 定义组件互操作契约，不要求模拟器内部照搬 COM 对�
 
 两份归档均已独立解压，逐文件与源快照比对一致。NeqSim 原归档保持不变。研究仓另存同版本的三份补件（`RFR-0043`），合计可恢复该上游提交跟踪的 278 个文件。余下两份仅有跨版本参考（`RFR-0044`），未并入同版目录。未验证历史工程的构建、注册或宿主运行。
 
-正式适配层的校准依据来自上述外部参考源码中的三份文件（本机位于 `../ThirdParty/RadishFlow/capeopen-reference/`，公开历史原件见上表固定提交）。[接口标识](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Guids/CapeOpenInterfaceIds.cs)依据 `../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs` 和 `../ThirdParty/RadishFlow/capeopen-reference/MyCO-CSharp/CapeOpen/CapeOpen/ThrmIDL.cs`，[异常码](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Errors/CapeOpenErrorHResults.cs)依据 `../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs`。
+正式适配层的三份校准源码位于 `../ThirdParty/RadishFlow/capeopen-reference/`。以下历史文件与迁出前的版本一致。
+
+- [接口标识](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Guids/CapeOpenInterfaceIds.cs)依据 [COGuids1.cs](https://github.com/laugh0608/RadishFlow/blob/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs) 和 [ThrmIDL.cs](https://github.com/laugh0608/RadishFlow/blob/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/MyCO-CSharp/CapeOpen/CapeOpen/ThrmIDL.cs)。
+- [异常码](../../adapters/dotnet-capeopen/RadishFlow.CapeOpen.Interop/Errors/CapeOpenErrorHResults.cs)依据 [errorIDL.cs](https://github.com/laugh0608/RadishFlow/blob/c1583074c016eb0bf9033154e07d91ac0a71ea13/adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs)。
 
 ## 互操作方向与符合性证据
 

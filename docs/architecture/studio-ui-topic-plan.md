@@ -145,8 +145,8 @@ flowchart TD
 
 #### 接下来的事项
 
-1. **共享编辑会话。** [第三批第一阶段](studio-workbench-03-comparison.md#第一阶段进度)已验无窗口与 egui 离屏路径，含草稿、单位和提交保护。
-2. **[原型接入](studio-workbench-03-comparison.md#tauri-2-接入评审)。** [2B](studio-workbench-03-comparison.md#2b-单窗口接入)已验选包、取消、重载、关窗和菜单退出。[2C 双端七步对照](studio-workbench-03-comparison.md#2c-双端七步对照)已核对五对保存件，补验 Tauri 原生拖动、滚轮并修复末行回焦偏移。保留 egui，按[采样方案](studio-workbench-03-comparison.md#采样与候选预算)校准后再测性能。
+1. **校准同机 release 采样。** 沿用[七步对照](studio-workbench-03-comparison.md#2c-双端七步对照)的合成工程，先用 egui 核对计时与实际呈现帧，再查 Tauri 的 IPC 计数与 WebView 进程归属。
+2. **对照桌面性能。** 按[采样清单](studio-workbench-03-comparison.md#接下来的事项)交替测交互响应、平移缩放、取消回收、IPC 和内存。列明未命中与不可比项，保留 egui，迁移另审。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理

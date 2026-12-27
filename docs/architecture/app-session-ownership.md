@@ -356,13 +356,13 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 - [对象与端口枚举](../../crates/rf-app/src/flow_objects.rs)、[流股](../../crates/rf-app/src/stream_query.rs)及[单元](../../crates/rf-app/src/unit_input.rs)读取、[规格检查](../../crates/rf-app/src/specification_check.rs)和[稳定引用](../topics/variable-browser/stable-references.md#应用层与宿主的分工)已共用校验。创建身份的分配与保存留在工作区。
 - [双进料重开](#双进料重开回归清单)、停供、同修订分支、计划代次及[交错撤销](../topics/variable-browser/stable-references.md#输入与计划交错撤销)已按对应离屏与 CLI 范围核对。
 
-`FlowPlanState` 依赖求解配置，离开检查点依赖呈现与设备，均留在 `rf-ui`。[工作台第三批](studio-ui-topic-plan.md#接下来的事项)2B 已接。
+`FlowPlanState` 依赖求解配置，离开检查点依赖呈现与设备，均留在 `rf-ui`。[双端七步](studio-workbench-03-comparison.md#2c-双端七步对照)已验，性能待测。
 
 ### 同一工程的运行职责
 
-[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用[四组分无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)完成入口审计和[无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 只读会话已共用 PR76 执行代码。egui 在独立只读页选包和运行。
+[软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用四组分无回路工程完成[入口审计和无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 共用 PR76 执行代码，egui 只读页独立选包和运行。
 
-无回路工作区持有文档与 `FlowPlanConfiguration::Pr76`，未选包可存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)提交包 ID 和组分。同 ID 换包不改修订。宿主选包并记本机路径，复核保留绑定，重绑换代。共享会话按设备管理草稿、单位和提交保护。`rf-ui` 按[事务顺序](studio-pr76-editing.md#命令与事务)提交和撤销。仅改负荷也推进计划代次。[会话](studio-pr76-editing.md#共享编辑会话)独立预检、撤权与接收，隔离只读和演示。退出前保留占用。
+无回路工作区持有文档与 `FlowPlanConfiguration::Pr76`，未选包可存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)提交包 ID 和组分。同 ID 换包不改修订。宿主选包并记本机路径，复核保留绑定，重绑换代。`rf-ui` 按[联合历史](studio-pr76-editing.md#命令与事务)提交和撤销，单改负荷也推进计划代次。egui 直接用 [EditSession](studio-pr76-editing.md#共享编辑会话)，Tauri 经 `Workbench` 调用。会话管理草稿、预检、撤权与接收，隔离只读和演示。任务回收前保留占用。
 
 #### 入口和结果归属
 

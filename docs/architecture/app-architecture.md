@@ -4,9 +4,9 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-26
+更新时间：2026-12-27
 
-> 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
+> 现行桌面保留 `egui`。[Tauri 2 对照原型](studio-workbench-03-comparison.md#2c-双端七步对照)独立构建。见[状态归属](app-session-ownership.md)和[当前状态](../status/current.md)。
 
 ## 当前目标
 
@@ -35,7 +35,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 `rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用文档、历史及运行接收状态。[纯 CLI](../reference/headless-cli.md#构建与启动)仍由 Studio 分派，[独立入口](../topics/command-line-and-automation.md)未排期。
 
-`rf-app` 管理[流股与求解](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和草稿。CLI 与 egui 共用事务和查询，禁止复制可写状态。
+`rf-app` 管理[流股与求解](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照。界面管理面板、画布、选中、焦点和组字。PR76 规格草稿归共享编辑会话。CLI 与 egui 共用事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -87,7 +87,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 现有通用底表的 stream / unit 行派发 `inspector.focus_stream:*` / `inspector.focus_unit:*`，定位右侧检查器或模块结果，底部保留结果表。底部汇总只消费 `StudioGuiWindowStatusSummaryModel`，快照一致性可放标题行，不另建私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。
 
-旧 Pencil 稿存档，02 作对照。[03 首批](studio-workbench-03-audit.md#第一批交互决策)复用 `WorkspaceDocument`、检查器草稿与命令。通用流程沿用运行面板与 Current `FlowResultRecord`，PR76 编辑和只读各取本会话接收的结果。回图仅记返回位置，不新增私有选择、结果、诊断或参数缓存。
+[03 工作台](studio-workbench-03-audit.md#第一批交互决策)中，egui 直接使用 `EditSession`，Tauri 通过 `Workbench` 协调。PR76 编辑与只读各取本会话接收的结果。回图按有效结果和流股 ID 定位，不另存结果或参数。
 
 ### 独立设备编辑边界
 
