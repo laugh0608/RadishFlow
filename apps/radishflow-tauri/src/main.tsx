@@ -1,0 +1,149 @@
+import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { createRoot } from 'react-dom/client'
+import { connect, current, send, subscribe } from './connection'
+import { ProcessDiagram } from './ProcessDiagram'
+import type { CloseChoice, Phase, Snapshot } from './protocol'
+import brand from './brand.svg'
+import './studio.css'
+
+const phases: Record<Phase, string> = {
+  idle: '就绪', picking: '选择文件', checking: '检查物性包', confirming: '确认物性包',
+  opening: '正在打开', solving: '正在计算', verifying: '复核结果', draining: '回收任务',
+  saving: '保存中', closed: '已关闭',
+}
+
+function PackagePanel({ snapshot }: { snapshot: Snapshot }) {
+  const { graph, controls, package: { bound, candidate, candidateId } } = snapshot
+  const info = candidate ?? bound
+  const feed = graph?.streams.find(s => s.feed)?.feed
+  return <aside>
+    <h2>物性方法 <span className={candidate || !bound ? 'badge' : 'badge ready'}>
+      {candidate ? '待确认' : bound ? '已绑定' : '待选择'}
+    </span></h2>
+    <section>
+      <h3>Peng–Robinson <span>PR76</span></h3>
+      {info ? <>
+        <strong className="pkg">{info.packageId}</strong>
+        <dl>
+          <dt>版本</dt><dd>{info.version}</dd>
+          <dt>来源</dt><dd>{info.source === 'local-bundled' ? '本地合成样例' : info.source}</dd>
+          <dt>焓模型</dt><dd>{info.hasEnthalpy ? '已提供' : '未提供'}</dd>
+        </dl>
+        <details><summary>载荷指纹</summary><code>{info.fingerprint}</code></details>
+      </> : <p>在样例目录内按住 ⌘，同时选择 <b>full-manifest.json</b> 和 <b>full-payload.json</b>。确认物性包后自动计算。</p>}
+      {candidateId && <button id="confirm" className="primary"
+        disabled={!controls.canSelectPackage}
+        onClick={() => send({ command: 'confirm_package', payload: { candidateId } })}>
+        确认并计算
+      </button>}
+      <button id="select" className={info ? '' : 'primary'} disabled={!controls.canSelectPackage}
+        onClick={() => send({ command: 'select_package' })}>{info ? '重新选择物性包' : '选择物性包'}</button>
+    </section>
+    {graph && <section>
+      <h3>进料组成 <span>摩尔分率</span></h3>
+      <table><thead><tr><th>组分</th><th>ID 匹配</th><th>占比</th></tr></thead>
+        <tbody>{graph.components.map(component => {
+          const x = feed?.overallMoleFractions[component.id]
+          return <tr key={component.id}>
+            <td>{component.name}</td>
+            <td className="match">{info ? (info.componentIds.includes(component.id) ? '已匹配' : '缺失') : '—'}</td>
+            <td>{x == null ? '—' : (100 * x).toFixed(1) + '%'}</td>
+          </tr>
+        })}</tbody>
+      </table>
+    </section>}
+  </aside>
+}
+
+function Departure({ snapshot }: { snapshot: Snapshot }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const close = snapshot.close!
+  function choose(choice: CloseChoice) {
+    send({ command: 'resolve_close', payload: { closeId: close.closeId, choice } })
+  }
+  useEffect(() => { ref.current?.showModal() }, [])
+  return <dialog ref={ref} aria-labelledby="close-title" onCancel={e => { e.preventDefault(); choose('return') }}>
+    <h2 id="close-title">{close.waiting ? '正在结束工作台会话' : '关闭工作台？'}</h2>
+    <p>{close.waiting ? '等待任务结束和写入完成。' : snapshot.controls.dirty
+      ? '工程有未保存的修改。' : '当前没有未保存的工程修改。'}
+      {snapshot.controls.pendingDrafts > 0 && '尚有未应用的草稿，请返回处理或放弃。'}
+    </p>
+    <div className="row">
+      <button id="return" onClick={() => choose('return')}>返回</button>
+      <button id="discard" disabled={close.waiting} onClick={() => choose('discard')}>
+        {snapshot.controls.dirty || snapshot.controls.pendingDrafts ? '放弃并关闭' : '关闭'}
+      </button>
+      {snapshot.controls.dirty && <button className="primary" disabled={!close.canSave}
+        onClick={() => choose('save')}>保存并关闭</button>}
+    </div>
+  </dialog>
+}
+
+function App() {
+  const { frame, pending, error, disconnected } = useSyncExternalStore(subscribe, current)
+  if (!frame) return <div className="connecting">
+    <img src={brand} alt="" /> {error || '正在连接工作台…'}
+    {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
+  </div>
+  const s = frame.snapshot
+  const { graph, controls: c, result, issue } = s
+  const { saveId, runId } = c
+  const feed = graph?.streams.find(stream => stream.feed)?.feed
+  const guidance = issue?.code === 'studio.pr76.basis_required'
+  const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
+  const mode = c.mode === 'auto' ? '自动计算' : c.mode === 'paused' ? '已暂停' : '检查输入'
+  const phase = c.phase !== 'idle' ? phases[c.phase] : result ? '已复核' : s.package.bound ? mode : '待绑定物性包'
+  return <div className="studio" data-view={frame.viewId} data-session={frame.sessionId}
+    data-phase={c.phase} data-result={result?.resultId} data-dirty={String(c.dirty)}>
+    <header>
+      <div className="brand"><img src={brand} alt="" />RadishFlow</div>
+      <div className="document">四组分闪蒸 <small>样例副本</small></div>
+      <div className="grow" />
+      <small>{c.dirty ? '有未保存修改' : c.savedSha256 && '已保存'}</small>
+      <button id="save" disabled={pending || !saveId || !c.dirty}
+        onClick={() => saveId && send({ command: 'save_copy', payload: { saveId } })}>
+        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+          <path d="M3 2h11l4 4v12H2V2Z M6 2v6h7V2 M6 18v-6h8v6" />
+        </svg>保存副本
+      </button>
+    </header>
+    <fieldset disabled={pending}>
+      <main>
+        <div className="toolbar">
+          <h2>流程图</h2>
+          {graph && <small>{graph.units.length} 台设备　{graph.streams.length} 股物流</small>}
+          <div className="grow" />
+          {runId && <button onClick={() => send({ command: 'cancel_run', payload: { runId } })}>取消计算</button>}
+          {c.canPause && <button onClick={() => send({ command: 'pause_auto' })}>暂停自动计算</button>}
+          {c.canResume && <button onClick={() => send({ command: 'resume_auto' })}>恢复自动计算</button>}
+          <button id="sync" aria-label="刷新工作台快照" title="刷新工作台快照"
+            onClick={() => send({ command: 'get_snapshot' })}>
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7">
+              <path d="M17 8a7 7 0 1 0 0 5M17 3v5h-5" />
+            </svg>
+          </button>
+        </div>
+        {message && <div role="alert">{message}</div>}
+        <div className="canvas">
+          {graph ? <ProcessDiagram snapshot={s} /> :
+            <button disabled={!c.canOpen} onClick={() => send({ command: 'open_sample_copy' })}>
+              {c.canOpen ? '打开样例副本' : phases[c.phase]}</button>}
+        </div>
+        <div className="conditions">
+          <b>进料条件</b>
+          {feed && <span>{feed.temperatureK} K　 /　 {feed.pressurePa / 1000} kPa　 /　 {feed.totalMolarFlowMolS} mol/s</span>}
+          <div className="grow" /><i className="gas" />气相 <i className="liquid" />液相
+        </div>
+      </main>
+      <PackagePanel snapshot={s} />
+    </fieldset>
+    <footer role="status">
+      <i />已连接　 ·　 本地 Rust 会话 <div className="grow" />
+      {graph && <span>修订 {graph.revision}</span>}<b title={issue?.code}>{guidance && c.phase === 'idle' ? issue.message : phase}</b>
+    </footer>
+    {s.close && <Departure snapshot={s} />}
+  </div>
+}
+
+createRoot(document.getElementById('root')!).render(<App />)
+connect()

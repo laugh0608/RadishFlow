@@ -1,0 +1,54 @@
+// Injected only by a debug host with native-smoke and RADISHFLOW_NATIVE_SMOKE=1.
+// Drive the actual React controls, including the native close/return path.
+;(async () => {
+  const waitFor = async selector => {
+    for (let n = 0; n < 180; n++) {
+      const node = document.querySelector(selector)
+      if (node) return node
+      if (document.querySelector('[role=alert], .connecting button')) break
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    throw Error('missing ' + selector + ' ' + document.body.innerText.slice(0, 220))
+  }
+  const click = async id => (await waitFor('#' + id + ':enabled')).click()
+  const result = async () => {
+    const node = await waitFor('.studio[data-phase=idle][data-result]')
+    const diagram = node.querySelector('.process-diagram').textContent
+    if (!['S-04', 'S-05', '4.8785', '5.1215'].every(text => diagram.includes(text))) {
+      throw Error('unexpected outlet readings')
+    }
+    return node.dataset
+  }
+  const before = JSON.parse(sessionStorage.getItem('rf-smoke'))
+  if (!before) {
+    const denied = await window.__TAURI_INTERNALS__
+      .invoke('plugin:window|set_title', { label: 'main', value: 'unexpected permission' })
+      .then(() => false, error => /not allowed|denied|forbidden/i.test(String(error)))
+    if (!denied) throw Error('missing permission rejection')
+    document.title = 'rf-smoke:denied'
+    await click('select')
+    await click('confirm')
+    const { view, session, result: id, dirty } = await result()
+    if (dirty !== 'true') throw Error('missing project change')
+    await click('save')
+    await waitFor('.studio[data-phase=idle][data-dirty=false]')
+    sessionStorage.setItem('rf-smoke', JSON.stringify({ view, session, id }))
+    document.title = 'rf-smoke:saved'
+    await new Promise(resolve => setTimeout(resolve, 150))
+    location.reload()
+    return
+  }
+  const now = await result()
+  if (now.session !== before.session || now.view === before.view || now.result !== before.id || now.dirty !== 'false') {
+    throw Error('unexpected state after reload')
+  }
+  document.title = 'rf-smoke:reconnected'
+  await new Promise(resolve => setTimeout(resolve, 150))
+  document.title = 'rf-smoke:close'
+  await click('return')
+  await waitFor('.studio:not(:has(dialog)) #sync:enabled')
+  document.title = 'rf-smoke:returned'
+  await new Promise(resolve => setTimeout(resolve, 150))
+  document.title = 'rf-smoke:close'
+  await click('discard')
+})().catch(error => { document.title = 'rf-smoke:error ' + error })

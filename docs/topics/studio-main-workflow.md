@@ -162,7 +162,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 [只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。[egui 离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)已覆盖只读页按键、选包、求解、取消与诊断。[macOS 实窗自动化](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验证原生选包、错误载荷恢复、回流计算中取消和同一工程重开。Windows / Linux 实窗待验。
 
-[无回路实窗基线](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已对照 CLI v17。Tauri 2 尚未实施。
+[无回路实窗基线](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已对照 CLI v17。2B 已接实窗。
 
 #### 用随附工程只读复算
 
@@ -229,7 +229,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
 - [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
-- [ ] [第三批](../architecture/studio-ui-topic-plan.md#接下来的事项)2A 已验，待 2B。
+- [ ] [第三批](../architecture/studio-ui-topic-plan.md#接下来的事项)2B 待验选包。
 
 #### 完整工作流验收范围
 

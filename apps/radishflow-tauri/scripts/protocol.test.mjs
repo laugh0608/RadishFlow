@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { receive } from '../src/protocol.ts'
+
+function snapshot() {
+  return {
+    graph: null,
+    drafts: [],
+    package: { candidateId: null, candidate: null, bound: null },
+    controls: {
+      mode: 'review', phase: 'idle', runId: null, canPause: false, canResume: false,
+      canSelectPackage: false, canOpen: true, canEdit: false, historyId: null,
+      saveId: null, savedSha256: null, dirty: false, pendingDrafts: 0,
+    },
+    result: null,
+    issue: null,
+    close: null,
+  }
+}
+
+function reply(sequence, data, fields = {}) {
+  return {
+    protocolVersion: 1, viewId: '2', sessionId: '1', requestId: String(sequence),
+    sequence, outcome: 'accepted', diagnostic: null, data, ...fields,
+  }
+}
+
+const full = (value = snapshot()) => ({ kind: 'snapshot', value })
+const changes = (...value) => ({ kind: 'changes', value })
+const attach = () => receive(null, reply(1, full()))
+
+test('opening uses a new session and the same request number on the same view', () => {
+  const first = attach()
+  const opening = { ...first.snapshot.controls, phase: 'opening', canOpen: false }
+  const pending = receive(first, reply(2, changes({ kind: 'controls', value: opening })))
+  assert.equal(pending.snapshot.controls.phase, 'opening')
+  assert.equal(first.snapshot.controls.phase, 'idle')
+  const opened = snapshot()
+  opened.graph = {
+    documentId: 'doc-pr76-acyclic', revision: 1, propertyPackageId: null,
+    components: [], units: [], streams: [],
+  }
+  const next = receive(pending, reply(3, full(opened), { sessionId: '3', requestId: '2' }))
+  assert.deepEqual(next, { sessionId: '3', viewId: '2', sequence: 3, snapshot: opened })
+  const quiet = receive(next, reply(4, changes(), { sessionId: '3', requestId: null }))
+  assert.equal(quiet.sequence, 4)
+  assert.deepEqual(quiet.snapshot, opened)
+})
+
+test('a rejection still replaces complete sections and clears explicit nulls', () => {
+  const original = snapshot()
+  original.graph = {
+    documentId: 'doc-pr76-acyclic', revision: 2, propertyPackageId: null,
+    components: [], units: [], streams: [],
+  }
+  original.result = { resultId: '26', readings: { streams: [], steps: [] } }
+  original.close = { closeId: '31', waiting: true, canSave: false }
+  const prior = receive(null, reply(1, full(original)))
+  const issue = {
+    code: 'test.failure', message: '进料温度越界',
+    unitIds: ['u-feed'], streamIds: ['s-feed'], componentIds: ['comp-d'],
+  }
+  const draft = {
+    field: 'heaterDuty', draftId: '41', submissionId: null, text: '1e-', unit: 'kW',
+    dirty: true, canEdit: true, canDutyEnter: false, diagnostic: issue,
+  }
+  const failed = receive(prior, reply(2, changes(
+    { kind: 'result', value: null },
+    { kind: 'drafts', value: [draft] },
+    { kind: 'issue', value: issue },
+    { kind: 'close', value: null },
+  ), { requestId: null, outcome: 'rejected', diagnostic: issue }))
+  assert.deepEqual(failed.snapshot, {
+    ...original, result: null, drafts: [draft], issue, close: null,
+  })
+  assert.equal(prior.snapshot.result.resultId, '26')
+  assert.equal(prior.snapshot.close.closeId, '31')
+  assert.equal(failed.snapshot.graph, prior.snapshot.graph)
+  const cleared = receive(failed, reply(3, changes(
+    { kind: 'graph', value: null },
+    { kind: 'issue', value: null },
+    { kind: 'drafts', value: [] },
+    { kind: 'package', value: snapshot().package },
+  ), { outcome: 'cancelled' }))
+  assert.deepEqual(cleared.snapshot, snapshot())
+})
+
+test('duplicate, older and detached view notifications cannot overwrite the frame', () => {
+  const prior = receive(attach(), reply(2, changes()))
+  for (const old of [
+    reply(1, full()), reply(2, changes()), reply(2, full(), { sessionId: '7' }),
+    reply(9, full(), { viewId: '8' }), reply(3, changes(), { viewId: '8' }),
+  ]) {
+    assert.equal(receive(prior, old), prior)
+  }
+  const reloaded = receive(null, reply(1, full(), { viewId: '8' }))
+  assert.equal(reloaded.sequence, 1)
+  assert.equal(receive(reloaded, reply(3, full())), reloaded)
+})
+
+test('only a snapshot can establish a baseline or cross a gap', () => {
+  const first = attach()
+  assert.throws(() => receive(null, reply(1, changes())))
+  assert.throws(() => receive(first, reply(3, changes())))
+  assert.throws(() => receive(first, reply(2, changes(), { sessionId: '3' })))
+  const recovered = receive(first, reply(5, full(), { sessionId: '3' }))
+  assert.equal(recovered.sequence, 5)
+  assert.equal(receive(recovered, reply(6, changes(), { sessionId: '3' })).sequence, 6)
+})
+
+test('invalid scope, protocol and missing sections never advance a valid frame', () => {
+  const first = attach()
+  for (const bad of [
+    reply(0, null, { outcome: 'rejected' }),
+    reply(2, null), reply(2, changes(), { protocolVersion: 2 }),
+    reply(2, changes(), { sessionId: '' }), reply(2.5, full()),
+    reply(2, full({ ...snapshot(), result: undefined })),
+    reply(2, changes({ kind: 'controls', value: null })),
+    reply(2, changes({ kind: 'issue' })),
+    reply(2, changes({ kind: 'graph', value: null }, { kind: 'unknown', value: null })),
+  ]) {
+    assert.throws(() => receive(first, bad))
+  }
+  assert.deepEqual(first, attach())
+})

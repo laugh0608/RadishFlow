@@ -1,0 +1,91 @@
+* { box-sizing: border-box }
+:root {
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: #17333f;
+  --muted: #58727b;
+  --line: #dce6e7;
+  --green: #057761;
+  --mint: #eaf7f3;
+}
+body, h2, h3, p, dd, fieldset { margin: 0 }
+.studio { display: grid; grid-template-rows: 62px minmax(0,1fr) 32px; height: 100vh }
+header, footer, button, .row, .brand, .document, .toolbar, .conditions, h2, h3, .connecting {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header, .toolbar { padding: 0 22px; border-bottom: 1px solid var(--line) }
+header { gap: 16px }
+.brand { font-size: 20px; font-weight: 700; letter-spacing: -.8px; gap: 5px }
+img { width: 36px }
+.document { padding-left: 20px; border-left: 1px solid var(--line); font-size: 15px; font-weight: 600 }
+.document small { background: #f1f5f6; padding: 2px 8px; border-radius: 5px }
+small, h3 span { font-size: 13px; font-weight: 400; color: var(--muted) }
+.grow { flex: 1 }
+button {
+  background: white;
+  font: inherit;
+  font-weight: 500;
+  color: #21444d;
+  border: 1px solid #c9d9da;
+  padding: 6px 13px;
+  border-radius: 7px;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+}
+button:hover:enabled { background: #f1faf7; border-color: #80b8ac }
+button.primary { background: var(--green); color: white; border-color: var(--green) }
+button.primary:hover:enabled { background: #086451 }
+button:disabled { opacity: .55; cursor: default }
+:focus-visible { outline: 3px solid #45aeec; outline-offset: 2px }
+fieldset { display: grid; grid-template-columns: minmax(0,1fr) clamp(302px,25vw,360px); border: 0; padding: 0 }
+fieldset, main, .canvas, aside { min-width: 0; min-height: 0 }
+main { display: flex; flex-direction: column }
+.toolbar { flex: 0 0 54px; gap: 16px }
+.toolbar button { padding: 5px 10px; height: 31px; font-size: 13px }
+h2, h3 { font-size: 16px; justify-content: space-between }
+h3 { font-size: 15px }
+.canvas {
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0,1fr);
+  flex: 1;
+  padding: 0 2.5%;
+  background: radial-gradient(#d7e4e6 .9px, transparent 1px) 50% 50% / 18px 18px #f7fafb;
+}
+.process-diagram { display: block; min-height: 0 }
+.conditions { padding: 0 22px; font-size: 13px; border-top: 1px solid var(--line); min-height: 44px }
+.conditions span { color: var(--muted) }
+i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #0b9a7f }
+.gas, .liquid { width: 16px; height: 3px; border-radius: 2px; margin-left: 8px }
+.gas { background: #137bc5 }
+aside { border-left: 1px solid var(--line); overflow: auto }
+aside h2 { height: 54px; padding: 0 21px }
+.badge { font-size: 12px; font-weight: 500; background: #fff4e2; color: #975313; padding: 3px 9px; border-radius: 6px }
+.ready { color: var(--green); background: var(--mint) }
+section { padding: 19px 21px 22px; border-top: 1px solid var(--line) }
+section button { width: 100%; margin-top: 12px; height: 38px }
+p { color: var(--muted); margin: 12px 0 18px; line-height: 1.8 }
+p b { font-size: 13px; font-weight: 550; color: #244552 }
+table { width: 100%; margin-top: 13px; font-size: 13px; border-collapse: collapse }
+td, th { text-align: left; padding: 8px 4px; border-bottom: 1px solid #ebf0ef }
+td:last-child, th:last-child { text-align: right }
+th, dt { color: var(--muted); font-weight: 400 }
+.match, summary { color: var(--green) }
+.pkg, code { overflow-wrap: anywhere; display: block; margin: 9px 0; font-size: 13px }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 5px; font-size: 13px; margin: 10px 0 }
+dd { text-align: right }
+summary { cursor: pointer; font-size: 13px }
+footer { border-top: 1px solid var(--line); padding: 0 20px; background: #f5f9f9; font-size: 12px; color: var(--muted) }
+footer b { margin-left: 8px; color: var(--green) }
+[role=alert] { background: #fff1e8; color: #8d371b; padding: 10px 22px; overflow-wrap: anywhere }
+dialog { color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 24px; max-width: 430px }
+dialog::backdrop { background: #122b3c55 }
+.row { justify-content: flex-end }
+.connecting { justify-content: center; height: 100vh }
+@media (max-height: 715px) {
+  section { padding-block: 10px }
+  td, th { padding-block: 5px }
+}

@@ -1,0 +1,7 @@
+{
+  "identifier": "main-workbench",
+  "description": "Only the local macOS workbench can attach and send typed Studio actions.",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": ["allow-attach-workbench", "allow-workbench-command"]
+}

@@ -1,0 +1,266 @@
+// Wire format of Studio's pr76_workbench. IDs are opaque strings even when numeric.
+export const PROTOCOL_VERSION = 1
+
+export type FieldKey = 'heaterDuty' | 'feedTemperature'
+export type ApplyIntent = 'apply' | 'dutyEnter'
+export type PowerUnit = 'W' | 'kW'
+export type CloseChoice = 'save' | 'discard' | 'return'
+
+export type Action =
+  | { command: 'attach_workbench' }
+  | { command: 'get_snapshot' }
+  | { command: 'open_sample_copy' }
+  | { command: 'select_package' }
+  | { command: 'confirm_package', payload: { candidateId: string } }
+  | { command: 'update_draft', payload: { draftId: string, field: FieldKey, text: string } }
+  | { command: 'switch_unit', payload: { draftId: string, unit: PowerUnit } }
+  | { command: 'apply_draft', payload: { submissionId: string, intent: ApplyIntent } }
+  | { command: 'discard_draft', payload: { draftId: string } }
+  | { command: 'undo', payload: { historyId: string } }
+  | { command: 'pause_auto' }
+  | { command: 'resume_auto' }
+  | { command: 'cancel_run', payload: { runId: string } }
+  | { command: 'save_copy', payload: { saveId: string } }
+  | { command: 'resolve_close', payload: { closeId: string, choice: CloseChoice } }
+
+export type Request = {
+  protocolVersion: typeof PROTOCOL_VERSION
+  requestId: string
+  sessionId: string
+  viewId: string
+  action: Action
+}
+
+export type Diagnostic = {
+  code: string
+  message: string
+  unitIds: string[]
+  streamIds: string[]
+  componentIds: string[]
+}
+
+export type ComponentView = {
+  id: string
+  name: string
+  formula: string | null
+}
+
+export type PortView = {
+  name: string
+  direction: 'inlet' | 'outlet'
+  kind: 'material' | 'energy' | 'information'
+  streamId: string | null
+}
+
+export type UnitView = {
+  id: string
+  tag: string
+  name: string
+  kind: string
+  ports: PortView[]
+  outletTemperatureK: number | null
+  outletPressurePa: number | null
+  heatDutyW: number | null
+}
+
+export type FeedView = {
+  temperatureK: number
+  pressurePa: number
+  totalMolarFlowMolS: number
+  overallMoleFractions: Record<string, number>
+}
+
+export type StreamView = {
+  id: string
+  tag: string
+  name: string
+  feed: FeedView | null
+}
+
+export type GraphView = {
+  documentId: string
+  revision: number
+  propertyPackageId: string | null
+  components: ComponentView[]
+  units: UnitView[]
+  streams: StreamView[]
+}
+
+export type DraftView = {
+  field: FieldKey
+  draftId: string
+  submissionId: string | null
+  text: string
+  unit: string
+  dirty: boolean
+  canEdit: boolean
+  canDutyEnter: boolean
+  diagnostic: Diagnostic | null
+}
+
+export type PackageSummary = {
+  packageId: string
+  version: string
+  fingerprint: string
+  componentIds: string[]
+  source: string
+  hasEnthalpy: boolean
+}
+
+export type PackageView = {
+  candidateId: string | null
+  candidate: PackageSummary | null
+  bound: PackageSummary | null
+}
+
+export type Phase =
+  | 'idle' | 'opening' | 'picking' | 'checking' | 'confirming'
+  | 'solving' | 'verifying' | 'draining' | 'saving' | 'closed'
+
+export type RunMode = 'review' | 'auto' | 'paused'
+
+export type Controls = {
+  mode: RunMode
+  phase: Phase
+  runId: string | null
+  canPause: boolean
+  canResume: boolean
+  canSelectPackage: boolean
+  canOpen: boolean
+  canEdit: boolean
+  historyId: string | null
+  saveId: string | null
+  savedSha256: string | null
+  dirty: boolean
+  pendingDrafts: number
+}
+
+export type PhaseView = {
+  label: 'overall' | 'liquid' | 'vapor'
+  phaseFraction: number
+  moleFractions: Record<string, number>
+  molarEnthalpyJPerMol: number | null
+}
+
+export type StreamResult = FeedView & {
+  id: string
+  overallMolarEnthalpyJPerMol: number | null
+  phases: PhaseView[]
+}
+
+export type EnergyBalanceView = {
+  inletEnthalpyFlowW: number
+  outletEnthalpyFlowW: number
+  heatDutyW: number
+  residualW: number
+  residualScaleW: number
+  scaledResidual: number
+}
+
+export type StepView = {
+  index: number
+  unitId: string
+  consumedStreamIds: string[]
+  producedStreamIds: string[]
+  energyBalance: EnergyBalanceView | null
+}
+
+export type ResultsView = {
+  streams: StreamResult[]
+  steps: StepView[]
+}
+
+export type AcceptedResult = {
+  resultId: string
+  readings: ResultsView
+}
+
+export type CloseView = {
+  closeId: string
+  waiting: boolean
+  canSave: boolean
+}
+
+export type Snapshot = {
+  graph: GraphView | null
+  drafts: DraftView[]
+  package: PackageView
+  controls: Controls
+  result: AcceptedResult | null
+  issue: Diagnostic | null
+  close: CloseView | null
+}
+
+export type Change = {
+  [K in keyof Snapshot]: { kind: K, value: Snapshot[K] }
+}[keyof Snapshot]
+
+export type Update =
+  | { kind: 'snapshot', value: Snapshot }
+  | { kind: 'changes', value: Change[] }
+
+export type Outcome = 'accepted' | 'rejected' | 'cancelled'
+
+export type Reply = {
+  protocolVersion: typeof PROTOCOL_VERSION
+  requestId: string | null
+  sessionId: string
+  viewId: string
+  sequence: number
+  outcome: Outcome
+  diagnostic: Diagnostic | null
+  data: Update | null
+}
+
+export type Frame = {
+  sessionId: string
+  viewId: string
+  sequence: number
+  snapshot: Snapshot
+}
+
+function assertSections(snapshot: Snapshot) {
+  if (!snapshot || !Array.isArray(snapshot.drafts) || !snapshot.package || !snapshot.controls ||
+      snapshot.graph === undefined || snapshot.result === undefined ||
+      snapshot.issue === undefined || snapshot.close === undefined) {
+    throw new Error('工作台缺少视图区段，请重新获取快照。')
+  }
+}
+
+// Channels may deliver multiple replies for a request, or none of its IDs
+// on a background update. Sequence is scoped to a view, including across Open.
+export function receive(previous: Frame | null, reply: Reply): Frame {
+  const { sessionId, viewId, sequence, data } = reply
+  if (previous && previous.viewId !== viewId) return previous
+  if (reply.protocolVersion !== PROTOCOL_VERSION || !viewId || !sessionId ||
+      !Number.isSafeInteger(sequence) || sequence < 1) {
+    throw new Error('工作台协议或视图身份已失效，请重新连接。')
+  }
+  if (previous && sequence <= previous.sequence) return previous
+  if (data?.kind === 'snapshot') {
+    assertSections(data.value)
+    return { sessionId, viewId, sequence, snapshot: data.value }
+  }
+  if (!previous || previous.sessionId !== sessionId || sequence !== previous.sequence + 1 ||
+      data?.kind !== 'changes' || !Array.isArray(data.value)) {
+    throw new Error('工作台增量缺失或不属于当前工程，请重新获取快照。')
+  }
+
+  // Each value replaces its entire section. Never merge a new result into an old one.
+  const snapshot = { ...previous.snapshot }
+  for (const change of data.value) {
+    if (change.value === undefined) throw new Error('工作台增量缺少区段内容。')
+    switch (change.kind) {
+      case 'graph': snapshot.graph = change.value; break
+      case 'drafts': snapshot.drafts = change.value; break
+      case 'package': snapshot.package = change.value; break
+      case 'controls': snapshot.controls = change.value; break
+      case 'result': snapshot.result = change.value; break
+      case 'issue': snapshot.issue = change.value; break
+      case 'close': snapshot.close = change.value; break
+      default: throw new Error('工作台增量包含未知区段。')
+    }
+  }
+  assertSections(snapshot)
+  return { sessionId, viewId, sequence, snapshot }
+}

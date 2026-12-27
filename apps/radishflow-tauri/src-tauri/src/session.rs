@@ -1,0 +1,151 @@
+//! The receiver owns the only mutable Workbench. WebView replacement drops
+//! just the subscription. No UI event waits for a picker, solver or writer.
+use crate::host::{self, Host, Message};
+use radishflow_studio::{
+    PropertyPackageCacheRoot,
+    pr76_workbench::{Command, Diagnostic, Outcome, PROTOCOL_VERSION, Reply, Request, Workbench},
+};
+use std::{
+    sync::{
+        atomic::Ordering,
+        mpsc::{Receiver, RecvTimeoutError},
+    },
+    time::Duration,
+};
+use tauri::{Manager, WebviewWindow, ipc::Channel};
+
+struct Subscription {
+    id: String,
+    channel: Channel<Reply>,
+}
+
+fn detach(workbench: &mut Workbench, view: &mut Option<Subscription>) {
+    if let Some(old) = view.take() {
+        workbench.disconnect(&old.id);
+    }
+}
+
+fn publish(workbench: &mut Workbench, view: &mut Option<Subscription>, reply: Reply) {
+    if let Some(current) = view
+        && current.id == reply.view_id
+        && let Err(error) = current.channel.send(reply)
+    {
+        eprintln!("workbench channel disconnected: {error}");
+        detach(workbench, view);
+    }
+}
+
+fn attach(workbench: &mut Workbench) -> Reply {
+    workbench.dispatch(Request {
+        protocol_version: PROTOCOL_VERSION,
+        request_id: "1".into(),
+        session_id: String::new(),
+        view_id: String::new(),
+        action: Command::AttachWorkbench,
+    })
+}
+
+pub fn run(window: WebviewWindow, rx: Receiver<Message>, copy: PropertyPackageCacheRoot) {
+    let host = window.state::<Host>();
+    let mut workbench = Workbench::new(copy.path().to_owned());
+    let mut view = None;
+    while !workbench.is_closed() {
+        let reply = match rx.recv_timeout(Duration::from_millis(10)) {
+            Ok(Message::Loading) => {
+                detach(&mut workbench, &mut view);
+                None
+            }
+            Ok(Message::Attach(page, channel)) => {
+                if view.is_some() || page != host.page.load(Ordering::Acquire) {
+                    continue;
+                }
+                let reply = attach(&mut workbench);
+                view = Some(Subscription {
+                    id: reply.view_id.clone(),
+                    channel,
+                });
+                Some(reply)
+            }
+            Ok(Message::Request(request)) => Some(workbench.dispatch(request)),
+            Ok(Message::Picked(ticket, selection)) => {
+                let invalid = selection.as_ref().err().copied();
+                let mut reply = workbench.finish_picker(ticket, selection.ok().flatten());
+                if let (Some(message), Some(r)) = (invalid, &mut reply)
+                    && r.request_id.is_some()
+                    && r.outcome == Outcome::Cancelled
+                {
+                    r.outcome = Outcome::Rejected;
+                    r.diagnostic = Some(Diagnostic {
+                        code: "studio.pr76.sample_access".into(),
+                        message: message.into(),
+                        unit_ids: vec![],
+                        stream_ids: vec![],
+                        component_ids: vec![],
+                    });
+                }
+                reply
+            }
+            #[cfg(all(feature = "native-smoke", debug_assertions))]
+            Ok(Message::StopSmoke) => break,
+            Ok(Message::Close) => workbench.request_close(),
+            Err(RecvTimeoutError::Timeout) => None,
+            Err(RecvTimeoutError::Disconnected) => break,
+        };
+        if let Some(reply) = reply {
+            if host.smoke {
+                eprintln!(
+                    "[native-smoke] view={} seq={} request={:?} {:?}",
+                    reply.view_id, reply.sequence, reply.request_id, reply.outcome
+                );
+            }
+            publish(&mut workbench, &mut view, reply);
+        }
+        if let Some(ticket) = workbench.take_picker() {
+            host::choose(&window, copy.path(), ticket);
+        }
+        if let Some(reply) = workbench.poll() {
+            publish(&mut workbench, &mut view, reply);
+        }
+    }
+    drop(workbench);
+    drop(copy);
+    host.drained.store(true, Ordering::Release);
+    if host.smoke {
+        eprintln!("[native-smoke] drained");
+    }
+    window.app_handle().exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sample;
+
+    #[test]
+    fn old_view_cannot_act_after_a_reload() {
+        let copy = sample::prepare(None).unwrap();
+        let mut w = Workbench::new(copy.path().into());
+        let first = attach(&mut w);
+        assert!(w.disconnect(&first.view_id));
+        let second = attach(&mut w);
+        assert_ne!(first.view_id, second.view_id);
+        assert_eq!(first.session_id, second.session_id);
+        let request = Request {
+            protocol_version: PROTOCOL_VERSION,
+            request_id: "2".into(),
+            session_id: first.session_id,
+            view_id: first.view_id,
+            action: Command::OpenSampleCopy,
+        };
+        assert_eq!(w.dispatch(request).outcome, Outcome::Rejected);
+    }
+
+    #[test]
+    fn paths_are_not_workbench_arguments() {
+        let request = serde_json::json!({
+            "protocolVersion": 1, "requestId": "2", "sessionId": "1", "viewId": "2",
+            "action": { "command": "open_sample_copy" }, "path": "other"
+        });
+        assert!(serde_json::from_value::<Request>(request).is_err());
+    }
+}
