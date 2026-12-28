@@ -9,12 +9,14 @@ use rf_solver::pr76_execution::Pr76FlowExecutionOutcome as Outcome;
 use rf_types::StreamId;
 use rf_ui::flow_plan::FlowPlanConfiguration;
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
 
 mod locate;
 mod panel;
 mod preview;
 mod primary;
 mod readings;
+pub(super) mod sampling;
 mod table;
 pub(super) use preview::hint as apply_hint;
 #[cfg(test)]
@@ -24,13 +26,14 @@ struct Worker {
     attempt: Attempt,
     // Only an egui button key. Keep it across both phases of this attempt.
     cancel_scope: thread::ThreadId,
-    handle: JoinHandle<Completion>,
+    handle: JoinHandle<(Completion, Option<(Instant, Instant)>)>,
     verifying: bool,
 }
 
 #[derive(Default)]
 pub(super) struct Controller {
     pub(super) session: EditSession,
+    pub(super) trace: Option<Box<sampling::Trace>>,
     task: Option<Worker>,
     selected: Option<StreamId>,
     table: table::Navigation,
@@ -39,12 +42,36 @@ pub(super) struct Controller {
 }
 
 impl Controller {
+    pub(super) fn enable_trace(&mut self) {
+        if let Some(path) = std::env::var_os("RADISHFLOW_PR76_TRACE") {
+            match sampling::Trace::open(path.as_ref()) {
+                Ok(trace) => self.trace = Some(trace),
+                Err(error) => eprintln!("[radishflow-studio] PR76 trace disabled: {error}"),
+            }
+        }
+    }
+
+    pub(super) fn finish_trace(&mut self) {
+        if let Some(trace) = self.trace.take()
+            && let Err(error) = trace.finish()
+        {
+            eprintln!("[radishflow-studio] failed to write PR76 trace: {error}");
+        }
+    }
+
+    fn observe_session(&mut self) {
+        if let Some(trace) = &mut self.trace {
+            trace.observe(&self.session);
+        }
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.session.busy()
     }
 
     pub(super) fn detach(&mut self) {
         self.session.detach();
+        self.observe_session();
         self.table = self.table.after_replacement();
         self.selected = None;
         #[cfg(test)]
@@ -59,10 +86,18 @@ impl Controller {
 
     pub(super) fn pause(&mut self) {
         self.session.pause();
+        self.observe_session();
     }
 
     pub(super) fn resume(&mut self) {
+        let paused = self.session.state().mode != Mode::Auto;
         self.session.resume();
+        if paused
+            && self.session.state().mode == Mode::Auto
+            && let Some(trace) = &mut self.trace
+        {
+            trace.resumed();
+        }
     }
 
     fn spawn(
@@ -73,15 +108,20 @@ impl Controller {
     ) {
         let attempt = job.attempt().clone();
         let verifying = job.verifying();
+        let timed = self.trace.is_some();
+        if let Some(trace) = &mut self.trace {
+            trace.dispatch(&job);
+        }
         let name = if verifying {
             "pr76-verify"
         } else {
             "pr76-authoring"
         };
-        match thread::Builder::new()
-            .name(name.into())
-            .spawn(move || job.execute(on_progress))
-        {
+        match thread::Builder::new().name(name.into()).spawn(move || {
+            let start = timed.then(Instant::now);
+            let reply = job.execute(on_progress);
+            (reply, start.map(|at| (at, Instant::now())))
+        }) {
             Ok(handle) => {
                 self.task = Some(Worker {
                     attempt,
@@ -94,9 +134,13 @@ impl Controller {
                     self.starts += 1;
                 }
             }
-            Err(error) => self
-                .session
-                .worker_failed(attempt.run_id(), error.to_string()),
+            Err(error) => {
+                self.session
+                    .worker_failed(attempt.run_id(), error.to_string());
+                if let Some(trace) = &mut self.trace {
+                    trace.worker_failed(false);
+                }
+            }
         }
     }
 }
@@ -123,6 +167,7 @@ impl ReadyAppState {
             auto.table.inputs_changed(&w.document.flowsheet);
             auto.selected = None;
         }
+        auto.observe_session();
         if self.pr76_basis.binding_failure().is_some() {
             auto.pause();
         }
@@ -187,7 +232,10 @@ impl ReadyAppState {
         }
         let worker = auto.task.take().expect("finished worker");
         ctx.request_repaint();
-        let Ok(completion) = worker.handle.join() else {
+        let Ok((completion, timing)) = worker.handle.join() else {
+            if let Some(trace) = &mut auto.trace {
+                trace.worker_failed(true);
+            }
             if auto.session.pending() != Some(worker.attempt.run_id()) {
                 eprintln!("[radishflow-studio] detached PR76 task panicked");
             }
@@ -197,11 +245,20 @@ impl ReadyAppState {
             );
             return;
         };
-        match auto.session.collect(
+        if let (Some(trace), Some(times)) = (&mut auto.trace, timing) {
+            trace.joined(worker.verifying, times);
+        }
+        let result = auto.session.collect(
             &self.platform_host.modeling_inputs().workspace,
             self.pr76_basis.binding().as_ref(),
             completion,
-        ) {
+        );
+        if !matches!(result, Ok(Some(_)))
+            && let Some(trace) = &mut auto.trace
+        {
+            trace.collected(&auto.session, &worker.attempt, result.is_err());
+        }
+        match result {
             Ok(Some(job)) => auto.spawn(job, Some(worker.cancel_scope), |_| {}),
             Ok(None) => {}
             Err(reason) => self

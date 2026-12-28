@@ -51,7 +51,7 @@ maintenance: living
 
 ### 下一步
 
-- [ ] **工作台 03。** 按[同机 release 采样清单](../architecture/studio-workbench-03-comparison.md#接下来的事项)先校准 egui 的计时和呈现帧，再核对 Tauri 2 的 IPC 与进程归属。配对测响应、平移缩放、取消回收和内存，保留 egui。回流编辑另列。
+- [ ] **工作台 03。** [egui 最小采样](../architecture/studio-workbench-03-comparison.md#egui-最小采样)已过离屏回归。同机 release 先校准计时、呈现帧、内存和采样开销，再核对 Tauri 2 的 IPC 与进程归属。配对测响应、平移缩放、取消回收和内存，保留 egui。回流编辑另列。
 - [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。

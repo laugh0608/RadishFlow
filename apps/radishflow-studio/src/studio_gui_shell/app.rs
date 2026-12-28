@@ -550,7 +550,7 @@ impl ReadyAppState {
     }
 
     pub(super) fn update(&mut self, ctx: &egui::Context) {
-        let before = self.pr76_reading_state();
+        let before = self.begin_pr76_pass(ctx);
         let workspace = egui::Id::new("studio-workspace");
         ctx.accesskit_node_builder(workspace, |node| {
             node.set_role(egui::accesskit::Role::GenericContainer)

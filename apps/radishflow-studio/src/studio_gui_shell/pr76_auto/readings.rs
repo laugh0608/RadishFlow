@@ -35,6 +35,19 @@ impl Controller {
 }
 
 impl ReadyAppState {
+    pub(in crate::studio_gui_shell) fn begin_pr76_pass(
+        &mut self,
+        ctx: &egui::Context,
+    ) -> ReadingState {
+        if self.pr76_auto.trace.is_some() {
+            let editing = self.is_pr76_authoring();
+            if let Some(trace) = &mut self.pr76_auto.trace {
+                trace.begin_pass(ctx, editing);
+            }
+        }
+        self.pr76_reading_state()
+    }
+
     // A detail editor can commit after the toolbar, inspector and bottom panel
     // have painted. Run the normal reconciliation before deciding to repaint.
     pub(in crate::studio_gui_shell) fn finish_pr76_pass(
@@ -46,6 +59,13 @@ impl ReadyAppState {
         if before != ReadingState::Unavailable && before != self.pr76_reading_state() {
             ctx.request_discard("PR76 result or applied input caption changed during editing");
             ctx.request_repaint();
+        }
+        if self.pr76_auto.trace.is_some()
+            && self.is_pr76_authoring()
+            && !ctx.will_discard()
+            && let Some(trace) = &mut self.pr76_auto.trace
+        {
+            trace.output();
         }
     }
 

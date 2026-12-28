@@ -213,8 +213,11 @@ impl ReadyAppState {
     pub(in crate::studio_gui_shell) fn render_pr76_run_summary(&mut self, ui: &mut egui::Ui) {
         self.render_pr76_controls(ui);
         let flow = &self.platform_host.document().flowsheet;
+        let mut pair_visible = false;
         ui.horizontal_wrapped(|ui| {
             for unit in flow.units.values().filter(|u| u.kind == "flash_drum") {
+                let mut vapor = false;
+                let mut liquid = false;
                 for port in &unit.ports {
                     let label = match port.name.as_str() {
                         "vapor" => tr(self.locale, "气相", "Vapor"),
@@ -224,11 +227,29 @@ impl ReadyAppState {
                     if let Some(id) = &port.stream_id
                         && flow.streams.contains_key(id)
                     {
-                        ui.label(format!("{label} · {id}  {}", self.pr76_flow_text(id)));
+                        let response =
+                            ui.label(format!("{label} · {id}  {}", self.pr76_flow_text(id)));
+                        if self.pr76_auto.trace.is_some()
+                            && unit.id.as_str() == "u-flash"
+                            && ui.is_rect_visible(response.rect)
+                            && ui.clip_rect().contains_rect(response.rect)
+                            && self.pr76_auto.stream(id).is_some()
+                                == self.pr76_auto.session.state().result_id.is_some()
+                        {
+                            match (port.name.as_str(), id.as_str()) {
+                                ("vapor", "s-vap") => vapor = true,
+                                ("liquid", "s-liq") => liquid = true,
+                                _ => {}
+                            }
+                        }
                     }
                 }
+                pair_visible |= vapor && liquid;
             }
         });
+        if pair_visible && let Some(trace) = &mut self.pr76_auto.trace {
+            trace.summary(self.pr76_auto.session.state().result_id);
+        }
     }
 
     pub(in crate::studio_gui_shell) fn render_pr76_results(&mut self, ui: &mut egui::Ui) {

@@ -619,5 +619,6 @@ mod cards;
 mod interaction;
 mod readings;
 mod replay;
+mod sampling;
 mod table;
 mod unit_results;

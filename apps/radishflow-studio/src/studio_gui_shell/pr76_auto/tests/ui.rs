@@ -374,3 +374,4 @@ fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
 mod cancellation;
 mod readings;
 mod repair;
+mod sampling;

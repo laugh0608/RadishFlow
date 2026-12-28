@@ -250,7 +250,10 @@ impl ReadyAppState {
                         .apply_pr76_draft(session, access, binding.as_ref(), request)
                 });
                 match result {
-                    Ok(_) => {
+                    Ok(changed) => {
+                        if changed && let Some(trace) = &mut self.pr76_auto.trace {
+                            trace.applied();
+                        }
                         self.pr76_specs.errors.remove(id);
                         self.project_open.notice = Some(ProjectOpenNotice {
                             level: ProjectOpenNoticeLevel::Info,

@@ -133,7 +133,7 @@ impl ReadyAppState {
             .task
             .as_ref()
             .map(|worker| worker.cancel_scope);
-        let clicked = ui
+        let response = ui
             .allocate_ui_with_layout(egui::vec2(width, 0.0), layout, |ui| {
                 ui.push_id(("pr76-primary", action, attempt), |ui| {
                     ui.add_enabled(
@@ -141,19 +141,31 @@ impl ReadyAppState {
                         egui::Button::new(egui::RichText::new(label).strong())
                             .wrap_mode(egui::TextWrapMode::Extend),
                     )
-                    .clicked()
                 })
                 .inner
             })
             .inner;
-        if !clicked || !enabled {
+        if let Some(trace) = &mut self.pr76_auto.trace
+            && ui.is_rect_visible(response.rect)
+            && ui.clip_rect().contains_rect(response.rect)
+        {
+            trace.controls(
+                action == Primary::Cancelling,
+                action == Primary::Resume && response.enabled(),
+            );
+        }
+        if !response.clicked() || !enabled {
             return;
         }
         Self::consume_link_activation(ui);
         match action {
             Primary::Cancel => {
                 if let Some(worker) = &self.pr76_auto.task {
+                    if let Some(trace) = &mut self.pr76_auto.trace {
+                        trace.cancel_requested();
+                    }
                     self.pr76_auto.session.cancel(worker.attempt.run_id());
+                    self.pr76_auto.observe_session();
                 }
             }
             Primary::Resume => self.resume_pr76(),

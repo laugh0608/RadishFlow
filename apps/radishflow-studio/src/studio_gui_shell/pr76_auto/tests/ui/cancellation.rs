@@ -31,9 +31,36 @@ fn running_button(s: &mut Session) -> NodeId {
 
 #[test]
 fn cancel_during_the_solve_drains_before_resuming_only_the_latest_plan() {
+    cancel_mid_solve(&mut Session::new(true));
+}
+
+#[test]
+fn sampled_mid_solve_revocation_precedes_worker_completion_and_skips_verify() {
+    let mut s = sampling::traced();
+    cancel_mid_solve(&mut s);
+    let rows = sampling::records(&mut s);
+    let cancelled: Vec<_> = rows.iter().filter(|row| row["run"] == 2).collect();
+    assert_eq!(
+        cancelled
+            .iter()
+            .map(|r| r["event"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        [
+            "dispatch",
+            "cancel_requested",
+            "revoked",
+            "joined",
+            "rejected"
+        ]
+    );
+    assert_eq!(cancelled[3]["phase"], "solve");
+    assert!(cancelled[3]["start_ns"].as_u64().unwrap() <= cancelled[2]["ns"].as_u64().unwrap());
+    assert!(cancelled[2]["ns"].as_u64().unwrap() <= cancelled[3]["end_ns"].as_u64().unwrap());
+}
+
+fn cancel_mid_solve(s: &mut Session) {
     use radishflow_studio::WorkspaceSolveProgress;
     use std::sync::mpsc;
-    let mut s = Session::new(true);
     s.settle();
     s.verify(35_000.);
     let binding = s.app.pr76_basis.binding().unwrap();
@@ -64,11 +91,11 @@ fn cancel_during_the_solve_drains_before_resuming_only_the_latest_plan() {
         s.app.pr76_auto.session.pending(),
         Some(worker.attempt.run_id())
     );
-    readings::check_empty(&mut s, "正在计算");
+    readings::check_empty(s, "正在计算");
     s.click("取消");
     assert!(s.app.pr76_auto.session.pending().is_none());
     assert!(flag.is_cancelled());
-    readings::check_empty(&mut s, "正在取消");
+    readings::check_empty(s, "正在取消");
     for duty in [30_000., 40_000.] {
         s.heat(duty);
         let waiting = s.frame(vec![]);
@@ -93,7 +120,7 @@ fn cancel_during_the_solve_drains_before_resuming_only_the_latest_plan() {
     assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     assert_eq!(s.app.platform_host.document().revision, revision);
     assert_eq!(s.app.pr76_basis.binding(), Some(binding));
-    readings::check_empty(&mut s, "已暂停");
+    readings::check_empty(s, "已暂停");
     s.click("恢复自动");
     s.settle();
     s.verify(40_000.);

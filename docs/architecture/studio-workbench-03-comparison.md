@@ -1,12 +1,12 @@
 ---
 maintenance: living
 status: partial
-statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆盖合成工程，五对保存件复算一致，性能未测。
+statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 采样已过离屏回归，实际呈现与双端性能待测。
 ---
 
 # 工作台 03 第三批 · egui 与 Tauri 2 同工程对照
 
-更新时间：2026-12-27
+更新时间：2026-12-28
 
 工程师在 E-101 改完负荷，能否确认 S-04 的变化属于本次计算，并在失败、取消或重开后继续工作？Studio 开发与评审先用这条路径比较两个客户端。
 
@@ -227,6 +227,21 @@ statusNote: 2C 已在 macOS 补验原生拖动与滚轮。双端七步对照覆�
 ## 采样与候选预算
 
 评审后区分正确性要求、体验目标和资源调查基准，**尚无原生双端性能实测，不设为 CI 门禁**。先在 egui 校准可重复性，锁定条件后再测另一端。若条件或预算调整，保留原记录、说明原因并重测双方。
+
+### egui 最小采样
+
+2026-12-28 在 [egui 宿主](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/sampling.rs)接入可选采样。默认关闭。实窗获准后，仅对该进程设置 `RADISHFLOW_PR76_TRACE` 为独立临时目录下尚不存在的绝对文件路径，工程副本、偏好和物性包记录另行隔离。路径无效或文件已存在时报告错误并关闭采样。不开启时不建文件。CLI、Tauri 和求解器不接入此开关。
+
+记录使用同一单调时钟，`ns` 从采样初始化起算。内存最多保留 32 768 条，正常退出时写入 JSON Lines，不保存输入原文、工程路径和物性数值。缺少末行 `end`、记录数与 `records` 不符、`dropped` 非零或 `in_flight` 为真时，标记该轮不完整并保留原因。
+
+| 事件 | 如何核对 |
+| --- | --- |
+| `input`、`applied` | `batch` 标记输入批次，`pass` 为该批内的绘制遍次。输入标志只表示收到对应事件。原生起点取宿主收到批次的时刻，离屏回退到首遍开始，见 `native_hook`。`applied` 只记改变正式输入的规格提交 |
+| `dispatch`、`joined` | `run` 是按本次窗口内的 `FlowRunId` 分配的序号。`solve` 和 `verify` 共用一次运行。分别取 `joined` 的 `start_ns`、`end_ns` 计算任务耗时，包含各自的包读取。回收等待取 `ns − end_ns`。启动失败和线程异常单列 |
+| `accepted`、`invalidated`、`output` | 以接收后的 `ResultId` 核对[底部摘要](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)绘制所用结果。每批仅保留最终遍的输出。两股完整占位为 `placeholders`，两股读数为 `readings` 并附所属 `run`。缺项或裁剪为 `unobserved`，不能据此认定旧值已撤下 |
+| 取消与失败 | 对照 `cancel_requested`、`revoked`、`joined`、`rejected`、`resumed`。当前任务失败记 `failed`。输出的 `primary` 只记录主按钮的取消中和恢复启用状态，未观测为 `null`。任务结束不代表捕获了求解器停止检查点 |
+
+[离屏复跑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/sampling.rs)在 1280 × 800 下对照无障碍树和最终绘制文字。35 → 40 kW 回车所在批次只保留一份输出，旧值撤下。接收新结果后，后续输出才同时出现两股新读数。[两阶段取消和重开](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/sampling.rs)及[求解中撤权](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/cancellation.rs)验证迟到回执不能发布，恢复只算最新输入。以上均未测屏幕呈现、自然取消时延、进程内存或采样开销。
 
 ### 接下来的事项
 
