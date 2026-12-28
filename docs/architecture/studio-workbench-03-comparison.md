@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 采样已过离屏回归，实际呈现与双端性能待测。
+statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 已在 macOS 校准读数呈现，开销归因和双端性能待测。
 ---
 
 # 工作台 03 第三批 · egui 与 Tauri 2 同工程对照
@@ -241,11 +241,12 @@ statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 
 | `accepted`、`invalidated`、`output` | 以接收后的 `ResultId` 核对[底部摘要](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/panel.rs)绘制所用结果。每批仅保留最终遍的输出。两股完整占位为 `placeholders`，两股读数为 `readings` 并附所属 `run`。缺项或裁剪为 `unobserved`，不能据此认定旧值已撤下 |
 | 取消与失败 | 对照 `cancel_requested`、`revoked`、`joined`、`rejected`、`resumed`。当前任务失败记 `failed`。输出的 `primary` 只记录主按钮的取消中和恢复启用状态，未观测为 `null`。任务结束不代表捕获了求解器停止检查点 |
 
-[离屏复跑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/sampling.rs)在 1280 × 800 下对照无障碍树和最终绘制文字。35 → 40 kW 回车所在批次只保留一份输出，旧值撤下。接收新结果后，后续输出才同时出现两股新读数。[两阶段取消和重开](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/sampling.rs)及[求解中撤权](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/cancellation.rs)验证迟到回执不能发布，恢复只算最新输入。以上均未测屏幕呈现、自然取消时延、进程内存或采样开销。
+[离屏复跑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/sampling.rs)在 1280 × 800 下对照无障碍树和最终绘制文字。35 → 40 kW 回车所在批次只保留一份输出，旧值撤下。接收新结果后，后续输出才同时出现两股新读数。[两阶段取消和重开](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/sampling.rs)及[求解中撤权](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/cancellation.rs)验证迟到回执不能发布，恢复只算最新输入。离屏回归不提供屏幕呈现时间。
 
 ### 接下来的事项
 
-- [ ] **先校准 egui。** 在同一台 Mac 上使用 release 构建，固定主工程、内容区、缩放和刷新率。保留一份能把输入、撤值、结果首帧与运行身份对应起来的记录，核对单调时钟、实际呈现帧和进程内存的采集范围。复跑同一动作，记录采集工具本身的开销。只取得重绘请求时，帧间隔记为未测。
+- [x] **egui 首轮校准。** [macOS release 实窗](../devlogs/2026-12/2026-W53.md#2026-12-28-egui-实窗校准)已核对输入、旧值撤下、首绘、WindowServer 首次呈现与进程内存。两组各 3 次预热、5 次热操作，另验自然取消和恢复。8 份保存件复算一致。
+- [ ] **复核采样开销。** 首轮先关后开且使用可变刷新。固定显示条件，交替开关复测同一动作，分别量化宿主采样与窗口观察工具的影响。仅有重绘请求时帧间隔记未测。
 - [ ] **再校准 Tauri 2。** 用普通 release 构建，不启用 `native-smoke`。核对宿主、WebView 内容与 GPU 进程归属。把两个宿主命令的调用与 Channel 回执按方向计数，用视图、请求和运行身份关联异步结果，不能用 15 项业务动作的种类数代替消息条数。隐藏旧值、响应输入和计算完成分别计时。
 - [ ] **最后做配对采样。** 条件一致后，按[采集条件](#场景和采集条件)交替测量交互响应、平移缩放帧间隔、自然取消与回收、IPC 和内存。交付逐轮记录、配对差异、失败及缺测原因。保存件仍用 CLI v17 核对。保留 egui，扩展场景与迁移另审。
 
