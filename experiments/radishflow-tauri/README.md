@@ -1,8 +1,8 @@
 # RadishFlow · Tauri 2 macOS 单窗口原型
 
-[工作台 03 接入评审](../../docs/architecture/studio-workbench-03-comparison.md#tauri-2-接入评审)将 Tauri 2 列为候选客户端。本实验只用 PR76 合成样例与 egui 对照。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)持有工程、规格、任务和保存权限。保留现有 Studio 与 CLI 入口。
+Tauri 2 是[后续桌面客户端的优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。本原型仍限 macOS 单窗口与 PR76 合成样例。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)持有工程、规格、任务和保存权限。保留现有 Studio 与 CLI 入口。
 
-[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。双端性能和扩展场景待验。获准转正后将客户端移入 `apps/`，同步构建、验证与发布流程。若停止评估，保留对照记录并移除原型及独立构建入口。
+[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。继续在 `experiments/` 验证工作流。正式迁移与发布另审。
 
 ## 构建边界
 

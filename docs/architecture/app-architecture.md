@@ -4,9 +4,9 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-27
+更新时间：2026-12-28
 
-> 现行桌面保留 `egui`。[Tauri 2 对照原型](studio-workbench-03-comparison.md#2c-双端七步对照)独立构建。见[状态归属](app-session-ownership.md)和[当前状态](../status/current.md)。
+> 现行桌面为 egui。[Tauri 2](studio-ui-topic-plan.md#桌面设计与原型顺序)为优先候选，独立构建。见[状态归属](app-session-ownership.md)与[当前状态](../status/current.md)。
 
 ## 当前目标
 

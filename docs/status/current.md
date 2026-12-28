@@ -31,7 +31,7 @@ maintenance: living
 
 ### 当前优先级
 
-1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。保留 egui 实窗基线，在 `experiments/` 做 Tauri 2 同工程对照。D3 待审不阻塞桌面。影响正确性和结果归属的缺陷及时处理。
+1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。Tauri 2 是后续桌面客户端的优先候选，保留 egui 入口与回退能力。D3 待审不阻塞桌面。影响正确性和结果归属的缺陷及时处理。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 [QS0—QS4](../topics/flowsheet-modeling-and-solve.md) 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
@@ -51,7 +51,7 @@ maintenance: living
 
 ### 下一步
 
-- [ ] **工作台 03。** egui 固定 60 Hz 已测 30 对，[Tauri 2 采样](../architecture/studio-workbench-03-comparison.md#接下来的事项)已通过离屏回归。下一步获准后校准 Tauri 2 release 实窗 IPC、读数呈现与进程归属，再同机配对。保留 egui，回流编辑另列。
+- [ ] **工作台 03。** [本阶段性能对比结束](../architecture/studio-workbench-03-comparison.md#接下来的事项)，保留两端采样工具。转向功能补齐，建议先审计 [Tauri 2 保存副本重开](../architecture/studio-ui-topic-plan.md#接下来的事项)。迁移、回流编辑另审。
 - [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。

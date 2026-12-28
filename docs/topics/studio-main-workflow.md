@@ -4,7 +4,7 @@ maintenance: living
 
 # Studio 主工作台与空白项目建模主路径
 
-更新时间：2026-12-27
+更新时间：2026-12-28
 
 > 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
 
@@ -16,7 +16,7 @@ maintenance: living
 
 ## 专题目标
 
-- 普通空白项目不再围绕某个 demo case 或 UI 小补丁推进，而是以用户可复现的完整建模路径为验收对象。
+- 普通空白项目以用户可复现的完整建模路径为验收对象。
 - 用户可以从 Home 新建项目，进入 `物性`，选择内置 package 和项目组分，再进入 `流程图` 放置单元、补齐输入、运行、审阅结果、保存、重开和 rerun。
 - 本专题把 Studio UI 实现从“第 N 刀”改为主路径能力切片；局部 UI 调整只有影响主路径判断时才进入。
 
@@ -130,7 +130,7 @@ Studio 已接通 N1 的当前问题、定位和推荐。流程、设备和 QS0 �
 
 ## 基础功能完善切片
 
-[2026 年 10 月链路审计](../architecture/overview.md#工程基础链路审计2026-10-23)和 [AF0—AF6](../radishflow-mvp-roadmap.md#基础架构优先的实施切片)记录当时基础依赖。AF1 未定因，仍按[现场证据](project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪。现行 egui 入口保留演示模型身份。PR76 已接通内核、CLI v17 与 egui 只读复算，支持无回路建图、本机选包、组分配置和保存重开。[软件主线](../radishflow-mvp-roadmap.md#软件主线的开发顺序)用合成工程先做桌面对照，D3 并行准备公开基础库。普通编辑和保存不以 C2-A 为前置，不放行 C2-B / C3。
+[2026 年 10 月链路审计](../architecture/overview.md#工程基础链路审计2026-10-23)和 [AF0—AF6](../radishflow-mvp-roadmap.md#基础架构优先的实施切片)记录当时基础依赖。AF1 未定因，仍按[现场证据](project-lifecycle-storage.md#af1-接下来事项2026-10-23)独立跟踪。现行 egui 入口保留演示模型身份。PR76 已接通内核、CLI v17 与 egui 只读复算，支持无回路建图、本机选包、组分配置和保存重开。[软件主线](../radishflow-mvp-roadmap.md#软件主线的开发顺序)补齐桌面功能，D3 并行准备公开基础库。普通编辑和保存不以 C2-A 为前置，不放行 C2-B / C3。
 
 2026-09-13 起，基础功能闭环为近期主线。原 MVP 的受控路径仍作为回归基线，阶段收口不再解释为只允许修 blocker。长期子系统边界见 [模拟平台规划](../architecture/simulation-platform.md)。新增动作需明确对象身份、变量描述、命令事务和失败语义，为变量浏览树、COM 自动化与操作录制复用；这些目标不要求 B1 先实现完整脚本系统。
 
@@ -162,7 +162,7 @@ B0 收口：受控 Feed–Flash 创建、参数提交、连接、目标端断开
 
 [只读会话测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)已在无窗口条件下对照 CLI v17 的无回路与回流计算，覆盖换包、取消与旧回执失效。[egui 离屏测试](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/tests.rs)已覆盖只读页按键、选包、求解、取消与诊断。[macOS 实窗自动化](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验证原生选包、错误载荷恢复、回流计算中取消和同一工程重开。Windows / Linux 实窗待验。
 
-[双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)的五对保存件已对照 CLI v17。
+[双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件经 CLI v17 复算一致。
 
 #### 用随附工程只读复算
 
@@ -229,7 +229,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
 - [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
-- [ ] [第三批](../architecture/studio-ui-topic-plan.md#接下来的事项)待测性能。
+- [ ] [评审 Tauri 2 保存副本重开](../architecture/studio-ui-topic-plan.md#接下来的事项)。
 
 #### 完整工作流验收范围
 

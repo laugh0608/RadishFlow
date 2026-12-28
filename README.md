@@ -58,7 +58,7 @@ pwsh ./scripts/check-text-files.ps1
 ## 仓库结构
 
 - `apps/radishflow-studio/` 提供 Rust 桌面应用与纯 CLI
-- [Tauri 2 原型](experiments/radishflow-tauri/README.md)独立构建，仅用于工作台对照
+- [Tauri 2 原型](experiments/radishflow-tauri/README.md)独立构建，是后续桌面客户端的优先候选。现行 Studio 保留 egui
 - `crates/` 包含 Rust 核心、无界面应用层、UI、求解与 FFI
 - `adapters/dotnet-capeopen/`: `.NET 10` CAPE-OPEN / COM 适配层
 - `docs/`: 架构、MVP、边界、周志与迁移文档
