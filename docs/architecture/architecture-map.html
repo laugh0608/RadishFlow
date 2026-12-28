@@ -95,7 +95,7 @@ noscript {display:block;padding:20px}
 </style>
 </head>
 <body>
-<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-27</small></header>
+<header><div class="brand"><span class="logo" aria-hidden="true"></span>RadishFlow</div><small>架构快照 · 2026-12-28</small></header>
 <main>
 <div class="intro"><div><h1>架构与进度图</h1><p>工作台 03 已在 macOS 上用同一四组分工程对照 egui 和 Tauri 2。两端各五份保存件经 CLI v17 复算一致，取消顺序由受控测试核对。下一步保留 egui，先校准同机 release 采样，再比较交互、画布、取消、IPC 和内存。DS0 待评审，D3 并行。</p></div><nav class="refs" aria-label="关联文档"><a href="../status/current.md">当前开发顺位 ↗</a><a href="../radishflow-mvp-roadmap.md#软件主线的开发顺序">开发路线图 ↗</a><a href="commercial-boundary.md#基础真实物性库与私有扩展">公私边界方案 ↗</a></nav></div>
 <nav class="routes" aria-label="开发顺序与交付范围">
@@ -122,6 +122,7 @@ noscript {display:block;padding:20px}
 <noscript>交互图需要启用浏览器 JavaScript。可从架构总览与当前状态文档查看相同依据。</noscript>
 </main>
 <footer><details><summary>状态口径与维护方式</summary><p>树枝表示模块归属。上下游列出主要数据、服务或阶段前提。已接通表示实现存在；阶段已验限节点注明的模型、平台及案例；部分交付覆盖多个成熟度不同的子项。研究中、待补证、待评审、占位和规划分别表示方法研究、证据缺口、尚待决策、仅有骨架和远期方向。</p>
+<p><strong>12 月 28 日 · 工程审阅规划</strong>　<a href="../topics/engineering/calculation-evidence.md#按用途判断计算成熟度">计算成熟度</a> · <a href="../topics/engineering/calculation-evidence.md#用四组分回流做变更对照">四组分回流与假设复核</a> · <a href="../topics/engineering/calculation-evidence.md#由非原作者跨机复现">跨机复现</a> · <a href="open-source-references.md#cheme-as-code">参考来源</a></p>
 <p><strong>12 月 27 日 · 日终</strong>　<a href="../devlogs/2026-12/2026-W52.md#2026-12-27-日终复核">提交与验证</a> · <a href="studio-workbench-03-comparison.md#接下来的事项">双端性能采样清单</a> · <a href="../development/toolchain-and-validation.md#目录结构门禁">目录结构门禁</a> · <a href="../capeopen/boundary.md#历史参考工程与校准源码">互操作校准依据</a></p>
 <p><strong>12 月 27 日 · 工作台 03</strong>　<a href="studio-pr76-editing.md#失败保存件与-cli-v17-复算">299 K 失败与修复</a> · <a href="studio-workbench-03-comparison.md#同工程操作表">同工程操作表</a> · <a href="studio-workbench-03-comparison.md#2c-双端七步对照">2C 双端七步对照</a> · <a href="studio-workbench-03-comparison.md#最小原型实施范围">最小原型范围</a> · <a href="studio-workbench-03-comparison.md#tauri-2-接入评审">原型接入评审</a> · <a href="studio-workbench-03-comparison.md#2b-单窗口接入">2B 单窗口</a> · <a href="studio-workbench-03-comparison.md#2c-规格编辑">2C 规格编辑</a> · <a href="studio-workbench-03-comparison.md#2c-流股表与回图">2C 流股表与回图</a> · <a href="studio-workbench-03-comparison.md#2c-任务取消与迟到回执">2C 任务取消与迟到回执</a> · <a href="studio-workbench-03-comparison.md#2c-流程图视口与中文组字">2C 流程图视口与中文组字</a> · <a href="studio-workbench-03-comparison.md#2a-无窗口实现">2A 无窗口实现</a> · <a href="studio-pr76-editing.md#共享编辑会话">共享编辑会话</a> · <a href="studio-workbench-03-comparison.md#规格草稿与提交保护">规格草稿与提交保护</a> · <a href="studio-workbench-03-comparison.md#职责审计">客户端职责</a> · <a href="studio-workbench-03-comparison.md#采样与候选预算">采样与候选预算</a></p>
 <p><strong>12 月 27 日 · 求解与工况规划</strong>　<a href="../topics/modeling/solver-evaluation.md">策略协同与性能评估</a> · <a href="../topics/engineering/flowsheet-studies.md#并行搜索与进度调整">并行搜索对照</a> · <a href="../topics/engineering-advisor.md#把条件变化写成可审阅的试算">来料变化与试算</a> · <a href="open-source-references.md#元求解器并行搜索与异构计算">三篇文章与原始依据</a></p>
@@ -208,6 +209,9 @@ noscript {display:block;padding:20px}
   {"id": "result", "parent": "run", "title": "结果快照与资格", "status": "已接通", "stage": "AF5", "note": "通用快照仅 Current 提供正式数值。Stale 保留可用来源，Failed 提供本次诊断和来源，Missing 表示无结果。输入与计划交错撤销已对照 Studio 和 CLI v4。复制、导出和导航须重新验证来源与发布身份。PR76 编辑区单独核对会话、正式输入、计划代次与物性包绑定，变化后撤下旧读数，按当前拓扑留行。只有本次成功回执可恢复读数。设备端口与样例关注的气液出口分列。macOS 实窗已验从底表或展开页回图，直接或经详情返回原表，恢复选行、焦点和滚动位置。失效后清除选行，重算不恢复旧返回入口。", "source": "reference/solve-snapshot-results.md", "upstream": ["task", "origin", "rfapp"]},
   {"id": "export", "parent": "result", "title": "结果导出与复核", "status": "阶段已验", "stage": "AF5 / macOS", "note": "流程快照提供 TXT，单次显热回流另有固定 SI 的 Q2 工程表，独立设备表支持 CSV／JSON。macOS 已验覆盖、失败重试与路径保护。选路和写入均保护当前工程和布局文件，流程结果仅允许输出 Current，优先提示阻止输出的计划草稿，区分缺少结果、结果过期与求解失败。上次复制和上次导出显示当时的快照 ID。双进料回看 #3 与重选 #10 时，导出的序号 8 快照逐字节一致。另验同路径重开后复算前禁用输出，复算及异路径往返后原件四份 TXT 一致。带组成草稿重开另验基准、带草稿、读取失败及重开复算四份 TXT 一致。macOS 已验流程 TXT 和 V-202 工况 JSON 等待覆盖时按 Cmd+Q 或关闭窗口均保留弹窗。设备 JSON 取消后保留目标原字节，显式覆盖后读回当前工况与修改值，关闭工程仍提示保存。两类弹窗的后台辅助功能点击隔离已通过离屏回归。", "source": "guides/review-solve-results.md", "upstream": ["result", "recycle", "enthalpy"]},
   {"id": "report", "parent": "result", "title": "工程报告与案例比较", "status": "部分交付", "stage": "Q2 首表已交付 / Q3、G3 待评审 / P7 规划", "note": "显热回流运行页可核对新鲜进料与外送产品的逐组分收支、各单元物料衡算，以及整图与单元的焓流、热负荷和能量残差。同次 SI 工程表列出整图及单元的组分进出量、差额和 Feed 供给，同时保留流股端口、能量衡算及撕裂复核。完整报告、能源与经济分析和跨方案差异仍在规划中。", "source": "topics/results-review-diagnostics.md", "upstream": ["basis", "export"]},
+  {"id": "maturity", "parent": "result", "title": "按用途判断计算成熟度", "status": "规划", "stage": "Q1 / 未排期", "note": "按工况和输出量说明来源能否追溯、衡算是否闭合、能否预测及可支持哪项工程判断。列出未查约束和证据缺口。结果时效、跨机复现和专业审批分别记录。", "source": "topics/engineering/calculation-evidence.md#按用途判断计算成熟度", "upstream": ["result", "diag", "assumptions", "test"]},
+  {"id": "assumptions", "parent": "result", "title": "物性依据与模型假设", "status": "规划", "stage": "Q1 / G3 · 未排期", "note": "按运行查参数来源、热容温区、EOS 声明与实验覆盖。四组分回流改变进料量和组成后，即使重新收敛，也要复核原工况指定的 60% 回流比例及受影响的校核。", "source": "topics/engineering/calculation-evidence.md#复核物性依据与模型假设", "upstream": ["basis", "origin", "binary", "catalog"]},
+  {"id": "reproduce", "parent": "report", "title": "非原作者跨机复现", "status": "规划", "stage": "Q3 / 未排期", "note": "由另一位工程师在另一台机器离线复跑 CLI v17 四组分合成工程。分别核对工程摘要、包指纹、诊断及 SI 数值偏差，记录缺项和人工干预。同环境另比确定性派生件。尚未跨机验收。", "source": "topics/engineering/calculation-evidence.md#由非原作者跨机复现", "upstream": ["cli", "origin", "storage", "test"]},
   {"id": "prop", "parent": "core", "title": "组分、数据与物性包", "status": "部分交付", "stage": "AF2b / MC2 / P3", "note": "按稳定 ID 选组分和物性包，分开核对实现、参数来源、能力及适用域。D3 公开基础库与后续私有扩展共用可核对的包身份和诊断。", "source": "topics/property-basis-and-components.md", "upstream": []},
   {"id": "comp", "parent": "prop", "title": "组分目录与选用", "status": "阶段已验", "stage": "P1 / macOS", "note": "内置二元示例支持查询、项目选择、引用保护与逐股进料核对。该示例首个组分分数为 1，新增项为 0。PR76 编辑按 ID 保留已有值，新增行留空，进料需整组应用。无回路序贯计划显式选包后才按清单检查进料。清单差异允许继续运行，执行时仍按实际物性系统核对。只有工程尚缺的组分才提示去物性页选择。显式零分数算作已提供，且受工程引用保护。两股分别缺甲烷和乙烷时，逐股补零或撤销会刷新差异股数。先为 A 补甲烷 0 后，只剩 B 缺乙烷。", "source": "topics/property/component-catalog-and-selection.md", "upstream": ["model"]},
   {"id": "pure", "parent": "comp", "title": "纯组分记录", "status": "已接通", "stage": "演示包", "note": "身份、名称与模型所需的 Antoine / 热容数据按组分描述，缺失项可识别。", "source": "topics/property-basis-and-components.md", "upstream": []},
@@ -430,6 +434,11 @@ function showDetails(node) {
   listRelations('下一级模块',children.get(node.id));
   if (node.id === root.id) listRelations('当前评审与补验',['pr76edit','pr76auto','pr76replay','pr76session','inverse','rfapp','cli','studio','publicpack','eos','c2','af1','i5','pme']);
   if (node.id === root.id) listRelations('长期决策支持 · 未排期',['advisor','bottleneck']);
+  if (node.id === root.id) listRelations('工程审阅 · 未排期',['maturity','assumptions','reproduce']);
+  if (node.id === 'report') listRelations('工程审阅 · 未排期',['maturity','assumptions']);
+  if (node.id === 'maturity') listRelations('独立复现与设备校核',['reproduce','hx','sizing']);
+  if (node.id === 'assumptions') listRelations('参数依据与分流设定',['methodview','d3evidence','split']);
+  if (node.id === 'reproduce') listRelations('另行核对的物理证据',['maturity','d3flow']);
   if (node.id === root.id) listRelations('求解与工况对照 · 未排期',['strategycompare','studysearch','hardwareeval','algorithmreview']);
   if (node.id === root.id) listRelations('物性与模型 · 未排期',['methodview','complexcolumn','reactormodel']);
   if (node.id === 'methodview' || node.id === 'formula') listRelations('对照与查证',['analysis','evidencequery','adviceproof']);

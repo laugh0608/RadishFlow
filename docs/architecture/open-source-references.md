@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-27
+更新时间：2026-12-28
 
 ## 文档目的
 
@@ -197,6 +197,8 @@ maintenance: living
 **许可按内容区分。** [核心工具](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/NOTICE)、[模板附带的技能与脚本](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/.claude/skills/NOTICE.md)以及[案例库代码](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/NOTICE)采用 `AGPL-3.0-or-later`，案例库的 LCI 安装器单列为 MIT。工艺数据与设计默认 CC BY 4.0，逐案例核对例外。[格式仓](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/NOTICE)的代码、生成的 JSON Schema 和 `overlays/` 采用 Apache-2.0，规范、符合性测试资料与示例采用 CC BY 4.0。第三方资料另核。
 
 本条仅借鉴架构、行为和测试组织，不复制源码、改写移植或导入数据。沿用现有 JSON、稳定身份、正式事务与结果资格，基础功能不依赖 Git、DEXPI、多文件容器或外部 Agent。[论文 v1](https://arxiv.org/html/2611.07947v1) 的工程验证限制见 [W46 初审](../devlogs/2026-11/2026-W46.md#2026-11-14两篇文章复核与工程变更规划吸收)与 [W51 复核](../devlogs/2026-12/2026-W51.md#2026-12-17-cheme-as-code-参考复核)。
+
+刘臻的笔记本在[《让流程模拟走出个人电脑》](https://mp.weixin.qq.com/s/3Cjj2tpgYuew2ttD-wUhYg)（2026-11-25）中用虚构的氨合成回路说明，沿用旧工况的指定转化率和放空比例，可能掩盖工程师想研究的变化。文中另述的扩产与再生成实验来自论文。这里取其审阅问题，用本仓四组分回流设计[计算成熟度、假设复核与跨机复现](../topics/engineering/calculation-evidence.md)场景。未复验论文实验，也不沿用其参数、误差限或装置结论。
 
 ### CAAF
 
