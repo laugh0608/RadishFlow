@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, current, send, subscribe } from './connection'
+import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
 import type { CloseChoice, FieldKey, Frame, Phase, Snapshot } from './protocol'
 import brand from './brand.svg'
@@ -86,6 +86,9 @@ function Departure({ snapshot }: { snapshot: Snapshot }) {
 function App() {
   const status = useSyncExternalStore(subscribe, current)
   const { frame, error, disconnected } = status
+  useLayoutEffect(() => {
+    if (!frame) observeCommit(null, null)
+  }, [frame])
   if (!frame) return <div className="connecting">
     <img src={brand} alt="" /> {error || '正在连接工作台…'}
     {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
@@ -99,6 +102,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const nav = reconcile(previous, frame)
   if (nav !== previous) setNav(nav)
   const { target, mode: table, focus } = nav
+  const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => observeCommit(frame, root.current), [frame, table])
   const device = target?.kind === 'device' ? target.device : null
   const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
   const streamId = target?.kind === 'stream' ? target.id : null
@@ -155,7 +160,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const phase = cancelling ? '正在取消 · 回收结束后可手动恢复'
     : c.phase !== 'idle' ? phases[c.phase]
     : result ? mode + ' · 已复核' : s.package.bound ? mode : '待绑定物性包'
-  return <div className="studio" data-view={frame.viewId} data-session={frame.sessionId}
+  return <div ref={root} className="studio" data-view={frame.viewId} data-session={frame.sessionId}
     data-phase={c.phase} data-result={result?.resultId} data-dirty={String(c.dirty)}>
     <header>
       <div className="brand"><img src={brand} alt="" />RadishFlow</div>

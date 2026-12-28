@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
 import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
+import { startTrace } from './sampling.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type Typing = { field: FieldKey, text: string, enter?: boolean }
@@ -19,6 +20,11 @@ let awaiting: Request | null = null
 let recovery: Frame | null = null
 let openOnArrival = true
 let deadline: number | undefined
+let trace: ReturnType<typeof startTrace>
+
+export function observeCommit(frame: Frame | null, root: HTMLElement | null) {
+  trace?.commit(frame, root)
+}
 
 export function subscribe(listener: () => void) {
   listeners.add(listener)
@@ -32,6 +38,8 @@ function publish(next: Status) {
 }
 
 function fail(error: unknown) {
+  trace?.superseded(status.typing)
+  trace?.disconnected()
   window.clearTimeout(deadline)
   publish({ frame: null, disconnected: true, error: String(error) })
 }
@@ -41,7 +49,7 @@ function expectReceipt() {
   deadline = window.setTimeout(() => fail('工作台未响应，请重新连接。'), 8000)
 }
 
-function dispatch(frame: Frame, action: Command, typing?: Typing) {
+function dispatch(frame: Frame, action: Command, typing?: Typing, input?: number) {
   const request: Request = {
     protocolVersion: PROTOCOL_VERSION, requestId: String(++serial),
     sessionId: frame.sessionId, viewId: frame.viewId, action,
@@ -49,7 +57,10 @@ function dispatch(frame: Frame, action: Command, typing?: Typing) {
   awaiting = request
   publish({ frame: recovery ? null : frame, pending: true, typing })
   expectReceipt()
-  void invoke('workbench_command', { request }).catch(error => {
+  const args = { request }
+  const sample = trace?.invoking(args, input)
+  void invoke('workbench_command', args).then(sample?.ok, error => {
+    sample?.error()
     // The subscription can acknowledge or replace this request before the
     // invoke promise settles. A late transport error has no newer authority.
     if (awaiting === request) fail(error)
@@ -61,7 +72,9 @@ export function send(action: Command) {
   const { frame } = status
   if (!frame || awaiting) return
   if (action.command === 'cancel_run' && action.payload.runId !== frame.snapshot.controls.runId) return
-  dispatch(frame, action)
+  const input = action.command === 'undo' || action.command === 'cancel_run' || action.command === 'resume_auto'
+    ? trace?.input(frame, action.command) : undefined
+  dispatch(frame, action, undefined, input)
 }
 
 function write(frame: Frame, typing: Typing) {
@@ -69,13 +82,14 @@ function write(frame: Frame, typing: Typing) {
   const draft = frame.snapshot.drafts.find(d => d.field === field)
   if (!draft?.canEdit || !frame.snapshot.controls.canEdit) return false
   if (draft.text !== text) {
-    dispatch(frame, { command: 'update_draft', payload: { field, draftId: draft.draftId, text } }, typing)
+    dispatch(frame, { command: 'update_draft', payload: { field, draftId: draft.draftId, text } },
+      typing, trace?.associated(typing))
     return true
   }
   if (typing.enter && field === 'heaterDuty' && draft.canDutyEnter && draft.submissionId) {
     dispatch(frame, {
       command: 'apply_draft', payload: { submissionId: draft.submissionId, intent: 'dutyEnter' },
-    })
+    }, undefined, trace?.associated(typing))
     return true
   }
   return false
@@ -86,28 +100,45 @@ function write(frame: Frame, typing: Typing) {
 export function edit(field: FieldKey, text: string, enter = false) {
   if (!status.frame) return
   const typing = { field, text, enter }
-  if (!awaiting) write(status.frame, typing)
-  else if (status.typing?.field === field) publish({ ...status, typing })
+  if (trace && enter && field === 'heaterDuty') {
+    const queued = awaiting ? status.typing?.field === field
+      : status.frame.snapshot.drafts.find(d => d.field === field)?.text !== text
+    trace.enter(status.frame, typing, queued)
+  }
+  if (!awaiting) {
+    if (!write(status.frame, typing)) trace?.superseded(typing)
+  } else if (status.typing?.field === field) {
+    trace?.superseded(status.typing)
+    publish({ ...status, typing })
+  } else trace?.superseded(typing)
 }
 
 // A new composition supersedes Enter even before its first input event.
 // Never replace the last confirmed text with an intermediate IME string.
 export function cancelPendingEnter(field: FieldKey) {
   const { typing } = status
-  if (typing?.field === field && typing.enter) publish({ ...status, typing: { ...typing, enter: false } })
+  if (typing?.field === field && typing.enter) {
+    trace?.superseded(typing)
+    publish({ ...status, typing: { ...typing, enter: false } })
+  }
 }
 
 function incoming(reply: Reply) {
-  if (status.disconnected) return
+  trace?.reply('arrival', reply)
+  if (status.disconnected) return trace?.reply('ignored', reply)
   const before = recovery ?? status.frame
-  if (recovery && (reply.requestId !== awaiting?.requestId || reply.viewId !== recovery.viewId)) return
+  if (recovery && (reply.requestId !== awaiting?.requestId || reply.viewId !== recovery.viewId)) {
+    return trace?.reply('ignored', reply)
+  }
   // Out-of-scope requests are rejected without consuming a view sequence.
   // They carry no snapshot and must never become the new baseline.
   if (before && !recovery && reply.protocolVersion === PROTOCOL_VERSION &&
       reply.sequence === 0 && reply.data === null && reply.outcome === 'rejected' &&
       reply.diagnostic?.code === 'studio.workbench.stale' && reply.requestId) {
     if (reply.viewId !== before.viewId || reply.sessionId !== before.sessionId ||
-        reply.requestId !== awaiting?.requestId) return
+        reply.requestId !== awaiting?.requestId) return trace?.reply('ignored', reply)
+    trace?.reply('rejected', reply)
+    trace?.superseded(status.typing)
     window.clearTimeout(deadline)
     awaiting = null
     publish({ frame: before, pending: false, error: '操作已过期，请核对当前状态。 · ' + reply.diagnostic.code })
@@ -119,15 +150,19 @@ function incoming(reply: Reply) {
     frame = receive(before, reply)
   } catch (error) {
     if (before && !recovery && reply.sequence > 0 && reply.protocolVersion === PROTOCOL_VERSION) {
+      trace?.reply('recovery', reply)
+      trace?.superseded(status.typing)
       recovery = before
       awaiting = null
       send({ command: 'get_snapshot' })
       return
     }
+    trace?.reply('rejected', reply)
     fail(reply.diagnostic?.message ?? error)
     return
   }
-  if (frame === before) return
+  if (frame === before) return trace?.reply('ignored', reply)
+  trace?.reply('adopted', reply, frame)
   const sent = awaiting
   let typing = status.typing
   if (!before || before.sessionId !== frame.sessionId || sent?.requestId === reply.requestId) {
@@ -139,6 +174,7 @@ function incoming(reply: Reply) {
       const draft = frame.snapshot.drafts.find(d => d.field === typing?.field)
       if (draft?.text === sent.action.payload.text && write(frame, typing)) return
     }
+    trace?.superseded(typing)
     typing = undefined
   }
   const error = reply.diagnostic
@@ -160,7 +196,13 @@ export function connect() {
     window.removeEventListener('rf-ready', attach)
     try {
       const replies = new Channel<Reply>(incoming)
-      void invoke('attach_workbench', { page, replies }).catch(fail)
+      trace = startTrace(page, replies.id, () => !!awaiting || !status.frame)
+      const args = { page, replies }
+      const sample = trace?.invoking(args)
+      void invoke('attach_workbench', args).then(sample?.ok, error => {
+        sample?.error()
+        fail(error)
+      })
     } catch (error) {
       fail(error)
     }

@@ -1,4 +1,4 @@
-use crate::{sample, session};
+use crate::{sample, sampling, session};
 use radishflow_studio::{
     pr76_edit_session::binding::Files,
     pr76_workbench::{Command, Picker, Reply, Request},
@@ -9,6 +9,7 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Sender},
     },
+    time::Instant,
 };
 use tauri::{
     Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -19,8 +20,8 @@ use tauri_plugin_dialog::DialogExt;
 
 pub enum Message {
     Loading,
-    Attach(u64, Channel<Reply>),
-    Request(Request),
+    Attach(u64, Channel<Reply>, Option<Instant>),
+    Request(Request, Option<Instant>),
     Picked(Picker, Result<Option<Files>, &'static str>),
     Close,
     #[cfg(all(feature = "native-smoke", debug_assertions))]
@@ -32,6 +33,7 @@ pub struct Host {
     pub page: AtomicU64,
     pub drained: AtomicBool,
     pub smoke: bool,
+    tracing: bool,
 }
 
 impl Host {
@@ -54,7 +56,11 @@ fn attach_workbench(
     if current == 0 || page != current.to_string() {
         return Err("页面已失效，请重新连接。");
     }
-    host.send(Message::Attach(current, replies))
+    host.send(Message::Attach(
+        current,
+        replies,
+        host.tracing.then(Instant::now),
+    ))
 }
 
 #[tauri::command]
@@ -62,7 +68,7 @@ fn workbench_command(host: State<'_, Host>, request: Request) -> Result<(), &'st
     if matches!(request.action, Command::AttachWorkbench) {
         return Err("请先建立工作台通道。");
     }
-    host.send(Message::Request(request))
+    host.send(Message::Request(request, host.tracing.then(Instant::now)))
 }
 
 pub fn choose(window: &WebviewWindow, dir: &Path, ticket: Picker) {
@@ -104,8 +110,13 @@ fn page_event(window: WebviewWindow, event: PageLoadEvent) -> tauri::Result<()> 
         }
         PageLoadEvent::Finished => {
             let page = host.page.load(Ordering::Acquire);
+            let trace = if host.tracing {
+                "window.__RF_TRACE__ = true;"
+            } else {
+                ""
+            };
             window.eval(format!(
-                "window.__RF_PAGE__ = '{page}'; window.dispatchEvent(new Event('rf-ready'))"
+                "{trace}window.__RF_PAGE__ = '{page}'; window.dispatchEvent(new Event('rf-ready'))"
             ))?;
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             if host.smoke {
@@ -171,7 +182,16 @@ pub fn run() {
     let smoke = cfg!(all(feature = "native-smoke", debug_assertions))
         && std::env::var("RADISHFLOW_NATIVE_SMOKE").as_deref() == Ok("1");
     let (tx, rx) = mpsc::channel();
+    let trace = sampling::Trace::configured(smoke);
+    let tracing = trace.is_some();
     let builder = tauri::Builder::default();
+    let builder = if tracing {
+        builder.channel_interceptor(|_, callback, index, body| {
+            sampling::observe_body(callback.0, index, body)
+        })
+    } else {
+        builder
+    };
     #[cfg(target_os = "macos")]
     let builder = install_quit(builder);
     let app = builder
@@ -180,6 +200,7 @@ pub fn run() {
             page: AtomicU64::new(0),
             drained: AtomicBool::new(false),
             smoke,
+            tracing,
         })
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
@@ -231,7 +252,7 @@ pub fn run() {
             let window = window.build()?;
             std::thread::Builder::new()
                 .name("pr76-workbench".into())
-                .spawn(move || session::run(window, rx, copy))?;
+                .spawn(move || session::run(window, rx, copy, trace))?;
             Ok(())
         })
         .on_window_event(|window, event| {

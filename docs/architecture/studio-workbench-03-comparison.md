@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 已在固定 60 Hz 下交替复测，差值随次序变化。Tauri 2 采样和双端性能待测。
+statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 固定 60 Hz 复测差值随次序变化。Tauri 2 已通过采样离屏回归，实窗校准与双端配对待做。
 ---
 
 # 工作台 03 第三批 · egui 与 Tauri 2 同工程对照
@@ -243,11 +243,25 @@ statusNote: 双端七步覆盖合成工程，五对保存件复算一致。egui 
 
 [离屏复跑](../../apps/radishflow-studio/src/studio_gui_shell/tests/pr76_specs_ui/sampling.rs)在 1280 × 800 下对照无障碍树和最终绘制文字。35 → 40 kW 回车所在批次只保留一份输出，旧值撤下。接收新结果后，后续输出才同时出现两股新读数。[两阶段取消和重开](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/sampling.rs)及[求解中撤权](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui/cancellation.rs)验证迟到回执不能发布，恢复只算最新输入。离屏回归不提供屏幕呈现时间。
 
+### Tauri 2 最小采样
+
+[独立原型](../../experiments/radishflow-tauri/README.md#可选性能采样)默认关闭采样。仅显式设置 `RADISHFLOW_TAURI_TRACE` 且成功新建文件时，在现有握手中通知页面。仍只有两个宿主命令，业务回执仍走原 Channel。采样不保存输入原文、路径、诊断文字、读数或消息正文。
+
+| 观察位置 | 同一时钟内的核对方法 |
+| --- | --- |
+| [页面](../../experiments/radishflow-tauri/src/sampling.ts) | `us` 来自 `performance.now()`，换算成微秒。按 `input` 串起回车、等待草稿、被后续编辑或组字取代、实际调用，也记录撤销、取消与恢复。`invoke.bytes` 另编码调用参数 JSON 的 UTF-8 字节。`invoke_ok` 只表示命令确认，允许晚于业务回执 |
+| [宿主会话](../../experiments/radishflow-tauri/src-tauri/src/sampling/mod.rs) | `ns` 从宿主采样初始化算起。请求取 `queued_ns` 至出队，回执取发送前至 `returned_ns`，区分即时答复和 `poll` 交回。按页面、视图、会话和请求归集，后续空请求号沿视图序号、运行和结果标识核对。撤权后至回收保留原运行关联，终态用 `previous_run` 回查。恢复资格取 `can_resume` |
+| [Channel](../../experiments/radishflow-tauri/src-tauri/src/sampling/wire.rs) | 只读目标通道已序列化的 JSON 正文。按通道、索引和回执序号核对发送与 `arrival`，另记采纳、忽略、拒绝和补快照。`direct` 按锁定版 Tauri 2.13.1 的单条小于 8,192 B 规则推断。命令确认仅计次数，未测桥接封装、内部取数与重试字节 |
+| React 提交 | 在流程图核对 `s-vap` 和 `s-liq` 两股文本。两股均占位记 `commit_placeholders`，均匹配当前结果的四位小数记 `commit_readings`。节点缺失、读数不符、断连或关闭确认记 `commit_unobserved`。DOM 提交不能证明无遮挡或已呈现 |
+
+[退出汇总](../../experiments/radishflow-tauri/src-tauri/src/sampling/output.rs)在工作台回收后读取页面，等候迟到确认或回执的总预算为 1 秒。宿主与页面分别限 8,192 和 4,096 条，页面回传限 2 MiB。JSON Lines 先写宿主再写页面，禁止跨时钟相减。核对末行 `end`、两端条数和 `complete`。重载、断连、缺行、错配、丢弃、仍在途或缺少末行均作不完整处理。完整性只覆盖采集链路，仍须逐步核对结果和缺测项。尚未观测工作线程内部起止、求解检查点或实际呈现，不能用轮询时间代替任务结束。
+
 ### 接下来的事项
 
 - [x] **egui 首轮校准。** [macOS release 实窗](../devlogs/2026-12/2026-W53.md#2026-12-28-egui-实窗校准)已核对输入、旧值撤下、首绘、WindowServer 首次呈现与进程内存。两组各 3 次预热、5 次热操作，另验自然取消和恢复。8 份保存件复算一致。
 - [x] **egui 开关复测。** [固定 60 Hz 的 6 组、30 对热操作](../devlogs/2026-12/2026-W53.md#2026-12-28-egui-固定刷新率复测)中，开启采样后回车至新值、撤销至恢复的配对差值中位数为 +0.28、+4.08 ms。按开关次序分组后方向相反，无法确定固定开销。窗口观察另用同一进程内的宿主计时交叉核对。36 份保存件复算一致。
-- [ ] **再校准 Tauri 2。** 用普通 release 构建，不启用 `native-smoke`。核对宿主、WebView 内容与 GPU 进程归属。把两个宿主命令的调用与 Channel 回执按方向计数，用视图、请求和运行身份关联异步结果，不能用 15 项业务动作的种类数代替消息条数。隐藏旧值、响应输入和计算完成分别计时。
+- [x] **Tauri 2 离屏回归。** [四组分回放](../devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-采样离屏回归)核对 9 次调用、20 条业务回执及两股占位与读数，另验求解与复核阶段取消。传输用模拟桥接。
+- [ ] **校准 Tauri 2 实窗。** 获准后在当前显示模式下用普通 release 开关采样，不启用 `native-smoke`。核对原生 Channel 路径、退出汇总、窗口读数呈现及宿主、WebView 内容与 GPU 进程归属。分别计输入响应、撤值和新结果，不与不同刷新条件下的 egui 数据直接配对。
 - [ ] **最后做配对采样。** 条件一致后，按[采集条件](#场景和采集条件)交替测量交互响应、平移缩放帧间隔、自然取消与回收、IPC 和内存。两端采用相同的外部观察方法，保留启动次序和慢轮，不扣除固定开销。仅有重绘请求时帧间隔记未测。交付逐轮记录、配对差异、失败及缺测原因。保存件仍用 CLI v17 核对。保留 egui，扩展场景与迁移另审。
 
 首轮限两端能打开的四组分样例。Tauri 的[副本检查](../../apps/radishflow-studio/src/pr76_workbench/files.rs)限定原始工程摘要，目前不能装载压力工程或半图。取消未命中时如实计数。压力工程可以先记 egui 单端数据，连线与批量粘贴待完整原型支持。Tauri 确认关窗并完成回收后退出，缺少关闭工程后进程仍驻留 30 秒的可比样本。

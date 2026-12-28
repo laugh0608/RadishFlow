@@ -222,7 +222,7 @@ function Product({ stream, vapor }: { stream: Stream; vapor: boolean }) {
         <rect className="pfd-mark" width="184" height="97" rx="12" fill="white" stroke="#cddfe2" />
         <circle cx="18" cy="22" r="4.5" fill={color} />
         <text x="30" y="28" fill={color} fontWeight="650">{stream.tag} · {label}</text>
-        <text x="14" y="58" fill={ink} fontSize="23" fontWeight="650">
+        <text data-pfd-flow={stream.id} x="14" y="58" fill={ink} fontSize="23" fontWeight="650">
           {stream.reading?.totalMolarFlowMolS.toFixed(4) ?? '—'}
           <tspan fontSize="15" fontWeight="450" fill={pipe}> mol/s</tspan>
         </text>

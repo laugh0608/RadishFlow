@@ -47,6 +47,14 @@ cargo build --offline --locked
 
 在本目录获准后运行 `src-tauri/target/debug/radishflow-tauri`。每次启动在 macOS 应用数据目录 `~/Library/Application Support/org.radishflow.workbench/sample-<时间戳>/` 准备一套合成样例。选择物性包时在默认目录按住 ⌘，同时选取 `full-manifest.json` 和 `full-payload.json`，核对候选后点击“确认并计算”。取消选择保留原绑定。只可保存当前 `acyclic.rfproj.json` 副本。关窗时选择返回、放弃或保存。副本保留在磁盘，下一次启动使用新副本。
 
+### 可选性能采样
+
+默认关闭。离屏回归用上面的 `npm test` 和 `cargo test`，另在 `src-tauri/` 运行 `cargo test --release --offline --locked`。均无需启动窗口。
+
+获准实窗校准后，在 `src-tauri/` 用 `cargo build --release --offline --locked` 构建普通版。对照组直接启动 `target/release/radishflow-tauri`。采样组只为该次进程设置 `RADISHFLOW_TAURI_TRACE`，指向独立临时目录内尚不存在的绝对文件路径。打开失败会报告并停用采样，不覆盖旧文件。不要和 `native-smoke` 合用。
+
+正常关窗或按 ⌘Q，完成退出确认后检查 JSON Lines 末行 `end`、计数与 `complete`。没有末行或标记不完整的样本单列。采样器只核对消息和页面提交，窗口呈现及进程占用另测。详见[工作台 03 采样口径](../../docs/architecture/studio-workbench-03-comparison.md#tauri-2-最小采样)。
+
 ### 普通版验收
 
 每轮记录构建、样例副本、操作方式和进程退出状态。只选择这次启动生成的文件，按下列顺序检查。
