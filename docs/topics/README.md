@@ -4,7 +4,7 @@ maintenance: living
 
 # 开发专题索引
 
-更新时间：2026-12-28
+更新时间：2026-12-29
 
 <a id="用途"></a><a id="总进度关系"></a>
 
@@ -45,7 +45,8 @@ maintenance: living
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
 | [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、[稳定身份与引用](variable-browser/stable-references.md)、读写和工程关注 |
-| [rf-cli 与可编程命令行](automation/rf-cli.md) | 命令行、可编程自动化与 AI Agent 集成 | [现行 Headless 接口](../reference/headless-cli.md) · [能力发现与预检](automation/rf-cli.md#能力发现与预检) · [兼容与回归](automation/rf-cli.md#兼容与回归) |
+| [RadishFlowCopilot 独立立项与工作台 03 集成](engineering/radishflow-copilot.md) | 工程顾问、目标驱动分析与决策支持 | Studio、P2 与 A5 协同。[工程会话](engineering/radishflow-copilot.md#从保存件过渡到当前工程) · [分期与验收](engineering/radishflow-copilot.md#分期与验收) |
+| [rf-cli 与可编程命令行](automation/rf-cli.md) | 命令行、可编程自动化与 AI Agent 集成 | [现行 Headless 接口](../reference/headless-cli.md) · [CLI 版本治理](automation/rf-cli.md#cli-版本治理) · [能力发现与预检](automation/rf-cli.md#能力发现与预检) · [兼容与回归](automation/rf-cli.md#兼容与回归) |
 | [MCP 工具与 ACP 会话](automation/agent-protocols.md) | 命令行、可编程自动化与 AI Agent 集成 | A5 与 Studio 协同。[授权与审计](automation/agent-protocols.md#授权与审计) · [互通验证](automation/agent-protocols.md#互通验证) |
 
 ### 物性系统

@@ -4,9 +4,9 @@ maintenance: normative
 
 # 本地无界面运行接口
 
-更新时间：2026-12-25
+更新时间：2026-12-29
 
-供脚本与适配器作者查询 CLI v1–v17 命令和兼容边界，不定义公共传输协议。[独立 rf-cli](../topics/automation/rf-cli.md) 与 [MCP、ACP](../topics/automation/agent-protocols.md) 属远期规划，本文只列现行入口。
+供脚本与适配器作者查阅 Studio 无界面接口。v1–v17 是并存的请求版本，按任务选择，最大编号不涵盖全部操作。本文不定义公共传输协议。[独立 rf-cli 与版本治理](../topics/automation/rf-cli.md#cli-版本治理)及 [MCP、ACP](../topics/automation/agent-protocols.md) 属远期规划。
 
 ## 版本与兼容边界
 

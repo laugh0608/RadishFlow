@@ -6,7 +6,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 
 # RadishFlow 开发路线图
 
-更新时间：2026-12-28
+更新时间：2026-12-29
 
 ## 用途
 
@@ -96,7 +96,7 @@ P5 可独立核对周期平均、库存与占用。动态验证仍需相应物�
 
 递归分块与文献中的 Simultaneous Modular 分别处理：前者在 P3 演进执行计划，后者在 P4 按需要联立模块间耦合变量。模型树、变量浏览树与求解树不要求同构；不能把画布分组或重复运行循环块当作已经实现收敛算法。
 
-P2 从只读发现到统一写入、创建、连接、运行与取消，再到参数化录制回放。Windows COM 仍是适配目标。[命令行、可编程自动化与 AI Agent 集成](topics/command-line-and-automation.md#分期与验收)按旧接口对照、独立 rf-cli、脚本试算、MCP 工具与 ACP 会话分期，未排期。
+P2 从只读发现到统一写入、创建、连接、运行与取消，再到参数化录制回放。保留 Windows COM 目标。[自动化分期](topics/command-line-and-automation.md#分期与验收)涵盖[CLI 版本治理](topics/automation/rf-cli.md#cli-版本治理)、独立 rf-cli、脚本试算、MCP 与 ACP，未排期。
 
 ### 基础架构优先的实施切片
 
@@ -238,7 +238,7 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 #### 工程顾问与决策支持
 
-[工程顾问、目标驱动分析与决策支持](topics/engineering-advisor.md)未排期。先用规则解释诊断与结果，再按能力分派反算或 P7 试算。画布审阅差异，领域工具复算，工程师决定采纳。A5 可选。
+[工程顾问](topics/engineering-advisor.md)未排期。本地解释诊断，按需反算或 P7 试算，人工采纳。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)独立立项，先验保存件，后接工作台 03。A5 可选。
 
 ### 装置工程与数字孪生的演进切片
 

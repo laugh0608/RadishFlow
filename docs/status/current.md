@@ -15,7 +15,7 @@ maintenance: living
 - **软件横向建设优先，D3 并行交付。** 公开仓近期目标为免费、开放、离线可用的基础真实物性库。后续高级物性方法、大规模组分库、商业参数和专有算法归[私有商业仓与项目后端加密库](../architecture/commercial-boundary.md#基础真实物性库与私有扩展)。私有 Go 控制面后置，`.NET 10` 专职 CAPE-OPEN / COM。
 - [长期平台规划](../architecture/simulation-platform.md)涵盖稳态、动态、瞬态、间歇、多策略求解、变量与动作树、COM 自动化及录制回放。
 - [模块化交付、插件与公共 API](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)未排期。先验证本地按需交付，远程计算与企业部署另审。运行时、分层许可与配额待定。
-- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md)首批已实现。设备工程不等完整动态。[独立 rf-cli、MCP 与 ACP](../topics/command-line-and-automation.md)未排期，当前不接入 AI。
+- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md)首批已实现。设备工程不等完整动态。[独立 rf-cli、版本治理、MCP 与 ACP](../topics/command-line-and-automation.md)未排期，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
 - 交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
 - 尚未进入 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
@@ -67,7 +67,7 @@ maintenance: living
 - [物性公式与来源](../topics/property/methods-and-evidence.md)、[自定义组分、虚拟组分与物性估算](../topics/property/component-authoring.md)未排期。[ReShiki](../architecture/open-source-references.md#reshiki) 仅作长期参考。
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
-- [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较及[工程顾问](../topics/engineering-advisor.md)未排期。
+- [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot 独立立项，03 集成后置。
 - [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)与 [P7 工况研究](../topics/engineering/flowsheet-studies.md)未排期。P7 涵盖固定拓扑灵敏度、瓶颈、补算、候选复算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
