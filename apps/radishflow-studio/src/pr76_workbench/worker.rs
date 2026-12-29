@@ -4,29 +4,14 @@ use crate::pr76_edit_session::{Completion, Job};
 use rf_app::FlowRunId;
 use std::thread::{self, JoinHandle};
 
-/// Deliver to the native picker, never to the view. The host must also report cancellation.
-#[derive(Debug)]
-pub struct Picker(String);
-pub(super) struct Picking {
-    id: String,
-    view: String,
-    request: String,
-    pub issued: bool,
-}
-
-impl Picking {
-    pub(super) fn new(view: &str, request: &str) -> Self {
-        Self {
-            id: token(),
-            view: view.into(),
-            request: request.into(),
-            issued: false,
-        }
-    }
+struct Opened {
+    copy: SampleCopy,
+    app: Box<AppState>,
+    staged: Option<files::StagedCopy>,
 }
 
 enum Finished {
-    Open(Result<(SampleCopy, Box<AppState>), Diagnostic>),
+    Open(Result<Opened, Diagnostic>),
     Package(Result<Box<Package>, Diagnostic>),
     Saved(Result<Box<AppState>, Diagnostic>),
     Run(Result<Box<Completion>, Diagnostic>),
@@ -102,7 +87,11 @@ impl Workbench {
     pub(super) fn start_open(&mut self, request: &str) -> Result<(), Diagnostic> {
         let root = self.root.clone();
         self.start(Phase::Opening, Some(request), move || {
-            Finished::Open(SampleCopy::open(&root).map(|(copy, app)| (copy, Box::new(app))))
+            Finished::Open(SampleCopy::open(&root).map(|(copy, app)| Opened {
+                copy,
+                app: Box::new(app),
+                staged: None,
+            }))
         })
     }
 
@@ -126,32 +115,22 @@ impl Workbench {
         }
     }
 
-    pub fn take_picker(&mut self) -> Option<Picker> {
-        let p = self.picker.as_mut()?;
-        if p.issued {
-            return None;
-        }
-        p.issued = true;
-        Some(Picker(p.id.clone()))
+    pub(super) fn start_saved_open(
+        &mut self,
+        path: PathBuf,
+        request: &str,
+    ) -> Result<(), Diagnostic> {
+        let grant = self.saved_copies.clone().ok_or_else(stale)?;
+        self.start(Phase::Opening, Some(request), move || {
+            Finished::Open(grant.import(&path).map(|(copy, app, staged)| Opened {
+                copy,
+                app: Box::new(app),
+                staged: Some(staged),
+            }))
+        })
     }
 
-    pub fn finish_picker(&mut self, ticket: Picker, files: Option<Files>) -> Option<Reply> {
-        if self.picker.as_ref()?.id != ticket.0 {
-            return None;
-        }
-        let picker = self.picker.take()?;
-        let current = !picker.view.is_empty() && picker.view == self.view_id;
-        let result = match files {
-            Some(files) if current && self.close.is_none() => self
-                .start_check(files, false, &picker.request)
-                .map(|_| Outcome::Accepted),
-            _ => Ok(Outcome::Cancelled),
-        };
-        let result = self.advance_close(result);
-        Some(self.reply(current.then_some(picker.request), result, false))
-    }
-
-    fn start_check(
+    pub(super) fn start_check(
         &mut self,
         files: Files,
         confirming: bool,
@@ -367,13 +346,21 @@ impl Workbench {
             }
             Err(_) => Err(worker_error()),
             Ok(Finished::Open(_) | Finished::Package(_)) if !consent => Ok(Outcome::Cancelled),
-            Ok(Finished::Open(opened)) => opened.map(|(copy, app)| {
+            Ok(Finished::Open(opened)) => opened.map(|Opened { copy, app, staged }| {
+                let reviewing_saved = staged.is_some();
                 self.session = EditSession::default();
+                if let Some(staged) = staged {
+                    // Confirmation and specification edits may both call applied().
+                    // A pause survives either path until an explicit resume.
+                    self.session.pause();
+                    staged.keep();
+                }
                 self.editing = Editing::default();
                 self.session_id = token();
                 self.project = Some(Project {
                     app: *app,
                     copy,
+                    reviewing_saved,
                     binding: None,
                     candidate: None,
                     package_error: None,

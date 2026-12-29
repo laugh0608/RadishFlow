@@ -19,6 +19,9 @@ fn wire_rejects_paths_access_overrides_unknown_actions_and_versions() {
     for value in [
         json!({"command":"select_package","payload":{"path":"/tmp/not-authorized"}}),
         json!({"command":"open_sample_copy","path":"project"}),
+        json!({"command":"open_saved_copy","path":"project"}),
+        json!({"command":"open_saved_copy","payload":{"path":"project"}}),
+        json!({"command":"open_saved_copy","payload":{"canOpenSaved":true}}),
         json!({"command":"save_copy","payload":{"saveId":"5","path":"target"}}),
         json!({"command":"apply_draft","payload":{"submissionId":"1","intent":"apply","editable":true}}),
         json!({"command":"dispatch","payload":"run"}),

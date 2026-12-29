@@ -47,6 +47,28 @@ pub fn prepare(
     Ok(root)
 }
 
+// URL-to-path conversion alone does not require the file scheme.
+fn local_path(file: FilePath) -> Result<PathBuf, &'static str> {
+    if let FilePath::Url(url) = &file
+        && (url.scheme() != "file" || url.host().is_some())
+    {
+        return Err("仅限本地样例文件。");
+    }
+    file.into_path().map_err(|_| "仅限本地样例文件。")
+}
+
+/// The worker checks the grant, directory and all three files before import.
+pub fn saved_from_dialog(file: Option<FilePath>) -> Result<Option<PathBuf>, &'static str> {
+    let Some(file) = file else { return Ok(None) };
+    let path = local_path(file)?;
+    if !path.is_absolute()
+        || path.file_name().and_then(|n| n.to_str()) != Some("acyclic.rfproj.json")
+    {
+        return Err("请选择本地样例目录内的 acyclic.rfproj.json。");
+    }
+    Ok(Some(path))
+}
+
 /// Only an explicit cancellation has no selection. Invalid paths must be
 /// reported to the user, not treated as an empty or partial selection.
 pub fn from_dialog(
@@ -56,9 +78,8 @@ pub fn from_dialog(
     let Some(files) = files else { return Ok(None) };
     let paths = files
         .into_iter()
-        .map(FilePath::into_path)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| "仅限本地样例文件。")?;
+        .map(local_path)
+        .collect::<Result<_, _>>()?;
     selection(root, paths).map(Some)
 }
 
@@ -76,6 +97,33 @@ fn selection(root: &Path, mut paths: Vec<PathBuf>) -> Result<Files, &'static str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_project_picker_keeps_cancellation_distinct_from_invalid_paths() {
+        let root = prepare(None).unwrap();
+        let path = root.path().join("acyclic.rfproj.json");
+        assert_eq!(saved_from_dialog(None), Ok(None));
+        for file in [
+            FilePath::Path(path.clone()),
+            FilePath::Url(tauri::Url::from_file_path(&path).unwrap()),
+        ] {
+            assert_eq!(saved_from_dialog(Some(file)), Ok(Some(path.clone())));
+        }
+        for file in [
+            FilePath::Path("acyclic.rfproj.json".into()),
+            FilePath::Path(root.path().join(PAYLOAD)),
+            FilePath::Url("https://localhost/acyclic.rfproj.json".parse().unwrap()),
+            FilePath::Url(
+                "https://example.invalid/acyclic.rfproj.json"
+                    .parse()
+                    .unwrap(),
+            ),
+        ] {
+            let message = saved_from_dialog(Some(file)).unwrap_err();
+            assert!(!message.contains(root.path().to_str().unwrap()));
+            assert!(!message.contains("example.invalid"));
+        }
+    }
 
     #[test]
     fn dialog_distinguishes_cancel_invalid_input_and_a_local_pair() {

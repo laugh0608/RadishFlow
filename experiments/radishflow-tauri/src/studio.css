@@ -19,8 +19,18 @@ header, .toolbar { padding: 0 22px; border-bottom: 1px solid var(--line) }
 header { gap: 16px }
 .brand { font-size: 20px; font-weight: 700; letter-spacing: -.8px; gap: 5px }
 img { width: 36px }
-.document { padding-left: 20px; border-left: 1px solid var(--line); font-size: 15px; font-weight: 600 }
-.document small { background: #f1f5f6; padding: 2px 8px; border-radius: 5px }
+.document {
+  flex-direction: column;
+  gap: 0;
+  align-items: flex-start;
+  padding-left: 20px;
+  border-left: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 600;
+}
+.document div small { margin-left: 5px; background: #f1f5f6; padding: 2px 8px; border-radius: 5px }
+.copy-name { font-size: 12px; white-space: nowrap }
+.review-note { background: var(--mint); color: var(--green); border-radius: 6px; padding: 8px 10px; font-size: 13px }
 small, h3 span { font-size: 13px; font-weight: 400; color: var(--muted) }
 .grow { flex: 1 }
 button {
@@ -85,6 +95,11 @@ dialog { color: inherit; border: 1px solid var(--line); border-radius: 12px; pad
 dialog::backdrop { background: #122b3c55 }
 .row { justify-content: flex-end }
 .connecting { justify-content: center; height: 100vh }
+@media (max-width: 1100px) {
+  header { gap: 9px; padding-inline: 14px }
+  header button { padding-inline: 9px }
+  .document { padding-left: 10px }
+}
 @media (max-height: 715px) {
   section { padding-block: 10px }
   td, th { padding-block: 5px }

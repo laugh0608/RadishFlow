@@ -6,7 +6,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 # 工作台 03 第三批 · egui 与 Tauri 2 同工程对照
 
-更新时间：2026-12-28
+更新时间：2026-12-29
 
 工程师在 E-101 改完负荷，能否确认 S-04 的变化属于本次计算，并在失败、取消或重开后继续工作？Studio 开发与评审先用这条路径比较两个客户端。
 
@@ -102,12 +102,13 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 的 15 项动作如下。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
+内部协议 v1 的 16 项动作如下。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
 | `attach_workbench`、`get_snapshot` | 首次接入或重载时分配新视图身份，返回快照。后续查询不启动任务 |
 | `open_sample_copy` | 宿主提供独立样例副本。成功后轮换会话和动作身份，未确认包时不运行 |
+| `open_saved_copy` | 无参数。原生选择保存件，核验后复制到新目录，切换会话并暂停。重新确认包后显式恢复 |
 | `select_package`、`confirm_package` | 选择两文件，展示候选身份。凭候选 ID 再读、复核、提交工程声明并建立新绑定 |
 | `update_draft`、`switch_unit` | 携草稿身份和字段，仅 E-101 负荷与进料温度可写。提交原文，W／kW 切换在 Rust 完成 |
 | `apply_draft`、`discard_draft` | 前者携提交身份和意图，后者携草稿身份。保留原检查点，拒绝迟到动作 |
@@ -126,6 +127,12 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
 4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。确认退出后若在等待期间返回，保持暂停。保存失败留在原工程。
 
+### 保存副本重开
+
+普通窗口[原生选择](../../experiments/radishflow-tauri/src-tauri/src/host.rs)应用目录下的 `sample-数字/acyclic.rfproj.json`。[独立导入](../../apps/radishflow-studio/src/pr76_workbench/files/saved.rs)核对三文件、固定工程及物性包。允许负荷、进料温度、可选包声明和保存元数据变化。旧件按当前快照读取，无法追溯关闭期间的改写。初始样例仍校验原文摘要。
+
+页面按 `canOpenSaved` 发起选择，`copyName` 标明工作目录短名。取消、缺包、失败或回调过期均保留原会话。成功才替换工程及选包目录，清空历史、绑定和旧结果。`reviewingSaved` 期间确认包、改参或重连均不启动求解。显式恢复后只算当前输入。[离屏证据](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本重开)
+
 ### 原型依赖范围
 
 [独立原型](../../experiments/radishflow-tauri/README.md)分别锁定 npm 与 Cargo 依赖。Tauri 2.13.1、tauri-build 2.8.1、dialog 2.9.0 与关闭默认特性的 Studio 库同进程运行。前端使用 React 19.3.1、TypeScript 6.0.3 与 Vite 8.4.6。精确版本、许可元数据、MPL-2.0 传递依赖和 block 补丁适用性见[依赖记录](../../experiments/radishflow-tauri/README.md#固定版本和许可记录)。根工作区不构建此原型。保留 egui、CLI、根锁文件和打包流程。
@@ -134,7 +141,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 [Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求。它与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原交互入口。2B 遵循下列约定。
 
-1. 宿主在独占目录放置三份固定文件，调用 `Workbench::new`。首次发送 `attach_workbench`，会话、视图字段留空。使用回执分配的身份，打开工程成功时用新会话替换旧会话。重载前由宿主调用 `disconnect`，作废旧页面、候选和控件身份，保留工程、草稿与可回收的任务。
+1. 普通宿主通过 `Workbench::with_saved_copies` 授予初始目录及同级副本的受限读取范围。自检用 `Workbench::new`，仅限启动目录。首次发送 `attach_workbench`，会话、视图字段留空。使用回执分配的身份，打开工程成功时用新会话替换旧会话。重载前由宿主调用 `disconnect`，作废旧页面、候选和控件身份，保留工程、草稿与可回收的任务。
 2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
 3. [视图](../../apps/radishflow-studio/src/pr76_workbench/view.rs)在连接、打开成功和查询时发 `snapshot`，其余回执发 `changes`。按类型替换变化的区段，空值清除旧内容。负荷改动可能不改变文档修订。只用当前 `resultId` 加流股 ID 回图。[投影](../../apps/radishflow-studio/src/pr76_workbench/projection.rs)保留正式进料、端口、五股物流、相组成、焓、四步执行及收支，不将模板值当成计算结果。
 4. `select_package` 只请求选择。宿主用 `take_picker` 取一次性凭据，再用 `finish_picker` 交回两文件或取消。确认重读后复查候选和原检查点，按组分 ID 写声明。文件操作与计算互斥。[后台任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)由宿主持续调用 `poll` 回收，即使页面断开也要继续。求解到复核保留同一个运行 ID。异步状态更新的请求号可以为空。
@@ -261,9 +268,9 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 - [x] **egui。** [首轮实窗](../devlogs/2026-12/2026-W53.md#2026-12-28-egui-实窗校准)核对撤值、首绘、呈现、取消和内存。[固定 60 Hz 复测](../devlogs/2026-12/2026-W53.md#2026-12-28-egui-固定刷新率复测)共 30 对，差值随开关次序变号，未确定固定开销。
 - [x] **Tauri 2。** [离屏回放](../devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-采样离屏回归)覆盖消息、读数和两阶段取消。[首轮实窗](../devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)核对 45 次调用、91 条回执、退出与进程归属。10 次热回车均捕获新值，关组 2 次未捕获独立占位。6 份保存件复算一致。
 
-**本阶段到此结束。** Tauri 2 交替开关复测和双端配对均未执行，不再排作下一项。两端样本不能用于判断性能优劣或固定开销。后续建议先[评审保存副本重开](studio-ui-topic-plan.md#接下来的事项)。
+**本阶段到此结束。** Tauri 2 交替开关复测和双端配对均未执行，不再排作下一项。两端样本不能用于判断性能优劣或固定开销。[保存副本重开](#保存副本重开)已验离屏，待实窗。
 
-大型工程、复杂画布或长表出现可复现的卡顿、内存增长，或准备正式迁移时，按问题选用下列方法。先核对工程可比性。当前 Tauri 只接受初始样例，无法装载压力工程或半图，关窗确认并回收任务后退出，不能比较关闭工程后 30 秒的驻留内存。
+大型工程、复杂画布或长表出现可复现的卡顿、内存增长，或准备正式迁移时，按问题选用下列方法。先核对工程可比性。当前 Tauri 只接受固定样例及其受限保存件，无法装载压力工程或半图，关窗确认并回收任务后退出，不能比较关闭工程后 30 秒的驻留内存。
 
 ### 场景和采集条件
 

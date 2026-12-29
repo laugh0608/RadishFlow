@@ -28,6 +28,7 @@ pub enum Command {
     AttachWorkbench,
     GetSnapshot,
     OpenSampleCopy,
+    OpenSavedCopy,
     SelectPackage,
     ConfirmPackage {
         candidate_id: String,
@@ -185,6 +186,9 @@ pub struct Controls {
     pub can_resume: bool,
     pub can_select_package: bool,
     pub can_open: bool,
+    pub can_open_saved: bool,
+    pub copy_name: Option<String>,
+    pub reviewing_saved: bool,
     pub can_edit: bool,
     pub history_id: Option<String>,
     pub save_id: Option<String>,

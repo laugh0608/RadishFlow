@@ -4,6 +4,7 @@
 mod editing;
 mod files;
 mod lifecycle;
+mod picker;
 mod projection;
 mod protocol;
 #[cfg(test)]
@@ -12,9 +13,9 @@ mod view;
 mod worker;
 
 pub use editing::{ApplyIntent, DraftView, FieldKey, PowerUnit};
+pub use picker::Picker;
 pub use projection::*;
 pub use protocol::*;
-pub use worker::Picker;
 
 use crate::{
     flow_actions::{FlowEditAccess, pr76_basis::Pr76BasisEdit},
@@ -24,7 +25,7 @@ use crate::{
     },
 };
 use editing::Editing;
-use files::SampleCopy;
+use files::{SampleCopy, SavedCopies};
 use lifecycle::Departure;
 use rf_ui::{AppState, ProjectDepartureCheckpoint};
 use std::{
@@ -54,6 +55,7 @@ fn busy() -> Diagnostic {
 struct Project {
     app: AppState,
     copy: SampleCopy,
+    reviewing_saved: bool,
     binding: Option<Binding>,
     candidate: Option<Candidate>,
     package_error: Option<Diagnostic>,
@@ -78,6 +80,7 @@ impl Project {
 
 pub struct Workbench {
     root: PathBuf,
+    saved_copies: Option<SavedCopies>,
     project: Option<Project>,
     session: EditSession,
     editing: Editing,
@@ -88,7 +91,7 @@ pub struct Workbench {
     published: Option<Snapshot>,
     result: Option<(ResultId, String)>,
     worker: Option<Worker>,
-    picker: Option<worker::Picking>,
+    picker: Option<picker::Picking>,
     close: Option<Departure>,
     closed: bool,
 }
@@ -99,6 +102,7 @@ impl Workbench {
     pub fn new(sample_directory: PathBuf) -> Self {
         Self {
             root: sample_directory,
+            saved_copies: None,
             project: None,
             session: EditSession::default(),
             editing: Editing::default(),
@@ -113,6 +117,18 @@ impl Workbench {
             close: None,
             closed: false,
         }
+    }
+
+    /// Only the persistent native host may grant the parent of its private
+    /// startup sample. Temporary probes keep the single-directory grant.
+    pub fn with_saved_copies(sample_directory: PathBuf) -> Self {
+        let mut workbench = Self::new(sample_directory);
+        workbench.saved_copies = SavedCopies::grant(&workbench.root);
+        workbench
+    }
+
+    pub fn package_directory(&self) -> &std::path::Path {
+        self.project.as_ref().map_or(&self.root, |p| p.copy.root())
     }
 
     /// Invalidate the old page and any pending file consent. A worker still
@@ -202,6 +218,13 @@ impl Workbench {
                 self.start_open(request)?;
                 return Ok(Outcome::Accepted);
             }
+            OpenSavedCopy => {
+                if self.saved_copies.is_none() || !self.can_open() {
+                    return Err(busy());
+                }
+                self.picker = Some(picker::Picking::saved(&self.view_id, request));
+                return Ok(Outcome::Accepted);
+            }
             _ => {}
         }
         if !self.can_edit() {
@@ -215,7 +238,7 @@ impl Workbench {
                     return Err(busy());
                 }
                 p.candidate = None;
-                self.picker = Some(worker::Picking::new(&self.view_id, request));
+                self.picker = Some(picker::Picking::package(&self.view_id, request));
             }
             ConfirmPackage { candidate_id } => self.start_confirmation(&candidate_id, request)?,
             UpdateDraft {
@@ -283,6 +306,10 @@ impl Workbench {
                     return Err(busy());
                 }
                 self.session.resume();
+                self.project
+                    .as_mut()
+                    .expect("resume requires a project")
+                    .reviewing_saved = false;
                 self.schedule()?;
             }
             CancelRun { run_id } => {
@@ -301,7 +328,11 @@ impl Workbench {
                 }
                 self.start_save(Some(request))?;
             }
-            AttachWorkbench | GetSnapshot | OpenSampleCopy | ResolveClose { .. } => unreachable!(),
+            AttachWorkbench
+            | GetSnapshot
+            | OpenSampleCopy
+            | OpenSavedCopy
+            | ResolveClose { .. } => unreachable!(),
         }
         Ok(Outcome::Accepted)
     }
@@ -344,7 +375,9 @@ impl Workbench {
         self.can_edit()
             && self.session.can_resume()
             && self.project.as_ref().is_some_and(|p| {
-                p.binding.is_some() && !EditSession::workspace_pending(&p.app.workspace)
+                p.binding.is_some()
+                    && (!p.reviewing_saved || p.candidate.is_none())
+                    && !EditSession::workspace_pending(&p.app.workspace)
             })
     }
 }

@@ -47,6 +47,15 @@ cargo build --offline --locked
 
 在本目录获准后运行 `src-tauri/target/debug/radishflow-tauri`。每次启动在 macOS 应用数据目录 `~/Library/Application Support/org.radishflow.workbench/sample-<时间戳>/` 准备一套合成样例。选择物性包时在默认目录按住 ⌘，同时选取 `full-manifest.json` 和 `full-payload.json`，核对候选后点击“确认并计算”。取消选择保留原绑定。只可保存当前 `acyclic.rfproj.json` 副本。关窗时选择返回、放弃或保存。副本保留在磁盘，下一次启动使用新副本。
 
+### 打开已保存副本
+
+已验[离屏回归](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/reopen.rs)。以下普通版 macOS 实窗步骤待授权验证。原生自检没有重开权限。
+
+1. 确认初始样例的物性包，改 E-101 至 40 kW 并保存，记下顶部的 `sample-<时间戳>`。退出，再启动。首页仍是新样例。
+2. 点「打开已保存副本…」，先取消并检查当前工程未变。再从刚记下的目录选 `acyclic.rfproj.json`。目录只含这个工程和原配的两个包文件，每个文件最多 1 MiB。缺包或包不匹配时，补齐原配文件后再选。未保存的修改、待应用草稿或后台任务会阻止切换。
+3. 顶部显示新的工作目录和「查阅中」。检查 40 kW、空撤销历史、无旧读数。在新目录选两个包文件并「确认物性包」。仍无计算结果。点「恢复自动计算」后核对 S-04、S-05 为 5.0713、4.9287 mol/s。
+4. 改为 35 kW 并保存，再次重开新保存件，确认最早的 40 kW 目录三份文件字节未变。每次重开都创建并保留独立副本，页面刷新仅重连原会话。
+
 ### 可选性能采样
 
 默认关闭。离屏回归用上面的 `npm test` 和 `cargo test`，另在 `src-tauri/` 运行 `cargo test --release --offline --locked`。均无需启动窗口。

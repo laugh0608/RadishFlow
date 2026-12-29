@@ -1,6 +1,9 @@
 //! Host-only authority for one private copy of the v17 acyclic sample.
 //! The host owns this directory for the lifetime of all its workers. The
 //! checks below catch changes between operations, not concurrent hostile I/O.
+mod saved;
+pub(super) use saved::{SavedCopies, StagedCopy, copy_name};
+
 use super::Diagnostic;
 use crate::{
     StudioDocumentLifecycleCommand, StudioProjectOpen, dispatch_document_lifecycle,
@@ -14,6 +17,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+const PACKAGE_ID: &str = "synthetic-quaternary-v17";
 const PROJECT: &str = "acyclic.rfproj.json";
 const MANIFEST: &str = "full-manifest.json";
 const PAYLOAD: &str = "full-payload.json";
@@ -85,8 +89,16 @@ pub struct SampleCopy {
     payload: FileId,
 }
 
-impl SampleCopy {
-    pub fn open(root: &Path) -> Result<(Self, AppState), Diagnostic> {
+#[derive(Debug, PartialEq, Eq)]
+struct DirectoryFiles {
+    directory: FileId,
+    project: FileId,
+    manifest: FileId,
+    payload: FileId,
+}
+
+impl DirectoryFiles {
+    fn inspect(root: &Path) -> Result<Self, Diagnostic> {
         let directory = identity(root, true).ok_or_else(denied)?;
         let canonical = root.canonicalize().map_err(|_| denied())?;
         // macOS may supply /var/... for its /private/var/... system temp path.
@@ -111,12 +123,38 @@ impl SampleCopy {
         let project = identity(&path, false).ok_or_else(denied)?;
         let manifest = identity(&root.join(MANIFEST), false).ok_or_else(package_changed)?;
         let payload = identity(&root.join(PAYLOAD), false).ok_or_else(package_changed)?;
+        Ok(Self {
+            directory,
+            project,
+            manifest,
+            payload,
+        })
+    }
+}
+
+impl SampleCopy {
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn open(root: &Path) -> Result<(Self, AppState), Diagnostic> {
+        Self::open_exact(root, PROJECT_SHA256)
+    }
+
+    fn open_exact(root: &Path, expected: &str) -> Result<(Self, AppState), Diagnostic> {
+        let DirectoryFiles {
+            directory,
+            project,
+            manifest,
+            payload,
+        } = DirectoryFiles::inspect(root)?;
+        let path = root.join(PROJECT);
         let (opened, digest) = open_studio_project_for_editing(&path)
             .map_err(|error| file_error(&error, "无法读取样例工程。"))?;
         let StudioProjectOpen::Editable(app) = opened else {
             return Err(denied());
         };
-        if digest.as_deref() != Some(PROJECT_SHA256) {
+        if digest.as_deref() != Some(expected) {
             return Err(Diagnostic::new(
                 "studio.pr76.sample_mismatch",
                 "工程与初始样例不符。",
@@ -151,7 +189,7 @@ impl SampleCopy {
         let package = files.load().map_err(load_error)?;
         let id = package.identity();
         let components = &package.descriptor().components;
-        if id.package_id() != "synthetic-quaternary-v17"
+        if id.package_id() != PACKAGE_ID
             || id.version() != "2026.12.1"
             || id.fingerprint() != PAYLOAD_FINGERPRINT
             || id.expires_at().is_some()

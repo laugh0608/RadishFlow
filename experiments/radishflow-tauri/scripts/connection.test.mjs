@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { workbenchStatus } from '../src/workbenchStatus.ts'
 
 function snapshot(sequence, requestId, viewId = '2') {
   return {
@@ -39,6 +40,131 @@ test('native ready can arrive before the JS module, and duplicate signals do not
   replies.onmessage(snapshot(2, '2'))
   assert.equal(calls.length, 2)
   assert.equal(connection.current().pending, false)
+})
+
+function copySnapshot(sequence, requestId, phase = 'idle') {
+  const reply = snapshot(sequence, requestId)
+  const value = reply.data.value
+  value.controls = {
+    phase, mode: 'auto', canOpenSaved: phase === 'idle', copyName: 'sample-123',
+    canResume: false, reviewingSaved: false, historyId: 'undo-1',
+  }
+  value.graph = { documentId: 'doc-pr76-acyclic', revision: 2 }
+  value.result = { resultId: 'old' }
+  value.package.bound = { packageId: 'synthetic-quaternary-v17' }
+  return reply
+}
+
+function reviewSnapshot(sequence, requestId) {
+  const reply = copySnapshot(sequence, requestId)
+  reply.sessionId = '3'
+  const value = reply.data.value
+  Object.assign(value.controls, {
+    copyName: 'sample-456', reviewingSaved: true, mode: 'paused', historyId: null,
+  })
+  value.package = { bound: null, candidate: null, candidateId: null }
+  value.result = null
+  value.issue = { code: 'studio.pr76.basis_required', message: '待绑定物性包' }
+  return reply
+}
+
+test('opening a saved copy sends no path and a cancelled or rejected picker keeps the session', async t => {
+  const { connection, calls } = await page(t, 'saved-cancel')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  replies.onmessage(copySnapshot(1, '1'))
+  const original = connection.current().frame.snapshot
+  const open = { command: 'open_saved_copy' }
+  connection.send(open)
+  assert.deepEqual(calls[1].request, {
+    protocolVersion: 1, viewId: '2', sessionId: '1', requestId: '2', action: open,
+  })
+  replies.onmessage(copySnapshot(2, '2', 'picking'))
+  connection.send(open)
+  assert.equal(calls.length, 2)
+  replies.onmessage({ ...copySnapshot(3, '2'), outcome: 'cancelled' })
+  assert.deepEqual(connection.current().frame.snapshot, original)
+  assert.equal(connection.current().error, undefined)
+  connection.send(open)
+  replies.onmessage(copySnapshot(4, '3', 'opening'))
+  replies.onmessage({ ...copySnapshot(5, '3'), outcome: 'rejected',
+    diagnostic: { code: 'studio.pr76.sample_access', message: '无法打开保存件。' } })
+  assert.equal(connection.current().frame.sessionId, '1')
+  assert.deepEqual(connection.current().frame.snapshot, original)
+  assert.match(connection.current().error, /studio.pr76.sample_access/)
+})
+
+test('a saved copy replaces the same-revision snapshot and waits for explicit resume after reconnect', async t => {
+  const { connection, calls } = await page(t, 'saved-success')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  replies.onmessage(copySnapshot(1, '1'))
+  connection.send({ command: 'open_saved_copy' })
+  replies.onmessage(copySnapshot(2, '2', 'picking'))
+  replies.onmessage(copySnapshot(3, '2', 'opening'))
+  const opened = reviewSnapshot(4, '2')
+  replies.onmessage(opened)
+  const saved = connection.current()
+  assert.equal(saved.frame.sessionId, '3')
+  const { controls, result, package: pkg } = saved.frame.snapshot
+  assert.equal(controls.copyName, 'sample-456')
+  assert.equal(controls.historyId, null)
+  assert.equal(result, null)
+  assert.equal(pkg.bound, null)
+  assert.equal(saved.pending, false)
+  replies.onmessage(copySnapshot(3, '2'))
+  replies.onmessage(stale(calls[1].request))
+  assert.equal(connection.current(), saved)
+  assert.equal(calls.length, 2)
+
+  const next = await page(t, 'saved-reattach')
+  window.__RF_PAGE__ = '2'
+  next.connection.connect()
+  const bound = reviewSnapshot(1, '1')
+  bound.viewId = '9'
+  bound.data.value.package.bound = { packageId: 'synthetic-quaternary-v17' }
+  bound.data.value.controls.canResume = true
+  bound.data.value.issue = null
+  next.calls[0].replies.onmessage(bound)
+  assert.equal(next.calls.length, 1)
+  assert.equal(next.connection.current().frame.snapshot.controls.reviewingSaved, true)
+  next.connection.send({ command: 'resume_auto' })
+  assert.deepEqual(next.calls[1].request, { protocolVersion: 1, viewId: '9',
+    sessionId: '3', requestId: '2', action: { command: 'resume_auto' } })
+  const started = copySnapshot(2, '2', 'solving')
+  started.data.value.controls.copyName = 'sample-456'
+  started.data.value.controls.historyId = null
+  started.data.value.result = null
+  next.calls[0].replies.onmessage({ ...started, sessionId: '3', viewId: '9' })
+  assert.equal(next.connection.current().pending, false)
+  assert.equal(next.connection.current().frame.snapshot.controls.reviewingSaved, false)
+  assert.equal(next.connection.current().frame.snapshot.controls.copyName, 'sample-456')
+})
+
+test('package confirmation distinguishes saved review, pause and the initial sample', () => {
+  const review = reviewSnapshot(1, '1').data.value
+  assert.match(workbenchStatus(review).status, /查阅中.*请选择/)
+  review.package.candidate = { packageId: 'synthetic-quaternary-v17' }
+  assert.deepEqual(workbenchStatus(review), {
+    cancelling: false, confirmation: '确认物性包', status: '查阅中 · 待确认物性包',
+  })
+  review.package.bound = review.package.candidate
+  review.package.candidate = null
+  review.issue = null
+  review.controls.canResume = true
+  assert.match(workbenchStatus(review).status, /查阅中.*恢复自动计算/)
+  review.controls.pendingDrafts = 1
+  review.controls.canResume = false
+  assert.match(workbenchStatus(review).status, /查阅中.*草稿/)
+  review.controls.reviewingSaved = false
+  assert.equal(workbenchStatus(review).confirmation, '确认物性包')
+  review.controls.pendingDrafts = 0
+  review.controls.mode = 'review'
+  review.package.bound = null
+  review.package.candidate = { packageId: 'synthetic-quaternary-v17' }
+  assert.equal(workbenchStatus(review).confirmation, '确认并计算')
 })
 
 test('a gap hides the frame until a new snapshot from this view arrives', async t => {

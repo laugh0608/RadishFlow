@@ -102,6 +102,11 @@ impl Workbench {
             can_resume: self.can_resume(),
             can_select_package: idle && pending_drafts == 0,
             can_open: !self.closed && self.can_open(),
+            can_open_saved: !self.closed && self.saved_copies.is_some() && self.can_open(),
+            copy_name: p
+                .and_then(|p| files::copy_name(p.copy.root()))
+                .map(str::to_owned),
+            reviewing_saved: p.is_some_and(|p| p.reviewing_saved),
             can_edit: editable && !self.closed,
             history_id: p.filter(|_| can_undo).map(|p| p.history_id.clone()),
             save_id: p.filter(|_| idle).map(|p| p.save_id.clone()),

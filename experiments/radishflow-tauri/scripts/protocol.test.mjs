@@ -10,6 +10,7 @@ function snapshot() {
     controls: {
       mode: 'review', phase: 'idle', runId: null, canPause: false, canResume: false,
       canSelectPackage: false, canOpen: true, canEdit: false, historyId: null,
+      canOpenSaved: true, reviewingSaved: false, copyName: null,
       saveId: null, savedSha256: null, dirty: false, pendingDrafts: 0,
     },
     result: null,
@@ -31,7 +32,7 @@ const attach = () => receive(null, reply(1, full()))
 
 test('opening uses a new session and the same request number on the same view', () => {
   const first = attach()
-  const opening = { ...first.snapshot.controls, phase: 'opening', canOpen: false }
+  const opening = { ...first.snapshot.controls, phase: 'opening', canOpen: false, canOpenSaved: false }
   const pending = receive(first, reply(2, changes({ kind: 'controls', value: opening })))
   assert.equal(pending.snapshot.controls.phase, 'opening')
   assert.equal(first.snapshot.controls.phase, 'idle')

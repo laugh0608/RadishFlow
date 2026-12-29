@@ -37,7 +37,11 @@ impl Client {
         ] {
             fs::copy(dir.join(name), root.path().join(name)).unwrap();
         }
-        let mut w = Workbench::new(root.path().into());
+        let w = Workbench::new(root.path().into());
+        Self::attach(root, w)
+    }
+
+    fn attach(root: PropertyPackageCacheRoot, mut w: Workbench) -> Self {
         let r = w.dispatch(Request {
             protocol_version: 1,
             request_id: "1".into(),
@@ -137,8 +141,8 @@ impl Client {
 
     fn files(&self) -> Files {
         Files {
-            manifest: self.root.path().join("full-manifest.json"),
-            payload: self.root.path().join("full-payload.json"),
+            manifest: self.w.package_directory().join("full-manifest.json"),
+            payload: self.w.package_directory().join("full-payload.json"),
         }
     }
 
@@ -240,7 +244,7 @@ impl Client {
         });
         self.finish(Outcome::Accepted);
         assert!(!self.view.controls.dirty);
-        let data = fs::read(self.root.path().join("acyclic.rfproj.json")).unwrap();
+        let data = fs::read(self.w.package_directory().join("acyclic.rfproj.json")).unwrap();
         assert_eq!(
             self.view.controls.saved_sha256,
             Some(rf_store::sha256_hex(&data))
@@ -373,3 +377,4 @@ fn cancel_either_stage_drains_before_restarting_latest_and_old_cancel_is_inert()
 mod cancelled;
 mod guards;
 mod lifetime;
+mod reopen;

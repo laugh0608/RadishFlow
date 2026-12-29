@@ -30,6 +30,7 @@ const ACTIONS: &[&str] = &[
     "attach_workbench",
     "get_snapshot",
     "open_sample_copy",
+    "open_saved_copy",
     "select_package",
     "confirm_package",
     "update_draft",

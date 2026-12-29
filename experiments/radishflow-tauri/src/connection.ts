@@ -71,6 +71,7 @@ function dispatch(frame: Frame, action: Command, typing?: Typing, input?: number
 export function send(action: Command) {
   const { frame } = status
   if (!frame || awaiting) return
+  if (action.command === 'open_saved_copy' && !frame.snapshot.controls.canOpenSaved) return
   if (action.command === 'cancel_run' && action.payload.runId !== frame.snapshot.controls.runId) return
   const input = action.command === 'undo' || action.command === 'cancel_run' || action.command === 'resume_auto'
     ? trace?.input(frame, action.command) : undefined

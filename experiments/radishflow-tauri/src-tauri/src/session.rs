@@ -65,7 +65,11 @@ pub fn run(
     mut trace: Option<Trace>,
 ) {
     let host = window.state::<Host>();
-    let mut workbench = Workbench::new(copy.path().to_owned());
+    let mut workbench = if host.smoke {
+        Workbench::new(copy.path().to_owned())
+    } else {
+        Workbench::with_saved_copies(copy.path().to_owned())
+    };
     let mut view = None;
     #[cfg(all(feature = "native-smoke", debug_assertions))]
     let mut probe = host.smoke.then(crate::smoke::Cancellation::default);
@@ -91,6 +95,9 @@ pub fn run(
                 Some(reply)
             }
             Ok(Message::Request(request, _)) => Some(workbench.dispatch(request)),
+            Ok(Message::SavedPicked(ticket, selection)) => {
+                workbench.finish_saved_picker(ticket, selection)
+            }
             Ok(Message::Picked(ticket, selection)) => {
                 let invalid = selection.as_ref().err().copied();
                 let mut reply = workbench.finish_picker(ticket, selection.ok().flatten());
@@ -135,7 +142,11 @@ pub fn run(
             );
         }
         if let Some(ticket) = workbench.take_picker() {
-            host::choose(&window, copy.path(), ticket);
+            if ticket.is_saved_copy() {
+                host::choose_saved(&window, copy.path(), ticket);
+            } else {
+                host::choose_package(&window, workbench.package_directory(), ticket);
+            }
         }
         #[cfg(all(feature = "native-smoke", debug_assertions))]
         if probe.as_ref().is_some_and(|p| p.hold_poll()) {
@@ -195,5 +206,16 @@ mod tests {
             "action": { "command": "open_sample_copy" }, "path": "other"
         });
         assert!(serde_json::from_value::<Request>(request).is_err());
+        let saved = serde_json::json!({
+            "protocolVersion": 1, "requestId": "2", "sessionId": "1", "viewId": "2",
+            "action": { "command": "open_saved_copy" }
+        });
+        let request: Request = serde_json::from_value(saved.clone()).unwrap();
+        assert!(matches!(request.action, Command::OpenSavedCopy));
+        for field in ["path", "payload"] {
+            let mut injected = saved.clone();
+            injected["action"][field] = serde_json::json!({"path": "other"});
+            assert!(serde_json::from_value::<Request>(injected).is_err());
+        }
     }
 }

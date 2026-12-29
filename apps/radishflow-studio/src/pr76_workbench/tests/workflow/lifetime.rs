@@ -2,7 +2,7 @@ use super::*;
 use CloseChoice::*;
 
 impl Client {
-    fn resolve(&mut self, choice: CloseChoice) {
+    pub(super) fn resolve(&mut self, choice: CloseChoice) {
         let close_id = self.view.close.as_ref().unwrap().close_id.clone();
         self.send(
             ResolveClose { close_id, choice },

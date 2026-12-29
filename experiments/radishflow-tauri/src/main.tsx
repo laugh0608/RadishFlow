@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
-import type { CloseChoice, FieldKey, Frame, Phase, Snapshot } from './protocol'
+import type { CloseChoice, FieldKey, Frame, Snapshot } from './protocol'
+import { phases, workbenchStatus } from './workbenchStatus'
 import brand from './brand.svg'
 import './studio.css'
 import { StreamPanel, UnitPanel } from './StreamPanel'
@@ -10,13 +11,9 @@ import { StreamTable } from './StreamTable'
 import { navigate, reconcile, type Action } from './streamNavigation'
 import { Specification } from './Specification'
 
-const phases: Record<Phase, string> = {
-  idle: '就绪', picking: '选择文件', checking: '检查物性包', confirming: '确认物性包',
-  opening: '正在打开', solving: '正在计算', verifying: '接收前复核物性包', draining: '等待上次任务结束',
-  saving: '保存中', closed: '已关闭',
-}
-
-function PackagePanel({ snapshot, pending }: { snapshot: Snapshot, pending?: boolean }) {
+function PackagePanel({ snapshot, pending, confirmation }: {
+  snapshot: Snapshot, pending?: boolean, confirmation: string
+}) {
   const { graph, controls, package: { bound, candidate, candidateId } } = snapshot
   const info = candidate ?? bound
   const feed = graph?.streams.find(s => s.feed)?.feed
@@ -34,11 +31,15 @@ function PackagePanel({ snapshot, pending }: { snapshot: Snapshot, pending?: boo
           <dt>焓模型</dt><dd>{info.hasEnthalpy ? '已提供' : '未提供'}</dd>
         </dl>
         <details><summary>载荷指纹</summary><code>{info.fingerprint}</code></details>
-      </> : <p>在样例目录内按住 ⌘，同时选择 <b>full-manifest.json</b> 和 <b>full-payload.json</b>。确认物性包后自动计算。</p>}
+      </> : <p>在工作副本目录内按住 ⌘，同时选择 <b>full-manifest.json</b> 和 <b>full-payload.json</b>。</p>}
+      {controls.reviewingSaved && <p className="review-note">
+        已创建独立工作副本，原文件保持不变。{bound && !candidate ? '物性包已确认。' : '请重新确认物性包。'}
+        点击「恢复自动计算」才会复算。
+      </p>}
       {candidateId && <button id="confirm" className="primary"
         disabled={pending || !controls.canSelectPackage}
         onClick={() => send({ command: 'confirm_package', payload: { candidateId } })}>
-        确认并计算
+        {confirmation}
       </button>}
       <button id="select" className={info ? '' : 'primary'} disabled={pending || !controls.canSelectPackage}
         onClick={() => send({ command: 'select_package' })}>{info ? '重新选择物性包' : '选择物性包'}</button>
@@ -155,19 +156,21 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
   const targets = issue ? [...issue.unitIds, ...issue.streamIds, ...issue.componentIds] : []
-  const mode = c.mode === 'auto' ? '自动计算' : c.mode === 'paused' ? '已暂停' : '检查输入'
-  const cancelling = c.phase === 'draining' && c.mode === 'paused'
-  const phase = cancelling ? '正在取消 · 回收结束后可手动恢复'
-    : c.phase !== 'idle' ? phases[c.phase]
-    : result ? mode + ' · 已复核' : s.package.bound ? mode : '待绑定物性包'
+  const { cancelling, confirmation, status: phase } = workbenchStatus(s)
   return <div ref={root} className="studio" data-view={frame.viewId} data-session={frame.sessionId}
     data-phase={c.phase} data-result={result?.resultId} data-dirty={String(c.dirty)}>
     <header>
       <div className="brand"><img src={brand} alt="" />RadishFlow</div>
-      <div className="document">四组分闪蒸 <small>样例副本</small></div>
+      <div className="document">
+        <div>四组分闪蒸 <small>{c.reviewingSaved ? '查阅中' : '样例副本'}</small></div>
+        {c.copyName && <small className="copy-name">保存至 {c.copyName}</small>}
+      </div>
       <div className="grow" />
       {c.pendingDrafts > 0 && <small className="badge">{c.pendingDrafts} 项草稿未应用</small>}
       <small>{c.dirty ? '有未保存修改' : c.savedSha256 && '已保存'}</small>
+      <button id="open-saved" disabled={pending || !c.canOpenSaved}
+        title="选择已保存的 acyclic.rfproj.json，在新工作副本中编辑，原文件保持不变"
+        onClick={() => send({ command: 'open_saved_copy' })}>打开已保存副本…</button>
       <button id="save" disabled={pending || !saveId || !c.dirty}
         onClick={() => saveId && send({ command: 'save_copy', payload: { saveId } })}>
         <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -225,11 +228,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         : selected && graph
         ? <Specification snapshot={s} status={status} selected={selected} select={select}
           showResults={() => go({ type: 'table', mode: table ?? 'bottom' })} />
-        : <PackagePanel snapshot={s} pending={pending} />}
+        : <PackagePanel key={nav.scope} snapshot={s} pending={pending} confirmation={confirmation} />}
     </div>
     <footer role="status">
       <i />已连接　 ·　 本地 Rust 会话 <div className="grow" />
-      {graph && <span>修订 {graph.revision}</span>}<b title={issue?.code}>{guidance && c.phase === 'idle' ? issue.message : phase}</b>
+      {graph && <span>修订 {graph.revision}</span>}<b title={issue?.code}>{phase}</b>
     </footer>
     {s.close && <Departure snapshot={s} />}
   </div>

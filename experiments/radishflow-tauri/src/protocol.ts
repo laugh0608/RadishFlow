@@ -10,6 +10,7 @@ export type Action =
   | { command: 'attach_workbench' }
   | { command: 'get_snapshot' }
   | { command: 'open_sample_copy' }
+  | { command: 'open_saved_copy' }
   | { command: 'select_package' }
   | { command: 'confirm_package', payload: { candidateId: string } }
   | { command: 'update_draft', payload: { draftId: string, field: FieldKey, text: string } }
@@ -127,6 +128,9 @@ export type Controls = {
   canResume: boolean
   canSelectPackage: boolean
   canOpen: boolean
+  canOpenSaved: boolean
+  copyName: string | null
+  reviewingSaved: boolean
   canEdit: boolean
   historyId: string | null
   saveId: string | null

@@ -287,6 +287,35 @@ fn cancellation_keeps_only_the_diagnostic_link_until_reaped() {
 }
 
 #[test]
+#[cfg(unix)]
+fn saved_picker_trace_records_the_action_without_the_selected_path() {
+    let base = PropertyPackageCacheRoot::temporary("trace-picker").unwrap();
+    let copy = crate::sample::prepare(Some(base.path().to_owned())).unwrap();
+    let mut workbench = Workbench::with_saved_copies(copy.path().to_owned());
+    let first = workbench.dispatch(request("1", "", "", Command::AttachWorkbench));
+    let open = request(
+        "2",
+        &first.view_id,
+        &first.session_id,
+        Command::OpenSavedCopy,
+    );
+    let path = base.path().join("trace");
+    let mut trace = Trace::open(&path).unwrap();
+    trace.received(&Message::Request(open.clone(), Some(Instant::now())));
+    assert_eq!(workbench.dispatch(open).outcome, Outcome::Accepted);
+    let ticket = workbench.take_picker().unwrap();
+    assert!(ticket.is_saved_copy());
+    let selected = base.path().join("sample-785/acyclic.rfproj.json");
+    trace.received(&Message::SavedPicked(ticket, Ok(Some(selected))));
+    trace.write(false, 0, None).unwrap();
+    let out = fs::read_to_string(path).unwrap();
+    assert!(out.contains("open_saved_copy") && out.contains("picked"));
+    assert!(!out.contains("sample-785") && !out.contains("acyclic.rfproj.json"));
+    let raw = r#"{"page":"7","rows":[{"us":1,"event":"invoke","action":"open_saved_copy"}],"pending":0,"dropped":0}"#;
+    assert!(WebTrace::parse(raw, 7).is_some());
+}
+
+#[test]
 fn abnormal_exit_never_finishes_or_overwrites_and_metadata_omits_input() {
     let tmp = PropertyPackageCacheRoot::temporary("trace-file").unwrap();
     let path = tmp.path().join("sample");

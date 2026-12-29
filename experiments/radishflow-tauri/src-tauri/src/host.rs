@@ -4,7 +4,7 @@ use radishflow_studio::{
     pr76_workbench::{Command, Picker, Reply, Request},
 };
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Sender},
@@ -23,6 +23,7 @@ pub enum Message {
     Attach(u64, Channel<Reply>, Option<Instant>),
     Request(Request, Option<Instant>),
     Picked(Picker, Result<Option<Files>, &'static str>),
+    SavedPicked(Picker, Result<Option<PathBuf>, &'static str>),
     Close,
     #[cfg(all(feature = "native-smoke", debug_assertions))]
     StopSmoke,
@@ -71,7 +72,28 @@ fn workbench_command(host: State<'_, Host>, request: Request) -> Result<(), &'st
     host.send(Message::Request(request, host.tracing.then(Instant::now)))
 }
 
-pub fn choose(window: &WebviewWindow, dir: &Path, ticket: Picker) {
+pub fn choose_saved(window: &WebviewWindow, startup: &Path, ticket: Picker) {
+    let tx = window.state::<Host>().tx.clone();
+    let finish = move |selection| {
+        if tx.send(Message::SavedPicked(ticket, selection)).is_err() {
+            eprintln!("project selection returned after shutdown");
+        }
+    };
+    let Some(base) = startup.parent() else {
+        finish(Err("无法定位应用的副本目录。"));
+        return;
+    };
+    window
+        .dialog()
+        .file()
+        .set_parent(window)
+        .set_title("选择已保存的 acyclic.rfproj.json，原件保留")
+        .set_directory(base)
+        .add_filter("RadishFlow 工程", &["json"])
+        .pick_file(move |file| finish(sample::saved_from_dialog(file)));
+}
+
+pub fn choose_package(window: &WebviewWindow, dir: &Path, ticket: Picker) {
     let host = window.state::<Host>();
     let tx = host.tx.clone();
     let root = dir.to_owned();

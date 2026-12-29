@@ -123,6 +123,7 @@ fn action(command: &Command) -> &'static str {
     match command {
         Command::AttachWorkbench => "attach_workbench",
         Command::OpenSampleCopy => "open_sample_copy",
+        Command::OpenSavedCopy => "open_saved_copy",
         Command::SelectPackage => "select_package",
         Command::ConfirmPackage { .. } => "confirm_package",
         Command::GetSnapshot => "get_snapshot",
@@ -183,7 +184,7 @@ impl Trace {
                 request: id(&req.request_id),
                 action: action(&req.action),
             },
-            Message::Picked(..) => Row::Picked { ns },
+            Message::Picked(..) | Message::SavedPicked(..) => Row::Picked { ns },
             Message::Close => Row::Close { ns },
             _ => return,
         };
