@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
@@ -13,7 +13,7 @@ import brand from './brand.svg'
 import './studio.css'
 import { StreamPanel, UnitPanel } from './StreamPanel'
 import { StreamTable } from './StreamTable'
-import { navigate, reading, reconcile, type Action } from './streamNavigation'
+import { cardOpen, navigate, reading, reconcile, type Action } from './streamNavigation'
 import { Specification } from './Specification'
 
 function Departure({ snapshot }: { snapshot: Snapshot }) {
@@ -51,6 +51,30 @@ function App() {
     {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
   </div>
   return <Workbench frame={frame} status={status} />
+}
+
+function ObjectCard({ children, close }: { children: ReactNode, close: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const card = ref.current!
+    const reveal = new ResizeObserver(() => { if (card.offsetHeight) centre() })
+    // Centre on open or resize. Switching objects and editing must keep the header still.
+    function centre() {
+      card.classList.remove('anchored')
+      // Focus mode or the narrow left tray can conceal the card during resize.
+      if (!card.offsetHeight) return reveal.observe(card)
+      reveal.disconnect()
+      card.style.setProperty('--card-top', card.getBoundingClientRect().top + 'px')
+      card.classList.add('anchored')
+    }
+    centre()
+    window.addEventListener('resize', centre)
+    return () => { reveal.disconnect(); window.removeEventListener('resize', centre) }
+  }, [])
+  return <div ref={ref} className="panel card" data-obstacle="right">
+    <button className="bare dismiss" onClick={close} aria-label="关闭属性卡"><Icon name="x" /></button>
+    {children}
+  </div>
 }
 
 function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof current> }) {
@@ -93,6 +117,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     const next = navigate(nav, frame, action)
     if (next === nav) return
     setMenu(undefined)
+    if (action.type === 'pick') {
+      setNav(next)
+      return
+    }
     setFocused(false)
     if (action.type === 'find') {
       setPan(false)
@@ -103,6 +131,19 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const select = (field: FieldKey | null) => go({ type: 'device', device: field })
   const locate = (object: ObjectRef) => go({ type: 'find', object, scope: nav.scope })
   const showTable = () => go({ type: 'table', mode: table ?? 'bottom' })
+  const card = cardOpen(nav)
+  const stream = streamId && graph?.streams.find(s => s.id === streamId)
+  const origin = target?.kind === 'stream' && target.origin
+  const quick = !card && !table && !focused && (stream && reading(s, stream.id) ? <>
+    <button onClick={() => go({ type: 'details', id: stream.id })}>
+      <Icon name="fit" />{stream.tag} · 详情
+    </button>
+    {origin && <><span className="sep" />
+      <button id="back-to-table" onClick={() => go({ type: 'return' })}><Icon name="table" />返回原表</button>
+    </>}
+  </> : device && <button onClick={() => go({ type: 'device', device })}>
+    <Icon name={selected ? 'edit' : 'box'} />{selected ? '编辑' : '查看设备'}
+  </button>)
 
   function closeCard() {
     root.current?.querySelector<SVGElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
@@ -148,7 +189,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     setTray(undefined)
   }
   useLayoutEffect(() => {
-    if (focus?.at === 'diagram' || focus?.at === 'unit') {
+    if (focus?.at === 'diagram' || focus?.at === 'unit' || focus?.at === 'pick') {
       root.current?.querySelector<SVGElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
     } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
     else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
@@ -240,7 +281,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}
         panMode={pan} onFocusMode={() => setFocused(true)} focusRequest={focus}
         selected={selected} onSelect={select} activeStream={streamId}
-        onStream={id => go({ type: 'diagram', id })}
+        quick={quick} clear={() => { if (!table && !focused && target) select(null) }}
+        onPick={object => go({ type: 'pick', object, hidden: focused || (!!tray && innerWidth < 1120) })}
         onStreamDetails={id => go({ type: 'details', id })}
         activeUnit={unit?.id} onUnit={device => go({ type: 'device', device })} /> :
         <div className="canvas empty">
@@ -265,13 +307,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending} close={closeTray}
       target={target} locate={locate} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
-    {graph && target && !found && !table && <div key={nav.scope + '-card'} className="panel card" data-obstacle="right">
-      <button className="bare dismiss" onClick={closeCard} aria-label="关闭属性卡"><Icon name="x" /></button>
+    {graph && card && <ObjectCard key={nav.scope + '-card'} close={closeCard}>
       {streamId ? <StreamPanel key={streamId} graph={graph} snapshot={s} nav={nav} go={go} />
         : unit ? <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} />
         : selected && <Specification snapshot={s} status={status} selected={selected} select={select}
           showResults={showTable} />}
-    </div>}
+    </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
     {s.close && <Departure snapshot={s} />}
   </div>

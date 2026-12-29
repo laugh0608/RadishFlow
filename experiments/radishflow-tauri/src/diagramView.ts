@@ -36,6 +36,26 @@ export function fitTo(box: Bounds): Camera {
   return { ...fit, zoom: clamp(zoom, 0.065, 1.55) }
 }
 
+// Avoid the complete target first. At high zoom a pipe can span the viewport.
+export function quickPosition(area: Bounds, target: Bounds, mark: Bounds, width: number, height: number, zoom = 1) {
+  const right = area.left + area.width
+  const bottom = area.top + area.height
+  if (target.left >= right || target.top >= bottom || target.left + target.width <= area.left ||
+    target.top + target.height <= area.top || width + 16 > area.width || height > area.height) return
+  const x = clamp(centreX(mark) - width / 2, area.left + 8, right - width - 8)
+  // A pipe's wide hit stroke extends beyond its SVG bounding box. If only
+  // the label fits, use its upper edge or sides, never the pipe below it.
+  const gap = 9 * Math.max(1, zoom)
+  for (const box of [target, mark]) {
+    if (box.top - 9 - height >= area.top) return { x, y: Math.min(bottom - height, box.top - 9 - height) }
+    const below = box.top + box.height + gap
+    if (box === target && below + height <= bottom) return { x, y: Math.max(area.top, below) }
+    const y = clamp(box === target ? centreY(mark) - height / 2 : mark.top, area.top, bottom - height)
+    if (box.left - 9 - width >= area.left) return { x: Math.min(right - width, box.left - 9 - width), y }
+    if (box.left + box.width + 9 + width <= right) return { x: Math.max(area.left, box.left + box.width + 9), y }
+  }
+}
+
 export function minimumZoom(box: Bounds) {
   // A narrow open panel or a tall table can require less than 50% to see all objects.
   return Math.min(minZoom, fitTo(box).zoom)

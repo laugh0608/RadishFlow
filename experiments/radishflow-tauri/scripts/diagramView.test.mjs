@@ -1,13 +1,42 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  fit, fitTo, maxZoom, minZoom, minimumZoom, panBy, reveal, viewBox, visibleArea, wheel, zoomAt,
+  fit, fitTo, maxZoom, minZoom, minimumZoom, panBy, quickPosition, reveal, viewBox, visibleArea, wheel, zoomAt,
 } from '../src/diagramView.ts'
 
 const boxes = [
   { left: 20, top: 116, width: 644, height: 458 },
   { left: 24, top: 116, width: 912, height: 331 },
 ]
+
+test('the quick bar fits between panels without occupying the selected object or the next click', () => {
+  const area = boxes[0]
+  for (const [left, top, width, height] of [
+    [28, 118, 208, 136], [388, 475, 275, 97], [22, 76, 254, 539], [407, 40, 260, 546],
+  ]) {
+    const target = { left, top, width, height }
+    const { x, y } = quickPosition(area, target, target, 242, 45)
+    assert.ok(x >= area.left && x + 242 <= area.left + area.width)
+    assert.ok(y >= area.top && y + 45 <= area.top + area.height)
+    assert.ok(y + 45 < top || y > top + height || x + 242 < left || x > left + width)
+  }
+  const label = { left: 200, top: 245, width: 370, height: 197 }
+  assert.ok(quickPosition(area, area, label, 242, 45).y + 45 < label.top)
+  assert.equal(quickPosition(area, { ...label, left: 701 }, label, 242, 45), undefined)
+})
+
+test('at 300% the outlet shortcut avoids the pipe just below its reading', () => {
+  const area = { left: 0, top: 87, width: 980, height: 477 }
+  const target = { left: 37, top: 119, width: 1100, height: 447 }
+  const mark = { left: 256, top: 119, width: 468, height: 249 }
+  for (const width of [119, 232]) {
+    const { x, y } = quickPosition(area, target, mark, width, 45, 3)
+    assert.ok(y >= area.top && y + 45 < 392 - 13 * 3)
+    assert.ok(x >= 0 && x + width <= area.width)
+    assert.ok(x + width < mark.left || x > mark.left + mark.width)
+  }
+})
+
 function close(a, b) {
   assert.ok(Math.abs(a - b) < 1e-8, [a, b].join(' != '))
 }

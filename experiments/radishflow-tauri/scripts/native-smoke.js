@@ -54,9 +54,9 @@
   const heater = await waitFor('#results [data-object="u-heater"]')
   heater.click()
   const target = await waitFor('[data-field=heaterDuty][aria-pressed=true]:focus')
-  if (document.querySelector('#spec-value')) throw Error('search entered edit mode')
+  if (document.querySelector('.card, #spec-value')) throw Error('search opened a card')
   target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
-  const input = await waitFor('#spec-value')
+  const input = await waitFor('#spec-value:focus')
   if (input.value !== '35000') throw Error('expected the original duty in W')
   const apply = async watts => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set

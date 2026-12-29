@@ -1,17 +1,20 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKey, type PointerEvent, type ReactNode } from 'react'
-import { fitTo, maxZoom, minimumZoom, panBy, reveal, viewBox, visibleArea, wheel, zoomAt } from './diagramView'
+import { fitTo, maxZoom, minimumZoom, panBy, quickPosition, reveal, viewBox, visibleArea, wheel, zoomAt } from './diagramView'
 import type { Bounds, Camera, Obstacle } from './diagramView'
+import type { Navigation } from './streamNavigation'
 import { Icon } from './Icon'
 
 type Props = {
   children: (zoom: number) => ReactNode
   expanded: boolean
   active: string | null
-  focusRequest?: object
+  focusRequest?: Navigation['focus']
+  quick?: ReactNode
+  clear: () => void
   panMode?: boolean
   onFocusMode?: () => void
 }
-type Drag = { id: number, x: number, y: number, moved: boolean }
+type Drag = { id: number, x: number, y: number, moved: boolean, blank: boolean }
 
 function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolean) {
   const [layout, setLayout] = useState(() => {
@@ -56,8 +59,9 @@ function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolea
 
 // Keep the camera mounted when the expanded table replaces the drawing.
 // Manual pan/zoom persists through snapshots and panel changes until Fit.
-export function DiagramViewport({ children, expanded, active, focusRequest, panMode, onFocusMode }: Props) {
+export function DiagramViewport({ children, expanded, active, focusRequest, panMode, onFocusMode, quick, clear }: Props) {
   const svg = useRef<SVGSVGElement>(null)
+  const actions = useRef<HTMLDivElement>(null)
   const { surface, area } = useDrawingArea(svg, expanded)
   const [manual, setManual] = useState<Camera | null>(null)
   const view = manual ?? fitTo(area)
@@ -112,6 +116,9 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
   }, [expanded, area])
 
   function show(target: Element) {
+    // When a table closes the first focus event still sees the old available
+    // height. Never turn that transient fit into a persistent manual camera.
+    if (!manual) return
     // Locate a stream by the reading, never the whole pipe. A device's
     // bounds include its tag, particularly the text to the right of V-101.
     const mark = target.matches('[data-pfd-stream]') ? target.querySelector('.pfd-mark') : target
@@ -122,12 +129,28 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
 
   // Resizing a panel must not snap a manually moved view back to the selection.
   // An explicit navigation request, even for the same target, may reveal it again.
-  useLayoutEffect(() => { manualMove.current = false }, [active, focusRequest])
+  useLayoutEffect(() => { manualMove.current = focusRequest?.at === 'pick' }, [active, focusRequest])
   useLayoutEffect(() => {
     if (manualMove.current) return
     const target = svg.current?.querySelector('[aria-pressed=true]')
     if (active && target) show(target)
   }, [expanded, active, focusRequest, area])
+
+  // Overlay only. Reserving space for a selection would move the second hit.
+  useLayoutEffect(() => {
+    const bar = actions.current
+    if (!bar) return
+    const target = svg.current?.querySelector('[aria-pressed=true]')
+    if (!target) return
+    const rect = target.getBoundingClientRect()
+    const mark = target.querySelector('.pfd-mark')?.getBoundingClientRect() ?? rect
+    const p = quickPosition(area, rect, mark, bar.offsetWidth, bar.offsetHeight, view.zoom)
+    bar.style.visibility = p ? 'visible' : 'hidden'
+    if (p) {
+      bar.style.left = p.x - surface.left + 'px'
+      bar.style.top = p.y - surface.top + 'px'
+    }
+  })
 
   if (expanded) return null
 
@@ -139,7 +162,8 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
     e.preventDefault()
     el.focus({ preventScroll: true })
     el.setPointerCapture(e.pointerId)
-    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false }
+    drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false,
+      blank: e.button === 0 && !space.current && !panMode }
   }
 
   function pan(dx: number, dy: number) {
@@ -161,10 +185,12 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
   }
 
   function end(e: PointerEvent<SVGSVGElement>) {
-    if (drag.current?.id !== e.pointerId) return
+    const d = drag.current
+    if (d?.id !== e.pointerId) return
     drag.current = null
     e.currentTarget.classList.remove('dragging')
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    if (d.blank && !d.moved && e.type === 'pointerup' && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 3) clear()
   }
 
   function zoom(step: number) {
@@ -210,10 +236,14 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
           if (e.key === ' ' && (!space.current || blockClick.current)) e.preventDefault()
         }}
         onFocus={e => {
-          if (e.target !== e.currentTarget && e.target.matches(':focus-visible')) show(e.target)
+          if (e.target !== e.currentTarget && e.target.matches(':focus-visible') &&
+            !(focusRequest?.at === 'pick' && e.target.matches('[aria-pressed=true]'))) show(e.target)
         }}>
         {children(view.zoom)}
       </svg>
+      {quick && !panMode && <div className="quick float" ref={actions} role="group" aria-label="对象快捷操作">
+        {quick}
+      </div>}
     </div>
     <div className="pfd-zoom" role="group" aria-label="流程图视口">
       <button title="缩小 (−)" aria-label="缩小" disabled={view.zoom <= minimumZoom(area)} onClick={() => zoom(-25)}>

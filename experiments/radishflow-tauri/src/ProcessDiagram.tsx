@@ -1,8 +1,8 @@
-import type { KeyboardEvent, ReactNode } from 'react'
-import type { ReadOnlyUnit } from './streamNavigation'
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import type { Navigation, ReadOnlyUnit } from './streamNavigation'
 import type { FieldKey, Snapshot, StreamResult, StreamView, UnitView } from './protocol'
 import { DiagramViewport } from './DiagramViewport'
-import { sampleDrawing } from './diagramObjects'
+import { sampleDrawing, type ObjectRef } from './diagramObjects'
 import './diagram.css'
 
 const ink = '#172f38'
@@ -45,12 +45,16 @@ function Materials() {
   )
 }
 
+type PickObject = (object: ObjectRef) => void
+
 type Selection = {
   selected: FieldKey | null
   onSelect: (field: FieldKey) => void
 }
 
 type DeviceProps = Selection & {
+  id: string
+  onPick: PickObject
   scale: number
   field: FieldKey
   label: string
@@ -74,14 +78,29 @@ function activation(enter: () => void, space = enter) {
   }
 }
 
-function EditableDevice({ field, label, selected, onSelect, children, scale }: DeviceProps) {
+function gestures(pick: () => void, open: () => void) {
+  const direct = (e: MouseEvent) => (e.target as Element).closest('[data-quick], [data-pfd-product]')
+  return {
+    onClick(e: MouseEvent) {
+      if (e.detail > 1) return
+      if (direct(e)) open()
+      else pick()
+    },
+    onDoubleClick(e: MouseEvent) {
+      // Don't open a different object if the pointer crossed a boundary.
+      if (!direct(e) && e.currentTarget.getAttribute('aria-pressed') === 'true') open()
+    },
+    ...activation(open, pick),
+  }
+}
+
+function EditableDevice({ id, field, label, selected, onSelect, onPick, children, scale }: DeviceProps) {
   const heater = field === 'heaterDuty'
   return (
     <g className="pfd-target" role="button" tabIndex={0} aria-label={label}
       aria-pressed={selected === field} data-field={field}
       transform={`translate(${heater ? 336 : 60} 0) scale(${scale})`}
-      onClick={() => onSelect(field)}
-      {...activation(() => onSelect(field))}>
+      {...gestures(() => onPick({ kind: 'unit', id }), () => onSelect(field))}>
       <title>{label}</title>
       {heater ? <g className="pfd-glow">
         <circle r="62" fill="#ffe8ce" fillOpacity=".54" stroke="#eda066" strokeWidth="1.2" strokeDasharray="4 4" />
@@ -136,17 +155,19 @@ type Stream = { id: string; tag: string; reading: StreamResult | undefined }
 
 type StreamSelection = {
   activeStream: string | null
-  onStream: (id: string) => void
+  onPick: PickObject
   onStreamDetails: (id: string) => void
 }
 
 type DiagramProps = Selection & StreamSelection & {
+  quick?: ReactNode
+  clear: () => void
   snapshot: Snapshot
   expanded: boolean
   onUnit: (id: ReadOnlyUnit) => void
   activeUnit?: string
   panMode?: boolean
-  focusRequest?: object
+  focusRequest?: Navigation['focus']
   onFocusMode?: () => void
 }
 
@@ -169,22 +190,13 @@ function StreamTarget({ stream, selection, children }: {
   stream: Stream; selection: StreamSelection; children: ReactNode
 }) {
   const { id, reading } = stream
-  const { activeStream, onStream, onStreamDetails } = selection
-  const product = (target: EventTarget) => target instanceof Element && target.closest('[data-pfd-product]')
+  const { activeStream, onPick, onStreamDetails } = selection
   // A connector and its product symbol share a single keyboard stop.
   return (
     <g className="pfd-target" role="button" data-pfd-stream={id}
       aria-label={describe(stream)} aria-pressed={activeStream === id}
       aria-disabled={!reading} tabIndex={reading ? 0 : activeStream === id ? -1 : undefined}
-      onClick={reading ? event => {
-        if (event.detail > 1) return
-        if (product(event.target)) onStreamDetails(id)
-        else onStream(id)
-      } : undefined}
-      onDoubleClick={reading ? event => {
-        if (!product(event.target)) onStreamDetails(id)
-      } : undefined}
-      {...reading && activation(() => onStreamDetails(id), () => onStream(id))}>
+      {...reading && gestures(() => onPick({ kind: 'stream', id }), () => onStreamDetails(id))}>
       <title>{stream.tag} · {reading ? '单击选择，双击或按回车查看详情' : '暂无当前结果'}</title>
       {children}
     </g>
@@ -252,14 +264,14 @@ function Product({ stream, vapor, scale, zoom }: {
   )
 }
 
-function UnitTarget({ unit, name, active, onClick, scale }: {
-  unit: UnitView, name: string, active?: string, onClick: () => void, scale: number
+function UnitTarget({ unit, name, active, onPick, onOpen, scale }: {
+  unit: UnitView, name: string, active?: string, onPick: PickObject, onOpen: () => void, scale: number
 }) {
   const flash = unit.id === 'u-flash'
   return <g className="pfd-target" role="button" tabIndex={0} data-pfd-unit={unit.id}
     transform={`translate(${flash ? 926 : 636} 0) scale(${scale})`}
-    aria-label={`选择 ${unit.tag} ${name}`} aria-pressed={active === unit.id} onClick={onClick}
-    {...activation(onClick)}>
+    aria-label={`选择 ${unit.tag} ${name}`} aria-pressed={active === unit.id}
+    {...gestures(() => onPick({ kind: 'unit', id: unit.id }), onOpen)}>
     <title>选择 {unit.tag} {name}</title>
     <DeviceGlow flash={flash} />
     <Equipment flash={flash} />
@@ -278,7 +290,8 @@ function Caption({ unit, name, y, flash }: { unit: UnitView; name: string; y: nu
 
 /** Fixed sample layout. Resolve ports and readings by ID, never by row position. */
 export function ProcessDiagram({
-  snapshot, expanded, selected, onSelect, onUnit, activeUnit, panMode, focusRequest, onFocusMode, ...selection
+  snapshot, expanded, selected, onSelect, onUnit, activeUnit, panMode, focusRequest, onFocusMode,
+  quick, clear, ...selection
 }: DiagramProps) {
   const { graph, result } = snapshot
   if (!graph) return null
@@ -299,7 +312,7 @@ export function ProcessDiagram({
 
   return (
     <DiagramViewport expanded={expanded} active={selected ?? activeUnit ?? selection.activeStream}
-      panMode={panMode} focusRequest={focusRequest} onFocusMode={onFocusMode}>
+      panMode={panMode} focusRequest={focusRequest} onFocusMode={onFocusMode} quick={quick} clear={clear}>
       {zoom => {
         const scale = Math.max(1, Math.min(1.2, .99 / zoom))
         return <>
@@ -328,7 +341,7 @@ export function ProcessDiagram({
                 <Product zoom={zoom} scale={scale} stream={liquidOut} vapor={false} />
               </StreamTarget>}
             </g>
-            <EditableDevice field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
+            <EditableDevice id={feed.id} onPick={selection.onPick} field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
               scale={scale} selected={selected} onSelect={onSelect}>
               <g stroke="#10796c" filter="url(#pfd-depth)">
                 <path d="M-36 -26H6L40 0 6 26H-36L-20 0Z" fill="url(#pfd-feed)" strokeWidth="2.4" />
@@ -336,7 +349,8 @@ export function ProcessDiagram({
               </g>
               <Caption unit={feed} name="原料进料" y={63} />
             </EditableDevice>
-            <EditableDevice field="heaterDuty" label={`编辑 ${heater.tag} 热负荷，已应用 ${duty} kW`}
+            <EditableDevice id={heater.id} onPick={selection.onPick} field="heaterDuty"
+              label={`编辑 ${heater.tag} 热负荷，已应用 ${duty} kW`}
               scale={scale} selected={selected} onSelect={onSelect}>
               <g stroke={pipe} strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
                 <path d="M-53 -7H53V7H-53Z" />
@@ -346,15 +360,17 @@ export function ProcessDiagram({
                   fill="none" stroke="#de6925" strokeWidth="4" />
               </g>
               <Caption unit={heater} name="加热器" y={78} />
-              <g transform="translate(0 124)">
+              <g data-quick="heat" transform="translate(0 124)">
                 <rect x={-dutyWidth / 2} y="-15" width={dutyWidth} height="29" rx="8" fill="#fff2e3" stroke="#edc8a1" />
                 <text className="pfd-duty" x="-9" y="4.5" fill="#ae5017" textAnchor="middle">{duty} kW</text>
                 <path transform={`translate(${dutyWidth / 2 - 46} 0)`} d="M23 5l1-4 8-8 3 3-8 8z M30-5l3 3"
                   stroke="#b45114" strokeWidth="1.5" fill="none" />
               </g>
             </EditableDevice>
-            <UnitTarget unit={valve} name="节流阀" scale={scale} active={activeUnit} onClick={() => onUnit('u-valve')} />
-            <UnitTarget unit={flash} name="闪蒸罐" scale={scale} active={activeUnit} onClick={() => onUnit('u-flash')} />
+            <UnitTarget unit={valve} name="节流阀" scale={scale} active={activeUnit}
+              onPick={selection.onPick} onOpen={() => onUnit('u-valve')} />
+            <UnitTarget unit={flash} name="闪蒸罐" scale={scale} active={activeUnit}
+              onPick={selection.onPick} onOpen={() => onUnit('u-flash')} />
           </g>
         </>
       }}

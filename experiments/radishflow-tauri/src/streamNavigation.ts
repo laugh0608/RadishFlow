@@ -1,5 +1,5 @@
 import type { FieldKey, Frame, Snapshot } from './protocol'
-import { diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
+import { deviceFor, diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
 
 export type TableMode = 'bottom' | 'expanded'
 export type TableTab = 'values' | 'composition'
@@ -18,11 +18,12 @@ export type Navigation = {
   mode?: TableMode
   tab: TableTab
   notice?: string
-  focus?: { at: 'diagram' | 'card' | 'unit' | 'opener' | 'editor' }
+  focus?: { at: 'diagram' | 'pick' | 'card' | 'unit' | 'opener' | 'editor' }
     | { at: 'table', restore?: Position }
 }
 
 export type Action =
+  | { type: 'pick', object: ObjectRef, hidden?: boolean }
   | { type: 'find', object: ObjectRef, scope: string }
   | { type: 'device', device: Device | null }
   | { type: 'table', mode?: TableMode }
@@ -38,6 +39,10 @@ export function reading(snapshot: Snapshot, id: string) {
 
 function onDrawing(snapshot: Snapshot, object: ObjectRef) {
   return diagramObjects(snapshot.graph).some(o => sameObject(object, o))
+}
+
+export function cardOpen({ target, mode }: Navigation) {
+  return !mode && (target?.kind === 'device' || (target?.kind === 'stream' && target.details))
 }
 
 // The revision can stay fixed across duty edits. A result token is local to a
@@ -68,6 +73,21 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
   const { target, mode } = nav
   const base = { ...nav, notice: undefined, focus: undefined }
   switch (action.type) {
+    case 'pick': {
+      // The first click must leave the camera and panel footprint untouched.
+      const { kind, id } = action.object
+      if (!onDrawing(frame.snapshot, action.object)) return nav
+      const follow = cardOpen(nav) && !action.hidden
+      const focus = { at: 'pick' } as const
+      if (kind === 'unit') {
+        const device = deviceFor(id)
+        return { ...base, focus, target: follow && device
+          ? { kind: 'device', device } : { kind: 'found', object: { kind, id } } }
+      }
+      if (!reading(frame.snapshot, id)) return nav
+      const origin = target?.kind === 'stream' && target.id === id ? target.origin : undefined
+      return { ...base, focus, target: { kind, id, details: follow, origin } }
+    }
     case 'find': {
       // This is a drawing selection only. Never inherit a result or table return.
       if (action.scope !== nav.scope || !onDrawing(frame.snapshot, action.object)) return nav

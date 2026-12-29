@@ -47,38 +47,34 @@ function ConnectedUnit({ unit, direction, go }: {
 }
 
 export function StreamPanel({ graph, snapshot, nav, go }: Props) {
-  const { target, mode } = nav
-  if (target?.kind !== 'stream') return null
-  const { id, details, origin } = target
+  const { target } = nav
+  if (target?.kind !== 'stream' || !target.details) return null
+  const { id, origin } = target
   const s = graph.streams.find(s => s.id === id)
   const r = reading(snapshot, id)
   if (!s || !r) return null
-  const full = details || mode === 'expanded'
   const numbers = properties(r)
   return <aside className="stream-panel" aria-label="流股信息">
-    <h2 id="stream-card" tabIndex={-1}>{s.tag} · {full ? '流股详情' : '流股'}</h2>
+    <h2 id="stream-card" tabIndex={-1}>{s.tag} · 流股详情</h2>
     <section>
       <h3>{s.name} <span>{s.id}</span></h3>
       <dl>{propertiesLabels.map((label, i) =>
         <div key={label}><dt>{label}</dt><dd>{valueText(numbers[i])}</dd></div>)}</dl>
       <div className="row">
         {origin ? <button id="back-to-table" className="primary" onClick={() => go({ type: 'return' })}>
-          返回原表</button> : !mode &&
+          返回原表</button> :
           <button onClick={() => go({ type: 'table', mode: 'bottom' })}>流股表</button>}
-        {!full && <button onClick={() => go({ type: 'details', id })}>查看详情</button>}
       </div>
     </section>
-    {full && <>
-      <PhaseTable graph={graph} stream={r} />
-      <section>
-        <h3>连接</h3>
-        {graph.units.map(unit => {
-          const port = unit.ports.find(p => p.kind === 'material' && p.streamId === id)
-          return port && <ConnectedUnit key={unit.id} unit={unit} go={go}
-            direction={port.direction === 'outlet' ? '上游' : '下游'} />
-        })}
-      </section>
-    </>}
+    <PhaseTable graph={graph} stream={r} />
+    <section>
+      <h3>连接</h3>
+      {graph.units.map(unit => {
+        const port = unit.ports.find(p => p.kind === 'material' && p.streamId === id)
+        return port && <ConnectedUnit key={unit.id} unit={unit} go={go}
+          direction={port.direction === 'outlet' ? '上游' : '下游'} />
+      })}
+    </section>
   </aside>
 }
 

@@ -50,6 +50,20 @@
 .process-diagram[data-compact=true] :is(.pfd-value, .pfd-duty, .pfd-caption) { font-size: 16px }
 .process-diagram[data-compact=true] .pfd-hit { stroke-width: 31 }
 
+.quick {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+}
+.quick:has(#back-to-table) { padding: 6px 8px }
+.quick button { height: 31px; gap: 4px; padding: 0 9px; font-size: 13px; border-color: transparent }
+.quick button:first-child { color: var(--green); font-weight: 600 }
+.canvas:has(.dragging, .grabbing-ready) .quick { opacity: 0; pointer-events: none }
+
 .pfd-zoom {
   position: absolute;
   z-index: 10;

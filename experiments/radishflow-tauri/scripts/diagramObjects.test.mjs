@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { diagramObjects, findObjects, sampleDrawing } from '../src/diagramObjects.ts'
-import { navigate, reconcile } from '../src/streamNavigation.ts'
+import { cardOpen, navigate, reconcile } from '../src/streamNavigation.ts'
 import { commandChoices } from '../src/workbenchLayout.ts'
 
 const file = new URL('../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json', import.meta.url)
@@ -27,6 +27,52 @@ function sample() {
 function find(nav, frame, object) {
   return navigate(nav, frame, { type: 'find', scope: nav.scope, object })
 }
+
+test('a first pick never reserves card space, an already visible card follows the picked object', () => {
+  const frame = sample()
+  const { graph } = frame.snapshot
+  frame.snapshot.result = { resultId: 'r', readings: { streams: graph.streams } }
+  const start = reconcile(undefined, frame)
+  const opened = navigate(start, frame, { type: 'device', device: 'heaterDuty' })
+  for (const object of diagramObjects(graph)) {
+    const pick = { type: 'pick', object }
+    const selected = navigate(start, frame, pick)
+    assert.equal(cardOpen(selected), false)
+    assert.equal(selected.focus.at, 'pick')
+    assert.equal(cardOpen(navigate(selected, frame, pick)), false)
+    const switched = navigate(opened, frame, pick)
+    assert.equal(cardOpen(switched), true)
+    assert.equal(switched.target.kind, object.kind === 'unit' ? 'device' : 'stream')
+    assert.equal(switched.focus.at, 'pick')
+    assert.equal(cardOpen(navigate(opened, frame, { ...pick, hidden: true })), false)
+  }
+})
+
+test('only the same stream keeps its table origin across selection, Enter and Escape', () => {
+  const frame = sample()
+  const { graph } = frame.snapshot
+  const { vapor, liquid } = sampleDrawing(graph)
+  frame.snapshot.result = { resultId: 'r', readings: { streams: graph.streams } }
+  const position = { top: 16, left: 12, pageTop: 0 }
+  const table = navigate(reconcile(undefined, frame), frame, { type: 'table', mode: 'bottom' })
+  const located = navigate(table, frame, { type: 'locate', id: vapor.id, position })
+  const pick = { type: 'pick', object: { kind: 'stream', id: vapor.id } }
+  const selected = navigate(located, frame, pick)
+  const opened = navigate(selected, frame, { type: 'details', id: vapor.id })
+  const back = navigate(opened, frame, { type: 'diagram', id: vapor.id })
+  for (const state of [located, selected, opened, back]) {
+    assert.equal(cardOpen(state), state === opened)
+    const restored = navigate(state, frame, { type: 'return' })
+    assert.equal(restored.focus.restore.top, position.top)
+  }
+  const other = navigate(opened, frame, { type: 'pick', object: { kind: 'stream', id: liquid.id } })
+  assert.equal(other.target.origin, undefined)
+  assert.equal(other.target.id, liquid.id)
+  assert.equal(navigate(table, frame, pick).mode, 'bottom')
+  frame.snapshot.result = null
+  const empty = reconcile(undefined, frame)
+  assert.equal(navigate(empty, frame, pick), empty)
+})
 
 test('tree and drawing share the actual four units and five connected streams in flow order', () => {
   const { graph } = sample().snapshot

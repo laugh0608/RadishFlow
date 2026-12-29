@@ -95,6 +95,11 @@ h3 { font-size: 14px; justify-content: space-between }
   flex-direction: column;
 }
 .card aside { min-height: 0; min-width: 0 }
+.card.anchored {
+  top: var(--card-top);
+  transform: none;
+  max-height: calc(100vh - var(--card-top) - var(--floor) - 51px);
+}
 .badge { font-size: 12px; font-weight: 500; background: #fff4e2; color: #975313; padding: 3px 9px; border-radius: 6px }
 .ready { color: var(--green); background: var(--mint) }
 section { padding: 14px 15px; border-top: 1px solid var(--line) }

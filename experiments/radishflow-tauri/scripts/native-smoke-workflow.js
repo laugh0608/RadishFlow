@@ -15,7 +15,8 @@
     throw Error('waiting for ' + what + ': ' + (find('[role=alert]') ?? document.body).innerText.slice(0, 220))
   }
   const click = async selector => (await wait(selector + ':enabled')).click()
-  const pick = async selector => (await wait(selector)).dispatchEvent(new MouseEvent('click', { bubbles: true }))
+  const pick = async selector => (await wait(selector)).dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
   const key = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
   const idle = () => studio()?.dataset.phase === 'idle' && find('.studio[aria-busy=false]')
   const result = async (raised, old) => {
@@ -74,6 +75,10 @@
   await wait('[data-pfd-stream=s-vap]:focus')
   assert(!find('.stream-panel') && !studio().dataset.result, 'opened a stale result')
   await pick('[data-field=heaterDuty]')
+  const heater = await wait('[data-field=heaterDuty][aria-pressed=true]:focus')
+  await wait('.quick')
+  assert(!find('.card'), 'ordinary device click opened the editor')
+  key(heater, 'Enter')
   await wait('#spec-value:focus')
   await click('#package')
   await wait('#tray')
@@ -90,6 +95,7 @@
     find('[data-pfd-flow=s-liq]').textContent === '5.1215 mol/s', 'sampled readings')
   if (failure) {
     await pick('[data-field=feedTemperature]')
+    await wait('feed editor', () => find('.card label[for=spec-value]')?.textContent === '进料温度')
     await text('299')
     await click('#apply')
     const issue = () => find('[role=alert]')?.textContent
@@ -112,7 +118,40 @@
     await save()
   } else {
     await save()
-    await pick('[data-field=heaterDuty]')
+    await click('.card .dismiss')
+    await wait('[data-field=heaterDuty]:focus')
+    await nextFrame()
+
+    // Resolve both hits at the same point. Opening a card on the first click used
+    // to refit the diagram, putting S-03 or VLV-101 under the second click.
+    const pipe = '[data-pfd-stream=s-heated]'
+    const fullView = find('.process-diagram').getAttribute('viewBox')
+    const line = box(pipe + ' .pfd-hit')
+    const clientX = line.left + line.width / 2
+    const clientY = line.top + line.height / 2
+    const hit = (type, detail) => {
+      const target = document.elementFromPoint(clientX, clientY)
+      assert(target?.closest(pipe), 'S-02 moved away from the double click')
+      target.dispatchEvent(new MouseEvent(type, { bubbles: true, detail, clientX, clientY }))
+    }
+    hit('click', 1)
+    await wait(pipe + '[aria-pressed=true]:focus')
+    await wait('.quick')
+    await nextFrame()
+    assert(!find('.card'), 'ordinary pipe click opened a card')
+    assert(find('.process-diagram').getAttribute('viewBox') === fullView, 'first click moved the drawing')
+    hit('click', 2)
+    hit('dblclick', 2)
+    assert((await wait('#stream-card:focus')).textContent.includes('S-02 · 流股详情'), 'wrong pipe details')
+    await click('.card .dismiss')
+    await wait(pipe + ':focus')
+    await pick('[data-pfd-product=s-vap]')
+    assert((await wait('#stream-card:focus')).textContent.includes('S-04 · 流股详情'), 'wrong product details')
+    await click('.card .dismiss')
+    await wait('[data-pfd-stream=s-vap]:focus')
+    await pick('[data-field=heaterDuty] [data-quick]')
+    const input = await wait('#spec-value:focus')
+    assert(input.selectionStart === 0 && input.selectionEnd === input.value.length, 'duty badge did not select text')
     await click('.unit-switch button:last-child')
     await wait('kW', () => idle() && find('.unit-switch button:last-child[aria-pressed=true]'))
     await text('1e-')
@@ -156,7 +195,6 @@
       const box = find('.sheet-body > .grid-scroll')
       return [box.scrollLeft, box.scrollTop, box.parentElement.scrollTop]
     }
-    const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     for (const [id, mode, details] of [
       ['s-vap', 'bottom', false], ['s-liq', 'bottom', true],
       ['s-vap', 'bottom', true], ['s-liq', 'bottom', false],
@@ -196,9 +234,17 @@
       assert(box.scrollHeight <= box.clientHeight || before[1] > 0, 'vertical scroll')
       await click(row + ' button')
       const stream = await wait('[data-pfd-stream=' + id + '][aria-pressed=true]:focus')
+      const back = await wait('.quick #back-to-table:enabled')
+      assert(!find('.card'), 'return to diagram opened a card')
+      await nextFrame()
+      const rect = back.getBoundingClientRect()
+      assert(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('button') === back,
+        'return to table is not reachable')
+      assert(find('.process-diagram').getAttribute('viewBox') === fullView, 'table changed fitted view')
       if (details) {
         key(stream, 'Enter')
         await wait('#stream-card:focus')
+        await wait('.card #back-to-table:enabled')
         assert(find('#stream-card').textContent.includes('流股详情'), 'stream details')
       }
       // On macOS an AXPress on Return can reveal the focused last tag again
@@ -228,10 +274,10 @@
         position().every((v, i) => v === expected[i]), mode + ' ' + id + ' return ' + expected + ' -> ' + position())
     }
     await click('[data-row=s-liq] button')
-    await wait('#back-to-table')
+    await wait('.quick #back-to-table')
     await pick('[data-pfd-unit=u-flash]')
-    await wait('[data-pfd-unit=u-flash][aria-pressed=true]')
-    assert(!find('#back-to-table'), 'stale return after changing unit')
+    await wait('[data-pfd-unit=u-flash][aria-pressed=true]:focus')
+    assert(!find('#back-to-table') && !find('.card'), 'stale return or open card after changing unit')
     await click('#show-streams')
     await pick('[data-row=s-vap] td[tabindex]')
     await wait('[data-row=s-vap][aria-selected=true]')
@@ -252,7 +298,8 @@
     assert(reverted !== original && !find('[data-row][aria-selected=true]'), 'undo reused stale result')
     await save()
     await click('#show-streams')
-    await pick('[data-field=heaterDuty]')
+    await pick('[data-field=heaterDuty] [data-quick]')
+    await wait('#spec-value:focus')
     key(await text('40000'), 'Enter')
     const automatic = await result(true, reverted)
     await click('#undo')
