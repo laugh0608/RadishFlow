@@ -1,4 +1,13 @@
-.inspector h2 button { font-size: 13px; padding: 4px 10px }
+.unit-icon {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  color: #bf5718;
+  background: #fff4e8;
+  border: 1px solid #ffe1c3;
+  border-radius: 8px;
+}
 .devices, .input-row, .unit-switch { display: flex; align-items: center }
 .devices { margin: 0 18px 17px; background: #eff4f5; border-radius: 8px; padding: 3px }
 .devices button {
@@ -15,7 +24,7 @@
   color: var(--green);
   font-weight: 650;
 }
-.devices i { background: #d58124; height: 6px; width: 6px }
+.devices i { border-radius: 50%; background: #d58124; height: 6px; width: 6px }
 .spec .row { justify-content: space-between }
 .spec label { font-weight: 600 }
 .spec .changed { color: #975313 }
@@ -27,8 +36,8 @@
   color: #17333f;
   border: 1px solid #b9cbce;
   border-radius: 7px;
-  font: 550 17px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
-  padding: 6px 10px;
+  font: 600 20px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 5px 10px;
   font-variant-numeric: tabular-nums;
 }
 .input-row input:focus { border-color: var(--green); outline: 3px solid #10ad8b27 }
@@ -45,17 +54,10 @@
 .readings small { display: block; margin-top: 11px }
 [data-stream=s-vap] td:first-child { color: #096aad }
 [data-stream=s-liq] td:first-child { color: var(--green) }
-.toolbar [aria-pressed=true] { color: var(--green); border-color: #80b8ac; background: var(--mint) }
-.toolbar fieldset { display: flex; gap: 9px; padding: 0; border: none }
-@media (max-height: 715px) {
-  .inspector h2 { height: 44px }
-  .devices { margin-bottom: 10px }
-  .readings td, .readings th { padding-block: 4px }
-  .readings table { margin-top: 6px }
-}
-@media (max-width: 1120px) {
-  .toolbar { gap: 9px; padding-inline: 14px }
-  .toolbar small { display: none }
+@media (min-height: 821px) {
+  .inspector section { padding-block: 18px }
+  .readings td, .readings th { padding-block: 8px }
+  .spec .row button { height: 38px }
 }
 /* The SVG draws its own dashed keyboard-focus outline. */
 .process-diagram [data-field]:focus { outline: none }

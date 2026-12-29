@@ -1,3 +1,4 @@
+import { Icon } from './Icon'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { draftComposition } from './draftComposition'
 import { cancelPendingEnter, current, edit, send } from './connection'
@@ -22,8 +23,6 @@ function DraftInput({ draft, snapshot, status }: Pick<Props, 'snapshot' | 'statu
   const { pending, typing } = status
   const { graph, controls } = snapshot
   const input = useRef<HTMLInputElement>(null)
-  // Select only when opening a device. Acknowledgements must not move the caret.
-  useLayoutEffect(() => { input.current?.select() }, [])
   const [preedit, setPreedit] = useState<string | null>(null)
   const duty = field === 'heaterDuty'
   const device = duty ? devices[0] : devices[1]
@@ -114,7 +113,8 @@ function Readings({ snapshot, showResults }: Pick<Props, 'snapshot' | 'showResul
 export function Specification({ snapshot, status, selected, select, showResults }: Props) {
   const draft = snapshot.drafts.find(d => d.field === selected)
   return <aside className="inspector" aria-label="设备规格">
-    <h2>设备规格 <button onClick={() => select(null)}>物性方法</button></h2>
+    <h2><span className="unit-icon"><Icon name={selected === 'heaterDuty' ? 'heat' : 'lab'} /></span>
+      {selected === 'heaterDuty' ? 'E-101' : 'F-101'} <small>设备规格</small></h2>
     <div className="devices">
       {devices.map(d => <button key={d.field} aria-pressed={selected === d.field}
         onClick={() => select(d.field)}>

@@ -2,13 +2,15 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-top: 1px solid var(--line);
+  left: var(--pad);
+  right: var(--pad);
+  bottom: calc(var(--floor) + 70px);
 }
-.stream-table.bottom { flex: 0 1 clamp(201px, 32vh, 302px) }
-.stream-table.expanded { flex: 1; border: none }
+.stream-table.bottom { height: clamp(201px, 32vh, 302px); max-height: 46vh }
+.stream-table.expanded { top: calc(var(--top) + var(--h) + 12px) }
 .table-bar, .table-tabs { display: flex; align-items: center }
 .table-bar { padding: 9px 20px; gap: 10px }
-.table-bar button, .stream-panel h2 button { font-size: 13px; padding: 3px 10px }
+.table-bar button { font-size: 13px; padding: 3px 10px }
 .table-tabs { margin-inline: 8px; padding: 2px; background: #eff4f5; border-radius: 7px }
 .table-tabs button { border-color: transparent; background: transparent }
 .table-tabs [aria-pressed=true] {
@@ -87,8 +89,6 @@
 .phase-table th:first-child { text-align: left }
 @media (max-width: 1200px) {
   .table-bar { padding-inline: 14px; gap: 7px }
-  .toolbar { gap: 8px; padding-inline: 14px }
-  .toolbar small { display: none }
 }
 @media (max-height: 715px) {
   .table-bar { padding-block: 5px }
@@ -96,6 +96,6 @@
   .stream-panel section { padding-block: 10px }
 }
 @media (max-width: 960px) {
-  .toolbar h2, .table-bar small { display: none }
-  .toolbar button, .table-bar button { padding-inline: 6px }
+  .table-bar small { display: none }
+  .table-bar button { padding-inline: 6px }
 }

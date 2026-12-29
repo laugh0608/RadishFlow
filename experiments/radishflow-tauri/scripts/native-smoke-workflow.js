@@ -17,7 +17,7 @@
   const click = async selector => (await wait(selector + ':enabled')).click()
   const pick = async selector => (await wait(selector)).dispatchEvent(new MouseEvent('click', { bubbles: true }))
   const key = (target, key) => target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-  const idle = () => studio()?.dataset.phase === 'idle' && find('.toolbar fieldset:not(:disabled)')
+  const idle = () => studio()?.dataset.phase === 'idle' && find('.studio[aria-busy=false]')
   const result = async (raised, old) => {
     const id = await wait('new accepted result', () => {
       const current = studio()?.dataset.result
@@ -30,6 +30,7 @@
   }
   const save = async () => {
     const id = studio().dataset.result
+    await click('#project')
     await click('#save')
     await wait('saved', () => idle() && studio().dataset.dirty === 'false')
     assert(studio().dataset.result === id, 'save changed result')
@@ -43,11 +44,28 @@
       (value === '1e-' ? input.matches('[aria-invalid=true]') : find('#apply:enabled')))
     return input
   }
+  await wait('.process-diagram')
+  const box = selector => find(selector).getBoundingClientRect()
+  const canvas = box('.process-diagram')
+  const composer = box('.composer')
+  assert(canvas.width === innerWidth && canvas.height === innerHeight, 'canvas must use the full WebView')
+  assert(Math.abs(composer.left + composer.width / 2 - innerWidth / 2) < 1, 'off-centre command bar')
+  assert(box('.brand').right < box('.tools').left && box('.tools').right < box('.runzone').left &&
+    box('.base').right < composer.left && composer.right < box('.pfd-zoom').left, 'overlapping controls')
+  assert(!!find('.card') === (innerWidth >= 1120 && innerHeight >= 680), 'initial inspector')
+  await click('#package')
+  await wait('#tray')
+  assert(innerWidth >= 1120 || !find('.card')?.offsetWidth, 'narrow layout must use one panel')
   await click('#select')
   await wait('#confirm:enabled')
   assert(!studio().dataset.result && find('.pkg').textContent === 'synthetic-quaternary-v17', 'package preview')
   await click('#confirm')
   const original = await result(false)
+  await click('#tray .dismiss')
+  await wait('.studio:not(:has(#tray)) #primary-action:enabled')
+  assert(find('#primary-action').textContent.includes('查看结果'), 'expected result action')
+  assert(find('[data-pfd-flow=s-vap]').textContent === '4.8785 mol/s' &&
+    find('[data-pfd-flow=s-liq]').textContent === '5.1215 mol/s', 'sampled readings')
   if (failure) {
     await pick('[data-field=feedTemperature]')
     await text('299')
@@ -84,11 +102,11 @@
     await click('.unit-switch button:first-child')
     await wait('W draft', () => idle() && find('#spec-value').value === '40000' &&
       find('.unit-switch button:first-child[aria-pressed=true]'))
-    find('#details').focus()
+    find('.card .dismiss').focus()
     key(document.activeElement, 'Escape')
-    await wait('exit details', () => !find('#spec-value') && find('#details:focus'))
+    await wait('exit details', () => !find('#spec-value') && find('[data-field=heaterDuty]:focus'))
     assert(studio().dataset.result === original && studio().dataset.dirty === 'false', 'draft committed')
-    await click('#details')
+    await pick('[data-field=heaterDuty]')
     const draft = await wait('#spec-value')
     assert(draft.value === '40000' && find('.spec small').textContent.includes('35 kW'), 'draft lost')
     key(draft, 'Enter')
@@ -183,9 +201,12 @@
     await click('#show-streams')
     await pick('[data-row=s-vap] td[tabindex]')
     await wait('[data-row=s-vap][aria-selected=true]')
-    await click('.toolbar fieldset button:not([id])')
+    await click('#status')
+    await click('#pause-auto')
+    await click('#status')
     await wait('#resume-auto:enabled')
     assert(studio().dataset.result === raised, 'pause lost current result')
+    await click('#status')
     await click('#undo')
     await wait('.studio:not([data-result]) [data-row=s-vap] button:disabled')
     assert(document.querySelectorAll('tr[data-row]').length === 5 && !find('[data-row] td[tabindex]') &&
@@ -196,7 +217,8 @@
     const reverted = await result(false, raised)
     assert(reverted !== original && !find('[data-row][aria-selected=true]'), 'undo reused stale result')
     await save()
-    await click('#details')
+    await click('#show-streams')
+    await pick('[data-field=heaterDuty]')
     key(await text('40000'), 'Enter')
     const automatic = await result(true, reverted)
     await click('#undo')

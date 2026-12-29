@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fit, maxZoom, minZoom, panBy, reveal, viewBox, wheel, zoomAt } from '../src/diagramView.ts'
+import {
+  fit, fitTo, maxZoom, minZoom, minimumZoom, panBy, reveal, viewBox, visibleArea, wheel, zoomAt,
+} from '../src/diagramView.ts'
 
 const boxes = [
   { left: 20, top: 116, width: 644, height: 458 },
@@ -11,24 +13,23 @@ function close(a, b) {
 }
 
 test('off-centre zoom anchors the pointer in tall and wide SVGs, including after a pan', () => {
-  assert.equal(viewBox(fit), '0 0 1000 560')
+  assert.equal(viewBox(fit), '-28 -273 1352 534')
   for (const box of boxes) {
-    const pixel = Math.min(box.width / 1000, box.height / 560)
     const x = box.left + 0.72 * box.width
     const y = box.top + 0.29 * box.height
     const start = panBy(fit, box, 60, 35)
     const v = zoomAt(start, box, 1.5, x, y)
-    close((start.x - v.x) * pixel * v.zoom, (1 - v.zoom) * 0.22 * box.width)
-    close((start.y - v.y) * pixel * v.zoom, (1 - v.zoom) * -0.21 * box.height)
+    close((start.x - v.x) * v.zoom, (1 - v.zoom) * 0.22 * box.width)
+    close((start.y - v.y) * v.zoom, (1 - v.zoom) * -0.21 * box.height)
     const end = zoomAt(v, box, 1, x, y)
     close(end.x, start.x)
     close(end.y, start.y)
-    close(panBy(v, box, 45, -15).x, v.x - 45 / pixel / v.zoom)
+    close(panBy(v, box, 45, -15).x, v.x - 45 / v.zoom)
   }
 })
 
 test('wheel distinguishes horizontal trackpad input, Shift, lines and page deltas', () => {
-  const box = boxes[0]
+  const box = boxes[1]
   const e = { clientX: 330, clientY: 250, deltaX: 0, deltaY: -2, deltaMode: 1 }
   assert.deepEqual(wheel(fit, box, { ...e, shiftKey: true }), panBy(fit, box, 32, 0))
   assert.deepEqual(wheel(fit, box, { ...e, deltaX: -4, deltaMode: 0 }), panBy(fit, box, 4, 0))
@@ -57,4 +58,55 @@ test('locating a mark keeps zoom and moves only the clipped axis by the missing 
   assert.deepEqual(reveal(v, box, { ...label, top: 87 }), panBy(v, box, 0, 37))
   assert.deepEqual(reveal(v, box, { ...label, left: 670 }), panBy(v, box, -174, 0))
   assert.deepEqual(reveal(v, box, { ...label, width: 680 }), panBy(v, box, -48, 0))
+})
+
+test('the 03 viewport fills the window while centring its fitted drawing beside the panel', () => {
+  const surface = { left: 0, top: 0, width: 1280, height: 768 }
+  const area = visibleArea(surface, [{ side: 'right', left: 956, top: 116, width: 306, height: 536 }])
+  assert.deepEqual(area, { left: 0, top: 87, width: 944, height: 595 })
+  const camera = fitTo(area)
+  close(camera.zoom, 908 / 1352)
+  const [x, y, w, h] = viewBox(camera, surface, area).split(' ').map(Number)
+  close(w * camera.zoom, 1280)
+  close(h * camera.zoom, 768)
+  close((648 - x) * camera.zoom, 472)
+  close((-6 - y) * camera.zoom, 384.5)
+  close((336 - x) * camera.zoom, 472 - 312 * camera.zoom)
+  const all = visibleArea(surface, [])
+  close(fitTo(all).zoom, 1244 / 1352)
+  assert.equal(minimumZoom(area), minZoom)
+})
+
+test('pinch and pan account for the actual area between panels, notifications and table', () => {
+  const surface = { left: 10, top: 20, width: 1280, height: 768 }
+  const area = visibleArea(surface, [
+    { side: 'left', left: 28, top: 100, width: 328, height: 340 },
+    { side: 'top', left: 370, top: 96, width: 514, height: 54 },
+    { side: 'bottom', left: 28, top: 481, width: 1244, height: 270 },
+    { side: 'right', left: 0, top: 0, width: 0, height: 0 },
+  ])
+  assert.deepEqual(area, { left: 375, top: 155, width: 915, height: 321 })
+  const pointer = { x: 1098, y: 263 }
+  const project = camera => {
+    const [x, y] = viewBox(camera, surface, area).split(' ').map(Number)
+    return [x + (pointer.x - surface.left) / camera.zoom, y + (pointer.y - surface.top) / camera.zoom]
+  }
+  const before = panBy(fitTo(area), area, 75, -23)
+  const after = zoomAt(before, area, 1.5, pointer.x, pointer.y)
+  project(before).forEach((coordinate, i) => close(coordinate, project(after)[i]))
+  const narrow = visibleArea(surface, [{ side: 'bottom', left: 28, top: 369, width: 1244, height: 330 }])
+  const small = fitTo(narrow)
+  close(small.zoom, (369 - 5 - 107 - 24) / 534)
+  assert.ok(small.zoom < minZoom)
+  close(zoomAt(fit, narrow, .01).zoom, small.zoom)
+})
+
+test('300% reveal uses the full device including its tag and preserves the requested scale', () => {
+  const area = { left: 0, top: 87, width: 944, height: 595 }
+  const enlarged = zoomAt(fit, area, 3)
+  const device = { left: 576, top: 22, width: 575, height: 732 }
+  const located = reveal(enlarged, area, device)
+  assert.equal(located.zoom, 3)
+  close(device.left + device.width + (enlarged.x - located.x) * 3, 936)
+  close(device.top + device.height / 2 + (enlarged.y - located.y) * 3, 384.5)
 })

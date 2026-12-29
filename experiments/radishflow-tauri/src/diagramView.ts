@@ -1,51 +1,75 @@
-// Camera centre in sample drawing coordinates. 100% fits the full drawing.
-// Pointer offsets and drag distances arrive in CSS pixels, including SVG gutters.
+// Sample drawing coordinates from the approved 03 layout. At 100% one
+// drawing unit equals one CSS pixel. The camera centres in the unobscured area.
 export type Camera = { x: number, y: number, zoom: number }
 export type Bounds = { left: number, top: number, width: number, height: number }
-const width = 1000
-const height = 560
-export const fit: Camera = { x: width / 2, y: height / 2, zoom: 1 }
+export type Obstacle = Bounds & { side: 'left' | 'right' | 'top' | 'bottom' }
+const drawing = { left: -28, top: -273, width: 1352, height: 534 }
+const centreX = (box: Bounds) => box.left + box.width / 2
+const centreY = (box: Bounds) => box.top + box.height / 2
+export const fit: Camera = { x: centreX(drawing), y: centreY(drawing), zoom: 1 }
 export const minZoom = 0.5
 export const maxZoom = 3
-
-export function viewBox({ x, y, zoom }: Camera) {
-  const w = width / zoom
-  const h = height / zoom
-  return [x - w / 2, y - h / 2, w, h].join(' ')
-}
-
-function scale(box: Bounds) {
-  return Math.min(box.width / width, box.height / height)
-}
 
 function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n))
 }
 
-// Keep the camera within reach of the drawing, even with pointer capture
-// outside the window. Allow a margin for inspecting edge labels.
+export function visibleArea(surface: Bounds, obstacles: Obstacle[]) {
+  let left = surface.left
+  let right = left + surface.width
+  let top = surface.top + 87
+  let bottom = surface.top + surface.height - 86
+  for (const box of obstacles) {
+    if (box.width <= 0 || box.height <= 0) continue
+    switch (box.side) {
+      case 'left': left = Math.max(left, box.left + box.width + 19); break
+      case 'right': right = Math.min(right, box.left - 12); break
+      case 'top': top = Math.max(top, box.top + box.height + 5); break
+      case 'bottom': bottom = Math.min(bottom, box.top - 5); break
+    }
+  }
+  return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) }
+}
+
+export function fitTo(box: Bounds): Camera {
+  const zoom = Math.min((box.width - 36) / drawing.width, (box.height - 24) / drawing.height)
+  return { ...fit, zoom: clamp(zoom, 0.065, 1.55) }
+}
+
+export function minimumZoom(box: Bounds) {
+  // A narrow open panel or a tall table can require less than 50% to see all objects.
+  return Math.min(minZoom, fitTo(box).zoom)
+}
+
+// Keep the SVG itself full bleed. Pointer deltas, zoom anchors, and clipping
+// must all use the same safe rectangle, even when only one side is covered.
+export function viewBox({ x, y, zoom }: Camera, surface: Bounds = drawing, box = surface) {
+  return [
+    x - (centreX(box) - surface.left) / zoom, y - (centreY(box) - surface.top) / zoom,
+    surface.width / zoom, surface.height / zoom,
+  ].join(' ')
+}
+
 function bounded(x: number, y: number, zoom: number): Camera {
   const margin = 0.25 / zoom
   return {
-    x: clamp(x, -width * margin, width * (1 + margin)),
-    y: clamp(y, -height * margin, height * (1 + margin)),
+    x: clamp(x, drawing.left - drawing.width * margin, drawing.left + drawing.width * (1 + margin)),
+    y: clamp(y, drawing.top - drawing.height * margin, drawing.top + drawing.height * (1 + margin)),
     zoom,
   }
 }
 
 export function panBy(view: Camera, box: Bounds, dx: number, dy: number) {
-  const k = scale(box) * view.zoom
-  if (!k || (!dx && !dy)) return view
-  return bounded(view.x - dx / k, view.y - dy / k, view.zoom)
+  if (!box.width || !box.height || (!dx && !dy)) return view
+  return bounded(view.x - dx / view.zoom, view.y - dy / view.zoom, view.zoom)
 }
 
 export function zoomAt(view: Camera, box: Bounds, requested: number, clientX?: number, clientY?: number) {
-  const zoom = clamp(requested, minZoom, maxZoom)
-  const k = scale(box)
-  if (!k || zoom === view.zoom) return view
-  const dx = clientX == null ? 0 : clientX - box.left - box.width / 2
-  const dy = clientY == null ? 0 : clientY - box.top - box.height / 2
-  const offset = (1 / view.zoom - 1 / zoom) / k
+  const zoom = clamp(requested, minimumZoom(box), maxZoom)
+  if (!box.width || !box.height || zoom === view.zoom) return view
+  const dx = clientX == null ? 0 : clientX - centreX(box)
+  const dy = clientY == null ? 0 : clientY - centreY(box)
+  const offset = 1 / view.zoom - 1 / zoom
   return bounded(view.x + dx * offset, view.y + dy * offset, zoom)
 }
 
@@ -58,7 +82,6 @@ export function wheel(view: Camera, box: Bounds,
   return zoomAt(view, box, view.zoom * Math.exp(-e.deltaY * unit / 500), e.clientX, e.clientY)
 }
 
-// Reveal only the relevant label, not the bounding box of the whole pipe.
 export function reveal(view: Camera, box: Bounds, label: Bounds) {
   function shift(start: number, length: number, space: number) {
     if (length + 16 > space) return (space - length) / 2 - start

@@ -26,10 +26,12 @@
       .then(() => false, error => /not allowed|denied|forbidden/i.test(String(error)))
     if (!denied) throw Error('missing permission rejection')
     document.title = 'rf-smoke:denied'
+    await click('package')
     await click('select')
     await click('confirm')
     const { view, session, result: id, dirty } = await result()
     if (dirty !== 'true') throw Error('missing project change')
+    await click('project')
     await click('save')
     await waitFor('.studio[data-phase=idle][data-dirty=false]')
     sessionStorage.setItem('rf-smoke', JSON.stringify({ view, session, id }))
@@ -47,6 +49,7 @@
 
   // Use the same input and command buttons as the ordinary WebView.
   const stage = '__CANCEL_PHASE__'
+  await click('tree')
   await click('details')
   const input = await waitFor('#spec-value')
   if (input.value !== '35000') throw Error('expected the original duty in W')
@@ -58,11 +61,17 @@
     await waitFor('.studio:not([data-result]) #apply:disabled')
   }
   const draining = async () => {
+    await click('status')
     await waitFor('.studio[data-phase=draining]:not([data-result]) #sync:enabled')
+    if (document.querySelector('#resume-auto')) throw Error('resume offered before draining completed')
+    await click('status')
+    await click('project')
+    await waitFor('#save:disabled')
     if (document.querySelector('#cancel-run, #resume-auto, #save:enabled') ||
-        !document.querySelector('footer').textContent.includes('正在取消')) {
+        !document.querySelector('#status').textContent.includes('正在取消')) {
       throw Error('draining did not retire the previous run')
     }
+    await click('project')
   }
   await apply(39000)
   const oldButton = await waitFor('.studio[data-phase=' + stage + '] #cancel-run:enabled')
@@ -83,7 +92,9 @@
   await new Promise(resolve => setTimeout(resolve, 150))
   document.title = 'rf-smoke:close'
   await click('return')
+  await click('status')
   await waitFor('.studio:not(:has(dialog)) #sync:enabled')
+  await click('status')
   document.title = 'rf-smoke:returned'
   await new Promise(resolve => setTimeout(resolve, 150))
   document.title = 'rf-smoke:close'

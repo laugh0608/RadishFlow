@@ -16,7 +16,7 @@ export type Navigation = {
   mode?: TableMode
   tab: TableTab
   notice?: string
-  focus?: { at: 'diagram' | 'card' | 'unit' | 'opener' }
+  focus?: { at: 'diagram' | 'card' | 'unit' | 'opener' | 'editor' }
     | { at: 'table', restore?: Position }
 }
 
@@ -58,9 +58,9 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
   const base = { ...nav, notice: undefined, focus: undefined }
   switch (action.type) {
     case 'device':
-      return { ...base, target: action.device ? { kind: 'device', device: action.device } : undefined,
-        mode: mode === 'bottom' ? mode : undefined,
-        focus: action.device === 'u-flash' || action.device === 'u-valve' ? { at: 'unit' } : undefined }
+      if (!action.device) return { ...base, target: undefined, mode: undefined }
+      return { ...base, target: { kind: 'device', device: action.device }, mode: undefined,
+        focus: { at: action.device === 'u-flash' || action.device === 'u-valve' ? 'unit' : 'editor' } }
     case 'tab':
       return { ...base, tab: action.tab }
     case 'table':
@@ -84,7 +84,7 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
     case 'cell':
       return mode ? { ...base, target: stream } : nav
     case 'details':
-      return { ...base, target: { ...stream, details: true, origin: same ? target.origin : undefined },
+      return { ...base, mode: undefined, target: { ...stream, details: true, origin: same ? target.origin : undefined },
         focus: { at: 'card' } }
     case 'diagram':
       return { ...base, target: { ...stream, origin: same ? target.origin : undefined }, focus: { at: 'diagram' } }

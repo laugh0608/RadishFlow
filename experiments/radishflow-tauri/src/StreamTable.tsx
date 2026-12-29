@@ -94,7 +94,7 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
     } })
   }
 
-  return <div className={'stream-table ' + nav.mode} aria-label="流股表" role="region">
+  return <div data-obstacle="bottom" className={'stream-table panel ' + nav.mode} aria-label="流股表" role="region">
     <div className="table-bar">
       <h3>流股表</h3>
       <div className="table-tabs" role="group" aria-label="表格内容">

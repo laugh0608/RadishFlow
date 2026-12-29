@@ -1,56 +1,78 @@
-.pfd-target {
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0,1fr);
+  overflow: hidden;
+  background: radial-gradient(#c4d3d4 .85px, transparent 1px) 0 0 / 21px 21px #f6f9f9;
 }
-.pfd-target[aria-disabled=true] { cursor: default }
-.pfd-target .pfd-mark { vector-effect: non-scaling-stroke }
-.pfd-target:where(:not([aria-disabled=true])):hover .pfd-mark {
-  stroke: #80b8ac;
-  stroke-width: 1.5px;
-}
-.pfd-target[aria-pressed=true] .pfd-line { stroke-width: 5 }
-.pfd-target[aria-pressed=true] .pfd-mark {
-  stroke: var(--green);
-  stroke-width: 2px;
-}
-.pfd-target[data-pfd-stream][aria-pressed=true] .pfd-mark {
-  fill: var(--mint);
-}
-/* Keep focus on the label, not the bounding box of the pipe and product. */
-.pfd-target:focus { outline: none }
-.pfd-target:focus-visible .pfd-mark {
-  stroke: #126ca8;
-  stroke-width: 2px;
-  stroke-dasharray: 5 3;
-}
-
 .process-diagram {
-  cursor: grab;
+  display: block;
+  min-height: 0;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   overflow: hidden;
 }
 .process-diagram:focus-visible { outline-offset: -3px }
-.process-diagram.grabbing-ready * { cursor: grab }
+.pfd-target { cursor: pointer; outline: none }
+.pfd-target[aria-disabled=true] { cursor: default }
+.process-diagram:is([data-pan=true], .grabbing-ready),
+.process-diagram:is([data-pan=true], .grabbing-ready) * { cursor: grab }
 .process-diagram.dragging, .process-diagram.dragging * { cursor: grabbing }
+.pfd-glow { opacity: 0 }
+.pfd-target:where(:not([aria-disabled=true])):hover .pfd-glow { opacity: .5 }
+.pfd-target[aria-pressed=true] .pfd-glow { opacity: 1 }
+.pfd-target[aria-pressed=true] .pfd-line { stroke-width: 3.5 }
+.pfd-target[aria-pressed=true] .pfd-mark {
+  stroke: var(--green);
+  stroke-width: 2;
+  fill: var(--mint);
+}
+.pfd-target:focus { outline: none }
+.pfd-target:focus-visible :is(.pfd-mark, .pfd-glow) {
+  stroke: #007e6a;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  opacity: .8;
+}
+.pfd-target:focus-visible .pfd-glow circle:first-child { stroke: #007e6a; stroke-width: 2 }
+.pfd-target:focus-visible path.pfd-glow { stroke: #68c5b7; stroke-width: 10 }
+.process-diagram text { font-family: inherit; letter-spacing: .08px }
+.pfd-halo { paint-order: stroke; stroke: #f6f9f9; stroke-width: 5 }
+.pfd-caption { font-size: 13.5px }
+.pfd-value { font-size: 14px; font-weight: 480 }
+.pfd-duty { font-size: 14px; font-weight: 620 }
+.process-diagram .pfd-tag { font-size: 14px; font-weight: 670; letter-spacing: .3px }
+.process-diagram .pfd-unit-tag { font-size: 16px; font-weight: 700; letter-spacing: .35px }
+.process-diagram[data-compact=true] :is(.pfd-unit-tag, .pfd-tag) { font-size: 19px }
+.process-diagram[data-compact=true] :is(.pfd-value, .pfd-duty, .pfd-caption) { font-size: 16px }
+.process-diagram[data-compact=true] .pfd-hit { stroke-width: 31 }
+
 .pfd-zoom {
+  position: absolute;
+  z-index: 10;
+  right: var(--pad);
+  bottom: var(--floor);
   display: flex;
   align-items: center;
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  margin-left: 12px;
+  background: white;
+  border: 1px solid #d4dfdf;
+  border-radius: 11px;
+  box-shadow: var(--shadow);
+  height: 40px;
+  padding: 3px;
 }
 .pfd-zoom button {
-  border: none;
-  padding: 0 7px;
-  height: 28px;
-  min-width: 29px;
-  font-size: 17px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
 }
-.pfd-zoom button:nth-child(2) { min-width: 54px; font-size: 13px }
-.pfd-zoom button:last-child { border-left: 1px solid var(--line); border-radius: 0 6px 6px 0 }
-@media (max-width: 1120px) {
-  .conditions { gap: 7px; padding-inline: 14px }
-}
+.pfd-zoom button:nth-child(2) { width: auto; padding: 0 6px; font-size: 12px }
+.pfd-zoom .ic { width: 16px; height: 16px }
+.pfd-zoom span { width: 1px; height: 17px; background: var(--line); margin: 0 3px }

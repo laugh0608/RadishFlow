@@ -1,13 +1,13 @@
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import type { ReadOnlyUnit } from './streamNavigation'
 import type { FieldKey, Snapshot, StreamResult, UnitView } from './protocol'
 import { DiagramViewport } from './DiagramViewport'
 import './diagram.css'
 
-const ink = '#17333f'
-const pipe = '#456777'
-const gas = '#137bc5'
-const liquid = '#008773'
+const ink = '#172f38'
+const pipe = '#476673'
+const gas = '#1978bf'
+const liquid = '#008a78'
 
 function Materials() {
   return (
@@ -38,7 +38,7 @@ function Materials() {
         <stop offset="1" stopColor="#b9e6da" />
       </linearGradient>
       <filter id="pfd-depth" x="-20%" y="-20%" width="140%" height="155%">
-        <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#264752" floodOpacity=".13" />
+        <feDropShadow dx="0" dy="3" stdDeviation="3" floodColor="#264752" floodOpacity=".12" />
       </filter>
     </defs>
   )
@@ -50,6 +50,7 @@ type Selection = {
 }
 
 type DeviceProps = Selection & {
+  scale: number
   field: FieldKey
   label: string
   children: ReactNode
@@ -72,37 +73,41 @@ function activation(enter: () => void, space = enter) {
   }
 }
 
-function EditableDevice({ field, label, selected, onSelect, children }: DeviceProps) {
-  const [focused, setFocused] = useState(false)
-  const active = selected === field
-  const feed = field === 'feedTemperature'
+function EditableDevice({ field, label, selected, onSelect, children, scale }: DeviceProps) {
+  const heater = field === 'heaterDuty'
   return (
-    <g role="button" tabIndex={0} aria-label={label} aria-pressed={active} data-field={field}
-      transform={feed ? 'translate(58 0)' : 'translate(248 0)'} cursor="pointer"
-      onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+    <g className="pfd-target" role="button" tabIndex={0} aria-label={label}
+      aria-pressed={selected === field} data-field={field}
+      transform={`translate(${heater ? 336 : 60} 0) scale(${scale})`}
       onClick={() => onSelect(field)}
       {...activation(() => onSelect(field))}>
       <title>{label}</title>
-      <rect x={feed ? -49 : -60} y={feed ? -36 : -56} width={feed ? 98 : 120} height={feed ? 136 : 202}
-        rx="12" fill="transparent" stroke={active ? liquid : focused ? gas : 'none'}
-        strokeDasharray={focused ? '5 3' : undefined} strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
+      {heater ? <g className="pfd-glow">
+        <circle r="62" fill="#ffe8ce" fillOpacity=".54" stroke="#eda066" strokeWidth="1.2" strokeDasharray="4 4" />
+        <circle r="54" fill="none" stroke="#f5c799" strokeWidth="1.5" />
+      </g> : <DeviceGlow />}
+      <rect x="-65" y="-58" width="130" height="112" fill="transparent" />
       {children}
     </g>
   )
 }
 
-function Equipment() {
+function DeviceGlow({ flash }: { flash?: boolean }) {
+  return <rect className="pfd-glow" rx="13" fill="#e1f6ee" stroke="#54b6a2" strokeWidth="1.5"
+    x={flash ? -63 : -65} y={flash ? -119 : -58} width={flash ? 124 : 130} height={flash ? 244 : 112} />
+}
+
+function Equipment({ flash }: { flash: boolean }) {
   return (
-    <g stroke={pipe} strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
-      <g transform="translate(450 0)">
+    <g stroke="#436171" strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
+      {!flash ? <>
         <path d="M-3 -14v-29h6v29" />
         <rect x="-22" y="-48" width="44" height="9" rx="2" fill="#71909d" />
         <path d="M-43 -24L42 24V-24L-43 24Z" fill="url(#pfd-valve)" />
         <path d="M-47 -25h6v50h-6zM41 -25h6v50h-6z" />
         <circle r="10" fill="#f7fbfc" />
         <path d="M-4 -3h8" stroke="#adc3cc" />
-      </g>
-      <g transform="translate(645 0)">
+      </> : <>
         <path d="M-31 67h9v43h-9zM22 67h9v43h-9zM-38 110h23m30 0h23" />
         <path d="M-7 -93v-14H7v14M-7 95v14H7V95" />
         <rect x="-45" y="-96" width="90" height="193" rx="38" />
@@ -121,7 +126,7 @@ function Equipment() {
           <circle cx="21" cy="49" r="2" />
         </g>
         <path d="M-42 66h84" stroke="#287d7b" opacity=".5" strokeWidth="1.2" />
-      </g>
+      </>}
     </g>
   )
 }
@@ -139,6 +144,9 @@ type DiagramProps = Selection & StreamSelection & {
   expanded: boolean
   onUnit: (id: ReadOnlyUnit) => void
   activeUnit?: string
+  panMode?: boolean
+  focusRequest?: object
+  onFocusMode?: () => void
 }
 
 function temperature(s: Stream) {
@@ -182,78 +190,95 @@ function StreamTarget({ stream, selection, children }: {
   )
 }
 
+function Link({ path, color, x, y = 0 }: { path: string, color: string, x: number, y?: number }) {
+  return <>
+    <path className="pfd-glow" d={path} fill="none" stroke={color} strokeOpacity=".21" strokeWidth="12" />
+    <path className="pfd-line" d={path} fill="none" stroke={color} strokeWidth="2.5" />
+    <path d={`M${x} ${y}l-11 -5.5v11Z`} fill={color} />
+    <path className="pfd-hit" d={path} fill="none" stroke="transparent" strokeWidth="26" />
+  </>
+}
+
 function Pipe({ stream, from, to }: { stream: Stream; from: number; to: number }) {
   return (
     <g fill={pipe} textAnchor="middle">
-      <path d={`M${from} 0H${to}`} stroke="transparent" strokeWidth="22" />
-      <path className="pfd-line" d={`M${from} 0H${to - 5}`} stroke={pipe} strokeWidth="2.5" />
-      <path d={`M${to} 0l-10 -5v10Z`} />
-      <g transform={`translate(${(from + to) / 2} -56)`}>
-        <rect className="pfd-mark" x="-40" y="-21" rx="8" width="80" height="70" fill="transparent" />
-        <text fontWeight="650" fontSize="18">{stream.tag}</text>
-        <text y="21">{temperature(stream)}</text>
-        <text y="41">{pressure(stream)}</text>
+      <Link path={`M${from} 0H${to}`} color={pipe} x={to} />
+      <g transform={`translate(${(from + to) / 2} -54)`}>
+        <rect className="pfd-mark" x="-56" y="-17" rx="7" width="112" height="62" fill="transparent" />
+        <text className="pfd-halo pfd-tag">{stream.tag}</text>
+        <text className="pfd-halo pfd-value" y="21">{temperature(stream)}</text>
+        <text className="pfd-halo pfd-value" y="40">{pressure(stream)}</text>
       </g>
     </g>
   )
 }
 
-function Product({ stream, vapor }: { stream: Stream; vapor: boolean }) {
+function Product({ stream, vapor, scale, zoom }: {
+  stream: Stream; vapor: boolean; scale: number; zoom: number
+}) {
   const color = vapor ? gas : liquid
   const label = vapor ? '气相' : '液相'
-  const y = vapor ? -160 : 160
-  const route = `M645 ${vapor ? -107 : 109}V${y * 0.925}Q645 ${y} 657 ${y}H900`
+  const y = vapor ? -165 : 165
+  const route = `M926 ${(vapor ? -107 : 109) * scale}V${vapor ? -152 : 152}Q926 ${y} 939 ${y}H1210`
+  const badge = Math.max(1, Math.min(1.27, 1 / zoom))
+  const x = 1081 + 22 * (badge - 1) / .27
   return (
     <g>
-      <path d={route} fill="none" stroke="transparent" strokeWidth="22" />
-      <path className="pfd-line" d={route} fill="none" stroke={color} strokeWidth="2.5" />
-      <g transform={`translate(941 ${y})`} data-pfd-product={stream.id}>
+      <Link path={route} color={color} x={1210} y={y} />
+      <g transform={`translate(${1210 + 40 * scale} ${y}) scale(${scale})`} data-pfd-product={stream.id}>
         {stream.reading && <title>查看 {stream.tag} {label}产品详情</title>}
-        <rect x="-43" y="-30" width="86" height="91" fill="transparent" />
-        <path d="M-40 0l-11 -5.5v11Z" fill={color} />
+        <rect className="pfd-glow" x="-47" y="-34" width="94" height="68" rx="12"
+          fill={color} fillOpacity=".14" stroke={color} />
+        <rect x="-42" y="-29" width="84" height="87" fill="transparent" />
         <g stroke={color} filter="url(#pfd-depth)">
           <path d="M-40 -26H9L40 0 9 26H-40Z" fill={vapor ? '#e1f2ff' : '#dcf5ef'} strokeWidth="2.4" />
-          <path d="M-38 -24H8L36 0" fill="none" stroke="white" strokeWidth="2" />
+          <path d="M-39 -24H8L36 0" fill="none" stroke="white" strokeWidth="2" />
           <path d="M-21 0H3M-6 -9L3 0 -6 9M12 -11V11" fill="none" strokeWidth="3.3" />
         </g>
-        <text y="53" fill={color} textAnchor="middle" fontWeight="600">产品</text>
+        <text className="pfd-halo pfd-caption" y="51" fill={color} textAnchor="middle" fontWeight="600">产品</text>
       </g>
-      <g transform={`translate(700 ${y - 108})`}>
-        <rect className="pfd-mark" width="184" height="97" rx="12" fill="white" stroke="#cddfe2" />
-        <circle cx="18" cy="22" r="4.5" fill={color} />
-        <text x="30" y="28" fill={color} fontWeight="650">{stream.tag} · {label}</text>
-        <text data-pfd-flow={stream.id} x="14" y="58" fill={ink} fontSize="23" fontWeight="650">
+      <g transform={`translate(${x} ${y - 62 * badge}) scale(${badge})`}>
+        <rect className="pfd-mark" x="-82" y="-29" width="156" height="83" rx="11" fill="white" stroke="#d6e3e4" />
+        <circle cx="-66" cy="-10" r="4" fill={color} />
+        <text x="-56" y="-5" fill={color} fontSize="13" fontWeight="640">{stream.tag} · {label}</text>
+        <text data-pfd-flow={stream.id} x="-70" y="20" fill={ink} fontSize="17" fontWeight="650">
           {stream.reading?.totalMolarFlowMolS.toFixed(4) ?? '—'}
-          <tspan fontSize="15" fontWeight="450" fill={pipe}> mol/s</tspan>
+          <tspan fontSize="12" fontWeight="450" fill="#516c76"> mol/s</tspan>
         </text>
-        <text x="14" y="82" fill={pipe} fontSize="14.5">{temperature(stream)} · {pressure(stream)}</text>
+        <text x="-70" y="40" fill="#516c76" fontSize="12">{temperature(stream)} · {pressure(stream)}</text>
       </g>
     </g>
   )
 }
 
-function UnitTarget({ unit, name, active, onClick, children }: {
-  unit: UnitView, name: string, active?: string, onClick: () => void, children: ReactNode
+function UnitTarget({ unit, name, active, onClick, scale }: {
+  unit: UnitView, name: string, active?: string, onClick: () => void, scale: number
 }) {
+  const flash = unit.id === 'u-flash'
   return <g className="pfd-target" role="button" tabIndex={0} data-pfd-unit={unit.id}
+    transform={`translate(${flash ? 926 : 636} 0) scale(${scale})`}
     aria-label={`选择 ${unit.tag} ${name}`} aria-pressed={active === unit.id} onClick={onClick}
     {...activation(onClick)}>
     <title>选择 {unit.tag} {name}</title>
-    {children}
+    <DeviceGlow flash={flash} />
+    <Equipment flash={flash} />
+    <Caption unit={unit} name={name} y={flash ? 0 : 63} flash={flash} />
   </g>
 }
 
-function Caption({ unit, name, x, y }: { unit: UnitView; name: string; x: number; y: number }) {
+function Caption({ unit, name, y, flash }: { unit: UnitView; name: string; y: number; flash?: boolean }) {
   return (
-    <g transform={`translate(${x} ${y})`} textAnchor="middle">
-      <text fill={ink} fontSize="20" fontWeight="700" letterSpacing=".4">{unit.tag}</text>
-      <text fill={pipe} y="24">{name}</text>
+    <g className="pfd-halo" transform={`translate(${flash ? 74 : 0} ${y})`} textAnchor={flash ? 'start' : 'middle'}>
+      <text className="pfd-unit-tag" fill={ink}>{unit.tag}</text>
+      <text className="pfd-caption" fill="#556e75" y="23">{name}</text>
     </g>
   )
 }
 
 /** Fixed sample layout. Resolve ports and readings by ID, never by row position. */
-export function ProcessDiagram({ snapshot, expanded, selected, onSelect, onUnit, activeUnit, ...selection }: DiagramProps) {
+export function ProcessDiagram({
+  snapshot, expanded, selected, onSelect, onUnit, activeUnit, panMode, focusRequest, onFocusMode, ...selection
+}: DiagramProps) {
   const { graph, result } = snapshot
   if (!graph) return null
   const unit = (id: string) => graph.units.find(u => u.id === id)
@@ -276,67 +301,70 @@ export function ProcessDiagram({ snapshot, expanded, selected, onSelect, onUnit,
   const vapor = outlet(flash, 'vapor')
   const liquidOut = outlet(flash, 'liquid')
   const duty = heater.heatDutyW == null ? '—' : heater.heatDutyW / 1000
+  const dutyWidth = Math.max(92, 48 + String(duty).length * 10)
   const title = `${feed.tag} 进料、${heater.tag} 加热、${valve.tag} 节流与 ${flash.tag} 闪蒸流程`
 
   return (
     <DiagramViewport expanded={expanded} active={selected ?? activeUnit ?? selection.activeStream}
-      feed={graph.streams.find(s => s.feed)?.feed}>
-      <title id="pfd-title">{title}</title>
-      <desc id="pfd-description">
-        拖动空白处平移，按住空格可从图元拖动。滚轮缩放，按 0 适配全图。
-        {heater.tag} 已应用热负荷 {duty} kW。
-        {[inlet, heated, throttled, vapor, liquidOut].map(s => s && describe(s) + '。')}
-      </desc>
-      <Materials />
-      <g transform="translate(0 310)">
-        <g key={result?.resultId}>
-          {inlet && <StreamTarget stream={inlet} selection={selection}>
-            <Pipe stream={inlet} from={98} to={195} />
-          </StreamTarget>}
-          {heated && <StreamTarget stream={heated} selection={selection}>
-            <Pipe stream={heated} from={301} to={403} />
-          </StreamTarget>}
-          {throttled && <StreamTarget stream={throttled} selection={selection}>
-            <Pipe stream={throttled} from={497} to={586} />
-          </StreamTarget>}
-          {vapor && <StreamTarget stream={vapor} selection={selection}>
-            <Product stream={vapor} vapor />
-          </StreamTarget>}
-          {liquidOut && <StreamTarget stream={liquidOut} selection={selection}>
-            <Product stream={liquidOut} vapor={false} />
-          </StreamTarget>}
-        </g>
-        <Equipment />
-        <EditableDevice field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
-          selected={selected} onSelect={onSelect}>
-          <g stroke="#10796c" filter="url(#pfd-depth)">
-            <path d="M-36 -26H6L40 0 6 26H-36L-20 0Z" fill="url(#pfd-feed)" strokeWidth="2.4" />
-            <path d="M-8 0H16M7 -9l9 9-9 9" fill="none" strokeWidth="3.4" />
+      panMode={panMode} focusRequest={focusRequest} onFocusMode={onFocusMode}>
+      {zoom => {
+        const scale = Math.max(1, Math.min(1.2, .99 / zoom))
+        return <>
+          <title id="pfd-title">{title}</title>
+          <desc id="pfd-description">
+            拖动空白处平移，按住空格可从图元拖动。滚轮缩放，按 0 适配全图。
+            {heater.tag} 已应用热负荷 {duty} kW。
+            {[inlet, heated, throttled, vapor, liquidOut].map(s => s && describe(s) + '。')}
+          </desc>
+          <Materials />
+          <g>
+            <g key={result?.resultId}>
+              {inlet && <StreamTarget stream={inlet} selection={selection}>
+                <Pipe stream={inlet} from={60 + 40 * scale} to={336 - 53 * scale} />
+              </StreamTarget>}
+              {heated && <StreamTarget stream={heated} selection={selection}>
+                <Pipe stream={heated} from={336 + 53 * scale} to={636 - 47 * scale} />
+              </StreamTarget>}
+              {throttled && <StreamTarget stream={throttled} selection={selection}>
+                <Pipe stream={throttled} from={636 + 47 * scale} to={926 - 60 * scale} />
+              </StreamTarget>}
+              {vapor && <StreamTarget stream={vapor} selection={selection}>
+                <Product zoom={zoom} scale={scale} stream={vapor} vapor />
+              </StreamTarget>}
+              {liquidOut && <StreamTarget stream={liquidOut} selection={selection}>
+                <Product zoom={zoom} scale={scale} stream={liquidOut} vapor={false} />
+              </StreamTarget>}
+            </g>
+            <EditableDevice field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
+              scale={scale} selected={selected} onSelect={onSelect}>
+              <g stroke="#10796c" filter="url(#pfd-depth)">
+                <path d="M-36 -26H6L40 0 6 26H-36L-20 0Z" fill="url(#pfd-feed)" strokeWidth="2.4" />
+                <path d="M-8 0H16M7 -9l9 9-9 9" fill="none" strokeWidth="3.4" />
+              </g>
+              <Caption unit={feed} name="原料进料" y={63} />
+            </EditableDevice>
+            <EditableDevice field="heaterDuty" label={`编辑 ${heater.tag} 热负荷，已应用 ${duty} kW`}
+              scale={scale} selected={selected} onSelect={onSelect}>
+              <g stroke={pipe} strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
+                <path d="M-53 -7H53V7H-53Z" />
+                <circle r="46" fill="url(#pfd-heat)" stroke="#bd581d" strokeWidth="2.4" />
+                <circle r="39" fill="#fffdf7" stroke="#f0b577" strokeWidth="1.5" />
+                <path d="M-39 0H-27L-17 -18 -5 18 8 -18 21 14 27 0H39"
+                  fill="none" stroke="#de6925" strokeWidth="4" />
+              </g>
+              <Caption unit={heater} name="加热器" y={78} />
+              <g transform="translate(0 124)">
+                <rect x={-dutyWidth / 2} y="-15" width={dutyWidth} height="29" rx="8" fill="#fff2e3" stroke="#edc8a1" />
+                <text className="pfd-duty" x="-9" y="4.5" fill="#ae5017" textAnchor="middle">{duty} kW</text>
+                <path transform={`translate(${dutyWidth / 2 - 46} 0)`} d="M23 5l1-4 8-8 3 3-8 8z M30-5l3 3"
+                  stroke="#b45114" strokeWidth="1.5" fill="none" />
+              </g>
+            </EditableDevice>
+            <UnitTarget unit={valve} name="节流阀" scale={scale} active={activeUnit} onClick={() => onUnit('u-valve')} />
+            <UnitTarget unit={flash} name="闪蒸罐" scale={scale} active={activeUnit} onClick={() => onUnit('u-flash')} />
           </g>
-          <Caption unit={feed} name="原料进料" x={0} y={62} />
-        </EditableDevice>
-        <EditableDevice field="heaterDuty" label={`编辑 ${heater.tag} 热负荷，已应用 ${duty} kW`}
-          selected={selected} onSelect={onSelect}>
-          <g stroke={pipe} strokeWidth="2.2" fill="url(#pfd-metal)" filter="url(#pfd-depth)">
-            <path d="M-53 -7H53V7H-53Z" />
-            <circle r="46" fill="url(#pfd-heat)" stroke="#bd581d" strokeWidth="2.4" />
-            <circle r="39" fill="#fffdf7" stroke="#f0b577" strokeWidth="1.5" />
-            <path d="M-39 0H-27L-17 -18 -5 18 8 -18 21 14 27 0H39"
-              fill="none" stroke="#de6925" strokeWidth="4" />
-          </g>
-          <Caption unit={heater} name="加热器" x={0} y={78} />
-          <text y="132" textAnchor="middle" fontSize="18" fontWeight="650" fill="#b95416">{duty} kW</text>
-        </EditableDevice>
-        <UnitTarget unit={valve} name="节流阀" active={activeUnit} onClick={() => onUnit('u-valve')}>
-          <rect className="pfd-mark" x="400" y="-54" width="100" height="154" rx="12" fill="transparent" />
-          <Caption unit={valve} name="节流阀" x={450} y={62} />
-        </UnitTarget>
-        <UnitTarget unit={flash} name="闪蒸罐" active={activeUnit} onClick={() => onUnit('u-flash')}>
-          <rect className="pfd-mark" x="593" y="-104" width="104" height="221" rx="14" fill="transparent" />
-          <rect x="699" y="-32" width="100" height="72" fill="transparent" />
-          <Caption unit={flash} name="闪蒸罐" x={750} y={-5} />
-        </UnitTarget>
-      </g>
+        </>
+      }}
     </DiagramViewport>
   )
 }

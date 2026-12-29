@@ -1,83 +1,105 @@
+@import './bars.css';
+
 * { box-sizing: border-box }
 :root {
-  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  font: 14px/1.48 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-variant-numeric: tabular-nums;
-  color: #17333f;
-  --muted: #58727b;
-  --line: #dce6e7;
-  --green: #057761;
-  --mint: #eaf7f3;
+  -webkit-font-smoothing: antialiased;
+  --ink: #172f38;
+  --muted: #5c737b;
+  --line: #dce6e5;
+  --green: #007a67;
+  --mint: #e1f4ed;
+  --amber: #b95516;
+  --shadow: 0 2px 4px #12393206, 0 8px 26px #234b430b;
+  --lift: 0 3px 9px #153b3709, 0 16px 44px #153b3714;
+  --top: 16px;
+  --pad: 18px;
+  --floor: 16px;
+  --h: 42px;
+  --inspect: 320px;
+  color: var(--ink);
 }
-body, h2, h3, p, dd, fieldset { margin: 0 }
-.studio { display: grid; grid-template-rows: 62px minmax(0,1fr) 32px; height: 100vh }
-header, footer, button, .row, .brand, .document, .toolbar, .conditions, h2, h3, .connecting {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-header, .toolbar { padding: 0 22px; border-bottom: 1px solid var(--line) }
-header { gap: 16px }
-.brand { font-size: 20px; font-weight: 700; letter-spacing: -.8px; gap: 5px }
+body, h2, h3, p, dd { margin: 0 }
+body { background: #f6f9f9; overflow: hidden }
+.studio { position: relative; height: 100vh; overflow: hidden }
+.studio.plain .canvas { background-image: none }
+.studio.focus :is(.rail, .panel, .pfd-zoom) { display: none }
+.restore { position: absolute; right: var(--pad); top: var(--top); z-index: 25 }
+button, .row, h2, h3, .connecting { display: flex; align-items: center; gap: 10px }
 img { width: 36px }
-.document {
-  flex-direction: column;
-  gap: 0;
-  align-items: flex-start;
-  padding-left: 20px;
-  border-left: 1px solid var(--line);
-  font-size: 15px;
-  font-weight: 600;
-}
-.document div small { margin-left: 5px; background: #f1f5f6; padding: 2px 8px; border-radius: 5px }
-.copy-name { font-size: 12px; white-space: nowrap }
 .review-note { background: var(--mint); color: var(--green); border-radius: 6px; padding: 8px 10px; font-size: 13px }
-small, h3 span { font-size: 13px; font-weight: 400; color: var(--muted) }
-.grow { flex: 1 }
+small, h3 span { font-size: 12px; font-weight: 400; color: var(--muted) }
+.grow { flex: 1; min-width: 0 }
 button {
   background: white;
   font: inherit;
-  font-weight: 500;
-  color: #21444d;
+  font-weight: 520;
+  color: inherit;
   border: 1px solid #c9d9da;
-  padding: 6px 13px;
-  border-radius: 7px;
+  padding: 6px 11px;
+  border-radius: 8px;
   justify-content: center;
   gap: 7px;
   cursor: pointer;
+  white-space: nowrap;
 }
-button:hover:enabled { background: #f1faf7; border-color: #80b8ac }
-button.primary { background: var(--green); color: white; border-color: var(--green) }
-button.primary:hover:enabled { background: #086451 }
-button:disabled { opacity: .55; cursor: default }
-:focus-visible { outline: 3px solid #45aeec; outline-offset: 2px }
-.workspace { display: grid; grid-template-columns: minmax(0,1fr) clamp(302px,25vw,360px); border: 0; padding: 0 }
-.workspace, fieldset, main, .canvas, aside { min-width: 0; min-height: 0 }
-main { display: flex; flex-direction: column }
-.toolbar { flex: 0 0 54px; gap: 16px }
-.toolbar button { padding: 5px 10px; height: 31px; font-size: 13px }
-h2, h3 { font-size: 16px; justify-content: space-between }
-h3 { font-size: 15px }
-.canvas {
-  display: grid;
-  place-items: center;
-  grid-template-rows: minmax(0,1fr);
-  flex: 1;
-  padding: 0 2.5%;
-  background: radial-gradient(#d7e4e6 .9px, transparent 1px) 50% 50% / 18px 18px #f7fafb;
+button:hover:enabled { background: #eef4f2; color: #0d6757 }
+button.primary { background: var(--green); color: white; border-color: var(--green); font-weight: 600 }
+button.primary:hover:enabled { background: #075d50; color: white }
+button:disabled { opacity: .45; cursor: default }
+button.bare { padding: 0; border-color: transparent; width: 30px; height: 30px; flex: none }
+:focus-visible { outline: 2px solid #0b9079; outline-offset: 1px }
+h2, h3 { font-size: 16px; font-weight: 630 }
+h3 { font-size: 14px; justify-content: space-between }
+.panel, .popover, .float {
+  background: #fff;
+  border: 1px solid #d4dfdf;
+  border-radius: 11px;
+  box-shadow: var(--shadow);
 }
-.process-diagram { display: block; min-height: 0 }
-.conditions { padding: 0 22px; font-size: 13px; border-top: 1px solid var(--line); min-height: 44px }
-.conditions span { color: var(--muted) }
-i { display: block; width: 7px; height: 7px; border-radius: 50%; background: #0b9a7f }
-.gas, .liquid { width: 16px; height: 3px; border-radius: 2px; margin-left: 8px }
-.gas { background: #137bc5 }
-aside { border-left: 1px solid var(--line); overflow: auto }
-aside h2 { height: 54px; padding: 0 21px }
+.panel, .popover {
+  position: absolute;
+  box-shadow: var(--lift);
+  border-radius: 14px;
+  overflow: hidden;
+  z-index: 5;
+}
+.panel h2 {
+  height: 46px;
+  gap: 7px;
+  padding: 0 43px 0 14px;
+  font-size: 15px;
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 2;
+}
+.dismiss { position: absolute; z-index: 3; right: 10px; top: 8px; color: #566f77 }
+.tray {
+  left: var(--pad);
+  width: 328px;
+  top: calc(var(--top) + var(--h) + 15px);
+  bottom: calc(var(--floor) + 73px);
+}
+.tray-body, .card aside { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; max-height: inherit }
+.tray-body { height: 100% }
+.card {
+  top: 50%;
+  transform: translateY(-50%);
+  right: var(--pad);
+  width: var(--inspect);
+  /* Leave 10px above and below the card, including the 1px composer overhang. */
+  max-height: calc(100vh - var(--top) - var(--h) - var(--floor) - 61px);
+  display: flex;
+  flex-direction: column;
+}
+.card aside { min-height: 0; min-width: 0 }
 .badge { font-size: 12px; font-weight: 500; background: #fff4e2; color: #975313; padding: 3px 9px; border-radius: 6px }
 .ready { color: var(--green); background: var(--mint) }
-section { padding: 19px 21px 22px; border-top: 1px solid var(--line) }
+section { padding: 14px 15px; border-top: 1px solid var(--line) }
 section button { width: 100%; margin-top: 12px; height: 38px }
-p { color: var(--muted); margin: 12px 0 18px; line-height: 1.8 }
+p { color: var(--muted); margin: 12px 0 18px; line-height: 1.7 }
 p b { font-size: 13px; font-weight: 550; color: #244552 }
 table { width: 100%; margin-top: 13px; font-size: 13px; border-collapse: collapse }
 td, th { text-align: left; padding: 8px 4px; border-bottom: 1px solid #ebf0ef }
@@ -88,19 +110,37 @@ th, dt { color: var(--muted); font-weight: 400 }
 dl { display: grid; grid-template-columns: 1fr auto; gap: 5px; font-size: 13px; margin: 10px 0 }
 dd { text-align: right }
 summary { cursor: pointer; font-size: 13px }
-footer { border-top: 1px solid var(--line); padding: 0 20px; background: #f5f9f9; font-size: 12px; color: var(--muted) }
-footer b { margin-left: 8px; color: var(--green) }
-[role=alert] { background: #fff1e8; color: #8d371b; padding: 10px 22px; overflow-wrap: anywhere }
+.notifications {
+  position: absolute;
+  top: calc(var(--top) + var(--h) + 12px);
+  left: var(--pad);
+  right: var(--pad);
+  margin: auto;
+  width: fit-content;
+  max-width: min(560px, 100% - 2 * var(--pad));
+  max-height: 17vh;
+  z-index: 7;
+  border-radius: 10px;
+  overflow: auto;
+  font-size: 13px;
+  box-shadow: var(--shadow);
+}
+.studio:has(.card) .notifications { right: calc(2 * var(--pad) + var(--inspect)) }
+.studio:has(.tray) .notifications { left: calc(2 * var(--pad) + 328px) }
+.studio:has(.notifications, .tray, .expanded) .ministatus { display: none }
+.studio:has(.notifications) .stream-table.expanded { top: calc(var(--top) + var(--h) + 17vh + 16px) }
+[role=alert] { background: #fff1e8; color: #8d371b; padding: 9px 14px; overflow-wrap: anywhere }
 dialog { color: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 24px; max-width: 430px }
 dialog::backdrop { background: #122b3c55 }
 .row { justify-content: flex-end }
 .connecting { justify-content: center; height: 100vh }
-@media (max-width: 1100px) {
-  header { gap: 9px; padding-inline: 14px }
-  header button { padding-inline: 9px }
-  .document { padding-left: 10px }
+@media (max-width: 1300px) { :root { --inspect: 306px } }
+@media (max-width: 1119px) {
+  .studio:has(.tray) .card { display: none }
+  .studio:has(.tray) .notifications { right: var(--pad) }
 }
-@media (max-height: 715px) {
-  section { padding-block: 10px }
+@media (max-width: 1110px) { :root { --pad: 15px; --top: 14px; --floor: 14px } }
+@media (max-height: 820px) {
+  section { padding: 12px 14px }
   td, th { padding-block: 5px }
 }

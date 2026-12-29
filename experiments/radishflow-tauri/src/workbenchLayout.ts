@@ -1,0 +1,49 @@
+import type { Frame, Snapshot } from './protocol'
+import { reconcile, type Navigation } from './streamNavigation.ts'
+import { phases } from './workbenchStatus.ts'
+
+export type Tray = 'package' | 'tree' | 'assist' | 'help'
+export type Menu = 'project' | 'status' | 'settings' | 'layers' | 'commands'
+
+export function initialNavigation(frame: Frame, width: number, height: number): Navigation {
+  const nav = reconcile(undefined, frame)
+  const { graph } = frame.snapshot
+  if (width < 1120 || height < 680 || !graph?.units.some(unit => unit.id === 'u-heater')) return nav
+  return { ...nav, target: { kind: 'device', device: 'heaterDuty' } }
+}
+
+// Only project actions the current snapshot already offers. An accepted result
+// remains inspectable during a pause, without implicitly scheduling another run.
+export function primaryAction(snapshot: Snapshot) {
+  const { controls: c, package: { candidate, bound }, issue, result } = snapshot
+  if (c.runId && (c.phase === 'solving' || c.phase === 'verifying')) return 'cancel'
+  if (c.phase !== 'idle') return 'busy'
+  if (c.pendingDrafts) return 'draft'
+  if (issue && issue.code !== 'studio.pr76.basis_required') return 'problem'
+  if (!bound || candidate || issue) return 'check'
+  if (result) return 'result'
+  return c.canResume ? 'resume' : 'wait'
+}
+
+export function phaseLabel(snapshot: Snapshot) {
+  const { controls: c, result } = snapshot
+  if (c.phase === 'draining' && c.mode === 'paused') return '正在取消'
+  if (c.phase !== 'idle') return phases[c.phase]
+  if (c.reviewingSaved) return '查阅中'
+  if (c.pendingDrafts) return c.pendingDrafts + ' 项草稿'
+  if (primaryAction(snapshot) === 'problem') return '有问题'
+  if (primaryAction(snapshot) === 'check') return '待确认'
+  return c.mode === 'paused' ? '已暂停' : result ? '已收敛' : '自动计算'
+}
+
+export const shortcuts = [
+  { label: '流股表', key: 'R', action: 'table' },
+  { label: '工程浏览器', key: 'B', action: 'tree' },
+  { label: '物性包与合成组分', key: 'PR76', action: 'package' },
+  { label: '使用帮助', key: '?', action: 'help' },
+] as const
+
+export function suggestions(query: string) {
+  const value = query.trim().toLowerCase()
+  return shortcuts.filter(x => x.label.includes(value) || x.key.toLowerCase() === value)
+}

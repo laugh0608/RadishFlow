@@ -59,9 +59,7 @@ export function StreamPanel({ graph, snapshot, nav, go }: Props) {
   const full = details || mode === 'expanded'
   const numbers = properties(r)
   return <aside className="stream-panel" aria-label="流股信息">
-    <h2 id="stream-card" tabIndex={-1}>{s.tag} · {full ? '流股详情' : '流股'}
-      <button onClick={() => go({ type: 'device', device: null })}>物性方法</button>
-    </h2>
+    <h2 id="stream-card" tabIndex={-1}>{s.tag} · {full ? '流股详情' : '流股'}</h2>
     <section>
       <h3>{s.name} <span>{s.id}</span></h3>
       <dl>{propertiesLabels.map((label, i) =>
@@ -91,9 +89,7 @@ export function UnitPanel({ graph, snapshot, unit, go }: Pick<Props, 'graph' | '
   const step = snapshot.result?.readings.steps.find(s => s.unitId === unit.id)
   const b = step?.energyBalance
   return <aside className="stream-panel">
-    <h2>{unit.tag} · {unit.id === 'u-flash' ? '闪蒸罐' : '节流阀'}
-      <button onClick={() => go({ type: 'device', device: null })}>物性方法</button>
-    </h2>
+    <h2>{unit.tag} · {unit.id === 'u-flash' ? '闪蒸罐' : '节流阀'}</h2>
     <section>
       <h3>连接 <span>{unit.id}</span></h3>
       {unit.ports.map(port => {
