@@ -149,7 +149,7 @@ flowchart TD
 
 1. **保存件重开离屏回归通过。** [受限导入](studio-workbench-03-comparison.md#保存副本重开)只读选中的四组分工程，在新工作目录查阅。已验 35、40、撤销 35 kW 与失败件，重新确认包后显式恢复。
 2. **[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)通过。** 按[重开步骤](../../experiments/radishflow-tauri/README.md#打开已保存副本)验证重启、取消选择、重新确认包和显式恢复。40 kW 原件未变，35 kW 新件可继续打开。
-3. **工作台 03。** [悬浮布局](../devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局实窗验收)和[查找定位](../../experiments/radishflow-tauri/README.md#工作台-03-对象查找与画布定位)已验 macOS 实窗。[选择、回图与开卡](../../experiments/radishflow-tauri/README.md#工作台-03-选择回图与开卡)已验离屏，待实窗。再细化属性卡和底表。
+3. **工作台 03。** [悬浮布局](../devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局实窗验收)、[查找定位](../../experiments/radishflow-tauri/README.md#工作台-03-对象查找与画布定位)和[选择、回图与开卡](../../experiments/radishflow-tauri/README.md#工作台-03-选择回图与开卡)已验 macOS 实窗。再细化快捷条避让、属性卡和底表。
 4. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理
