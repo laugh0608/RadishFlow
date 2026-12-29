@@ -1,4 +1,5 @@
 import type { FieldKey, Frame, Snapshot } from './protocol'
+import { diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
 
 export type TableMode = 'bottom' | 'expanded'
 export type TableTab = 'values' | 'composition'
@@ -6,6 +7,7 @@ export type Position = { left: number, top: number, pageTop: number }
 export type ReadOnlyUnit = 'u-flash' | 'u-valve'
 export type Device = FieldKey | ReadOnlyUnit
 type Target =
+  | { kind: 'found', object: ObjectRef }
   | { kind: 'device', device: Device }
   | { kind: 'stream', id: string, details: boolean, origin?: Position & { mode: TableMode, tab: TableTab } }
 
@@ -21,6 +23,7 @@ export type Navigation = {
 }
 
 export type Action =
+  | { type: 'find', object: ObjectRef, scope: string }
   | { type: 'device', device: Device | null }
   | { type: 'table', mode?: TableMode }
   | { type: 'tab', tab: TableTab }
@@ -33,6 +36,10 @@ export function reading(snapshot: Snapshot, id: string) {
   return snapshot.result?.readings.streams.find(r => r.id === id)
 }
 
+function onDrawing(snapshot: Snapshot, object: ObjectRef) {
+  return diagramObjects(snapshot.graph).some(o => sameObject(object, o))
+}
+
 // The revision can stay fixed across duty edits. A result token is local to a
 // session and view, and even a matching token cannot restore a deleted object.
 export function reconcile(nav: Navigation | undefined, frame: Frame): Navigation {
@@ -41,7 +48,11 @@ export function reconcile(nav: Navigation | undefined, frame: Frame): Navigation
   const resultId = result?.resultId
   if (nav?.scope !== scope) {
     return { scope, resultId, tab: 'values',
-      notice: nav?.target?.kind === 'stream' ? '会话已切换，原流股选择已清除。' : undefined }
+      notice: nav?.target?.kind === 'stream' || nav?.target?.kind === 'found'
+        ? '会话已切换，原选择已清除。' : undefined }
+  }
+  if (nav.target?.kind === 'found' && !onDrawing(frame.snapshot, nav.target.object)) {
+    return { scope, resultId, tab: nav.tab, mode: nav.mode, notice: '原对象已不在画布上。' }
   }
   if (nav.target?.kind === 'stream' &&
       (resultId !== nav.resultId || !reading(frame.snapshot, nav.target.id))) {
@@ -57,6 +68,13 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
   const { target, mode } = nav
   const base = { ...nav, notice: undefined, focus: undefined }
   switch (action.type) {
+    case 'find': {
+      // This is a drawing selection only. Never inherit a result or table return.
+      if (action.scope !== nav.scope || !onDrawing(frame.snapshot, action.object)) return nav
+      const { kind, id } = action.object
+      return { ...base, mode: undefined, target: { kind: 'found', object: { kind, id } },
+        focus: { at: 'diagram' } }
+    }
     case 'device':
       if (!action.device) return { ...base, target: undefined, mode: undefined }
       return { ...base, target: { kind: 'device', device: action.device }, mode: undefined,

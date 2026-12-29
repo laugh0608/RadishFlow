@@ -1,12 +1,12 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Composer, type LookupProps } from './ObjectFinder'
 import { send } from './connection'
 import { Icon } from './Icon'
 import brand from './brand.svg'
 import type { Frame } from './protocol'
-import { phaseLabel, primaryAction, suggestions, type Menu, type Tray } from './workbenchLayout'
+import { phaseLabel, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { workbenchStatus } from './workbenchStatus'
 
-type Props = {
+type Props = LookupProps & {
   frame: Frame
   pending: boolean
   table: boolean
@@ -100,47 +100,6 @@ function Project({ frame, menu, toggle, open, pending }: Props) {
       }}><Icon name="folder" />打开已保存副本…</button>
       <small>{c.canOpenSaved ? '选择 acyclic.rfproj.json，在独立副本中查阅。' :
         '切换前请先处理草稿、保存修改并等待后台任务结束。'}</small>
-    </div>}
-  </div>
-}
-
-function Composer({ menu, toggle, open, showTable, tray, frame }: Props) {
-  const [query, setQuery] = useState('')
-  const input = useRef<HTMLInputElement>(null)
-  const items = suggestions(query)
-  const active = menu === 'commands'
-  useLayoutEffect(() => {
-    if (active) input.current?.focus()
-  }, [active])
-  function choose(action: typeof items[number]['action']) {
-    if (action === 'table') showTable()
-    else open(action)
-    setQuery('')
-  }
-  return <div className="float bar composer">
-    <button className="ask" id="assistant" aria-expanded={tray === 'assist'} onClick={() => open('assist')}>
-      <Icon name="spark" />建模助手</button>
-    <input ref={input} id="command" aria-label="查找工作台命令" autoComplete="off"
-      placeholder="搜索工作台命令…" value={query} aria-expanded={active} role="combobox"
-      aria-controls={active ? 'suggestions' : undefined} aria-haspopup="dialog"
-      onClick={() => { if (!active) toggle('commands') }}
-      onChange={e => { setQuery(e.target.value); if (!active) toggle('commands') }}
-      onKeyDown={e => {
-        if (e.nativeEvent.isComposing || e.keyCode === 229 || e.repeat) return
-        if (e.key === 'Enter') {
-          e.preventDefault()
-          if (items.length === 1 && frame.snapshot.graph) choose(items[0].action)
-          else if (!active) toggle('commands')
-        } else if (e.key === 'ArrowDown' && active) {
-          e.preventDefault()
-          document.querySelector<HTMLButtonElement>('#suggestions button')?.focus()
-        }
-      }} />
-    <kbd>⌘ K</kbd>
-    {active && <div className="popover" id="suggestions" role="dialog" aria-label="工作台命令">
-      {items.length ? items.map(item => <button key={item.action} disabled={!frame.snapshot.graph}
-        onClick={() => choose(item.action)}>{item.label}<kbd>{item.key}</kbd></button>) :
-        <small>未找到命令。可输入「流股表」「工程浏览器」「PR76」或「使用帮助」。</small>}
     </div>}
   </div>
 }

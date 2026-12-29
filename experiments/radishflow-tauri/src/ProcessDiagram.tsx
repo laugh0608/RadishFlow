@@ -1,7 +1,8 @@
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { ReadOnlyUnit } from './streamNavigation'
-import type { FieldKey, Snapshot, StreamResult, UnitView } from './protocol'
+import type { FieldKey, Snapshot, StreamResult, StreamView, UnitView } from './protocol'
 import { DiagramViewport } from './DiagramViewport'
+import { sampleDrawing } from './diagramObjects'
 import './diagram.css'
 
 const ink = '#172f38'
@@ -173,8 +174,8 @@ function StreamTarget({ stream, selection, children }: {
   // A connector and its product symbol share a single keyboard stop.
   return (
     <g className="pfd-target" role="button" data-pfd-stream={id}
-      aria-label={describe(stream)} aria-pressed={!!reading && activeStream === id}
-      aria-disabled={!reading} tabIndex={reading ? 0 : undefined}
+      aria-label={describe(stream)} aria-pressed={activeStream === id}
+      aria-disabled={!reading} tabIndex={reading ? 0 : activeStream === id ? -1 : undefined}
       onClick={reading ? event => {
         if (event.detail > 1) return
         if (product(event.target)) onStreamDetails(id)
@@ -281,25 +282,17 @@ export function ProcessDiagram({
 }: DiagramProps) {
   const { graph, result } = snapshot
   if (!graph) return null
-  const unit = (id: string) => graph.units.find(u => u.id === id)
-  const feed = unit('u-feed')
-  const heater = unit('u-heater')
-  const valve = unit('u-valve')
-  const flash = unit('u-flash')
-  if (!feed || !heater || !valve || !flash) return null
-
-  const outlet = (source: UnitView, name: string, sink?: UnitView): Stream | undefined => {
-    const id = source.ports.find(p => p.name === name)?.streamId
-    if (!id || (sink && !sink.ports.some(p => p.name === 'inlet' && p.streamId === id))) return
-    const stream = graph.streams.find(s => s.id === id)
-    if (!stream) return
-    return { id, tag: stream.tag, reading: result?.readings.streams.find(s => s.id === id) }
-  }
-  const inlet = outlet(feed, 'outlet', heater)
-  const heated = outlet(heater, 'outlet', valve)
-  const throttled = outlet(valve, 'outlet', flash)
-  const vapor = outlet(flash, 'vapor')
-  const liquidOut = outlet(flash, 'liquid')
+  const drawing = sampleDrawing(graph)
+  if (!drawing) return null
+  const { feed, heater, valve, flash } = drawing
+  const withReading = (s?: StreamView): Stream | undefined => s && ({
+    id: s.id, tag: s.tag, reading: result?.readings.streams.find(r => r.id === s.id),
+  })
+  const inlet = withReading(drawing.inlet)
+  const heated = withReading(drawing.heated)
+  const throttled = withReading(drawing.throttled)
+  const vapor = withReading(drawing.vapor)
+  const liquidOut = withReading(drawing.liquid)
   const duty = heater.heatDutyW == null ? '—' : heater.heatDutyW / 1000
   const dutyWidth = Math.max(92, 48 + String(duty).length * 10)
   const title = `${feed.tag} 进料、${heater.tag} 加热、${valve.tag} 节流与 ${flash.tag} 闪蒸流程`

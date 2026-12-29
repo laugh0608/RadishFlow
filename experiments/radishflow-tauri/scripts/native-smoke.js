@@ -50,7 +50,12 @@
   // Use the same input and command buttons as the ordinary WebView.
   const stage = '__CANCEL_PHASE__'
   await click('tree')
-  await click('details')
+  await waitFor('#finder:focus')
+  const heater = await waitFor('#results [data-object="u-heater"]')
+  heater.click()
+  const target = await waitFor('[data-field=heaterDuty][aria-pressed=true]:focus')
+  if (document.querySelector('#spec-value')) throw Error('search entered edit mode')
+  target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
   const input = await waitFor('#spec-value')
   if (input.value !== '35000') throw Error('expected the original duty in W')
   const apply = async watts => {

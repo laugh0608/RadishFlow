@@ -35,11 +35,15 @@
     await wait('saved', () => idle() && studio().dataset.dirty === 'false')
     assert(studio().dataset.result === id, 'save changed result')
   }
-  const text = async value => {
-    const input = await wait('#spec-value:not([readonly])')
+  const fill = async (selector, value) => {
+    const input = await wait(selector)
     input.focus()
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value)
     input.dispatchEvent(new Event('input', { bubbles: true }))
+    return input
+  }
+  const text = async value => {
+    const input = await fill('#spec-value:not([readonly])', value)
     await wait('review ' + value, () => idle() && input.value === value &&
       (value === '1e-' ? input.matches('[aria-invalid=true]') : find('#apply:enabled')))
     return input
@@ -53,6 +57,24 @@
   assert(box('.brand').right < box('.tools').left && box('.tools').right < box('.runzone').left &&
     box('.base').right < composer.left && composer.right < box('.pfd-zoom').left, 'overlapping controls')
   assert(!!find('.card') === (innerWidth >= 1120 && innerHeight >= 680), 'initial inspector')
+  await click('#tree')
+  await wait('#finder:focus')
+  assert(document.querySelectorAll('#results button').length === 9 && !find('#results small'), 'unbound tree')
+  const finder = await fill('#finder', 'Feed')
+  await wait('duplicate names', () => document.querySelectorAll('#results button').length === 2)
+  key(finder, 'Enter')
+  await wait('#finder:focus')
+  await fill('#finder', '气相产品')
+  await wait('unique product', () => document.querySelectorAll('#results button').length === 1 &&
+    find('#results [data-object=s-vap]'))
+  key(finder, 'Enter')
+  const unbound = await wait('[data-pfd-stream=s-vap][aria-pressed=true][aria-disabled=true]:focus')
+  assert(!find('.card') && (innerWidth >= 1120 || !find('#tray')), 'locate without results')
+  key(unbound, 'Enter')
+  await wait('[data-pfd-stream=s-vap]:focus')
+  assert(!find('.stream-panel') && !studio().dataset.result, 'opened a stale result')
+  await pick('[data-field=heaterDuty]')
+  await wait('#spec-value:focus')
   await click('#package')
   await wait('#tray')
   assert(innerWidth >= 1120 || !find('.card')?.offsetWidth, 'narrow layout must use one panel')
@@ -106,6 +128,18 @@
     key(document.activeElement, 'Escape')
     await wait('exit details', () => !find('#spec-value') && find('[data-field=heaterDuty]:focus'))
     assert(studio().dataset.result === original && studio().dataset.dirty === 'false', 'draft committed')
+    await click('#command')
+    const command = await fill('#command', 's-0')
+    await wait('five suggestions', () => document.querySelectorAll('#suggestions button').length === 5)
+    key(command, 'ArrowUp')
+    await wait('#suggestions [aria-selected=true]')
+    key(command, 'Enter')
+    const product = await wait('[data-pfd-stream=s-liq][aria-pressed=true]:focus')
+    assert(!find('.card') && !find('#suggestions') && !command.value, 'search must stop on the drawing')
+    key(product, 'Enter')
+    await wait('#stream-card:focus')
+    assert(!find('#back-to-table') && studio().dataset.result === original &&
+      studio().dataset.dirty === 'false', 'search changed applied result or inherited table origin')
     await pick('[data-field=heaterDuty]')
     const draft = await wait('#spec-value')
     assert(draft.value === '40000' && find('.spec small').textContent.includes('35 kW'), 'draft lost')

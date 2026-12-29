@@ -1,4 +1,5 @@
-import type { Frame, Snapshot } from './protocol'
+import type { Frame, GraphView, Snapshot } from './protocol'
+import { findObjects, searchText, type DiagramObject } from './diagramObjects.ts'
 import { reconcile, type Navigation } from './streamNavigation.ts'
 import { phases } from './workbenchStatus.ts'
 
@@ -46,4 +47,18 @@ export const shortcuts = [
 export function suggestions(query: string) {
   const value = query.trim().toLowerCase()
   return shortcuts.filter(x => x.label.includes(value) || x.key.toLowerCase() === value)
+}
+
+export type Choice = DiagramObject | typeof shortcuts[number]
+
+export function commandChoices(graph: GraphView | null, query: string) {
+  const text = searchText(query)
+  const commands = suggestions(text)
+  if (!text) return { items: commands, match: undefined, filter: undefined }
+  const objects = findObjects(graph, query)
+  // R and B are existing shortcuts, even when English names contain those letters.
+  // Resolve ambiguity before capping the popup, including matches below the fold.
+  const match = commands.length === 1 ? commands[0] : objects.exact
+  const items: Choice[] = [...commands, ...objects.items].slice(0, 6)
+  return { items, match, filter: !match && objects.items.length ? text : undefined }
 }

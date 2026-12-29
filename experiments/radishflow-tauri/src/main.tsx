@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
+import { deviceFor, type ObjectRef } from './diagramObjects'
 import type { CloseChoice, FieldKey, Frame, Snapshot } from './protocol'
 import { phases } from './workbenchStatus'
 import { initialNavigation, primaryAction, type Menu, type Tray } from './workbenchLayout'
@@ -12,7 +13,7 @@ import brand from './brand.svg'
 import './studio.css'
 import { StreamPanel, UnitPanel } from './StreamPanel'
 import { StreamTable } from './StreamTable'
-import { navigate, reconcile, type Action } from './streamNavigation'
+import { navigate, reading, reconcile, type Action } from './streamNavigation'
 import { Specification } from './Specification'
 
 function Departure({ snapshot }: { snapshot: Snapshot }) {
@@ -59,6 +60,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const [previous, setNav] = useState(() => initialNavigation(frame, innerWidth, innerHeight))
   const [menu, setMenu] = useState<Menu>()
   const [tray, setTray] = useState<Tray>()
+  const [filter, setFilter] = useState('')
   const trayOwner = useRef('')
   const [pan, setPan] = useState(false)
   const [plain, setPlain] = useState(false)
@@ -68,6 +70,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     setNav({ ...initialNavigation(frame, innerWidth, innerHeight), notice: nav.notice })
     setMenu(undefined)
     setTray(undefined)
+    setFilter('')
     setPan(false)
     setFocused(false)
   } else if (nav !== previous) setNav(nav)
@@ -75,10 +78,13 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const { target, mode: table, focus } = nav
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => observeCommit(frame, root.current), [frame, table])
-  const device = target?.kind === 'device' ? target.device : null
+  const found = target?.kind === 'found' ? target.object : undefined
+  const device = target?.kind === 'device' ? target.device : found?.kind === 'unit' ? deviceFor(found.id) : null
   const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
-  const streamId = target?.kind === 'stream' ? target.id : null
+  const streamId = target?.kind === 'stream' ? target.id : found?.kind === 'stream' ? found.id : null
   const unit = graph?.units.find(u => u.id === device)
+  const notice = found?.kind === 'stream' && !reading(s, found.id)
+    ? '已定位流股，暂无当前结果可供查看。' : nav.notice
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
   const targets = issue ? [...issue.unitIds, ...issue.streamIds, ...issue.componentIds] : []
@@ -88,10 +94,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     if (next === nav) return
     setMenu(undefined)
     setFocused(false)
-    if (next.mode || next.target) setTray(undefined)
+    if (action.type === 'find') {
+      setPan(false)
+      if (tray !== 'tree' || menu === 'commands' || innerWidth < 1120) setTray(undefined)
+    } else if (next.mode || next.target) setTray(undefined)
     setNav(next)
   }
   const select = (field: FieldKey | null) => go({ type: 'device', device: field })
+  const locate = (object: ObjectRef) => go({ type: 'find', object, scope: nav.scope })
   const showTable = () => go({ type: 'table', mode: table ?? 'bottom' })
 
   function closeCard() {
@@ -101,7 +111,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   function toggle(next?: Menu) {
     setMenu(menu === next ? undefined : next)
   }
-  function open(next: Tray, force = false) {
+  function focusTray(next: Tray) {
+    document.querySelector<HTMLElement>(next === 'tree' ? '#finder' : '#tray .dismiss')?.focus()
+  }
+  function open(next: Tray, force = false, query = '') {
     const command = menu === 'commands'
     if (tray === next && !force && !command) {
       setMenu(undefined)
@@ -111,8 +124,9 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     trayOwner.current = command ? 'command' : next === 'assist' ? 'assistant' : next
     setMenu(undefined)
     if (table) go({ type: 'table' })
+    if (next === 'tree') setFilter(query)
     setTray(next)
-    if (next === tray) document.querySelector<HTMLButtonElement>('#tray .dismiss')?.focus()
+    if (next === tray) focusTray(next)
   }
   function primary() {
     switch (primaryAction(s)) {
@@ -146,7 +160,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     }
   }, [menu])
   useLayoutEffect(() => {
-    if (tray) document.querySelector<HTMLButtonElement>('#tray .dismiss')?.focus()
+    if (tray) focusTray(tray)
   }, [tray])
   useLayoutEffect(() => {
     if (focused) root.current?.querySelector<SVGElement>('.process-diagram')?.focus()
@@ -166,7 +180,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         setMenu(undefined)
         return
       }
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement ||
+      if (key === 'escape' && tray === 'tree' && e.target === document.getElementById('finder')) {
+        e.preventDefault()
+        closeTray()
+        return
+      }
+      const search = e.target instanceof HTMLInputElement && ['command', 'finder'].includes(e.target.id)
+      if ((e.target instanceof HTMLInputElement && !(search && key === 'k' && (e.metaKey || e.ctrlKey))) ||
+          e.target instanceof HTMLTextAreaElement ||
           (e.target instanceof HTMLElement && e.target.isContentEditable)) return
       if (!graph || e.altKey || (e.shiftKey && key !== '?')) return
       if (focused) {
@@ -180,6 +201,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         } else if (key === 'k') {
           e.preventDefault()
           setMenu('commands')
+          document.querySelector<HTMLInputElement>('#command')?.select()
         }
         return
       }
@@ -227,21 +249,23 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         </div>}
     </main>
     <WorkbenchBars key={nav.scope} frame={frame} pending={!!pending} menu={menu} toggle={toggle}
+      locate={locate} filterTree={query => open('tree', true, query)}
       tray={tray} open={open} pan={pan} setPan={setPan} plain={plain} setPlain={setPlain}
       primary={primary} table={!!table} showTable={showTable}
       toggleTable={() => table ? go({ type: 'table' }) : showTable()} />
     {focused && <button className="restore float" onClick={() => setFocused(false)}><Icon name="exit" />退出专注</button>}
-    {(message || nav.notice) && <div className="notifications" data-obstacle="top">
+    {(message || notice) && <div className="notifications" data-obstacle="top">
       {message && <div role="alert">{message}
         {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
         {!error && issue?.unitIds.includes('u-feed') &&
           <button onClick={() => select('feedTemperature')}>定位进料温度</button>}
       </div>}
-      {nav.notice && <div className="nav-notice" role="status">{nav.notice}</div>}
+      {notice && <div className="nav-notice" role="status">{notice}</div>}
     </div>}
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending} close={closeTray}
-      select={select} showTable={showTable} showPackage={() => open('package')} />}
-    {graph && target && !table && <div key={nav.scope + '-card'} className="panel card" data-obstacle="right">
+      target={target} locate={locate} filter={filter} setFilter={setFilter}
+      showTable={showTable} showPackage={() => open('package')} />}
+    {graph && target && !found && !table && <div key={nav.scope + '-card'} className="panel card" data-obstacle="right">
       <button className="bare dismiss" onClick={closeCard} aria-label="关闭属性卡"><Icon name="x" /></button>
       {streamId ? <StreamPanel key={streamId} graph={graph} snapshot={s} nav={nav} go={go} />
         : unit ? <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} />

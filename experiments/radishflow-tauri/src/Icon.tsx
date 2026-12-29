@@ -1,5 +1,7 @@
 // Workbench 03 paths from the approved detail study.
 const paths = {
+  box: 'M3 7l9-5 9 5v10l-9 5-9-5z M3 7l9 5 9-5M12 12v10M7.5 4.5l9 5',
+  flow: 'M2 12h20m-6-6 6 6-6 6',
   fit: 'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M9 9h6v6H9z',
   focus: 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6',
   minus: 'M5 12h14',

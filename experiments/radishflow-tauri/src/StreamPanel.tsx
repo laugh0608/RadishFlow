@@ -1,5 +1,6 @@
 import type { GraphView, Snapshot, StreamResult, UnitView } from './protocol'
-import { reading, type Action, type Device, type Navigation } from './streamNavigation'
+import { reading, type Action, type Navigation } from './streamNavigation'
+import { deviceFor } from './diagramObjects'
 import { molarPercent, properties, propertiesLabels, valueText } from './streamValues'
 
 type Props = {
@@ -36,15 +37,11 @@ function PhaseTable({ graph, stream }: { graph: GraphView, stream: StreamResult 
   </section>
 }
 
-const devices: Record<string, Device> = {
-  'u-flash': 'u-flash', 'u-valve': 'u-valve', 'u-feed': 'feedTemperature', 'u-heater': 'heaterDuty',
-}
-
 function ConnectedUnit({ unit, direction, go }: {
   unit: UnitView, direction: string, go: Props['go']
 }) {
-  const device = devices[unit.id]
-  return <button disabled={!device} onClick={() => go({ type: 'device', device })}>
+  const device = deviceFor(unit.id)
+  return <button disabled={!device} onClick={() => device && go({ type: 'device', device })}>
     {direction}　{unit.tag} · {unit.id}
   </button>
 }

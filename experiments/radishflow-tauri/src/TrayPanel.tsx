@@ -1,5 +1,6 @@
 import { send } from './connection'
-import type { FieldKey, Snapshot } from './protocol'
+import type { Snapshot } from './protocol'
+import { ObjectFinder, type FinderProps } from './ObjectFinder'
 import { workbenchStatus } from './workbenchStatus'
 import type { Tray } from './workbenchLayout'
 import { Icon } from './Icon'
@@ -61,35 +62,22 @@ function PackagePanel({ snapshot, pending, confirmation }: {
   </>
 }
 
-type Props = {
+type Props = FinderProps & {
   tray: Tray
-  snapshot: Snapshot
   pending?: boolean
-  select: (field: FieldKey) => void
-  showTable: () => void
-  showPackage: () => void
   close: () => void
 }
 
-export function TrayPanel({ tray, snapshot, pending, select, showTable, showPackage, close }: Props) {
-  const { graph, controls: c } = snapshot
+export function TrayPanel(props: Props) {
+  const { tray, snapshot, pending, showTable, showPackage, close } = props
+  const { controls: c } = snapshot
   const { confirmation, status } = workbenchStatus(snapshot)
   return <aside className="panel tray" id="tray" data-obstacle="left" aria-label={
     { package: '物性方法', tree: '工程浏览器', assist: '建模助手', help: '使用帮助' }[tray]}>
     <button className="bare dismiss" onClick={close} aria-label="关闭面板"><Icon name="x" /></button>
     <div className="tray-body">
       {tray === 'package' && <PackagePanel snapshot={snapshot} pending={pending} confirmation={confirmation} />}
-      {tray === 'tree' && <>
-        <h2><Icon name="tree" />工程浏览器</h2>
-        <section>
-          <h3>四组分闪蒸 <span>修订 {graph?.revision}</span></h3>
-          <p>{graph?.units.length} 个单元 · {graph?.streams.length} 股物流</p>
-          <button id="details" onClick={() => select('heaterDuty')}>E-101　加热器规格</button>
-          <button onClick={() => select('feedTemperature')}>F-101　进料条件</button>
-          <button onClick={showTable}>流股表</button>
-          <button onClick={showPackage}>物性方法与组分</button>
-        </section>
-      </>}
+      {tray === 'tree' && <ObjectFinder {...props} />}
       {tray === 'assist' && <>
         <h2><Icon name="spark" />建模助手 <span className="badge ready">本地提示</span></h2>
         <section>
@@ -114,7 +102,7 @@ export function TrayPanel({ tray, snapshot, pending, select, showTable, showPack
             <dt>缩放 / 适配全图</dt><dd>+ − / 0</dd>
             <dt>专注模式</dt><dd>F</dd>
             <dt>工程浏览器 / 流股表</dt><dd>B / R</dd>
-            <dt>查找命令</dt><dd>⌘ K</dd>
+            <dt>查找对象或命令</dt><dd>⌘ K</dd>
             <dt>撤销已应用的修改</dt><dd>⌘ Z</dd>
             <dt>关闭当前层</dt><dd>Esc</dd>
           </dl>
