@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 后续桌面优先考虑 Tauri 2。保留 egui 和采样工具，详细性能对比暂停。样例保存件重开已验离屏，完整建模与迁移另审。
+statusNote: 后续桌面优先考虑 Tauri 2。保留 egui 和采样工具，详细性能对比暂停。样例保存件重开已验 macOS 实窗，完整建模与迁移另审。
 ---
 
 # Studio UI 专题计划
@@ -147,8 +147,8 @@ flowchart TD
 
 #### 接下来的事项
 
-1. **保存件重开已验离屏。** [受限导入](studio-workbench-03-comparison.md#保存副本重开)只读选中的四组分工程，在新工作目录查阅。已验 35、40、撤销 35 kW 与失败件，重新确认包后显式恢复。
-2. **待 macOS 实窗验证。** [操作步骤](../../experiments/radishflow-tauri/README.md#打开已保存副本)覆盖关窗重启、取消原生选择、确认新副本的包、显式复算和再次保存。核对旧件未改、新件可继续打开。
+1. **保存件重开离屏回归通过。** [受限导入](studio-workbench-03-comparison.md#保存副本重开)只读选中的四组分工程，在新工作目录查阅。已验 35、40、撤销 35 kW 与失败件，重新确认包后显式恢复。
+2. **[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)通过。** 按[重开步骤](../../experiments/radishflow-tauri/README.md#打开已保存副本)验证重启、取消选择、重新确认包和显式恢复。40 kW 原件未变，35 kW 新件可继续打开。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理
