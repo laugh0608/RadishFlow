@@ -25,7 +25,7 @@ status: open
 
 Studio 的原生入口沿用「工程顾问」。基础检查由本地规则引导，反算、衡算与工况比较由专业工具负责。需要自然语言调查时，工程师可选择独立运行的 RadishFlow Copilot 或其他兼容 Agent。两种入口使用同一份目标、证据和采纳流程，关闭 Agent 后仍能在画布上审阅。
 
-[独立立项与工作台 03 集成](engineering/radishflow-copilot.md)维护项目分工、保存件实验、当前会话接入和跨项目验收。独立项目先验证「现在依据哪一次计算」「是否值得继续试算」，不能以模型生成的结论替代工程回执。
+[RadishFlowCopilot](engineering/radishflow-copilot.md) 选用 Go 开发独立运行时。[单 Agent 调查](engineering/radishflow-copilot.md#go-运行时与数据流)负责澄清目标、选用工具和解释回执。先用保存件验证「现在依据哪一次计算」「是否值得继续试算」，再接入当前会话。各阶段均须能从建议回查工程依据，详见 [Copilot C0–C5 验收](engineering/radishflow-copilot.md#分期与验收)。
 
 ## 从问题选择任务
 

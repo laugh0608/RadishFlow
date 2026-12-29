@@ -238,7 +238,7 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 #### 工程顾问与决策支持
 
-[工程顾问](topics/engineering-advisor.md)未排期。本地解释诊断，按需反算或 P7 试算，人工采纳。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)独立立项，先验保存件，后接工作台 03。A5 可选。
+[工程顾问](topics/engineering-advisor.md)未排期。本地诊断，按需反算或 P7 试算，人工采纳。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md) 用 Go 独立开发，先复算保存件，再接 03。A5 可选。
 
 ### 装置工程与数字孪生的演进切片
 

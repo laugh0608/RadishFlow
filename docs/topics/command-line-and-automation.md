@@ -41,7 +41,9 @@ flowchart LR
     Task -.->|显式选择并授权| Remote[远程计算节点]
 ```
 
-[RadishFlow Copilot](engineering/radishflow-copilot.md#从保存件过渡到当前工程)是图中可选的 Agent。独立实验从指定保存件调用现有 Headless 接口。正式集成时由 Studio 提供当前选区与获准的工程上下文，工具回到同一工程会话核验输入。两条路径共用领域动作语义，适配器依照[CLI 版本治理](automation/rf-cli.md#cli-版本治理)处理具体请求，模型无需选择协议编号。
+[RadishFlow Copilot](engineering/radishflow-copilot.md#go-运行时与数据流) 是图中可选的 Agent。其 Go 命令行面向工程师，独立实验用现有 Studio Headless 接口复算指定保存件，无需等待图中的 `rf-cli`。适配器依照[CLI 版本治理](automation/rf-cli.md#cli-版本治理)处理具体请求，模型无需选择协议编号。
+
+[Copilot C4](engineering/radishflow-copilot.md#c4-mcp-工具互通) 对接本专题第四期 MCP 只读工具。[C5](engineering/radishflow-copilot.md#c5-acp-与工作台-03) 对接第五期 ACP 会话。Studio 提供获准的选区与上下文，MCP 工具回到同一工程会话核验输入。其他 Agent 也可按相同边界接入，无需安装 Copilot。
 
 [应用层](../architecture/app-architecture.md#顶层分层)管理工程身份、事务、撤销和结果接收。客户端分别处理展示、命令解析和协议消息。新入口只映射已实现的查询与动作，绕过界面也要执行相同的校验。客户端不各自维护一份可写工程、单位换算或求解逻辑。COM Automation 仍由 .NET 适配，与 CAPE-OPEN PMC 分开。
 
