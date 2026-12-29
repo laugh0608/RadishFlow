@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, type ClipboardEvent } from 'react'
+import { Icon } from './Icon'
+import { materialRoute } from './materialPorts'
 import type { GraphView, Snapshot, StepView } from './protocol'
 import { reading, type Action, type Navigation, type Position } from './streamNavigation'
 import { composition, properties, propertiesLabels, valueText } from './streamValues'
@@ -69,6 +71,7 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
   const expanded = nav.mode === 'expanded'
   const selected = nav.target?.kind === 'stream' ? nav.target.id : null
   const mix = nav.tab === 'composition'
+  const duty = graph.units.find(u => u.id === 'u-heater')?.heatDutyW
   const headers = mix ? [...graph.components.map(c => c.id + ' (mol%)'), '合计 (mol%)'] : propertiesLabels
   const rows = [...graph.streams].sort((a, b) => a.tag.localeCompare(b.tag))
   const { focus } = nav
@@ -96,30 +99,48 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
 
   return <div data-obstacle="bottom" className={'stream-table panel ' + nav.mode} aria-label="流股表" role="region">
     <div className="table-bar">
-      <h3>流股表</h3>
+      <h3>流程结果</h3>
+      <small className={snapshot.result ? 'badge ready' : 'badge'}>
+        {snapshot.result ? '已应用规格' + (duty == null ? '' : ' · ' + duty / 1000 + ' kW') : '暂无当前结果'}
+      </small>
       <div className="table-tabs" role="group" aria-label="表格内容">
-        <button aria-pressed={!mix} onClick={() => go({ type: 'tab', tab: 'values' })}>工况</button>
+        <button aria-pressed={!mix} onClick={() => go({ type: 'tab', tab: 'values' })}>流股表</button>
         <button aria-pressed={mix} onClick={() => go({ type: 'tab', tab: 'composition' })}>摩尔组成</button>
       </div>
-      <small>{snapshot.result ? '已应用规格' : '暂无当前结果'}</small>
-      <div className="grow" />
-      <button onClick={() => go({ type: 'table', mode: expanded ? 'bottom' : 'expanded' })}>
-        {expanded ? '收起' : '展开'}</button>
-      <button aria-label="关闭流股表" onClick={() => go({ type: 'table' })}>关闭</button>
+      <small className="table-help" title="点位号、双击行或在数值格按 Enter 回图，再按 Enter 看详情">
+        单击选值 · ⌘C 复制 · Enter 回图
+      </small>
+      <button title={expanded ? '收起' : '展开'} className="bare"
+        onClick={() => go({ type: 'table', mode: expanded ? 'bottom' : 'expanded' })}>
+        <Icon name={expanded ? 'exit' : 'focus'} />
+      </button>
+      <button className="bare" title="关闭流股表" aria-label="关闭流股表" onClick={() => go({ type: 'table' })}>
+        <Icon name="x" />
+      </button>
     </div>
     <div className="sheet-body" ref={page}>
       <div className="grid-scroll" ref={grid} tabIndex={-1}>
         <table aria-label={mix ? '流股摩尔组成' : '流股工况'}>
-          <thead><tr><th>位号</th>{headers.map(h => <th key={h}>{h}</th>)}<th>名称</th><th>流程图</th></tr></thead>
+          <thead><tr>
+            <th>物流</th><th>名称</th>{!mix && <th>来源 → 去向</th>}
+            {headers.map(h => <th key={h}>{h}</th>)}
+          </tr></thead>
           <tbody key={nav.resultId}>{rows.map(({ id, tag, name }) => {
             const r = reading(snapshot, id)
             const numbers = mix ? composition(graph.components, r) : properties(r)
             return <tr key={id} data-row={id} aria-selected={id === selected}
               onClick={r ? () => go({ type: 'cell', id }) : undefined}
               onDoubleClick={r ? () => locate(id) : undefined}>
-              <td><button disabled={!r} onClick={e => { e.stopPropagation(); locate(id) }}
-                aria-label={tag + ' 回图'}>{tag}</button></td>
-              {numbers.map((x, i) => <td key={headers[i]} title={x?.toString()} tabIndex={r ? 0 : undefined}
+              <td><div className="stream-tag">
+                <button disabled={!r} onClick={e => { e.stopPropagation(); locate(id) }}
+                  aria-label={tag + ' 回图'}>{tag}</button>
+                <button disabled={!r} aria-label={'定位 ' + tag} title={'定位 ' + tag}
+                  onClick={e => { e.stopPropagation(); locate(id) }}><Icon name="fit" /></button>
+              </div></td>
+              <td>{name}</td>
+              {!mix && <td>{materialRoute(graph, id)}</td>}
+              {numbers.map((x, i) => <td key={headers[i]} className={!mix && i === 2 ? 'flow-value' : undefined}
+                title={x?.toString()} tabIndex={r ? 0 : undefined}
                 onCopy={copyCell} onClick={e => {
                   // Select plain text for the native Edit menu as well as the keyboard.
                   const range = window.getSelection()
@@ -127,15 +148,11 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
                 }} onKeyDown={e => {
                   if (r && e.key === 'Enter' && !e.nativeEvent.isComposing) locate(id)
                 }}>{valueText(x)}</td>)}
-              <td>{name}</td>
-              <td><button disabled={!r} aria-label={'定位 ' + tag}
-                onClick={e => { e.stopPropagation(); locate(id) }}>定位</button></td>
             </tr>
           })}</tbody>
         </table>
       </div>
       {expanded && <Balances graph={graph} steps={snapshot.result?.readings.steps ?? []} />}
     </div>
-    <div className="table-help">单击数值选行，⌘C 复制。点位号、双击行或在数值格按 Enter 回图。回图后按 Enter 查看详情。</div>
   </div>
 }

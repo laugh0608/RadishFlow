@@ -1,64 +1,59 @@
-.unit-icon {
-  width: 29px;
-  height: 29px;
-  display: grid;
-  place-items: center;
-  color: #bf5718;
-  background: #fff4e8;
-  border: 1px solid #ffe1c3;
-  border-radius: 8px;
-}
-.devices, .input-row, .unit-switch { display: flex; align-items: center }
-.devices { margin: 0 18px 17px; background: #eff4f5; border-radius: 8px; padding: 3px }
-.devices button {
-  flex: 1;
-  padding: 6px 0;
-  font-size: 13px;
-  background: transparent;
-  border-color: transparent;
-}
-.devices [aria-pressed=true] {
-  background: white;
-  border-color: #d8e5e5;
-  box-shadow: 0 1px 3px #285b6010;
-  color: var(--green);
-  font-weight: 650;
-}
-.devices i { border-radius: 50%; background: #d58124; height: 6px; width: 6px }
 .spec .row { justify-content: space-between }
-.spec label { font-weight: 600 }
+.spec label { font-weight: 630 }
 .spec .changed { color: #975313 }
-.spec button { margin-top: 0; height: 35px; font-size: 13px }
-.input-row { gap: 9px; margin: 10px 0 7px }
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 9px 0 8px;
+  border: 1px solid #bccfcc;
+  border-radius: 10px;
+  padding: 0 8px 0 13px;
+}
 .input-row input {
   flex: 1;
+  width: 0;
   min-width: 0;
-  color: #17333f;
-  border: 1px solid #b9cbce;
-  border-radius: 7px;
-  font: 600 20px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
-  padding: 5px 10px;
+  color: var(--ink);
+  font: 640 22px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 0;
+  height: 46px;
+  letter-spacing: -.5px;
   font-variant-numeric: tabular-nums;
+  border: none;
+  outline: none;
 }
-.input-row input:focus { border-color: var(--green); outline: 3px solid #10ad8b27 }
-.input-row input[aria-invalid=true] { border-color: #cc6440; outline-color: #cc64402e }
+.input-row .ic { width: 19px; height: 19px; color: var(--amber) }
+.input-row:focus-within { border-color: var(--green); outline: 3px solid #07997916 }
+.input-row:has(input[aria-invalid=true]) { border-color: #cc6440; outline-color: #cc64402e }
 .input-row b { width: 38px; font-weight: 550 }
-.unit-switch { padding: 2px; border: 1px solid var(--line); border-radius: 7px }
-.unit-switch button { width: 41px; height: 33px; border: 0 }
-.unit-switch [aria-pressed=true] { background: var(--mint); color: var(--green); font-weight: 700 }
-#draft-help { margin-bottom: 14px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+.unit-switch { display: flex; padding: 2px; border-radius: 7px; background: #f2f6f6 }
+.unit-switch button { width: 36px; height: 26px; padding: 0; border: 0; font-size: 13px; background: transparent }
+.unit-switch [aria-pressed=true] { background: white; color: var(--green); font-weight: 700; box-shadow: var(--shadow) }
+#draft-help { margin-bottom: 15px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
 #draft-help.invalid { color: #973715 }
-.readings h3 button { font-size: 12px; width: auto; height: 26px; margin: 0; padding: 2px 6px; color: var(--green) }
-.readings td, .readings th { padding-block: 6px }
-.readings td:nth-child(2), .readings th:nth-child(2) { text-align: right }
-.readings small { display: block; margin-top: 11px }
-[data-stream=s-vap] td:first-child { color: #096aad }
-[data-stream=s-liq] td:first-child { color: var(--green) }
-@media (min-height: 821px) {
-  .inspector section { padding-block: 18px }
-  .readings td, .readings th { padding-block: 8px }
-  .spec .row button { height: 38px }
+.spec .readings, .split { padding-top: 14px; border-top: 1px solid var(--line) }
+.readings .link { height: 24px; font-size: 12px; padding-block: 0 }
+.end-temps { display: grid; grid-template-columns: 1fr auto 1fr; gap: 5px; align-items: center; margin-top: 10px }
+.end-temps > .ic { grid-column: 2; grid-row: 1; color: #7f9495 }
+.end-temps div:last-of-type { text-align: right; grid-column: 3 }
+.end-temps div:last-of-type button { margin-left: auto }
+.end-temps b { display: block; font-size: 20px; line-height: 1.4; letter-spacing: -.35px }
+.split { margin-top: 16px }
+.split h3 { justify-content: flex-start; gap: 4px }
+.split-bar { margin: 9px 0 5px; height: 7px; background: #08a587; border-radius: 2px; overflow: hidden }
+.split-bar i { display: block; background: #328dd6; height: 100%; border-right: 2px solid white }
+.split .outflow { color: #34515b; padding: 0 2px; border: none; width: 100%; height: 29px; font-size: 13px }
+.outflow.vapor { color: #096aad }
+.outflow b { color: var(--ink); font-size: 14px; font-weight: 600 }
+.outflow i { width: 7px; height: 7px; border-radius: 50%; background: #08a587 }
+.outflow.vapor i { background: #187dbe }
+.split > small, .spec .readings > small { display: block; margin-top: 10px }
+@media (max-height: 715px) {
+  .spec .readings, .split { padding-top: 9px }
+  .split { margin-top: 9px }
+  .end-temps { margin-top: 6px }
+  #draft-help { margin-bottom: 10px }
 }
-/* The SVG draws its own dashed keyboard-focus outline. */
 .process-diagram [data-field]:focus { outline: none }
 [role=alert] button { display: inline-flex; margin-left: 10px; padding: 2px 8px; font-size: 13px }

@@ -1,5 +1,7 @@
-import type { GraphView, Snapshot, StreamResult, UnitView } from './protocol'
+import type { GraphView, Snapshot, StreamResult } from './protocol'
 import { reading, type Action, type Navigation } from './streamNavigation'
+import { Icon } from './Icon'
+import { materialPorts } from './materialPorts'
 import { deviceFor } from './diagramObjects'
 import { molarPercent, properties, propertiesLabels, valueText } from './streamValues'
 
@@ -7,6 +9,7 @@ type Props = {
   graph: GraphView
   snapshot: Snapshot
   nav: Navigation
+  tab: number
   go: (action: Action) => void
 }
 
@@ -37,16 +40,7 @@ function PhaseTable({ graph, stream }: { graph: GraphView, stream: StreamResult 
   </section>
 }
 
-function ConnectedUnit({ unit, direction, go }: {
-  unit: UnitView, direction: string, go: Props['go']
-}) {
-  const device = deviceFor(unit.id)
-  return <button disabled={!device} onClick={() => device && go({ type: 'device', device })}>
-    {direction}　{unit.tag} · {unit.id}
-  </button>
-}
-
-export function StreamPanel({ graph, snapshot, nav, go }: Props) {
+export function StreamPanel({ graph, snapshot, nav, go, tab }: Props) {
   const { target } = nav
   if (target?.kind !== 'stream' || !target.details) return null
   const { id, origin } = target
@@ -54,54 +48,35 @@ export function StreamPanel({ graph, snapshot, nav, go }: Props) {
   const r = reading(snapshot, id)
   if (!s || !r) return null
   const numbers = properties(r)
-  return <aside className="stream-panel" aria-label="流股信息">
-    <h2 id="stream-card" tabIndex={-1}>{s.tag} · 流股详情</h2>
-    <section>
-      <h3>{s.name} <span>{s.id}</span></h3>
-      <dl>{propertiesLabels.map((label, i) =>
-        <div key={label}><dt>{label}</dt><dd>{valueText(numbers[i])}</dd></div>)}</dl>
-      <div className="row">
-        {origin ? <button id="back-to-table" className="primary" onClick={() => go({ type: 'return' })}>
-          返回原表</button> :
-          <button onClick={() => go({ type: 'table', mode: 'bottom' })}>流股表</button>}
-      </div>
-    </section>
-    <PhaseTable graph={graph} stream={r} />
-    <section>
-      <h3>连接</h3>
-      {graph.units.map(unit => {
-        const port = unit.ports.find(p => p.kind === 'material' && p.streamId === id)
-        return port && <ConnectedUnit key={unit.id} unit={unit} go={go}
-          direction={port.direction === 'outlet' ? '上游' : '下游'} />
-      })}
-    </section>
-  </aside>
-}
-
-export function UnitPanel({ graph, snapshot, unit, go }: Pick<Props, 'graph' | 'snapshot' | 'go'> & { unit: UnitView }) {
-  const step = snapshot.result?.readings.steps.find(s => s.unitId === unit.id)
-  const b = step?.energyBalance
-  return <aside className="stream-panel">
-    <h2>{unit.tag} · {unit.id === 'u-flash' ? '闪蒸罐' : '节流阀'}</h2>
-    <section>
-      <h3>连接 <span>{unit.id}</span></h3>
-      {unit.ports.map(port => {
-        const stream = graph.streams.find(s => s.id === port.streamId)
-        return stream && <button key={port.name} disabled={!reading(snapshot, stream.id)}
-          onClick={() => go({ type: 'details', id: stream.id })}>
-          {port.direction === 'outlet' ? '出口' : '入口'}　{stream.tag} · {stream.name}
-        </button>
-      })}
-    </section>
-    <section>
-      <h3>单元能量收支 <span>W</span></h3>
-      <dl>
-        <dt>入口焓流</dt><dd>{valueText(b?.inletEnthalpyFlowW)}</dd>
-        <dt>出口焓流</dt><dd>{valueText(b?.outletEnthalpyFlowW)}</dd>
-        <dt>热负荷</dt><dd>{valueText(b?.heatDutyW)}</dd>
-        <dt>残差</dt><dd>{valueText(b?.residualW)}</dd>
-        <dt>归一化残差 (1)</dt><dd>{valueText(b?.scaledResidual)}</dd>
-      </dl>
-    </section>
-  </aside>
+  const ports = materialPorts(graph, id)
+  return <>
+    <div className="card-scroll" tabIndex={0}>
+      {tab === 0 ? <>
+        <h3>{s.name} <span>{s.id}</span></h3>
+        <dl>{propertiesLabels.map((label, i) =>
+          <div key={label}><dt>{label}</dt><dd>{valueText(numbers[i])}</dd></div>)}</dl>
+        <h3>相分率 <span>mol/mol</span></h3>
+        <dl>{(['liquid', 'vapor'] as const).map(phase =>
+          <div key={phase}><dt>{phase === 'liquid' ? '液相' : '气相'}</dt>
+            <dd>{valueText(r.phases.find(p => p.label === phase)?.phaseFraction)}</dd></div>)}</dl>
+      </> : tab === 1 ? <PhaseTable graph={graph} stream={r} /> : <div className="connections">
+        <h3>物料连接 <span>{s.tag}</span></h3>
+        {ports.map(({ unit, port }) => {
+          const device = deviceFor(unit.id)
+          return <button key={unit.id + ':' + port.name} disabled={!device}
+            onClick={() => device && go({ type: 'device', device })}>
+            {port.direction === 'outlet' ? '上游' : '下游'} <small>{port.name}</small>
+            <span className="grow" />{unit.tag} · {unit.id}<Icon name="flow" />
+          </button>
+        })}
+        {!ports.some(c => c.port.direction === 'inlet') && <p>去向　流程外</p>}
+      </div>}
+    </div>
+    <footer className="card-actions">
+      {origin ? <button id="back-to-table" className="primary" onClick={() => go({ type: 'return' })}>
+        <Icon name="table" />返回原表</button> :
+        <button className="primary" onClick={() => go({ type: 'table', mode: 'bottom' })}>
+          <Icon name="table" />流股表</button>}
+    </footer>
+  </>
 }

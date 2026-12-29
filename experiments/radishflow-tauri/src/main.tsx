@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
@@ -11,10 +11,11 @@ import { TrayPanel } from './TrayPanel'
 import { Icon } from './Icon'
 import brand from './brand.svg'
 import './studio.css'
-import { StreamPanel, UnitPanel } from './StreamPanel'
+import { StreamPanel } from './StreamPanel'
+import { UnitPanel } from './UnitPanel'
 import { StreamTable } from './StreamTable'
 import { cardOpen, navigate, reading, reconcile, type Action } from './streamNavigation'
-import { Specification } from './Specification'
+import { ObjectCard } from './ObjectCard'
 
 function Departure({ snapshot }: { snapshot: Snapshot }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -53,30 +54,6 @@ function App() {
   return <Workbench frame={frame} status={status} />
 }
 
-function ObjectCard({ children, close }: { children: ReactNode, close: () => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const card = ref.current!
-    const reveal = new ResizeObserver(() => { if (card.offsetHeight) centre() })
-    // Centre on open or resize. Switching objects and editing must keep the header still.
-    function centre() {
-      card.classList.remove('anchored')
-      // Focus mode or the narrow left tray can conceal the card during resize.
-      if (!card.offsetHeight) return reveal.observe(card)
-      reveal.disconnect()
-      card.style.setProperty('--card-top', card.getBoundingClientRect().top + 'px')
-      card.classList.add('anchored')
-    }
-    centre()
-    window.addEventListener('resize', centre)
-    return () => { reveal.disconnect(); window.removeEventListener('resize', centre) }
-  }, [])
-  return <div ref={ref} className="panel card" data-obstacle="right">
-    <button className="bare dismiss" onClick={close} aria-label="关闭属性卡"><Icon name="x" /></button>
-    {children}
-  </div>
-}
-
 function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof current> }) {
   const { pending, error } = status
   const s = frame.snapshot
@@ -106,7 +83,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const device = target?.kind === 'device' ? target.device : found?.kind === 'unit' ? deviceFor(found.id) : null
   const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
   const streamId = target?.kind === 'stream' ? target.id : found?.kind === 'stream' ? found.id : null
-  const unit = graph?.units.find(u => u.id === device)
+  const unitId = selected === 'heaterDuty' ? 'u-heater' : selected === 'feedTemperature' ? 'u-feed' : device
+  const unit = graph?.units.find(u => u.id === unitId)
   const notice = found?.kind === 'stream' && !reading(s, found.id)
     ? '已定位流股，暂无当前结果可供查看。' : nav.notice
   const guidance = issue?.code === 'studio.pr76.basis_required'
@@ -132,7 +110,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const locate = (object: ObjectRef) => go({ type: 'find', object, scope: nav.scope })
   const showTable = () => go({ type: 'table', mode: table ?? 'bottom' })
   const card = cardOpen(nav)
-  const stream = streamId && graph?.streams.find(s => s.id === streamId)
+  const stream = graph?.streams.find(s => s.id === streamId)
+  const object = stream ?? unit
+  const kind = stream ? 'stream' : selected === 'heaterDuty' ? 'heater' : selected ? 'feed' : 'device'
+  const label = stream ? ' · 流股详情' : selected === 'heaterDuty' ? '加热器' : selected ? '原料进料'
+    : unitId === 'u-flash' ? '闪蒸罐' : '节流阀'
   const origin = target?.kind === 'stream' && target.origin
   const quick = !card && !table && !focused && (stream && reading(s, stream.id) ? <>
     <button onClick={() => go({ type: 'details', id: stream.id })}>
@@ -307,11 +289,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending} close={closeTray}
       target={target} locate={locate} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
-    {graph && card && <ObjectCard key={nav.scope + '-card'} close={closeCard}>
-      {streamId ? <StreamPanel key={streamId} graph={graph} snapshot={s} nav={nav} go={go} />
-        : unit ? <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} />
-        : selected && <Specification snapshot={s} status={status} selected={selected} select={select}
-          showResults={showTable} />}
+    {graph && card && object && <ObjectCard key={nav.scope + '-card'}
+      kind={kind} objectId={object.id} title={object.tag} label={label} close={closeCard} focus={focus}>
+      {(tab, activate) => stream ? <StreamPanel graph={graph} snapshot={s} nav={nav} go={go} tab={tab} />
+        : unit && <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} tab={tab}
+          status={status} selected={selected} locate={locate} activate={activate} />}
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
     {s.close && <Departure snapshot={s} />}

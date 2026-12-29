@@ -1,0 +1,143 @@
+import type { current } from './connection'
+import type { FieldKey, GraphView, Snapshot, StreamView, UnitView } from './protocol'
+import { Icon } from './Icon'
+import type { ObjectRef } from './diagramObjects'
+import { connections, watchedProducts } from './cardModel'
+import { reading, type Action } from './streamNavigation'
+import { valueText } from './streamValues'
+import { Specification } from './Specification'
+
+type Props = {
+  graph: GraphView
+  snapshot: Snapshot
+  status: ReturnType<typeof current>
+  unit: UnitView
+  selected: FieldKey | null
+  tab: number
+  activate: (index: number) => void
+  go: (action: Action) => void
+  locate: (object: ObjectRef) => void
+}
+
+type Readings = Pick<Props, 'unit' | 'graph' | 'snapshot' | 'go' | 'locate'>
+
+function Products({ unit, graph, snapshot, go, locate }: Readings) {
+  const watch = watchedProducts(graph, unit)
+  if (!watch) return null
+  const flow = (s?: StreamView) => s && reading(snapshot, s.id)?.totalMolarFlowMolS
+  const gas = flow(watch.vapor)
+  const liquid = flow(watch.liquid)
+  const share = gas != null && liquid != null && gas + liquid > 0 ? gas / (gas + liquid) * 100 : undefined
+  return <div className="split">
+    <h3>气液分配 <small>/ mol/s</small><span className="grow" />
+      <button className="link show-flows" onClick={() => go({ type: 'table', mode: 'bottom' })}>
+        <Icon name="table" />流股表</button>
+    </h3>
+    {share != null && <div className="split-bar" aria-hidden="true"><i style={{ width: share + '%' }} /></div>}
+    {[watch.vapor, watch.liquid].map((s, index) => <button key={index} data-stream={s?.id}
+      className={'outflow ' + (index ? 'liquid' : 'vapor')} disabled={flow(s) == null}
+      onClick={() => s && locate({ kind: 'stream', id: s.id })}>
+      <i />{s?.tag} <small>{index ? '液相' : '气相'}</small><span className="grow" />
+      <b>{!s ? '连接已变' : valueText(flow(s), 4)}</b><Icon name="flow" />
+    </button>)}
+    <small>关注结果 · {graph.units.find(u => u.id === 'u-flash')?.tag}
+      {share != null ? '　气相占比 ' + valueText(share, 2) + '%' :
+        gas === 0 && liquid === 0 ? '　总流量为零，暂无占比' : '　暂无完整出口读数'}</small>
+  </div>
+}
+
+function Summary(props: Readings) {
+  const { snapshot, unit, graph, locate } = props
+  const links = connections(graph, unit)
+  const heater = unit.id === 'u-heater'
+  const feed = links.find(c => c.port.direction === 'outlet')?.stream.feed
+  if (!snapshot.result) return <div className="no-readings">
+    <b>暂无当前结果</b>
+    <small>{snapshot.controls.mode === 'paused' ? '自动计算已暂停。' :
+      snapshot.package.bound ? '等本次计算通过复核后显示读数。' : '确认物性包并完成计算后显示读数。'}</small>
+  </div>
+  return <div className="readings">
+    {heater && <>
+      <h3>进出口温度<span className="ready">已应用 {unit.heatDutyW == null ? '—' : unit.heatDutyW / 1000 + ' kW'}</span></h3>
+      <div className="end-temps">
+        {(['inlet', 'outlet'] as const).map(direction => {
+          const stream = links.find(c => c.port.direction === direction)?.stream
+          const r = stream && reading(snapshot, stream.id)
+          return <div key={direction} data-stream={stream?.id}>
+            <button className="link" disabled={!r} onClick={() => stream && locate({ kind: 'stream', id: stream.id })}>
+              <Icon name="fit" />{stream?.tag ?? '未连接'}
+            </button>
+            <b>{valueText(r?.temperatureK, 2)} <small>K</small></b>
+          </div>
+        })}
+        <Icon name="flow" />
+      </div>
+      <Products {...props} />
+    </>}
+    {!heater && feed && <>
+      <h3>已应用进料</h3>
+      <dl><dt>压力 (Pa)</dt><dd>{valueText(feed.pressurePa, 0)}</dd>
+        <dt>流量 (mol/s)</dt><dd>{valueText(feed.totalMolarFlowMolS, 4)}</dd></dl>
+    </>}
+    {!!snapshot.controls.pendingDrafts && <small>保存仅写入已应用的规格。</small>}
+  </div>
+}
+
+function Results(props: Readings) {
+  const { graph, snapshot, unit, locate } = props
+  const b = snapshot.result?.readings.steps.find(s => s.unitId === unit.id)?.energyBalance
+  if (!snapshot.result) return <Summary {...props} />
+  return <div className="readings">
+    <h3>设备自身结果 <span>已应用规格</span></h3>
+    {connections(graph, unit).map(({ port, stream }) => {
+      const r = reading(snapshot, stream.id)
+      return <div className="port-reading" key={port.name}>
+        <button className="link" disabled={!r} onClick={() => locate({ kind: 'stream', id: stream.id })}>
+          <Icon name="fit" />{stream.tag}</button>
+        <small>{port.direction === 'inlet' ? '入口' : '出口'} · {port.name}</small>
+        <div>{r ? [valueText(r.temperatureK, 2) + ' K', valueText(r.pressurePa, 0) + ' Pa',
+          valueText(r.totalMolarFlowMolS, 4) + ' mol/s'].join('　') : '暂无当前读数'}</div>
+      </div>
+    })}
+    <h3>单元能量收支 <span>W</span></h3>
+    {b ? <dl>
+      <dt>入口焓流</dt><dd>{valueText(b.inletEnthalpyFlowW)}</dd>
+      <dt>出口焓流</dt><dd>{valueText(b.outletEnthalpyFlowW)}</dd>
+      <dt>实际热负荷</dt><dd>{valueText(b.heatDutyW)}</dd>
+      <dt>残差</dt><dd>{valueText(b.residualW)}</dd>
+      <dt>归一化残差 (1)</dt><dd>{valueText(b.scaledResidual)}</dd>
+    </dl> : <small>该步骤未提供能量收支。</small>}
+    <Products {...props} />
+  </div>
+}
+
+export function UnitPanel(props: Props) {
+  const { graph, snapshot, status, unit, selected, tab, go, locate } = props
+  const draft = selected && snapshot.drafts.find(d => d.field === selected)
+  if (tab === 0 && draft) return <Specification key={draft.field} snapshot={snapshot} status={status}
+    draft={draft} activate={props.activate}>
+    <Summary {...props} />
+  </Specification>
+  return <>
+    <div className="card-scroll" tabIndex={0}>
+      {tab === 0 ? <>
+        <h3>已应用规格 <span>只读</span></h3>
+        <dl><dt>设备名称</dt><dd>{unit.name}</dd>
+          <dt>出口压力 (Pa)</dt><dd>{valueText(unit.outletPressurePa, 0)}</dd>
+          <dt>物性方法</dt><dd>{snapshot.package.bound ? 'PR76' : '物性包待确认'}</dd></dl>
+      </> : tab === 1 ? <Results {...props} /> : <div className="connections">
+        <h3>物料端口 <span>{unit.tag}</span></h3>
+        {connections(graph, unit).map(({ port, stream }) =>
+          <button key={port.name} onClick={() => reading(snapshot, stream.id)
+            ? go({ type: 'details', id: stream.id }) : locate({ kind: 'stream', id: stream.id })}>
+            {port.direction === 'outlet' ? '出口' : '入口'} <small>{port.name}</small>
+            <span className="grow" />{stream.tag}<Icon name="flow" />
+          </button>)}
+      </div>}
+    </div>
+    <footer className="card-actions">
+      <button onClick={() => go({ type: 'table', mode: 'bottom' })}><Icon name="table" />流股表</button>
+      <button className="primary" onClick={() => locate({ kind: 'unit', id: unit.id })}><Icon name="fit" />定位</button>
+    </footer>
+  </>
+}

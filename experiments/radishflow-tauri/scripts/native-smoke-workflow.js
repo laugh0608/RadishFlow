@@ -147,6 +147,14 @@
     await wait(pipe + ':focus')
     await pick('[data-pfd-product=s-vap]')
     assert((await wait('#stream-card:focus')).textContent.includes('S-04 · 流股详情'), 'wrong product details')
+    const productTop = box('.card header').top
+    await click('#card-tab-1')
+    await wait('.phase-table')
+    assert(find('.phase-table').textContent.includes('comp-d'), 'missing phase composition')
+    await click('#card-tab-2')
+    await wait('.connections')
+    assert(find('.connections').textContent.includes('V-101') && box('.card header').top === productTop,
+      'wrong product connection or moved header')
     await click('.card .dismiss')
     await wait('[data-pfd-stream=s-vap]:focus')
     await pick('[data-field=heaterDuty] [data-quick]')
@@ -185,10 +193,27 @@
     key(draft, 'Enter')
     const raised = await result(true, original)
     await save()
+    const header = box('.card header')
+    const tabs = box('.card-tabs')
+    const switchTab = async (from, keyName, index) => {
+      key(await wait('#card-tab-' + from), keyName)
+      await wait('#card-tab-' + index + '[aria-selected=true]:focus')
+      assert(box('.card header').top === header.top && box('.card-tabs').top === tabs.top, 'card header moved')
+    }
+    await switchTab(0, 'ArrowRight', 1)
+    assert(find('.port-reading') && find('.card').textContent.includes('40000.000000'), 'actual heater duty')
+    await switchTab(1, 'End', 2)
+    assert(find('.connections').textContent.includes('S-02'), 'heater outlet')
+    await switchTab(2, 'ArrowRight', 0)
+    await switchTab(0, 'ArrowLeft', 2)
+    await switchTab(2, 'Home', 0)
+    assert(find('#spec-value').value === '40000' && studio().dataset.result === raised, 'tabs changed the input')
     for (const [id, value] of [['s-feed', '330.00'], ['s-heated', '357.58'], ['s-vap', '5.0713'], ['s-liq', '4.9287']]) {
       assert(find('.readings [data-stream=' + id + ']').textContent.includes(value), id + ' reading')
     }
-    await click('.readings button')
+    await click('.readings .show-flows')
+    await wait('table[aria-label="流股工况"]')
+    assert(find('[data-row=s-heated]').textContent.includes('E-101 → VLV-101'), 'flow endpoints')
     await click('.table-tabs button:last-child')
     await wait('table[aria-label="流股摩尔组成"]')
     const position = () => {
@@ -219,8 +244,18 @@
       }
       const box = find('.sheet-body > .grid-scroll')
       assert(box.querySelectorAll('tr[data-row]').length === 5, 'stream count')
-      box.scrollLeft = 73
       const edge = mode === 'bottom' && id === 's-liq'
+      if (mode === 'bottom' && innerHeight >= 650) {
+        assert(box.scrollHeight <= box.clientHeight + 1, 'five material rows should fit the natural sheet')
+      }
+      // Keep the partial-last-row regression independent of natural sheet
+      // height. Apply the same constraint to the remounted table on return.
+      const sheet = document.styleSheets[0]
+      if (edge) {
+        sheet.insertRule('.studio .stream-table.bottom { max-height: 208px }', 0)
+        sheet.insertRule('.studio .stream-table.bottom table { min-width: 1400px }', 0)
+      }
+      box.scrollLeft = 73
       box.scrollTop = edge ? box.scrollHeight - box.clientHeight - 11 : 47
       box.parentElement.scrollTop = 31
       await nextFrame()
@@ -272,6 +307,11 @@
       assert(!edge || shifted, 'missing simulated late reveal')
       assert(find('.table-tabs button:last-child[aria-pressed=true]') &&
         position().every((v, i) => v === expected[i]), mode + ' ' + id + ' return ' + expected + ' -> ' + position())
+      if (edge) {
+        assert(before[0] === 73, 'missing horizontal scroll fixture')
+        sheet.deleteRule(0)
+        sheet.deleteRule(0)
+      }
     }
     await click('[data-row=s-liq] button')
     await wait('.quick #back-to-table')

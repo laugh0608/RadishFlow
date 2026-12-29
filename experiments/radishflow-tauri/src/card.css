@@ -1,0 +1,69 @@
+.card header { cursor: move; touch-action: none; user-select: none; -webkit-user-select: none }
+.card header, .card-tabs, .card-actions { flex: none }
+.card header h2 { font-weight: 640; overflow: hidden; white-space: nowrap }
+.card header h2 small { text-overflow: ellipsis; overflow: hidden }
+.card .unit-icon {
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  color: var(--green);
+  background: #e7f7f3;
+  border: 1px solid #cce9e3;
+  border-radius: 8px;
+}
+.card .heater { color: #bf5718; background: #fff4e8; border-color: #ffe1c3 }
+.card .unit-icon .ic { width: 19px; height: 19px }
+.card-tabs { display: flex; gap: 21px; margin: 0 14px; border-bottom: 1px solid var(--line) }
+.card-tabs button {
+  border: none;
+  padding: 0 2px 6px;
+  width: 33px;
+  height: 30px;
+  color: var(--muted);
+  border-radius: 0;
+  font-size: 13px;
+  font-weight: 560;
+}
+.card-tabs button[aria-selected=true] { color: var(--green); box-shadow: 0 2px var(--green); font-weight: 680 }
+.card-tabs button:focus-visible { outline-offset: -2px }
+.card-page { display: flex; flex-direction: column; min-height: 0 }
+.card-scroll {
+  min-height: 0;
+  padding: 14px 15px 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.card-scroll:focus-visible { outline-offset: -2px }
+.card-scroll h3 { font-size: 13px; gap: 6px }
+.card-scroll h3 span { font-size: 11.5px }
+.card-scroll dl { margin: 12px 0 16px; gap: 9px }
+.card-scroll dl:last-child { margin-bottom: 0 }
+.card-scroll .phase-table { padding: 0; border: 0 }
+.card-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 7px 12px;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+}
+.card-actions button { height: 30px; gap: 5px; border-radius: 7px; font-size: 13px; padding: 0 9px }
+.card-actions button.primary { min-width: 72px }
+.card-actions .ic, .readings .ic { width: 15px; height: 15px }
+.card-actions button:disabled { opacity: 1; background: #eff3f3; color: #698086; border-color: #e2ebeb }
+.card-actions button.primary:disabled { color: #50756f; background: #dbece8; border-color: #dbece8 }
+.card button.link { padding-inline: 2px; border-color: transparent; color: var(--green); gap: 4px; font-weight: 590 }
+.connections button { width: 100%; margin-top: 10px; padding: 8px; font-size: 13px }
+.connections button .ic { color: var(--green) }
+.card .no-readings { display: grid; gap: 5px; padding: 12px; font-size: 13px; border-radius: 8px; background: #f3f7f7 }
+.card .ready { border-radius: 5px; padding: 2px 7px; font-weight: 590 }
+.port-reading { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 3px 8px; margin: 10px 0 }
+.port-reading div { grid-column: 1 / -1; font-size: 12px; overflow-wrap: anywhere }
+.port-reading + h3 { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 13px }
+@media (max-height: 715px) {
+  .card-tabs button { height: 29px }
+  .card-scroll { padding-block: 10px }
+}

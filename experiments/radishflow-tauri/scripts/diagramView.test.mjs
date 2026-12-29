@@ -25,6 +25,51 @@ test('the quick bar fits between panels without occupying the selected object or
   assert.equal(quickPosition(area, { ...label, left: 701 }, label, 242, 45), undefined)
 })
 
+test('the 980 × 650 return bar stays clear of the flash drum and adjacent readings', () => {
+  // 70% macOS sample, relative to the WebView content origin.
+  const area = visibleArea({ left: 0, top: 0, width: 980, height: 650 }, [])
+  const gas = { left: 673, top: 132, width: 290, height: 133 }
+  const liquid = { left: 673, top: 363, width: 290, height: 132 }
+  const drum = { left: 617, top: 203, width: 180, height: 283 }
+  const valve = { left: 426, top: 277, width: 111, height: 132 }
+  const throttle = { left: 510, top: 275, width: 135, height: 66 }
+  const heated = { left: 305, top: 275, width: 149, height: 66 }
+  const targets = [gas, liquid, drum, valve, throttle, heated]
+  for (const [target, mark] of [
+    [gas, { left: 735, top: 134, width: 138, height: 74 }],
+    [liquid, { left: 735, top: 365, width: 138, height: 74 }],
+    [throttle, { left: 538, top: 280, width: 78, height: 43 }],
+  ]) {
+    const neighbours = targets.filter(other => other !== target)
+    const { x, y } = quickPosition(area, target, mark, 233, 46, .7, neighbours)
+    assert.ok(x >= area.left && x + 233 <= area.left + area.width)
+    assert.ok(y >= area.top && y + 46 <= area.top + area.height)
+    for (const b of targets) {
+      assert.ok(x + 233 < b.left || x > b.left + b.width || y + 46 < b.top || y > b.top + b.height)
+    }
+  }
+})
+
+test('fit takes the wider side of a dragged inspector after reserving space for the tray', () => {
+  const surface = { left: 0, top: 0, width: 1120, height: 680 }
+  const tray = { side: 'left', left: 18, width: 328, top: 75, height: 510 }
+  const card = { side: 'floating', left: 410, top: 80, width: 306, height: 450 }
+  assert.equal(visibleArea(surface, [card]).width, 398)
+  const open = visibleArea(surface, [card, tray])
+  assert.deepEqual(open, visibleArea(surface, [tray, card]))
+  assert.equal(open.left, 735)
+  assert.equal(open.width, 385)
+})
+
+test('crowding never hides Return or trades a clear second click for a covered one', () => {
+  const area = { left: 0, top: 87, width: 980, height: 477 }
+  const pipe = { left: 610, top: 111, width: 679, height: 257 }
+  const mark = { left: 782, top: 115, width: 336, height: 186 }
+  const { x, y } = quickPosition(area, pipe, mark, 233, 46, 3, [area])
+  assert.ok(x >= area.left && x + 233 <= area.left + area.width)
+  assert.ok(y > pipe.top + pipe.height && y + 46 <= area.top + area.height)
+})
+
 test('at 300% the outlet shortcut avoids the pipe just below its reading', () => {
   const area = { left: 0, top: 87, width: 980, height: 477 }
   const target = { left: 37, top: 119, width: 1100, height: 447 }

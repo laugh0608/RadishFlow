@@ -82,7 +82,7 @@ h3 { font-size: 14px; justify-content: space-between }
   top: calc(var(--top) + var(--h) + 15px);
   bottom: calc(var(--floor) + 73px);
 }
-.tray-body, .card aside { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; max-height: inherit }
+.tray-body { overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; max-height: inherit }
 .tray-body { height: 100% }
 .card {
   top: 50%;
@@ -94,11 +94,14 @@ h3 { font-size: 14px; justify-content: space-between }
   display: flex;
   flex-direction: column;
 }
-.card aside { min-height: 0; min-width: 0 }
-.card.anchored {
+.card[data-anchored] {
+  left: var(--card-left, auto);
   top: var(--card-top);
   transform: none;
   max-height: calc(100vh - var(--card-top) - var(--floor) - 51px);
+}
+.studio:has(.tray) .card[data-anchored] {
+  left: max(calc(var(--pad) + 340px), var(--card-left, calc(100% - var(--pad) - var(--inspect))));
 }
 .badge { font-size: 12px; font-weight: 500; background: #fff4e2; color: #975313; padding: 3px 9px; border-radius: 6px }
 .ready { color: var(--green); background: var(--mint) }

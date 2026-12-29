@@ -32,17 +32,24 @@ function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolea
     const measure = () => {
       const surface = el.getBoundingClientRect()
       if (!surface.width || !surface.height) return
-      const area = visibleArea(surface, panels.map(panel => {
+      const obstacles = panels.filter(p => p.dataset.obstacle !== 'overlay').map(panel => {
         const { left, top, width, height } = panel.getBoundingClientRect()
         return { side: panel.dataset.obstacle as Obstacle['side'], left, top, width, height }
-      }))
+      })
+      const area = visibleArea(surface, obstacles)
       setLayout(old => same(surface, old.surface) && same(area, old.area) ? old : { surface, area })
     }
     const resize = new ResizeObserver(measure)
+    // ResizeObserver doesn't fire while a fixed-size card is dragged.
+    const position = new MutationObserver(measure)
     const watchPanels = () => {
+      position.disconnect()
       const next = Array.from(root.querySelectorAll<HTMLElement>('[data-obstacle]'))
       for (const panel of panels) if (!next.includes(panel)) resize.unobserve(panel)
       for (const panel of next) if (!panels.includes(panel)) resize.observe(panel)
+      for (const panel of next) if (panel.classList.contains('card')) {
+        position.observe(panel, { attributes: true, attributeFilter: ['style', 'data-obstacle'] })
+      }
       panels = next
       measure()
     }
@@ -52,7 +59,7 @@ function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolea
     mounts.observe(root, { childList: true, attributes: true, attributeFilter: ['class'] })
     resize.observe(el)
     watchPanels()
-    return () => { resize.disconnect(); mounts.disconnect() }
+    return () => { resize.disconnect(); position.disconnect(); mounts.disconnect() }
   }, [expanded, svg])
   return layout
 }
@@ -139,12 +146,15 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
   // Overlay only. Reserving space for a selection would move the second hit.
   useLayoutEffect(() => {
     const bar = actions.current
-    if (!bar) return
-    const target = svg.current?.querySelector('[aria-pressed=true]')
+    const drawing = svg.current
+    if (!bar || !drawing) return
+    const target = drawing.querySelector('[aria-pressed=true]')
     if (!target) return
     const rect = target.getBoundingClientRect()
     const mark = target.querySelector('.pfd-mark')?.getBoundingClientRect() ?? rect
-    const p = quickPosition(area, rect, mark, bar.offsetWidth, bar.offsetHeight, view.zoom)
+    const neighbours = Array.from(drawing.querySelectorAll('.pfd-target[aria-pressed=false]'),
+      other => other.getBoundingClientRect())
+    const p = quickPosition(area, rect, mark, bar.offsetWidth, bar.offsetHeight, view.zoom, neighbours)
     bar.style.visibility = p ? 'visible' : 'hidden'
     if (p) {
       bar.style.left = p.x - surface.left + 'px'

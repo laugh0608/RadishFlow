@@ -2,7 +2,7 @@
 // drawing unit equals one CSS pixel. The camera centres in the unobscured area.
 export type Camera = { x: number, y: number, zoom: number }
 export type Bounds = { left: number, top: number, width: number, height: number }
-export type Obstacle = Bounds & { side: 'left' | 'right' | 'top' | 'bottom' }
+export type Obstacle = Bounds & { side: 'left' | 'right' | 'top' | 'bottom' | 'floating' }
 const drawing = { left: -28, top: -273, width: 1352, height: 534 }
 const centreX = (box: Bounds) => box.left + box.width / 2
 const centreY = (box: Bounds) => box.top + box.height / 2
@@ -19,6 +19,7 @@ export function visibleArea(surface: Bounds, obstacles: Obstacle[]) {
   let right = left + surface.width
   let top = surface.top + 87
   let bottom = surface.top + surface.height - 86
+  let card: Bounds | undefined
   for (const box of obstacles) {
     if (box.width <= 0 || box.height <= 0) continue
     switch (box.side) {
@@ -26,7 +27,15 @@ export function visibleArea(surface: Bounds, obstacles: Obstacle[]) {
       case 'right': right = Math.min(right, box.left - 12); break
       case 'top': top = Math.max(top, box.top + box.height + 5); break
       case 'bottom': bottom = Math.min(bottom, box.top - 5); break
+      case 'floating': card = box; break
     }
+  }
+  // Fit beside a dragged inspector only after accounting for the open tray.
+  if (card) {
+    const before = card.left - 12
+    const after = card.left + card.width + 19
+    if (before - left >= right - after) right = Math.min(right, before)
+    else left = Math.max(left, after)
   }
   return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) }
 }
@@ -37,22 +46,45 @@ export function fitTo(box: Bounds): Camera {
 }
 
 // Avoid the complete target first. At high zoom a pipe can span the viewport.
-export function quickPosition(area: Bounds, target: Bounds, mark: Bounds, width: number, height: number, zoom = 1) {
+export function quickPosition(area: Bounds, target: Bounds, mark: Bounds, width: number, height: number,
+  zoom = 1, neighbours: readonly Bounds[] = []) {
   const right = area.left + area.width
   const bottom = area.top + area.height
   if (target.left >= right || target.top >= bottom || target.left + target.width <= area.left ||
     target.top + target.height <= area.top || width + 16 > area.width || height > area.height) return
   const x = clamp(centreX(mark) - width / 2, area.left + 8, right - width - 8)
+  const pad = 5
+  const clear = (p: { x: number, y: number }) => neighbours.every(b =>
+    p.x + width + pad <= b.left || p.x >= b.left + b.width + pad ||
+    p.y + height + pad <= b.top || p.y >= b.top + b.height + pad)
   // A pipe's wide hit stroke extends beyond its SVG bounding box. If only
   // the label fits, use its upper edge or sides, never the pipe below it.
   const gap = 9 * Math.max(1, zoom)
   for (const box of [target, mark]) {
-    if (box.top - 9 - height >= area.top) return { x, y: Math.min(bottom - height, box.top - 9 - height) }
+    const rows = []
+    if (box.top - 9 - height >= area.top) rows.push(Math.min(bottom - height, box.top - 9 - height))
     const below = box.top + box.height + gap
-    if (box === target && below + height <= bottom) return { x, y: Math.max(area.top, below) }
+    if (box === target && below + height <= bottom) rows.push(Math.max(area.top, below))
+    const choices = rows.map(y => ({ x, y }))
     const y = clamp(box === target ? centreY(mark) - height / 2 : mark.top, area.top, bottom - height)
-    if (box.left - 9 - width >= area.left) return { x: Math.min(right - width, box.left - 9 - width), y }
-    if (box.left + box.width + 9 + width <= right) return { x: Math.max(area.left, box.left + box.width + 9), y }
+    if (box.left - 9 - width >= area.left) choices.push({ x: Math.min(right - width, box.left - 9 - width), y })
+    if (box.left + box.width + 9 + width <= right) choices.push({ x: Math.max(area.left, box.left + box.width + 9), y })
+    if (!choices.length) continue
+    const free = choices.find(clear)
+    if (free) return free
+
+    // A wide return bar may only clip a neighbour at one end. Slide along
+    // the row while keeping the bar aligned with the selected reading.
+    const offsets = neighbours.flatMap(b => [b.left - pad - width, b.left + b.width + pad])
+      .filter(left => left >= area.left + 8 && left + width <= right - 8 &&
+        left <= centreX(mark) && left + width >= centreX(mark))
+      .sort((a, b) => Math.abs(a - x) - Math.abs(b - x))
+    for (const y of rows) {
+      const left = offsets.find(x => clear({ x, y }))
+      if (left !== undefined) return { x: left, y }
+    }
+    // Keep Return reachable and the selected hit clear even on a crowded drawing.
+    return choices[0]
   }
 }
 
