@@ -41,7 +41,9 @@ flowchart LR
     Task -.->|显式选择并授权| Remote[远程计算节点]
 ```
 
-[RadishFlow Copilot](engineering/radishflow-copilot.md#go-运行时与数据流) 是图中可选的 Agent。其 Go 命令行面向工程师，独立实验用现有 Studio Headless 接口复算指定保存件，无需等待图中的 `rf-cli`。适配器依照[CLI 版本治理](automation/rf-cli.md#cli-版本治理)处理具体请求，模型无需选择协议编号。
+[RadishFlow Copilot](engineering/radishflow-copilot.md#go-运行时与数据流) 是图中可选的 Agent。[0.1 只读诊断](engineering/radishflow-copilot.md#01-版本目标)通过独立 Go 命令行接收问题，固定 Studio 构建，用现有 Headless 接口复算指定保存件，无需等待图中的 `rf-cli`。适配器依照[CLI 版本治理](automation/rf-cli.md#cli-版本治理)处理请求，模型无需选择协议编号。
+
+[两仓并行期间](engineering/radishflow-copilot.md#启动时机与并行开发)，用 Copilot 实际遇到的查询和诊断缺口补充契约评审用例。先核对旧请求、失败阶段和信息披露范围，再评估是否调整 CLI 或 MCP。主项目测试和发布不依赖 Copilot 或模型服务。
 
 [Copilot C4](engineering/radishflow-copilot.md#c4-mcp-工具互通) 对接本专题第四期 MCP 只读工具。[C5](engineering/radishflow-copilot.md#c5-acp-与工作台-03) 对接第五期 ACP 会话。Studio 提供获准的选区与上下文，MCP 工具回到同一工程会话核验输入。其他 Agent 也可按相同边界接入，无需安装 Copilot。
 
