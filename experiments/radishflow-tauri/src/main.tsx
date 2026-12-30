@@ -7,6 +7,7 @@ import type { CloseChoice, FieldKey, Frame, Snapshot } from './protocol'
 import { phases } from './workbenchStatus'
 import { initialNavigation, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { WorkbenchBars } from './WorkbenchBars'
+import type { Selection } from './componentSelection'
 import { TrayPanel } from './TrayPanel'
 import { Icon } from './Icon'
 import brand from './brand.svg'
@@ -79,6 +80,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const [menu, setMenu] = useState<Menu>()
   const [tray, setTray] = useState<Tray>()
   const [filter, setFilter] = useState('')
+  const [selection, setSelection] = useState<Selection>()
   const trayOwner = useRef('')
   const commandOwner = useRef<EventTarget | null>(null)
   const focusOwner = useRef<Element | null>(null)
@@ -188,6 +190,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       case 'result': showTable(); break
     }
   }
+  // A check can finish after Esc or a switch to another panel. Release
+  // that preview only after its reply, never while a confirmation is running.
+  const { candidateId } = s.package
+  useEffect(() => {
+    if (tray !== 'package' && candidateId && !pending && c.phase === 'idle' && c.canEdit) {
+      send({ command: 'discard_package', payload: { candidateId } })
+    }
+  }, [tray, candidateId, pending, c.phase, c.canEdit])
   function closeTray() {
     document.getElementById(trayOwner.current)?.focus()
     setTray(undefined)
@@ -235,7 +245,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         setMenu(undefined)
         return
       }
-      if (key === 'escape' && tray === 'tree' && e.target === document.getElementById('finder')) {
+      if (key === 'escape' && ((tray === 'tree' && e.target === document.getElementById('finder')) ||
+          (tray === 'package' && e.target instanceof HTMLInputElement && e.target.type === 'checkbox'))) {
         e.preventDefault()
         closeTray()
         return
@@ -323,6 +334,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       {notice && <div className="nav-notice" role="status">{notice}</div>}
     </div>}
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending} close={closeTray}
+      selection={selection} setSelection={setSelection}
       target={target} locate={locate} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
     {graph && card && object && <ObjectCard key={nav.scope + '-card'}

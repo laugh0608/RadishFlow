@@ -1,4 +1,4 @@
-// Only injected into a debug native-smoke WebView. The picker returns this copy's pair.
+// Only injected into a debug native-smoke WebView. Use the same bundled package as the ordinary window.
 // These DOM events test the bundled UI, not OS input delivery or the system clipboard.
 ;(async () => {
   const failure = '__CASE__' === 'failure'
@@ -116,8 +116,39 @@
   await click('#select')
   await wait('#confirm:enabled')
   assert(!studio().dataset.result && find('.pkg').textContent === 'synthetic-quaternary-v17', 'package preview')
+  const light = '[data-component="comp-a"] input'
+  assert(find(light).checked && find('[data-component="comp-a"]').textContent.includes('22.0%'), 'feed by ID')
+  await click(light)
+  await wait('#confirm:disabled')
+  assert(find('#component-warning').textContent.includes('S-01') &&
+    !studio().dataset.result && studio().dataset.dirty === 'false', 'referenced selection must not commit')
+  await click('#all-components')
+  await click('#discard-package')
+  await wait('#select:enabled')
+  assert(!find('#confirm') && !studio().dataset.result && studio().dataset.dirty === 'false', 'discard preview')
+  await click('#select')
   await click('#confirm')
   const original = await result(false)
+  assert(find('#tray .dismiss:focus, #select:focus'), 'lost keyboard focus on automatic calculation')
+  await click('#select')
+  await wait('#confirm:enabled')
+  await click(light)
+  find(light).focus()
+  key(find(light), 'Escape')
+  await wait('preview dismissed', () => idle() && !find('#tray') && find('#package:focus') &&
+    find('#primary-action').textContent.includes('查看结果'))
+  assert(studio().dataset.result === original && find('#primary-action').textContent.includes('查看结果'),
+    'discarding reselection changed the current result')
+  await click('#package')
+  await wait('#select:enabled')
+  // Close in the same event turn, before the asynchronous preview returns.
+  find('#select').click()
+  find('#tray .dismiss').click()
+  await wait('late preview released', () => idle() && !find('#tray') &&
+    find('#primary-action:enabled')?.textContent.includes('查看结果'))
+  assert(studio().dataset.result === original, 'late preview replaced the current result')
+  await click('#package')
+  await wait('#select:enabled')
   await click('#tray .dismiss')
   await wait('.studio:not(:has(#tray)) #primary-action:enabled')
   assert(find('#primary-action').textContent.includes('查看结果'), 'expected result action')

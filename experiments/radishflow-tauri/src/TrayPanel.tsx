@@ -1,68 +1,10 @@
-import { send } from './connection'
-import type { Snapshot } from './protocol'
 import { ObjectFinder, type FinderProps } from './ObjectFinder'
 import { workbenchStatus } from './workbenchStatus'
 import type { Tray } from './workbenchLayout'
 import { Icon } from './Icon'
+import { PackagePanel, type PackageDraft } from './PackagePanel'
 
-function PackagePanel({ snapshot, pending, confirmation }: {
-  snapshot: Snapshot, pending?: boolean, confirmation: string
-}) {
-  const { graph, controls, package: { bound, candidate, candidateId } } = snapshot
-  const info = candidate ?? bound
-  const feed = graph?.streams.find(s => s.feed)?.feed
-  return <>
-    <h2>物性方法 <span className={candidate || !bound ? 'badge' : 'badge ready'}>
-      {candidate ? '待确认' : bound ? '已绑定' : '待选择'}
-    </span></h2>
-    <section>
-      <h3>Peng–Robinson <span>PR76</span></h3>
-      {info ? <>
-        <strong className="pkg">{info.packageId}</strong>
-        <dl>
-          <dt>版本</dt><dd>{info.version}</dd>
-          <dt>来源</dt><dd>{info.source === 'local-bundled' ? '本地合成样例' : info.source}</dd>
-          <dt>焓模型</dt><dd>{info.hasEnthalpy ? '已提供' : '未提供'}</dd>
-        </dl>
-        <details><summary>载荷指纹</summary><code>{info.fingerprint}</code></details>
-      </> : <p>在工作副本目录内按住 ⌘，同时选择 <b>full-manifest.json</b> 和 <b>full-payload.json</b>。</p>}
-      {controls.reviewingSaved && <p className="review-note">
-        已创建独立工作副本，原文件保持不变。{bound && !candidate ? '物性包已确认。' : '请重新确认物性包。'}
-        点击「恢复自动计算」才会复算。
-      </p>}
-      {candidateId && <button id="confirm" className="primary"
-        disabled={pending || !controls.canSelectPackage}
-        onClick={() => send({ command: 'confirm_package', payload: { candidateId } })}>
-        {confirmation}
-      </button>}
-      <button id="select" className={info ? '' : 'primary'} disabled={pending || !controls.canSelectPackage}
-        onClick={() => send({ command: 'select_package' })}>{info ? '重新选择物性包' : '选择物性包'}</button>
-    </section>
-    {feed && <section>
-      <h3>进料条件</h3>
-      <dl>
-        <dt>温度</dt><dd>{feed.temperatureK} K</dd>
-        <dt>绝压</dt><dd>{feed.pressurePa / 1000} kPa</dd>
-        <dt>摩尔流量</dt><dd>{feed.totalMolarFlowMolS} mol/s</dd>
-      </dl>
-    </section>}
-    {graph && <section>
-      <h3>进料组成 <span>摩尔分率</span></h3>
-      <table><thead><tr><th>组分</th><th>ID 匹配</th><th>占比</th></tr></thead>
-        <tbody>{graph.components.map(component => {
-          const x = feed?.overallMoleFractions[component.id]
-          return <tr key={component.id}>
-            <td>{component.name}</td>
-            <td className="match">{info ? (info.componentIds.includes(component.id) ? '已匹配' : '缺失') : '—'}</td>
-            <td>{x == null ? '—' : (100 * x).toFixed(1) + '%'}</td>
-          </tr>
-        })}</tbody>
-      </table>
-    </section>}
-  </>
-}
-
-type Props = FinderProps & {
+type Props = FinderProps & PackageDraft & {
   tray: Tray
   pending?: boolean
   close: () => void
@@ -71,12 +13,12 @@ type Props = FinderProps & {
 export function TrayPanel(props: Props) {
   const { tray, snapshot, pending, showTable, showPackage, close } = props
   const { controls: c } = snapshot
-  const { confirmation, status } = workbenchStatus(snapshot)
+  const { status } = workbenchStatus(snapshot)
   return <aside className="panel tray" id="tray" data-obstacle="left" aria-label={
     { package: '物性方法', tree: '工程浏览器', assist: '建模助手', help: '使用帮助' }[tray]}>
     <button className="bare dismiss" onClick={close} aria-label="关闭面板"><Icon name="x" /></button>
     <div className="tray-body">
-      {tray === 'package' && <PackagePanel snapshot={snapshot} pending={pending} confirmation={confirmation} />}
+      {tray === 'package' && <PackagePanel snapshot={snapshot} pending={pending} selection={props.selection} setSelection={props.setSelection} />}
       {tray === 'tree' && <ObjectFinder {...props} />}
       {tray === 'assist' && <>
         <h2><Icon name="spark" />建模助手 <span className="badge ready">本地提示</span></h2>
@@ -93,7 +35,7 @@ export function TrayPanel(props: Props) {
         <h2><Icon name="help" />使用帮助</h2>
         <section>
           <h3>四组分闪蒸</h3>
-          <p>在左下角 PR76 选择并确认本地物性包。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>
+          <p>在左下角 PR76 选择内置合成包，核对进料引用的四个组分后确认。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>
           <p>在左上角工程菜单保存或打开副本。查阅已保存副本时，确认物性包后再恢复自动计算。</p>
           <h3>快捷键</h3>
           <dl>

@@ -18,6 +18,8 @@ fn wire_rejects_paths_access_overrides_unknown_actions_and_versions() {
     assert!(serde_json::from_value::<Request>(request.clone()).is_ok());
     for value in [
         json!({"command":"select_package","payload":{"path":"/tmp/not-authorized"}}),
+        json!({"command":"confirm_components","payload":{"candidateId":"a","componentIds":[],"path":"override"}}),
+        json!({"command":"discard_package","payload":{"candidateId":"a","editable":true}}),
         json!({"command":"open_sample_copy","path":"project"}),
         json!({"command":"open_saved_copy","path":"project"}),
         json!({"command":"open_saved_copy","payload":{"path":"project"}}),

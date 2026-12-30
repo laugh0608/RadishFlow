@@ -1,0 +1,29 @@
+.package-panel section { padding-block: 12px }
+.package-panel p { font-size: 13px; margin: 8px 0 0 }
+.package-panel dl { margin: 6px 0 }
+.package-panel .pkg { margin: 5px 0 0; color: var(--muted); font-weight: 500 }
+.component-list { margin-top: 8px }
+.component-list label, .component-note { display: flex; align-items: center; gap: 12px; font-size: 13px }
+.component-list label { padding: 5px 4px; border-bottom: 1px solid var(--line); scroll-margin-block: 52px 110px }
+.component-list label:has(input:enabled) { cursor: pointer }
+.component-list label:has(input:enabled):hover { background: #f4faf8 }
+.component-list input { margin: 0; width: 16px; height: 16px; accent-color: var(--green) }
+.component-list .component-name { flex: 1; font-weight: 550 }
+.component-list small { display: block; font-weight: 400 }
+.component-list span:last-of-type { min-width: 46px; text-align: right }
+.component-note { justify-content: space-between; margin-top: 6px }
+.component-note button { width: auto; height: 26px; padding: 0 9px; margin: 0; font-size: 12px }
+.package-warning { color: var(--amber); font-size: 13px }
+.package-actions { background: white; position: sticky; bottom: 0; z-index: 1 }
+.package-actions .row button { margin: 0 }
+.package-actions .package-warning:not(:empty) + .row { margin-top: 8px }
+.package-panel .row button:first-child { width: 40% }
+.package-panel .row button.primary { flex: 1 }
+
+@media (max-height: 790px) {
+  .package-panel section { padding-block: 9px }
+  .component-list label { padding: 7px 1px; gap: 9px }
+  .component-list .component-name { display: flex; align-items: baseline; gap: 7px }
+  .component-list .component-name small { font-size: 11px }
+  .package-panel .review-note { padding: 5px 8px }
+}

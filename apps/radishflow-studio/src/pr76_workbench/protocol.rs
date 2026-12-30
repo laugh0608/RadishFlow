@@ -33,6 +33,13 @@ pub enum Command {
     ConfirmPackage {
         candidate_id: String,
     },
+    ConfirmComponents {
+        candidate_id: String,
+        component_ids: Vec<String>,
+    },
+    DiscardPackage {
+        candidate_id: String,
+    },
     UpdateDraft {
         draft_id: String,
         field: FieldKey,

@@ -126,6 +126,8 @@ fn action(command: &Command) -> &'static str {
         Command::OpenSavedCopy => "open_saved_copy",
         Command::SelectPackage => "select_package",
         Command::ConfirmPackage { .. } => "confirm_package",
+        Command::ConfirmComponents { .. } => "confirm_components",
+        Command::DiscardPackage { .. } => "discard_package",
         Command::GetSnapshot => "get_snapshot",
         Command::UpdateDraft { .. } => "update_draft",
         Command::SwitchUnit { .. } => "switch_unit",

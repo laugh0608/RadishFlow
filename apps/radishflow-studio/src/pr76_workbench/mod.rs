@@ -240,7 +240,25 @@ impl Workbench {
                 p.candidate = None;
                 self.picker = Some(picker::Picking::package(&self.view_id, request));
             }
-            ConfirmPackage { candidate_id } => self.start_confirmation(&candidate_id, request)?,
+            ConfirmPackage { candidate_id } => {
+                self.start_confirmation(&candidate_id, None, request)?
+            }
+            ConfirmComponents {
+                candidate_id,
+                component_ids,
+            } => {
+                self.start_confirmation(&candidate_id, Some(&component_ids), request)?;
+            }
+            DiscardPackage { candidate_id } => {
+                if self.worker.is_some() {
+                    return Err(busy());
+                }
+                if p.candidate.as_ref().is_none_or(|c| c.id != candidate_id) {
+                    return Err(stale());
+                }
+                p.candidate = None;
+                return Ok(Outcome::Cancelled);
+            }
             UpdateDraft {
                 draft_id,
                 field,

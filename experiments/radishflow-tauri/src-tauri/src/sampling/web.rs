@@ -33,6 +33,8 @@ const ACTIONS: &[&str] = &[
     "open_saved_copy",
     "select_package",
     "confirm_package",
+    "confirm_components",
+    "discard_package",
     "update_draft",
     "switch_unit",
     "apply_draft",

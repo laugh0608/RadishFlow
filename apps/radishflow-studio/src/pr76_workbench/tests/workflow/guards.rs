@@ -188,3 +188,68 @@ fn a_view_query_is_read_only_and_a_field_update_does_not_resend_results() {
     assert_eq!(c.reject(OpenSampleCopy), "studio.workbench.busy");
     c.readings(4.878461);
 }
+
+#[test]
+fn component_confirmation_matches_the_prepared_basis_and_cancellation_retires_the_candidate() {
+    let mut c = Client::open();
+    let graph = c.view.graph.clone();
+    let first = c.candidate();
+    let mut ids = c
+        .view
+        .package
+        .candidate
+        .as_ref()
+        .unwrap()
+        .component_ids
+        .clone();
+    assert_eq!(ids, ["comp-c", "comp-a", "comp-d", "comp-b"]);
+    let confirm = |id: &str, selected| ConfirmComponents {
+        candidate_id: id.to_owned(),
+        component_ids: selected,
+    };
+    let mut duplicate = ids.clone();
+    duplicate[0] = duplicate[1].clone();
+    let mut unknown = ids.clone();
+    unknown[0] = "other".into();
+    for invalid in [
+        vec![],
+        ids[1..].to_vec(),
+        duplicate,
+        unknown,
+        [ids.clone(), ids.clone()].concat(),
+    ] {
+        assert_eq!(
+            c.reject(confirm(&first, invalid)),
+            "studio.pr76.incompatible_components"
+        );
+        assert_eq!(c.view.graph, graph);
+        assert!(c.view.result.is_none() && c.view.package.bound.is_none());
+        assert_eq!(c.view.package.candidate_id.as_ref(), Some(&first));
+    }
+    let discard = |id: &str| DiscardPackage {
+        candidate_id: id.to_owned(),
+    };
+    c.send(discard(&first), Outcome::Cancelled);
+    assert!(c.view.package.candidate.is_none() && !c.view.controls.dirty);
+    let next = c.candidate();
+    assert_eq!(c.reject(discard(&first)), "studio.workbench.stale");
+    assert_eq!(
+        c.reject(confirm(&first, ids.clone())),
+        "studio.workbench.stale"
+    );
+    ids.reverse();
+    c.ok(confirm(&next, ids.clone()));
+    c.finish(Outcome::Accepted);
+    c.settle();
+    let result = c.readings(4.878461);
+    let before = c.view.clone();
+    let retry = c.candidate();
+    c.send(discard(&retry), Outcome::Cancelled);
+    assert_eq!(c.view, before);
+    assert_eq!(c.readings(4.878461), result);
+    let changed = c.candidate();
+    fs::write(c.files().payload, b"changed").unwrap();
+    c.ok(confirm(&changed, ids));
+    c.finish(Outcome::Rejected);
+    assert!(c.view.package.bound.is_none() && c.view.result.is_none());
+}

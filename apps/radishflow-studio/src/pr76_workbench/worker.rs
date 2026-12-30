@@ -154,7 +154,12 @@ impl Workbench {
         Ok(())
     }
 
-    pub(super) fn start_confirmation(&mut self, id: &str, request: &str) -> Result<(), Diagnostic> {
+    pub(super) fn start_confirmation(
+        &mut self,
+        id: &str,
+        selected: Option<&[String]>,
+        request: &str,
+    ) -> Result<(), Diagnostic> {
         let p = self.project.as_ref().ok_or_else(stale)?;
         let candidate = p.candidate.as_ref().ok_or_else(stale)?;
         if candidate.id != id
@@ -164,6 +169,21 @@ impl Workbench {
         }
         if self.session.drafts.pending_count() != 0 {
             return Err(busy());
+        }
+        // This sample already references every component in its feed. The
+        // selection must match the exact basis prepared at preview, in any order.
+        if let Some(ids) = selected {
+            let required = &p.app.workspace.document.flowsheet.components;
+            if ids.len() != required.len()
+                || !required
+                    .keys()
+                    .all(|id| ids.iter().any(|s| s == id.as_str()))
+            {
+                return Err(Diagnostic::new(
+                    "studio.pr76.incompatible_components",
+                    "请选择进料引用的全部四个组分，每项只能选择一次。",
+                ));
+            }
         }
         self.start_check(candidate.package.files().clone(), true, request)
     }

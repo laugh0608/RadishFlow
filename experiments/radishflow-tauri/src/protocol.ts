@@ -13,6 +13,8 @@ export type Action =
   | { command: 'open_saved_copy' }
   | { command: 'select_package' }
   | { command: 'confirm_package', payload: { candidateId: string } }
+  | { command: 'confirm_components', payload: { candidateId: string, componentIds: string[] } }
+  | { command: 'discard_package', payload: { candidateId: string } }
   | { command: 'update_draft', payload: { draftId: string, field: FieldKey, text: string } }
   | { command: 'switch_unit', payload: { draftId: string, unit: PowerUnit } }
   | { command: 'apply_draft', payload: { submissionId: string, intent: ApplyIntent } }

@@ -69,9 +69,16 @@ pub fn saved_from_dialog(file: Option<FilePath>) -> Result<Option<PathBuf>, &'st
     Ok(Some(path))
 }
 
+pub fn bundled(root: &Path) -> Result<Option<Files>, &'static str> {
+    package_selection(
+        root,
+        Some(vec![root.join(MANIFEST).into(), root.join(PAYLOAD).into()]),
+    )
+}
+
 /// Only an explicit cancellation has no selection. Invalid paths must be
 /// reported to the user, not treated as an empty or partial selection.
-pub fn from_dialog(
+fn package_selection(
     root: &Path,
     files: Option<Vec<FilePath>>,
 ) -> Result<Option<Files>, &'static str> {
@@ -129,21 +136,36 @@ mod tests {
     fn dialog_distinguishes_cancel_invalid_input_and_a_local_pair() {
         let root = prepare(None).unwrap();
         let dir = root.path();
-        assert_eq!(from_dialog(dir, None), Ok(None));
-        assert!(from_dialog(dir, Some(vec![])).is_err());
+        assert_eq!(package_selection(dir, None), Ok(None));
+        assert!(package_selection(dir, Some(vec![])).is_err());
         let manifest = FilePath::Path(dir.join(MANIFEST));
         let project = FilePath::Path(dir.join("acyclic.rfproj.json"));
         let non_local = FilePath::Url("https://example.invalid/full-payload.json".parse().unwrap());
         for invalid in [project, non_local] {
-            let error = from_dialog(dir, Some(vec![manifest.clone(), invalid])).unwrap_err();
+            let error = package_selection(dir, Some(vec![manifest.clone(), invalid])).unwrap_err();
             assert!(!error.contains(dir.to_str().unwrap()));
         }
         let payload = FilePath::Url(tauri::Url::from_file_path(dir.join(PAYLOAD)).unwrap());
-        let selection = from_dialog(dir, Some(vec![payload, manifest]))
+        let selection = package_selection(dir, Some(vec![payload, manifest]))
             .unwrap()
             .unwrap();
         assert_eq!(selection.manifest, dir.join(MANIFEST));
         assert_eq!(selection.payload, dir.join(PAYLOAD));
+    }
+
+    #[test]
+    fn bundled_pair_uses_the_requested_copy_even_after_reopening() {
+        let original = prepare(None).unwrap();
+        let reopened = prepare(None).unwrap();
+        let first = bundled(original.path()).unwrap().unwrap();
+        let other = bundled(reopened.path()).unwrap().unwrap();
+        assert_ne!(first, other);
+        assert_eq!(other.manifest, reopened.path().join(MANIFEST));
+        assert_eq!(other.payload, reopened.path().join(PAYLOAD));
+        assert_eq!(
+            first.load().unwrap().identity(),
+            other.load().unwrap().identity()
+        );
     }
 
     #[test]

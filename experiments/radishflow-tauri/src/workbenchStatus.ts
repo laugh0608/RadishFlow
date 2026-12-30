@@ -1,7 +1,7 @@
 import type { Phase, Snapshot } from './protocol.ts'
 
 export const phases: Record<Phase, string> = {
-  idle: '就绪', picking: '选择文件', checking: '检查物性包', confirming: '确认物性包',
+  idle: '就绪', picking: '正在选择', checking: '检查物性包', confirming: '确认物性包',
   opening: '正在打开', solving: '正在计算', verifying: '接收前复核物性包', draining: '等待上次任务结束',
   saving: '保存中', closed: '已关闭',
 }

@@ -255,3 +255,34 @@ fn old_package_paths_modified_candidates_and_external_writes_never_gain_authorit
     assert_eq!(fs::read(&target).unwrap(), b"external");
     assert_eq!(bytes(&original), before);
 }
+
+#[test]
+fn discarding_a_second_preview_restores_review_without_implicitly_resuming() {
+    let base = PropertyPackageCacheRoot::temporary("discard-preview").unwrap();
+    let mut c = active(&base);
+    let source = c.w.package_directory().to_owned();
+    c.reopen(&source);
+    let candidate_id = c.candidate();
+    let component_ids = c
+        .view
+        .package
+        .candidate
+        .as_ref()
+        .unwrap()
+        .component_ids
+        .clone();
+    c.ok(ConfirmComponents {
+        candidate_id,
+        component_ids,
+    });
+    c.finish(Outcome::Accepted);
+    c.assert_held();
+    let before = c.view.clone();
+    let candidate_id = c.candidate();
+    assert!(!c.view.controls.can_resume);
+    c.send(DiscardPackage { candidate_id }, Outcome::Cancelled);
+    assert_eq!(c.view, before);
+    c.assert_held();
+    c.resume_once();
+    c.readings(4.878461);
+}

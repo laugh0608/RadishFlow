@@ -145,7 +145,7 @@ pub fn run(
             if ticket.is_saved_copy() {
                 host::choose_saved(&window, copy.path(), ticket);
             } else {
-                host::choose_package(&window, workbench.package_directory(), ticket);
+                host::preview_bundled(&window, workbench.package_directory(), ticket);
             }
         }
         #[cfg(all(feature = "native-smoke", debug_assertions))]

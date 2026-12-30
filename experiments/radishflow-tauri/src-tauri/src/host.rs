@@ -93,32 +93,16 @@ pub fn choose_saved(window: &WebviewWindow, startup: &Path, ticket: Picker) {
         .pick_file(move |file| finish(sample::saved_from_dialog(file)));
 }
 
-pub fn choose_package(window: &WebviewWindow, dir: &Path, ticket: Picker) {
-    let host = window.state::<Host>();
-    let tx = host.tx.clone();
-    let root = dir.to_owned();
-    let finish = move |files| {
-        let result = sample::from_dialog(&root, files);
-        if tx.send(Message::Picked(ticket, result)).is_err() {
-            eprintln!("selection returned after shutdown");
-        }
-    };
-    #[cfg(all(feature = "native-smoke", debug_assertions))]
-    if host.smoke {
-        finish(Some(vec![
-            dir.join("full-payload.json").into(),
-            dir.join("full-manifest.json").into(),
-        ]));
-        return;
+// Only the current working copy can supply the bundled pair. Its contents
+// and file identities are checked in the worker on preview and confirmation.
+pub fn preview_bundled(window: &WebviewWindow, dir: &Path, ticket: Picker) {
+    if window
+        .state::<Host>()
+        .send(Message::Picked(ticket, sample::bundled(dir)))
+        .is_err()
+    {
+        eprintln!("package selection returned after shutdown");
     }
-    window
-        .dialog()
-        .file()
-        .set_parent(window)
-        .set_title("同时选择 full-manifest.json 与 full-payload.json")
-        .set_directory(dir)
-        .add_filter("JSON", &["json"])
-        .pick_files(finish);
 }
 
 fn page_event(window: WebviewWindow, event: PageLoadEvent) -> tauri::Result<()> {
