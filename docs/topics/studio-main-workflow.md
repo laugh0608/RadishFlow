@@ -4,15 +4,13 @@ maintenance: living
 
 # Studio 主工作台与空白项目建模主路径
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
-> 本文定义该专题的能力、开发范围与验收要求；具体迭代切片和优先级以 [当前状态](../status/current.md) 为准。
+> 现行桌面为 egui。开发顺序见[当前状态](../status/current.md)。
 
 ## 用途
 
-用途：定义 Studio 主工作台从启动、物性配置、流程图建模、运行、结果审阅到保存 / 重开的主路径开发边界。
-读者：负责 Studio UI、window model、command surface、主路径验证和真实窗口 smoke 的开发者、用户、AI / Agent。
-不包含：完整视觉系统、自动布线、完整报表、控制面管理 UI 和发布计划；超出现有受控连接的设计由建模专题承接。
+供 Studio 窗口、命令与验收人员核对启动、选包、建图、运行、结果和保存重开。超出现有受控连接的设计归建模专题。完整视觉系统、自动布线、报表、控制面与发布计划另审。
 
 ## 专题目标
 
@@ -229,7 +227,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
 - [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
-- [x] [Tauri 2 实窗重开](../architecture/studio-ui-topic-plan.md#接下来的事项)。
+- [x] [Tauri 2 原型](../architecture/studio-ui-topic-plan.md#接下来的事项)已验旧副本重开、四组分案例库和[单版导出与预检](../devlogs/2026-12/workbench-03-export.md)。
 
 #### 完整工作流验收范围
 

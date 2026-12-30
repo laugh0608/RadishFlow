@@ -4,9 +4,9 @@ maintenance: living
 
 # 工程会话与界面状态归属
 
-更新时间：2026-12-28
+更新时间：2026-12-30
 
-本文供维护 Studio、`rf-ui`、无界面入口和工程生命周期的开发者使用。以双进料工程重开为主线，列出现有写入入口、读取方、唯一所有者和重置条件，给出抽离前后的对照方法。
+以双进料工程重开为例，列出 Studio、`rf-ui` 与无界面入口的状态归属、读写和重置条件。
 
 范围不含新接口承诺、工程格式变化、求解算法验证或桌面壳选型。现行分层见 [App 架构](app-architecture.md)，实施顺序见[路线图](../radishflow-mvp-roadmap.md#宽底座实施顺序)。
 
@@ -362,7 +362,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 [软件主线第一步](../radishflow-mvp-roadmap.md#软件主线的开发顺序)已用四组分无回路工程完成[入口审计和无窗口对照](../devlogs/2026-12/2026-W52.md#2026-12-23-共享运行审计与工作台讨论)。CLI v17 与 Studio 共用 PR76 执行代码，egui 只读页独立选包和运行。
 
-无回路工作区持有文档与 `FlowPlanConfiguration::Pr76`，未选包可存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)提交包 ID 和组分。同 ID 换包不改修订。宿主选包并记本机路径，复核保留绑定，重绑换代。`rf-ui` 按[联合历史](studio-pr76-editing.md#命令与事务)提交和撤销，单改负荷也推进计划代次。egui 直接用 [EditSession](studio-pr76-editing.md#共享编辑会话)，Tauri 经 `Workbench` 调用。会话管理草稿、预检、撤权与接收，隔离只读和演示。任务回收前保留占用。
+无回路工作区持有文档与 `FlowPlanConfiguration::Pr76`，未选包可存。[组分编辑](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)提交包 ID 和组分。同 ID 换包不改修订。宿主掌握包路径，复核保留绑定，重绑换代。`rf-ui` 按[联合历史](studio-pr76-editing.md#命令与事务)提交和撤销，单改负荷也推进计划代次。egui 直接用 [EditSession](studio-pr76-editing.md#共享编辑会话)，Tauri 经 `Workbench` 调用。会话管理草稿、预检、撤权与接收，隔离只读和演示。任务回收前保留占用。Tauri 回库换会话，[交付授权](../topics/case-library.md#导出范围与预览)随视图失效。
 
 #### 入口和结果归属
 

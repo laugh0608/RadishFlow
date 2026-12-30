@@ -73,7 +73,13 @@ flowchart TD
     Tauri -->|串行调用| Workbench[Studio 2A 共享命令与生命周期]
     Workbench -->|规格与物性包确认| Edit
     Workbench -->|按运行 ID 撤销接收资格、回收与发布| Auto
-    Workbench -->|副本保存| Store
+    Workbench -->|旧样例副本| Store
+    Workbench -->|保存、建版、分支和本机复刻| Library[本机案例库 · 工作副本和冻结快照]
+    Library -->|工程正文 v4| Store
+    Library -->|只读指定快照| Delivery[单版本交付 v1 · 导出与独立预检]
+    Tauri -->|原生选址或选件| Delivery
+    Delivery -->|报告与发布回执| Workbench
+    Delivery -.->|规划 · 确认导入为独立 V0| Library
     Auto --> PR
     Auto -->|运行接收| Doc
     UI -->|PR76 只读页| Review[Studio 只读会话 API]

@@ -23,6 +23,7 @@
 
 - [W40–W41 · U2 / I5 原生输入与草稿验收原文](2026-10/2026-W40-W41-u2-i5-evidence.md)
 - [截至 W51 · 架构图复核链接与节点验收摘录](2026-12/architecture-map-review-through-W51.md)
+- [W53 · 12 月 28–30 日提交与架构图复核](2026-12/2026-12-30-review.md)
 - [W53 · 工作台 03 跨面板键盘与焦点验收](2026-12/workbench-03-keys.md)
 - [W53 · 工作台 03 单版本导出与独立预检](2026-12/workbench-03-export.md)
 - [W53 · 工作台 03 案例库写入中断与恢复](2026-12/workbench-03-recovery.md)
