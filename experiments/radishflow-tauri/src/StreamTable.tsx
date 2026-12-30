@@ -4,6 +4,7 @@ import { materialRoute } from './materialPorts'
 import type { GraphView, Snapshot, StepView } from './protocol'
 import { reading, type Action, type Navigation, type Position } from './streamNavigation'
 import { composition, properties, propertiesLabels, valueText } from './streamValues'
+import { plainActivation } from './workbenchKeys'
 import './streams.css'
 
 type Props = {
@@ -130,6 +131,16 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
             const numbers = mix ? composition(graph.components, r) : properties(r)
             return <tr key={id} data-row={id} aria-selected={id === selected}
               onClick={r ? () => go({ type: 'cell', id }) : undefined}
+              onKeyDown={e => {
+                if (!r || e.key !== 'Enter' || e.defaultPrevented) return
+                // Plain Enter on a button uses its native click. A held Enter
+                // from another panel must not activate the newly focused row.
+                if (!plainActivation(e.nativeEvent)) e.preventDefault()
+                else if (e.target instanceof HTMLTableCellElement) {
+                  e.preventDefault()
+                  locate(id)
+                }
+              }}
               onDoubleClick={r ? () => locate(id) : undefined}>
               <td><div className="stream-tag">
                 <button disabled={!r} onClick={e => { e.stopPropagation(); locate(id) }}
@@ -145,8 +156,6 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
                   // Select plain text for the native Edit menu as well as the keyboard.
                   const range = window.getSelection()
                   if (r && e.detail === 1 && range?.isCollapsed) range.selectAllChildren(e.currentTarget)
-                }} onKeyDown={e => {
-                  if (r && e.key === 'Enter' && !e.nativeEvent.isComposing) locate(id)
                 }}>{valueText(x)}</td>)}
             </tr>
           })}</tbody>

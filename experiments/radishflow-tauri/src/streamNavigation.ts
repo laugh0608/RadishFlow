@@ -101,10 +101,18 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
         focus: { at: action.device === 'u-flash' || action.device === 'u-valve' ? 'unit' : 'editor' } }
     case 'tab':
       return { ...base, tab: action.tab }
-    case 'table':
-      return { ...base, mode: action.mode,
-        target: target?.kind === 'stream' ? { ...target, origin: undefined } : target,
+    case 'table': {
+      // A search locates a drawing object. Only opening its current result
+      // makes it a table selection, without borrowing any earlier return.
+      let row = target
+      if (target?.kind === 'stream') row = { ...target, origin: undefined }
+      else if (action.mode && target?.kind === 'found' && target.object.kind === 'stream' &&
+          reading(frame.snapshot, target.object.id)) {
+        row = { kind: 'stream', id: target.object.id, details: false }
+      }
+      return { ...base, mode: action.mode, target: row,
         focus: action.mode ? { at: 'table' } : { at: 'opener' } }
+    }
     case 'return':
       if (target?.kind !== 'stream' || !target.origin) return nav
       return { ...base, mode: target.origin.mode, tab: target.origin.tab,

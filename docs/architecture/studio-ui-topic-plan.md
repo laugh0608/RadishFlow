@@ -147,10 +147,11 @@ flowchart TD
 
 #### 接下来的事项
 
-1. [受限导入](studio-workbench-03-comparison.md#保存副本重开)只读四组分保存件，在新目录查阅。离屏已验 35、40、撤销 35 kW 与失败件。
-2. **[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)通过。** 按[重开步骤](../../experiments/radishflow-tauri/README.md#打开已保存副本)验证重启、取消选择、重新确认包和显式恢复。40 kW 原件未变，35 kW 新件可继续打开。
-3. **工作台 03 [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。** macOS 实窗已验布局、查找、开卡及[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)。下一步核对查找、帮助、表格和画布之间的键盘焦点。
-4. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
+1. [受限导入](studio-workbench-03-comparison.md#保存副本重开)在新目录查阅。离屏已验 35、40、撤销 35 kW 和失败件。[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)已验[重开](../../experiments/radishflow-tauri/README.md#打开已保存副本)、取消、重新确认包和显式恢复。原件未改。
+2. 工作台 03 [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。
+3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
+
+**本机案例库（待评审）。** 首页新建、保存、重开，关闭不删除。应用内选组分和随附包。先评审包确认，再定案例身份、写入保护和导入导出。副本权限不变。
 
 ## 设计与实现状态分开管理
 

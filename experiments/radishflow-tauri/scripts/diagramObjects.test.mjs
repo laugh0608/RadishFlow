@@ -171,6 +171,28 @@ test('finding has no result, editor or table authority and can repeat after a ma
   }
 })
 
+test('opening the table after search selects only a stream with a current reading', () => {
+  const frame = sample()
+  const { graph } = frame.snapshot
+  const item = findObjects(graph, 'S-04').exact
+  const unit = findObjects(graph, 'F-101').exact
+  const open = (nav, mode = 'bottom') => navigate(nav, frame, { type: 'table', mode })
+  const unbound = find(reconcile(undefined, frame), frame, item)
+  assert.equal(open(unbound).target.kind, 'found')
+  frame.snapshot.result = { resultId: 'a', readings: { streams: [item] } }
+  const start = reconcile(unbound, frame)
+  assert.equal(open(find(start, frame, unit)).target.kind, 'found')
+  assert.equal(open(find(start, frame, findObjects(graph, 'S-05').exact)).target.kind, 'found')
+  for (const mode of ['bottom', 'expanded']) {
+    const table = open(start, mode)
+    assert.deepEqual(table.target, { kind: 'stream', id: item.id, details: false })
+    assert.equal(table.focus.at, 'table')
+    assert.equal(navigate(table, frame, { type: 'return' }), table)
+    const next = { ...frame.snapshot.result, resultId: 'b' }
+    assert.equal(reconcile(table, { ...frame, snapshot: { ...frame.snapshot, result: next } }).target, undefined)
+  }
+})
+
 test('a search replaces the old return and retains only location across result changes', () => {
   const frame = sample()
   const { graph } = frame.snapshot

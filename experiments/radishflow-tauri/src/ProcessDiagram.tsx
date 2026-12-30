@@ -3,6 +3,7 @@ import type { Navigation, ReadOnlyUnit } from './streamNavigation'
 import type { FieldKey, Snapshot, StreamResult, StreamView, UnitView } from './protocol'
 import { DiagramViewport } from './DiagramViewport'
 import { sampleDrawing, type ObjectRef } from './diagramObjects'
+import { plainActivation } from './workbenchKeys'
 import './diagram.css'
 
 const ink = '#172f38'
@@ -63,17 +64,15 @@ type DeviceProps = Selection & {
 
 // Defer Space until release so holding it can pan from a focused object.
 function activation(enter: () => void, space = enter) {
-  const eligible = (e: KeyboardEvent) => !e.repeat && !e.nativeEvent.isComposing &&
-    e.keyCode !== 229 && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey
   return {
     onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Enter' && eligible(e)) {
+      if (e.key === 'Enter' && plainActivation(e.nativeEvent)) {
         e.preventDefault()
         enter()
       }
     },
     onKeyUp(e: KeyboardEvent) {
-      if (e.key === ' ' && !e.defaultPrevented && eligible(e)) space()
+      if (e.key === ' ' && !e.defaultPrevented && plainActivation(e.nativeEvent)) space()
     },
   }
 }

@@ -16,6 +16,7 @@ import { UnitPanel } from './UnitPanel'
 import { StreamTable } from './StreamTable'
 import { cardOpen, navigate, reading, reconcile, type Action } from './streamNavigation'
 import { ObjectCard } from './ObjectCard'
+import { restorePanelFocus } from './workbenchKeys'
 
 function Departure({ snapshot }: { snapshot: Snapshot }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -23,8 +24,24 @@ function Departure({ snapshot }: { snapshot: Snapshot }) {
   function choose(choice: CloseChoice) {
     send({ command: 'resolve_close', payload: { closeId: close.closeId, choice } })
   }
-  useEffect(() => { ref.current?.showModal() }, [])
-  return <dialog ref={ref} aria-labelledby="close-title" onCancel={e => { e.preventDefault(); choose('return') }}>
+  useLayoutEffect(() => {
+    const dialog = ref.current!
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return <dialog ref={ref} aria-labelledby="close-title" onCancel={e => { e.preventDefault(); choose('return') }}
+    onKeyDown={e => {
+      // WebKit can tab out of the WebView even with a modal dialog open.
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing || e.keyCode === 229) return
+      const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')
+      const first = buttons[0]
+      const last = buttons[buttons.length - 1]
+      if (e.target === e.currentTarget || e.target === (e.shiftKey ? first : last)) {
+        e.preventDefault()
+        const next = e.shiftKey ? last : first
+        next.focus()
+      }
+    }}>
     <h2 id="close-title">{close.waiting ? '正在结束工作台会话' : '关闭工作台？'}</h2>
     <p>{close.waiting ? '等待任务结束和写入完成。' : snapshot.controls.dirty
       ? '工程有未保存的修改。' : '当前没有未保存的工程修改。'}
@@ -63,6 +80,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const [tray, setTray] = useState<Tray>()
   const [filter, setFilter] = useState('')
   const trayOwner = useRef('')
+  const commandOwner = useRef<EventTarget | null>(null)
+  const focusOwner = useRef<Element | null>(null)
   const [pan, setPan] = useState(false)
   const [plain, setPlain] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -95,6 +114,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     const next = navigate(nav, frame, action)
     if (next === nav) return
     setMenu(undefined)
+    focusOwner.current = null
     if (action.type === 'pick') {
       setNav(next)
       return
@@ -145,7 +165,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       closeTray()
       return
     }
-    trayOwner.current = command ? 'command' : next === 'assist' ? 'assistant' : next
+    if (next === 'help' && (menu === 'settings' || menu === 'layers')) trayOwner.current = menu
+    else trayOwner.current = command ? 'command' : next === 'assist' ? 'assistant' : next
     setMenu(undefined)
     if (table) go({ type: 'table' })
     if (next === 'tree') setFilter(query)
@@ -188,7 +209,16 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   }, [tray])
   useLayoutEffect(() => {
     if (focused) root.current?.querySelector<SVGElement>('.process-diagram')?.focus()
+    else if (focusOwner.current) {
+      restorePanelFocus(root.current, focusOwner.current)
+      focusOwner.current = null
+    }
   }, [focused])
+
+  function enterFocus() {
+    focusOwner.current = document.activeElement
+    setFocused(true)
+  }
 
   useEffect(() => {
     function outside(e: Event) {
@@ -198,9 +228,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     function shortcuts(e: KeyboardEvent) {
       if (s.close || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return
       const key = e.key.toLowerCase()
-      if (key === 'escape' && menu) {
+      if (key === 'escape' && (menu || e.target === document.getElementById('command'))) {
         e.preventDefault()
-        document.getElementById(menu === 'commands' ? 'command' : menu)?.focus()
+        if (menu && menu !== 'commands') document.getElementById(menu)?.focus()
+        else restorePanelFocus(root.current, commandOwner.current)
         setMenu(undefined)
         return
       }
@@ -233,9 +264,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       switch (key) {
         case 'b': open('tree'); break
         case '?': open('help'); break
-        case 'r': showTable(); break
+        case 'r':
+          if (origin) go({ type: 'return' })
+          else showTable()
+          break
         case 'v': case 'h': setPan(key === 'h'); break
-        case 'f': if (table !== 'expanded') setFocused(true); break
+        case 'f': if (table !== 'expanded') enterFocus(); break
         case 'escape':
           if (tray) closeTray()
           else if (table) go({ type: 'table', mode: table === 'expanded' ? 'bottom' : undefined })
@@ -258,11 +292,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   })
 
   return <div ref={root} className={'studio' + (plain ? ' plain' : '') + (focused ? ' focus' : '')}
+    onFocusCapture={e => { if (e.target.id === 'command') commandOwner.current = e.relatedTarget }}
     data-view={frame.viewId} data-session={frame.sessionId} data-phase={c.phase} data-result={result?.resultId}
     data-dirty={String(c.dirty)} aria-busy={!!pending}>
     <main>
       {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}
-        panMode={pan} onFocusMode={() => setFocused(true)} focusRequest={focus}
+        panMode={pan} onFocusMode={enterFocus} focusRequest={focus}
         selected={selected} onSelect={select} activeStream={streamId}
         quick={quick} clear={() => { if (!table && !focused && target) select(null) }}
         onPick={object => go({ type: 'pick', object, hidden: focused || (!!tray && innerWidth < 1120) })}

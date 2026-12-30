@@ -95,8 +95,17 @@
   }
   document.title = 'rf-smoke:resumed'
   await new Promise(resolve => setTimeout(resolve, 150))
+  input.focus()
+  const accepted = fresh.dataset.result
   document.title = 'rf-smoke:close'
+  await waitFor('dialog #return:focus')
   await click('return')
+  // The native reply dismisses the dialog. Do not programmatically click
+  // through the still-modal WebView while resolve_close is in flight.
+  const restored = await waitFor('.studio:not(:has(dialog))[aria-busy=false] #spec-value:focus')
+  if (restored !== input || restored.value !== '40000' || fresh.dataset.result !== accepted) {
+    throw Error('close cancelled without restoring the editor and its current result')
+  }
   await click('status')
   await waitFor('.studio:not(:has(dialog)) #sync:enabled')
   await click('status')
