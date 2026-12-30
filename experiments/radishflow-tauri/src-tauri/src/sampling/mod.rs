@@ -141,6 +141,8 @@ fn action(command: &Command) -> &'static str {
         Command::PauseAuto => "pause_auto",
         Command::ResumeAuto => "resume_auto",
         Command::CancelRun { .. } => "cancel_run",
+        Command::SaveVersion { .. } => "save_version",
+        Command::ContinueVersion { .. } => "continue_version",
         Command::SaveCopy { .. } => "save_copy",
         Command::ResolveClose { .. } => "resolve_close",
     }

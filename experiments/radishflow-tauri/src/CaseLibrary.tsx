@@ -118,7 +118,8 @@ function CasePreview({ entry, disabled }: { entry: CaseEntry, disabled: boolean 
       <dl>
         <dt>案例 ID</dt><dd className="case-id">{caseId}</dd>
         <dt>最近保存</dt><dd>{savedAt(entry.savedAtMs)}</dd>
-        <dt>工作副本</dt><dd>{ready ? baseline(entry) : '未核实'}</dd>
+        <dt>工作副本</dt><dd>{ready ? baseline(entry) : '未核实'}
+          {ready && entry.versionCount !== undefined && '　/　共 ' + entry.versionCount + ' 个版本'}</dd>
         <dt>创建软件</dt><dd>{entry.softwareVersion || '未知'}</dd>
         <dt>写入软件</dt><dd>{entry.lastSavedWithVersion || '未知'}</dd>
       </dl>

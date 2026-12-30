@@ -336,6 +336,22 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
             "open_case",
         ),
         (Command::CloseCase, "close_case"),
+        (
+            Command::SaveVersion {
+                save_id: "1".into(),
+                name: "私人版本".into(),
+                note: "私人说明".into(),
+            },
+            "save_version",
+        ),
+        (
+            Command::ContinueVersion {
+                save_id: "2".into(),
+                snapshot_id: "private-snapshot".into(),
+                choice: radishflow_studio::pr76_workbench::BranchChoice::Keep,
+            },
+            "continue_version",
+        ),
     ] {
         let req = request("2", "1", "3", command);
         trace.received(&Message::Request(req, Some(Instant::now())));
@@ -347,7 +363,14 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
     }
     trace.write(false, 0, None).unwrap();
     let output = fs::read_to_string(path).unwrap();
-    for secret in ["私人案例", "private-id", "private-review"] {
+    for secret in [
+        "私人案例",
+        "private-id",
+        "private-review",
+        "私人版本",
+        "私人说明",
+        "private-snapshot",
+    ] {
         assert!(!output.contains(secret));
     }
 }

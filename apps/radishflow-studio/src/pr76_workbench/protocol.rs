@@ -73,6 +73,16 @@ pub enum Command {
     CancelRun {
         run_id: String,
     },
+    SaveVersion {
+        save_id: String,
+        name: String,
+        note: String,
+    },
+    ContinueVersion {
+        save_id: String,
+        snapshot_id: String,
+        choice: BranchChoice,
+    },
     SaveCopy {
         save_id: String,
     },
@@ -80,6 +90,14 @@ pub enum Command {
         close_id: String,
         choice: CloseChoice,
     },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BranchChoice {
+    Continue,
+    Keep,
+    Discard,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -146,9 +164,10 @@ pub struct Snapshot {
     pub library: Option<LibraryView>,
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryView {
+    pub history: Option<Box<HistoryView>>,
     pub software_version: String,
     pub entries: Vec<CaseEntry>,
     pub active: Option<CaseEntry>,
@@ -165,6 +184,9 @@ pub struct CaseEntry {
     pub saved_at_ms: Option<u64>,
     pub generation: u64,
     pub differs_from_v0: bool,
+    pub base_version: u32,
+    pub version_count: u32,
+    pub differs_from_base: bool,
     pub preview_id: Option<String>,
     pub checks: Vec<CaseCheck>,
 }
@@ -294,4 +316,40 @@ impl Snapshot {
         }
         changes
     }
+}
+
+/// Immutable, verified inputs only. No file locations or historical results.
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryView {
+    pub base_snapshot_id: String,
+    pub versions: Vec<CaseVersion>,
+    pub current: VersionInputs,
+    pub saved: VersionInputs,
+    pub package_version: String,
+    pub payload_fingerprint: String,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseVersion {
+    pub snapshot_id: String,
+    pub number: u32,
+    pub parent_snapshot_id: Option<String>,
+    pub name: String,
+    pub note: String,
+    pub created_at_ms: u64,
+    pub software_version: Option<String>,
+    pub written_with_version: Option<String>,
+    pub sha256: String,
+    pub inputs: VersionInputs,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionInputs {
+    pub heater_duty_w: f64,
+    pub feed_temperature_k: f64,
+    pub temperature_specified: bool,
+    pub property_package_id: Option<String>,
 }

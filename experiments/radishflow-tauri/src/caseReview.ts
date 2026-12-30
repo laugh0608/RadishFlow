@@ -25,7 +25,8 @@ export function overview(entry: CaseEntry) {
 }
 
 export function baseline(entry: CaseEntry) {
-  return entry.differsFromV0 ? '基于 V0 · 有改动' : '与 V0 相同'
+  const base = 'V' + (entry.baseVersion ?? 0)
+  return (entry.differsFromBase ?? entry.differsFromV0) ? '基于 ' + base + ' · 有改动' : '与 ' + base + ' 相同'
 }
 
 const dateTime = new Intl.DateTimeFormat('zh-CN', {

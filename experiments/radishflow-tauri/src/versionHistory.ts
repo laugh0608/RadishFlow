@@ -1,0 +1,79 @@
+import type { CaseVersion, HistoryView, Snapshot, VersionInputs } from './protocol.ts'
+
+export function versionTree(versions: CaseVersion[]) {
+  const children = new Map<string | null, CaseVersion[]>()
+  for (const version of versions) {
+    const id = version.parentSnapshotId
+    if (!children.has(id)) children.set(id, [])
+    children.get(id)!.push(version)
+  }
+  type Row = { version: CaseVersion, parent?: number, depth: number }
+  const stack: Row[] = []
+  const tree: Row[] = []
+  function append(parent: CaseVersion | undefined, depth: number) {
+    const list = children.get(parent?.snapshotId ?? null) ?? []
+    for (let i = list.length - 1; i >= 0; i--) {
+      stack.push({ version: list[i], parent: parent?.number, depth })
+    }
+  }
+  append(undefined, 0)
+  while (stack.length) {
+    const row = stack.pop()!
+    tree.push(row)
+    append(row.version, row.depth + 1)
+  }
+  return tree
+}
+
+function duty(watts: number) {
+  const kw = watts / 1000
+  return watts !== 0 && kw * 1000 === watts && Math.abs(kw) >= 1 ? kw + ' kW' : watts + ' W'
+}
+
+export function comparison(left: VersionInputs, right: VersionInputs) {
+  function row<K extends keyof VersionInputs>(field: K, label: string, display: (v: VersionInputs[K]) => string) {
+    return { field, label, left: display(left[field]), right: display(right[field]), changed: left[field] !== right[field] }
+  }
+  return [
+    row('heaterDutyW', 'E-101 热负荷', duty),
+    row('feedTemperatureK', 'S-01 进料温度', v => v + ' K'),
+    row('temperatureSpecified', 'F-101 温度来源', v => v ? '显式指定' : '沿用 S-01'),
+    row('propertyPackageId', '物性包声明', v => v ?? '未声明'),
+  ]
+}
+
+export function equivalentVersion(history: HistoryView, inputs: VersionInputs) {
+  return history.versions.find(version => comparison(version.inputs, inputs).every(row => !row.changed))
+}
+
+export function versionIssue(history: HistoryView, name: string, note: string) {
+  if (Array.from(name.trim()).length > 60) return '版本名称最多 60 个字符。'
+  if (Array.from(note.trim()).length > 300) return '版本说明最多 300 个字符。'
+  if (/\p{Cc}/u.test(name.trim() + note.trim().replaceAll('\n', ''))) return '请移除控制字符，仅说明允许换行。'
+  const existing = equivalentVersion(history, history.current)
+  if (existing) return '当前输入与 V' + existing.number + ' 相同，无需重复建版。'
+}
+
+export function versionBlock(snapshot: Snapshot) {
+  const { controls, library } = snapshot
+  if (!snapshot.graph || !library?.active || !library.history || snapshot.close) return '请先打开本机案例。'
+  if (controls.pendingDrafts) return '请先应用或放弃规格草稿。'
+  if (snapshot.package.candidateId) return '请先确认或取消物性包选择。'
+  if (controls.phase !== 'idle' || !controls.saveId) return '请等待后台操作结束。'
+}
+
+export function protectWork({ controls, library }: Snapshot) {
+  const active = library?.active
+  return controls.dirty || (active?.differsFromBase ?? active?.differsFromV0)
+}
+
+// Follow the host's save order. Numbers here are for preview only, never command IDs.
+export function protectionPreview(history: HistoryView) {
+  const saved = equivalentVersion(history, history.saved)
+  const current = equivalentVersion(history, history.current)
+  const same = comparison(history.saved, history.current).every(row => !row.changed)
+  const first = history.versions.at(-1)!.number + 1
+  const rows = [{ label: same ? '上次保存和当前输入' : '上次保存', existing: saved, number: saved?.number ?? first }]
+  if (!same) rows.push({ label: '当前正式输入', existing: current, number: current?.number ?? (saved ? first : first + 1) })
+  return rows
+}

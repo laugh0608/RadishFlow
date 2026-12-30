@@ -102,13 +102,15 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 22 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
+内部协议 v1 共 24 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
 | `attach_workbench`、`get_snapshot` | 首次接入或重载时分配新视图身份，返回快照。后续查询不启动任务 |
 | `list_cases`、`create_case` | 首页刷新或按名称新建 V0，返回 `library` |
 | `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
+| `save_version` | 凭 `saveId` 冻结正式输入，可填名称和说明，宿主分配编号和父版本 |
+| `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动选 `continue`，有改动选 `keep` 或 `discard` |
 | `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
 | `open_saved_copy` | 无参数。原生选择保存件，核验后复制到新目录，切换会话并暂停。重新确认包后显式恢复 |
 | `select_package`、`confirm_package` | 预览当前副本的内置包。原确认动作按候选 ID 确认工程现有全组分 |
@@ -119,14 +121,16 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复，或凭运行身份撤权。宿主只按共享会话的调度决策启动 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作载荷，首次连接例外。回执关联请求、会话、视图和递增序号，区分 `accepted`、`rejected`、`cancelled`，返回变更和结构化诊断。异步工作已受理与最终成功分开报告。Rust 发放身份，首个 `requestId` 为 `"1"`，同视图拒绝重复或倒退。运行票据、检查点、可写工程、绑定与待提交件留在 Rust。旧请求拒绝，无权跨窗口或跨会话重放。
+本机案例在 `library.history` 提供版本树、上次保存与当前输入，供[只读比较](../topics/case-library.md#案例内的历史分支)。版本写入独占保存任务，采样省略名称、说明和快照 ID。
 
-快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。后续只发变化，结果按 `resultId` 替换或立即撤下。诊断保留求解码、消息和对象 ID，文件错误移除路径。乱序丢弃，序号缺口重新取快照。React 保留组字、选区、页签、视口、焦点和滚动。编辑操作串行确认，组字回车不提交。平移、缩放、悬停和复制留在前端。回图按会话、结果和流股核对。
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按请求、会话、视图与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理与完成分开发送。Rust 发放身份并拒绝重放，保管票据、检查点、可写工程、绑定与待提交件。
+
+快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，移除文件路径。丢弃乱序，缺帧重取快照。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
 
 ### 文件与退出
 
 1. 仅启用主窗口本地页面，显式列出 capability、`AppManifest::commands` 和允许命令，避免注册命令默认对所有窗口开放。关闭远程页面、任意网络、通用文件读写与 Shell。参见 [Capabilities](https://v2.tauri.app/security/capabilities/)、[权限](https://v2.tauri.app/security/permissions/)和 [CSP](https://v2.tauri.app/security/csp/)。
-2. [受管案例](../topics/case-library.md#首版落盘与授权)写工作副本。旧样例只写独立副本。包文件只读。限制普通文件、目录边界和链接，禁止覆盖原件。原生选择器只选保存件。取消选包保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。暂不开放另存为、布局补写、最近文件与偏好持久化。
+2. [受管案例](../topics/case-library.md#首版落盘与授权)写工作副本。旧样例只写独立副本。包文件只读。限制普通文件、目录边界和链接，禁止覆盖原件。原生选择器只选保存件。取消选包保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。不开放路径另存、布局补写、最近文件与偏好持久化。
 3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
 4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。确认退出后若在等待期间返回，保持暂停。保存失败留在原工程。
 
@@ -146,8 +150,8 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 [Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求。它与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原交互入口。2B 遵循下列约定。
 
-1. 普通宿主以 `Workbench::with_library` 授予本机案例库与旧副本读取范围。自检用 `Workbench::new`，仅限启动目录。首次 `attach_workbench` 留空会话与视图。打开与回库轮换会话。重载前由宿主调用 `disconnect`，作废旧页面、候选和控件身份，保留工程、草稿与可回收的任务。
-2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
+1. 普通宿主以 `Workbench::with_library` 授予案例库和旧副本读取范围。自检用 `Workbench::new`，限启动目录。首次连接留空会话与视图。打开、回库、切换版本均轮换会话。重载前 `disconnect` 作废旧页面、候选和控件身份，保留工程、草稿和在途任务。
+2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。数值草稿原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
 3. [视图](../../apps/radishflow-studio/src/pr76_workbench/view.rs)在连接、打开成功和查询时发 `snapshot`，其余回执发 `changes`。按类型替换变化的区段，空值清除旧内容。负荷改动可能不改变文档修订。只用当前 `resultId` 加流股 ID 回图。[投影](../../apps/radishflow-studio/src/pr76_workbench/projection.rs)保留正式进料、端口、五股物流、相组成、焓、四步执行及收支，不将模板值当成计算结果。
 4. 宿主用 `take_picker` 取一次性凭据，`finish_picker` 交回固定两文件或取消。确认重读并复查候选与检查点，按 ID 写声明。文件操作与计算互斥。[后台任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)由宿主持续调用 `poll` 回收，即使页面断开也要继续。求解到复核保留同一个运行 ID。异步状态更新的请求号可以为空。
 5. [退出](../../apps/radishflow-studio/src/pr76_workbench/lifecycle.rs)用 `request_close` 进入确认，直到 `is_closed` 才可放行。普通保存只写正式输入。存在未应用草稿时，保存并退出要求先返回处理草稿。已确认退出后返回保留暂停，过期打开和选择回调不能重新生效。

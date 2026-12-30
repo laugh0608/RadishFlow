@@ -454,3 +454,5 @@ fn read_only_manifest_directory_or_head_can_only_be_previewed() {
     other.open_entry();
     c.save_managed();
 }
+
+mod history;

@@ -1,0 +1,214 @@
+//! This template can change only two specifications, the feed override and
+//! the package declaration. Validate the whole project before projecting it.
+use super::*;
+use std::collections::BTreeSet;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Frozen {
+    snapshot_id: String,
+    number: u32,
+    parent_snapshot_id: String,
+    name: String,
+    note: String,
+    created_at_ms: u64,
+    software_version: String,
+    written_with_version: Option<String>,
+    pub(super) sha256: String,
+}
+
+fn valid_label(name: &str, note: &str) -> bool {
+    name.chars().count() <= 60
+        && !name.chars().any(char::is_control)
+        && note.chars().count() <= 300
+        && !note.chars().any(|c| c.is_control() && c != '\n')
+}
+
+impl VersionInputs {
+    pub(in crate::pr76_workbench) fn from_graph(graph: &GraphView) -> Self {
+        let feed = graph
+            .units
+            .iter()
+            .find(|u| u.id == "u-feed")
+            .expect("verified feed");
+        let stream = graph
+            .streams
+            .iter()
+            .find(|s| s.id == "s-feed")
+            .and_then(|s| s.feed.as_ref())
+            .expect("verified feed stream");
+        Self {
+            heater_duty_w: graph
+                .units
+                .iter()
+                .find(|u| u.id == "u-heater")
+                .and_then(|u| u.heat_duty_w)
+                .expect("verified heater"),
+            feed_temperature_k: stream.temperature_k,
+            temperature_specified: feed.outlet_temperature_k.is_some(),
+            property_package_id: graph.property_package_id.clone(),
+        }
+    }
+
+    pub(in super::super) fn read(bytes: &[u8]) -> Result<Self, Diagnostic> {
+        let body: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| invalid())?;
+        let flow = &body["document"]["flowsheet"];
+        Ok(Self {
+            heater_duty_w: body["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"]["u-heater"]
+                .as_f64()
+                .ok_or_else(invalid)?,
+            feed_temperature_k: flow["streams"]["s-feed"]["temperature_k"]
+                .as_f64()
+                .ok_or_else(invalid)?,
+            temperature_specified: flow["units"]["u-feed"]["parameters"]
+                .get("outlet_temperature_k")
+                .is_some(),
+            property_package_id: flow["thermo"]["property_package_id"]
+                .as_str()
+                .map(str::to_owned),
+        })
+    }
+}
+
+impl Record {
+    pub(super) fn valid_tree(&self) -> bool {
+        if self.versions.is_empty() {
+            return self.schema_version == 1
+                && self.working.base_snapshot_id == self.v0.snapshot_id;
+        }
+        if self.schema_version != 2 || self.working.generation == 0 {
+            return false;
+        }
+        let mut seen = BTreeSet::from([&self.v0.snapshot_id]);
+        for (i, v) in self.versions.iter().enumerate() {
+            if v.number as usize != i + 1
+                || !valid_id(&v.snapshot_id)
+                || self.case_id == v.snapshot_id
+                || !seen.contains(&v.parent_snapshot_id)
+                || !seen.insert(&v.snapshot_id)
+                || v.created_at_ms > MAX_MS
+                || !valid_label(&v.name, &v.note)
+                || !version_ok(&v.software_version)
+                || v.written_with_version
+                    .as_deref()
+                    .is_some_and(|s| !version_ok(s))
+                || v.sha256.len() != 64
+                || !hex(&v.sha256)
+            {
+                return false;
+            }
+        }
+        seen.contains(&self.working.base_snapshot_id)
+    }
+
+    pub(super) fn base_version(&self) -> u32 {
+        self.versions
+            .iter()
+            .find(|v| v.snapshot_id == self.working.base_snapshot_id)
+            .map_or(0, |v| v.number)
+    }
+
+    pub(in super::super) fn history(
+        &self,
+        dir: &Path,
+        head: &[u8],
+        software: &str,
+    ) -> Result<HistoryView, Diagnostic> {
+        let mut versions = vec![CaseVersion {
+            snapshot_id: self.v0.snapshot_id.clone(),
+            number: 0,
+            parent_snapshot_id: None,
+            name: "初始版本".into(),
+            note: String::new(),
+            created_at_ms: self.created_at_ms,
+            software_version: self.software_version.clone(),
+            written_with_version: self.v0.written_with_version.clone(),
+            sha256: self.v0.sha256.clone(),
+            inputs: VersionInputs::read(saved::INITIAL)?,
+        }];
+        for v in &self.versions {
+            let bytes = checked_read(&body_path(dir, &v.sha256))?;
+            if sha256_hex(&bytes) != v.sha256 {
+                return Err(invalid());
+            }
+            self.check_inputs(&bytes, software)?;
+            let inputs = VersionInputs::read(&bytes)?;
+            if versions.iter().any(|old| old.inputs == inputs) {
+                return Err(invalid());
+            }
+            versions.push(CaseVersion {
+                snapshot_id: v.snapshot_id.clone(),
+                number: v.number,
+                parent_snapshot_id: Some(v.parent_snapshot_id.clone()),
+                name: v.name.clone(),
+                note: v.note.clone(),
+                created_at_ms: v.created_at_ms,
+                software_version: Some(v.software_version.clone()),
+                written_with_version: v.written_with_version.clone(),
+                sha256: v.sha256.clone(),
+                inputs,
+            });
+        }
+        let saved = VersionInputs::read(head)?;
+        Ok(HistoryView {
+            base_snapshot_id: self.working.base_snapshot_id.clone(),
+            versions,
+            current: saved.clone(),
+            saved,
+            package_version: self.requirements.package_version.clone(),
+            payload_fingerprint: self.requirements.payload_fingerprint.clone(),
+        })
+    }
+
+    pub(in super::super) fn check_inputs(
+        &self,
+        bytes: &[u8],
+        software: &str,
+    ) -> Result<(), Diagnostic> {
+        if compatibility::check(bytes, &self.requirements, None, None, software)
+            .iter()
+            .any(|r| matches!(r.status, CheckStatus::Blocked | CheckStatus::Unknown))
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    pub(in super::super) fn freeze(
+        &mut self,
+        digest: String,
+        writer: Option<String>,
+        software: &str,
+        name: &str,
+        note: &str,
+    ) -> Result<(), Diagnostic> {
+        let name = name.trim();
+        let note = note.trim();
+        if !valid_label(name, note) {
+            return Err(Diagnostic::new(
+                "studio.case.version_label",
+                "版本名称最多 60 个字符，说明最多 300 个字符，仅说明允许换行。",
+            ));
+        }
+        let id = new_id()?;
+        self.versions.push(Frozen {
+            snapshot_id: id.clone(),
+            number: self.versions.len() as u32 + 1,
+            parent_snapshot_id: self.working.base_snapshot_id.clone(),
+            name: name.into(),
+            note: note.into(),
+            created_at_ms: now()?.as_millis() as u64,
+            software_version: software.into(),
+            written_with_version: writer,
+            sha256: digest,
+        });
+        self.schema_version = 2;
+        self.working.base_snapshot_id = id;
+        Ok(())
+    }
+
+    pub(in super::super) fn select(&mut self, version: &CaseVersion) -> Result<(), Diagnostic> {
+        self.working.base_snapshot_id = version.snapshot_id.clone();
+        self.advance(version.sha256.clone(), version.written_with_version.clone())
+    }
+}

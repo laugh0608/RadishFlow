@@ -1,6 +1,7 @@
-//! Schema 1 describes one immutable template snapshot and a mutable head.
+//! Schema 1 has only V0. The first freeze upgrades the envelope to schema 2.
 //! Paths are derived from checked IDs and digests, never parsed from JSON.
 use super::*;
+mod versions;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -14,6 +15,8 @@ pub(super) struct Record {
     created_at_ms: u64,
     software_version: Option<String>,
     v0: Snapshot,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    versions: Vec<versions::Frozen>,
     pub(super) working: Working,
     requirements: compatibility::Requirements,
 }
@@ -33,7 +36,7 @@ pub(super) struct Working {
     base_snapshot_id: String,
     generation: u64,
     saved_at_ms: u64,
-    last_saved_with_version: Option<String>,
+    pub(super) last_saved_with_version: Option<String>,
     pub(super) sha256: String,
 }
 
@@ -78,6 +81,7 @@ impl Record {
             name: name.into(),
             created_at_ms,
             software_version: Some(software.into()),
+            versions: vec![],
             v0: Snapshot {
                 number: 0,
                 snapshot_id: snapshot_id.clone(),
@@ -100,14 +104,13 @@ impl Record {
         let r: Self = serde_json::from_slice(raw).map_err(|_| invalid())?;
         let w = &r.working;
         if r.kind != KIND
-            || r.schema_version != 1
+            || !r.valid_tree()
             || r.case_id != id
             || !valid_name(&r.name)
             || !valid_id(&r.v0.snapshot_id)
             || r.v0.snapshot_id == id
             || r.v0.number != 0
             || r.v0.sha256 != PROJECT_SHA256
-            || w.base_snapshot_id != r.v0.snapshot_id
             || !hex(&w.sha256)
             || w.sha256.len() != 64
             || w.generation == 0 && (w.sha256 != PROJECT_SHA256 || w.saved_at_ms != r.created_at_ms)
@@ -129,21 +132,57 @@ impl Record {
 
     pub(super) fn encode(&self) -> Result<Vec<u8>, Diagnostic> {
         let raw = serde_json::to_vec_pretty(self).map_err(|_| invalid())?;
+        if raw.len() as u64 > saved::MAX_BYTES {
+            return Err(Diagnostic::new(
+                "studio.case.history_full",
+                "案例清单超过读取上限，未写入此次修改。",
+            ));
+        }
         Self::decode(&raw, &self.case_id)?;
         Ok(raw)
     }
 
-    pub(super) fn target(&self, dir: &Path) -> PathBuf {
-        if self.working.sha256 == PROJECT_SHA256 {
-            dir.join(V0)
-        } else {
-            dir.join(format!("work-{}.rfproj.json", self.working.sha256))
-        }
+    pub(super) fn writable(&self, path: &Path) -> bool {
+        // rename(2) can replace a read-only file in a writable directory.
+        // Preserve the explicit protection on both manifest and working file.
+        let writable = |p: &Path| {
+            p.symlink_metadata()
+                .is_ok_and(|m| !m.permissions().readonly())
+        };
+        writable(path)
+            && writable(&path.join(INDEX))
+            && (self.working.sha256 == PROJECT_SHA256 || writable(&self.target(path)))
     }
 
-    pub(super) fn advance(&mut self, digest: String, software: &str) -> Result<(), Diagnostic> {
+    pub(super) fn target(&self, dir: &Path) -> PathBuf {
+        body_path(dir, &self.working.sha256)
+    }
+
+    pub(super) fn retains(&self, dir: &Path, path: &Path) -> bool {
+        path == dir.join(V0)
+            || self
+                .versions
+                .iter()
+                .any(|v| body_path(dir, &v.sha256) == path)
+    }
+}
+
+pub(super) fn body_path(dir: &Path, digest: &str) -> PathBuf {
+    if digest == PROJECT_SHA256 {
+        dir.join(V0)
+    } else {
+        dir.join(format!("work-{digest}.rfproj.json"))
+    }
+}
+
+impl Record {
+    pub(super) fn advance(
+        &mut self,
+        digest: String,
+        writer: Option<String>,
+    ) -> Result<(), Diagnostic> {
         self.working.generation += 1;
-        self.working.last_saved_with_version = Some(software.into());
+        self.working.last_saved_with_version = writer;
         self.working.saved_at_ms = now()?.as_millis() as u64;
         self.working.sha256 = digest;
         Ok(())
@@ -168,6 +207,9 @@ impl Record {
             saved_at_ms: Some(self.working.saved_at_ms),
             generation: self.working.generation,
             differs_from_v0: differs(bytes),
+            base_version: self.base_version(),
+            version_count: self.versions.len() as u32 + 1,
+            differs_from_base: false,
             preview_id: allowed.then_some(preview),
             checks,
         }
@@ -218,6 +260,9 @@ impl CaseEntry {
             saved_at_ms: None,
             generation: 0,
             differs_from_v0: false,
+            base_version: 0,
+            version_count: 0,
+            differs_from_base: false,
             preview_id: None,
             checks: vec![
                 CaseCheck {

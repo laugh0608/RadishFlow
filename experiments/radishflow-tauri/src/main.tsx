@@ -234,7 +234,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       if (!e.target.closest('.popover, .composer, #project, #settings, #layers, #status')) setMenu(undefined)
     }
     function shortcuts(e: KeyboardEvent) {
-      if (s.close || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return
+      if (s.close || document.querySelector('dialog[open]')) return
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return
       const key = e.key.toLowerCase()
       if (graph && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === 's') {
         e.preventDefault()

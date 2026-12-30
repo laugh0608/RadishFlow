@@ -29,6 +29,9 @@ fn wire_rejects_paths_access_overrides_unknown_actions_and_versions() {
         json!({"command":"open_saved_copy","payload":{"path":"project"}}),
         json!({"command":"open_saved_copy","payload":{"canOpenSaved":true}}),
         json!({"command":"save_copy","payload":{"saveId":"5","path":"target"}}),
+        json!({"command":"save_version","payload":{"saveId":"1","name":"x","note":"","parentSnapshotId":"override"}}),
+        json!({"command":"continue_version","payload":{"saveId":"1","snapshotId":"a","choice":"force"}}),
+        json!({"command":"continue_version","payload":{"saveId":"1","snapshotId":"a","choice":"keep","path":"/tmp"}}),
         json!({"command":"apply_draft","payload":{"submissionId":"1","intent":"apply","editable":true}}),
         json!({"command":"dispatch","payload":"run"}),
     ] {

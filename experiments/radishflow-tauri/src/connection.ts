@@ -2,6 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
 import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
 import { startTrace } from './sampling.ts'
+import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { openable } from './caseReview.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
@@ -74,6 +75,17 @@ export function send(action: Command) {
   const { frame } = status
   if (!frame || awaiting) return
   const { graph, controls, library, close } = frame.snapshot
+  if (action.command === 'save_version' || action.command === 'continue_version') {
+    const history = library?.history
+    if (!history || versionBlock(frame.snapshot) || controls.saveId !== action.payload.saveId) return
+    if (action.command === 'save_version') {
+      if (versionIssue(history, action.payload.name, action.payload.note)) return
+    } else {
+      const { snapshotId, choice } = action.payload
+      if (!history.versions.some(version => version.snapshotId === snapshotId)) return
+      if (protectWork(frame.snapshot) ? choice !== 'keep' && choice !== 'discard' : choice !== 'continue') return
+    }
+  }
   if (action.command === 'close_case' && (!library || !graph || close)) return
   if (action.command === 'list_cases' || action.command === 'create_case' || action.command === 'open_case') {
     if (graph || !library || close || controls.phase !== 'idle') return

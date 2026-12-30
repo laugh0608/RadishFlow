@@ -368,6 +368,18 @@ impl Workbench {
                     return Err(stale());
                 }
             }
+            SaveVersion { ref save_id, .. } | ContinueVersion { ref save_id, .. } => {
+                if *save_id != p.save_id || p.managed.is_none() {
+                    return Err(stale());
+                }
+                if self.worker.is_some()
+                    || self.session.drafts.pending_count() != 0
+                    || p.candidate.is_some()
+                {
+                    return Err(busy());
+                }
+                self.start_version(action, request)?;
+            }
             SaveCopy { save_id } => {
                 if p.save_id != save_id {
                     return Err(stale());

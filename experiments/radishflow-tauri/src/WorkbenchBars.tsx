@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { VersionDialog, type VersionMode } from './VersionDialog'
 import { Composer, type LookupProps } from './ObjectFinder'
 import { send } from './connection'
 import { Icon } from './Icon'
@@ -75,7 +77,7 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
   </div>
 }
 
-function Project({ frame, menu, toggle, open, pending }: Props) {
+function Project({ frame, menu, toggle, open, pending, version }: Props & { version: (mode: VersionMode) => void }) {
   const { graph, controls: c, library } = frame.snapshot
   const active = library?.active
   const saved = c.dirty ? '有未保存修改' : active || c.savedSha256 ? '已保存' : '样例副本'
@@ -108,6 +110,12 @@ function Project({ frame, menu, toggle, open, pending }: Props) {
         dismiss()
         if (saveId) send({ command: 'save_copy', payload: { saveId } })
       }}><Icon name="save" />{active ? '保存案例' : '保存副本'}<kbd aria-hidden="true">⌘ S</kbd></button>
+      {active && library.history && <>
+        <button id="save-version" disabled={pending} onClick={() => { dismiss(); version('save') }}>
+          <Icon name="layers" />另存为新版本…</button>
+        <button id="version-history" disabled={pending} onClick={() => { dismiss(); version('history') }}>
+          <Icon name="tree" />版本历史…</button>
+      </>}
       {!active && <>
         <button id="open-saved" disabled={pending || !c.canOpenSaved} onClick={() => {
           dismiss()
@@ -127,6 +135,7 @@ function Project({ frame, menu, toggle, open, pending }: Props) {
 export function WorkbenchBars(props: Props) {
   const { menu, toggle, frame, pending, open, table, tray, pan, setPan, toggleTable, plain, setPlain } = props
   const { graph, controls: { historyId, dirty }, library } = frame.snapshot
+  const [mode, setMode] = useState<VersionMode>()
   const display = <div className="popover" role="group" aria-label="显示设置">
     <button aria-pressed={!plain} onClick={() => setPlain(!plain)}>
       <Icon name="grid" />点阵网格{!plain && <Icon name="check" />}</button>
@@ -135,7 +144,7 @@ export function WorkbenchBars(props: Props) {
   </div>
   return <>
     <header className="rail top">
-      <Project {...props} />
+      <Project {...props} version={setMode} />
       {graph && <div className="ministatus">{library?.active
         ? <>{dirty ? '有未保存修改' : '已保存'} <span>/</span> 上次保存 · {baseline(library.active)}</>
         : <>主流程图 <span>/</span> {graph.units.length} 个单元 · {graph.streams.length} 股物流
@@ -176,5 +185,7 @@ export function WorkbenchBars(props: Props) {
       </div>
       <Composer {...props} />
     </div>
+    {mode && graph && library?.active && library.history && <VersionDialog mode={mode}
+      frame={frame} graph={graph} history={library.history} active={library.active} close={() => setMode(undefined)} />}
   </>
 }

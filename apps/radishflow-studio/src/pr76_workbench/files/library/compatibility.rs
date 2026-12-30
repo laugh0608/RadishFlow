@@ -15,8 +15,8 @@ pub(super) struct Requirements {
     method_id: String,
     method_version: u32,
     package_id: String,
-    package_version: String,
-    payload_fingerprint: String,
+    pub(super) package_version: String,
+    pub(super) payload_fingerprint: String,
     // Canonical project IDs, independent of the order in the package payload.
     component_ids: Vec<String>,
 }

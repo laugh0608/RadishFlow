@@ -11,7 +11,7 @@ pub(super) const INITIAL: &[u8] =
     include_bytes!("../../../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json");
 const NAMES: [&str; 3] = [PROJECT, MANIFEST, PAYLOAD];
 // The three fixed fixtures are each under 10 KiB. Bound reads before parsing.
-const MAX_BYTES: u64 = 1024 * 1024;
+pub(super) const MAX_BYTES: u64 = 1024 * 1024;
 
 pub(in crate::pr76_workbench) fn copy_name(root: &Path) -> Option<&str> {
     let name = root.file_name()?.to_str()?;

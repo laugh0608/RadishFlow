@@ -19,6 +19,12 @@ impl Workbench {
         if self.closed || self.close.is_some() {
             return None;
         }
+        // A switch replaces the whole workspace. Ask about the new session,
+        // never let a close choice for the old session cross that boundary.
+        if let Some(worker) = self.worker.as_mut().filter(|w| w.switching) {
+            worker.close_after_switch = true;
+            return None;
+        }
         self.begin_departure(false);
         Some(self.reply(None, Ok(Outcome::Accepted), false))
     }
@@ -36,7 +42,7 @@ impl Workbench {
         Ok(Outcome::Accepted)
     }
 
-    fn begin_departure(&mut self, return_to_library: bool) {
+    pub(super) fn begin_departure(&mut self, return_to_library: bool) {
         self.session.drafts.remember_departure();
         self.close = Some(Departure {
             id: token(),

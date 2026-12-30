@@ -47,6 +47,8 @@ const ACTIONS: &[&str] = &[
     "pause_auto",
     "resume_auto",
     "cancel_run",
+    "save_version",
+    "continue_version",
     "save_copy",
     "resolve_close",
 ];

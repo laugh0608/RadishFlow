@@ -6,6 +6,8 @@ export type ApplyIntent = 'apply' | 'dutyEnter'
 export type PowerUnit = 'W' | 'kW'
 export type CloseChoice = 'save' | 'discard' | 'return'
 
+export type ContinueChoice = 'keep' | 'discard' | 'continue'
+
 export type Action =
   | { command: 'attach_workbench' }
   | { command: 'get_snapshot' }
@@ -27,6 +29,8 @@ export type Action =
   | { command: 'pause_auto' }
   | { command: 'resume_auto' }
   | { command: 'cancel_run', payload: { runId: string } }
+  | { command: 'save_version', payload: { saveId: string, name: string, note: string } }
+  | { command: 'continue_version', payload: { saveId: string, snapshotId: string, choice: ContinueChoice } }
   | { command: 'save_copy', payload: { saveId: string } }
   | { command: 'resolve_close', payload: { closeId: string, choice: CloseChoice } }
 
@@ -206,11 +210,44 @@ export type CaseEntry = {
   savedAtMs: number | null
   generation: number
   differsFromV0: boolean
+  baseVersion?: number
+  versionCount?: number
+  differsFromBase?: boolean
   previewId: string | null
   checks: CaseCheck[]
 }
 
+export type VersionInputs = {
+  heaterDutyW: number
+  feedTemperatureK: number
+  temperatureSpecified: boolean
+  propertyPackageId: string | null
+}
+
+export type CaseVersion = {
+  snapshotId: string
+  number: number
+  parentSnapshotId: string | null
+  name: string
+  note: string
+  createdAtMs: number
+  softwareVersion: string | null
+  writtenWithVersion: string | null
+  sha256: string
+  inputs: VersionInputs
+}
+
+export type HistoryView = {
+  baseSnapshotId: string
+  versions: CaseVersion[]
+  current: VersionInputs
+  saved: VersionInputs
+  packageVersion: string
+  payloadFingerprint: string
+}
+
 export type LibraryView = {
+  history?: HistoryView | null
   softwareVersion: string
   entries: CaseEntry[]
   active: CaseEntry | null

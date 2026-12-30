@@ -460,3 +460,55 @@ test('returning from native close retries a cancelled initial listing exactly on
   replies.onmessage(librarySnapshot(5, '4', true))
   assert.equal(calls.length, 4)
 })
+
+test('history mutations use live save and snapshot IDs, explicit protection and idle formal inputs', async t => {
+  const { connection, calls } = await page(t, 'versions')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  function state(sequence, requestId, controls, candidateId = null) {
+    const reply = librarySnapshot(sequence, requestId, true)
+    const value = reply.data.value
+    value.graph = { documentId: 'doc' }
+    Object.assign(value.controls, { saveId: 'save', dirty: false }, controls)
+    value.package.candidateId = candidateId
+    value.library.active = { differsFromBase: sequence <= 5 }
+    value.library.history = { baseSnapshotId: 'a', versions: [{ snapshotId: 'a', number: 0,
+      inputs: { heaterDutyW: 40000 } }], current: { heaterDutyW: 42000 } }
+    replies.onmessage(reply)
+  }
+  const save = { command: 'save_version', payload: { saveId: 'save', name: '新版本', note: '工况' } }
+  const branch = (choice, snapshotId = 'a', saveId = 'save') => ({
+    command: 'continue_version', payload: { saveId, snapshotId, choice },
+  })
+  state(1, '1', { phase: 'saving' })
+  connection.send(save)
+  state(2, null, { pendingDrafts: 1 })
+  connection.send(save)
+  connection.send(branch('keep'))
+  state(3, null, {}, 'candidate')
+  connection.send(branch('discard'))
+  state(4, null, {})
+  connection.send(branch('continue'))
+  connection.send(branch('keep', 'missing'))
+  connection.send(branch('keep', 'a', 'stale'))
+  connection.send({ ...save, payload: { ...save.payload, saveId: 'stale' } })
+  assert.equal(calls.length, 1)
+  connection.send(save)
+  connection.send(branch('keep'))
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1].request.action, save)
+  state(5, '2', {})
+  connection.send(branch('keep'))
+  assert.deepEqual(calls[2].request.action, branch('keep'))
+  state(6, '3', { dirty: true })
+  connection.send(branch('continue'))
+  connection.send(branch('discard'))
+  assert.deepEqual(calls[3].request.action, branch('discard'))
+  state(7, '4', {})
+  connection.send(branch('discard'))
+  connection.send(branch('continue'))
+  assert.deepEqual(calls[4].request.action, branch('continue'))
+  state(8, '5', {})
+  assert.equal(calls.length, 5)
+})

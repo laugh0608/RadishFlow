@@ -137,8 +137,15 @@ impl Workbench {
         let issue = p
             .and_then(|p| p.package_error.clone())
             .or_else(|| projection::issue(state));
+        let graph = p.map(|p| projection::graph(&p.app.workspace));
+        let managed = p.and_then(|p| p.managed.as_ref());
+        let history = managed.zip(graph.as_ref()).map(|(case, graph)| {
+            let mut view = case.history.clone();
+            view.current = VersionInputs::from_graph(graph);
+            Box::new(view)
+        });
         Snapshot {
-            graph: p.map(|p| projection::graph(&p.app.workspace)),
+            graph,
             drafts,
             package,
             controls,
@@ -148,7 +155,8 @@ impl Workbench {
                 software_version: l.software.clone(),
                 entries: self.entries.clone().unwrap_or_default(),
                 loaded: self.entries.is_some() || p.is_some(),
-                active: p.and_then(|p| p.managed.as_ref()).map(|m| m.entry.clone()),
+                active: managed.map(|m| m.entry.clone()),
+                history,
             }),
             close: self.close.as_ref().map(|c| CloseView {
                 return_to_library: c.return_to_library,

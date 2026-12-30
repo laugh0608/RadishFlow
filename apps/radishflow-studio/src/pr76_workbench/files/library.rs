@@ -1,13 +1,17 @@
 //! Private local library. Only case IDs issued by a completed list operation
 //! can be opened. The project reader and the solver never parse this envelope.
 mod compatibility;
+mod publish;
 mod record;
 mod storage;
 
 use super::*;
 use crate::{
     PropertyPackageCacheRoot,
-    pr76_workbench::{CaseCheck, CaseEntry, CheckStatus, token},
+    pr76_workbench::{
+        BranchChoice, CaseCheck, CaseEntry, CaseVersion, CheckStatus, GraphView, HistoryView,
+        VersionInputs, token,
+    },
 };
 use record::Record;
 use rf_store::sha256_hex;
@@ -59,6 +63,7 @@ pub(in crate::pr76_workbench) struct Library {
 #[derive(Clone)]
 pub(in crate::pr76_workbench) struct Managed {
     pub(in crate::pr76_workbench) entry: CaseEntry,
+    pub(in crate::pr76_workbench) history: HistoryView,
     library: Library,
     _lease: PropertyPackageCacheRoot,
     directory: FileId,
@@ -73,6 +78,7 @@ pub(in crate::pr76_workbench) struct Prepared {
 
 struct Reviewed {
     record: Record,
+    history: Option<HistoryView>,
     entry: CaseEntry,
     bytes: Vec<u8>,
     directory: FileId,
@@ -130,16 +136,7 @@ impl Library {
             return Err(invalid());
         }
         let mut entry = record.entry(&bytes, &self.software, sha256_hex(&raw));
-        // rename(2) can replace a read-only file in a writable directory.
-        // Preserve the explicit protection on both manifest and working file.
-        let writable = |p: &Path| {
-            p.symlink_metadata()
-                .is_ok_and(|m| !m.permissions().readonly())
-        };
-        if !writable(path)
-            || !writable(&path.join(INDEX))
-            || (record.working.sha256 != PROJECT_SHA256 && !writable(&record.target(path)))
-        {
+        if !record.writable(path) {
             entry.preview_id = None;
             entry.checks.push(CaseCheck {
                 label: "编辑权限".into(),
@@ -147,8 +144,17 @@ impl Library {
                 detail: "案例目录、清单或工作副本只读。请核对写入权限后刷新。".into(),
             });
         }
+        let history = if entry.preview_id.is_some() {
+            let history = record.history(path, &bytes, &self.software)?;
+            entry.differs_from_base =
+                history.saved != history.versions[entry.base_version as usize].inputs;
+            Some(history)
+        } else {
+            None
+        };
         Ok(Reviewed {
             record,
+            history,
             entry,
             bytes,
             directory,
@@ -237,6 +243,7 @@ impl Library {
             pending,
             managed: Managed {
                 entry: read.entry,
+                history: read.history.ok_or_else(invalid)?,
                 library: self,
                 _lease: lease,
                 directory: read.directory,
@@ -273,67 +280,5 @@ impl Managed {
             return Err(conflict());
         }
         Ok(read)
-    }
-
-    // Mutate only the worker's frozen app. On any error the caller keeps
-    // the live dirty state and the previous authoritative manifest.
-    pub(in crate::pr76_workbench) fn save(
-        &mut self,
-        app: &mut AppState,
-        copy: &SampleCopy,
-    ) -> Result<(), Diagnostic> {
-        let root = &self.library.root;
-        let dir = root.case(&self.entry.case_id);
-        let mut record = self.current()?.record;
-        if !copy
-            .session
-            .same_session(&app.workspace.flow_run_qualification())
-            || app.workspace.document_path != Some(record.target(&dir))
-            || app.workspace.last_saved_file_sha256.as_ref() != Some(&record.working.sha256)
-        {
-            return Err(conflict());
-        }
-        let output = PropertyPackageCacheRoot::temporary("pr76-save").map_err(|_| failure())?;
-        let path = output.path().join(PROJECT);
-        dispatch_document_lifecycle(
-            app,
-            StudioDocumentLifecycleCommand::SaveAs { path: path.clone() },
-        )
-        .map_err(|e| file_error(&e, "无法保存案例中的正式输入。"))?;
-        let bytes = checked_read(&path)?;
-        let digest = sha256_hex(&bytes);
-        if app.workspace.last_saved_file_sha256.as_ref() != Some(&digest) {
-            return Err(invalid());
-        }
-        let old = record.target(&dir);
-        record.advance(digest, &self.library.software)?;
-        let raw = record.encode()?;
-        let mut entry = record.entry(&bytes, &self.library.software, sha256_hex(&raw));
-        if entry.preview_id.is_none() {
-            return Err(invalid());
-        }
-        copy.package(Files {
-            manifest: copy.root.join(MANIFEST),
-            payload: copy.root.join(PAYLOAD),
-        })?;
-        entry.bundle_check(true);
-
-        let _lock = root.lock()?;
-        self.current()?;
-        let target = record.target(&dir);
-        storage::store_body(&target, &bytes)?;
-        let next = dir.join(format!(".next-{}", record::new_id()?));
-        write_new(&next, &raw)?;
-        self.current()?;
-        fs::rename(next, dir.join(INDEX)).map_err(|_| failure())?;
-        self.entry = entry;
-        app.workspace.document_path = Some(target.clone());
-        if old != target
-            && old != dir.join(V0)
-            && let Err(error) = fs::remove_file(old)
-        {
-            eprintln!("case working file cleanup failed: {}", error.kind());
-        }
-        Ok(())
     }
 }

@@ -13,6 +13,7 @@ struct Opened {
 enum Finished {
     Open(Result<Opened, Diagnostic>),
     Listed(Result<Vec<CaseEntry>, Diagnostic>),
+    Switched(Result<Box<files::library::Prepared>, Diagnostic>),
     Managed(Result<Box<files::library::Prepared>, Diagnostic>),
     Package(Result<Box<Package>, Diagnostic>),
     Saved(Result<(Box<AppState>, Option<Box<Managed>>), Diagnostic>),
@@ -25,6 +26,8 @@ pub(super) struct Worker {
     view: String,
     run: Option<(String, FlowRunId)>,
     current_files: bool,
+    pub(super) switching: bool,
+    pub(super) close_after_switch: bool,
     handle: JoinHandle<Finished>,
 }
 
@@ -81,6 +84,8 @@ impl Workbench {
             view: self.view_id.clone(),
             run: None,
             current_files: false,
+            switching: false,
+            close_after_switch: false,
             handle,
         });
         Ok(())
@@ -270,6 +275,32 @@ impl Workbench {
         Ok(())
     }
 
+    pub(super) fn start_version(
+        &mut self,
+        action: Command,
+        request: &str,
+    ) -> Result<(), Diagnostic> {
+        let p = self.project.as_ref().ok_or_else(stale)?;
+        let mut managed = p.managed.clone().ok_or_else(stale)?;
+        let mut app = Box::new(p.app.clone());
+        let copy = p.copy.clone();
+        let switching = matches!(action, Command::ContinueVersion { .. });
+        self.start(Phase::Saving, Some(request), move || match action {
+            Command::SaveVersion { name, note, .. } => {
+                let saved = managed.save(&mut app, &copy, Some((&name, &note)));
+                Finished::Saved(saved.map(|_| (app, Some(Box::new(managed)))))
+            }
+            Command::ContinueVersion {
+                snapshot_id,
+                choice,
+                ..
+            } => Finished::Switched(managed.branch(app, &copy, &snapshot_id, choice)),
+            _ => unreachable!(),
+        })?;
+        self.worker.as_mut().expect("started").switching = switching;
+        Ok(())
+    }
+
     pub(super) fn start_save(&mut self, request: Option<&str>) -> Result<(), Diagnostic> {
         let p = self.project.as_ref().ok_or_else(stale)?;
         // No edits or project switches while the frozen copy is being written.
@@ -278,7 +309,7 @@ impl Workbench {
         let mut managed = p.managed.clone().map(Box::new);
         self.start(Phase::Saving, request, move || {
             let result = match &mut managed {
-                Some(case) => case.save(&mut app, &copy),
+                Some(case) => case.save(&mut app, &copy, None),
                 None => copy.save(&mut app).map(|_| ()),
             };
             Finished::Saved(result.map(|_| (app, managed)))
@@ -410,6 +441,8 @@ impl Workbench {
             phase,
             run,
             current_files,
+            close_after_switch,
+            switching: _,
             handle,
         } = self.worker.take()?;
         let current = !view.is_empty() && view == self.view_id;
@@ -443,6 +476,13 @@ impl Workbench {
                     Outcome::Accepted
                 })
             }
+            // A confirmed switch is a write. Install its published target even
+            // if the page reloaded while it owned the writer slot.
+            Ok(Finished::Switched(switched)) => switched.map(|prepared| {
+                self.install(*prepared.app, prepared.copy, Some(prepared.managed), true);
+                full = true;
+                Outcome::Accepted
+            }),
             Ok(Finished::Managed(prepared)) => prepared.and_then(|mut prepared| {
                 let reviewing = prepared.activate()?;
                 self.install(
@@ -495,6 +535,9 @@ impl Workbench {
             } else {
                 result
             };
+        if close_after_switch && result.is_ok() {
+            self.begin_departure(false);
+        }
         Some(self.reply(if current { request } else { None }, result, full))
     }
 }
