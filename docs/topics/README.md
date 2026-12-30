@@ -44,7 +44,7 @@ maintenance: living
 
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
-| [本机案例库与版本分支](case-library.md) | 项目生命周期与存储 | Studio、物性、工程基础协同。[分期验收](case-library.md#实施顺序与验收) |
+| [本机案例库与版本分支](case-library.md) | 项目生命周期与存储 | Studio、物性、工程基础协同。[分期验收](case-library.md#实施顺序与验收)、[单版本离线交付](case-library.md#单版本离线交付验收矩阵)与[完整案例规划](case-library.md#完整案例导出规划) |
 | [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、[稳定身份与引用](variable-browser/stable-references.md)、读写和工程关注 |
 | [RadishFlowCopilot 独立立项与工作台 03 集成](engineering/radishflow-copilot.md) | 工程顾问、目标驱动分析与决策支持 | Studio、P2 与 A5 协同。[建仓与并行开发](engineering/radishflow-copilot.md#启动时机与并行开发) · [0.1 目标](engineering/radishflow-copilot.md#01-版本目标) · [技术栈](engineering/radishflow-copilot.md#技术栈与取舍) · [Go 运行时](engineering/radishflow-copilot.md#go-运行时与数据流) · [工程会话](engineering/radishflow-copilot.md#从保存件过渡到当前工程) · [C0–C5 验收](engineering/radishflow-copilot.md#分期与验收) |
 | [rf-cli 与可编程命令行](automation/rf-cli.md) | 命令行、可编程自动化与 AI Agent 集成 | [现行 Headless 接口](../reference/headless-cli.md) · [CLI 版本治理](automation/rf-cli.md#cli-版本治理) · [能力发现与预检](automation/rf-cli.md#能力发现与预检) · [兼容与回归](automation/rf-cli.md#兼容与回归) |
