@@ -26,7 +26,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ## 固定输入与结果依据
 
-1. 复用[四组分样例](../reference/headless-cli-v17.md#复跑四组分合成样例)。egui 使用独立临时目录和空白偏好。Tauri 普通版每次启动都在应用数据目录新建[独立副本](../../experiments/radishflow-tauri/README.md#普通窗口)，退出后保留。两端使用相同的[无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)、[清单](../../examples/automation/pr76-v17-synthetic/full-manifest.json)和[载荷](../../examples/automation/pr76-v17-synthetic/full-payload.json)。记录布局文件是否存在及其摘要。失败与取消各从原始副本开始。离线免登录，不覆盖随附文件。
+1. 复用[四组分样例](../reference/headless-cli-v17.md#复跑四组分合成样例)。egui 使用独立临时目录和空白偏好。Tauri 在[首页](../../experiments/radishflow-tauri/README.md#普通窗口)新建案例。两端使用相同的[无回路工程](../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)、[清单](../../examples/automation/pr76-v17-synthetic/full-manifest.json)和[载荷](../../examples/automation/pr76-v17-synthetic/full-payload.json)。记录布局文件是否存在及其摘要。失败与取消各从原始副本开始。离线免登录，不覆盖随附文件。
 2. 初始文档 `doc-pr76-acyclic`，v4，修订 1。按[执行请求](../../examples/automation/pr76-v17-synthetic/execute-acyclic.json)核对工程原始字节 SHA-256，按清单核对规范化载荷指纹。包为 `synthetic-quaternary-v17`，版本 `2026.12.1`。单独记录清单和载荷的原始文件摘要，保留包指纹用于内容对照。
 3. 进料 330 K、5 000 000 Pa、10 mol/s。按 `comp-a` 至 `comp-d` 分别为 0.22、0.18、0.25、0.35，按 ID 取值。阀出口和绝热闪蒸压力均为 2 000 000 Pa。E-101 为 `u-heater`，S-02、S-04、S-05 分别为 `s-heated`、`s-vap`、`s-liq`。空白建图测试会生成另一套 ID，须在各自工程内沿端口核对。
 
@@ -102,12 +102,14 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 18 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
+内部协议 v1 共 22 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
 | `attach_workbench`、`get_snapshot` | 首次接入或重载时分配新视图身份，返回快照。后续查询不启动任务 |
-| `open_sample_copy` | 宿主提供独立样例副本。成功后轮换会话和动作身份，未确认包时不运行 |
+| `list_cases`、`create_case` | 首页刷新或按名称新建 V0，返回 `library` |
+| `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
+| `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
 | `open_saved_copy` | 无参数。原生选择保存件，核验后复制到新目录，切换会话并暂停。重新确认包后显式恢复 |
 | `select_package`、`confirm_package` | 预览当前副本的内置包。原确认动作按候选 ID 确认工程现有全组分 |
 | `confirm_components`、`discard_package` | 03 按候选 ID 和组分 ID 集合确认，拒绝缺项、重复或未知项。取消仅撤销该候选 |
@@ -117,14 +119,14 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复，或凭运行身份撤权。宿主只按共享会话的调度决策启动 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作载荷，首次连接例外。回执关联请求、会话、视图和递增序号，区分 `accepted`、`rejected`、`cancelled`，返回变更和结构化诊断。异步工作已受理与最终成功分开报告。会话、视图和操作凭据由 Rust 发放。宿主将首个 `requestId` 设为 `"1"`，前端在本视图内递增编号。Rust 拒绝重复或倒退的请求号。运行票据、检查点、可写工程、绑定与待提交件留在 Rust。旧请求拒绝，无权跨窗口或跨会话重放。
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作载荷，首次连接例外。回执关联请求、会话、视图和递增序号，区分 `accepted`、`rejected`、`cancelled`，返回变更和结构化诊断。异步工作已受理与最终成功分开报告。Rust 发放身份，首个 `requestId` 为 `"1"`，同视图拒绝重复或倒退。运行票据、检查点、可写工程、绑定与待提交件留在 Rust。旧请求拒绝，无权跨窗口或跨会话重放。
 
-初始快照提供拓扑、正式输入、草稿、包、可用动作、运行与保存状态。后续只发变化，结果按 `resultId` 替换或立即撤下。诊断保留求解码、消息和对象 ID，文件错误移除路径。乱序丢弃，序号缺口重新取快照。React 保留组字、选区、页签、视口、焦点和滚动。编辑操作串行确认，组字回车不提交。平移、缩放、悬停和复制留在前端。回图按会话、结果和流股核对。
+快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。后续只发变化，结果按 `resultId` 替换或立即撤下。诊断保留求解码、消息和对象 ID，文件错误移除路径。乱序丢弃，序号缺口重新取快照。React 保留组字、选区、页签、视口、焦点和滚动。编辑操作串行确认，组字回车不提交。平移、缩放、悬停和复制留在前端。回图按会话、结果和流股核对。
 
 ### 文件与退出
 
 1. 仅启用主窗口本地页面，显式列出 capability、`AppManifest::commands` 和允许命令，避免注册命令默认对所有窗口开放。关闭远程页面、任意网络、通用文件读写与 Shell。参见 [Capabilities](https://v2.tauri.app/security/capabilities/)、[权限](https://v2.tauri.app/security/permissions/)和 [CSP](https://v2.tauri.app/security/csp/)。
-2. 宿主在独立目录准备固定三份副本。只授权当前工程副本写入，清单和载荷只读。限制普通文件、目录边界和链接，禁止覆盖原件。原生选择器只选保存件。取消选包保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。暂不开放另存为、布局补写、最近文件与偏好持久化。
+2. [受管案例](../topics/case-library.md#首版落盘与授权)写工作副本。旧样例只写独立副本。包文件只读。限制普通文件、目录边界和链接，禁止覆盖原件。原生选择器只选保存件。取消选包保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。暂不开放另存为、布局补写、最近文件与偏好持久化。
 3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
 4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。确认退出后若在等待期间返回，保持暂停。保存失败留在原工程。
 
@@ -144,7 +146,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 [Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求。它与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原交互入口。2B 遵循下列约定。
 
-1. 普通宿主通过 `Workbench::with_saved_copies` 授予初始目录及同级副本的受限读取范围。自检用 `Workbench::new`，仅限启动目录。首次发送 `attach_workbench`，会话、视图字段留空。使用回执分配的身份，打开工程成功时用新会话替换旧会话。重载前由宿主调用 `disconnect`，作废旧页面、候选和控件身份，保留工程、草稿与可回收的任务。
+1. 普通宿主以 `Workbench::with_library` 授予本机案例库与旧副本读取范围。自检用 `Workbench::new`，仅限启动目录。首次 `attach_workbench` 留空会话与视图。打开与回库轮换会话。重载前由宿主调用 `disconnect`，作废旧页面、候选和控件身份，保留工程、草稿与可回收的任务。
 2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
 3. [视图](../../apps/radishflow-studio/src/pr76_workbench/view.rs)在连接、打开成功和查询时发 `snapshot`，其余回执发 `changes`。按类型替换变化的区段，空值清除旧内容。负荷改动可能不改变文档修订。只用当前 `resultId` 加流股 ID 回图。[投影](../../apps/radishflow-studio/src/pr76_workbench/projection.rs)保留正式进料、端口、五股物流、相组成、焓、四步执行及收支，不将模板值当成计算结果。
 4. 宿主用 `take_picker` 取一次性凭据，`finish_picker` 交回固定两文件或取消。确认重读并复查候选与检查点，按 ID 写声明。文件操作与计算互斥。[后台任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)由宿主持续调用 `poll` 回收，即使页面断开也要继续。求解到复核保留同一个运行 ID。异步状态更新的请求号可以为空。

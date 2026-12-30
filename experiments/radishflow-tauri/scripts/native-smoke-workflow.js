@@ -387,7 +387,8 @@
       const rect = back.getBoundingClientRect()
       assert(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)?.closest('button') === back,
         'return to table is not reachable')
-      assert(find('.process-diagram').getAttribute('viewBox') === fullView, 'table changed fitted view')
+      const returnedView = find('.process-diagram').getAttribute('viewBox')
+      assert(returnedView === fullView, 'table changed fitted view ' + [mode, id, details, fullView, returnedView].join(' / '))
       if (details) {
         key(stream, 'Enter')
         await wait('#stream-card:focus')

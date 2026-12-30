@@ -12,8 +12,10 @@ struct Opened {
 
 enum Finished {
     Open(Result<Opened, Diagnostic>),
+    Listed(Result<Vec<CaseEntry>, Diagnostic>),
+    Managed(Result<Box<files::library::Prepared>, Diagnostic>),
     Package(Result<Box<Package>, Diagnostic>),
-    Saved(Result<Box<AppState>, Diagnostic>),
+    Saved(Result<(Box<AppState>, Option<Box<Managed>>), Diagnostic>),
     Run(Result<Box<Completion>, Diagnostic>),
 }
 
@@ -82,6 +84,35 @@ impl Workbench {
             handle,
         });
         Ok(())
+    }
+
+    pub(super) fn start_library(
+        &mut self,
+        action: Command,
+        request: &str,
+    ) -> Result<(), Diagnostic> {
+        let library = self.library.clone().ok_or_else(stale)?;
+        if let Command::OpenCase {
+            case_id,
+            preview_id,
+        } = &action
+            && !self
+                .entries
+                .iter()
+                .flatten()
+                .any(|e| e.case_id == *case_id && e.preview_id.as_ref() == Some(preview_id))
+        {
+            return Err(stale());
+        }
+        self.start(Phase::Opening, Some(request), move || match action {
+            Command::ListCases => Finished::Listed(library.list()),
+            Command::CreateCase { name } => Finished::Managed(library.create(&name).map(Box::new)),
+            Command::OpenCase {
+                case_id,
+                preview_id,
+            } => Finished::Managed(library.open(&case_id, &preview_id).map(Box::new)),
+            _ => unreachable!(),
+        })
     }
 
     pub(super) fn start_open(&mut self, request: &str) -> Result<(), Diagnostic> {
@@ -244,8 +275,13 @@ impl Workbench {
         // No edits or project switches while the frozen copy is being written.
         let mut app = Box::new(p.app.clone());
         let copy = p.copy.clone();
+        let mut managed = p.managed.clone().map(Box::new);
         self.start(Phase::Saving, request, move || {
-            Finished::Saved(copy.save(&mut app).map(|_| app))
+            let result = match &mut managed {
+                Some(case) => case.save(&mut app, &copy),
+                None => copy.save(&mut app).map(|_| ()),
+            };
+            Finished::Saved(result.map(|_| (app, managed)))
         })
     }
 
@@ -333,6 +369,35 @@ impl Workbench {
         Ok(Outcome::Accepted)
     }
 
+    fn install(
+        &mut self,
+        app: AppState,
+        copy: SampleCopy,
+        managed: Option<Managed>,
+        reviewing_saved: bool,
+    ) {
+        self.session = EditSession::default();
+        if reviewing_saved {
+            // Edits and confirmation cannot release this pause.
+            self.session.pause();
+        }
+        self.entries = None;
+        self.result = None;
+        self.editing = Editing::default();
+        self.session_id = token();
+        self.project = Some(Project {
+            app,
+            copy,
+            managed,
+            reviewing_saved,
+            binding: None,
+            candidate: None,
+            package_error: None,
+            history_id: token(),
+            save_id: token(),
+        });
+    }
+
     /// The native host calls this even when the page has gone away. Never
     /// join an unfinished thread or free its slot merely because it was cancelled.
     pub fn poll(&mut self) -> Option<Reply> {
@@ -365,28 +430,36 @@ impl Workbench {
                 }
             }
             Err(_) => Err(worker_error()),
-            Ok(Finished::Open(_) | Finished::Package(_)) if !consent => Ok(Outcome::Cancelled),
+            Ok(
+                Finished::Open(_)
+                | Finished::Package(_)
+                | Finished::Managed(_)
+                | Finished::Listed(_),
+            ) if !consent => Ok(Outcome::Cancelled),
+            Ok(Finished::Listed(entries)) => {
+                self.entries = None;
+                entries.map(|items| {
+                    self.entries = Some(items);
+                    Outcome::Accepted
+                })
+            }
+            Ok(Finished::Managed(prepared)) => prepared.and_then(|mut prepared| {
+                let reviewing = prepared.activate()?;
+                self.install(
+                    *prepared.app,
+                    prepared.copy,
+                    Some(prepared.managed),
+                    reviewing,
+                );
+                full = true;
+                Ok(Outcome::Accepted)
+            }),
             Ok(Finished::Open(opened)) => opened.map(|Opened { copy, app, staged }| {
-                let reviewing_saved = staged.is_some();
-                self.session = EditSession::default();
+                let reviewing = staged.is_some();
                 if let Some(staged) = staged {
-                    // Confirmation and specification edits may both call applied().
-                    // A pause survives either path until an explicit resume.
-                    self.session.pause();
                     staged.keep();
                 }
-                self.editing = Editing::default();
-                self.session_id = token();
-                self.project = Some(Project {
-                    app: *app,
-                    copy,
-                    reviewing_saved,
-                    binding: None,
-                    candidate: None,
-                    package_error: None,
-                    history_id: token(),
-                    save_id: token(),
-                });
+                self.install(*app, copy, None, reviewing);
                 full = true;
                 Outcome::Accepted
             }),
@@ -403,9 +476,10 @@ impl Workbench {
                     .and_then(|p| self.finish_package(phase == Phase::Confirming, *p))
                     .map(|_| Outcome::Accepted)
             }
-            Ok(Finished::Saved(saved)) => saved.map(|app| {
+            Ok(Finished::Saved(saved)) => saved.map(|(app, managed)| {
                 let p = self.project.as_mut().expect("save in progress");
                 p.app = *app;
+                p.managed = managed.map(|m| *m);
                 p.changed();
                 self.editing = Editing::default();
                 self.after_save();

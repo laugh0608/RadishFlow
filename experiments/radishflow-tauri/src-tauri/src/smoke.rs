@@ -62,7 +62,7 @@ impl Cancellation {
                         Change::Result(r) => self.result = r.as_ref().map(|r| r.result_id.clone()),
                         Change::Package(p) => self.bound = p.bound.is_some(),
                         Change::Close(c) => self.closing = c.is_some(),
-                        Change::Issue(_) | Change::Drafts(_) => {}
+                        Change::Issue(_) | Change::Drafts(_) | Change::Library(_) => {}
                     }
                 }
             }

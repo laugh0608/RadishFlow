@@ -5,6 +5,7 @@ import brand from './brand.svg'
 import type { Frame } from './protocol'
 import { phaseLabel, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { workbenchStatus } from './workbenchStatus'
+import { baseline } from './caseReview'
 
 type Props = LookupProps & {
   frame: Frame
@@ -75,38 +76,57 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
 }
 
 function Project({ frame, menu, toggle, open, pending }: Props) {
-  const { graph, controls: c } = frame.snapshot
-  const saved = c.dirty ? '有未保存修改' : c.savedSha256 ? '已保存' : '样例副本'
+  const { graph, controls: c, library } = frame.snapshot
+  const active = library?.active
+  const saved = c.dirty ? '有未保存修改' : active || c.savedSha256 ? '已保存' : '样例副本'
+  const title = active?.name ?? '四组分闪蒸'
   const { saveId } = c
+  function dismiss() {
+    document.getElementById('project')?.focus({ preventScroll: true })
+    toggle()
+  }
   return <div className="float bar brand">
     <button aria-label="工程浏览器" disabled={!graph} className="logo" onClick={() => open('tree')}>
       <img src={brand} alt="" /></button>
     <span className="word">RadishFlow</span><i className="sep" />
     <button id="project" aria-expanded={menu === 'project'} onClick={() => toggle('project')}
-      title={'工程菜单 · ' + saved + (c.copyName ? ' · ' + c.copyName : '')}>
-      四组分闪蒸{c.dirty && <i className="dot warn" aria-label="有未保存修改" />}<Icon name="down" />
+      aria-label={active ? '工程菜单 · ' + title : undefined}
+      title={'工程菜单 · ' + saved + (active ? ' · ' + title : c.copyName ? ' · ' + c.copyName : '')}>
+      <span className="project-name" dir="auto">{title}</span>
+      {c.dirty && <i className="dot warn" aria-label="有未保存修改" />}<Icon name="down" />
     </button>
     {menu === 'project' && <div className="popover" role="group" aria-label="工程菜单">
-      <strong>{c.reviewingSaved ? '查阅中' : '样例副本'} · {saved}{graph && ' · 修订 ' + graph.revision}</strong>
-      {c.copyName && <small className="copy-name">保存至 {c.copyName}</small>}
+      {active ? <>
+        <strong dir="auto">{title}</strong>
+        <small>{c.reviewingSaved && '查阅中 · '}{saved}<br />上次保存 · {baseline(active)}</small>
+      </> : <>
+        <strong>{c.reviewingSaved ? '查阅中' : '样例副本'} · {saved}{graph && ' · 修订 ' + graph.revision}</strong>
+        {c.copyName && <small className="copy-name">保存至 {c.copyName}</small>}
+      </>}
       {c.pendingDrafts > 0 && <small>{c.pendingDrafts} 项草稿未应用，保存仅写入已应用的规格。</small>}
-      <button id="save" disabled={pending || !saveId || !c.dirty} onClick={() => {
-        toggle()
+      <button id="save" aria-keyshortcuts="Meta+S Control+S" disabled={pending || !saveId || !c.dirty} onClick={() => {
+        dismiss()
         if (saveId) send({ command: 'save_copy', payload: { saveId } })
-      }}><Icon name="save" />保存副本</button>
-      <button id="open-saved" disabled={pending || !c.canOpenSaved} onClick={() => {
-        toggle()
-        send({ command: 'open_saved_copy' })
-      }}><Icon name="folder" />打开已保存副本…</button>
-      <small>{c.canOpenSaved ? '选择 acyclic.rfproj.json，在独立副本中查阅。' :
-        '切换前请先处理草稿、保存修改并等待后台任务结束。'}</small>
+      }}><Icon name="save" />{active ? '保存案例' : '保存副本'}<kbd aria-hidden="true">⌘ S</kbd></button>
+      {!active && <>
+        <button id="open-saved" disabled={pending || !c.canOpenSaved} onClick={() => {
+          dismiss()
+          send({ command: 'open_saved_copy' })
+        }}><Icon name="folder" />打开已保存副本…</button>
+        <small>{c.canOpenSaved ? '选择 acyclic.rfproj.json，在独立副本中查阅。' :
+          '切换前请先处理草稿、保存修改并等待后台任务结束。'}</small>
+      </>}
+      {library && <button id="close-case" disabled={pending || !c.canEdit} onClick={() => {
+        dismiss()
+        send({ command: 'close_case' })
+      }}><Icon name="x" />关闭案例</button>}
     </div>}
   </div>
 }
 
 export function WorkbenchBars(props: Props) {
   const { menu, toggle, frame, pending, open, table, tray, pan, setPan, toggleTable, plain, setPlain } = props
-  const { graph, controls: { historyId } } = frame.snapshot
+  const { graph, controls: { historyId, dirty }, library } = frame.snapshot
   const display = <div className="popover" role="group" aria-label="显示设置">
     <button aria-pressed={!plain} onClick={() => setPlain(!plain)}>
       <Icon name="grid" />点阵网格{!plain && <Icon name="check" />}</button>
@@ -116,8 +136,10 @@ export function WorkbenchBars(props: Props) {
   return <>
     <header className="rail top">
       <Project {...props} />
-      {graph && <div className="ministatus">主流程图 <span>/</span> {graph.units.length} 个单元 · {graph.streams.length} 股物流
-        <span>/</span> PR76 合成样例</div>}
+      {graph && <div className="ministatus">{library?.active
+        ? <>{dirty ? '有未保存修改' : '已保存'} <span>/</span> 上次保存 · {baseline(library.active)}</>
+        : <>主流程图 <span>/</span> {graph.units.length} 个单元 · {graph.streams.length} 股物流
+          <span>/</span> PR76 合成样例</>}</div>}
       <div className="float bar tools" role="group" aria-label="画布工具">
         <button className="bare" aria-label="选择与编辑" aria-pressed={!pan} title="选择与编辑 · V" onClick={() => setPan(false)}>
           <Icon name="pointer" /></button>

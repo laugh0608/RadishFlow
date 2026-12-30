@@ -72,16 +72,12 @@ fn workbench_command(host: State<'_, Host>, request: Request) -> Result<(), &'st
     host.send(Message::Request(request, host.tracing.then(Instant::now)))
 }
 
-pub fn choose_saved(window: &WebviewWindow, startup: &Path, ticket: Picker) {
+pub fn choose_saved(window: &WebviewWindow, base: &Path, ticket: Picker) {
     let tx = window.state::<Host>().tx.clone();
     let finish = move |selection| {
         if tx.send(Message::SavedPicked(ticket, selection)).is_err() {
             eprintln!("project selection returned after shutdown");
         }
-    };
-    let Some(base) = startup.parent() else {
-        finish(Err("无法定位应用的副本目录。"));
-        return;
     };
     window
         .dialog()
@@ -214,12 +210,11 @@ pub fn run() {
             workbench_command
         ])
         .setup(move |app| {
-            let base = if smoke {
-                None
+            let session = if smoke {
+                session::Session::smoke()?
             } else {
-                Some(app.path().app_local_data_dir()?)
+                session::Session::library(app.path().app_local_data_dir()?)?
             };
-            let copy = sample::prepare(base)?;
             let window =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("RadishFlow · 四组分闪蒸")
@@ -258,7 +253,7 @@ pub fn run() {
             let window = window.build()?;
             std::thread::Builder::new()
                 .name("pr76-workbench".into())
-                .spawn(move || session::run(window, rx, copy, trace))?;
+                .spawn(move || session::run(window, rx, session, trace))?;
             Ok(())
         })
         .on_window_event(|window, event| {

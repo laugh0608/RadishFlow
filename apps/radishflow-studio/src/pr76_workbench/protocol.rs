@@ -27,6 +27,15 @@ pub struct Request {
 pub enum Command {
     AttachWorkbench,
     GetSnapshot,
+    ListCases,
+    CreateCase {
+        name: String,
+    },
+    OpenCase {
+        case_id: String,
+        preview_id: String,
+    },
+    CloseCase,
     OpenSampleCopy,
     OpenSavedCopy,
     SelectPackage,
@@ -120,6 +129,7 @@ pub enum Change {
     Result(Option<AcceptedResult>),
     Issue(Option<Diagnostic>),
     Close(Option<CloseView>),
+    Library(Option<LibraryView>),
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -132,6 +142,48 @@ pub struct Snapshot {
     pub result: Option<AcceptedResult>,
     pub issue: Option<Diagnostic>,
     pub close: Option<CloseView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub library: Option<LibraryView>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryView {
+    pub software_version: String,
+    pub entries: Vec<CaseEntry>,
+    pub active: Option<CaseEntry>,
+    pub loaded: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseEntry {
+    pub case_id: String,
+    pub name: String,
+    pub software_version: Option<String>,
+    pub last_saved_with_version: Option<String>,
+    pub saved_at_ms: Option<u64>,
+    pub generation: u64,
+    pub differs_from_v0: bool,
+    pub preview_id: Option<String>,
+    pub checks: Vec<CaseCheck>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CaseCheck {
+    pub label: String,
+    pub status: CheckStatus,
+    pub detail: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckStatus {
+    Ok,
+    Notice,
+    Blocked,
+    Unknown,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -207,6 +259,7 @@ pub struct Controls {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CloseView {
+    pub return_to_library: bool,
     pub close_id: String,
     pub waiting: bool,
     pub can_save: bool,
@@ -235,6 +288,9 @@ impl Snapshot {
         }
         if self.close != old.close {
             changes.push(Change::Close(self.close.clone()));
+        }
+        if self.library != old.library {
+            changes.push(Change::Library(self.library.clone()));
         }
         changes
     }

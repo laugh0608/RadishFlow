@@ -7,6 +7,8 @@ use radishflow_studio::{
     pr76_workbench::{Command, Diagnostic, Outcome, PROTOCOL_VERSION, Reply, Request, Workbench},
 };
 use std::{
+    fs, io,
+    path::PathBuf,
     sync::{
         atomic::Ordering,
         mpsc::{Receiver, RecvTimeoutError},
@@ -58,18 +60,52 @@ fn attach(workbench: &mut Workbench) -> Reply {
     })
 }
 
+// Keep the temporary lease alive through worker drain. The normal session
+// instead holds the application root, also used by the legacy sample picker.
+pub struct Session {
+    workbench: Workbench,
+    root: PropertyPackageCacheRoot,
+}
+
+impl Session {
+    pub fn smoke() -> Result<Self, Box<dyn std::error::Error>> {
+        let root = crate::sample::prepare()?;
+        Ok(Self {
+            workbench: Workbench::new(root.path().to_owned()),
+            root,
+        })
+    }
+
+    pub fn library(base: PathBuf) -> io::Result<Self> {
+        if !base.is_absolute() {
+            return Err(io::Error::other("案例库需要本机应用目录。"));
+        }
+        fs::create_dir_all(&base)?;
+        if !base.symlink_metadata()?.is_dir() {
+            return Err(io::Error::other("无法使用该应用目录。"));
+        }
+        let base = base.canonicalize()?;
+        let software = concat!(env!("CARGO_PKG_VERSION"), "-dev");
+        let workbench = Workbench::with_library(base.clone(), software)
+            .map_err(|error| io::Error::other(error.message))?;
+        Ok(Self {
+            workbench,
+            root: PropertyPackageCacheRoot::persistent(base),
+        })
+    }
+}
+
 pub fn run(
     window: WebviewWindow,
     rx: Receiver<Message>,
-    copy: PropertyPackageCacheRoot,
+    session: Session,
     mut trace: Option<Trace>,
 ) {
     let host = window.state::<Host>();
-    let mut workbench = if host.smoke {
-        Workbench::new(copy.path().to_owned())
-    } else {
-        Workbench::with_saved_copies(copy.path().to_owned())
-    };
+    let Session {
+        mut workbench,
+        root,
+    } = session;
     let mut view = None;
     #[cfg(all(feature = "native-smoke", debug_assertions))]
     let mut probe = host.smoke.then(crate::smoke::Cancellation::default);
@@ -143,7 +179,7 @@ pub fn run(
         }
         if let Some(ticket) = workbench.take_picker() {
             if ticket.is_saved_copy() {
-                host::choose_saved(&window, copy.path(), ticket);
+                host::choose_saved(&window, root.path(), ticket);
             } else {
                 host::preview_bundled(&window, workbench.package_directory(), ticket);
             }
@@ -162,7 +198,7 @@ pub fn run(
     }
     let closed = workbench.is_closed();
     drop(workbench);
-    drop(copy);
+    drop(root);
     if let Some(trace) = trace
         && let Err(error) = trace.finish(&window, &host.page, closed)
     {
@@ -180,9 +216,44 @@ mod tests {
     use super::*;
     use crate::sample;
 
+    #[cfg(unix)]
+    #[test]
+    fn library_launches_without_creating_a_sample_and_keeps_old_copies_available() {
+        let temp = PropertyPackageCacheRoot::temporary("library-host").unwrap();
+        let base = temp.path().join("app");
+        let mut session = Session::library(base.clone()).unwrap();
+        let reply = attach(&mut session.workbench);
+        let Some(radishflow_studio::pr76_workbench::Update::Snapshot(snapshot)) = reply.data else {
+            panic!("no library snapshot");
+        };
+        assert!(snapshot.graph.is_none());
+        assert!(snapshot.controls.can_open_saved);
+        let library = snapshot.library.unwrap();
+        assert_eq!(
+            library.software_version,
+            concat!(env!("CARGO_PKG_VERSION"), "-dev")
+        );
+        assert!(library.active.is_none());
+        assert_eq!(session.root.path(), base.canonicalize().unwrap());
+        drop(session);
+        for item in fs::read_dir(&base).unwrap() {
+            assert!(
+                !item
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("sample-")
+            );
+        }
+        let redirected = temp.path().join("other");
+        std::os::unix::fs::symlink(base, &redirected).unwrap();
+        assert!(Session::library(redirected).is_err());
+        assert!(Session::library("relative".into()).is_err());
+    }
+
     #[test]
     fn old_view_cannot_act_after_a_reload() {
-        let copy = sample::prepare(None).unwrap();
+        let copy = sample::prepare().unwrap();
         let mut w = Workbench::new(copy.path().into());
         let first = attach(&mut w);
         assert!(w.disconnect(&first.view_id));
@@ -212,6 +283,16 @@ mod tests {
         });
         let request: Request = serde_json::from_value(saved.clone()).unwrap();
         assert!(matches!(request.action, Command::OpenSavedCopy));
+        for action in [
+            serde_json::json!({"command":"create_case","payload":{"name":"C"}}),
+            serde_json::json!({"command":"open_case","payload":{"caseId":"id","previewId":"review"}}),
+        ] {
+            let mut command = saved.clone();
+            command["action"] = action;
+            assert!(serde_json::from_value::<Request>(command.clone()).is_ok());
+            command["action"]["payload"]["path"] = serde_json::json!("other");
+            assert!(serde_json::from_value::<Request>(command).is_err());
+        }
         for field in ["path", "payload"] {
             let mut injected = saved.clone();
             injected["action"][field] = serde_json::json!({"path": "other"});

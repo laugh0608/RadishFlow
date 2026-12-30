@@ -55,6 +55,86 @@ function copySnapshot(sequence, requestId, phase = 'idle') {
   return reply
 }
 
+function librarySnapshot(sequence, requestId, loaded, entries = []) {
+  const reply = snapshot(sequence, requestId)
+  const value = reply.data.value
+  Object.assign(value.controls, { phase: 'idle', canOpenSaved: true })
+  value.library = { softwareVersion: 'dev', active: null, entries, loaded }
+  return reply
+}
+
+test('library attachment lists once, reports failure without looping and permits manual retry', async t => {
+  const { connection, calls } = await page(t, 'library-retry')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  replies.onmessage(librarySnapshot(1, '1', false))
+  assert.deepEqual(calls[1].request.action, { command: 'list_cases' })
+  const opening = librarySnapshot(2, '2', false)
+  opening.data.value.controls.phase = 'opening'
+  replies.onmessage(opening)
+  connection.send({ command: 'list_cases' })
+  replies.onmessage({ ...librarySnapshot(3, '2', false), outcome: 'rejected',
+    diagnostic: { code: 'test.read', message: '无法读取' } })
+  assert.match(connection.current().error, /无法读取/)
+  replies.onmessage(librarySnapshot(4, null, false))
+  assert.equal(calls.length, 2)
+  connection.send({ command: 'list_cases' })
+  assert.deepEqual(calls[2].request.action, { command: 'list_cases' })
+  replies.onmessage(librarySnapshot(5, '3', true))
+  assert.equal(calls.length, 3)
+  assert.equal(connection.current().error, undefined)
+  connection.send({ command: 'open_saved_copy' })
+  assert.deepEqual(calls[3].request.action, { command: 'open_saved_copy' })
+  replies.onmessage({ ...librarySnapshot(6, '4', true), outcome: 'cancelled' })
+  assert.equal(calls.length, 4)
+})
+
+test('case actions bind to the latest preview and closing re-enters the library with a fresh index', async t => {
+  const { connection, calls } = await page(t, 'library-identity')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  const caseId = 'case-1'
+  const entry = { caseId, name: 'C', previewId: 'a', checks: [{ status: 'ok' }] }
+  replies.onmessage(librarySnapshot(1, '1', true, [entry]))
+  const newEntry = { ...entry, previewId: 'b' }
+  const library = librarySnapshot(2, null, true, [newEntry, { ...entry, caseId: 'blocked', previewId: null }])
+  replies.onmessage({ ...library, data: { kind: 'changes', value: [
+    { kind: 'library', value: library.data.value.library },
+  ] } })
+  connection.send({ command: 'open_case', payload: { caseId, previewId: 'a' } })
+  connection.send({ command: 'open_case', payload: { caseId: 'blocked', previewId: 'b' } })
+  connection.send({ command: 'close_case' })
+  assert.equal(calls.length, 1)
+  const action = { command: 'open_case', payload: { caseId, previewId: 'b' } }
+  connection.send(action)
+  assert.deepEqual(calls[1].request.action, action)
+  const review = reviewSnapshot(3, '2')
+  review.data.value.library = { ...library.data.value.library, entries: [], loaded: false, active: newEntry }
+  replies.onmessage(review)
+  connection.send({ command: 'list_cases' })
+  connection.send({ command: 'create_case', payload: { name: 'C2' } })
+  assert.equal(calls.length, 2)
+  assert.equal(connection.current().frame.snapshot.library.active, newEntry)
+  connection.send({ command: 'close_case' })
+  assert.deepEqual(calls[2].request.action, { command: 'close_case' })
+  const close = { closeId: 'q', waiting: false, canSave: true, returnToLibrary: true }
+  replies.onmessage({ ...review, sequence: 4, requestId: '3',
+    data: { kind: 'changes', value: [{ kind: 'close', value: close }] } })
+  assert.deepEqual(connection.current().frame.snapshot.close, close)
+  connection.send({ command: 'resolve_close', payload: { closeId: 'q', choice: 'discard' } })
+  replies.onmessage({ ...librarySnapshot(5, '4', false), sessionId: '4' })
+  assert.deepEqual(calls[4].request.action, { command: 'list_cases' })
+  assert.equal(calls[4].request.sessionId, '4')
+  replies.onmessage({ ...librarySnapshot(6, '5', true, [newEntry]), sessionId: '4' })
+  const create = { command: 'create_case', payload: { name: 'C2' } }
+  connection.send(create)
+  assert.deepEqual(calls[5].request.action, create)
+  replies.onmessage({ ...librarySnapshot(7, '6', true, [newEntry]), sessionId: '4', outcome: 'rejected' })
+  assert.equal(calls.length, 6)
+})
+
 function reviewSnapshot(sequence, requestId) {
   const reply = copySnapshot(sequence, requestId)
   reply.sessionId = '3'
@@ -359,4 +439,24 @@ test('starting IME composition revokes queued Enter but keeps the latest real dr
     command: 'apply_draft', payload: { intent: 'dutyEnter', submissionId: 'apply-3' },
   })
   receipt('40', { enter: false })
+})
+
+test('returning from native close retries a cancelled initial listing exactly once', async t => {
+  const { connection, calls } = await page(t, 'library-close')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  replies.onmessage(librarySnapshot(1, '1', false))
+  const opening = librarySnapshot(2, '2', false)
+  opening.data.value.controls.phase = 'opening'
+  replies.onmessage(opening)
+  const cancelled = librarySnapshot(3, '2', false)
+  cancelled.data.value.close = { closeId: '9', canSave: false, waiting: false }
+  replies.onmessage({ ...cancelled, outcome: 'cancelled' })
+  assert.equal(calls.length, 2)
+  connection.send({ command: 'resolve_close', payload: { closeId: '9', choice: 'return' } })
+  replies.onmessage({ ...librarySnapshot(4, '3', false), outcome: 'cancelled' })
+  assert.deepEqual(calls[3].request.action, { command: 'list_cases' })
+  replies.onmessage(librarySnapshot(5, '4', true))
+  assert.equal(calls.length, 4)
 })

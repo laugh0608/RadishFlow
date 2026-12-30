@@ -45,13 +45,13 @@ cargo build --offline --locked
 
 ### 普通窗口
 
-获准后在本目录运行 `src-tauri/target/debug/radishflow-tauri`。每次启动在 `~/Library/Application Support/org.radishflow.workbench/sample-<时间戳>/` 创建合成副本。左下 PR76 →「选择内置物性包」，[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)后点「确认并计算」。取消保留原绑定。只写当前 `acyclic.rfproj.json`。关窗可返回、放弃或保存。旧副本保留。
+获准后运行 `src-tauri/target/debug/radishflow-tauri`。在[本机案例库](../../docs/topics/case-library.md#首版落盘与授权)新建四组分案例。左下 PR76 → 选择内置物性包 → [核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包) → 确认并计算。⌘S 更新工作副本，V0 不变。工程菜单关闭回库。重启后核对预检、打开、重新确认包并恢复计算。
 
 ### 工作台 03 悬浮布局
 
 按[03 精细稿](../../docs/architecture/designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html)还原全幅画布和三组顶部、三组底部控件。已做[离屏对照](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局)，并在 [macOS 普通 release 实窗](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局实窗验收)复验宽窄布局、画布操作、回图焦点、拼音输入和副本重开。
 
-- 左上工程菜单可查副本目录、修订和未保存状态，保存或打开副本。左下 PR76 和「检查」可选包、确认、查指纹、组分及进料。
+- 工程菜单显示保存状态和 V0 差异。旧副本另列目录、修订。左下 PR76 和「检查」可选包、确认、查指纹、组分及进料。
 - 顶部提供选择（V）、平移（H）、撤销、流股表（R）。样例禁用添加设备、连线、标注和重做。右上可刷新、暂停或恢复。主按钮按状态查看草稿、检查、定位、取消、恢复或查看结果。
 - 命令框（⌘K）可查对象，打开工程浏览器、物性包、流股表或帮助。建模助手仅作本地提示。显示设置与关键值菜单可切换点阵。F 切换专注，Esc 逐层关闭。编辑、组字和离开确认优先。
 - 核对内容区 980 × 650、1280 × 768、1536 × 960。初始不小于 1120 × 680 时展开 E-101。宽度不足 1120 时左右面板互斥。开表时两侧让位。浮条间可拖画布，切换面板或专注保留手动平移。
@@ -78,10 +78,10 @@ cargo build --offline --locked
 
 ### 打开已保存副本
 
-以下路径已通过[离屏回归](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/reopen.rs)和 [macOS 普通 release 实窗](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)。原生自检没有重开权限。
+旧件重开见[离屏回归](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/reopen.rs)和 [macOS 普通 release 实窗](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)。自检不重开。
 
-1. 确认初始样例的物性包，改 E-101 至 40 kW 并保存，记下左上工程菜单中的 `sample-<时间戳>`。退出，再启动。首页仍是新样例。
-2. 从工程菜单点「打开已保存副本…」，先取消并检查当前工程未变。再从刚记下的目录选 `acyclic.rfproj.json`。目录只含这个工程和原配的两个包文件，每个文件最多 1 MiB。缺包或包不匹配时，补齐原配文件后再选。未保存的修改、待应用草稿或后台任务会阻止切换。
+1. 使用已有的 40 kW 旧件 `~/Library/Application Support/org.radishflow.workbench/sample-<时间戳>/`。普通启动不再生成此目录。
+2. 从首页或旧件菜单点「打开已保存副本…」，先取消并检查当前工程未变。再从该目录选 `acyclic.rfproj.json`。目录只含这个工程和原配的两个包文件，每个文件最多 1 MiB。缺包或包不匹配时，补齐原配文件后再选。未保存的修改、待应用草稿或后台任务会阻止切换。
 3. 核对新目录、「查阅中」、40 kW、空撤销历史和无旧读数。按 PR76 → 选择内置物性包 →「确认物性包」。仍无计算结果。点「恢复自动计算」后核对 S-04、S-05 为 5.0713、4.9287 mol/s。
 4. 改为 35 kW 并保存，重开新保存件，按上一步重新选包、确认并显式恢复。核对两股流量为 4.8785、5.1215 mol/s，最早的 40 kW 目录三份文件字节未变。每次重开都创建并保留独立副本，页面刷新仅重连原会话。
 
@@ -95,7 +95,7 @@ cargo build --offline --locked
 
 ### 普通版验收
 
-记录构建、独立副本、操作及退出状态。见[内置选包实窗与复算](../../docs/devlogs/2026-12/workbench-03-package.md)。
+记录构建、操作与退出状态。见[案例库实窗](../../docs/devlogs/2026-12/workbench-03-library.md)。
 
 | 操作 | 应观察到的状态 |
 | --- | --- |
@@ -104,7 +104,7 @@ cargo build --offline --locked
 | 预览随附包 | 显示 `synthetic-quaternary-v17`、版本、指纹和四个组分的 ID 匹配，确认前不计算 |
 | 确认并计算，再重选并取消 | 35 kW，S-04 与 S-05 为 4.8785 和 5.1215 mol/s。重选取消后绑定、读数、修订与未保存状态保持 |
 | 有未保存修改时关窗，重复请求并返回 | 只出现一次确认，返回后仍可操作，未写入工程 |
-| 按 ⌘Q，返回，再从应用菜单退出并选保存 | 两次均先确认，保存后正常退出。复查工程副本中的包声明，清单、载荷及仓内原件不变 |
+| 按 ⌘Q，返回，再从应用菜单退出并选保存 | 两次均先确认，保存后正常退出。复查包声明，物性包、V0 与仓内原件不变 |
 
 ### 规格编辑
 
@@ -154,7 +154,7 @@ cargo build --manifest-path src-tauri/Cargo.toml --locked --offline
 
 ### 双端保存件复算
 
-从[同工程操作表](../../docs/architecture/studio-workbench-03-comparison.md#同工程操作表)的固定三文件开始，分别用 egui、Tauri 普通窗口和独立副本。每次保存成功后、下次改动前，把该端的 `acyclic.rfproj.json`、`full-manifest.json`、`full-payload.json` 及已有布局文件原样复制到各自根目录的以下子目录。
+从[同工程操作表](../../docs/architecture/studio-workbench-03-comparison.md#同工程操作表)的固定三文件开始，两端独立取样。每次保存后、下次编辑前，复制工程、包清单、载荷和已有布局到下列子目录。案例按 `working.sha256` 核对正文，取样时命名为 `acyclic.rfproj.json`，配原模板的双文件。
 
 | 目录 | 取样时机 |
 | --- | --- |

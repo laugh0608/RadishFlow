@@ -1,9 +1,8 @@
 use radishflow_studio::{PropertyPackageCacheRoot, pr76_edit_session::binding::Files};
 use std::{
-    fs::{self, OpenOptions},
+    fs::OpenOptions,
     io::Write,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use tauri_plugin_dialog::FilePath;
@@ -11,23 +10,9 @@ use tauri_plugin_dialog::FilePath;
 const MANIFEST: &str = "full-manifest.json";
 const PAYLOAD: &str = "full-payload.json";
 
-/// Keep the lease alive until the last Workbench worker has drained.
-pub fn prepare(
-    base: Option<PathBuf>,
-) -> Result<PropertyPackageCacheRoot, Box<dyn std::error::Error>> {
-    let root = match base {
-        Some(base) => {
-            fs::create_dir_all(&base)?;
-            let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
-            let path = base.join(format!("sample-{stamp}"));
-            let mut builder = fs::DirBuilder::new();
-            #[cfg(unix)]
-            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-            builder.create(&path)?;
-            PropertyPackageCacheRoot::persistent(path.canonicalize()?)
-        }
-        None => PropertyPackageCacheRoot::temporary("pr76-window")?,
-    };
+/// Only the native smoke test starts with an isolated three-file sample.
+pub fn prepare() -> Result<PropertyPackageCacheRoot, Box<dyn std::error::Error>> {
+    let root = PropertyPackageCacheRoot::temporary("pr76-window")?;
     macro_rules! stage {
         ($name:literal) => {{
             let data = include_bytes!(concat!(
@@ -107,7 +92,7 @@ mod tests {
 
     #[test]
     fn saved_project_picker_keeps_cancellation_distinct_from_invalid_paths() {
-        let root = prepare(None).unwrap();
+        let root = prepare().unwrap();
         let path = root.path().join("acyclic.rfproj.json");
         assert_eq!(saved_from_dialog(None), Ok(None));
         for file in [
@@ -134,7 +119,7 @@ mod tests {
 
     #[test]
     fn dialog_distinguishes_cancel_invalid_input_and_a_local_pair() {
-        let root = prepare(None).unwrap();
+        let root = prepare().unwrap();
         let dir = root.path();
         assert_eq!(package_selection(dir, None), Ok(None));
         assert!(package_selection(dir, Some(vec![])).is_err());
@@ -155,8 +140,8 @@ mod tests {
 
     #[test]
     fn bundled_pair_uses_the_requested_copy_even_after_reopening() {
-        let original = prepare(None).unwrap();
-        let reopened = prepare(None).unwrap();
+        let original = prepare().unwrap();
+        let reopened = prepare().unwrap();
         let first = bundled(original.path()).unwrap().unwrap();
         let other = bundled(reopened.path()).unwrap().unwrap();
         assert_ne!(first, other);
@@ -170,7 +155,7 @@ mod tests {
 
     #[test]
     fn only_the_two_files_of_this_copy_are_accepted() {
-        let root = prepare(None).unwrap();
+        let root = prepare().unwrap();
         let dir = root.path();
         let payload = dir.join(PAYLOAD);
         let manifest = dir.join(MANIFEST);

@@ -41,7 +41,19 @@ impl Client {
         Self::attach(root, w)
     }
 
-    fn attach(root: PropertyPackageCacheRoot, mut w: Workbench) -> Self {
+    fn attach(root: PropertyPackageCacheRoot, w: Workbench) -> Self {
+        let mut c = Self::connected(root, w);
+        assert!(c.view.controls.can_open);
+        c.ok(OpenSampleCopy);
+        assert_eq!(c.view.controls.phase, Phase::Opening);
+        c.finish(Outcome::Accepted);
+        assert_eq!(c.view.controls.mode, RunMode::Review);
+        assert!(c.view.graph.as_ref().unwrap().property_package_id.is_none());
+        assert!(c.view.result.is_none());
+        c
+    }
+
+    fn connected(root: PropertyPackageCacheRoot, mut w: Workbench) -> Self {
         let r = w.dispatch(Request {
             protocol_version: 1,
             request_id: "1".into(),
@@ -52,7 +64,7 @@ impl Client {
         let Some(Update::Snapshot(view)) = r.data else {
             panic!("{r:?}")
         };
-        let mut c = Self {
+        Self {
             w,
             root,
             view: *view,
@@ -60,15 +72,7 @@ impl Client {
             page: r.view_id,
             counter: 1,
             sequence: r.sequence,
-        };
-        assert!(c.view.controls.can_open);
-        c.ok(OpenSampleCopy);
-        assert_eq!(c.view.controls.phase, Phase::Opening);
-        c.finish(Outcome::Accepted);
-        assert_eq!(c.view.controls.mode, RunMode::Review);
-        assert!(c.view.graph.as_ref().unwrap().property_package_id.is_none());
-        assert!(c.view.result.is_none());
-        c
+        }
     }
 
     fn request(&mut self, action: Command) -> Request {
@@ -103,6 +107,7 @@ impl Client {
                         Change::Controls(x) => self.view.controls = x,
                         Change::Result(x) => self.view.result = x,
                         Change::Issue(x) => self.view.issue = x,
+                        Change::Library(x) => self.view.library = x,
                         Change::Close(x) => self.view.close = x,
                     }
                 }
@@ -378,3 +383,5 @@ mod cancelled;
 mod guards;
 mod lifetime;
 mod reopen;
+
+mod library;

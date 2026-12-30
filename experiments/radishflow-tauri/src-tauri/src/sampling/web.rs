@@ -29,6 +29,10 @@ const EVENTS: &[&str] = &[
 const ACTIONS: &[&str] = &[
     "attach_workbench",
     "get_snapshot",
+    "list_cases",
+    "create_case",
+    "open_case",
+    "close_case",
     "open_sample_copy",
     "open_saved_copy",
     "select_package",

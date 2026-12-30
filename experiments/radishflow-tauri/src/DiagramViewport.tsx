@@ -17,7 +17,8 @@ type Props = {
 }
 type Drag = { id: number, x: number, y: number, moved: boolean, blank: boolean }
 
-function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolean) {
+function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolean,
+  focusRequest: Navigation['focus']) {
   const [layout, setLayout] = useState(() => {
     const surface = { left: 0, top: 0, width: innerWidth, height: innerHeight }
     return { surface, area: visibleArea(surface, []) }
@@ -61,7 +62,9 @@ function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolea
     resize.observe(el)
     watchPanels()
     return () => { resize.disconnect(); position.disconnect(); mounts.disconnect() }
-  }, [expanded, svg])
+  // Table navigation can focus a stream before the asynchronous panel
+  // observer has committed the new fit. Remeasure in the same layout pass.
+  }, [expanded, svg, focusRequest])
   return layout
 }
 
@@ -70,7 +73,7 @@ function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolea
 export function DiagramViewport({ children, expanded, active, focusRequest, panMode, onFocusMode, quick, clear }: Props) {
   const svg = useRef<SVGSVGElement>(null)
   const actions = useRef<HTMLDivElement>(null)
-  const { surface, area } = useDrawingArea(svg, expanded)
+  const { surface, area } = useDrawingArea(svg, expanded, focusRequest)
   const [manual, setManual] = useState<Camera | null>(null)
   const view = manual ?? fitTo(area)
   const drag = useRef<Drag | null>(null)

@@ -290,8 +290,8 @@ fn cancellation_keeps_only_the_diagnostic_link_until_reaped() {
 #[cfg(unix)]
 fn saved_picker_trace_records_the_action_without_the_selected_path() {
     let base = PropertyPackageCacheRoot::temporary("trace-picker").unwrap();
-    let copy = crate::sample::prepare(Some(base.path().to_owned())).unwrap();
-    let mut workbench = Workbench::with_saved_copies(copy.path().to_owned());
+    let mut workbench =
+        Workbench::with_library(base.path().canonicalize().unwrap(), "0.1.0-dev").unwrap();
     let first = workbench.dispatch(request("1", "", "", Command::AttachWorkbench));
     let open = request(
         "2",
@@ -313,6 +313,43 @@ fn saved_picker_trace_records_the_action_without_the_selected_path() {
     assert!(!out.contains("sample-785") && !out.contains("acyclic.rfproj.json"));
     let raw = r#"{"page":"7","rows":[{"us":1,"event":"invoke","action":"open_saved_copy"}],"pending":0,"dropped":0}"#;
     assert!(WebTrace::parse(raw, 7).is_some());
+}
+
+#[test]
+fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
+    let temp = PropertyPackageCacheRoot::temporary("library-trace").unwrap();
+    let path = temp.path().join("trace");
+    let mut trace = Trace::open(&path).unwrap();
+    for (command, label) in [
+        (Command::ListCases, "list_cases"),
+        (
+            Command::CreateCase {
+                name: "私人案例".into(),
+            },
+            "create_case",
+        ),
+        (
+            Command::OpenCase {
+                case_id: "private-id".into(),
+                preview_id: "private-review".into(),
+            },
+            "open_case",
+        ),
+        (Command::CloseCase, "close_case"),
+    ] {
+        let req = request("2", "1", "3", command);
+        trace.received(&Message::Request(req, Some(Instant::now())));
+        assert!(matches!(trace.rows.last(), Some(Row::Request { action, .. }) if *action == label));
+        let mut web = json!({"page":"1","rows":[{"us":1,"event":"invoke","action":label}],"pending":0,"dropped":0});
+        assert!(WebTrace::parse(&web.to_string(), 1).is_some());
+        web["rows"][0]["caseId"] = json!("private-id");
+        assert!(WebTrace::parse(&web.to_string(), 1).is_none());
+    }
+    trace.write(false, 0, None).unwrap();
+    let output = fs::read_to_string(path).unwrap();
+    for secret in ["私人案例", "private-id", "private-review"] {
+        assert!(!output.contains(secret));
+    }
 }
 
 #[test]

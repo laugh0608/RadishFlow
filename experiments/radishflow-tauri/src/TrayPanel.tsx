@@ -36,7 +36,8 @@ export function TrayPanel(props: Props) {
         <section>
           <h3>四组分闪蒸</h3>
           <p>在左下角 PR76 选择内置合成包，核对进料引用的四个组分后确认。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>
-          <p>在左上角工程菜单保存或打开副本。查阅已保存副本时，确认物性包后再恢复自动计算。</p>
+          <p>{snapshot.library?.active ? '在左上角工程菜单保存工作副本或关闭案例回到本机案例库。保存时保留 V0。'
+            : '在左上角工程菜单保存或打开副本。'}查阅已保存副本时，确认物性包后再恢复自动计算。</p>
           <h3>快捷键</h3>
           <dl>
             <dt>选择 / 平移</dt><dd>V / H</dd>
@@ -46,6 +47,7 @@ export function TrayPanel(props: Props) {
             <dt>工程浏览器 / 流股表</dt><dd>B / R</dd>
             <dt>查找对象或命令</dt><dd>⌘ K</dd>
             <dt>撤销已应用的修改</dt><dd>⌘ Z</dd>
+            <dt>保存已应用的修改</dt><dd>⌘ S</dd>
             <dt>关闭当前层</dt><dd>Esc</dd>
           </dl>
         </section>

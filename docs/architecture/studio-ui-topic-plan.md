@@ -151,7 +151,7 @@ flowchart TD
 2. 工作台 03 [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。
 3. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
-**[本机案例库](../topics/case-library.md)。** 03 [内置选包与组分](../devlogs/2026-12/workbench-03-package.md)已验。后续首页管理案例与复刻，工作台保存副本和另存版本，打开前检查兼容性。
+**[本机案例库](../topics/case-library.md)。** 03 已验内置选包与[列表、V0、预检、保存重开](../devlogs/2026-12/workbench-03-library.md)。待做另存版本与复刻。
 
 ## 设计与实现状态分开管理
 

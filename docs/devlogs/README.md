@@ -24,4 +24,5 @@
 - [W40–W41 · U2 / I5 原生输入与草稿验收原文](2026-10/2026-W40-W41-u2-i5-evidence.md)
 - [截至 W51 · 架构图复核链接与节点验收摘录](2026-12/architecture-map-review-through-W51.md)
 - [W53 · 工作台 03 跨面板键盘与焦点验收](2026-12/workbench-03-keys.md)
+- [W53 · 工作台 03 本机案例库首版](2026-12/workbench-03-library.md)
 - [W53 · 工作台 03 内置物性包与组分验收](2026-12/workbench-03-package.md)

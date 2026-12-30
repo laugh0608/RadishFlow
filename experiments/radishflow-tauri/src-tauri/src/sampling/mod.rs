@@ -122,6 +122,10 @@ fn id(token: &str) -> Option<u64> {
 fn action(command: &Command) -> &'static str {
     match command {
         Command::AttachWorkbench => "attach_workbench",
+        Command::ListCases => "list_cases",
+        Command::CreateCase { .. } => "create_case",
+        Command::OpenCase { .. } => "open_case",
+        Command::CloseCase => "close_case",
         Command::OpenSampleCopy => "open_sample_copy",
         Command::OpenSavedCopy => "open_saved_copy",
         Command::SelectPackage => "select_package",

@@ -2,6 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
 import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
 import { startTrace } from './sampling.ts'
+import { openable } from './caseReview.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type Typing = { field: FieldKey, text: string, enter?: boolean }
@@ -19,6 +20,7 @@ let serial = 1
 let awaiting: Request | null = null
 let recovery: Frame | null = null
 let openOnArrival = true
+let requestedList = false
 let deadline: number | undefined
 let trace: ReturnType<typeof startTrace>
 
@@ -71,6 +73,14 @@ function dispatch(frame: Frame, action: Command, typing?: Typing, input?: number
 export function send(action: Command) {
   const { frame } = status
   if (!frame || awaiting) return
+  const { graph, controls, library, close } = frame.snapshot
+  if (action.command === 'close_case' && (!library || !graph || close)) return
+  if (action.command === 'list_cases' || action.command === 'create_case' || action.command === 'open_case') {
+    if (graph || !library || close || controls.phase !== 'idle') return
+    if (action.command === 'open_case' && (!library.loaded || !library.entries.some(entry =>
+      entry.caseId === action.payload.caseId && entry.previewId === action.payload.previewId && openable(entry)))) return
+    if (action.command === 'list_cases') requestedList = true
+  }
   if (action.command === 'open_saved_copy' && !frame.snapshot.controls.canOpenSaved) return
   if (action.command === 'cancel_run' && action.payload.runId !== frame.snapshot.controls.runId) return
   const input = action.command === 'undo' || action.command === 'cancel_run' || action.command === 'resume_auto'
@@ -184,7 +194,16 @@ function incoming(reply: Reply) {
   publish({ frame, pending: !!awaiting, error, typing })
   const first = openOnArrival
   openOnArrival = false
-  if (first && frame.snapshot.controls.canOpen && !frame.snapshot.graph && !error) {
+  const { library, graph, controls, close } = frame.snapshot
+  // Re-arm only after leaving the library or receiving its completed index.
+  // An empty index still being loaded, including after a failure, must not loop.
+  if (graph || close || (library?.loaded && controls.phase === 'idle')) requestedList = false
+  if (graph || close || error) return
+  if (library) {
+    if (!library.loaded && !requestedList && controls.phase === 'idle' && reply.outcome !== 'rejected') {
+      send({ command: 'list_cases' })
+    }
+  } else if (first && controls.canOpen) {
     send({ command: 'open_sample_copy' })
   }
 }

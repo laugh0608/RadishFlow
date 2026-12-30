@@ -1,0 +1,236 @@
+//! Schema 1 describes one immutable template snapshot and a mutable head.
+//! Paths are derived from checked IDs and digests, never parsed from JSON.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Record {
+    kind: String,
+    schema_version: u32,
+    pub(super) case_id: String,
+    pub(super) name: String,
+    created_at_ms: u64,
+    software_version: Option<String>,
+    v0: Snapshot,
+    pub(super) working: Working,
+    requirements: compatibility::Requirements,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Snapshot {
+    snapshot_id: String,
+    number: u32,
+    sha256: String,
+    written_with_version: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Working {
+    base_snapshot_id: String,
+    generation: u64,
+    saved_at_ms: u64,
+    last_saved_with_version: Option<String>,
+    pub(super) sha256: String,
+}
+
+fn now() -> Result<Duration, Diagnostic> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| failure())
+}
+
+pub(super) fn new_id() -> Result<String, Diagnostic> {
+    let source = format!("{}-{}-{}", now()?.as_nanos(), std::process::id(), token());
+    Ok(sha256_hex(source.as_bytes())[..32].into())
+}
+
+pub(super) fn valid_id(id: &str) -> bool {
+    id.len() == 32 && hex(id)
+}
+
+fn hex(s: &str) -> bool {
+    s.bytes()
+        .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+pub(super) fn version_ok(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 80
+        && s.bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b".-+_".contains(&c))
+}
+
+const KIND: &str = "radishflow.local-case";
+const MAX_MS: u64 = 8_640_000_000_000_000;
+
+impl Record {
+    pub(super) fn new(name: &str, software: &str) -> Result<Self, Diagnostic> {
+        let snapshot_id = new_id()?;
+        let created_at_ms = now()?.as_millis() as u64;
+        Ok(Self {
+            kind: KIND.into(),
+            schema_version: 1,
+            case_id: new_id()?,
+            name: name.into(),
+            created_at_ms,
+            software_version: Some(software.into()),
+            v0: Snapshot {
+                number: 0,
+                snapshot_id: snapshot_id.clone(),
+                sha256: PROJECT_SHA256.into(),
+                written_with_version: Some(software.into()),
+            },
+            working: Working {
+                base_snapshot_id: snapshot_id,
+                generation: 0,
+                saved_at_ms: created_at_ms,
+                last_saved_with_version: Some(software.into()),
+                sha256: PROJECT_SHA256.into(),
+            },
+            requirements: compatibility::requirements(),
+        })
+    }
+
+    pub(super) fn decode(raw: &[u8], id: &str) -> Result<Self, Diagnostic> {
+        rf_store::strict_json::validate(raw).map_err(|_| invalid())?;
+        let r: Self = serde_json::from_slice(raw).map_err(|_| invalid())?;
+        let w = &r.working;
+        if r.kind != KIND
+            || r.schema_version != 1
+            || r.case_id != id
+            || !valid_name(&r.name)
+            || !valid_id(&r.v0.snapshot_id)
+            || r.v0.snapshot_id == id
+            || r.v0.number != 0
+            || r.v0.sha256 != PROJECT_SHA256
+            || w.base_snapshot_id != r.v0.snapshot_id
+            || !hex(&w.sha256)
+            || w.sha256.len() != 64
+            || w.generation == 0 && (w.sha256 != PROJECT_SHA256 || w.saved_at_ms != r.created_at_ms)
+            || w.generation > 9_007_199_254_740_991
+            || w.saved_at_ms > MAX_MS
+            || r.created_at_ms > MAX_MS
+            || [
+                &r.software_version,
+                &r.v0.written_with_version,
+                &w.last_saved_with_version,
+            ]
+            .into_iter()
+            .any(|v| v.as_deref().is_some_and(|s| !version_ok(s)))
+        {
+            return Err(invalid());
+        }
+        Ok(r)
+    }
+
+    pub(super) fn encode(&self) -> Result<Vec<u8>, Diagnostic> {
+        let raw = serde_json::to_vec_pretty(self).map_err(|_| invalid())?;
+        Self::decode(&raw, &self.case_id)?;
+        Ok(raw)
+    }
+
+    pub(super) fn target(&self, dir: &Path) -> PathBuf {
+        if self.working.sha256 == PROJECT_SHA256 {
+            dir.join(V0)
+        } else {
+            dir.join(format!("work-{}.rfproj.json", self.working.sha256))
+        }
+    }
+
+    pub(super) fn advance(&mut self, digest: String, software: &str) -> Result<(), Diagnostic> {
+        self.working.generation += 1;
+        self.working.last_saved_with_version = Some(software.into());
+        self.working.saved_at_ms = now()?.as_millis() as u64;
+        self.working.sha256 = digest;
+        Ok(())
+    }
+
+    pub(super) fn entry(&self, bytes: &[u8], software: &str, preview: String) -> CaseEntry {
+        let checks = compatibility::check(
+            bytes,
+            &self.requirements,
+            self.software_version.as_deref(),
+            self.working.last_saved_with_version.as_deref(),
+            software,
+        );
+        let allowed = checks
+            .iter()
+            .all(|c| matches!(c.status, CheckStatus::Ok | CheckStatus::Notice));
+        CaseEntry {
+            case_id: self.case_id.clone(),
+            name: self.name.clone(),
+            software_version: self.software_version.clone(),
+            last_saved_with_version: self.working.last_saved_with_version.clone(),
+            saved_at_ms: Some(self.working.saved_at_ms),
+            generation: self.working.generation,
+            differs_from_v0: differs(bytes),
+            preview_id: allowed.then_some(preview),
+            checks,
+        }
+    }
+}
+
+// Revision and the edit timestamp alone do not constitute input changes.
+fn differs(bytes: &[u8]) -> bool {
+    fn input(bytes: &[u8]) -> Option<serde_json::Value> {
+        let mut value = serde_json::from_slice::<serde_json::Value>(bytes).ok()?;
+        let doc = value.get_mut("document")?.as_object_mut()?;
+        doc.remove("revision");
+        doc.get_mut("metadata")?
+            .as_object_mut()?
+            .remove("updatedAt");
+        Some(value)
+    }
+    input(bytes) != input(saved::INITIAL)
+}
+
+impl CaseEntry {
+    pub(super) fn bundle_check(&mut self, bundled: bool) {
+        if !bundled {
+            self.preview_id = None;
+        }
+        self.checks.push(CaseCheck {
+            label: "内置资源".into(),
+            status: if bundled {
+                CheckStatus::Ok
+            } else {
+                CheckStatus::Blocked
+            },
+            detail: if bundled {
+                "本机四组分合成包可用"
+            } else {
+                "无法核验内置合成包，请检查本机资源后刷新"
+            }
+            .into(),
+        });
+    }
+
+    pub(super) fn unreadable(id: String, error: Diagnostic) -> Self {
+        Self {
+            name: format!("无法读取的案例 · {}", &id[..8]),
+            case_id: id,
+            software_version: None,
+            last_saved_with_version: None,
+            saved_at_ms: None,
+            generation: 0,
+            differs_from_v0: false,
+            preview_id: None,
+            checks: vec![
+                CaseCheck {
+                    label: "案例完整性".into(),
+                    status: CheckStatus::Blocked,
+                    detail: error.message,
+                },
+                CaseCheck {
+                    label: "工程与依赖".into(),
+                    status: CheckStatus::Unknown,
+                    detail: "未核查，请恢复可信副本后刷新".into(),
+                },
+            ],
+        }
+    }
+}

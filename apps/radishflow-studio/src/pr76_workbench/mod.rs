@@ -25,7 +25,10 @@ use crate::{
     },
 };
 use editing::Editing;
-use files::{SampleCopy, SavedCopies};
+use files::{
+    SampleCopy, SavedCopies,
+    library::{Library, Managed},
+};
 use lifecycle::Departure;
 use rf_ui::{AppState, ProjectDepartureCheckpoint};
 use std::{
@@ -55,6 +58,7 @@ fn busy() -> Diagnostic {
 struct Project {
     app: AppState,
     copy: SampleCopy,
+    managed: Option<Managed>,
     reviewing_saved: bool,
     binding: Option<Binding>,
     candidate: Option<Candidate>,
@@ -82,6 +86,8 @@ pub struct Workbench {
     root: PathBuf,
     saved_copies: Option<SavedCopies>,
     project: Option<Project>,
+    library: Option<Library>,
+    entries: Option<Vec<CaseEntry>>,
     session: EditSession,
     editing: Editing,
     session_id: String,
@@ -104,6 +110,8 @@ impl Workbench {
             root: sample_directory,
             saved_copies: None,
             project: None,
+            library: None,
+            entries: None,
             session: EditSession::default(),
             editing: Editing::default(),
             session_id: token(),
@@ -125,6 +133,15 @@ impl Workbench {
         let mut workbench = Self::new(sample_directory);
         workbench.saved_copies = SavedCopies::grant(&workbench.root);
         workbench
+    }
+
+    /// Grant a canonical application data directory. The library and legacy
+    /// sample grants are disjoint. No IPC command can choose the directory.
+    pub fn with_library(base: PathBuf, software: &str) -> Result<Self, Diagnostic> {
+        let mut w = Self::new(base.clone());
+        w.saved_copies = Some(SavedCopies::from_base(base.clone()).ok_or_else(files::denied)?);
+        w.library = Some(Library::grant(&base, software)?);
+        Ok(w)
     }
 
     pub fn package_directory(&self) -> &std::path::Path {
@@ -211,15 +228,26 @@ impl Workbench {
                 return self.resolve_close(&close_id, choice, request);
             }
             _ if self.close.is_some() => return Err(busy()),
+            ListCases | CreateCase { .. } | OpenCase { .. } => {
+                if self.project.is_some() || !self.can_open() {
+                    return Err(busy());
+                }
+                self.start_library(action, request)?;
+                return Ok(Outcome::Accepted);
+            }
+            CloseCase => return self.return_to_library(request),
             OpenSampleCopy => {
-                if !self.can_open() {
+                if self.library.is_some() || !self.can_open() {
                     return Err(busy());
                 }
                 self.start_open(request)?;
                 return Ok(Outcome::Accepted);
             }
             OpenSavedCopy => {
-                if self.saved_copies.is_none() || !self.can_open() {
+                if self.saved_copies.is_none()
+                    || !self.can_open()
+                    || self.project.as_ref().is_some_and(|p| p.managed.is_some())
+                {
                     return Err(busy());
                 }
                 self.picker = Some(picker::Picking::saved(&self.view_id, request));
@@ -347,6 +375,10 @@ impl Workbench {
                 self.start_save(Some(request))?;
             }
             AttachWorkbench
+            | ListCases
+            | CreateCase { .. }
+            | OpenCase { .. }
+            | CloseCase
             | GetSnapshot
             | OpenSampleCopy
             | OpenSavedCopy

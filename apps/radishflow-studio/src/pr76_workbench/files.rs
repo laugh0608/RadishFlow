@@ -1,6 +1,7 @@
 //! Host-only authority for one private copy of the v17 acyclic sample.
 //! The host owns this directory for the lifetime of all its workers. The
 //! checks below catch changes between operations, not concurrent hostile I/O.
+pub(super) mod library;
 mod saved;
 pub(super) use saved::{SavedCopies, StagedCopy, copy_name};
 
@@ -49,7 +50,7 @@ fn identity(path: &Path, directory: bool) -> Option<FileId> {
     }
 }
 
-fn denied() -> Diagnostic {
+pub(super) fn denied() -> Diagnostic {
     Diagnostic::new("studio.pr76.sample_access", "请选择独立的四组分样例副本。")
 }
 

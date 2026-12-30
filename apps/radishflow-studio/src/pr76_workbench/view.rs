@@ -102,7 +102,10 @@ impl Workbench {
             can_resume: self.can_resume(),
             can_select_package: idle && pending_drafts == 0,
             can_open: !self.closed && self.can_open(),
-            can_open_saved: !self.closed && self.saved_copies.is_some() && self.can_open(),
+            can_open_saved: !self.closed
+                && self.saved_copies.is_some()
+                && self.can_open()
+                && p.is_none_or(|p| p.managed.is_none()),
             copy_name: p
                 .and_then(|p| files::copy_name(p.copy.root()))
                 .map(str::to_owned),
@@ -141,7 +144,14 @@ impl Workbench {
             controls,
             result,
             issue,
+            library: self.library.as_ref().map(|l| LibraryView {
+                software_version: l.software.clone(),
+                entries: self.entries.clone().unwrap_or_default(),
+                loaded: self.entries.is_some() || p.is_some(),
+                active: p.and_then(|p| p.managed.as_ref()).map(|m| m.entry.clone()),
+            }),
             close: self.close.as_ref().map(|c| CloseView {
+                return_to_library: c.return_to_library,
                 close_id: c.id.clone(),
                 waiting: c.choice.is_some(),
                 can_save: p.is_some() && pending_drafts == 0 && c.choice.is_none(),

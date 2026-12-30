@@ -11,6 +11,10 @@ export type Action =
   | { command: 'get_snapshot' }
   | { command: 'open_sample_copy' }
   | { command: 'open_saved_copy' }
+  | { command: 'list_cases' }
+  | { command: 'create_case', payload: { name: string } }
+  | { command: 'open_case', payload: { caseId: string, previewId: string } }
+  | { command: 'close_case' }
   | { command: 'select_package' }
   | { command: 'confirm_package', payload: { candidateId: string } }
   | { command: 'confirm_components', payload: { candidateId: string, componentIds: string[] } }
@@ -185,6 +189,32 @@ export type CloseView = {
   closeId: string
   waiting: boolean
   canSave: boolean
+  returnToLibrary?: boolean
+}
+
+export type CaseCheck = {
+  label: string
+  status: 'ok' | 'notice' | 'blocked' | 'unknown'
+  detail: string
+}
+
+export type CaseEntry = {
+  caseId: string
+  name: string
+  softwareVersion: string | null
+  lastSavedWithVersion: string | null
+  savedAtMs: number | null
+  generation: number
+  differsFromV0: boolean
+  previewId: string | null
+  checks: CaseCheck[]
+}
+
+export type LibraryView = {
+  softwareVersion: string
+  entries: CaseEntry[]
+  active: CaseEntry | null
+  loaded: boolean
 }
 
 export type Snapshot = {
@@ -195,10 +225,11 @@ export type Snapshot = {
   result: AcceptedResult | null
   issue: Diagnostic | null
   close: CloseView | null
+  library?: LibraryView | null
 }
 
 export type Change = {
-  [K in keyof Snapshot]: { kind: K, value: Snapshot[K] }
+  [K in keyof Snapshot]-?: { kind: K, value: Required<Snapshot>[K] }
 }[keyof Snapshot]
 
 export type Update =
@@ -264,6 +295,7 @@ export function receive(previous: Frame | null, reply: Reply): Frame {
       case 'result': snapshot.result = change.value; break
       case 'issue': snapshot.issue = change.value; break
       case 'close': snapshot.close = change.value; break
+      case 'library': snapshot.library = change.value; break
       default: throw new Error('工作台增量包含未知区段。')
     }
   }

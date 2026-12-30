@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 工作台 03 已验内置四组分合成包。案例列表、快照和兼容预检尚未接入。
+statusNote: macOS 工作台 03 已接入四组分模板、V0、工作副本和基础预检。分支、复刻与升级待做。
 ---
 
 # 本机案例库 · 复刻、版本分支与跨版本打开
@@ -112,6 +112,21 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 | 3 | 另存为新版本、版本对比、从历史继续、本机复刻 | 覆盖 V0 分出 V1 和 V2、42 kW 保留分支、同修订不同热负荷、布局缺失、两次并发另存和断电恢复 |
 | 4 | 单版本导入导出、跨用户复刻、双向诊断与逐条批准的迁移 | B 修改后 A 全部字节不变。覆盖新读旧、旧读新、同版缺包、旧记录未知、升级取消和损坏拦截。无权分发的资产不进导出物 |
 
-[首步实窗与复算](../devlogs/2026-12/workbench-03-package.md)限 macOS 工作台 03 的四组分合成工程。[内置选包](property/component-catalog-and-selection.md#工作台-03-内置合成包)已接入，工程重开仍须选择一次保存件。未验跨机或多包。
+[内置选包](property/component-catalog-and-selection.md#工作台-03-内置合成包)与[首版案例库](../devlogs/2026-12/workbench-03-library.md)限 macOS 工作台 03 的四组分无回路合成模板。上表第 3、4 步均未实现。未验跨机、断电恢复或多包。
 
-本机案例库、快照与迁移尚未实现。各片实施前核对存储事务、宿主可访问范围、软件版本来源与具体迁移清单。首版不引入团队在线写入、版本合并或自动降级。
+## 首版落盘与授权
+
+普通窗口进入本机列表。在应用数据目录的 `cases/` 下，每个 `case-<caseId>` 独立存放 [v1 清单](../../apps/radishflow-studio/src/pr76_workbench/files/library/record.rs)和工程。首页按成功保存时间排序。重建列表不依赖独立数据库。名称去掉首尾空白后限 1 至 60 个字符，禁控制字符和两种斜线，转小写后重名拒绝。
+
+| 文件或字段 | 首版约定 |
+| --- | --- |
+| `case.json` | `kind=radishflow.local-case`，`schemaVersion=1`。记录独立的 `caseId`、名称、创建时间与 `softwareVersion`。当前桌面取宿主包版本加 `-dev`，即 `0.1.0-dev`。优化构建也属开发原型 |
+| `v0.rfproj.json` | 原始四组分模板。清单 `v0` 记录独立的 `snapshotId`、编号 0、精确字节摘要及写入版本。与新建时的工作副本共享不可变字节 |
+| `working` | 记录 `baseSnapshotId`、`generation`、`savedAtMs`、`lastSavedWithVersion` 和 `sha256`。按摘要指向 V0 或 `work-<摘要>.rfproj.json`。每次保存推进工作代次，V0 保持原样。显示差异时忽略文档修订和更新时间，保留实际规格、声明与计划差异 |
+| `requirements` | 本模板的工程格式、两项必需能力、PR76 方法契约、包 ID、版本、参数指纹与四个组分 ID。V0 与工作副本共用该固定范围。未接外部插件或布局 |
+
+[宿主](../../apps/radishflow-studio/src/pr76_workbench/files/library.rs)从当前列表核对案例 ID 和清单摘要。页面不能传入目录、版本或写权限。核对 V0、工作内容、链接与只读标记后逐项[预检](../../apps/radishflow-studio/src/pr76_workbench/files/library/compatibility.rs)。列表核验本机资源，打开时重新核对、隔离加载工程和内置双文件。未知写入版本允许提示后继续核查。损坏、依赖不符或只读时只展示预检，不允许进入编辑。单个坏条目不阻断其他案例。确认物性包仍是单独操作。
+
+[发布](../../apps/radishflow-studio/src/pr76_workbench/files/library/storage.rs)在本机库目录上取排他写锁。新建由后台准备独立目录，页面仍有效才发布。保存用工作区副本生成 v4，复核原清单与正文，写入并回读新内容，再替换清单，最后回收不再引用的旧工作文件。错误保留原工作区和未保存修改。重新打开或关闭回库会轮换会话，原生退出另行确认。旧 `sample-数字` 仍走[受限导入](../architecture/studio-workbench-03-comparison.md#保存副本重开)，不会自动进入列表。
+
+**适用边界。** 本机可信目录、单用户，支持协作写入者之间的锁与外改检测。摘要用于识别内容。未提供签名、防恶意并发替换、断电持久性保证或残留文件自动清理。面向任意工程的导入、兼容只读编辑器、历史版本与迁移需另验。

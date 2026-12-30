@@ -7,7 +7,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const INITIAL: &[u8] =
+pub(super) const INITIAL: &[u8] =
     include_bytes!("../../../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json");
 const NAMES: [&str; 3] = [PROJECT, MANIFEST, PAYLOAD];
 // The three fixed fixtures are each under 10 KiB. Bound reads before parsing.
@@ -36,7 +36,7 @@ fn staging_error() -> Diagnostic {
 // The regular v4 editor also accepts other topologies and projects in progress.
 // Match the entire sample except for fields the two controls and package
 // confirmation can write. The editor still parses the exact staged bytes.
-fn check_project(bytes: &[u8]) -> Result<(), Diagnostic> {
+pub(super) fn check_project(bytes: &[u8]) -> Result<(), Diagnostic> {
     if rf_store::sha256_hex(INITIAL) != PROJECT_SHA256 {
         return Err(unsupported());
     }
@@ -73,7 +73,7 @@ fn check_project(bytes: &[u8]) -> Result<(), Diagnostic> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<Vec<u8>, Diagnostic> {
+pub(super) fn read(path: &Path) -> Result<Vec<u8>, Diagnostic> {
     let mut bytes = Vec::new();
     fs::File::open(path)
         .and_then(|file| file.take(MAX_BYTES + 1).read_to_end(&mut bytes))
@@ -97,7 +97,13 @@ impl SavedCopies {
             return None;
         }
         identity(startup, true)?;
-        let base = startup.parent()?.to_owned();
+        Self::from_base(startup.parent()?.to_owned())
+    }
+
+    pub(in crate::pr76_workbench) fn from_base(base: PathBuf) -> Option<Self> {
+        if !base.is_absolute() || base.canonicalize().ok()? != base {
+            return None;
+        }
         Some(Self {
             directory: identity(&base, true)?,
             base,

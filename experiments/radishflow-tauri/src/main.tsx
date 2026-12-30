@@ -18,32 +18,18 @@ import { StreamTable } from './StreamTable'
 import { cardOpen, navigate, reading, reconcile, type Action } from './streamNavigation'
 import { ObjectCard } from './ObjectCard'
 import { restorePanelFocus } from './workbenchKeys'
+import { CaseLibrary } from './CaseLibrary'
+import { Modal } from './Modal'
 
 function Departure({ snapshot }: { snapshot: Snapshot }) {
-  const ref = useRef<HTMLDialogElement>(null)
   const close = snapshot.close!
   function choose(choice: CloseChoice) {
     send({ command: 'resolve_close', payload: { closeId: close.closeId, choice } })
   }
-  useLayoutEffect(() => {
-    const dialog = ref.current!
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  return <dialog ref={ref} aria-labelledby="close-title" onCancel={e => { e.preventDefault(); choose('return') }}
-    onKeyDown={e => {
-      // WebKit can tab out of the WebView even with a modal dialog open.
-      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing || e.keyCode === 229) return
-      const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')
-      const first = buttons[0]
-      const last = buttons[buttons.length - 1]
-      if (e.target === e.currentTarget || e.target === (e.shiftKey ? first : last)) {
-        e.preventDefault()
-        const next = e.shiftKey ? last : first
-        next.focus()
-      }
-    }}>
-    <h2 id="close-title">{close.waiting ? '正在结束工作台会话' : '关闭工作台？'}</h2>
+  return <Modal titleId="close-title" cancel={() => choose('return')}>
+    <h2 id="close-title">{close.returnToLibrary
+      ? close.waiting ? '正在关闭案例' : '关闭案例并返回案例库？'
+      : close.waiting ? '正在结束工作台会话' : '关闭工作台？'}</h2>
     <p>{close.waiting ? '等待任务结束和写入完成。' : snapshot.controls.dirty
       ? '工程有未保存的修改。' : '当前没有未保存的工程修改。'}
       {snapshot.controls.pendingDrafts > 0 && '尚有未应用的草稿，请返回处理或放弃。'}
@@ -56,7 +42,7 @@ function Departure({ snapshot }: { snapshot: Snapshot }) {
       {snapshot.controls.dirty && <button className="primary" disabled={!close.canSave}
         onClick={() => choose('save')}>保存并关闭</button>}
     </div>
-  </dialog>
+  </Modal>
 }
 
 function App() {
@@ -64,11 +50,18 @@ function App() {
   const { frame, error, disconnected } = status
   useLayoutEffect(() => {
     if (!frame) observeCommit(null, null)
+    else if (frame.snapshot.library && !frame.snapshot.graph) observeCommit(frame, null)
   }, [frame])
   if (!frame) return <div className="connecting">
     <img src={brand} alt="" /> {error || '正在连接工作台…'}
     {disconnected && <button onClick={() => location.reload()}>重新连接</button>}
   </div>
+  const { library, graph, controls, close, issue } = frame.snapshot
+  if (library && !graph) return <>
+    <CaseLibrary library={library} controls={controls} pending={!!status.pending} closing={!!close}
+      message={error || (issue && issue.message + ' · ' + issue.code)} />
+    {close && <Departure snapshot={frame.snapshot} />}
+  </>
   return <Workbench frame={frame} status={status} />
 }
 
@@ -100,6 +93,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const { target, mode: table, focus } = nav
   const root = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => observeCommit(frame, root.current), [frame, table])
+  useLayoutEffect(() => {
+    if (s.library && graph && !s.close && document.activeElement === document.body) {
+      document.getElementById('project')?.focus({ preventScroll: true })
+    }
+  }, [nav.scope])
   const found = target?.kind === 'found' ? target.object : undefined
   const device = target?.kind === 'device' ? target.device : found?.kind === 'unit' ? deviceFor(found.id) : null
   const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
@@ -238,6 +236,15 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     function shortcuts(e: KeyboardEvent) {
       if (s.close || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.repeat) return
       const key = e.key.toLowerCase()
+      if (graph && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === 's') {
+        e.preventDefault()
+        if (!pending && c.saveId && c.dirty) {
+          if (menu === 'project') document.getElementById('project')?.focus()
+          setMenu(undefined)
+          send({ command: 'save_copy', payload: { saveId: c.saveId } })
+        }
+        return
+      }
       if (key === 'escape' && (menu || e.target === document.getElementById('command'))) {
         e.preventDefault()
         if (menu && menu !== 'commands') document.getElementById(menu)?.focus()

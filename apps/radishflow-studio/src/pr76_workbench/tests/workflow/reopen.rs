@@ -298,3 +298,34 @@ fn saved_failure_is_reproduced_only_after_explicit_resume() {
 }
 
 mod guards;
+
+#[test]
+fn library_legacy_import_stays_outside_the_index_and_cannot_replace_a_managed_case() {
+    let root = PropertyPackageCacheRoot::temporary("library-legacy").unwrap();
+    let source = stage(root.path(), &fixture(), "sample-42");
+    let original = bytes(&source);
+    let w = Workbench::with_library(root.path().canonicalize().unwrap(), "0.1.0-dev").unwrap();
+    let mut c = Client::connected(root, w);
+    c.ok(ListCases);
+    c.finish(Outcome::Accepted);
+    assert!(c.view.library.as_ref().unwrap().entries.is_empty());
+    c.begin_import(&source);
+    c.finish(Outcome::Accepted);
+    c.assert_held();
+    assert!(c.view.library.as_ref().unwrap().active.is_none());
+    assert_ne!(c.w.package_directory(), source);
+    c.heat("40");
+    c.save();
+    c.ok(CloseCase);
+    c.ok(ListCases);
+    c.finish(Outcome::Accepted);
+    assert!(c.view.library.as_ref().unwrap().entries.is_empty());
+    assert_eq!(bytes(&source), original);
+    c.ok(CreateCase {
+        name: "受管案例".into(),
+    });
+    c.finish(Outcome::Accepted);
+    assert!(!c.view.controls.can_open_saved);
+    assert_eq!(c.reject(OpenSavedCopy), busy().code);
+    assert!(c.w.take_picker().is_none());
+}

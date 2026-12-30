@@ -2,6 +2,7 @@ use super::*;
 
 pub(super) struct Departure {
     pub id: String,
+    pub return_to_library: bool,
     pub choice: Option<CloseChoice>,
     checkpoint: Option<ProjectDepartureCheckpoint>,
     save_request: Option<(String, String)>,
@@ -18,14 +19,32 @@ impl Workbench {
         if self.closed || self.close.is_some() {
             return None;
         }
+        self.begin_departure(false);
+        Some(self.reply(None, Ok(Outcome::Accepted), false))
+    }
+
+    pub(super) fn return_to_library(&mut self, request: &str) -> Result<Outcome, Diagnostic> {
+        if self.library.is_none() || !self.can_edit() {
+            return Err(busy());
+        }
+        let clean = self.can_open();
+        self.begin_departure(true);
+        if clean {
+            let id = self.close.as_ref().expect("departure").id.clone();
+            return self.resolve_close(&id, CloseChoice::Discard, request);
+        }
+        Ok(Outcome::Accepted)
+    }
+
+    fn begin_departure(&mut self, return_to_library: bool) {
         self.session.drafts.remember_departure();
         self.close = Some(Departure {
             id: token(),
+            return_to_library,
             choice: None,
             checkpoint: self.checkpoint(),
             save_request: None,
         });
-        Some(self.reply(None, Ok(Outcome::Accepted), false))
     }
 
     fn checkpoint(&self) -> Option<ProjectDepartureCheckpoint> {
@@ -123,10 +142,18 @@ impl Workbench {
                 return Err(e);
             }
         } else {
-            self.closed = true;
+            if self.close.as_ref().expect("departure").return_to_library {
+                self.published = None;
+                self.entries = None;
+                self.result = None;
+                self.session_id = token();
+                self.session = EditSession::default();
+            } else {
+                self.closed = true;
+                self.session.detach();
+            }
             self.close = None;
             self.project = None;
-            self.session.detach();
             self.editing = Editing::default();
         }
         reply
