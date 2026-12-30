@@ -12,7 +12,7 @@ struct Opened {
 
 enum Finished {
     Open(Result<Opened, Diagnostic>),
-    Listed(Result<Vec<CaseEntry>, Diagnostic>),
+    Listed(Result<files::library::Listing, Diagnostic>),
     ForkPreview(Result<files::library::ForkGrant, Diagnostic>),
     Switched(Result<Box<files::library::Prepared>, Diagnostic>),
     Managed(Result<Box<files::library::Prepared>, Diagnostic>),
@@ -504,7 +504,8 @@ impl Workbench {
             Ok(Finished::Listed(entries)) => {
                 self.entries = None;
                 entries.map(|items| {
-                    self.entries = Some(items);
+                    self.entries = Some(items.entries);
+                    self.recovery = items.recovery;
                     Outcome::Accepted
                 })
             }
@@ -554,6 +555,11 @@ impl Workbench {
                 p.managed = managed.map(|m| *m);
                 p.changed();
                 self.editing = Editing::default();
+                if p.managed.as_ref().is_some_and(|m| m.warning.is_some()) {
+                    // Keep the published session visible until the user has
+                    // seen the warning, including Save & Close.
+                    self.close = None;
+                }
                 self.after_save();
                 Outcome::Accepted
             }),

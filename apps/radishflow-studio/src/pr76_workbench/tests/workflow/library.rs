@@ -457,3 +457,5 @@ fn read_only_manifest_directory_or_head_can_only_be_previewed() {
 
 mod fork;
 mod history;
+mod interruption;
+mod recovery;

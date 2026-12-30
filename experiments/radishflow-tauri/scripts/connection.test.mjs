@@ -59,7 +59,7 @@ function librarySnapshot(sequence, requestId, loaded, entries = []) {
   const reply = snapshot(sequence, requestId)
   const value = reply.data.value
   Object.assign(value.controls, { phase: 'idle', canOpenSaved: true })
-  value.library = { softwareVersion: 'dev', active: null, entries, loaded }
+  value.library = { softwareVersion: 'dev', active: null, recovery: null, entries, loaded }
   return reply
 }
 
@@ -88,6 +88,44 @@ test('library attachment lists once, reports failure without looping and permits
   assert.deepEqual(calls[3].request.action, { command: 'open_saved_copy' })
   replies.onmessage({ ...librarySnapshot(6, '4', true), outcome: 'cancelled' })
   assert.equal(calls.length, 4)
+})
+
+test('recovery notices do not trigger another list, block opening or turn committed writes into failures', async t => {
+  const { connection, calls } = await page(t, 'library-recovery')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  const entry = { caseId: 'case', name: 'C', previewId: 'p', checks: [{ status: 'ok' }] }
+  const home = librarySnapshot(1, '1', true, [entry])
+  home.data.value.library.recovery = '已隔离 2 项。'
+  replies.onmessage(home)
+  assert.equal(calls.length, 1)
+  assert.equal(connection.current().frame.snapshot.library.recovery, '已隔离 2 项。')
+  const open = { command: 'open_case', payload: { caseId: 'case', previewId: 'p' } }
+  connection.send(open)
+  assert.deepEqual(calls[1].request.action, open)
+  const opened = copySnapshot(2, '2')
+  opened.sessionId = '3'
+  const active = { ...home.data.value.library, entries: [], active: entry, recovery: null }
+  opened.data.value.library = active
+  Object.assign(opened.data.value.controls, { saveId: 's', dirty: true })
+  replies.onmessage(opened)
+  assert.equal(connection.current().frame.snapshot.library.recovery, null)
+  const save = { command: 'save_copy', payload: { saveId: 's' } }
+  connection.send(save)
+  assert.deepEqual(calls[2].request.action, save)
+  const recovery = '已发布，目录同步失败。'
+  const controls = { ...opened.data.value.controls, dirty: false, saveId: null }
+  replies.onmessage({ ...opened, sequence: 3, requestId: '3', data: { kind: 'changes', value: [
+    { kind: 'library', value: { ...active, recovery } }, { kind: 'controls', value: controls },
+  ] } })
+  const state = connection.current()
+  assert.equal(state.frame.snapshot.library.recovery, recovery)
+  assert.equal(state.frame.snapshot.library.active, entry)
+  assert.equal(state.frame.snapshot.controls.dirty, false)
+  assert.equal(state.error, undefined)
+  assert.equal(state.pending, false)
+  assert.equal(calls.length, 3)
 })
 
 test('case actions bind to the latest preview and closing re-enters the library with a fresh index', async t => {

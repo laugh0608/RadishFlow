@@ -5,6 +5,7 @@ mod fork;
 pub(in crate::pr76_workbench) use fork::ForkGrant;
 mod publish;
 mod record;
+mod recovery;
 mod storage;
 
 use super::*;
@@ -64,6 +65,7 @@ pub(in crate::pr76_workbench) struct Library {
 // confirmed package can keep using its paths across working-copy saves.
 #[derive(Clone)]
 pub(in crate::pr76_workbench) struct Managed {
+    pub(in crate::pr76_workbench) warning: Option<&'static str>,
     pub(in crate::pr76_workbench) entry: CaseEntry,
     pub(in crate::pr76_workbench) history: HistoryView,
     library: Library,
@@ -81,6 +83,11 @@ pub(in crate::pr76_workbench) struct Prepared {
 struct Creation {
     pending: Pending,
     source: Option<fork::Source>,
+}
+
+pub(in crate::pr76_workbench) struct Listing {
+    pub(in crate::pr76_workbench) entries: Vec<CaseEntry>,
+    pub(in crate::pr76_workbench) recovery: Option<String>,
 }
 
 struct Reviewed {
@@ -164,15 +171,22 @@ impl Library {
         })
     }
 
-    pub(in crate::pr76_workbench) fn list(&self) -> Result<Vec<CaseEntry>, Diagnostic> {
+    pub(in crate::pr76_workbench) fn list(&self) -> Result<Listing, Diagnostic> {
         let mut entries = Vec::new();
         // Check actual embedded resources once per list. Opening stages and
         // checks the selected project's own files again before granting edits.
         let bundled = stage(saved::INITIAL).is_ok();
-        for id in self.root.ids()? {
+        let mut scan = self.root.lock().map(|lock| recovery::Scan::new(self, lock));
+        let ids = self.root.ids()?;
+        for id in ids {
             let entry = match self.review(&self.root.case(&id), &id) {
                 Ok(mut read) => {
                     read.entry.bundle_check(bundled);
+                    if read.entry.preview_id.is_some()
+                        && let Ok(scan) = &mut scan
+                    {
+                        scan.case(&read);
+                    }
                     read.entry
                 }
                 Err(error) => CaseEntry::unreadable(id, error),
@@ -184,7 +198,12 @@ impl Library {
                 .cmp(&a.saved_at_ms)
                 .then(a.case_id.cmp(&b.case_id))
         });
-        Ok(entries)
+        self.root.check()?;
+        let recovery = match scan {
+            Ok(scan) => scan.report(),
+            Err(_) => Some("未能锁定案例库，已暂缓检查写入残留。请稍后刷新。".into()),
+        };
+        Ok(Listing { entries, recovery })
     }
 
     pub(in crate::pr76_workbench) fn create(self, name: &str) -> Result<Prepared, Diagnostic> {
@@ -269,6 +288,7 @@ impl Library {
             app: Box::new(app),
             pending,
             managed: Managed {
+                warning: None,
                 entry: read.entry,
                 history: read.history.ok_or_else(invalid)?,
                 library: self,
@@ -287,7 +307,8 @@ impl Prepared {
             if let Some(origin) = &source {
                 origin.verify(&self.managed.library)?;
             }
-            pending.publish(&self.managed.library.root, &self.managed.entry.case_id)?;
+            self.managed.warning =
+                pending.publish(&self.managed.library.root, &self.managed.entry.case_id)?;
             // A fork always opens for review, just like a reopened case.
             Ok(source.is_some())
         } else {

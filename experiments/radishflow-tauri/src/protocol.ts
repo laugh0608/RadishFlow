@@ -269,6 +269,7 @@ export type ForkPreview = {
 export type LibraryView = {
   fork?: ForkPreview | null
   history?: HistoryView | null
+  recovery: string | null
   softwareVersion: string
   entries: CaseEntry[]
   active: CaseEntry | null
@@ -319,6 +320,10 @@ function assertSections(snapshot: Snapshot) {
       snapshot.graph === undefined || snapshot.result === undefined ||
       snapshot.issue === undefined || snapshot.close === undefined) {
     throw new Error('工作台缺少视图区段，请重新获取快照。')
+  }
+  const { library } = snapshot
+  if (library && library.recovery !== null && typeof library.recovery !== 'string') {
+    throw new Error('案例库恢复提示格式异常，请重新获取快照。')
   }
 }
 

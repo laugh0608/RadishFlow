@@ -2,7 +2,7 @@
 
 Tauri 2 是[后续桌面客户端的优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。本原型仍限 macOS 单窗口与 PR76 合成样例。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)持有工程、规格、任务和保存权限。保留现有 Studio 与 CLI 入口。
 
-[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。继续在 `experiments/` 验证工作流。正式迁移与发布另审。
+[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。正式迁移与发布另审。
 
 ## 构建边界
 
@@ -45,7 +45,7 @@ cargo build --offline --locked
 
 ### 普通窗口
 
-获准后运行 `src-tauri/target/debug/radishflow-tauri`。在[本机案例库](../../docs/topics/case-library.md#首版落盘与授权)新建四组分案例。左下 PR76 → 选择内置物性包 → [核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包) → 确认并计算。⌘S 更新工作副本。工程菜单可另存新版本、[比较与切换](../../docs/topics/case-library.md#案例内的历史分支)或关闭回库。首页点「复刻为新案例…」，选版本并确认名称。新案例的 V0 可查来源。复刻、切换与重开后均需确认包、手动恢复计算。
+获准后运行 `src-tauri/target/debug/radishflow-tauri`。在[案例库](../../docs/topics/case-library.md#首版落盘与授权)新建四组分案例。左下 PR76 → 选择内置物性包 → [核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包) → 确认并计算。⌘S 更新工作副本。工程菜单可另存新版本、[比较与切换](../../docs/topics/case-library.md#案例内的历史分支)或关闭回库。首页复刻可选版本，新 V0 可查来源。复刻、切换与重开后均需确认包、手动恢复计算。
 
 ### 工作台 03 悬浮布局
 
@@ -95,7 +95,7 @@ cargo build --offline --locked
 
 ### 普通版验收
 
-记录构建、操作与退出状态。见[案例库实窗](../../docs/devlogs/2026-12/workbench-03-library.md)。
+见[案例库实窗](../../docs/devlogs/2026-12/workbench-03-library.md)和[写入中断](../../docs/devlogs/2026-12/workbench-03-recovery.md)。刷新列表隔离残留，不自动续写。
 
 | 操作 | 应观察到的状态 |
 | --- | --- |

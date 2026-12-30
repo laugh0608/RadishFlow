@@ -107,7 +107,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | 命令 | 参数与返回约束 |
 | --- | --- |
 | `attach_workbench`、`get_snapshot` | 接入或重载分配视图身份并返回快照。查询不启动任务 |
-| `list_cases`、`create_case` | 首页刷新或按名称新建 V0，返回 `library` |
+| `list_cases`、`create_case` | 刷新或新建 V0。`library.recovery` 为恢复提示或 `null` |
 | `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
 | `preview_fork`、`fork_case` | 首页按案例 ID 与预检凭据取 `library.fork`。凭 `forkId`、`snapshotId` 和名称[复刻](../topics/case-library.md#从指定版本复刻独立案例)后查阅 |
 | `save_version` | 凭 `saveId` 冻结正式输入，可填名称和说明，宿主分配编号和父版本 |

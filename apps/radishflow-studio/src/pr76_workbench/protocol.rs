@@ -176,6 +176,7 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryView {
+    pub recovery: Option<String>,
     pub fork: Option<Box<ForkPreview>>,
     pub history: Option<Box<HistoryView>>,
     pub software_version: String,

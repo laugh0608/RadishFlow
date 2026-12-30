@@ -99,6 +99,21 @@ test('duplicate, older and detached view notifications cannot overwrite the fram
   assert.equal(receive(reloaded, reply(3, full())), reloaded)
 })
 
+test('recovery notices are host text and only a newer library section can replace them', () => {
+  const library = { loaded: true, entries: [], active: null, softwareVersion: 'dev', recovery: '已隔离 1 项。' }
+  const home = receive(null, reply(1, full({ ...snapshot(), library })))
+  assert.equal(home.snapshot.library.recovery, library.recovery)
+  const update = recovery => changes({ kind: 'library', value: { ...library, recovery } })
+  for (const invalid of [undefined, false, 1, { message: '错误类型' }]) {
+    assert.throws(() => receive(home, reply(2, update(invalid))), /恢复提示/)
+  }
+  const unchanged = receive(home, reply(2, changes({ kind: 'issue', value: null })))
+  assert.equal(unchanged.snapshot.library.recovery, library.recovery)
+  const refreshed = receive(unchanged, reply(3, update(null)))
+  assert.equal(refreshed.snapshot.library.recovery, null)
+  assert.equal(receive(refreshed, reply(2, update(library.recovery))), refreshed)
+})
+
 test('only a snapshot can establish a baseline or cross a gap', () => {
   const first = attach()
   assert.throws(() => receive(null, reply(1, changes())))

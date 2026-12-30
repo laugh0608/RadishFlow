@@ -175,19 +175,25 @@ impl Managed {
         entry.compare(&history);
         let next = dir.join(format!(".next-{}", record::new_id()?));
         write_new(&next, &raw)?;
+        storage::sync_dir(&dir)?;
         self.current()?;
         // A previous snapshot may be readable but protected. Never publish
         // a new working path that would fail the next open's permission check.
         if !record.writable(&dir) || checked_read(&target)? != head || checked_read(&next)? != raw {
             return Err(conflict());
         }
+        #[cfg(test)]
+        storage::fault("before_manifest")?;
         fs::rename(next, dir.join(INDEX)).map_err(|_| failure())?;
+        self.warning = storage::published(&dir, "after_manifest");
         self.entry = entry;
         self.history = history;
-        if old != target
+        if self.warning.is_none()
+            && old != target
             && !record.retains(&dir, &old)
             && let Err(error) = fs::remove_file(old)
         {
+            self.warning = Some("案例已发布，旧工作副本未能清理。请返回案例库刷新检查。");
             eprintln!("case working file cleanup failed: {}", error.kind());
         }
         Ok(())

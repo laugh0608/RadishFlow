@@ -16,6 +16,12 @@ type Props = {
   message: string | null
 }
 
+export function RecoveryNotice({ message }: { message: string }) {
+  return <div className="case-recovery" role="status" aria-label="案例库恢复提示">
+    <Icon name="warn" /><span>{message}</span>
+  </div>
+}
+
 function CaseList({ entries, selected, select }: {
   entries: CaseEntry[], selected: CaseEntry, select: (id: string) => void
 }) {
@@ -168,6 +174,7 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
         </button>
       </div>
       {message && !creating && !fork && <div role="alert">{message}</div>}
+      {library.recovery && <RecoveryNotice message={library.recovery} />}
       {library.loaded && entry ? <div className="library-columns">
         <div className="recent-cases">
           <h3>最近保存<span>{busy ? '正在处理…' : entries.length + ' 个案例'}</span></h3>

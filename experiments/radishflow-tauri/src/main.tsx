@@ -18,7 +18,7 @@ import { StreamTable } from './StreamTable'
 import { cardOpen, navigate, reading, reconcile, type Action } from './streamNavigation'
 import { ObjectCard } from './ObjectCard'
 import { restorePanelFocus } from './workbenchKeys'
-import { CaseLibrary } from './CaseLibrary'
+import { CaseLibrary, RecoveryNotice } from './CaseLibrary'
 import { Modal } from './Modal'
 
 function Departure({ snapshot }: { snapshot: Snapshot }) {
@@ -108,6 +108,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     ? '已定位流股，暂无当前结果可供查看。' : nav.notice
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
+  const recovery = s.library?.active && s.library.recovery
   const targets = issue ? [...issue.unitIds, ...issue.streamIds, ...issue.componentIds] : []
 
   function go(action: Action) {
@@ -333,12 +334,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       primary={primary} table={!!table} showTable={showTable}
       toggleTable={() => table ? go({ type: 'table' }) : showTable()} />
     {focused && <button className="restore float" onClick={() => setFocused(false)}><Icon name="exit" />退出专注</button>}
-    {(message || notice) && <div className="notifications" data-obstacle="top">
+    {(message || notice || recovery) && <div className="notifications" data-obstacle="top"
+      tabIndex={recovery ? 0 : undefined}>
       {message && <div role="alert">{message}
         {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
         {!error && issue?.unitIds.includes('u-feed') &&
           <button onClick={() => select('feedTemperature')}>定位进料温度</button>}
       </div>}
+      {recovery && <RecoveryNotice message={recovery} />}
       {notice && <div className="nav-notice" role="status">{notice}</div>}
     </div>}
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending} close={closeTray}

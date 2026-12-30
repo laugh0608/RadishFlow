@@ -152,6 +152,10 @@ impl Workbench {
             result,
             issue,
             library: self.library.as_ref().map(|l| LibraryView {
+                recovery: match managed {
+                    Some(m) => m.warning.map(str::to_owned),
+                    None => self.recovery.clone(),
+                },
                 fork: self.fork.as_ref().map(|grant| grant.view.clone()),
                 software_version: l.software.clone(),
                 entries: self.entries.clone().unwrap_or_default(),

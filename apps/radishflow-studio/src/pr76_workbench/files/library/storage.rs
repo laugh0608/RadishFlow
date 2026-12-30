@@ -3,7 +3,7 @@
 use super::*;
 use std::io::Write;
 
-fn mkdir(path: &Path) -> std::io::Result<()> {
+pub(super) fn mkdir(path: &Path) -> std::io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -20,11 +20,25 @@ pub(super) fn checked_read(path: &Path) -> Result<Vec<u8>, Diagnostic> {
 }
 
 pub(super) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), Diagnostic> {
+    let original = bytes;
     let mut file = fs::File::create_new(path).map_err(|_| failure())?;
+    #[cfg(test)]
+    let bytes = {
+        let (start, rest) = bytes.split_at(bytes.len() / 2);
+        file.write_all(start).map_err(|_| failure())?;
+        let name = path.file_name().unwrap().to_str().unwrap();
+        fault(match name {
+            V0 => "v0_partial",
+            INDEX => "index_partial",
+            n if n.starts_with(".body-") => "body_partial",
+            _ => "next_partial",
+        })?;
+        rest
+    };
     file.write_all(bytes)
         .and_then(|_| file.sync_all())
         .map_err(|_| failure())?;
-    if checked_read(path)? != bytes {
+    if checked_read(path)? != original {
         return Err(invalid());
     }
     Ok(())
@@ -39,6 +53,8 @@ pub(super) fn store_body(target: &Path, bytes: &[u8]) -> Result<(), Diagnostic> 
         let scratch = target.with_file_name(format!(".body-{}", record::new_id()?));
         write_new(&scratch, bytes)?;
         fs::rename(scratch, target).map_err(|_| failure())?;
+        #[cfg(test)]
+        fault("body_ready")?;
     }
     if checked_read(target)? != bytes {
         return Err(conflict());
@@ -46,9 +62,42 @@ pub(super) fn store_body(target: &Path, bytes: &[u8]) -> Result<(), Diagnostic> 
     Ok(())
 }
 
+// A process exit here deliberately bypasses all Drop guards. The hook is
+// compiled only into the unit test binary, never into the desktop host.
+#[cfg(test)]
+pub(super) fn fault(point: &str) -> Result<(), Diagnostic> {
+    if let Ok(injection) = std::env::var("RF_CASE_FAULT") {
+        if injection == format!("exit:{point}") {
+            std::process::exit(86);
+        }
+        if injection == format!("fail:{point}") {
+            return Err(failure());
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn sync_dir(path: &Path) -> Result<(), Diagnostic> {
+    fs::File::open(path)
+        .and_then(|dir| dir.sync_all())
+        .map_err(|_| failure())
+}
+
+// After rename the new generation is already visible. A failed directory
+// sync must never revert the session or invite a second publication.
+pub(super) fn published(path: &Path, _point: &str) -> Option<&'static str> {
+    #[cfg(test)]
+    let result = fault(_point).and_then(|_| sync_dir(path));
+    #[cfg(not(test))]
+    let result = sync_dir(path);
+    result
+        .err()
+        .map(|_| "案例已发布，但目录同步失败。请保留备份并检查磁盘，再核对案例版本。")
+}
+
 #[derive(Clone)]
 pub(super) struct Root {
-    path: PathBuf,
+    pub(super) path: PathBuf,
     directory: FileId,
 }
 
@@ -131,7 +180,11 @@ impl Pending {
         })
     }
 
-    pub(super) fn publish(mut self, root: &Root, id: &str) -> Result<(), Diagnostic> {
+    pub(super) fn publish(
+        mut self,
+        root: &Root,
+        id: &str,
+    ) -> Result<Option<&'static str>, Diagnostic> {
         root.check()?;
         let target = root.case(id);
         if identity(&self.path, true) != Some(self.directory)
@@ -141,15 +194,25 @@ impl Pending {
         {
             return Err(conflict());
         }
+        if !super::recovery::pending_contents(&self.path) {
+            return Err(conflict());
+        }
+        sync_dir(&self.path)?;
+        #[cfg(test)]
+        fault("before_case")?;
         fs::rename(&self.path, target).map_err(|_| failure())?;
         self.published = true;
-        Ok(())
+        Ok(published(&root.path, "after_case"))
     }
 }
 
 impl Drop for Pending {
     fn drop(&mut self) {
         if self.published || identity(&self.path, true) != Some(self.directory) {
+            return;
+        }
+        if !super::recovery::pending_contents(&self.path) {
+            eprintln!("pending case contents changed; cleanup deferred");
             return;
         }
         for file in [INDEX, V0] {

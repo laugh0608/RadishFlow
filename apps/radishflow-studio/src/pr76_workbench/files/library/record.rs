@@ -57,7 +57,7 @@ pub(super) fn valid_id(id: &str) -> bool {
     id.len() == 32 && hex(id)
 }
 
-fn hex(s: &str) -> bool {
+pub(super) fn hex(s: &str) -> bool {
     s.bytes()
         .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
