@@ -118,6 +118,24 @@
     await save()
   } else {
     await save()
+    // Reproduce shrinking the drawing from a wide layout with E-101 open.
+    // The resize handler runs before the fitted viewBox has been committed.
+    if (innerWidth === 980) {
+      const drawing = find('.canvas')
+      const card = find('.card')
+      drawing.style.width = '1280px'
+      card.dataset.obstacle = 'right'
+      card.style.setProperty('--card-left', '956px')
+      await nextFrame()
+      assert(box('.process-diagram').width === 1280, 'wide drawing setup')
+      drawing.style.removeProperty('width')
+      window.dispatchEvent(new Event('resize'))
+      await nextFrame()
+      const pipe = '[data-pfd-stream=s-heated]'
+      const r = box(pipe + ' .pfd-hit')
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      assert(hit?.closest(pipe), 'E-101 hid the S-02 midpoint after resizing')
+    }
     await click('.card .dismiss')
     await wait('[data-field=heaterDuty]:focus')
     await nextFrame()
@@ -211,6 +229,8 @@
     for (const [id, value] of [['s-feed', '330.00'], ['s-heated', '357.58'], ['s-vap', '5.0713'], ['s-liq', '4.9287']]) {
       assert(find('.readings [data-stream=' + id + ']').textContent.includes(value), id + ' reading')
     }
+    key(find('.process-diagram'), 'h')
+    await wait('.process-diagram[data-pan=true]')
     await click('.readings .show-flows')
     await wait('table[aria-label="流股工况"]')
     assert(find('[data-row=s-heated]').textContent.includes('E-101 → VLV-101'), 'flow endpoints')
@@ -269,6 +289,7 @@
       assert(box.scrollHeight <= box.clientHeight || before[1] > 0, 'vertical scroll')
       await click(row + ' button')
       const stream = await wait('[data-pfd-stream=' + id + '][aria-pressed=true]:focus')
+      assert(find('.process-diagram[data-pan=false]'), 'locate left the pan tool active')
       const back = await wait('.quick #back-to-table:enabled')
       assert(!find('.card'), 'return to diagram opened a card')
       await nextFrame()

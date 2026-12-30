@@ -5,7 +5,7 @@ status: open
 
 # RadishFlowCopilot 独立立项与工作台 03 集成
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
 > **RadishFlow Copilot**\
 > Your AI Partner in Process Engineering.\
@@ -13,13 +13,13 @@ status: open
 
 **独立项目名定为 `RadishFlowCopilot`，产品名写作 RadishFlow Copilot。** Studio 工作台的底部入口、模式切换和左侧面板沿用「工程顾问」。选择 Agent 时显示产品名，使用本地规则时仍可在「工程顾问」中查看诊断和建议。
 
-**工作台 03 本轮基础交互阶段性收口后，正式建立 RadishFlowCopilot 独立仓库，从 C0 开始开发。** Go 已确定为主开发语言。[0.1 版](#01-版本目标)先交付独立命令行工程诊断助手，后续再作为工作台可选的官方 Agent。启动顺序已确认，尚未建仓或接入模型。具体日期、依赖版本、模型供应商、进程托管和发布方式待定。
+**工作台 03 已完成本轮基础交互，可为 RadishFlowCopilot 独立建仓，从 C0 开始。** Go 已确定为主开发语言。[0.1 版](#01-版本目标)先交付独立命令行工程诊断助手，后续再作为工作台可选的官方 Agent。启动顺序已确认，尚未建仓或接入模型。具体日期、依赖版本、模型供应商、进程托管和发布方式待定。
 
 本文由[工程顾问](../engineering-advisor.md)牵头，供两端维护者核对职责、交接条件与集成验收。Studio 负责[交互](../../architecture/studio-ui-topic-plan.md#工程顾问与画布联动)，P2 / A5 负责[工具和会话](../automation/agent-protocols.md)。本页维护跨项目分期，独立项目内部开发记录由其自行维护。沿用[当前开发顺序](../../status/current.md#当前优先级)，不增加工作台、反算或 D3 的交付条件。
 
 ## 启动时机与并行开发
 
-**建仓时机按工作台的开发节奏安排。** 以[当前状态](../../status/current.md#下一步)和[工作台 03 本轮交互](../../architecture/studio-ui-topic-plan.md#接下来的事项)的阶段总结为准，结合对象查找、画布定位等已验路径和剩余事项判断。单项验证通过不代表整轮收口。沿用工作台自己的验收范围，不为 Copilot 增设桌面验收项。
+2026-12-30，[工作台 03 阶段总结](../../architecture/studio-workbench-03-audit.md#基础交互阶段结论)已核对查找、定位、改参、结果回看和保存重开。已满足约定的建仓条件。主项目继续按[当前顺序](../../status/current.md#下一步)推进，C0 不要求新增桌面能力。
 
 现有 [Studio 无界面接口与两份合成样例](../../reference/headless-cli-v17.md#复跑四组分合成样例)已能支撑 C0。无需等工作台全部实现、Tauri 迁移、D3 真实物性库交付、通用反算、P7、独立 `rf-cli` 或 RadishFlow 1.0。建仓后先固定一份已验证的主项目构建，记录提交、平台、v17 请求、样例摘要与物性包指纹。升级构建前用同一批成功与失败请求复核差异。
 

@@ -5,7 +5,7 @@ status: open
 
 # 工程顾问、目标驱动分析与决策支持
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
 工程师在闪蒸流程中选中气相出口，问「气量至少要到 5 mol/s，怎样少用一点热？」顾问先说明现有计算能回答什么，再列出值得补算的工况和每个选择的代价。工程师可以逐项回到模型核对，选择试算、拒绝或采纳。
 
@@ -25,7 +25,7 @@ status: open
 
 Studio 的原生入口沿用「工程顾问」。基础检查由本地规则引导，反算、衡算与工况比较由专业工具负责。需要自然语言调查时，工程师可选择独立运行的 RadishFlow Copilot 或其他兼容 Agent。两种入口使用同一份目标、证据和采纳流程，关闭 Agent 后仍能在画布上审阅。
 
-[RadishFlowCopilot](engineering/radishflow-copilot.md) 选用 Go，待工作台 03 本轮基础交互阶段性收口后[建仓并行开发](engineering/radishflow-copilot.md#启动时机与并行开发)。[0.1 版](engineering/radishflow-copilot.md#01-版本目标)用独立命令行回答「这份保存件为什么计算失败」，结论须能回查本次输入与回执。副本试算、当前会话接入与正式采纳按 [C0–C5 分期](engineering/radishflow-copilot.md#分期与验收)另验。
+[RadishFlowCopilot](engineering/radishflow-copilot.md) 选用 Go，已满足工作台 03 的阶段条件，可[独立建仓并行开发](engineering/radishflow-copilot.md#启动时机与并行开发)。[0.1 版](engineering/radishflow-copilot.md#01-版本目标)用独立命令行回答「这份保存件为什么计算失败」，结论须能回查本次输入与回执。副本试算、当前会话接入与正式采纳按 [C0–C5 分期](engineering/radishflow-copilot.md#分期与验收)另验。
 
 ## 从问题选择任务
 

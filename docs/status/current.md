@@ -4,7 +4,7 @@ maintenance: living
 
 # 当前状态
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
 ## 用途
 
@@ -51,7 +51,7 @@ maintenance: living
 
 ### 下一步
 
-- [ ] **工作台 03。** Tauri 2 样例重开、悬浮布局、查找定位及[选择、回图与开卡](../architecture/studio-ui-topic-plan.md#接下来的事项)已验 macOS 实窗。快捷条避让、卡片分页和底表已验离屏，待实窗。暂停详细性能对比，保留两端采样。迁移、回流编辑另审。
+- [ ] **工作台 03。** Tauri 2 四组分样例[基础交互阶段收口](../architecture/studio-workbench-03-audit.md#基础交互阶段结论)。接着核对跨面板键盘与焦点。保留采样，暂停详细性能对比。迁移、回流编辑另审。
 - [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
@@ -67,7 +67,7 @@ maintenance: living
 - [物性公式与来源](../topics/property/methods-and-evidence.md)、[自定义组分、虚拟组分与物性估算](../topics/property/component-authoring.md)未排期。[ReShiki](../architecture/open-source-references.md#reshiki) 仅作长期参考。
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
-- [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot（Go）待 03 本轮基础交互阶段性收口后独立建仓，集成后置。
+- [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot（Go）已具备独立建仓条件，未建仓，集成后置。
 - [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)与 [P7 工况研究](../topics/engineering/flowsheet-studies.md)未排期。P7 涵盖固定拓扑灵敏度、瓶颈、补算、候选复算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
 - [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
 
@@ -105,7 +105,7 @@ maintenance: living
 - 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
 - 沙盒、还原、项目引用或原生装载影响验证时，先告知并申请最小宿主复验。
 
-- [12 月 27 日复核](../devlogs/2026-12/2026-W52.md#2026-12-27-日终复核)根工作区通过 3,173 项，Studio 关闭默认特性通过 1,180 项，均忽略同一计时。Tauri 独立构建。
+- [12 月 30 日](../devlogs/2026-12/2026-W53.md#2026-12-30-工作台-03-基础交互收口)根工作区 3,190 项通过，1 项计时忽略。Tauri 独立构建。
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。
 - 共享运行、选包、四组分样例和回流的无窗口对照及门禁见[12 月 23 日复核](../devlogs/2026-12/2026-W52.md#2026-12-23-日终复核)，早期 PR76 与纯 CLI 验证见 [W51](../devlogs/2026-12/2026-W51.md)。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。

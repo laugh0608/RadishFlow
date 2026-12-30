@@ -1,12 +1,12 @@
 ---
 maintenance: living
 status: partial
-statusNote: 后续桌面优先考虑 Tauri 2。保留 egui 和采样工具，详细性能对比暂停。样例保存件重开已验 macOS 实窗，完整建模与迁移另审。
+statusNote: 后续桌面优先考虑 Tauri 2。保留 egui 和采样工具，详细性能对比暂停。03 样例基础交互已验，完整建模与迁移另审。
 ---
 
 # Studio UI 专题计划
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
 ## 用途与决策状态
 
@@ -147,9 +147,9 @@ flowchart TD
 
 #### 接下来的事项
 
-1. **保存件重开离屏回归通过。** [受限导入](studio-workbench-03-comparison.md#保存副本重开)只读选中的四组分工程，在新工作目录查阅。已验 35、40、撤销 35 kW 与失败件，重新确认包后显式恢复。
+1. [受限导入](studio-workbench-03-comparison.md#保存副本重开)只读四组分保存件，在新目录查阅。离屏已验 35、40、撤销 35 kW 与失败件。
 2. **[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)通过。** 按[重开步骤](../../experiments/radishflow-tauri/README.md#打开已保存副本)验证重启、取消选择、重新确认包和显式恢复。40 kW 原件未变，35 kW 新件可继续打开。
-3. **工作台 03。** 悬浮布局、[查找定位](../../experiments/radishflow-tauri/README.md#工作台-03-对象查找与画布定位)和[选择、回图与开卡](../../experiments/radishflow-tauri/README.md#工作台-03-选择回图与开卡)已验 macOS 实窗。快捷条避让、[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)已验离屏，待实窗。
+3. **工作台 03 [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。** macOS 实窗已验布局、查找、开卡及[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)。下一步核对查找、帮助、表格和画布之间的键盘焦点。
 4. **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 
 ## 设计与实现状态分开管理

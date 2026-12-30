@@ -45,3 +45,14 @@ export function nearObject(x: number, zoom: number, width: number, viewport: num
   const next = readings.find(r => r.left > x && r.left < left + gap && r.right >= left - 8)
   return Math.max(18, Math.min(right, next ? next.right + 8 : left))
 }
+
+export function positionOverlay(card: HTMLElement, svg: SVGSVGElement) {
+  const selected = svg.querySelector('[aria-pressed=true]')
+  const zoom = svg.getScreenCTM()?.a ?? 1
+  if (!selected || innerWidth >= 1120 || zoom >= 1) return
+  const rect = (selected.querySelector('.pfd-mark') ?? selected).getBoundingClientRect()
+  const marks = Array.from(svg.querySelectorAll('.pfd-mark'), m => m.getBoundingClientRect())
+  const x = nearObject(rect.left + rect.width / 2, zoom, card.offsetWidth, innerWidth, marks)
+  card.style.setProperty('--card-left', x + 'px')
+  card.dataset.obstacle = 'overlay'
+}

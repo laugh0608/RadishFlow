@@ -6,7 +6,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 
 # RadishFlow 开发路线图
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
 ## 用途
 
@@ -238,7 +238,7 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 #### 工程顾问与决策支持
 
-[工程顾问](topics/engineering-advisor.md)未排期。本地诊断、反算或 P7 试算，人工采纳。A5 可选。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)（Go）待 03 本轮基础交互阶段性收口后建仓。
+[工程顾问](topics/engineering-advisor.md)未排期。本地诊断、反算或 P7 试算，人工采纳。A5 可选。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)（Go）已具备独立建仓条件。
 
 ### 装置工程与数字孪生的演进切片
 

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import { deviceTabs, nearObject, nextTab, streamTabs } from './cardModel'
+import { deviceTabs, nextTab, positionOverlay, streamTabs } from './cardModel'
 import { Icon } from './Icon'
 import type { Navigation } from './streamNavigation'
 import './card.css'
@@ -32,16 +32,8 @@ function useCardPosition() {
       // On a narrow, fitted drawing place the card next to the selected
       // object. Don't reserve a second column that would shrink the PFD.
       const svg = card.closest('.studio')?.querySelector<SVGSVGElement>('.process-diagram')
-      const selected = svg?.querySelector('[aria-pressed=true]')
-      const zoom = svg?.getScreenCTM()?.a ?? 1
       card.dataset.obstacle = 'right'
-      if (svg && selected && innerWidth < 1120 && zoom < 1) {
-        const rect = (selected.querySelector('.pfd-mark') ?? selected).getBoundingClientRect()
-        const marks = Array.from(svg.querySelectorAll('.pfd-mark'), m => m.getBoundingClientRect())
-        const x = nearObject(rect.left + rect.width / 2, zoom, card.offsetWidth, innerWidth, marks)
-        card.style.setProperty('--card-left', x + 'px')
-        card.dataset.obstacle = 'overlay'
-      }
+      if (svg) positionOverlay(card, svg)
       card.style.setProperty('--card-top', card.getBoundingClientRect().top + 'px')
       card.dataset.anchored = 'true'
     }

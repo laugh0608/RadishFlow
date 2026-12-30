@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKey, type
 import { fitTo, maxZoom, minimumZoom, panBy, quickPosition, reveal, viewBox, visibleArea, wheel, zoomAt } from './diagramView'
 import type { Bounds, Camera, Obstacle } from './diagramView'
 import type { Navigation } from './streamNavigation'
+import { positionOverlay } from './cardModel'
 import { Icon } from './Icon'
 
 type Props = {
@@ -76,6 +77,14 @@ export function DiagramViewport({ children, expanded, active, focusRequest, panM
   const space = useRef(false)
   const blockClick = useRef(false)
   const manualMove = useRef(false)
+
+  // The window resize event still sees the previous viewBox. Measure again
+  // after the resized drawing commits, without following pans or tab changes.
+  useLayoutEffect(() => {
+    const drawing = svg.current
+    const card = drawing?.closest('.studio')?.querySelector<HTMLElement>('.card[data-obstacle=overlay]')
+    if (drawing && card && card.offsetWidth) positionOverlay(card, drawing)
+  }, [surface.width, surface.height])
 
   useLayoutEffect(() => {
     const el = svg.current

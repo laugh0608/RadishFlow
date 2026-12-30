@@ -100,8 +100,9 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       return
     }
     setFocused(false)
+    // Explicit navigation must expose the selection actions, including Return.
+    if (next.focus?.at === 'diagram') setPan(false)
     if (action.type === 'find') {
-      setPan(false)
       if (tray !== 'tree' || menu === 'commands' || innerWidth < 1120) setTray(undefined)
     } else if (next.mode || next.target) setTray(undefined)
     setNav(next)
