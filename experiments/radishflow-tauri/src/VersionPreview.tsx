@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { savedAt } from './caseReview'
+import { CaseOriginDetails } from './CaseOriginDetails'
 import { Icon } from './Icon'
-import type { CaseVersion, GraphView, HistoryView, VersionInputs } from './protocol'
+import type { CaseOrigin, CaseVersion, GraphView, HistoryView, VersionInputs } from './protocol'
 import { comparison, versionTree } from './versionHistory'
 
 export function Differences({ left, target, right }: {
@@ -50,7 +51,39 @@ function FixedInputs({ graph, history }: { graph: GraphView, history: HistoryVie
   </div>
 }
 
+export function VersionTree({ history, selected, choose, disabled }: {
+  history: HistoryView, selected: CaseVersion, choose: (version: CaseVersion) => void, disabled?: boolean
+}) {
+  const tree = versionTree(history.versions)
+  const treeRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (treeRef.current?.closest('dialog[open]')) {
+      treeRef.current.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus()
+    }
+  }, [selected.snapshotId])
+  return <div className="version-tree" ref={treeRef} role="group" aria-label="历史分支">
+    <h3>历史分支 <span>{tree.length} 个版本</span></h3>
+    {tree.map(({ version, parent, depth }, index) => {
+      const base = version.snapshotId === history.baseSnapshotId
+      const name = version.name || (parent === undefined ? '初始版本' : '未命名')
+      return <button key={version.snapshotId} disabled={disabled} aria-pressed={version === selected}
+        tabIndex={version === selected ? 0 : -1} style={{ paddingLeft: 12 + Math.min(depth, 5) * 15 }}
+        aria-label={'V' + version.number + ' ' + name + (base ? ' · 工作基线' : '')}
+        onKeyDown={e => move(e, index, tree.length - 1, next => choose(tree[next].version))}
+        onClick={() => choose(version)} title={name}>
+        <div className="grow">
+          <div className="row">{depth > 0 && <i />}<b>V{version.number}</b>
+            <small>{parent === undefined ? '起点' : '来自 V' + parent}</small>
+            {base && <span className="version-tag">工作基线</span>}</div>
+          <span className="version-name" dir="auto">{name}</span>
+        </div>
+      </button>
+    })}
+  </div>
+}
+
 type PreviewProps = {
+  origin?: CaseOrigin | null
   history: HistoryView
   graph: GraphView
   selected: CaseVersion
@@ -60,48 +93,26 @@ type PreviewProps = {
   setComparisonId: (id?: string) => void
 }
 
-export function VersionPreview({ history, graph, selected, choose, dirty, comparisonId,
+export function VersionPreview({ history, origin, graph, selected, choose, dirty, comparisonId,
   setComparisonId }: PreviewProps) {
-  const tree = versionTree(history.versions)
   const other = history.versions.find(v => v.snapshotId === comparisonId)
   const compare = [undefined, ...history.versions.filter(v => v !== selected)]
-  const treeRef = useRef<HTMLDivElement>(null)
   const preview = useRef<HTMLDivElement>(null)
   function select(version: CaseVersion) {
     if (version === other) setComparisonId(selected.snapshotId)
     choose(version)
   }
   useLayoutEffect(() => {
-    if (treeRef.current?.closest('dialog[open]')) {
-      treeRef.current.querySelector<HTMLButtonElement>('[aria-pressed=true]')?.focus()
-    }
     preview.current?.scrollTo(0, 0)
   }, [selected.snapshotId])
   return <div className="version-browser">
-    <div className="version-tree" ref={treeRef} role="group" aria-label="历史分支">
-      <h3>历史分支 <span>{tree.length} 个版本</span></h3>
-      {tree.map(({ version, parent, depth }, index) => {
-        const base = version.snapshotId === history.baseSnapshotId
-        const name = version.name || (parent === undefined ? '初始版本' : '未命名')
-        return <button key={version.snapshotId} aria-pressed={version === selected}
-          tabIndex={version === selected ? 0 : -1} style={{ paddingLeft: 12 + Math.min(depth, 5) * 15 }}
-          aria-label={'V' + version.number + ' ' + name + (base ? ' · 工作基线' : '')}
-          onKeyDown={e => move(e, index, tree.length - 1, next => select(tree[next].version))}
-          onClick={() => select(version)} title={name}>
-          <div className="grow">
-            <div className="row">{depth > 0 && <i />}<b>V{version.number}</b>
-              <small>{parent === undefined ? '起点' : '来自 V' + parent}</small>
-              {base && <span className="version-tag">工作基线</span>}</div>
-            <span className="version-name" dir="auto">{name}</span>
-          </div>
-        </button>
-      })}
-    </div>
+    <VersionTree history={history} selected={selected} choose={select} />
     <div className="version-preview" ref={preview} role="region" tabIndex={0} aria-label="只读预览">
       <h2><span className="version-tag">只读预览</span>V{selected.number}
         <bdi>{selected.name}</bdi></h2>
       <small>{savedAt(selected.createdAtMs)}　创建软件 {selected.softwareVersion ?? '未知'} · 写入软件 {
         selected.writtenWithVersion ?? '未知'}</small>
+      {selected.number === 0 && origin && <CaseOriginDetails origin={origin} />}
       {selected.note && <div className="version-note" dir="auto">{selected.note}</div>}
       <div className="version-compare" role="group" aria-label="选择对比对象">
         <small>对比</small>

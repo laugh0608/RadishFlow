@@ -1,9 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { baseline, nameIssue, openable, overview, recentCases, savedAt } from './caseReview'
+import { baseline, forkName, openable, overview, recentCases, reviewedCase, savedAt } from './caseReview'
 import { send } from './connection'
-import { draftComposition } from './draftComposition'
+import { NewCase } from './NewCase'
 import { Icon } from './Icon'
-import { Modal } from './Modal'
+import { CaseOriginDetails } from './CaseOriginDetails'
 import type { CaseEntry, Controls, LibraryView } from './protocol'
 import brand from './brand.svg'
 import './caseLibrary.css'
@@ -14,60 +14,6 @@ type Props = {
   pending: boolean
   closing: boolean
   message: string | null
-}
-
-function NewCase({ entries, busy, message, cancel, text, setText }: {
-  text: string, setText: (name: string) => void
-  entries: CaseEntry[], busy: boolean, message: string | null, cancel: () => void
-}) {
-  const [preedit, setPreedit] = useState<string | null>(null)
-  const [sent, setSent] = useState(false)
-  const [ime] = useState(() => draftComposition(setPreedit, setText, () => setSent(false)))
-  const input = useRef<HTMLInputElement>(null)
-  const issue = nameIssue(text, entries)
-  const warning = preedit === null && (text && issue || sent && message)
-  useLayoutEffect(() => () => ime.dispose(), [ime])
-  useLayoutEffect(() => {
-    if (!busy && sent && message) input.current?.select()
-  }, [busy, sent, message])
-  function submit() {
-    if (busy || issue || preedit !== null) return
-    setSent(true)
-    send({ command: 'create_case', payload: { name: text.trim() } })
-  }
-  return <Modal titleId="create-title" cancel={() => { if (!busy) cancel() }}>
-    <div className="new-case">
-      <h2 id="create-title">新建案例</h2>
-      <div className="template"><Icon name="lab" />四组分闪蒸 · PR76 合成模板</div>
-      <label htmlFor="case-name">案例名称</label>
-      <input id="case-name" ref={input} spellCheck={false} autoComplete="off"
-        placeholder="例如，闪蒸进料温度对比" value={preedit ?? text} readOnly={busy}
-        aria-invalid={!!issue && !!text} aria-describedby="case-name-help"
-        onChange={e => {
-          setSent(false)
-          ime.input(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)
-        }}
-        onCompositionStart={e => ime.start(e.currentTarget.value)}
-        onCompositionEnd={e => ime.end(e.currentTarget.value, e.data)}
-        onBlur={ime.blur}
-        onKeyUp={ime.keyUp}
-        onKeyDown={e => {
-          if (!ime.enter(e.nativeEvent)) return
-          e.preventDefault()
-          submit()
-        }} />
-      <small id="case-name-help" role="status" className={warning ? 'warn' : ''}>
-        {warning || '最多 60 个字符，不能包含斜线或反斜线。'}
-      </small>
-      <p>创建时在本机保留初始版本 V0。之后按 ⌘ S 只更新工作副本。</p>
-      <div className="row">
-        <button disabled={busy} onClick={cancel}>取消</button>
-        <button className="primary" id="create-case" disabled={busy || !!issue || preedit !== null} onClick={submit}>
-          {busy ? '正在创建…' : '创建并打开'}
-        </button>
-      </div>
-    </div>
-  </Modal>
 }
 
 function CaseList({ entries, selected, select }: {
@@ -102,13 +48,19 @@ function CaseList({ entries, selected, select }: {
 
 const checkLabel = { ok: '通过', blocked: '阻止', notice: '提示', unknown: '未核查' }
 
-function CasePreview({ entry, disabled }: { entry: CaseEntry, disabled: boolean }) {
+function CasePreview({ entry, disabled, preview }: {
+  entry: CaseEntry, disabled: boolean, preview: () => void
+}) {
   const { caseId, previewId, checks } = entry
   const ready = openable(entry)
   const reason = checks.find(check => check.status === 'blocked')?.detail
   return <article className="case-preview" aria-labelledby="case-title">
     <div className="preview-head">
       <h2 id="case-title" dir="auto">{entry.name}</h2>
+      <button id="preview-fork" disabled={disabled || !ready} onClick={e => {
+        e.currentTarget.focus()
+        preview()
+      }}><Icon name="layers" />复刻为新案例…</button>
       <button id="open-case" className="primary" disabled={disabled || !ready}
         onClick={() => previewId && send({ command: 'open_case', payload: { caseId, previewId } })}>
         打开案例<Icon name="flow" />
@@ -123,6 +75,7 @@ function CasePreview({ entry, disabled }: { entry: CaseEntry, disabled: boolean 
         <dt>创建软件</dt><dd>{entry.softwareVersion || '未知'}</dd>
         <dt>写入软件</dt><dd>{entry.lastSavedWithVersion || '未知'}</dd>
       </dl>
+      {entry.origin && <CaseOriginDetails origin={entry.origin} />}
       <h3>兼容预检<span>{checks.length} 项</span></h3>
       <ul>
         {checks.map(({ label, status, detail }, i) =>
@@ -157,20 +110,42 @@ function EmptyLibrary({ busy, failed }: { busy: boolean, failed: boolean }) {
   </div>
 }
 
+type ForkRequest = { caseId: string, previewId: string, previous?: string, snapshotId?: string }
+
 export function CaseLibrary({ controls, library, pending, closing, message }: Props) {
   const [selection, select] = useState<string>()
   const [creating, setCreating] = useState(false)
+  const [request, setRequest] = useState<ForkRequest>()
+  const returnToFork = useRef(false)
   // Preserve the name if native Quit temporarily replaces the dialog.
   const [name, setName] = useState('')
   const root = useRef<HTMLElement>(null)
   const busy = pending || controls.phase !== 'idle' || closing
   const entries = useMemo(() => recentCases(library.entries), [library.entries])
   const entry = entries.find(item => item.caseId === selection) ?? entries[0]
+  // A retained host preview must never open a dialog on reload or a failed retry.
+  const preview = library.fork
+  const fork = request && preview && preview.caseId === request.caseId &&
+    preview.previewId === request.previewId && preview.forkId !== request.previous &&
+    entry && reviewedCase(library, preview) === entry ? preview : undefined
+  function previewFork() {
+    if (!entry?.previewId || busy) return
+    const source = { caseId: entry.caseId, previewId: entry.previewId }
+    setRequest({ ...source, previous: library.fork?.forkId })
+    setName(forkName(entry.name, entries))
+    returnToFork.current = true
+    send({ command: 'preview_fork', payload: source })
+  }
   useLayoutEffect(() => {
-    if (!busy && !creating && document.activeElement === document.body) {
+    if (busy || creating || fork) return
+    if (returnToFork.current) {
+      returnToFork.current = false
+      root.current?.querySelector<HTMLButtonElement>('#preview-fork')?.focus()
+    }
+    if (document.activeElement === document.body) {
       root.current?.querySelector<HTMLButtonElement>(entry ? '.case-item[aria-pressed=true]' : '#new-case')?.focus()
     }
-  }, [busy, creating, entry])
+  }, [busy, creating, entry, fork])
   return <main className="case-library" ref={root} aria-busy={busy}>
     <div className="library-inner">
       <header className="library-brand">
@@ -188,20 +163,22 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
           <Icon name="refresh" />刷新列表
         </button>
         <button className="primary" id="new-case" disabled={busy}
-          onClick={e => { e.currentTarget.focus(); setCreating(true) }}>
+          onClick={e => { e.currentTarget.focus(); setRequest(undefined); setName(''); setCreating(true) }}>
           <Icon name="plus" />新建案例
         </button>
       </div>
-      {message && !creating && <div role="alert">{message}</div>}
+      {message && !creating && !fork && <div role="alert">{message}</div>}
       {library.loaded && entry ? <div className="library-columns">
         <div className="recent-cases">
           <h3>最近保存<span>{busy ? '正在处理…' : entries.length + ' 个案例'}</span></h3>
-          <CaseList entries={entries} selected={entry} select={select} />
+          <CaseList entries={entries} selected={entry} select={id => { returnToFork.current = false; setRequest(undefined); select(id) }} />
         </div>
-        <CasePreview key={entry.caseId} entry={entry} disabled={busy} />
+        <CasePreview preview={previewFork} key={entry.caseId} entry={entry} disabled={busy} />
       </div> : <EmptyLibrary busy={busy} failed={!library.loaded} />}
-      {creating && !closing && <NewCase entries={entries} busy={busy} message={message}
-        text={name} setText={setName} cancel={() => { setName(''); setCreating(false) }} />}
+      {(creating || fork) && !closing && <NewCase entries={entries} busy={busy} message={message}
+        fork={request && fork && { preview: fork, source: entry, snapshotId: request.snapshotId,
+          select: snapshotId => setRequest({ ...request, snapshotId }) }}
+        text={name} setText={setName} cancel={() => { setName(''); setCreating(false); setRequest(undefined) }} />}
     </div>
   </main>
 }

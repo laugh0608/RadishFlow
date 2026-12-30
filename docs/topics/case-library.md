@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: macOS 工作台 03 已接入四组分模板、V0、工作副本和基础预检。可另存、比较与从历史继续。复刻与升级待做。
+statusNote: macOS 工作台 03 已接入四组分模板、V0、工作副本和基础预检。支持版本分支和本机复刻。跨用户交付与升级待做。
 ---
 
 # 本机案例库 · 复刻、版本分支与跨版本打开
@@ -112,11 +112,11 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 | 3 | 另存为新版本、版本对比、从历史继续、本机复刻 | 覆盖 V0 分出 V1 和 V2、42 kW 保留分支、同修订不同热负荷、布局缺失、两次并发另存和断电恢复 |
 | 4 | 单版本导入导出、跨用户复刻、双向诊断与逐条批准的迁移 | B 修改后 A 全部字节不变。覆盖新读旧、旧读新、同版缺包、旧记录未知、升级取消和损坏拦截。无权分发的资产不进导出物 |
 
-[内置选包](property/component-catalog-and-selection.md#工作台-03-内置合成包)与[首版案例库](../devlogs/2026-12/workbench-03-library.md)限 macOS 工作台 03 的四组分无回路合成模板。第 3 步已接入[同一案例的历史分支](../devlogs/2026-12/workbench-03-history.md)。本机复刻和第 4 步待做。未验跨机、布局、断电恢复或多包。
+[内置选包](property/component-catalog-and-selection.md#工作台-03-内置合成包)与[首版案例库](../devlogs/2026-12/workbench-03-library.md)限 macOS 工作台 03 的四组分无回路合成模板。第 3 步已接入[同一案例的历史分支](../devlogs/2026-12/workbench-03-history.md)及[本机复刻](../devlogs/2026-12/workbench-03-fork.md)。未验断电恢复、跨机、布局或多包，第 4 步待做。
 
 ## 首版落盘与授权
 
-普通窗口进入本机列表。在应用数据目录的 `cases/` 下，每个 `case-<caseId>` 独立存放 [案例清单](../../apps/radishflow-studio/src/pr76_workbench/files/library/record.rs)和工程。首页按成功保存时间排序。重建列表不依赖独立数据库。名称去掉首尾空白后限 1 至 60 个字符，禁控制字符和两种斜线，转小写后重名拒绝。
+普通窗口进入本机列表。下表描述从模板新建的案例。在应用数据目录的 `cases/` 下，每个 `case-<caseId>` 独立存放 [案例清单](../../apps/radishflow-studio/src/pr76_workbench/files/library/record.rs)和工程。首页按成功保存时间排序。重建列表不依赖独立数据库。名称去掉首尾空白后限 1 至 60 个字符，禁控制字符和两种斜线，转小写后重名拒绝。
 
 | 文件或字段 | 首版约定 |
 | --- | --- |
@@ -139,4 +139,22 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 
 **从此版本继续。** 无改动时仍需确认。有差异时默认保留，依次检查上次保存和当前正式输入，跳过已有内容。若两者都需建版，后者以前者为父。明确放弃只丢弃未建版差异。取消保留现场。[宿主发布](../../apps/radishflow-studio/src/pr76_workbench/files/library/publish.rs)前在隔离目录打开指定版本，核对当前保存凭据、清单、全部历史正文、依赖和新目标权限。保留版本和基线以一次清单替换生效。切换后重新确认包、手动恢复计算。重开跟随工作基线，可与最大编号不同。
 
-**清单 v2。** [版本记录](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/versions.rs)在 v1 上增加非空 `versions`。每项含独立 `snapshotId`、从 1 递增的 `number`、指向更早版本的 `parentSnapshotId`、`name`、`note`、`createdAtMs`、建版时的 `softwareVersion`、原正文的 `writtenWithVersion` 和 `sha256`。正文按摘要复用，所有历史引用均保留。案例创建版本与 V0 不变。只浏览或普通保存 v1 不升级，旧宿主无法打开 v2。工程仍为 v4。清单与单份正文各限 1 MiB，超限拒绝发布。
+**模板案例清单 v2。** [版本记录](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/versions.rs)在 v1 上增加非空 `versions`。每项含独立 `snapshotId`、从 1 递增的 `number`、指向更早版本的 `parentSnapshotId`、`name`、`note`、`createdAtMs`、建版时的 `softwareVersion`、原正文的 `writtenWithVersion` 和 `sha256`。正文按摘要复用，所有历史引用均保留。案例创建版本与 V0 不变。只浏览或普通保存 v1 不升级，旧宿主无法打开 v2。工程仍为 v4。清单与单份正文各限 1 MiB，超限拒绝发布。
+
+## 从指定版本复刻独立案例
+
+1. **选择来源。** 在首页选择通过预检的案例，点「复刻为新案例…」。[确认窗口](../../experiments/radishflow-tauri/src/NewCase.tsx)默认选工作基线，允许另选任意冻结版本，包括 V0。预览负荷、进料、包声明、建版和写入软件。未建版输入不会带入，若需要，先在源案例另存为新版本。
+2. **确认名称。** 默认在源名称后加 `_Copy`，重名顺延 `_Copy_2` 等。超长时为后缀预留字符，也可手动命名。确认前取消无落盘。重名或库锁冲突可重试，来源变化须刷新列表重新预览。
+3. **独立打开。** 所选工程原字节成为新案例唯一的 V0，分配新案例 ID、快照 ID、保存代次 0 和新会话。新案例先查阅，确认内置包后手动恢复计算。从 V0 编辑后可建立自己的 V1。再次复刻只记录直接来源。
+
+**复刻案例清单 v3。** 工程仍为 v4。新案例与新 V0 的创建软件取本机版本，V0 与初始工作副本保留源正文写入版本，包括未知。沿用版本树规则，首次建版后仍为 v3。旧 v1、v2 案例保持原格式，早期宿主无法打开 v3。
+
+| `origin` 字段 | 记录内容 |
+| --- | --- |
+| `caseId`、`caseName` | 复刻时的源案例身份、名称 |
+| `snapshotId`、`number`、`sha256` | 源版本身份、编号和精确字节摘要，摘要须与新 V0 一致 |
+| `softwareVersion`、`writtenWithVersion` | 源版本的建版软件与正文写入软件，记录在[来源详情](../../experiments/radishflow-tauri/src/CaseOriginDetails.tsx) |
+
+**写入隔离。** [宿主](../../apps/radishflow-studio/src/pr76_workbench/files/library/fork.rs)绑定当前视图、预览凭据、清单摘要和目录身份。确认时在库写锁内校验目标名称与来源，仅读取指定正文，在独立暂存目录新建文件。发布前再次核对来源和暂存件，页面仍有效才发布。刷新列表、重做预览、断开页面或确认退出会撤销旧凭据。运行、绑定、结果、草稿、操作历史、源备注和其他版本不复制。
+
+发布后仅按本案清单、V0、版本正文和本机内置资源读写。来源记录供追溯，不能据此打开或写回原案。原案移出后仍可重开、编辑和再次复刻。可信单用户目录内校验结构与摘要，不提供来源签名、跨用户授权或恶意改写防护。

@@ -102,30 +102,31 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 24 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
+内部协议 v1 共 26 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
-| `attach_workbench`、`get_snapshot` | 首次接入或重载时分配新视图身份，返回快照。后续查询不启动任务 |
+| `attach_workbench`、`get_snapshot` | 接入或重载分配视图身份并返回快照。查询不启动任务 |
 | `list_cases`、`create_case` | 首页刷新或按名称新建 V0，返回 `library` |
 | `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
+| `preview_fork`、`fork_case` | 首页按案例 ID 与预检凭据取 `library.fork`。凭 `forkId`、`snapshotId` 和名称[复刻](../topics/case-library.md#从指定版本复刻独立案例)后查阅 |
 | `save_version` | 凭 `saveId` 冻结正式输入，可填名称和说明，宿主分配编号和父版本 |
 | `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动选 `continue`，有改动选 `keep` 或 `discard` |
 | `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
-| `open_saved_copy` | 无参数。原生选择保存件，核验后复制到新目录，切换会话并暂停。重新确认包后显式恢复 |
-| `select_package`、`confirm_package` | 预览当前副本的内置包。原确认动作按候选 ID 确认工程现有全组分 |
+| `open_saved_copy` | 无参数。原生选择保存件，核验后复制到新目录，换会话并暂停，确认包后显式恢复 |
+| `select_package`、`confirm_package` | 预览副本内置包，按候选 ID 确认全组分 |
 | `confirm_components`、`discard_package` | 03 按候选 ID 和组分 ID 集合确认，拒绝缺项、重复或未知项。取消仅撤销该候选 |
 | `update_draft`、`switch_unit` | 携草稿身份和字段，仅 E-101 负荷与进料温度可写。提交原文，W／kW 切换在 Rust 完成 |
 | `apply_draft`、`discard_draft` | 前者携提交身份和意图，后者携草稿身份。保留原检查点，拒绝迟到动作 |
 | `undo` | 核对原历史位置与输入，复用联合撤销。文本框内撤销由输入控件处理 |
-| `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复，或凭运行身份撤权。宿主只按共享会话的调度决策启动 |
+| `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或凭运行身份撤权。由共享会话调度 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-本机案例在 `library.history` 提供版本树、上次保存与当前输入，供[只读比较](../topics/case-library.md#案例内的历史分支)。版本写入独占保存任务，采样省略名称、说明和快照 ID。
+本机案例在 `library.history` 提供版本树、上次保存与当前输入，供[只读比较](../topics/case-library.md#案例内的历史分支)。建版独占保存任务。采样省略名称、说明和来源。
 
-请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按请求、会话、视图与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理与完成分开发送。Rust 发放身份并拒绝重放，保管票据、检查点、可写工程、绑定与待提交件。
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按请求、会话、视图与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理和完成分别回报。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
 
-快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，移除文件路径。丢弃乱序，缺帧重取快照。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
+快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
 
 ### 文件与退出
 
@@ -148,9 +149,9 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 2A 无窗口实现
 
-[Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求。它与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原交互入口。2B 遵循下列约定。
+[Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求，与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原入口。
 
-1. 普通宿主以 `Workbench::with_library` 授予案例库和旧副本读取范围。自检用 `Workbench::new`，限启动目录。首次连接留空会话与视图。打开、回库、切换版本均轮换会话。重载前 `disconnect` 作废旧页面、候选和控件身份，保留工程、草稿和在途任务。
+1. `Workbench::with_library` 授予案例库和旧副本读取范围。自检用 `Workbench::new`，限启动目录。首次连接留空会话与视图。打开、回库、复刻、切换版本均换会话。重载前 `disconnect` 作废页面、预览和控件身份，保留工程、草稿和任务。
 2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。数值草稿原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
 3. [视图](../../apps/radishflow-studio/src/pr76_workbench/view.rs)在连接、打开成功和查询时发 `snapshot`，其余回执发 `changes`。按类型替换变化的区段，空值清除旧内容。负荷改动可能不改变文档修订。只用当前 `resultId` 加流股 ID 回图。[投影](../../apps/radishflow-studio/src/pr76_workbench/projection.rs)保留正式进料、端口、五股物流、相组成、焓、四步执行及收支，不将模板值当成计算结果。
 4. 宿主用 `take_picker` 取一次性凭据，`finish_picker` 交回固定两文件或取消。确认重读并复查候选与检查点，按 ID 写声明。文件操作与计算互斥。[后台任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)由宿主持续调用 `poll` 回收，即使页面断开也要继续。求解到复核保留同一个运行 ID。异步状态更新的请求号可以为空。

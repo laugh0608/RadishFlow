@@ -35,6 +35,15 @@ pub enum Command {
         case_id: String,
         preview_id: String,
     },
+    PreviewFork {
+        case_id: String,
+        preview_id: String,
+    },
+    ForkCase {
+        fork_id: String,
+        snapshot_id: String,
+        name: String,
+    },
     CloseCase,
     OpenSampleCopy,
     OpenSavedCopy,
@@ -167,6 +176,7 @@ pub struct Snapshot {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryView {
+    pub fork: Option<Box<ForkPreview>>,
     pub history: Option<Box<HistoryView>>,
     pub software_version: String,
     pub entries: Vec<CaseEntry>,
@@ -174,9 +184,32 @@ pub struct LibraryView {
     pub loaded: bool,
 }
 
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkPreview {
+    pub fork_id: String,
+    pub case_id: String,
+    pub preview_id: String,
+    pub history: HistoryView,
+}
+
+/// Direct lineage only. No paths, grants, history or runtime state.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CaseOrigin {
+    pub case_id: String,
+    pub case_name: String,
+    pub snapshot_id: String,
+    pub number: u32,
+    pub sha256: String,
+    pub software_version: Option<String>,
+    pub written_with_version: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CaseEntry {
+    pub origin: Option<CaseOrigin>,
     pub case_id: String,
     pub name: String,
     pub software_version: Option<String>,

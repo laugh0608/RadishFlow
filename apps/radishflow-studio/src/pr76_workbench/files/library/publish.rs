@@ -100,7 +100,7 @@ impl Managed {
             .find(|v| v.snapshot_id == id)
             .ok_or_else(invalid)?;
         let dir = self.library.root.case(&self.entry.case_id);
-        let path = record::body_path(&dir, &target.sha256);
+        let path = record.body_path(&dir, &target.sha256);
         let bytes = checked_read(&path)?;
         if sha256_hex(&bytes) != target.sha256 {
             return Err(conflict());
@@ -169,11 +169,10 @@ impl Managed {
         let _lock = root.lock()?;
         let old = self.current()?.record.target(&dir);
         if let Some(body) = new_body {
-            storage::store_body(&record::body_path(&dir, &sha256_hex(body)), body)?;
+            storage::store_body(&record.body_path(&dir, &sha256_hex(body)), body)?;
         }
-        let history = record.history(&dir, head, &self.library.software)?;
-        entry.differs_from_base =
-            history.saved != history.versions[entry.base_version as usize].inputs;
+        let history = record.history(&dir, head, &record.initial(&dir)?, &self.library.software)?;
+        entry.compare(&history);
         let next = dir.join(format!(".next-{}", record::new_id()?));
         write_new(&next, &raw)?;
         self.current()?;

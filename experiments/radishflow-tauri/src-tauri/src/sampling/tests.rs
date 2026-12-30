@@ -335,6 +335,21 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
             },
             "open_case",
         ),
+        (
+            Command::PreviewFork {
+                case_id: "private-id".into(),
+                preview_id: "private-review".into(),
+            },
+            "preview_fork",
+        ),
+        (
+            Command::ForkCase {
+                fork_id: "private-fork".into(),
+                snapshot_id: "private-snapshot".into(),
+                name: "私人复刻".into(),
+            },
+            "fork_case",
+        ),
         (Command::CloseCase, "close_case"),
         (
             Command::SaveVersion {
@@ -370,6 +385,8 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
         "私人版本",
         "私人说明",
         "private-snapshot",
+        "private-fork",
+        "私人复刻",
     ] {
         assert!(!output.contains(secret));
     }

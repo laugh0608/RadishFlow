@@ -512,3 +512,53 @@ test('history mutations use live save and snapshot IDs, explicit protection and 
   state(8, '5', {})
   assert.equal(calls.length, 5)
 })
+
+test('forking needs a live case review and sends only the chosen snapshot, name and matching grant', async t => {
+  const { connection, calls } = await page(t, 'library-fork')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  const source = { caseId: 'case', previewId: 'review' }
+  const entry = { ...source, name: 'C', checks: [{ status: 'ok' }] }
+  const fork = { ...source, forkId: 'f1', history: { baseSnapshotId: 'v2',
+    versions: [{ snapshotId: 'v0' }, { snapshotId: 'v1' }, { snapshotId: 'v2' }] } }
+  const preview = { command: 'preview_fork', payload: source }
+  const confirm = { command: 'fork_case', payload: { forkId: 'f1', snapshotId: 'v1', name: 'C_Copy' } }
+  replies.onmessage(librarySnapshot(1, '1', true, [entry]))
+  connection.send(confirm)
+  connection.send({ command: 'preview_fork', payload: { ...source, previewId: 'stale' } })
+  assert.equal(calls.length, 1)
+  connection.send(preview)
+  assert.deepEqual(calls[1].request.action, preview)
+  const loading = librarySnapshot(2, '2', true, [entry])
+  loading.data.value.controls.phase = 'opening'
+  replies.onmessage(loading)
+  connection.send(preview)
+  assert.equal(calls.length, 2)
+  const reviewed = librarySnapshot(3, '2', true, [entry])
+  reviewed.data.value.library.fork = fork
+  replies.onmessage(reviewed)
+  for (const change of [{ forkId: 'stale' }, { snapshotId: 'foreign' }, { name: ' c ' }, { name: 'C/Copy' }]) {
+    connection.send({ command: 'fork_case', payload: { ...confirm.payload, ...change } })
+  }
+  assert.equal(calls.length, 2)
+  connection.send(confirm)
+  connection.send(confirm)
+  assert.equal(calls.length, 3)
+  assert.deepEqual(calls[2].request.action, confirm)
+  const failure = librarySnapshot(4, '3', true, [entry])
+  failure.data.value.library.fork = fork
+  replies.onmessage({ ...failure, outcome: 'rejected', diagnostic: { code: 'test.busy', message: '请重试' } })
+  assert.match(connection.current().error, /请重试/)
+  connection.send(confirm)
+  assert.deepEqual(calls[3].request.action, confirm)
+  const opened = copySnapshot(5, '4')
+  opened.sessionId = 'independent'
+  opened.data.value.library = { ...reviewed.data.value.library, active: { caseId: 'copy' }, fork: null }
+  replies.onmessage(opened)
+  assert.equal(connection.current().frame.snapshot.library.active.caseId, 'copy')
+  assert.equal(connection.current().error, undefined)
+  connection.send(preview)
+  connection.send(confirm)
+  assert.equal(calls.length, 4)
+})

@@ -13,6 +13,7 @@ struct Opened {
 enum Finished {
     Open(Result<Opened, Diagnostic>),
     Listed(Result<Vec<CaseEntry>, Diagnostic>),
+    ForkPreview(Result<files::library::ForkGrant, Diagnostic>),
     Switched(Result<Box<files::library::Prepared>, Diagnostic>),
     Managed(Result<Box<files::library::Prepared>, Diagnostic>),
     Package(Result<Box<Package>, Diagnostic>),
@@ -100,6 +101,10 @@ impl Workbench {
         if let Command::OpenCase {
             case_id,
             preview_id,
+        }
+        | Command::PreviewFork {
+            case_id,
+            preview_id,
         } = &action
             && !self
                 .entries
@@ -109,7 +114,27 @@ impl Workbench {
         {
             return Err(stale());
         }
+        if let Command::ForkCase {
+            fork_id,
+            snapshot_id,
+            name,
+        } = action
+        {
+            let source = self
+                .fork
+                .as_ref()
+                .ok_or_else(stale)?
+                .select(&fork_id, &snapshot_id)?;
+            return self.start(Phase::Opening, Some(request), move || {
+                Finished::Managed(library.fork(&name, source).map(Box::new))
+            });
+        }
+        self.fork = None;
         self.start(Phase::Opening, Some(request), move || match action {
+            Command::PreviewFork {
+                case_id,
+                preview_id,
+            } => Finished::ForkPreview(library.preview_fork(&case_id, &preview_id)),
             Command::ListCases => Finished::Listed(library.list()),
             Command::CreateCase { name } => Finished::Managed(library.create(&name).map(Box::new)),
             Command::OpenCase {
@@ -134,6 +159,7 @@ impl Workbench {
     // After accepting departure, a later Return must not reauthorize
     // an old open, picker callback or package confirmation.
     pub(super) fn revoke_file_consent(&mut self) {
+        self.fork = None;
         if let Some(w) = &mut self.worker
             && matches!(
                 w.phase,
@@ -413,6 +439,7 @@ impl Workbench {
             self.session.pause();
         }
         self.entries = None;
+        self.fork = None;
         self.result = None;
         self.editing = Editing::default();
         self.session_id = token();
@@ -467,8 +494,13 @@ impl Workbench {
                 Finished::Open(_)
                 | Finished::Package(_)
                 | Finished::Managed(_)
+                | Finished::ForkPreview(_)
                 | Finished::Listed(_),
             ) if !consent => Ok(Outcome::Cancelled),
+            Ok(Finished::ForkPreview(preview)) => preview.map(|grant| {
+                self.fork = Some(grant);
+                Outcome::Accepted
+            }),
             Ok(Finished::Listed(entries)) => {
                 self.entries = None;
                 entries.map(|items| {

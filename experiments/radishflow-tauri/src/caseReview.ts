@@ -1,4 +1,4 @@
-import type { CaseEntry } from './protocol'
+import type { CaseEntry, LibraryView } from './protocol'
 
 export function nameIssue(input: string, entries: CaseEntry[]) {
   const name = input.trim()
@@ -6,6 +6,22 @@ export function nameIssue(input: string, entries: CaseEntry[]) {
   if (Array.from(name).length > 60) return '名称最多 60 个字符。'
   if (/[\p{Cc}\\/]/u.test(name)) return '名称不能包含斜线、反斜线或控制字符。'
   if (entries.some(entry => entry.name.toLowerCase() === name.toLowerCase())) return '案例名称已存在，请换一个名称。'
+}
+
+export function forkName(source: string, entries: CaseEntry[]) {
+  const names = new Set(entries.map(entry => entry.name.toLowerCase()))
+  const characters = Array.from(source.trim())
+  for (let n = 1; ; n++) {
+    const suffix = n === 1 ? '_Copy' : '_Copy_' + n
+    const name = characters.slice(0, 60 - suffix.length).join('') + suffix
+    if (!names.has(name.toLowerCase())) return name
+  }
+}
+
+export function reviewedCase(library: LibraryView, source: { caseId: string, previewId: string }) {
+  if (!library.loaded || library.active) return
+  return library.entries.find(entry => entry.caseId === source.caseId &&
+    entry.previewId === source.previewId && openable(entry))
 }
 
 export function recentCases(entries: CaseEntry[]) {

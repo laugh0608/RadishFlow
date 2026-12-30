@@ -32,6 +32,8 @@ const ACTIONS: &[&str] = &[
     "list_cases",
     "create_case",
     "open_case",
+    "preview_fork",
+    "fork_case",
     "close_case",
     "open_sample_copy",
     "open_saved_copy",

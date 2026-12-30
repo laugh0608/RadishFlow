@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { baseline, nameIssue, openable, overview, recentCases, savedAt } from '../src/caseReview.ts'
+import { baseline, forkName, nameIssue, openable, overview, recentCases, reviewedCase, savedAt } from '../src/caseReview.ts'
 
 const entry = {
   caseId: 'case-a', name: '方案 C', savedAtMs: 42, softwareVersion: 'dev', lastSavedWithVersion: 'dev',
@@ -40,5 +40,33 @@ test('only current host previews permit opening, and unknown versions are never 
     { checks: [{ status: 'ok' }, { status: 'blocked' }] }]) {
     assert.equal(overview({ ...entry, ...change }), '无法打开')
     assert.equal(openable({ ...entry, ...change }), false)
+  }
+})
+
+test('fork names preserve the copy suffix, Unicode character limit and case-insensitive uniqueness', () => {
+  assert.equal(forkName('C', [entry]), 'C_Copy')
+  assert.equal(forkName('C', [{ name: 'c_copy' }]), 'C_Copy_2')
+  assert.equal(forkName('C', [{ name: 'C_Copy' }, { name: 'C_Copy_3' }]), 'C_Copy_2')
+  const source = '🌱'.repeat(60)
+  const entries = [{ name: source }]
+  for (let i = 1; i <= 12; i++) {
+    const name = forkName(source, entries)
+    const suffix = i === 1 ? '_Copy' : '_Copy_' + i
+    assert.equal(name, '🌱'.repeat(60 - suffix.length) + suffix)
+    assert.equal(nameIssue(name, entries), undefined)
+    entries.push({ name })
+  }
+})
+
+test('a fork preview is usable only in its own loaded list and at the reviewed source generation', () => {
+  const library = { entries: [entry], loaded: true, active: null }
+  const preview = { caseId: entry.caseId, previewId: entry.previewId }
+  assert.equal(reviewedCase(library, preview), entry)
+  for (const changed of [{ loaded: false }, { active: entry }, { entries: [] },
+    { entries: [{ ...entry, checks: [{ status: 'blocked' }] }] }]) {
+    assert.equal(reviewedCase({ ...library, ...changed }, preview), undefined)
+  }
+  for (const changed of [{ caseId: 'same-name-different-case' }, { previewId: 'stale' }]) {
+    assert.equal(reviewedCase(library, { ...preview, ...changed }), undefined)
   }
 })

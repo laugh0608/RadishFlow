@@ -25,7 +25,7 @@ export function versionTree(versions: CaseVersion[]) {
   return tree
 }
 
-function duty(watts: number) {
+export function duty(watts: number) {
   const kw = watts / 1000
   return watts !== 0 && kw * 1000 === watts && Math.abs(kw) >= 1 ? kw + ' kW' : watts + ' W'
 }

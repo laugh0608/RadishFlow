@@ -3,7 +3,7 @@ import { PROTOCOL_VERSION, receive } from './protocol.ts'
 import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
-import { openable } from './caseReview.ts'
+import { nameIssue, reviewedCase } from './caseReview.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type Typing = { field: FieldKey, text: string, enter?: boolean }
@@ -87,10 +87,16 @@ export function send(action: Command) {
     }
   }
   if (action.command === 'close_case' && (!library || !graph || close)) return
-  if (action.command === 'list_cases' || action.command === 'create_case' || action.command === 'open_case') {
+  if (action.command === 'list_cases' || action.command === 'create_case' || action.command === 'open_case' ||
+    action.command === 'preview_fork' || action.command === 'fork_case') {
     if (graph || !library || close || controls.phase !== 'idle') return
-    if (action.command === 'open_case' && (!library.loaded || !library.entries.some(entry =>
-      entry.caseId === action.payload.caseId && entry.previewId === action.payload.previewId && openable(entry)))) return
+    if ((action.command === 'open_case' || action.command === 'preview_fork') && !reviewedCase(library, action.payload)) return
+    if (action.command === 'fork_case') {
+      const { fork } = library
+      const { forkId, snapshotId, name } = action.payload
+      if (!fork || !forkId || fork.forkId !== forkId || !reviewedCase(library, fork) ||
+        !fork.history.versions.some(version => version.snapshotId === snapshotId) || nameIssue(name, library.entries)) return
+    }
     if (action.command === 'list_cases') requestedList = true
   }
   if (action.command === 'open_saved_copy' && !frame.snapshot.controls.canOpenSaved) return

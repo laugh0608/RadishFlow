@@ -16,6 +16,8 @@ export type Action =
   | { command: 'list_cases' }
   | { command: 'create_case', payload: { name: string } }
   | { command: 'open_case', payload: { caseId: string, previewId: string } }
+  | { command: 'preview_fork', payload: { caseId: string, previewId: string } }
+  | { command: 'fork_case', payload: { forkId: string, snapshotId: string, name: string } }
   | { command: 'close_case' }
   | { command: 'select_package' }
   | { command: 'confirm_package', payload: { candidateId: string } }
@@ -202,7 +204,18 @@ export type CaseCheck = {
   detail: string
 }
 
+export type CaseOrigin = {
+  caseId: string
+  caseName: string
+  snapshotId: string
+  number: number
+  sha256: string
+  softwareVersion: string | null
+  writtenWithVersion: string | null
+}
+
 export type CaseEntry = {
+  origin?: CaseOrigin | null
   caseId: string
   name: string
   softwareVersion: string | null
@@ -246,7 +259,15 @@ export type HistoryView = {
   payloadFingerprint: string
 }
 
+export type ForkPreview = {
+  forkId: string
+  caseId: string
+  previewId: string
+  history: HistoryView
+}
+
 export type LibraryView = {
+  fork?: ForkPreview | null
   history?: HistoryView | null
   softwareVersion: string
   entries: CaseEntry[]

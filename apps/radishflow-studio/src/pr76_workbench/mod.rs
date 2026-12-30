@@ -88,6 +88,7 @@ pub struct Workbench {
     project: Option<Project>,
     library: Option<Library>,
     entries: Option<Vec<CaseEntry>>,
+    fork: Option<files::library::ForkGrant>,
     session: EditSession,
     editing: Editing,
     session_id: String,
@@ -112,6 +113,7 @@ impl Workbench {
             project: None,
             library: None,
             entries: None,
+            fork: None,
             session: EditSession::default(),
             editing: Editing::default(),
             session_id: token(),
@@ -155,6 +157,7 @@ impl Workbench {
             return false;
         }
         self.view_id.clear();
+        self.fork = None;
         self.published = None;
         self.editing = Editing::default();
         if let Some(p) = &mut self.project {
@@ -228,7 +231,11 @@ impl Workbench {
                 return self.resolve_close(&close_id, choice, request);
             }
             _ if self.close.is_some() => return Err(busy()),
-            ListCases | CreateCase { .. } | OpenCase { .. } => {
+            ListCases
+            | CreateCase { .. }
+            | OpenCase { .. }
+            | PreviewFork { .. }
+            | ForkCase { .. } => {
                 if self.project.is_some() || !self.can_open() {
                     return Err(busy());
                 }
@@ -390,6 +397,8 @@ impl Workbench {
             | ListCases
             | CreateCase { .. }
             | OpenCase { .. }
+            | PreviewFork { .. }
+            | ForkCase { .. }
             | CloseCase
             | GetSnapshot
             | OpenSampleCopy

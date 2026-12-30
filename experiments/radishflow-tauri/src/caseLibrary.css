@@ -59,7 +59,7 @@
 .case-item > span:last-child { font-size: 12px }
 .case-preview { overflow-wrap: anywhere }
 .preview-head { padding: 17px 24px; border-bottom: 1px solid var(--line) }
-.preview-head h2 { margin-right: auto; font-size: 19px; max-height: 12vh; overflow: auto; display: block }
+.preview-head h2 { min-width: 0; margin-right: auto; font-size: 19px; max-height: 12vh; overflow: auto; display: block }
 .case-scroll { padding: 0 24px; overflow: auto; flex: 1 }
 .case-scroll:focus-visible { outline-offset: -3px }
 .case-scroll dl { grid-template-columns: 80px 1fr; margin: 17px 0; gap: 6px }
@@ -143,3 +143,25 @@
   .case-list { max-height: 28vh }
   .case-scroll { overflow: visible }
 }
+.case-origin {
+  overflow-wrap: anywhere;
+  background: #f3f8f6;
+  margin-block: 10px;
+  padding: 8px 12px;
+  border-radius: 7px;
+}
+.case-origin dl, .fork dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 18px;
+}
+.case-origin dd, .fork dd { text-align: start; overflow-wrap: anywhere }
+dialog.versions.fork {
+  width: min(830px, calc(100vw - 56px));
+  height: min(536px, calc(100vh - 56px));
+  overflow: hidden;
+}
+.fork-route { display: flex; align-items: center; gap: 9px; font-size: 15px; color: var(--green) }
+.fork-route span { font-size: 13px; color: var(--muted) }
+.fork .version-form:focus-visible { outline-offset: -3px }
+.fork .version-form p { margin: 16px 0 0 }
+.fork .version-form small { display: block; margin-top: 5px; overflow-wrap: anywhere }

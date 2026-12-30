@@ -455,4 +455,5 @@ fn read_only_manifest_directory_or_head_can_only_be_previewed() {
     c.save_managed();
 }
 
+mod fork;
 mod history;

@@ -1,6 +1,8 @@
 //! Private local library. Only case IDs issued by a completed list operation
 //! can be opened. The project reader and the solver never parse this envelope.
 mod compatibility;
+mod fork;
+pub(in crate::pr76_workbench) use fork::ForkGrant;
 mod publish;
 mod record;
 mod storage;
@@ -9,8 +11,8 @@ use super::*;
 use crate::{
     PropertyPackageCacheRoot,
     pr76_workbench::{
-        BranchChoice, CaseCheck, CaseEntry, CaseVersion, CheckStatus, GraphView, HistoryView,
-        VersionInputs, token,
+        BranchChoice, CaseCheck, CaseEntry, CaseOrigin, CaseVersion, CheckStatus, ForkPreview,
+        GraphView, HistoryView, VersionInputs, token,
     },
 };
 use record::Record;
@@ -73,7 +75,12 @@ pub(in crate::pr76_workbench) struct Prepared {
     pub(in crate::pr76_workbench) managed: Managed,
     pub(in crate::pr76_workbench) app: Box<AppState>,
     pub(in crate::pr76_workbench) copy: SampleCopy,
-    pending: Option<Pending>,
+    pending: Option<Creation>,
+}
+
+struct Creation {
+    pending: Pending,
+    source: Option<fork::Source>,
 }
 
 struct Reviewed {
@@ -123,12 +130,9 @@ impl Library {
         let directory = identity(path, true).ok_or_else(invalid)?;
         let raw = checked_read(&path.join(INDEX))?;
         let record = Record::decode(&raw, id)?;
-        let initial = checked_read(&path.join(V0))?;
-        if initial != saved::INITIAL || sha256_hex(&initial) != PROJECT_SHA256 {
-            return Err(invalid());
-        }
-        let bytes = if record.working.sha256 == PROJECT_SHA256 {
-            initial
+        let initial = record.initial(path)?;
+        let bytes = if record.target(path) == path.join(V0) {
+            initial.clone()
         } else {
             checked_read(&record.target(path))?
         };
@@ -145,9 +149,8 @@ impl Library {
             });
         }
         let history = if entry.preview_id.is_some() {
-            let history = record.history(path, &bytes, &self.software)?;
-            entry.differs_from_base =
-                history.saved != history.versions[entry.base_version as usize].inputs;
+            let history = record.history(path, &bytes, &initial, &self.software)?;
+            entry.compare(&history);
             Some(history)
         } else {
             None
@@ -186,6 +189,12 @@ impl Library {
 
     pub(in crate::pr76_workbench) fn create(self, name: &str) -> Result<Prepared, Diagnostic> {
         let name = name.trim();
+        let lock = self.reserve_name(name)?;
+        let record = Record::new(name, &self.software)?;
+        self.stage_creation(record, lock, saved::INITIAL, None)
+    }
+
+    fn reserve_name(&self, name: &str) -> Result<fs::File, Diagnostic> {
         if !valid_name(name) {
             return Err(Diagnostic::new(
                 "studio.case.name",
@@ -206,12 +215,21 @@ impl Library {
                 ));
             }
         }
-        let record = Record::new(name, &self.software)?;
+        Ok(lock)
+    }
+
+    fn stage_creation(
+        self,
+        record: Record,
+        lock: fs::File,
+        body: &[u8],
+        source: Option<fork::Source>,
+    ) -> Result<Prepared, Diagnostic> {
         let pending = Pending::new(&self.root, &record.case_id, lock)?;
-        write_new(&pending.path.join(V0), saved::INITIAL)?;
+        write_new(&pending.path.join(V0), body)?;
         write_new(&pending.path.join(INDEX), &record.encode()?)?;
         let read = self.review(&pending.path, &record.case_id)?;
-        self.prepare(read, Some(pending))
+        self.prepare(read, Some(Creation { pending, source }))
     }
 
     pub(in crate::pr76_workbench) fn open(
@@ -219,6 +237,11 @@ impl Library {
         id: &str,
         preview: &str,
     ) -> Result<Prepared, Diagnostic> {
+        let read = self.review_preview(id, preview)?;
+        self.prepare(read, None)
+    }
+
+    fn review_preview(&self, id: &str, preview: &str) -> Result<Reviewed, Diagnostic> {
         if !record::valid_id(id) {
             return Err(invalid());
         }
@@ -226,10 +249,14 @@ impl Library {
         if read.entry.preview_id.as_deref() != Some(preview) {
             return Err(conflict());
         }
-        self.prepare(read, None)
+        Ok(read)
     }
 
-    fn prepare(self, mut read: Reviewed, pending: Option<Pending>) -> Result<Prepared, Diagnostic> {
+    fn prepare(
+        self,
+        mut read: Reviewed,
+        pending: Option<Creation>,
+    ) -> Result<Prepared, Diagnostic> {
         if read.entry.preview_id.is_none() {
             return Err(invalid());
         }
@@ -255,10 +282,14 @@ impl Library {
 impl Prepared {
     // The host accepts the issuing page's consent before publishing a V0.
     pub(in crate::pr76_workbench) fn activate(&mut self) -> Result<bool, Diagnostic> {
-        if let Some(pending) = self.pending.take() {
+        if let Some(Creation { pending, source }) = self.pending.take() {
             self.managed.verify(&pending.path)?;
+            if let Some(origin) = &source {
+                origin.verify(&self.managed.library)?;
+            }
             pending.publish(&self.managed.library.root, &self.managed.entry.case_id)?;
-            Ok(false)
+            // A fork always opens for review, just like a reopened case.
+            Ok(source.is_some())
         } else {
             self.managed.current()?;
             Ok(true)

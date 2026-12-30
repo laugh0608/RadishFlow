@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Frozen {
-    snapshot_id: String,
+    pub(super) snapshot_id: String,
     number: u32,
     parent_snapshot_id: String,
     name: String,
@@ -73,10 +73,9 @@ impl VersionInputs {
 impl Record {
     pub(super) fn valid_tree(&self) -> bool {
         if self.versions.is_empty() {
-            return self.schema_version == 1
-                && self.working.base_snapshot_id == self.v0.snapshot_id;
+            return self.working.base_snapshot_id == self.v0.snapshot_id;
         }
-        if self.schema_version != 2 || self.working.generation == 0 {
+        if self.working.generation == 0 {
             return false;
         }
         let mut seen = BTreeSet::from([&self.v0.snapshot_id]);
@@ -112,8 +111,12 @@ impl Record {
         &self,
         dir: &Path,
         head: &[u8],
+        initial: &[u8],
         software: &str,
     ) -> Result<HistoryView, Diagnostic> {
+        if self.origin.is_some() {
+            self.check_inputs(initial, software)?;
+        }
         let mut versions = vec![CaseVersion {
             snapshot_id: self.v0.snapshot_id.clone(),
             number: 0,
@@ -124,10 +127,10 @@ impl Record {
             software_version: self.software_version.clone(),
             written_with_version: self.v0.written_with_version.clone(),
             sha256: self.v0.sha256.clone(),
-            inputs: VersionInputs::read(saved::INITIAL)?,
+            inputs: VersionInputs::read(initial)?,
         }];
         for v in &self.versions {
-            let bytes = checked_read(&body_path(dir, &v.sha256))?;
+            let bytes = checked_read(&self.body_path(dir, &v.sha256))?;
             if sha256_hex(&bytes) != v.sha256 {
                 return Err(invalid());
             }
@@ -202,7 +205,9 @@ impl Record {
             written_with_version: writer,
             sha256: digest,
         });
-        self.schema_version = 2;
+        if self.schema_version == 1 {
+            self.schema_version = 2;
+        }
         self.working.base_snapshot_id = id;
         Ok(())
     }

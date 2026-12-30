@@ -1,4 +1,4 @@
-//! Schema 1 has only V0. The first freeze upgrades the envelope to schema 2.
+//! Template cases start with schema 1 and freeze into 2. Forks always use 3.
 //! Paths are derived from checked IDs and digests, never parsed from JSON.
 use super::*;
 mod versions;
@@ -15,6 +15,8 @@ pub(super) struct Record {
     created_at_ms: u64,
     software_version: Option<String>,
     v0: Snapshot,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    origin: Option<CaseOrigin>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     versions: Vec<versions::Frozen>,
     pub(super) working: Working,
@@ -82,6 +84,7 @@ impl Record {
             created_at_ms,
             software_version: Some(software.into()),
             versions: vec![],
+            origin: None,
             v0: Snapshot {
                 number: 0,
                 snapshot_id: snapshot_id.clone(),
@@ -99,6 +102,48 @@ impl Record {
         })
     }
 
+    pub(super) fn from_source(
+        name: &str,
+        software: &str,
+        origin: CaseOrigin,
+    ) -> Result<Self, Diagnostic> {
+        let mut record = Self::new(name, software)?;
+        record.schema_version = 3;
+        record.v0.sha256 = origin.sha256.clone();
+        record.v0.written_with_version = origin.written_with_version.clone();
+        record.working.sha256 = origin.sha256.clone();
+        record.working.last_saved_with_version = origin.written_with_version.clone();
+        record.origin = Some(origin);
+        Ok(record)
+    }
+
+    // A sealed fork is self-contained. Only compare evidence inside this
+    // manifest; never resolve an origin ID as a file or write destination.
+    fn valid_origin(&self) -> bool {
+        let Some(o) = &self.origin else {
+            return self.schema_version == if self.versions.is_empty() { 1 } else { 2 }
+                && self.v0.sha256 == PROJECT_SHA256;
+        };
+        self.schema_version == 3
+            && self.software_version.is_some()
+            && valid_name(&o.case_name)
+            && valid_id(&o.case_id)
+            && valid_id(&o.snapshot_id)
+            && o.case_id != o.snapshot_id
+            && [&o.case_id, &o.snapshot_id].into_iter().all(|id| {
+                id != &self.case_id
+                    && id != &self.v0.snapshot_id
+                    && self.versions.iter().all(|v| &v.snapshot_id != id)
+            })
+            && o.sha256 == self.v0.sha256
+            && o.sha256.len() == 64
+            && hex(&o.sha256)
+            && o.software_version.as_deref().is_none_or(version_ok)
+            && o.written_with_version == self.v0.written_with_version
+            && (self.working.generation > 0
+                || self.working.last_saved_with_version == o.written_with_version)
+    }
+
     pub(super) fn decode(raw: &[u8], id: &str) -> Result<Self, Diagnostic> {
         rf_store::strict_json::validate(raw).map_err(|_| invalid())?;
         let r: Self = serde_json::from_slice(raw).map_err(|_| invalid())?;
@@ -110,10 +155,10 @@ impl Record {
             || !valid_id(&r.v0.snapshot_id)
             || r.v0.snapshot_id == id
             || r.v0.number != 0
-            || r.v0.sha256 != PROJECT_SHA256
+            || !r.valid_origin()
             || !hex(&w.sha256)
             || w.sha256.len() != 64
-            || w.generation == 0 && (w.sha256 != PROJECT_SHA256 || w.saved_at_ms != r.created_at_ms)
+            || w.generation == 0 && (w.sha256 != r.v0.sha256 || w.saved_at_ms != r.created_at_ms)
             || w.generation > 9_007_199_254_740_991
             || w.saved_at_ms > MAX_MS
             || r.created_at_ms > MAX_MS
@@ -151,11 +196,11 @@ impl Record {
         };
         writable(path)
             && writable(&path.join(INDEX))
-            && (self.working.sha256 == PROJECT_SHA256 || writable(&self.target(path)))
+            && (self.working.sha256 == self.v0.sha256 || writable(&self.target(path)))
     }
 
     pub(super) fn target(&self, dir: &Path) -> PathBuf {
-        body_path(dir, &self.working.sha256)
+        self.body_path(dir, &self.working.sha256)
     }
 
     pub(super) fn retains(&self, dir: &Path, path: &Path) -> bool {
@@ -163,19 +208,29 @@ impl Record {
             || self
                 .versions
                 .iter()
-                .any(|v| body_path(dir, &v.sha256) == path)
-    }
-}
-
-pub(super) fn body_path(dir: &Path, digest: &str) -> PathBuf {
-    if digest == PROJECT_SHA256 {
-        dir.join(V0)
-    } else {
-        dir.join(format!("work-{digest}.rfproj.json"))
+                .any(|v| self.body_path(dir, &v.sha256) == path)
     }
 }
 
 impl Record {
+    pub(super) fn body_path(&self, dir: &Path, digest: &str) -> PathBuf {
+        if digest == self.v0.sha256 {
+            dir.join(V0)
+        } else {
+            dir.join(format!("work-{digest}.rfproj.json"))
+        }
+    }
+
+    pub(super) fn initial(&self, dir: &Path) -> Result<Vec<u8>, Diagnostic> {
+        let bytes = checked_read(&dir.join(V0))?;
+        if sha256_hex(&bytes) != self.v0.sha256
+            || (self.origin.is_none() && bytes != saved::INITIAL)
+        {
+            return Err(invalid());
+        }
+        Ok(bytes)
+    }
+
     pub(super) fn advance(
         &mut self,
         digest: String,
@@ -206,7 +261,8 @@ impl Record {
             last_saved_with_version: self.working.last_saved_with_version.clone(),
             saved_at_ms: Some(self.working.saved_at_ms),
             generation: self.working.generation,
-            differs_from_v0: differs(bytes),
+            origin: self.origin.clone(),
+            differs_from_v0: false,
             base_version: self.base_version(),
             version_count: self.versions.len() as u32 + 1,
             differs_from_base: false,
@@ -216,21 +272,13 @@ impl Record {
     }
 }
 
-// Revision and the edit timestamp alone do not constitute input changes.
-fn differs(bytes: &[u8]) -> bool {
-    fn input(bytes: &[u8]) -> Option<serde_json::Value> {
-        let mut value = serde_json::from_slice::<serde_json::Value>(bytes).ok()?;
-        let doc = value.get_mut("document")?.as_object_mut()?;
-        doc.remove("revision");
-        doc.get_mut("metadata")?
-            .as_object_mut()?
-            .remove("updatedAt");
-        Some(value)
-    }
-    input(bytes) != input(saved::INITIAL)
-}
-
 impl CaseEntry {
+    pub(super) fn compare(&mut self, history: &HistoryView) {
+        self.differs_from_v0 = history.saved != history.versions[0].inputs;
+        self.differs_from_base =
+            history.saved != history.versions[self.base_version as usize].inputs;
+    }
+
     pub(super) fn bundle_check(&mut self, bundled: bool) {
         if !bundled {
             self.preview_id = None;
@@ -253,6 +301,7 @@ impl CaseEntry {
 
     pub(super) fn unreadable(id: String, error: Diagnostic) -> Self {
         Self {
+            origin: None,
             name: format!("无法读取的案例 · {}", &id[..8]),
             case_id: id,
             software_version: None,

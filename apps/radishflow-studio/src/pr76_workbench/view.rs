@@ -152,6 +152,7 @@ impl Workbench {
             result,
             issue,
             library: self.library.as_ref().map(|l| LibraryView {
+                fork: self.fork.as_ref().map(|grant| grant.view.clone()),
                 software_version: l.software.clone(),
                 entries: self.entries.clone().unwrap_or_default(),
                 loaded: self.entries.is_some() || p.is_some(),

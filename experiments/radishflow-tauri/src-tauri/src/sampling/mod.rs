@@ -125,6 +125,8 @@ fn action(command: &Command) -> &'static str {
         Command::ListCases => "list_cases",
         Command::CreateCase { .. } => "create_case",
         Command::OpenCase { .. } => "open_case",
+        Command::PreviewFork { .. } => "preview_fork",
+        Command::ForkCase { .. } => "fork_case",
         Command::CloseCase => "close_case",
         Command::OpenSampleCopy => "open_sample_copy",
         Command::OpenSavedCopy => "open_saved_copy",
