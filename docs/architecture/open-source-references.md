@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-28
+更新时间：2026-12-30
 
 ## 文档目的
 
@@ -169,6 +169,14 @@ maintenance: living
 | [分层 Agent 与可溯源热化学查询](https://mp.weixin.qq.com/s/U9JoEjNnUobYF1wC3FeKDg) · [预印本摘要](https://doi.org/10.26434/chemrxiv.15009028/v1) · [正式题录](https://doi.org/10.1039/D6DD00753H) | 文章末尾 DOI 为占位符，按论文题名核对。借鉴[测点查询与数值核对](../topics/engineering-advisor.md#物性问题的数值核对)。未核实期刊全文的基准统计，不采用转述的比例设定验收目标 |
 
 **组分与物性设置演示。** 对项目所有者提供的《国产化工流程模拟软件开发：组分与物性设置》作离线画面抽查。约 02:28 可对照名称、结构和 CAS 号，03:19 与 04:23 可见文献、统计和用户输入记录，06:19 可并看公式、各段系数、曲线及出处，08:38 与 10:46 分别展示等温和等压相平衡表。将这些观察转成[从单元格查依据](../topics/property/methods-and-evidence.md#从单元格追到公式和出处)的交互要求。画面无法证明数据质量或计算实现。
+
+### Agent-Native 模拟器接口
+
+Zheng 等的 [Agent-Native Simulator Interfaces and Stateful Multi-Agent Coordination for Autonomous Construction of Industrial Process Flowsheets](https://doi.org/10.26434/chemrxiv.15015142/v1) 是 2026-12-29 发布的 ChemRxiv 预印本，未经同行评审。SimTech 的模拟器和 Agent 软件未开源。仅参考论文描述的工作流，未复现实验。
+
+第 2.2 节和图 5 展示了流程外闪蒸、隔离扫描和未收敛诊断的用途。第 4.4 节中，交接漏掉同时修改的规格和设备，导致错误归因。另有设备通过求解却偏离原定绝热要求。由此设计[跨入口核对](../topics/command-line-and-automation.md#agent-native-长期设计目标)、[工程意图检查](../topics/engineering/calculation-evidence.md#核对设计意图与实际规格)和 [Copilot 交接评测](../topics/engineering/radishflow-copilot.md#agent-native-评测场景)。
+
+八个无反应器稳态案例均可见参考衡算表，每例只运行一次，缺少单 Agent 对照。论文的复建偏差、筛选容差与角色数量均不作为本项目的验收标准或实现要求。
 
 ### `DWSIM`
 

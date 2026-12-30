@@ -14,7 +14,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 
 ## 维护状态
 
-[当前状态](status/current.md)决定今天的优先级与暂缓项。[模拟平台](architecture/simulation-platform.md)定义长期目标。2026-09-13 确认的基础使用闭环、正确性和可靠性要求贯穿各阶段。
+[当前状态](status/current.md)决定优先级与暂缓项。Agent-Native 纳入[平台长期目标](architecture/simulation-platform.md)。2026-09-13 确认的基础使用闭环、正确性和可靠性要求贯穿各阶段。
 
 ### 宽底座实施顺序
 
