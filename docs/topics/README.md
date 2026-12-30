@@ -4,7 +4,7 @@ maintenance: living
 
 # 开发专题索引
 
-更新时间：2026-12-29
+更新时间：2026-12-30
 
 <a id="用途"></a><a id="总进度关系"></a>
 
@@ -25,7 +25,7 @@ maintenance: living
 | [流程图建模与求解](flowsheet-modeling-and-solve.md) | 建模、连接、运行资格与求解 | 单元、物流股、模型装配、多策略求解 |
 | [结果审阅与恢复](results-review-diagnostics.md) | 结果有效性、诊断恢复、检查覆盖与工程差异 | 本文内切片及 Q1—Q3；与工程基础、运行诊断及物流股协同 |
 | [运行、消息与诊断](runtime-messages-and-diagnostics.md) | N0—N5 的运行控制、消息与诊断边界 | 下列七项职责子专题 |
-| [项目生命周期与存储](project-lifecycle-storage.md) | 打开、保存、最近项目、脏改确认与工程容器 | 本文内切片；与控制面协同 |
+| [项目生命周期与存储](project-lifecycle-storage.md) | 打开、保存、最近项目、脏改确认与工程容器 | [本机案例库](case-library.md)与文件生命周期 |
 | [CAPE-OPEN PMC](capeopen-pmc-adapter.md) | .NET / COM PMC 生命周期、物料边界与未来 COBIA 适配 | [物料治理](capeopen-pmc-adapter.md#物料边界与成功语义治理)、[COBIA 计划](capeopen-pmc-adapter.md#cobia-分阶段接入计划)及 PME 验收入口 |
 | [工程基础与工况](engineering-basis-and-cases.md) | 条件、来源、工况及变更影响 / 证据复核 | 本文内 G0—G3；分离器关联见 C2／C3，换热器关联见 H3，与设备工程和 Q1—Q3 协同 |
 | [单位系统](units-and-quantity-system.md) | 量目录、单位集、输入输出一致性 | 下列四项职责子专题与 UNIT / UA 追踪 |
@@ -44,6 +44,7 @@ maintenance: living
 
 | 子专题 | 主要父专题 | 协同关系 / 状态来源 |
 | --- | --- | --- |
+| [本机案例库与版本分支](case-library.md) | 项目生命周期与存储 | Studio、物性、工程基础协同。[分期验收](case-library.md#实施顺序与验收) |
 | [变量与对象浏览器](variable-and-object-browser.md) | Studio 主工作台 | AF4 / AF5a / VB 实施、[稳定身份与引用](variable-browser/stable-references.md)、读写和工程关注 |
 | [RadishFlowCopilot 独立立项与工作台 03 集成](engineering/radishflow-copilot.md) | 工程顾问、目标驱动分析与决策支持 | Studio、P2 与 A5 协同。[建仓与并行开发](engineering/radishflow-copilot.md#启动时机与并行开发) · [0.1 目标](engineering/radishflow-copilot.md#01-版本目标) · [技术栈](engineering/radishflow-copilot.md#技术栈与取舍) · [Go 运行时](engineering/radishflow-copilot.md#go-运行时与数据流) · [工程会话](engineering/radishflow-copilot.md#从保存件过渡到当前工程) · [C0–C5 验收](engineering/radishflow-copilot.md#分期与验收) |
 | [rf-cli 与可编程命令行](automation/rf-cli.md) | 命令行、可编程自动化与 AI Agent 集成 | [现行 Headless 接口](../reference/headless-cli.md) · [CLI 版本治理](automation/rf-cli.md#cli-版本治理) · [能力发现与预检](automation/rf-cli.md#能力发现与预检) · [兼容与回归](automation/rf-cli.md#兼容与回归) |
