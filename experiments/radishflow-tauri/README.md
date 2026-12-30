@@ -45,7 +45,7 @@ cargo build --offline --locked
 
 ### 普通窗口
 
-获准后运行 `src-tauri/target/debug/radishflow-tauri`。在[案例库](../../docs/topics/case-library.md#首版落盘与授权)新建四组分案例。左下 PR76 → 选择内置物性包 → [核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包) → 确认并计算。⌘S 更新工作副本。工程菜单可另存新版本、[比较与切换](../../docs/topics/case-library.md#案例内的历史分支)或关闭回库。首页复刻可选版本，新 V0 可查来源。复刻、切换与重开后均需确认包、手动恢复计算。
+获准后运行 `src-tauri/target/debug/radishflow-tauri`。在[案例库](../../docs/topics/case-library.md)新建四组分案例，左下 PR76 选内置包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存工作副本。工程菜单可建版、比较、切换或回库。复刻、切换与重开后确认包并手动恢复。首页或历史可导出单个冻结版本，默认隐藏来源。首页可只读预检交付件，暂不导入。
 
 ### 工作台 03 悬浮布局
 

@@ -20,7 +20,7 @@ pub(super) struct Record {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     versions: Vec<versions::Frozen>,
     pub(super) working: Working,
-    requirements: compatibility::Requirements,
+    pub(super) requirements: compatibility::Requirements,
 }
 
 #[derive(Serialize, Deserialize)]

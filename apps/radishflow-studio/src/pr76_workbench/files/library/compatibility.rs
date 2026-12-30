@@ -52,7 +52,7 @@ fn row(label: &str, status: CheckStatus, detail: impl Into<String>) -> CaseCheck
     }
 }
 
-fn version(label: &str, recorded: Option<&str>, software: &str) -> CaseCheck {
+pub(super) fn version(label: &str, recorded: Option<&str>, software: &str) -> CaseCheck {
     match recorded.filter(|s| !s.trim().is_empty()) {
         Some(v) if v == software => row(label, CheckStatus::Ok, v),
         Some(v) => row(

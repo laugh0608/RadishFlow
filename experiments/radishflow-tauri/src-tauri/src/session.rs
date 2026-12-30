@@ -131,6 +131,9 @@ pub fn run(
                 Some(reply)
             }
             Ok(Message::Request(request, _)) => Some(workbench.dispatch(request)),
+            Ok(Message::DeliveryPicked(ticket, selection)) => {
+                workbench.finish_delivery_picker(ticket, selection)
+            }
             Ok(Message::SavedPicked(ticket, selection)) => {
                 workbench.finish_saved_picker(ticket, selection)
             }
@@ -178,7 +181,9 @@ pub fn run(
             );
         }
         if let Some(ticket) = workbench.take_picker() {
-            if ticket.is_saved_copy() {
+            if ticket.is_inspection() || ticket.export_name().is_some() {
+                host::choose_delivery(&window, ticket);
+            } else if ticket.is_saved_copy() {
                 host::choose_saved(&window, root.path(), ticket);
             } else {
                 host::preview_bundled(&window, workbench.package_directory(), ticket);

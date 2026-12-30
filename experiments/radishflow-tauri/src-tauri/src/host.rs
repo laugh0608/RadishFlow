@@ -23,6 +23,7 @@ pub enum Message {
     Attach(u64, Channel<Reply>, Option<Instant>),
     Request(Request, Option<Instant>),
     Picked(Picker, Result<Option<Files>, &'static str>),
+    DeliveryPicked(Picker, Result<Option<PathBuf>, &'static str>),
     SavedPicked(Picker, Result<Option<PathBuf>, &'static str>),
     Close,
     #[cfg(all(feature = "native-smoke", debug_assertions))]
@@ -70,6 +71,33 @@ fn workbench_command(host: State<'_, Host>, request: Request) -> Result<(), &'st
         return Err("请先建立工作台通道。");
     }
     host.send(Message::Request(request, host.tracing.then(Instant::now)))
+}
+
+pub fn choose_delivery(window: &WebviewWindow, ticket: Picker) {
+    let tx = window.state::<Host>().tx.clone();
+    let name = ticket.export_name().map(str::to_owned);
+    let finish = move |file: Option<tauri_plugin_dialog::FilePath>| {
+        let selected = file.map(sample::local_path).transpose();
+        if tx.send(Message::DeliveryPicked(ticket, selected)).is_err() {
+            eprintln!("delivery selection returned after shutdown");
+        }
+    };
+    // Do not inherit a private sample directory from the legacy open panel.
+    let mut dialog = window.dialog().file().set_parent(window);
+    if let Ok(dir) = window.path().document_dir() {
+        dialog = dialog.set_directory(dir);
+    }
+    if let Some(name) = name {
+        dialog
+            .set_title("选择交付位置，返回后确认导出")
+            .set_file_name(name)
+            .add_filter("RadishFlow 交付件", &["json"])
+            .save_file(finish);
+    } else {
+        dialog
+            .set_title("选择一个交付件进行只读预检")
+            .pick_file(finish);
+    }
 }
 
 pub fn choose_saved(window: &WebviewWindow, base: &Path, ticket: Picker) {

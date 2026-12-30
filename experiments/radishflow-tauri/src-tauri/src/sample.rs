@@ -33,7 +33,7 @@ pub fn prepare() -> Result<PropertyPackageCacheRoot, Box<dyn std::error::Error>>
 }
 
 // URL-to-path conversion alone does not require the file scheme.
-fn local_path(file: FilePath) -> Result<PathBuf, &'static str> {
+pub(super) fn local_path(file: FilePath) -> Result<PathBuf, &'static str> {
     if let FilePath::Url(url) = &file
         && (url.scheme() != "file" || url.host().is_some())
     {

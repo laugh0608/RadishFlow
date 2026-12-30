@@ -156,6 +156,7 @@ impl Workbench {
                     Some(m) => m.warning.map(str::to_owned),
                     None => self.recovery.clone(),
                 },
+                delivery: self.delivery.as_ref().and_then(delivery::State::view),
                 fork: self.fork.as_ref().map(|grant| grant.view.clone()),
                 software_version: l.software.clone(),
                 entries: self.entries.clone().unwrap_or_default(),

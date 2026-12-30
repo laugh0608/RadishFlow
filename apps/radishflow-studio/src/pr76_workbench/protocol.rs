@@ -35,6 +35,20 @@ pub enum Command {
         case_id: String,
         preview_id: String,
     },
+    PreviewExport {
+        case_id: String,
+        preview_id: String,
+    },
+    ChooseExport {
+        export_id: String,
+        snapshot_id: String,
+        disclose: bool,
+    },
+    ConfirmExport {
+        confirmation_id: String,
+    },
+    InspectDelivery,
+    DismissDelivery,
     PreviewFork {
         case_id: String,
         preview_id: String,
@@ -178,6 +192,7 @@ pub struct Snapshot {
 pub struct LibraryView {
     pub recovery: Option<String>,
     pub fork: Option<Box<ForkPreview>>,
+    pub delivery: Option<Box<DeliveryView>>,
     pub history: Option<Box<HistoryView>>,
     pub software_version: String,
     pub entries: Vec<CaseEntry>,
@@ -192,6 +207,35 @@ pub struct ForkPreview {
     pub case_id: String,
     pub preview_id: String,
     pub history: HistoryView,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum DeliveryView {
+    Preview {
+        export_id: String,
+        case_id: String,
+        history: HistoryView,
+    },
+    Destination {
+        // Sender-side selection only. Hidden deliveries omit it from the file.
+        number: u32,
+        confirmation_id: String,
+        file_name: String,
+        overwrite: bool,
+        report: Box<DeliveryReport>,
+    },
+    Exported {
+        file_name: String,
+        warning: Option<String>,
+    },
+    Inspection {
+        report: Box<DeliveryReport>,
+    },
 }
 
 /// Direct lineage only. No paths, grants, history or runtime state.

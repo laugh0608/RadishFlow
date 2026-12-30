@@ -11,6 +11,7 @@ struct Opened {
 }
 
 enum Finished {
+    Delivery(Result<delivery::Completed, Diagnostic>),
     Open(Result<Opened, Diagnostic>),
     Listed(Result<files::library::Listing, Diagnostic>),
     ForkPreview(Result<files::library::ForkGrant, Diagnostic>),
@@ -89,6 +90,18 @@ impl Workbench {
             close_after_switch: false,
             handle,
         });
+        Ok(())
+    }
+
+    pub(super) fn start_delivery(
+        &mut self,
+        request: &str,
+        job: impl FnOnce() -> Result<delivery::Completed, Diagnostic> + Send + 'static,
+    ) -> Result<(), Diagnostic> {
+        self.start(Phase::Opening, Some(request), move || {
+            Finished::Delivery(job())
+        })?;
+        self.delivery = Some(delivery::State::Waiting);
         Ok(())
     }
 
@@ -489,7 +502,11 @@ impl Workbench {
                     Err(e)
                 }
             }
-            Err(_) => Err(worker_error()),
+            Err(_) => {
+                self.delivery = None;
+                Err(worker_error())
+            }
+            Ok(Finished::Delivery(done)) => self.finish_delivery(done, consent),
             Ok(
                 Finished::Open(_)
                 | Finished::Package(_)

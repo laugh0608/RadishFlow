@@ -4,6 +4,7 @@ import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase } from './caseReview.ts'
+import { allowsDelivery } from './caseDelivery.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type Typing = { field: FieldKey, text: string, enter?: boolean }
@@ -73,7 +74,7 @@ function dispatch(frame: Frame, action: Command, typing?: Typing, input?: number
 
 export function send(action: Command) {
   const { frame } = status
-  if (!frame || awaiting) return
+  if (!frame || awaiting || !allowsDelivery(frame.snapshot, action)) return
   const { graph, controls, library, close } = frame.snapshot
   if (action.command === 'save_version' || action.command === 'continue_version') {
     const history = library?.history
@@ -107,6 +108,7 @@ export function send(action: Command) {
 }
 
 function write(frame: Frame, typing: Typing) {
+  if (frame.snapshot.library?.delivery) return false
   const { field, text } = typing
   const draft = frame.snapshot.drafts.find(d => d.field === field)
   if (!draft?.canEdit || !frame.snapshot.controls.canEdit) return false
@@ -216,7 +218,7 @@ function incoming(reply: Reply) {
   // Re-arm only after leaving the library or receiving its completed index.
   // An empty index still being loaded, including after a failure, must not loop.
   if (graph || close || (library?.loaded && controls.phase === 'idle')) requestedList = false
-  if (graph || close || error) return
+  if (graph || close || error || library?.delivery) return
   if (library) {
     if (!library.loaded && !requestedList && controls.phase === 'idle' && reply.outcome !== 'rejected') {
       send({ command: 'list_cases' })

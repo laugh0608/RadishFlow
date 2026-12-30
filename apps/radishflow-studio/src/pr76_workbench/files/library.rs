@@ -1,8 +1,11 @@
 //! Private local library. Only case IDs issued by a completed list operation
 //! can be opened. The project reader and the solver never parse this envelope.
 mod compatibility;
+pub(in crate::pr76_workbench) mod export;
 mod fork;
-pub(in crate::pr76_workbench) use fork::ForkGrant;
+mod format;
+pub(in crate::pr76_workbench) use fork::{ForkGrant, Selection};
+pub use format::{DeliveryReport, DeliverySource};
 mod publish;
 mod record;
 mod recovery;

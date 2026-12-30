@@ -1,6 +1,7 @@
 //! Single-owner, framework-independent host for the four-component PR76 comparison.
 //! The desktop pumps poll() even when its view is disconnected. Only the host
 //! supplies the isolated copy directory, file picker replies and close requests.
+mod delivery;
 mod editing;
 mod files;
 mod lifecycle;
@@ -13,6 +14,7 @@ mod view;
 mod worker;
 
 pub use editing::{ApplyIntent, DraftView, FieldKey, PowerUnit};
+pub use files::library::{DeliveryReport, DeliverySource};
 pub use picker::Picker;
 pub use projection::*;
 pub use protocol::*;
@@ -89,6 +91,7 @@ pub struct Workbench {
     library: Option<Library>,
     entries: Option<Vec<CaseEntry>>,
     recovery: Option<String>,
+    delivery: Option<delivery::State>,
     fork: Option<files::library::ForkGrant>,
     session: EditSession,
     editing: Editing,
@@ -115,6 +118,7 @@ impl Workbench {
             library: None,
             entries: None,
             recovery: None,
+            delivery: None,
             fork: None,
             session: EditSession::default(),
             editing: Editing::default(),
@@ -159,6 +163,7 @@ impl Workbench {
             return false;
         }
         self.view_id.clear();
+        self.delivery = None;
         self.fork = None;
         self.published = None;
         self.editing = Editing::default();
@@ -233,6 +238,12 @@ impl Workbench {
                 return self.resolve_close(&close_id, choice, request);
             }
             _ if self.close.is_some() => return Err(busy()),
+            PreviewExport { .. }
+            | ChooseExport { .. }
+            | ConfirmExport { .. }
+            | InspectDelivery
+            | DismissDelivery => return self.delivery_action(action, request),
+            _ if self.delivery.is_some() && !matches!(action, CloseCase) => return Err(busy()),
             ListCases
             | CreateCase { .. }
             | OpenCase { .. }
@@ -400,6 +411,11 @@ impl Workbench {
             | CreateCase { .. }
             | OpenCase { .. }
             | PreviewFork { .. }
+            | PreviewExport { .. }
+            | ChooseExport { .. }
+            | ConfirmExport { .. }
+            | InspectDelivery
+            | DismissDelivery
             | ForkCase { .. }
             | CloseCase
             | GetSnapshot

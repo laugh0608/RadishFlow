@@ -31,10 +31,13 @@ const PAYLOAD_FINGERPRINT: &str =
 struct FileId(u64, u64);
 
 fn identity(path: &Path, directory: bool) -> Option<FileId> {
+    metadata_id(&fs::symlink_metadata(path).ok()?, directory)
+}
+
+fn metadata_id(meta: &fs::Metadata, directory: bool) -> Option<FileId> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let meta = fs::symlink_metadata(path).ok()?;
         let allowed = if directory {
             meta.is_dir()
         } else {
@@ -45,7 +48,7 @@ fn identity(path: &Path, directory: bool) -> Option<FileId> {
     #[cfg(not(unix))]
     {
         // Do not grant access on platforms where we cannot check hard links.
-        let _ = (path, directory);
+        let _ = (meta, directory);
         None
     }
 }

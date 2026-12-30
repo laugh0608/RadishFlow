@@ -127,6 +127,11 @@ fn action(command: &Command) -> &'static str {
         Command::OpenCase { .. } => "open_case",
         Command::PreviewFork { .. } => "preview_fork",
         Command::ForkCase { .. } => "fork_case",
+        Command::PreviewExport { .. } => "preview_export",
+        Command::ChooseExport { .. } => "choose_export",
+        Command::ConfirmExport { .. } => "confirm_export",
+        Command::InspectDelivery => "inspect_delivery",
+        Command::DismissDelivery => "dismiss_delivery",
         Command::CloseCase => "close_case",
         Command::OpenSampleCopy => "open_sample_copy",
         Command::OpenSavedCopy => "open_saved_copy",
@@ -194,7 +199,9 @@ impl Trace {
                 request: id(&req.request_id),
                 action: action(&req.action),
             },
-            Message::Picked(..) | Message::SavedPicked(..) => Row::Picked { ns },
+            Message::Picked(..) | Message::SavedPicked(..) | Message::DeliveryPicked(..) => {
+                Row::Picked { ns }
+            }
             Message::Close => Row::Close { ns },
             _ => return,
         };

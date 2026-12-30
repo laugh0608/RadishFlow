@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { current, send } from './connection'
+import { DeliveryDialog } from './DeliveryDialog'
 import { draftComposition } from './draftComposition'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
@@ -114,7 +115,10 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
   const [submitted, setSubmitted] = useState<number>()
   const back = useRef(false)
   const { pending, error } = current()
-  const { controls, issue } = frame.snapshot
+  const { controls, issue, library } = frame.snapshot
+  const [exportRequested, setExportRequested] = useState(false)
+  const delivery = library?.delivery
+  const exportBusy = !!pending || controls.phase !== 'idle' || !!frame.snapshot.close
   const busy = submitted !== undefined && (!!pending || controls.phase === 'saving')
   const failure = submitted !== undefined && !busy
     ? error || (issue ? issue.message + ' · ' + issue.code : undefined) : undefined
@@ -127,14 +131,21 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
     if (mode === 'save' && submitted !== undefined && history.versions.length > submitted) close()
   }, [mode, submitted, history.versions.length, close])
   useLayoutEffect(() => {
-    if (browsing) {
-      const selector = back.current ? '#continue-version' : '.version-tree [aria-pressed=true]'
+    if (browsing && !delivery && !frame.snapshot.close && !(exportRequested && exportBusy)) {
+      const selector = back.current ? '#continue-version' :
+        exportRequested ? '#preview-export' : '.version-tree [aria-pressed=true]'
       document.querySelector<HTMLButtonElement>(selector)?.focus()
       back.current = false
     }
-  }, [browsing])
+  }, [browsing, exportRequested, exportBusy, delivery, frame.snapshot.close])
+  if (library && delivery && !frame.snapshot.close) {
+    return <DeliveryDialog library={library} delivery={delivery} initialId={selected.snapshotId}
+      controls={controls} busy={exportBusy} message={error ?? null} />
+  }
+  const startingExport = exportRequested && exportBusy
+  const notice = (exportRequested && error) || (startingExport ? '正在准备导出…' : warning)
   function cancel() {
-    if (busy) return
+    if (busy || startingExport) return
     if (!confirming) return close()
     back.current = true
     setSubmitted(undefined)
@@ -146,7 +157,7 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
         {mode === 'save' ? '另存为新版本' : '版本历史'}</h2>
       <span className="grow version-name" dir="auto">{active.name}</span>
       {browsing && <><span className="version-tag">工作基线 V{base.number}</span>
-        <button className="bare" aria-label="关闭版本历史" onClick={close}><Icon name="x" /></button></>}
+        <button className="bare" aria-label="关闭版本历史" disabled={startingExport} onClick={cancel}><Icon name="x" /></button></>}
     </div>
     {mode === 'save' ? <SaveVersion history={history} base={base} busy={busy} warning={warning} failure={failure}
       save={(name, note) => {
@@ -162,12 +173,17 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
         }} />
         : <>
           <VersionPreview origin={active.origin} graph={graph} history={history} selected={selected} dirty={controls.dirty}
-            choose={version => setSelectedId(version.snapshotId)}
+            choose={version => { if (!startingExport) setSelectedId(version.snapshotId) }}
             comparisonId={comparisonId} setComparisonId={setComparisonId} />
           <div className="version-footer">
-            <small className={warning ? 'grow version-warning' : 'grow'} role="status">
-              {warning || '预览与对比不会修改工作副本。'}</small>
+            <small className={notice ? 'grow version-warning' : 'grow'} role="status">
+              {notice || '预览与对比不会修改工作副本。'}</small>
             <span>已选 V{selected.number}</span>
+            <button id="preview-export" disabled={exportBusy || !active.previewId} onClick={() => {
+              if (!active.previewId) return
+              setExportRequested(true)
+              send({ command: 'preview_export', payload: { caseId: active.caseId, previewId: active.previewId } })
+            }}><Icon name="save" />导出案例…</button>
             <button id="continue-version" disabled={!!pending || !!warning} className="primary"
               onClick={() => setConfirming(true)}>从此版本继续…</button>
           </div>

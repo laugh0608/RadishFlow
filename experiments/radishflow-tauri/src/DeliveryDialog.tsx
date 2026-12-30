@@ -1,0 +1,188 @@
+import { useLayoutEffect, useState } from 'react'
+import { CaseChecks } from './CaseChecks'
+import { exclusions, exportVersion, passes } from './caseDelivery'
+import { send } from './connection'
+import { Icon } from './Icon'
+import { Modal } from './Modal'
+import type { CaseEntry, CaseVersion, Controls, DeliveryReport, DeliveryView, LibraryView, VersionInputs } from './protocol'
+import { duty } from './versionHistory'
+import { VersionTree } from './VersionPreview'
+import './versionHistory.css'
+import './delivery.css'
+
+type Props = {
+  library: LibraryView
+  delivery: DeliveryView
+  initialId?: string
+  controls: Controls
+  busy: boolean
+  message: string | null
+}
+
+function Inputs({ inputs }: { inputs: VersionInputs }) {
+  return <>
+    <dt>E-101 热负荷</dt><dd>{duty(inputs.heaterDutyW)}</dd>
+    <dt>S-01 进料</dt><dd>{inputs.feedTemperatureK} K</dd>
+    <dt>F-101 温度</dt><dd>{inputs.temperatureSpecified ? '显式指定' : '沿用 S-01'}</dd>
+    <dt>物性包声明</dt><dd>{inputs.propertyPackageId ?? '未声明，仍需核对内置包'}</dd>
+  </>
+}
+
+type Versions = Pick<DeliveryReport, 'caseSoftwareVersion' | 'snapshotSoftwareVersion' | 'writtenWithVersion' | 'exportedWithVersion'>
+
+function Software({ versions }: { versions: Versions }) {
+  return <>
+    <dt>创建软件</dt><dd>{versions.caseSoftwareVersion ?? '未知'}</dd>
+    <dt>建版软件</dt><dd>{versions.snapshotSoftwareVersion ?? '未知'}</dd>
+    <dt>写入软件</dt><dd>{versions.writtenWithVersion ?? '未知'}</dd>
+    <dt>导出软件</dt><dd>{versions.exportedWithVersion}</dd>
+  </>
+}
+
+function DirectSource({ caseId, caseName, snapshotId, number }: {
+  caseId: string, caseName: string, snapshotId: string, number: number
+}) {
+  return <dl>
+    <dt>案例名称</dt><dd dir="auto">{caseName}</dd>
+    <dt>案例 ID</dt><dd className="case-id">{caseId}</dd>
+    <dt>版本编号</dt><dd>V{number}</dd>
+    <dt>快照 ID</dt><dd className="case-id">{snapshotId}</dd>
+  </dl>
+}
+
+function Privacy() {
+  return <p className="version-warning">正文保留工程内部标识、名称、时间、工况和配方。隐藏案例身份也无法保证匿名。
+    文件名也可能透露身份，请核对后再交付。</p>
+}
+
+function Scope() {
+  return <p>仅携带一个冻结版本的工程原文、软件版本与依赖清单。
+    不含版本标题和备注、历史、工作副本、草稿、计算结果、物性包文件、参数库或授权。</p>
+}
+
+function Selection({ entry, selected, controls, software, packageVersion, busy, disclose, change }: {
+  entry: CaseEntry, selected: CaseVersion, controls: Controls, software: string, packageVersion: string,
+  busy: boolean, disclose: boolean, change: (value: boolean) => void
+}) {
+  const omitted = exclusions(entry, controls)
+  return <div className="version-preview" role="region" aria-label="导出内容与来源披露" tabIndex={0}>
+    <h3 aria-live="polite">指定版本 V{selected.number}<span>接收方须预检</span></h3>
+    {!!omitted.length && <p className="version-warning">不含{omitted.join('、')}。如需带出，请先处理草稿并另存为新版本。</p>}
+    <dl>
+      <Inputs inputs={selected.inputs} />
+      <dt>所需依赖</dt><dd>PR76 v1 · 内置四组分合成包 {packageVersion}</dd>
+      <Software versions={{ caseSoftwareVersion: entry.softwareVersion, snapshotSoftwareVersion: selected.softwareVersion,
+        writtenWithVersion: selected.writtenWithVersion, exportedWithVersion: software }} />
+    </dl>
+    <Scope />
+    <div className="case-origin">
+      <label>
+        <input id="disclose-source" type="checkbox" disabled={busy} checked={disclose}
+          onChange={event => change(event.currentTarget.checked)} />
+        披露直接来源
+      </label>
+      {disclose ? <DirectSource caseId={entry.caseId} caseName={entry.name}
+        snapshotId={selected.snapshotId} number={selected.number} /> :
+        <small>默认隐藏案例名称、案例 ID、快照 ID 和版本编号。</small>}
+    </div>
+    <Privacy />
+  </div>
+}
+
+function Report({ report, destination }: {
+  report: DeliveryReport, destination?: Extract<DeliveryView, { kind: 'destination' }>
+}) {
+  const { source, inputs } = report
+  return <div className="case-scroll" role="region" aria-label="交付内容和兼容预检" tabIndex={0}>
+    {destination ? <>
+      <div className="review-note">指定版本 V{destination.number}　·　最终文件名　<bdi>{destination.fileName}</bdi></div>
+      {destination.overwrite && <p role="alert">同名文件已存在，确认覆盖后将替换原文件。</p>}
+    </> : <div className={passes(report) ? 'review-note' : 'version-warning'} role="status">
+      {passes(report) ? '本机兼容预检通过' : '本机兼容预检未通过，请核对下方明细。'}
+    </div>}
+    <div className="case-origin">
+      {source.mode === 'hidden' ? (destination ? '隐藏案例身份' : '来自外部副本 · 已隐藏案例身份') : <>
+        <b>{destination ? '将披露直接来源' : '直接来源 · 发送方声明'}</b>
+        <DirectSource {...source} />
+      </>}
+    </div>
+    {destination && <><Scope /><Privacy /></>}
+    <dl>
+      {inputs && <Inputs inputs={inputs} />}
+      <Software versions={report} />
+    </dl>
+    <details>
+      <summary>核对 SHA-256 摘要</summary>
+      <dl>
+        <dt>交付件</dt><dd className="case-id">{report.fileSha256}</dd>
+        <dt>工程原文</dt><dd className="case-id">{report.projectSha256}</dd>
+      </dl>
+      <small>摘要用于检测内容变化，无法证明作者或授权。</small>
+    </details>
+    <CaseChecks checks={report.checks} />
+  </div>
+}
+
+const titles = { preview: '导出案例', destination: '确认导出', exported: '导出完成', inspection: '交付件预检' }
+
+export function DeliveryDialog({ library, delivery, initialId, controls, busy, message }: Props) {
+  const [snapshotId, select] = useState(initialId)
+  const [disclose, change] = useState(false)
+  const { kind } = delivery
+  const preview = kind === 'preview' ? delivery : undefined
+  const entry = preview && (library.active ?? library.entries.find(item => item.caseId === preview.caseId))
+  const selected = preview && entry?.caseId === preview.caseId && exportVersion(preview.history, snapshotId)
+  const destination = kind === 'destination' ? delivery : undefined
+  const expired = preview && !selected
+  function dismiss() {
+    if (!busy) send({ command: 'dismiss_delivery' })
+  }
+  useLayoutEffect(() => {
+    if (busy) return
+    // Never make Return overwrite an existing file by default.
+    const target = selected ? '.version-tree [aria-pressed=true]' :
+      kind === 'destination' || kind === 'inspection' ? '.case-scroll' : '#dismiss-delivery'
+    document.querySelector<HTMLElement>('dialog.delivery ' + target)?.focus()
+  }, [busy, kind, selected && selected.snapshotId])
+  return <Modal titleId="delivery-title" className={'versions delivery' + (preview ? ' browser' : '')} cancel={dismiss}>
+    <div className="version-header">
+      <h2 id="delivery-title"><Icon name={kind === 'inspection' ? 'file' : 'save'} />{titles[kind]}</h2>
+      <span className="grow version-name" dir="auto">{entry?.name}</span>
+      <span className="version-tag">单版本 · .rfcase.json</span>
+    </div>
+    {preview && selected && entry && <div className="version-browser">
+      <VersionTree history={preview.history} selected={selected} disabled={busy} choose={version => {
+        if (version.snapshotId !== selected.snapshotId) {
+          change(false)
+          select(version.snapshotId)
+        }
+      }} />
+      <Selection key={selected.snapshotId} entry={entry} selected={selected} controls={controls}
+        software={library.softwareVersion} packageVersion={preview.history.packageVersion}
+        busy={busy} disclose={disclose} change={change} />
+    </div>}
+    {expired && <div role="alert">选定的版本已失效，请取消后重新查看版本。</div>}
+    {(kind === 'destination' || kind === 'inspection') && <Report report={delivery.report} destination={destination} />}
+    {kind === 'exported' && <div className="version-preview">
+      <p role="status">已导出 <bdi>{delivery.fileName}</bdi></p>
+      {delivery.warning && <p role="alert">{delivery.warning}</p>}
+    </div>}
+    <div className="version-footer">
+      <small className={'grow' + (message ? ' version-warning' : '')} role="status">
+        {busy ? '正在处理…' : message || (kind === 'inspection' ? '仅预检，不创建案例或启动计算。' :
+          destination ? '接收方须预检。更改来源或位置请取消后重选。' : '接收方须预检。')}
+      </small>
+      <button id="dismiss-delivery" disabled={busy} onClick={dismiss}>
+        {kind === 'inspection' ? '关闭' : kind === 'exported' ? '完成' : '取消'}
+      </button>
+      {preview && selected && <button id="choose-export" className="primary" disabled={busy}
+        onClick={() => send({ command: 'choose_export', payload: {
+          exportId: preview.exportId, snapshotId: selected.snapshotId, disclose,
+        } })}>选择保存位置…</button>}
+      {destination && <button id="confirm-export" className="primary" disabled={busy || !passes(destination.report)}
+        onClick={() => send({ command: 'confirm_export', payload: { confirmationId: destination.confirmationId } })}>
+        {destination.overwrite ? '确认覆盖' : '确认导出'}
+      </button>}
+    </div>
+  </Modal>
+}

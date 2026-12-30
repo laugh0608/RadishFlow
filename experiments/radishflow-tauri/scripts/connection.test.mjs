@@ -600,3 +600,102 @@ test('forking needs a live case review and sends only the chosen snapshot, name 
   connection.send(confirm)
   assert.equal(calls.length, 4)
 })
+
+test('single-version export binds the review, picker and one explicit confirmation to separate host grants', async t => {
+  const { connection, calls } = await page(t, 'export')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const source = { caseId: 'c', previewId: 'review' }
+  const entry = { ...source, checks: [{ status: 'ok' }] }
+  const preview = { kind: 'preview', exportId: 'e', caseId: 'c',
+    history: { baseSnapshotId: 'v1', versions: [{ snapshotId: 'v0' }, { snapshotId: 'v1' }] } }
+  const report = {
+    source: { mode: 'hidden' }, inputs: { heaterDutyW: 40000 }, checks: [{ status: 'ok' }],
+    compatible: true, fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64), exportedWithVersion: 'dev',
+  }
+  const destination = { kind: 'destination', number: 1, confirmationId: 'one', fileName: 'C.rfcase.json', overwrite: true, report }
+  let sequence = 0
+  function host(delivery, phase = 'idle') {
+    const reply = librarySnapshot(++sequence, String(calls.length), true, [entry])
+    reply.data.value.library.delivery = delivery
+    reply.data.value.controls.phase = phase
+    calls[0].replies.onmessage(reply)
+  }
+  const start = { command: 'preview_export', payload: source }
+  const choose = { command: 'choose_export', payload: { exportId: 'e', snapshotId: 'v1', disclose: false } }
+  const confirm = { command: 'confirm_export', payload: { confirmationId: 'one' } }
+  const dismiss = { command: 'dismiss_delivery' }
+  host(null)
+  connection.send({ ...start, payload: { ...source, previewId: 'stale' } })
+  connection.send({ ...start, payload: { ...source, path: 'x' } })
+  connection.send(choose)
+  connection.send(confirm)
+  connection.send(dismiss)
+  connection.send(start)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1].request.action, start)
+  host(preview)
+  for (const change of [{ exportId: 'stale' }, { snapshotId: 'foreign' }, { disclose: 1 },
+    { disclose: undefined }, { path: 'x' }, { source }, { writtenWithVersion: 'dev' }]) {
+    connection.send({ ...choose, payload: { ...choose.payload, ...change } })
+  }
+  connection.send({ command: 'list_cases' })
+  connection.send({ command: 'open_case', payload: source })
+  connection.send(confirm)
+  connection.send({ ...choose, payload: { ...choose.payload, disclose: true } })
+  connection.send(choose)
+  assert.equal(calls.length, 3)
+  assert.equal(calls[2].request.action.payload.disclose, true)
+  host(preview, 'picking')
+  connection.send(choose)
+  assert.equal(calls.length, 3)
+  host(preview) // Cancel the native picker and choose again with the source hidden.
+  connection.send(choose)
+  assert.deepEqual(calls[3].request.action, choose)
+  host(destination)
+  connection.send(choose)
+  connection.send({ ...confirm, payload: { confirmationId: 'stale' } })
+  connection.send({ ...confirm, payload: { ...confirm.payload, overwrite: true } })
+  connection.send(confirm)
+  connection.send(confirm)
+  assert.equal(calls.length, 5)
+  assert.deepEqual(calls[4].request.action, confirm)
+  host({ kind: 'exported', fileName: destination.fileName, warning: '请核对' })
+  connection.send(confirm)
+  connection.send(dismiss)
+  assert.deepEqual(calls[5].request.action, dismiss)
+  host(null)
+  connection.send(confirm)
+  assert.equal(calls.length, 6)
+})
+
+test('standalone preflight permits an empty library, cancellation and blocked reports without a write action', async t => {
+  const { connection, calls } = await page(t, 'inspection')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  const inspect = { command: 'inspect_delivery' }
+  replies.onmessage(librarySnapshot(1, '1', true))
+  connection.send({ ...inspect, payload: { path: 'x' } })
+  connection.send(inspect)
+  connection.send(inspect)
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1].request.action, inspect)
+  replies.onmessage({ ...librarySnapshot(2, '2', true), outcome: 'cancelled' })
+  connection.send(inspect)
+  const done = librarySnapshot(3, '3', true)
+  done.data.value.library.delivery = { kind: 'inspection', report: {
+    source: { mode: 'direct', caseId: 'c', caseName: 'C', number: 0, snapshotId: 'v0' },
+    inputs: null, compatible: false, checks: [{ status: 'blocked' }, { status: 'unknown' }],
+    fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64), exportedWithVersion: 'dev',
+  } }
+  replies.onmessage(done)
+  assert.equal(connection.current().frame.snapshot.library.delivery.report.compatible, false)
+  connection.send(inspect)
+  connection.send({ command: 'create_case', payload: { name: 'C_Copy' } })
+  connection.send({ command: 'confirm_export', payload: { confirmationId: 'one' } })
+  connection.send({ command: 'dismiss_delivery' })
+  assert.equal(calls.length, 4)
+  assert.deepEqual(calls[3].request.action, { command: 'dismiss_delivery' })
+  replies.onmessage(librarySnapshot(4, '4', true))
+})

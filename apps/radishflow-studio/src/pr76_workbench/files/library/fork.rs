@@ -15,7 +15,7 @@ pub(super) struct Source {
 
 pub(in crate::pr76_workbench) struct Selection {
     source: Source,
-    version: CaseVersion,
+    pub(super) version: CaseVersion,
 }
 
 impl ForkGrant {
@@ -45,6 +45,29 @@ impl ForkGrant {
     }
 }
 
+impl Selection {
+    pub(super) fn read(&self, library: &Library) -> Result<(Reviewed, Vec<u8>), Diagnostic> {
+        let Self { source, version } = self;
+        let read = source.verify(library)?;
+        if read
+            .history
+            .as_ref()
+            .and_then(|h| h.versions.get(version.number as usize))
+            != Some(version)
+        {
+            return Err(conflict());
+        }
+        // Read the frozen body by verified digest, even when the source has
+        // since saved different inputs on the same baseline.
+        let dir = library.root.case(&source.case_id);
+        let body = checked_read(&read.record.body_path(&dir, &version.sha256))?;
+        if sha256_hex(&body) != version.sha256 {
+            return Err(conflict());
+        }
+        Ok((read, body))
+    }
+}
+
 impl Source {
     pub(super) fn verify(&self, library: &Library) -> Result<Reviewed, Diagnostic> {
         let read = library
@@ -58,6 +81,19 @@ impl Source {
 }
 
 impl Library {
+    pub(in crate::pr76_workbench) fn preview_export(
+        &self,
+        id: &str,
+        preview: &str,
+        active: Option<&Managed>,
+    ) -> Result<ForkGrant, Diagnostic> {
+        let grant = self.preview_fork(id, preview)?;
+        if active.is_some_and(|m| m.directory != grant.directory) {
+            return Err(conflict());
+        }
+        Ok(grant)
+    }
+
     pub(in crate::pr76_workbench) fn preview_fork(
         &self,
         id: &str,
@@ -82,23 +118,8 @@ impl Library {
     ) -> Result<Prepared, Diagnostic> {
         let name = name.trim();
         let lock = self.reserve_name(name)?;
+        let (read, body) = selection.read(&self)?;
         let Selection { source, version } = selection;
-        let read = source.verify(&self)?;
-        if read
-            .history
-            .as_ref()
-            .and_then(|h| h.versions.get(version.number as usize))
-            != Some(&version)
-        {
-            return Err(conflict());
-        }
-        // Read the frozen body by verified digest, even when the source has
-        // since saved different inputs on the same baseline.
-        let dir = self.root.case(&source.case_id);
-        let body = checked_read(&read.record.body_path(&dir, &version.sha256))?;
-        if sha256_hex(&body) != version.sha256 {
-            return Err(conflict());
-        }
         let origin = CaseOrigin {
             case_id: read.entry.case_id,
             case_name: read.entry.name,

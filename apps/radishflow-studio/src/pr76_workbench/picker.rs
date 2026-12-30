@@ -6,15 +6,26 @@ use super::*;
 enum Purpose {
     Package,
     SavedCopy,
+    Inspection,
+    Export,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Picker {
     id: String,
     purpose: Purpose,
+    export_name: Option<String>,
 }
 
 impl Picker {
+    pub fn is_inspection(&self) -> bool {
+        self.purpose == Purpose::Inspection
+    }
+
+    pub fn export_name(&self) -> Option<&str> {
+        self.export_name.as_deref()
+    }
+
     pub fn is_saved_copy(&self) -> bool {
         self.purpose == Purpose::SavedCopy
     }
@@ -33,11 +44,23 @@ impl Picking {
             ticket: Picker {
                 id: token(),
                 purpose,
+                export_name: None,
             },
             view: view.into(),
             request: request.into(),
             issued: false,
         }
+    }
+
+    pub(super) fn delivery(view: &str, request: &str, name: Option<String>) -> Self {
+        let purpose = if name.is_some() {
+            Purpose::Export
+        } else {
+            Purpose::Inspection
+        };
+        let mut picker = Self::new(view, request, purpose);
+        picker.ticket.export_name = name;
+        picker
     }
 
     pub(super) fn package(view: &str, request: &str) -> Self {
@@ -80,6 +103,20 @@ impl Workbench {
             Ok(Some(_)) => Err(busy()),
             Ok(None) => Ok(Outcome::Cancelled),
             Err(message) => Err(Diagnostic::new("studio.pr76.sample_access", message)),
+        })
+    }
+
+    pub fn finish_delivery_picker(
+        &mut self,
+        ticket: Picker,
+        selection: Result<Option<PathBuf>, &'static str>,
+    ) -> Option<Reply> {
+        let purpose = ticket.purpose;
+        if !matches!(purpose, Purpose::Export | Purpose::Inspection) {
+            return None;
+        }
+        self.finish_selection(ticket, purpose, |w, request| {
+            w.delivery_picked(request, selection, purpose == Purpose::Inspection)
         })
     }
 

@@ -14,7 +14,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ## 最小原型实施范围
 
-首版限 macOS 单窗口、免登录离线、四组分无回路 PR76 合成工程。桌面路线是 Rust + Tauri 2，前端采用 React + TypeScript。React 负责组件和交互，TypeScript 描述视图数据与动作。[接入评审](#tauri-2-接入评审)已明确接口和权限。2A 不引入新依赖。
+首版限 macOS 单窗口、免登录离线、四组分无回路 PR76 合成工程。采用 Rust、Tauri 2 与 React + TypeScript。[接入评审](#tauri-2-接入评审)已明确接口和权限。2A 不引入新依赖。
 
 | 顺序 | 实施范围 | 进入下一步的依据 |
 | --- | --- | --- |
@@ -102,14 +102,16 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 26 项动作。宿主用 [invoke](https://v2.tauri.app/develop/calling-rust/) 发起请求，用 [Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 发给当前视图。业务命令不暴露任意分派、求解器调用、文件路径或权限开关。
+内部协议 v1 共 31 项动作。用 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
 | `attach_workbench`、`get_snapshot` | 接入或重载分配视图身份并返回快照。查询不启动任务 |
 | `list_cases`、`create_case` | 刷新或新建 V0。`library.recovery` 为恢复提示或 `null` |
 | `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
-| `preview_fork`、`fork_case` | 首页按案例 ID 与预检凭据取 `library.fork`。凭 `forkId`、`snapshotId` 和名称[复刻](../topics/case-library.md#从指定版本复刻独立案例)后查阅 |
+| `preview_fork`、`fork_case` | 凭案例与预检 ID 取 `library.fork`，凭 `forkId`、`snapshotId` 和名称复刻 |
+| `preview_export`、`choose_export`、`confirm_export` | 核对案例与预检 ID，选快照与披露方式，原生选址后凭一次性 ID [发布](../topics/case-library.md#导出范围与预览) |
+| `inspect_delivery`、`dismiss_delivery` | 首页只读预检。关闭撤销 `library.delivery` 授权 |
 | `save_version` | 凭 `saveId` 冻结正式输入，可填名称和说明，宿主分配编号和父版本 |
 | `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动选 `continue`，有改动选 `keep` 或 `discard` |
 | `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
@@ -122,16 +124,16 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或凭运行身份撤权。由共享会话调度 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-本机案例在 `library.history` 提供版本树、上次保存与当前输入，供[只读比较](../topics/case-library.md#案例内的历史分支)。建版独占保存任务。采样省略名称、说明和来源。
+`library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。建版独占保存。采样省略名称、说明与来源。
 
-请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按请求、会话、视图与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理和完成分别回报。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按身份与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理和完成分别回报。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
 
 快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
 
 ### 文件与退出
 
 1. 仅启用主窗口本地页面，显式列出 capability、`AppManifest::commands` 和允许命令，避免注册命令默认对所有窗口开放。关闭远程页面、任意网络、通用文件读写与 Shell。参见 [Capabilities](https://v2.tauri.app/security/capabilities/)、[权限](https://v2.tauri.app/security/permissions/)和 [CSP](https://v2.tauri.app/security/csp/)。
-2. [受管案例](../topics/case-library.md#首版落盘与授权)写工作副本。旧样例只写独立副本。包文件只读。限制普通文件、目录边界和链接，禁止覆盖原件。原生选择器只选保存件。取消选包保留现用包。按 ID 核对四组分，确认时复查候选、工作区和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。不开放路径另存、布局补写、最近文件与偏好持久化。
+2. [受管案例](../topics/case-library.md#首版落盘与授权)写工作副本。旧样例只写独立副本。包文件只读。限授权普通文件，拒绝链接和覆盖原件。原生选择器选保存件或交付件。取消保留现用包。确认复核组分 ID、候选、工作区与文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。不开放路径另存、布局补写、最近文件与偏好持久化。
 3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
 4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。确认退出后若在等待期间返回，保持暂停。保存失败留在原工程。
 

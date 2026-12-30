@@ -350,6 +350,29 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
             },
             "fork_case",
         ),
+        (
+            Command::PreviewExport {
+                case_id: "private-id".into(),
+                preview_id: "private-review".into(),
+            },
+            "preview_export",
+        ),
+        (
+            Command::ChooseExport {
+                export_id: "private-review".into(),
+                snapshot_id: "private-snapshot".into(),
+                disclose: true,
+            },
+            "choose_export",
+        ),
+        (
+            Command::ConfirmExport {
+                confirmation_id: "private-review".into(),
+            },
+            "confirm_export",
+        ),
+        (Command::InspectDelivery, "inspect_delivery"),
+        (Command::DismissDelivery, "dismiss_delivery"),
         (Command::CloseCase, "close_case"),
         (
             Command::SaveVersion {

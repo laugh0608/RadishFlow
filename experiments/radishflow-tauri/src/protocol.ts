@@ -18,6 +18,11 @@ export type Action =
   | { command: 'open_case', payload: { caseId: string, previewId: string } }
   | { command: 'preview_fork', payload: { caseId: string, previewId: string } }
   | { command: 'fork_case', payload: { forkId: string, snapshotId: string, name: string } }
+  | { command: 'preview_export', payload: { caseId: string, previewId: string } }
+  | { command: 'choose_export', payload: { exportId: string, snapshotId: string, disclose: boolean } }
+  | { command: 'confirm_export', payload: { confirmationId: string } }
+  | { command: 'inspect_delivery' }
+  | { command: 'dismiss_delivery' }
   | { command: 'close_case' }
   | { command: 'select_package' }
   | { command: 'confirm_package', payload: { candidateId: string } }
@@ -266,7 +271,27 @@ export type ForkPreview = {
   history: HistoryView
 }
 
+export type DeliveryReport = {
+  fileSha256: string
+  projectSha256: string
+  caseSoftwareVersion: string | null
+  snapshotSoftwareVersion: string | null
+  writtenWithVersion: string | null
+  exportedWithVersion: string
+  source: { mode: 'hidden' } | { mode: 'direct', caseId: string, caseName: string, snapshotId: string, number: number }
+  checks: CaseCheck[]
+  compatible: boolean
+  inputs: VersionInputs | null
+}
+
+export type DeliveryView =
+  | { kind: 'preview', exportId: string, caseId: string, history: HistoryView }
+  | { kind: 'destination', confirmationId: string, number: number, fileName: string, overwrite: boolean, report: DeliveryReport }
+  | { kind: 'exported', fileName: string, warning: string | null }
+  | { kind: 'inspection', report: DeliveryReport }
+
 export type LibraryView = {
+  delivery?: DeliveryView | null
   fork?: ForkPreview | null
   history?: HistoryView | null
   recovery: string | null
@@ -315,6 +340,34 @@ export type Frame = {
   snapshot: Snapshot
 }
 
+function validDelivery(view: DeliveryView) {
+  const text = (value: unknown) => typeof value === 'string' && value.length > 0
+  const file = (name: string) => text(name) && !name.includes('/')
+  switch (view.kind) {
+    case 'preview':
+      return text(view.caseId) && text(view.exportId) && Array.isArray(view.history?.versions) &&
+        view.history.versions.some(v => text(v.snapshotId) && v.snapshotId === view.history.baseSnapshotId)
+    case 'exported':
+      return file(view.fileName) && (view.warning === null || text(view.warning))
+    case 'inspection':
+    case 'destination': {
+      if (view.kind === 'destination' && (!text(view.confirmationId) || !file(view.fileName) ||
+        !Number.isSafeInteger(view.number) || view.number < 0 ||
+        typeof view.overwrite !== 'boolean')) return false
+      const report = view.report
+      if (!report || !Array.isArray(report.checks) || !report.checks.length ||
+        typeof report.compatible !== 'boolean' || !text(report.fileSha256) || !text(report.projectSha256) ||
+        !text(report.exportedWithVersion) || (report.compatible && !report.inputs)) return false
+      const { source } = report
+      if (source?.mode === 'hidden') return Object.keys(source).length === 1
+      return source?.mode === 'direct' && text(source.caseId) && text(source.caseName) &&
+        text(source.snapshotId) && Number.isSafeInteger(source.number) && source.number >= 0
+    }
+    default:
+      return false
+  }
+}
+
 function assertSections(snapshot: Snapshot) {
   if (!snapshot || !Array.isArray(snapshot.drafts) || !snapshot.package || !snapshot.controls ||
       snapshot.graph === undefined || snapshot.result === undefined ||
@@ -324,6 +377,9 @@ function assertSections(snapshot: Snapshot) {
   const { library } = snapshot
   if (library && library.recovery !== null && typeof library.recovery !== 'string') {
     throw new Error('案例库恢复提示格式异常，请重新获取快照。')
+  }
+  if (library?.delivery != null && !validDelivery(library.delivery)) {
+    throw new Error('案例交付预览格式异常，请重新获取快照。')
   }
 }
 
