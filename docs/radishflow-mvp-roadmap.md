@@ -238,11 +238,11 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 #### 工程顾问与决策支持
 
-[工程顾问](topics/engineering-advisor.md)未排期。本地诊断、反算或 P7 试算，人工采纳。A5 可选。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)（Go）已具备独立建仓条件。
+[工程顾问](topics/engineering-advisor.md)未排期，A5 可选。本地诊断、反算或 P7 试算，人工采纳。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)（Go）可独立建仓。[跨视图调查](architecture/copilot-context.md)后置。
 
 ### 装置工程与数字孪生的演进切片
 
-2026-09-26 确认[装置工程愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景)。长期重点参考 Plexus，按[装置关系架构](architecture/plant-relationships.md)和[数字化交付](topics/engineering/plant-lifecycle-delivery.md)核对多模型共用工程基础、跨视图定位与版本交接。DT0—DT4 未实现、未排期，沿用[当前顺序](status/current.md#当前优先级)。
+2026-09-26 确认[装置工程愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景)。长期重点参考 Plexus，按[装置关系](architecture/plant-relationships.md)与[数字化交付](topics/engineering/plant-lifecycle-delivery.md)核对多模型共享工程基础、跨视图定位与版本交接。DT0—DT4 未实现、未排期，顺序不变。
 
 | 切片 | 进入条件与范围 | 退出依据 |
 | --- | --- | --- |

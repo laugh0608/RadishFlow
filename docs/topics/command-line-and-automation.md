@@ -5,7 +5,7 @@ status: open
 
 # 命令行、可编程自动化与 AI Agent 集成
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 工程师在 Studio 调通一个工况后，怎样交给离线脚本反复计算，或请不同的 Agent 解释失败，再回到原设备核对修改？本专题供工程师、客户端和应用层维护者评审这条路径。目标是让同一项工程操作在不同入口有相同的输入、校验、诊断和结果依据。
 
@@ -62,7 +62,7 @@ flowchart LR
 
 [两仓并行期间](engineering/radishflow-copilot.md#启动时机与并行开发)，用 Copilot 实际遇到的查询和诊断缺口补充契约评审用例。先核对旧请求、失败阶段和信息披露范围，再评估是否调整 CLI 或 MCP。主项目测试和发布不依赖 Copilot 或模型服务。
 
-[Copilot C4](engineering/radishflow-copilot.md#c4-mcp-工具互通) 对接本专题第四期 MCP 只读工具。[C5](engineering/radishflow-copilot.md#c5-acp-与工作台-03) 对接第五期 ACP 会话。Studio 提供获准的选区与上下文，MCP 工具回到同一工程会话核验输入。其他 Agent 也可按相同边界接入，无需安装 Copilot。
+[Copilot C4](engineering/radishflow-copilot.md#c4-mcp-工具互通) 对接本专题第四期 MCP 只读工具。[C5](engineering/radishflow-copilot.md#c5-acp-与工作台-03) 对接第五期 ACP 会话。Studio 提供获准的[调查范围与选区](../architecture/copilot-context.md#工程上下文)，MCP 工具查询当前输入时必须绑定同一工程会话。未来回查签发版或指定时刻的装置时另行核对依据，不自动切换查询范围。其他 Agent 也可按相同边界接入，无需安装 Copilot。
 
 [应用层](../architecture/app-architecture.md#顶层分层)管理工程身份、事务、撤销和结果接收。客户端分别处理展示、命令解析和协议消息。新入口只映射已实现的查询与动作，绕过界面也要执行相同的校验。客户端不各自维护一份可写工程、单位换算或求解逻辑。COM Automation 仍由 .NET 适配，与 CAPE-OPEN PMC 分开。
 

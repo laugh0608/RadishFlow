@@ -102,6 +102,8 @@ flowchart TD
 
 [RadishFlow Copilot](../topics/engineering/radishflow-copilot.md#go-运行时与数据流) 选用 Go 开发独立运行时，负责模型通信、任务编排和证据记录。独立实验先通过 Studio 无界面接口复算保存件。后续[工具与会话](../topics/command-line-and-automation.md#共享工程操作)分别接入，在工作台查询当前工程时必须绑定 Studio 会话。Copilot、独立 `rf-cli` 与私有控制面均不进入本机离线计算的必需依赖。
 
+按[工程上下文与跨视图交互设计](copilot-context.md#一次调查由谁负责)，RadishFlow 核对对象、映射和计算依据，Studio 保存发起位置与选区，Copilot 记录调查目标和获准的证据引用。查看其他视图不改变调查对象，恢复任务时重新核对副本、版本和权限。
+
 `rf-app` 负责文档与历史、[正式输入事务](app-session-ownership.md#文档提交边界)、编辑版本、流股与单元输入校验、运行接收判断、求解状态转换、[流程结果资格](app-session-ownership.md#流程结果资格查询)和[结果动作重验](../reference/solve-snapshot-results.md#结果动作重验)，并负责[流程对象、单元与流股变量查询及规格检查会话](#变量与规格查询迁移评审)。`rf-ui` 与 Studio 保管具体求解载荷，协调输入保护、界面刷新和任务执行。现有 FFI 只开放部分能力。画布图元、工程中的 `UnitNode`、执行 `UnitOperation` 的计算对象分别承担呈现、持久配置和计算职责。
 
 ## Rust 模块职责
