@@ -178,6 +178,7 @@ Draft / Active / Blocked / Done / Frozen / Backlog 沿用下表的历史语义�
 - 普通 `dev` 提交按受影响的行为选择定向测试。例如 Studio 流股比较改动先测比较视图、相关结果输出，再按交互变化做实窗验收。提交动作本身不触发全仓回归。
 - 同一批次可复用已通过且仍覆盖最终改动的验证。后续有代码变化或发现风险时补测受影响路径，只改文档时执行文档检查。阶段收口与跨模块改动按[当前验证基线](../status/current.md#当前验证基线)确定全仓检查时机。
 - 文档与治理改动至少检查根入口指针与体量、Markdown 相对链接、文本格式和 `git diff --check`。仅修改文档时运行检查器即可；修改 `xtask` 或验证编排时再执行检查器自身测试。
+- macOS 本地文档分类按[验证细则](toolchain-and-validation.md#验证成本与唯一归属)报告 Bash 结果。日常总结和周志无需提及 `pwsh` 或将 PowerShell 列为未验项。任务明确要求验证 PowerShell 时单独报告。
 - Rust 核心、公共模型、求解、存储或项目格式变化应执行相关测试；跨 crate 或阶段收口时回到正式 `check-repo` 入口。
 - `.NET 10` CAPE-OPEN 解决方案、native 装载和 PME smoke 按对应专题在合适环境验证，不用沙盒假阳性或假阴性替代最终结论。
 - 当前正式命令、阶段附加门禁和最近通过记录只在 `docs/status/current.md` 维护，不复制到根入口。

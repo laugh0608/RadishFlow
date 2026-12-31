@@ -48,6 +48,12 @@ verify_scanner() {
 }
 
 verify_scanner Bash bash "$fixture/scripts/check-doc-size.sh" --include-advisory --fail-on-exceeded
+
+# Local macOS development uses the Bash scanner. Keep CI's cross-check.
+if [[ "$OSTYPE" == darwin* && -z "${CI:-}" ]]; then
+    exit 0
+fi
+
 if command -v pwsh >/dev/null; then
     NO_COLOR=1 verify_scanner PowerShell pwsh -NoProfile -NonInteractive -File "$script_dir/check-doc-size.ps1" \
         -RepoRoot "$fixture" -IncludeAdvisory -FailOnExceeded

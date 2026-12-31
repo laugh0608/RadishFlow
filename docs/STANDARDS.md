@@ -77,4 +77,4 @@ A / B 级如影响模块归属、依赖、实施阶段、验证或门禁，同�
 | devlogs、历史架构草案与启动 / CAPE-OPEN 资产清单 | 30,000 | 仅提示。现行专题名含 drafts 或 checklist 仍属普通正文 |
 | 其余受检 Markdown（含 topics、reference、根 README） | 25,000 | 强制 |
 
-[脚本](../scripts/check-doc-size.sh)及 [PowerShell 入口](../scripts/check-doc-size.ps1)默认报告，PR 使用 `--include-advisory --fail-on-exceeded`。分类回归运行 `bash scripts/test-doc-size.sh`，有 pwsh 时同时比对两端。治理检查同时校验本地 Markdown 章节与[架构图](architecture/architecture-map.html)节点、关系和依据链接。检查器覆盖仓内常用写法，特殊标题和浏览器交互另验。
+[脚本](../scripts/check-doc-size.sh)及 [PowerShell 入口](../scripts/check-doc-size.ps1)默认报告，PR 使用 `--include-advisory --fail-on-exceeded`。分类回归运行 `bash scripts/test-doc-size.sh`，按[验证细则](development/toolchain-and-validation.md#验证成本与唯一归属)选择本机和 CI 的检查范围。治理检查同时校验本地 Markdown 章节与[架构图](architecture/architecture-map.html)节点、关系和依据链接。检查器覆盖仓内常用写法，特殊标题和浏览器交互另验。
