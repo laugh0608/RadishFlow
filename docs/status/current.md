@@ -17,7 +17,7 @@ maintenance: living
 - [模块化交付、插件与公共 API](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)未排期。先验证本地按需交付，远程计算与企业部署另审。运行时、分层许可与配额待定。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md)首批已实现。设备工程不等完整动态。[独立 rf-cli、版本治理、MCP 与 ACP](../topics/command-line-and-automation.md)未排期，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
-- 交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
+- [UI](../architecture/studio-ui-topic-plan.md) 可选本机 Penpot，Pencil 停用，旧稿保留。多专业工作区未排期。
 - 尚未进入 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
 
 ## 当前开发范围与优先级

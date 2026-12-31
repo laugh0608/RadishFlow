@@ -149,7 +149,7 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 2026 年 10 月已完成 [A1 / A2 首批](topics/modeling-assistance-and-specifications.md#a2-i2--i3-实现与验收状态2026-10-11)、[G0 与首个设备任务](topics/equipment-design-and-rating.md#首批方案审定入口2026-10-11)、[计算表导出](topics/equipment/separator-sizing-and-rating.md#当前计算表导出契约2026-10-20)、[S2 / G2](topics/equipment/separator-sizing-and-rating.md#s2--g2-实施方案2026-10-20已确认)和 C1 的限定范围。N1 仅涵盖相关子集，I5 仍待补验；C2-A 独立跟踪，C2-B / C3 另审。
 
-[R0—R2 UI 重设计](architecture/studio-ui-topic-plan.md) 与上述顺序衔接：先整理任务与信息架构，优先评审单位输入 / 显示、规格检查、设备任务三类代表路径，再按 [当前设计工具安排](architecture/studio-ui-topic-plan.md#设计工具与文档规则)更新对应画板。影响用户入口、布局或字段交互的切片需先评审其相关设计；B3-5 和纯单位转换逻辑不等待整套 UI 完成。旧 `.pen` 的既有定稿仅保留历史范围，新功能分区尚未定稿，不据此直接进行全界面代码重写。
+[R0—R2 UI 重设计](architecture/studio-ui-topic-plan.md)先整理任务与信息架构，优先评审单位输入与显示、规格检查和设备任务，再按[设计工具安排](architecture/studio-ui-topic-plan.md#设计工具与文档规则)更新画板。入口、布局或字段交互先评审再实现。B3-5 和纯单位转换不等待整套 UI。旧 `.pen` 仅保留历史范围，新分区未定，不据此重写全界面。[多专业工作区](architecture/studio-workspace.md)沿用 03 布局，未排期。
 
 设备工程独立于 P5 / P6，按方法补齐数值依赖。领域拥有单位、规格和结果。UI、脚本和未来 Agent 共用命令。当前不接入大模型，不预建框架、空模块或聊天页。
 

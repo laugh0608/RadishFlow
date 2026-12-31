@@ -36,7 +36,7 @@ maintenance: living
 | [设备设计与校核](equipment-design-and-rating.md) | 独立设备设计、校核与工程关联 | 分离器、换热器 · [P7 单塔联合设计](equipment-design-and-rating.md#单塔联合设计与年度费用) |
 | [Control Plane 后端服务](platform/control-plane-service.md) | 身份消费、授权、租约与资产分发 | Web 管理台、账户、公共 API；尚未进入近期实施 |
 
-跨专题 UI 见 [Studio 计划](../architecture/studio-ui-topic-plan.md)、[工作台 03 功能映射与首批交互](../architecture/studio-workbench-03-audit.md#第一批交互决策)和[客户端同工程对照](../architecture/studio-workbench-03-comparison.md)，控制面与物性、存储协同。
+跨专题 UI 见 [Studio 计划](../architecture/studio-ui-topic-plan.md)、[工作台 03 功能映射与首批交互](../architecture/studio-workbench-03-audit.md#第一批交互决策)、[多专业工作区与跨视图交互](../architecture/studio-workspace.md)和[客户端同工程对照](../architecture/studio-workbench-03-comparison.md)，控制面与物性、存储协同。
 
 ## 二级功能专题
 

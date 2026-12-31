@@ -8,7 +8,7 @@ statusNote: 四组分样例基础交互阶段收口。31 项已复核，Tauri �
 
 2026-12-30 · [Studio UI 专题](studio-ui-topic-plan.md#工作台粗稿-03) · [精细稿](designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html) · [第一批交互决策](#第一批交互决策) · [实施顺序](#实施顺序)
 
-本表供 Studio 团队评审 R0 路径与 R1 交互。初审对照 `f971db39`，两端进展见[阶段结论](#基础交互阶段结论)。全仓优先级以[当前状态](../status/current.md#下一步)为准。
+本表供 Studio 团队评审 R0 路径与 R1 交互。初审对照 `f971db39`，两端进展见[阶段结论](#基础交互阶段结论)。全仓优先级以[当前状态](../status/current.md#下一步)为准。[多专业工作区](studio-workspace.md)沿用首批决策。多级返回、固定面板共存与跨任务操作不在这 31 项验收内。
 
 **改完负荷，核对两股出口的变化，再回到原表行。** 初审分类不计作完成率。
 

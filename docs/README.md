@@ -35,6 +35,7 @@
 - [模块分层](architecture/overview.md) · [App 架构](architecture/app-architecture.md) · [会话与状态所有权](architecture/app-session-ownership.md)
 - [统一工程对象与装置关系架构设计](architecture/plant-relationships.md) · [装置全生命周期数字化交付](topics/engineering/plant-lifecycle-delivery.md)
 - [RadishFlowCopilot 工程上下文与跨视图交互架构设计](architecture/copilot-context.md)
+- [RadishFlow Studio 多专业工作区与跨视图交互架构设计](architecture/studio-workspace.md)
 - [公私仓分工](architecture/commercial-boundary.md) · [身份、授权与许可](architecture/auth-entitlement-architecture.md) · [开源参考与许可边界](architecture/open-source-references.md)
 - [Studio UI 计划](architecture/studio-ui-topic-plan.md) · [交互规范](architecture/studio-ui-design-guidelines.md) · [画布契约](architecture/canvas-interaction-contract.md)
 - [视觉系统](architecture/studio-visual-system.md) · [设计输入与旧稿](architecture/designs/studio-client-main-brief.md) · [灵感参考](architecture/ui-inspiration-reference.md)
