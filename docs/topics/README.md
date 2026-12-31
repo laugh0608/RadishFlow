@@ -25,7 +25,7 @@ maintenance: living
 | [流程图建模与求解](flowsheet-modeling-and-solve.md) | 建模、连接、运行资格与求解 | 单元、物流股、模型装配、多策略求解 |
 | [结果审阅与恢复](results-review-diagnostics.md) | 结果有效性、诊断恢复、检查覆盖与工程差异 | 本文内切片及 Q1—Q3；与工程基础、运行诊断及物流股协同 |
 | [运行、消息与诊断](runtime-messages-and-diagnostics.md) | N0—N5 的运行控制、消息与诊断边界 | 下列七项职责子专题 |
-| [项目生命周期与存储](project-lifecycle-storage.md) | 打开、保存、最近项目、脏改确认与工程容器 | [本机案例库](case-library.md)与文件生命周期 |
+| [项目生命周期与存储](project-lifecycle-storage.md) | 打开、保存、最近项目、脏改确认与工程容器 | [本机案例库](case-library.md) · [工程容器与版本管理](../architecture/project-container.md) |
 | [CAPE-OPEN PMC](capeopen-pmc-adapter.md) | .NET / COM PMC 生命周期、物料边界与未来 COBIA 适配 | [物料治理](capeopen-pmc-adapter.md#物料边界与成功语义治理)、[COBIA 计划](capeopen-pmc-adapter.md#cobia-分阶段接入计划)及 PME 验收入口 |
 | [工程基础与工况](engineering-basis-and-cases.md) | 条件、来源、工况及变更影响 / 证据复核 | 本文内 G0—G3；分离器关联见 C2／C3，换热器关联见 H3，与设备工程和 Q1—Q3 协同 |
 | [单位系统](units-and-quantity-system.md) | 量目录、单位集、输入输出一致性 | 下列四项职责子专题与 UNIT / UA 追踪 |
@@ -136,9 +136,9 @@ maintenance: living
 | [外部自动化的变量绑定与试算](variable-browser/external-automation.md) | 变量与对象浏览器 | VB3 / P2 的外部调用场景，协同应用层、任务与结果审阅。[接口边界与分期验收](variable-browser/external-automation.md#接口边界与分期验收) |
 | [间歇与连续混合流程](engineering/batch-continuous.md) | 工程基础与工况 | P5 工序、批次、库存与占用，协同单位、设备及[工作台](../architecture/studio-ui-topic-plan.md#混合流程的联动审阅)。[分期与验证](engineering/batch-continuous.md#从估算到动态验证) |
 | [求解策略协同与性能评估](modeling/solver-evaluation.md) | 流程图建模与求解 | P4 复核策略可用性，协同 P7 对照搜索预算。CPU / GPU 与离线算法实验各有[启动条件和验收依据](modeling/solver-evaluation.md#分期与验收条件) |
-| [计算成熟度与工程复现](engineering/calculation-evidence.md) | 结果审阅与恢复 | Q1 按用途核对[物性依据与模型假设](engineering/calculation-evidence.md#复核物性依据与模型假设)，G3 追踪变更，Q3 验收[跨机复现](engineering/calculation-evidence.md#由非原作者跨机复现) |
+| [计算成熟度与工程复现](engineering/calculation-evidence.md) | 结果审阅与恢复 | Q1 按用途核对[物性依据与模型假设](engineering/calculation-evidence.md#复核物性依据与模型假设)，G3 追踪[变更与交付证据](../architecture/change-evidence-delivery.md)，Q3 验收[跨机复现](engineering/calculation-evidence.md#由非原作者跨机复现) |
 | [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 从固定拓扑稳态研究起步，与 A3、流程求解、设备校核和结果审阅协同。[灵敏度分析](engineering/flowsheet-studies.md#灵敏度分析的变量与方程) · [约束与瓶颈识别](engineering/flowsheet-studies.md#约束与瓶颈识别) · [探索与验证](engineering/flowsheet-studies.md#快速探索与严格验证) · [混合流程比较](engineering/flowsheet-studies.md#混合流程的产能与方案比较) · [分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
-| [统一工程对象与装置全生命周期数字化交付](engineering/plant-lifecycle-delivery.md) | 工程基础与工况 | [对象与装置关系架构](../architecture/plant-relationships.md)定义身份、拓扑和查询边界。DT0 跨视图定位与 G3 / Q3 交接复核协同[装置运行与验收](engineering/plant-lifecycle-delivery.md#分期与验收场景)和 [Copilot 查证](engineering/radishflow-copilot.md#跨视图查证与交接复核) |
+| [统一工程对象与装置全生命周期数字化交付](engineering/plant-lifecycle-delivery.md) | 工程基础与工况 | [对象与装置关系架构](../architecture/plant-relationships.md)定义身份、拓扑和查询边界。DT0 跨视图定位与 G3 / Q3 交接复核协同[V-101 长期验收](engineering/plant-lifecycle-delivery.md#分期与验收场景)和 [Copilot 查证](engineering/radishflow-copilot.md#跨视图查证与交接复核) |
 | [工程图纸数字化与模拟模型辅助构建](engineering/drawing-to-model.md) | 工程基础与工况 | DT0 可选扩展，先核对局部装置与工况。与流程建模、生命周期和 G3 / Q3 协同，[分期与验收](engineering/drawing-to-model.md#分期与验收条件)归该专题 |
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |

@@ -14,7 +14,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 
 ## 维护状态
 
-[当前状态](status/current.md)决定优先级与暂缓项。Agent-Native 纳入[平台长期目标](architecture/simulation-platform.md)。2026-09-13 确认的基础使用闭环、正确性和可靠性要求贯穿各阶段。
+[当前状态](status/current.md)决定优先级与暂缓项。[平台总纲](architecture/simulation-platform.md#平台总体架构)统筹离线计算、工程资产与 Agent-Native。基础工作流、正确性和可靠性贯穿各阶段。
 
 ### 宽底座实施顺序
 
@@ -203,7 +203,7 @@ V0 已接通首批数值字段。Studio 已接入 V1 和 V2 的摩尔流量、�
 
 ### 工程工作流的配套切片
 
-2026-09-16 项目所有者进一步确认七项工程建议。它们补充既有 P1—P7；B3-5→单位→规格 / 推荐→首个可信设备任务的顺序保持。优先做 G0 设计基础、工况矩阵和数据来源的概念 / UI 设计，随后按依赖交付，避免一次增加整套工程平台。
+以下七项补充 P1—P7。保持 B3-5 → 单位 → 规格 / 推荐 → 首个可信设备任务的顺序。G0 先设计共同条件、工况矩阵、来源与界面。
 
 | 主题 | 真相源与切片 | 进入时机与退出依据 |
 | --- | --- | --- |
@@ -212,7 +212,7 @@ V0 已接通首批数值字段。Studio 已接入 V1 和 V2 的摩尔流量、�
 | 通用反算 | [DS0—DS2](topics/modeling/design-specifications.md#开发顺序与验收) | 先复用 QS3 设计独立任务和采纳流程。P3 按模型扩展有界单目标，优化另验 |
 | 分层工程检查 | [Q1](topics/results-review-diagnostics.md#分层检查面板) / 辅助 A | 先呈现已有检查和未支持范围；守恒、物性适用域及设备约束随模型建立，不用总绿灯代替 |
 | 压力、公用工程与候选权衡 | [设备 E3](topics/equipment-design-and-rating.md) / S / H | 按压降、能量、供给及设备模型依赖推进；候选同条件可比、边界清楚，无数据不造成本或供需结论 |
-| 工程交付与复现 | [Q2 首表](topics/results-review-diagnostics.md#单次显热回流工程表) / [Q3](topics/results-review-diagnostics.md#工程差异摘要规划) / G3 | 已能导出单次显热回流工程表。完整报告、资产保存与历史比较逐项验收 |
+| 工程交付与复现 | [Q2 首表](topics/results-review-diagnostics.md#单次显热回流工程表) / [Q3](topics/results-review-diagnostics.md#工程差异摘要规划) / G3 | 已支持单次显热回流工程表。按[变更与交付](architecture/change-evidence-delivery.md)分别验收历史比较、完整报告、专业复核与复现 |
 | 最小可分发验证案例 | [物性验证](thermo/mvp-model.md#工程基准与数据可信度规划) / 各设备专题 | 首个可信模型同步建立；区分算法、实验、供应商和现场依据，记录许可、误差与复现条件 |
 
 G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 和目标反算须有正常 / 失败 / 未支持状态。近期做来源和适用范围提示，后续再评估不确定度传播、数据协调与现场标定，不把这些高级能力变成基础编辑的前置门禁。
@@ -242,7 +242,7 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 ### 装置工程与数字孪生的演进切片
 
-2026-09-26 确认[装置工程愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景)。长期重点参考 Plexus，按[装置关系](architecture/plant-relationships.md)与[数字化交付](topics/engineering/plant-lifecycle-delivery.md)核对多模型共享工程基础、跨视图定位与版本交接。DT0—DT4 未实现、未排期，顺序不变。
+长期重点参考 Plexus，按[装置关系](architecture/plant-relationships.md)与 [V-101 场景](topics/engineering/plant-lifecycle-delivery.md#分期与验收场景)分段验证跨视图、交付与运行。DT0—DT4 未实现、未排期，不增加近期门禁。
 
 | 切片 | 进入条件与范围 | 退出依据 |
 | --- | --- | --- |
@@ -256,7 +256,7 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 首个试点候选为换热器性能分析：固定实际几何与物料基础→导入历史数据并筛选工况→检查衡算和标定有限参数→在未参与标定的时段验证出口温度 / 热负荷→比较能力变化。具体设备、数据、误差目标、更新频率和模型边界在试点前审定；能力下降不直接归因为结垢，需检查测量偏差等其他解释。该候选不替换既有分离器 / 换热器工程切片顺序。
 
-[生命周期专题](topics/project-lifecycle-storage.md#装置工程容器规划)负责容器，[工程基础专题](topics/engineering-basis-and-cases.md#装置配置与运行场景规划)负责配置与场景，平台总纲负责计算与现场适配分层。DT1—DT4 实施前按设备补充任务专题和验收数据，不预建通用孪生服务或部署栈。
+[工程容器](architecture/project-container.md)定义资产与基线，[存储](topics/project-lifecycle-storage.md#装置工程容器规划)验证发布和恢复，[工程基础](topics/engineering-basis-and-cases.md#装置配置与运行场景规划)维护配置。DT1—DT4 实施前按设备补齐任务和验收数据，现场适配归平台总纲，不预建孪生服务。
 
 #### 工程图纸与辅助建模
 

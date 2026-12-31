@@ -13,7 +13,7 @@ maintenance: living
 ## 当前结论
 
 - **软件横向建设优先，D3 并行交付。** 公开仓近期目标为免费、开放、离线可用的基础真实物性库。后续高级物性方法、大规模组分库、商业参数和专有算法归[私有商业仓与项目后端加密库](../architecture/commercial-boundary.md#基础真实物性库与私有扩展)。私有 Go 控制面后置，`.NET 10` 专职 CAPE-OPEN / COM。
-- [平台长期目标](../architecture/simulation-platform.md#产品目标与使用方式)涵盖稳态、动态、瞬态、间歇、多策略求解、变量与动作树、COM 自动化、录制回放及 Agent-Native。开发顺序不变。
+- [平台总体架构](../architecture/simulation-platform.md)涵盖稳态、动态、瞬态、间歇、多策略求解、变量与动作树、COM 自动化、录制回放及 Agent-Native。
 - [模块化交付、插件与公共 API](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)未排期。先验证本地按需交付，远程计算与企业部署另审。运行时、分层许可与配额待定。
 - [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md)首批已实现。设备工程不等完整动态。[独立 rf-cli、版本治理、MCP 与 ACP](../topics/command-line-and-automation.md)未排期，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
@@ -70,7 +70,7 @@ maintenance: living
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 - [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot（Go）具备建仓条件但尚未建仓，集成与跨视图调查后置。
 - [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)与 [P7 工况研究](../topics/engineering/flowsheet-studies.md)未排期。P7 涵盖固定拓扑灵敏度、瓶颈、补算、候选复算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
-- [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期。[对象与关系](../architecture/plant-relationships.md)及 DT0 可选图纸建模未排期。
+- 装置工程与数字孪生（DT0—DT4）、可选图纸建模、[工程容器](../architecture/project-container.md)与[变更交付](../architecture/change-evidence-delivery.md)未排期。V-101 按原顺序分段验收。
 
 ### 后续事项
 
