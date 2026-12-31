@@ -4,8 +4,9 @@ mod compatibility;
 pub(in crate::pr76_workbench) mod export;
 mod fork;
 mod format;
+pub(in crate::pr76_workbench) mod import;
 pub(in crate::pr76_workbench) use fork::{ForkGrant, Selection};
-pub use format::{DeliveryReport, DeliverySource};
+pub use format::{DeliveryReport, DeliverySource, ExternalOrigin};
 mod publish;
 mod record;
 mod recovery;
@@ -85,7 +86,13 @@ pub(in crate::pr76_workbench) struct Prepared {
 
 struct Creation {
     pending: Pending,
-    source: Option<fork::Source>,
+    source: CreationSource,
+}
+
+enum CreationSource {
+    Template,
+    Fork(fork::Source),
+    Import(Box<import::Source>),
 }
 
 pub(in crate::pr76_workbench) struct Listing {
@@ -213,30 +220,12 @@ impl Library {
         let name = name.trim();
         let lock = self.reserve_name(name)?;
         let record = Record::new(name, &self.software)?;
-        self.stage_creation(record, lock, saved::INITIAL, None)
+        self.stage_creation(record, lock, saved::INITIAL, CreationSource::Template)
     }
 
     fn reserve_name(&self, name: &str) -> Result<fs::File, Diagnostic> {
-        if !valid_name(name) {
-            return Err(Diagnostic::new(
-                "studio.case.name",
-                "请输入 1 至 60 个字符的名称，不能包含斜线或控制字符。",
-            ));
-        }
         let lock = self.root.lock()?;
-        for id in self.root.ids()? {
-            let path = self.root.case(&id);
-            if identity(&path, true).is_some()
-                && let Ok(raw) = checked_read(&path.join(INDEX))
-                && let Ok(record) = Record::decode(&raw, &id)
-                && record.name.to_lowercase() == name.to_lowercase()
-            {
-                return Err(Diagnostic::new(
-                    "studio.case.duplicate",
-                    "案例名称已存在，请换一个名称。",
-                ));
-            }
-        }
+        self.catalog(None)?.check_name(name)?;
         Ok(lock)
     }
 
@@ -245,7 +234,7 @@ impl Library {
         record: Record,
         lock: fs::File,
         body: &[u8],
-        source: Option<fork::Source>,
+        source: CreationSource,
     ) -> Result<Prepared, Diagnostic> {
         let pending = Pending::new(&self.root, &record.case_id, lock)?;
         write_new(&pending.path.join(V0), body)?;
@@ -307,13 +296,20 @@ impl Prepared {
     pub(in crate::pr76_workbench) fn activate(&mut self) -> Result<bool, Diagnostic> {
         if let Some(Creation { pending, source }) = self.pending.take() {
             self.managed.verify(&pending.path)?;
-            if let Some(origin) = &source {
-                origin.verify(&self.managed.library)?;
-            }
+            let review = match source {
+                CreationSource::Template => false,
+                CreationSource::Fork(origin) => {
+                    origin.verify(&self.managed.library)?;
+                    true
+                }
+                CreationSource::Import(origin) => {
+                    origin.verify(&self.managed.library, &self.managed.entry.name)?;
+                    true
+                }
+            };
             self.managed.warning =
                 pending.publish(&self.managed.library.root, &self.managed.entry.case_id)?;
-            // A fork always opens for review, just like a reopened case.
-            Ok(source.is_some())
+            Ok(review)
         } else {
             self.managed.current()?;
             Ok(true)

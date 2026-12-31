@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { savedAt } from './caseReview'
 import { CaseOriginDetails } from './CaseOriginDetails'
 import { Icon } from './Icon'
-import type { CaseOrigin, CaseVersion, GraphView, HistoryView, VersionInputs } from './protocol'
+import type { CaseEntry, CaseVersion, GraphView, HistoryView, VersionInputs } from './protocol'
 import { comparison, versionTree } from './versionHistory'
 
 export function Differences({ left, target, right }: {
@@ -83,7 +83,7 @@ export function VersionTree({ history, selected, choose, disabled }: {
 }
 
 type PreviewProps = {
-  origin?: CaseOrigin | null
+  active: CaseEntry
   history: HistoryView
   graph: GraphView
   selected: CaseVersion
@@ -93,7 +93,7 @@ type PreviewProps = {
   setComparisonId: (id?: string) => void
 }
 
-export function VersionPreview({ history, origin, graph, selected, choose, dirty, comparisonId,
+export function VersionPreview({ history, active, graph, selected, choose, dirty, comparisonId,
   setComparisonId }: PreviewProps) {
   const other = history.versions.find(v => v.snapshotId === comparisonId)
   const compare = [undefined, ...history.versions.filter(v => v !== selected)]
@@ -112,7 +112,7 @@ export function VersionPreview({ history, origin, graph, selected, choose, dirty
         <bdi>{selected.name}</bdi></h2>
       <small>{savedAt(selected.createdAtMs)}　创建软件 {selected.softwareVersion ?? '未知'} · 写入软件 {
         selected.writtenWithVersion ?? '未知'}</small>
-      {selected.number === 0 && origin && <CaseOriginDetails origin={origin} />}
+      {selected.number === 0 && <CaseOriginDetails entry={active} />}
       {selected.note && <div className="version-note" dir="auto">{selected.note}</div>}
       <div className="version-compare" role="group" aria-label="选择对比对象">
         <small>对比</small>

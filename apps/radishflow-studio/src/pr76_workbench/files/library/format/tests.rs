@@ -367,7 +367,8 @@ fn failed_requirements_or_unavailable_resources_block_without_exposing_inputs() 
         let report = inspect_with(&raw, EXPORT, |_| {
             panic!("failed prerequisites must stop before staging")
         })
-        .unwrap();
+        .unwrap()
+        .report;
         assert!(!report.compatible);
         assert!(report.inputs.is_none());
         let blocked = report
@@ -444,7 +445,8 @@ fn failed_requirements_or_unavailable_resources_block_without_exposing_inputs() 
             "sensitive/path",
         ))
     })
-    .unwrap();
+    .unwrap()
+    .report;
     assert!(!missing.compatible);
     assert!(missing.inputs.is_none());
     assert_eq!(missing.checks.last().unwrap().status, CheckStatus::Blocked);
@@ -468,4 +470,225 @@ fn sender_refuses_snapshot_or_requirement_drift() {
     assert!(send(&version, &requirements).is_err());
     version.inputs.heater_duty_w += 1.0;
     assert!(send(&version, &compatibility::requirements()).is_err());
+}
+
+const RECEIVER: &str = "26.11.1";
+
+fn imported(raw: &[u8]) -> (Record, Value) {
+    let (record, body) = import_record(raw, RECEIVER, "本机副本").unwrap();
+    let envelope: Envelope = serde_json::from_slice(raw).unwrap();
+    assert_eq!(body, envelope.project_utf8.as_bytes());
+    let encoded = record.encode().unwrap();
+    let decoded = Record::decode(&encoded, &record.case_id).unwrap();
+    assert_eq!(decoded.external_origin(), record.external_origin());
+    (decoded, serde_json::from_slice(&encoded).unwrap())
+}
+
+fn reject_record(value: &Value) {
+    let id = value["caseId"].as_str().unwrap();
+    let bytes = serde_json::to_vec(value).unwrap();
+    let Err(error) = Record::decode(&bytes, id) else {
+        panic!("unexpected valid record: {value}");
+    };
+    assert_eq!(error.code, "studio.case.invalid");
+}
+
+fn freeze_edited_body(record: &mut Record, v0: &[u8]) -> Value {
+    let mut body: Value = serde_json::from_slice(v0).unwrap();
+    body["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"]["u-heater"] = json!(40000.0);
+    let bytes = serde_json::to_vec(&body).unwrap();
+    let digest = sha256_hex(&bytes);
+    let writer = Some(RECEIVER.into());
+    record
+        .freeze(digest.clone(), writer.clone(), RECEIVER, "", "")
+        .unwrap();
+    record.advance(digest, writer).unwrap();
+    let saved = record.encode().unwrap();
+    let lease = PropertyPackageCacheRoot::temporary("pr76-history").unwrap();
+    let dir = lease.path();
+    write_new(&dir.join(V0), v0).unwrap();
+    write_new(&record.target(dir), &bytes).unwrap();
+    let reopened = Record::decode(&saved, &record.case_id).unwrap();
+    let initial = reopened.initial(dir).unwrap();
+    let history = reopened.history(dir, &bytes, &initial, RECEIVER).unwrap();
+    assert_eq!(history.versions.len(), 2);
+    assert_eq!(history.versions[0].inputs.heater_duty_w, 35000.0);
+    assert_eq!(history.versions[1].inputs.heater_duty_w, 40000.0);
+    assert_eq!(history.versions[0].written_with_version, None);
+    assert_eq!(
+        history.versions[0].software_version.as_deref(),
+        Some(RECEIVER)
+    );
+    serde_json::from_slice(&saved).unwrap()
+}
+
+#[test]
+fn import_retains_exact_digests_and_unknown_writer_after_local_freeze() {
+    // Valid whitespace on each layer changes all three digests. None can be
+    // recomputed from a normalized JSON representation.
+    let mut raw = envelope(|f| {
+        let body = format!("{} \r\n", f.project_utf8);
+        replace_body(f, body);
+        f.manifest_utf8.push_str(" \n");
+        f.manifest_sha256 = sha256_hex(f.manifest_utf8.as_bytes());
+    });
+    raw.push(b' ');
+    let envelope: Envelope = serde_json::from_slice(&raw).unwrap();
+    let (mut record, initial) = imported(&raw);
+    let (other, second) = imported(&raw);
+    assert_ne!(other.case_id, record.case_id);
+    assert_ne!(initial["v0"]["snapshotId"], second["v0"]["snapshotId"]);
+    let receipt = &initial["externalOrigin"];
+    assert_eq!(
+        *receipt,
+        json!({
+            "fileSha256": sha256_hex(&raw),
+            "manifestSha256": sha256_hex(envelope.manifest_utf8.as_bytes()),
+            "projectSha256": sha256_hex(envelope.project_utf8.as_bytes()),
+            "caseSoftwareVersion": INITIAL,
+            "snapshotSoftwareVersion": INITIAL,
+            "writtenWithVersion": null,
+            "exportedWithVersion": EXPORT,
+            "source": {"mode":"hidden"}
+        })
+    );
+    assert_eq!(initial["softwareVersion"], RECEIVER);
+    assert_eq!(initial["v0"]["sha256"], receipt["projectSha256"]);
+    assert_eq!(initial["v0"].get("writtenWithVersion"), Some(&Value::Null));
+    assert_eq!(
+        initial["working"].get("lastSavedWithVersion"),
+        Some(&Value::Null)
+    );
+    assert_eq!(
+        initial["requirements"],
+        json!(compatibility::requirements())
+    );
+    assert!(initial.get("origin").is_none() && initial.get("versions").is_none());
+
+    let saved = freeze_edited_body(&mut record, envelope.project_utf8.as_bytes());
+    assert_eq!(saved["schemaVersion"], 4);
+    assert_eq!(saved["externalOrigin"], *receipt);
+    assert_eq!(saved["v0"], initial["v0"]);
+    assert_eq!(saved["working"]["lastSavedWithVersion"], RECEIVER);
+    assert_eq!(
+        saved["versions"][0]["parentSnapshotId"],
+        initial["v0"]["snapshotId"]
+    );
+}
+
+#[test]
+fn import_rechecks_manifest_requirements_and_project_before_issuing_a_record() {
+    for (raw, code) in [
+        (envelope(|f| f.manifest_utf8.push(' ')), "manifest_digest"),
+        (envelope(|f| f.project_utf8.push(' ')), "integrity"),
+        (
+            manifest(|m| m["source"]["caseName"] = Value::Null),
+            "manifest",
+        ),
+        (
+            manifest(|m| m["requirements"]["methodVersion"] = json!(2)),
+            "incompatible",
+        ),
+        (project(|p| p["schemaVersion"] = json!(3)), "incompatible"),
+    ] {
+        let Err(error) = import_record(&raw, RECEIVER, "本机副本") else {
+            panic!("unexpected import for {code}");
+        };
+        assert_eq!(error.code, format!("studio.delivery.{code}"));
+    }
+}
+
+#[test]
+fn receipt_is_required_only_for_imports_and_cannot_mask_a_local_origin() {
+    let (_, initial) = imported(vector());
+    let mut missing = initial.clone();
+    missing.as_object_mut().unwrap().remove("externalOrigin");
+    reject_record(&missing);
+    for (parent, key) in [
+        ("externalOrigin", "caseSoftwareVersion"),
+        ("externalOrigin", "snapshotSoftwareVersion"),
+        ("externalOrigin", "writtenWithVersion"),
+        ("v0", "writtenWithVersion"),
+        ("working", "lastSavedWithVersion"),
+    ] {
+        let mut changed = initial.clone();
+        changed[parent].as_object_mut().unwrap().remove(key);
+        reject_record(&changed);
+    }
+    for (pointer, value) in [
+        ("/schemaVersion", json!(1)),
+        ("/schemaVersion", json!(3)),
+        ("/externalOrigin", Value::Null),
+        ("/externalOrigin/fileSha256", json!("A".repeat(64))),
+        ("/externalOrigin/manifestSha256", json!("0".repeat(63))),
+        ("/externalOrigin/projectSha256", json!("f".repeat(64))),
+        (
+            "/externalOrigin/source",
+            json!({"mode":"hidden","caseId":null}),
+        ),
+        ("/externalOrigin/source", json!(["hidden"])),
+        ("/externalOrigin/exportedWithVersion", json!("")),
+        ("/externalOrigin/caseSoftwareVersion", json!("not/safe")),
+        ("/externalOrigin/snapshotSoftwareVersion", json!("")),
+        ("/externalOrigin/writtenWithVersion", json!(RECEIVER)),
+        ("/v0/writtenWithVersion", json!(RECEIVER)),
+        ("/working/lastSavedWithVersion", json!(RECEIVER)),
+        ("/softwareVersion", Value::Null),
+    ] {
+        let mut changed = initial.clone();
+        *changed.pointer_mut(pointer).unwrap() = value;
+        reject_record(&changed);
+    }
+    let mut changed = initial.clone();
+    changed["origin"] = Value::Null;
+    reject_record(&changed);
+    let mut changed = initial.clone();
+    changed["externalOrigin"]["path"] = json!("private");
+    reject_record(&changed);
+    let mut template = json!(Record::new("本机案例", RECEIVER).unwrap());
+    template["externalOrigin"] = Value::Null;
+    reject_record(&template);
+}
+
+#[test]
+fn direct_source_ids_are_disjoint_from_local_history_and_not_inherited_by_forks() {
+    let (entry, version) = sample();
+    let (mut record, initial) = imported(&export(&entry, &version, true));
+    let source = &initial["externalOrigin"]["source"];
+    assert_eq!(source["caseId"], entry.case_id);
+    assert_eq!(source["snapshotId"], version.snapshot_id);
+    let mut changed = initial.clone();
+    changed["externalOrigin"]["snapshotSoftwareVersion"] = json!("other");
+    reject_record(&changed);
+
+    let saved = freeze_edited_body(&mut record, saved::INITIAL);
+    for key in ["caseId", "snapshotId"] {
+        for id in [
+            &saved["caseId"],
+            &saved["v0"]["snapshotId"],
+            &saved["versions"][0]["snapshotId"],
+        ] {
+            let mut changed = saved.clone();
+            changed["externalOrigin"]["source"][key] = id.clone();
+            reject_record(&changed);
+        }
+    }
+    let origin = CaseOrigin {
+        case_id: record.case_id.clone(),
+        case_name: record.name.clone(),
+        snapshot_id: initial["v0"]["snapshotId"].as_str().unwrap().into(),
+        number: 0,
+        sha256: version.sha256,
+        software_version: Some(RECEIVER.into()),
+        written_with_version: None,
+    };
+    let fork = Record::from_source("独立复刻", EXPORT, origin.clone()).unwrap();
+    let mut local: Value = serde_json::from_slice(&fork.encode().unwrap()).unwrap();
+    assert_eq!(local["schemaVersion"], 3);
+    assert_eq!(local["origin"], json!(origin));
+    assert!(local.get("externalOrigin").is_none());
+    local["externalOrigin"] = initial["externalOrigin"].clone();
+    reject_record(&local);
+    local["schemaVersion"] = json!(4);
+    reject_record(&local);
 }

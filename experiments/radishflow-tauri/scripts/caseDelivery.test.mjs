@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allowsDelivery, exclusions, exportVersion, passes } from '../src/caseDelivery.ts'
+import { allowsDelivery, exclusions, exportVersion, importedCases, passes } from '../src/caseDelivery.ts'
 import { receive } from '../src/protocol.ts'
 
 const history = {
@@ -38,6 +38,12 @@ test('active history can export with drafts but never while busy, closing, unman
   const inspect = { command: 'inspect_delivery' }
   assert.ok(!allowsDelivery(active, inspect))
   assert.ok(allowsDelivery({ controls, library: { loaded: false }, graph: null }, inspect))
+  const begin = { command: 'inspect_import' }
+  const home = { controls, library: { loaded: true }, graph: null }
+  assert.ok(allowsDelivery(home, begin))
+  assert.ok(!allowsDelivery(home, { ...begin, payload: { path: 'private' } }))
+  assert.ok(!allowsDelivery({ ...home, library: { loaded: false } }, begin))
+  assert.ok(!allowsDelivery(active, begin))
 })
 
 test('only a usable report with actual inputs and no unchecked requirements can enable export', () => {
@@ -64,4 +70,89 @@ test('the channel refuses unknown scopes, hidden identities and incomplete host 
     { report: { ...report, source: { mode: 'direct' } } }]) {
     assert.throws(() => frame({ ...destination, ...changes }), /交付预览/)
   }
+})
+
+const source = { mode: 'direct', caseId: 'sender', snapshotId: 'foreign', caseName: 'C', number: 3 }
+const externalOrigin = {
+  source, manifestSha256: 'c'.repeat(64), fileSha256: report.fileSha256, projectSha256: report.projectSha256,
+  caseSoftwareVersion: null, snapshotSoftwareVersion: 'dev', writtenWithVersion: null, exportedWithVersion: 'dev',
+}
+const first = { ...entry, caseId: 'b1', name: 'C_Copy', externalOrigin }
+const second = { ...first, caseId: 'b2', name: 'C_Copy_2' }
+const other = { ...first, caseId: source.caseId, name: 'C', externalOrigin: { ...externalOrigin, fileSha256: 'd'.repeat(64) } }
+const plan = { inspectionId: 'review', suggestedName: 'C_Copy_3',
+  existing: [first, second].map(({ caseId, name }) => ({ caseId, name })) }
+const inspection = { kind: 'inspection', report: { ...report, source }, import: plan }
+const confirmation = { kind: 'import_confirmation', report, name: plan.suggestedName, another: true, confirmationId: 'once' }
+const library = { entries: [other, first, second], active: null, loaded: true, recovery: null }
+
+test('duplicate navigation resolves only local matches from the complete delivery, never a disclosed ID or project hash', () => {
+  assert.deepEqual(importedCases(library, inspection.report, plan), [first, second])
+  for (const change of [{ loaded: false }, { active: first }, { entries: [first] }, { entries: [other, second] },
+    { entries: [first, { ...second, name: 'changed' }] }]) {
+    assert.equal(importedCases({ ...library, ...change }, inspection.report, plan), undefined)
+  }
+  assert.equal(importedCases(library, report, { ...plan, existing: [] }), undefined)
+})
+
+test('import requires a current local inspection, a valid new name and duplicate consent before final confirmation', () => {
+  const home = { graph: null, controls: { phase: 'idle' }, library: { ...library, delivery: inspection } }
+  const prepare = { command: 'prepare_import', payload: { inspectionId: 'review', name: '试验 B', another: true } }
+  const confirm = { command: 'confirm_import', payload: { confirmationId: 'once' } }
+  const final = { ...home, library: { ...library, delivery: confirmation } }
+  assert.ok(allowsDelivery(home, prepare))
+  const readOnly = { ...home, library: { ...library, delivery: { ...inspection, import: null } } }
+  assert.ok(!allowsDelivery(readOnly, prepare))
+  assert.ok(!allowsDelivery(readOnly, confirm))
+  assert.ok(!allowsDelivery(readOnly, { command: 'inspect_import' }))
+  assert.ok(allowsDelivery(final, confirm))
+  assert.ok(!allowsDelivery(home, confirm))
+  assert.ok(!allowsDelivery(final, prepare))
+  for (const [state, action] of [[home, prepare], [final, confirm]]) {
+    for (const changes of [{ close: {} }, { graph: {} }, { controls: { phase: 'opening' } },
+      { library: { ...state.library, active: first } }, { library: { ...state.library, loaded: false } }]) {
+      assert.ok(!allowsDelivery({ ...state, ...changes }, action))
+    }
+    for (const extra of [{ caseId: 'sender' }, { path: 'private' }, { source }, { project: '{}' }]) {
+      assert.ok(!allowsDelivery(state, { ...action, payload: { ...action.payload, ...extra } }))
+    }
+    for (const changes of [{ compatible: false }, { checks: [{ status: 'unknown' }] }, { inputs: null }]) {
+      const delivery = { ...state.library.delivery, report: { ...report, ...changes } }
+      assert.ok(!allowsDelivery({ ...state, library: { ...library, delivery } }, action))
+    }
+  }
+  for (const change of [{ inspectionId: 'stale' }, { another: false }, { another: 1 }, { name: 'c_copy_2' },
+    { name: null }, { name: '' }, { name: ' C ' }, { name: 'A/B' }, { name: '长'.repeat(61) }]) {
+    assert.ok(!allowsDelivery(home, { ...prepare, payload: { ...prepare.payload, ...change } }))
+  }
+  assert.ok(!allowsDelivery(final, { ...confirm, payload: { confirmationId: 'stale' } }))
+  assert.ok(!allowsDelivery(final, { ...confirm, payload: { confirmationId: 'once', another: false } }))
+})
+
+test('the channel rejects malformed import grants and hidden identity leaks in both the list and active case', () => {
+  const frame = (delivery, changes = {}) => receive(null, {
+    protocolVersion: 1, sessionId: 's', viewId: 'v', sequence: 1,
+    data: { kind: 'snapshot', value: {
+      graph: null, controls, drafts: [], package: {}, result: null, issue: null, close: null,
+      library: { ...library, delivery, ...changes },
+    } },
+  })
+  for (const delivery of [inspection, confirmation, { ...inspection, import: null }]) {
+    assert.equal(frame(delivery).snapshot.library.delivery, delivery)
+  }
+  for (const change of [{ inspectionId: '' }, { suggestedName: null }, { existing: null },
+    { existing: [{ name: 'C' }] }, { existing: [first, first] }]) {
+    assert.throws(() => frame({ ...inspection, import: { ...plan, ...change } }), /交付预览/)
+  }
+  for (const change of [{ confirmationId: '' }, { name: null }, { another: 1 },
+    { report: { ...report, checks: [{ status: 'blocked' }] } }]) {
+    assert.throws(() => frame({ ...confirmation, ...change }), /交付预览/)
+  }
+  for (const change of [{ manifestSha256: 'bad' }, { source: { mode: 'hidden', caseId: null } },
+    { path: 'private' }, { source: { ...source, ancestor: {} } }, { writtenWithVersion: undefined }]) {
+    const invalid = { ...first, externalOrigin: { ...externalOrigin, ...change } }
+    assert.throws(() => frame(null, { entries: [invalid] }), /外部案例来源/)
+    assert.throws(() => frame(null, { active: invalid }), /外部案例来源/)
+  }
+  assert.throws(() => frame(null, { active: { ...first, origin: {} } }), /外部案例来源/)
 })

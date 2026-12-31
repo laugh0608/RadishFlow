@@ -684,7 +684,7 @@ test('standalone preflight permits an empty library, cancellation and blocked re
   replies.onmessage({ ...librarySnapshot(2, '2', true), outcome: 'cancelled' })
   connection.send(inspect)
   const done = librarySnapshot(3, '3', true)
-  done.data.value.library.delivery = { kind: 'inspection', report: {
+  done.data.value.library.delivery = { kind: 'inspection', import: null, report: {
     source: { mode: 'direct', caseId: 'c', caseName: 'C', number: 0, snapshotId: 'v0' },
     inputs: null, compatible: false, checks: [{ status: 'blocked' }, { status: 'unknown' }],
     fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64), exportedWithVersion: 'dev',
@@ -698,4 +698,79 @@ test('standalone preflight permits an empty library, cancellation and blocked re
   assert.equal(calls.length, 4)
   assert.deepEqual(calls[3].request.action, { command: 'dismiss_delivery' })
   replies.onmessage(librarySnapshot(4, '4', true))
+})
+
+test('a hidden import consumes separate grants, cancellation writes nothing and a missing receipt never retries', async t => {
+  const { connection, calls } = await page(t, 'import')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  const report = {
+    source: { mode: 'hidden' }, compatible: true, inputs: { heaterDutyW: 40000 }, checks: [{ status: 'notice' }],
+    fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64), exportedWithVersion: 'dev',
+  }
+  const inspection = { kind: 'inspection', report, import: { inspectionId: 'i', suggestedName: '外部副本', existing: [] } }
+  const prepare = { command: 'prepare_import', payload: { inspectionId: 'i', name: '试验 B', another: false } }
+  const confirm = { command: 'confirm_import', payload: { confirmationId: 'new' } }
+  const inspect = { command: 'inspect_import' }
+  const dismiss = { command: 'dismiss_delivery' }
+  const review = { kind: 'import_confirmation', confirmationId: 'old', report, name: '试验 B', another: false }
+  function home(delivery) {
+    const reply = librarySnapshot(calls.length, String(calls.length), true)
+    reply.data.value.library.delivery = delivery
+    replies.onmessage(reply)
+  }
+  home(null)
+  connection.send(inspect)
+  home(inspection)
+  connection.send(confirm)
+  connection.send({ ...prepare, payload: { ...prepare.payload, another: true } })
+  connection.send(prepare)
+  connection.send(prepare)
+  assert.equal(calls.length, 3)
+  assert.deepEqual(calls[2].request.action, prepare)
+  home(review)
+  connection.send(dismiss)
+  home(null)
+  const stale = { ...confirm, payload: { confirmationId: 'old' } }
+  connection.send(stale)
+  connection.send(inspect)
+  home({ ...inspection, import: { ...inspection.import, inspectionId: 'second' } })
+  connection.send(prepare)
+  const next = { ...prepare, payload: { ...prepare.payload, inspectionId: 'second' } }
+  connection.send(next)
+  home({ ...review, confirmationId: 'new' })
+  connection.send(stale)
+  connection.send(confirm)
+  connection.send(confirm)
+  assert.deepEqual(calls.slice(1).map(call => call.request.action), [inspect, prepare, dismiss, inspect, next, confirm])
+
+  // The commit succeeded but its acknowledgement was lost. Resynchronize the
+  // library and let the user choose the published case with a new local grant.
+  replies.onmessage({ ...librarySnapshot(9, null, true), data: { kind: 'changes', value: [] } })
+  assert.deepEqual(calls[7].request.action, { command: 'get_snapshot' })
+  const entry = { name: '试验 B', caseId: 'local', previewId: 'p', checks: [{ status: 'ok' }], externalOrigin: {
+    fileSha256: report.fileSha256, projectSha256: report.projectSha256, manifestSha256: 'c'.repeat(64),
+    exportedWithVersion: 'dev', writtenWithVersion: null, caseSoftwareVersion: null, snapshotSoftwareVersion: null,
+    source: { mode: 'hidden' },
+  } }
+  replies.onmessage(librarySnapshot(10, '8', true, [entry]))
+  connection.send(confirm)
+  assert.equal(calls.length, 8)
+  const open = { command: 'open_case', payload: { caseId: 'local', previewId: 'p' } }
+  connection.send(open)
+  assert.deepEqual(calls[8].request.action, open)
+  const opened = librarySnapshot(11, '9', true)
+  opened.sessionId = 'new-case'
+  const value = opened.data.value
+  value.library.active = entry
+  value.graph = { documentId: 'doc-pr76-acyclic' }
+  Object.assign(value.controls, { reviewingSaved: true, mode: 'paused' })
+  replies.onmessage(opened)
+  const current = connection.current().frame.snapshot
+  assert.deepEqual(current.library.active.externalOrigin.source, { mode: 'hidden' })
+  assert.match(workbenchStatus(current).status, /查阅中.*物性包/)
+  assert.equal(current.result, null)
+  connection.send(confirm)
+  assert.equal(calls.length, 9)
 })

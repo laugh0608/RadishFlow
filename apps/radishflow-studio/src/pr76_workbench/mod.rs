@@ -14,7 +14,7 @@ mod view;
 mod worker;
 
 pub use editing::{ApplyIntent, DraftView, FieldKey, PowerUnit};
-pub use files::library::{DeliveryReport, DeliverySource};
+pub use files::library::{DeliveryReport, DeliverySource, ExternalOrigin};
 pub use picker::Picker;
 pub use projection::*;
 pub use protocol::*;
@@ -242,6 +242,9 @@ impl Workbench {
             | ChooseExport { .. }
             | ConfirmExport { .. }
             | InspectDelivery
+            | InspectImport
+            | PrepareImport { .. }
+            | ConfirmImport { .. }
             | DismissDelivery => return self.delivery_action(action, request),
             _ if self.delivery.is_some() && !matches!(action, CloseCase) => return Err(busy()),
             ListCases
@@ -415,6 +418,9 @@ impl Workbench {
             | ChooseExport { .. }
             | ConfirmExport { .. }
             | InspectDelivery
+            | InspectImport
+            | PrepareImport { .. }
+            | ConfirmImport { .. }
             | DismissDelivery
             | ForkCase { .. }
             | CloseCase

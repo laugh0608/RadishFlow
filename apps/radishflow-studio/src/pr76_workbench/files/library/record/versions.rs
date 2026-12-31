@@ -114,7 +114,7 @@ impl Record {
         initial: &[u8],
         software: &str,
     ) -> Result<HistoryView, Diagnostic> {
-        if self.origin.is_some() {
+        if self.origin.is_some() || self.external_origin.is_some() {
             self.check_inputs(initial, software)?;
         }
         let mut versions = vec![CaseVersion {

@@ -1,5 +1,5 @@
-import { openable, reviewedCase } from './caseReview.ts'
-import type { Action, CaseEntry, Controls, DeliveryReport, HistoryView, Snapshot } from './protocol.ts'
+import { nameIssue, openable, reviewedCase } from './caseReview.ts'
+import type { Action, CaseEntry, Controls, DeliveryReport, HistoryView, ImportPreview, LibraryView, Snapshot } from './protocol.ts'
 
 export function exportVersion(history: HistoryView, snapshotId?: string) {
   return history.versions.find(v => v.snapshotId === (snapshotId ?? history.baseSnapshotId))
@@ -16,6 +16,16 @@ export function exclusions(entry: CaseEntry, controls: Controls) {
 export function passes(report: DeliveryReport) {
   return report.compatible === true && !!report.inputs && report.checks.length > 0 &&
     report.checks.every(check => check.status === 'ok' || check.status === 'notice')
+}
+
+// Resolve hints only against this local index. The sender's case ID never
+// identifies a local record, even if the same string happens to be present.
+export function importedCases(library: LibraryView, report: DeliveryReport, plan: ImportPreview) {
+  if (!library.loaded || library.active) return
+  const local = library.entries.filter(entry => entry.externalOrigin?.fileSha256 === report.fileSha256)
+  if (local.length !== plan.existing.length) return
+  const names = new Map(plan.existing.map(item => [item.caseId, item.name]))
+  if (local.every(entry => names.get(entry.caseId) === entry.name)) return local
 }
 
 function only(action: Action, ...keys: string[]) {
@@ -51,6 +61,20 @@ export function allowsDelivery(snapshot: Snapshot, action: Action) {
         view.confirmationId === action.payload.confirmationId && passes(view.report)
     case 'inspect_delivery':
       return ready && !view && !graph && !library.active && only(action)
+    case 'inspect_import':
+      return ready && !view && !graph && !library.active && library.loaded && only(action)
+    case 'prepare_import': {
+      if (!ready || graph || view?.kind !== 'inspection' || !view.import || !passes(view.report) ||
+        !only(action, 'inspectionId', 'name', 'another')) return false
+      const { inspectionId, name, another } = action.payload
+      const local = importedCases(library, view.report, view.import)
+      return !!local && !!inspectionId && inspectionId === view.import.inspectionId && another === (local.length > 0) &&
+        typeof name === 'string' && name === name.trim() && !nameIssue(name, library.entries)
+    }
+    case 'confirm_import':
+      return ready && !graph && !library.active && library.loaded && view?.kind === 'import_confirmation' &&
+        passes(view.report) && !!view.confirmationId && only(action, 'confirmationId') &&
+        view.confirmationId === action.payload.confirmationId
     case 'dismiss_delivery':
       return ready && !!view && only(action)
     default:

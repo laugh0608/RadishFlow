@@ -64,7 +64,7 @@ status: open
 
 **V-101 长期验收场景。** 工程师接到一份加热器 E-101 负荷为 40 kW 的方案，从下游分离罐 V-101 的液相出口查图、出计算书。现场沿用位号换罐后，另一位工程师要能解释原结论、复查新配置并独立续作。下列十步描述工程经历。各专题按[既有切片](../../radishflow-mvp-roadmap.md#装置工程与数字孪生的演进切片)选取具备条件的部分验证，可从指定输入直接开始，不增加开发前置条件。
 
-**可用起点。** [四组分无回路合成样例](../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)提供 `u-flash`、`s-vap` 和 `s-liq`。[工作台 03](../../architecture/studio-workbench-03-audit.md#基础交互阶段结论)已有结果回图和返回原行的交互依据。[单版交付实测](../../devlogs/2026-12/workbench-03-export.md#d12-工程原文复算)在同机提取 V1 原文并复算，接收端只做预检，未创建导入案。样例中的 V-101 是显示位号。两版小图、两份数据表、安装记录、观测窗口和液相去向待决事项均需另备。
+**可用起点。** [四组分无回路合成样例](../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json)提供 `u-flash`、`s-vap` 和 `s-liq`。[工作台 03](../../architecture/studio-workbench-03-audit.md#基础交互阶段结论)已有结果回图和返回原行的交互依据。[单版交接](../../devlogs/2026-12/workbench-03-import.md)已用同机隔离目录核对 V1 和两个独立 V0 的复算结果。样例中的 V-101 是显示位号。两版小图、两份数据表、安装记录、观测窗口和液相去向待决事项均需另备。
 
 | 环节与既有范围 | 本段输入与动作 | 拟核对的结果 |
 | --- | --- | --- |

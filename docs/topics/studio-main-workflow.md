@@ -227,7 +227,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
 - [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
-- [x] [Tauri 2 原型](../architecture/studio-ui-topic-plan.md#接下来的事项)已验旧副本重开、四组分案例库和[单版导出与预检](../devlogs/2026-12/workbench-03-export.md)。
+- [x] [Tauri 2 原型](../architecture/studio-ui-topic-plan.md#接下来的事项)已验旧副本重开、四组分案例库和[单版交接](../devlogs/2026-12/workbench-03-import.md)。
 
 #### 完整工作流验收范围
 

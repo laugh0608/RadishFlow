@@ -84,7 +84,7 @@ function CasePreview({ entry, disabled, preview, startExport }: {
         <dt>创建软件</dt><dd>{entry.softwareVersion || '未知'}</dd>
         <dt>写入软件</dt><dd>{entry.lastSavedWithVersion || '未知'}</dd>
       </dl>
-      {entry.origin && <CaseOriginDetails origin={entry.origin} />}
+      <CaseOriginDetails entry={entry} />
       <CaseChecks checks={checks} />
     </div>
     <div className={'preview-note' + (ready ? '' : ' warn')}>
@@ -108,7 +108,7 @@ function EmptyLibrary({ busy, failed }: { busy: boolean, failed: boolean }) {
       <path d="M203 65q10-6 21 0t21 0" />
     </svg>
     <h2>还没有本机案例</h2>
-    <p>新建案例，从四组分闪蒸模板开始。保存后可在这里继续工作。</p>
+    <p>从四组分闪蒸模板新建案例，或导入单版本交付件。</p>
   </div>
 }
 
@@ -117,6 +117,7 @@ type ForkRequest = { caseId: string, previewId: string, previous?: string, snaps
 export function CaseLibrary({ controls, library, pending, closing, message }: Props) {
   const [selection, select] = useState<string>()
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [request, setRequest] = useState<ForkRequest>()
   const returnTo = useRef<string | null>(null)
   // Preserve the name if native Quit temporarily replaces the dialog.
@@ -145,6 +146,19 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
     returnTo.current = '#preview-export'
     send({ command: 'preview_export', payload: { caseId: entry.caseId, previewId: entry.previewId } })
   }
+  function inspect(importCase: boolean) {
+    if (busy || delivery) return
+    setRequest(undefined)
+    setImporting(importCase)
+    returnTo.current = importCase ? '#import-case' : '#inspect-delivery'
+    send({ command: importCase ? 'inspect_import' : 'inspect_delivery' })
+  }
+  function locate(id: string) {
+    if (busy) return
+    select(id)
+    returnTo.current = '.case-item[aria-pressed=true]'
+    send({ command: 'dismiss_delivery' })
+  }
   useLayoutEffect(() => {
     if (busy || creating || fork || delivery) return
     if (returnTo.current) {
@@ -169,15 +183,16 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
       <div className="library-title">
         <h1>本机案例库</h1>
         <button id="inspect-delivery" disabled={busy} title="只读检查 .rfcase.json，不创建案例或启动计算。"
-          onClick={() => {
-            setRequest(undefined)
-            returnTo.current = '#inspect-delivery'
-            send({ command: 'inspect_delivery' })
-          }}>
+          onClick={() => inspect(false)}>
           <Icon name="file" />预检交付件…
         </button>
         <button id="refresh-cases" onClick={() => send({ command: 'list_cases' })} disabled={busy}>
           <Icon name="refresh" />刷新列表
+        </button>
+        <button id="import-case" disabled={busy || !library.loaded}
+          title={library.loaded ? '先预检 .rfcase.json，核对后再复刻为独立案例。' : '请先刷新案例列表。'}
+          onClick={() => inspect(true)}>
+          <Icon name="add" />导入案例…
         </button>
         <button className="primary" id="new-case" disabled={busy}
           onClick={e => { e.currentTarget.focus(); setRequest(undefined); setName(''); setCreating(true) }}>
@@ -199,7 +214,7 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
           select: snapshotId => setRequest({ ...request, snapshotId }) }}
         text={name} setText={setName} cancel={() => { setName(''); setCreating(false); setRequest(undefined) }} />}
       {delivery && !closing && <DeliveryDialog library={library} delivery={delivery}
-        controls={controls} busy={busy} message={message} />}
+        controls={controls} busy={busy} message={message} locate={importing ? locate : undefined} />}
     </div>
   </main>
 }

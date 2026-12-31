@@ -172,7 +172,7 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
           send({ command: 'continue_version', payload: { saveId, snapshotId: selected.snapshotId, choice } })
         }} />
         : <>
-          <VersionPreview origin={active.origin} graph={graph} history={history} selected={selected} dirty={controls.dirty}
+          <VersionPreview active={active} graph={graph} history={history} selected={selected} dirty={controls.dirty}
             choose={version => { if (!startingExport) setSelectedId(version.snapshotId) }}
             comparisonId={comparisonId} setComparisonId={setComparisonId} />
           <div className="version-footer">

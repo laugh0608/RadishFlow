@@ -48,6 +48,15 @@ pub enum Command {
         confirmation_id: String,
     },
     InspectDelivery,
+    InspectImport,
+    PrepareImport {
+        inspection_id: String,
+        name: String,
+        another: bool,
+    },
+    ConfirmImport {
+        confirmation_id: String,
+    },
     DismissDelivery,
     PreviewFork {
         case_id: String,
@@ -235,7 +244,29 @@ pub enum DeliveryView {
     },
     Inspection {
         report: Box<DeliveryReport>,
+        import: Option<Box<ImportProposal>>,
     },
+    ImportConfirmation {
+        report: Box<DeliveryReport>,
+        confirmation_id: String,
+        name: String,
+        another: bool,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportProposal {
+    pub inspection_id: String,
+    pub suggested_name: String,
+    pub existing: Vec<ImportMatch>,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportMatch {
+    pub case_id: String,
+    pub name: String,
 }
 
 /// Direct lineage only. No paths, grants, history or runtime state.
@@ -254,6 +285,7 @@ pub struct CaseOrigin {
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CaseEntry {
+    pub external_origin: Option<Box<ExternalOrigin>>,
     pub origin: Option<CaseOrigin>,
     pub case_id: String,
     pub name: String,

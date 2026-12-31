@@ -1,8 +1,10 @@
 import { useLayoutEffect, useState } from 'react'
 import { CaseChecks } from './CaseChecks'
+import { DirectSource, Software } from './CaseOriginDetails'
 import { exclusions, exportVersion, passes } from './caseDelivery'
 import { send } from './connection'
 import { Icon } from './Icon'
+import { ImportReview } from './ImportReview'
 import { Modal } from './Modal'
 import type { CaseEntry, CaseVersion, Controls, DeliveryReport, DeliveryView, LibraryView, VersionInputs } from './protocol'
 import { duty } from './versionHistory'
@@ -14,6 +16,7 @@ type Props = {
   library: LibraryView
   delivery: DeliveryView
   initialId?: string
+  locate?: (caseId: string) => void
   controls: Controls
   busy: boolean
   message: string | null
@@ -26,28 +29,6 @@ function Inputs({ inputs }: { inputs: VersionInputs }) {
     <dt>F-101 温度</dt><dd>{inputs.temperatureSpecified ? '显式指定' : '沿用 S-01'}</dd>
     <dt>物性包声明</dt><dd>{inputs.propertyPackageId ?? '未声明，仍需核对内置包'}</dd>
   </>
-}
-
-type Versions = Pick<DeliveryReport, 'caseSoftwareVersion' | 'snapshotSoftwareVersion' | 'writtenWithVersion' | 'exportedWithVersion'>
-
-function Software({ versions }: { versions: Versions }) {
-  return <>
-    <dt>创建软件</dt><dd>{versions.caseSoftwareVersion ?? '未知'}</dd>
-    <dt>建版软件</dt><dd>{versions.snapshotSoftwareVersion ?? '未知'}</dd>
-    <dt>写入软件</dt><dd>{versions.writtenWithVersion ?? '未知'}</dd>
-    <dt>导出软件</dt><dd>{versions.exportedWithVersion}</dd>
-  </>
-}
-
-function DirectSource({ caseId, caseName, snapshotId, number }: {
-  caseId: string, caseName: string, snapshotId: string, number: number
-}) {
-  return <dl>
-    <dt>案例名称</dt><dd dir="auto">{caseName}</dd>
-    <dt>案例 ID</dt><dd className="case-id">{caseId}</dd>
-    <dt>版本编号</dt><dd>V{number}</dd>
-    <dt>快照 ID</dt><dd className="case-id">{snapshotId}</dd>
-  </dl>
 }
 
 function Privacy() {
@@ -89,8 +70,10 @@ function Selection({ entry, selected, controls, software, packageVersion, busy, 
   </div>
 }
 
-function Report({ report, destination }: {
-  report: DeliveryReport, destination?: Extract<DeliveryView, { kind: 'destination' }>
+function Report({ report, destination, confirmation }: {
+  report: DeliveryReport
+  destination?: Extract<DeliveryView, { kind: 'destination' }>
+  confirmation?: Extract<DeliveryView, { kind: 'import_confirmation' }>
 }) {
   const { source, inputs } = report
   return <div className="case-scroll" role="region" aria-label="交付内容和兼容预检" tabIndex={0}>
@@ -100,6 +83,11 @@ function Report({ report, destination }: {
     </> : <div className={passes(report) ? 'review-note' : 'version-warning'} role="status">
       {passes(report) ? '本机兼容预检通过' : '本机兼容预检未通过，请核对下方明细。'}
     </div>}
+    {confirmation && <>
+      <p>{confirmation.another ? '保留已有副本，另建独立案例' : '新建独立案例'} <bdi>{confirmation.name}</bdi> · V0</p>
+      <p>导入后先暂停查阅。请重新确认物性包与组分，再手动恢复计算。</p>
+      <Scope />
+    </>}
     <div className="case-origin">
       {source.mode === 'hidden' ? (destination ? '隐藏案例身份' : '来自外部副本 · 已隐藏案例身份') : <>
         <b>{destination ? '将披露直接来源' : '直接来源 · 发送方声明'}</b>
@@ -123,9 +111,12 @@ function Report({ report, destination }: {
   </div>
 }
 
-const titles = { preview: '导出案例', destination: '确认导出', exported: '导出完成', inspection: '交付件预检' }
+const titles = {
+  preview: '导出案例', destination: '确认导出', exported: '导出完成',
+  inspection: '交付件预检', import_confirmation: '确认导入',
+}
 
-export function DeliveryDialog({ library, delivery, initialId, controls, busy, message }: Props) {
+export function DeliveryDialog({ library, delivery, initialId, controls, busy, message, locate }: Props) {
   const [snapshotId, select] = useState(initialId)
   const [disclose, change] = useState(false)
   const { kind } = delivery
@@ -133,20 +124,28 @@ export function DeliveryDialog({ library, delivery, initialId, controls, busy, m
   const entry = preview && (library.active ?? library.entries.find(item => item.caseId === preview.caseId))
   const selected = preview && entry?.caseId === preview.caseId && exportVersion(preview.history, snapshotId)
   const destination = kind === 'destination' ? delivery : undefined
+  const confirmation = kind === 'import_confirmation' ? delivery : undefined
+  const inspection = kind === 'inspection' && locate && passes(delivery.report) ? delivery : undefined
+  const receiving = kind === 'inspection' || kind === 'import_confirmation'
   const expired = preview && !selected
+  const hint = confirmation ? (locate ? '仅复制版本输入并保留来源记录，不改动原件。' : '请取消后从首页重新导入。') :
+    kind === 'inspection' ? '仅预检，不创建案例或启动计算。' :
+      destination ? '接收方须预检。更改来源或位置请取消后重选。' : '接收方须预检。'
   function dismiss() {
     if (!busy) send({ command: 'dismiss_delivery' })
   }
   useLayoutEffect(() => {
     if (busy) return
-    // Never make Return overwrite an existing file by default.
+    // Never make Return create a case or overwrite a file by default.
     const target = selected ? '.version-tree [aria-pressed=true]' :
-      kind === 'destination' || kind === 'inspection' ? '.case-scroll' : '#dismiss-delivery'
+      kind === 'destination' || receiving ? '.case-scroll' : '#dismiss-delivery'
     document.querySelector<HTMLElement>('dialog.delivery ' + target)?.focus()
   }, [busy, kind, selected && selected.snapshotId])
   return <Modal titleId="delivery-title" className={'versions delivery' + (preview ? ' browser' : '')} cancel={dismiss}>
     <div className="version-header">
-      <h2 id="delivery-title"><Icon name={kind === 'inspection' ? 'file' : 'save'} />{titles[kind]}</h2>
+      <h2 id="delivery-title"><Icon name={receiving ? 'file' : 'save'} />
+        {kind === 'inspection' && locate ? '导入案例' : titles[kind]}
+      </h2>
       <span className="grow version-name" dir="auto">{entry?.name}</span>
       <span className="version-tag">单版本 · .rfcase.json</span>
     </div>
@@ -162,15 +161,17 @@ export function DeliveryDialog({ library, delivery, initialId, controls, busy, m
         busy={busy} disclose={disclose} change={change} />
     </div>}
     {expired && <div role="alert">选定的版本已失效，请取消后重新查看版本。</div>}
-    {(kind === 'destination' || kind === 'inspection') && <Report report={delivery.report} destination={destination} />}
+    {(kind === 'destination' || receiving) && <Report key={kind} report={delivery.report}
+      destination={destination} confirmation={confirmation} />}
     {kind === 'exported' && <div className="version-preview">
       <p role="status">已导出 <bdi>{delivery.fileName}</bdi></p>
       {delivery.warning && <p role="alert">{delivery.warning}</p>}
     </div>}
+    {inspection?.import && locate ? <ImportReview key={inspection.import.inspectionId} library={library}
+      report={inspection.report} plan={inspection.import} busy={busy} message={message} locate={locate} dismiss={dismiss} /> :
     <div className="version-footer">
       <small className={'grow' + (message ? ' version-warning' : '')} role="status">
-        {busy ? '正在处理…' : message || (kind === 'inspection' ? '仅预检，不创建案例或启动计算。' :
-          destination ? '接收方须预检。更改来源或位置请取消后重选。' : '接收方须预检。')}
+        {busy ? '正在处理…' : message || hint}
       </small>
       <button id="dismiss-delivery" disabled={busy} onClick={dismiss}>
         {kind === 'inspection' ? '关闭' : kind === 'exported' ? '完成' : '取消'}
@@ -183,6 +184,11 @@ export function DeliveryDialog({ library, delivery, initialId, controls, busy, m
         onClick={() => send({ command: 'confirm_export', payload: { confirmationId: destination.confirmationId } })}>
         {destination.overwrite ? '确认覆盖' : '确认导出'}
       </button>}
-    </div>
+      {confirmation && locate && <button id="confirm-import" className="primary"
+        disabled={busy || !library.loaded || !passes(confirmation.report)}
+        onClick={() => send({ command: 'confirm_import', payload: { confirmationId: confirmation.confirmationId } })}>
+        {confirmation.another ? '确认另建并查阅' : '确认导入并查阅'}
+      </button>}
+    </div>}
   </Modal>
 }

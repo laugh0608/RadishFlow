@@ -63,17 +63,49 @@ fn read_file(path: &Path) -> Result<(FileId, Vec<u8>), Diagnostic> {
     Ok((id, bytes))
 }
 
-pub(in crate::pr76_workbench) fn inspect(
-    path: &Path,
-    software: &str,
-) -> Result<DeliveryReport, Diagnostic> {
-    let dir = parent(path)?;
-    let original = read_file(path)?;
-    let report = format::inspect(&original.1, software)?;
-    if dir != parent(path)? || original != read_file(path)? {
-        return Err(changed_target());
+// Hold the original file open across the two reviews so an unlinked inode
+// cannot be recycled into a different file with the same path and contents.
+pub(in crate::pr76_workbench) struct Original {
+    path: PathBuf,
+    directory: FileId,
+    file: fs::File,
+    digest: String,
+}
+
+impl Original {
+    pub(in crate::pr76_workbench) fn inspect(
+        path: &Path,
+        software: &str,
+    ) -> Result<(Self, DeliveryReport), Diagnostic> {
+        let directory = identity(&parent(path)?, true).ok_or_else(access)?;
+        let (id, bytes) = read_file(path)?;
+        let file = fs::File::open(path).map_err(|_| access())?;
+        if metadata_id(&file.metadata().map_err(|_| access())?, false) != Some(id) {
+            return Err(changed_target());
+        }
+        let report = format::inspect(&bytes, software)?;
+        let original = Self {
+            path: path.to_owned(),
+            directory,
+            file,
+            digest: report.file_sha256.clone(),
+        };
+        original.read()?;
+        Ok((original, report))
     }
-    Ok(report)
+
+    pub(super) fn read(&self) -> Result<Vec<u8>, Diagnostic> {
+        if identity(&parent(&self.path)?, true) != Some(self.directory) {
+            return Err(changed_target());
+        }
+        let (id, bytes) = read_file(&self.path)?;
+        if metadata_id(&self.file.metadata().map_err(|_| access())?, false) != Some(id)
+            || sha256_hex(&bytes) != self.digest
+        {
+            return Err(changed_target());
+        }
+        Ok(bytes)
+    }
 }
 
 fn filename_ok(name: &str) -> bool {

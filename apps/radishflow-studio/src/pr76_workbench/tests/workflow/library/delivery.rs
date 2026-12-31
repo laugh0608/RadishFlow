@@ -7,7 +7,9 @@ use std::{
     os::unix::fs::{PermissionsExt, symlink},
 };
 
-const OUTPUT: &str = "selected.rfcase.json";
+pub(super) mod import;
+
+pub(super) const OUTPUT: &str = "selected.rfcase.json";
 const HIDDEN: &str = "RadishFlow.rfcase.json";
 
 fn external() -> (PropertyPackageCacheRoot, PathBuf) {
@@ -124,7 +126,7 @@ fn destination(c: &mut Client, path: &Path, number: usize, disclose: bool) -> Co
     }
 }
 
-fn export(c: &mut Client, path: &Path, number: usize, disclose: bool) -> Value {
+pub(super) fn export(c: &mut Client, path: &Path, number: usize, disclose: bool) -> Value {
     let prior = fs::read(path).ok();
     let confirm = destination(c, path, number, disclose);
     assert_eq!(fs::read(path).ok(), prior);
@@ -150,10 +152,11 @@ fn inspect(c: &mut Client, path: &Path, compatible: bool) -> Value {
     assert!(ticket.is_inspection() && ticket.export_name().is_none());
     select(c, ticket, path);
     c.finish(Outcome::Accepted);
-    let DeliveryView::Inspection { report, .. } = delivery(c) else {
+    let DeliveryView::Inspection { report, import } = delivery(c) else {
         panic!("compatibility report missing");
     };
     assert_eq!(report.compatible, compatible);
+    assert!(import.is_none());
     assert_eq!(report.inputs.is_some(), compatible);
     assert_eq!(
         report
@@ -333,6 +336,8 @@ fn home_export_preserves_all_software_stamps_and_discloses_only_the_selected_sou
         ] {
             assert_eq!(report[key], manifest[key]);
         }
+        let confirm = import::confirmation(&mut receiver, &path, "C_Copy");
+        import::receive(&mut receiver, &path, confirm);
     }
 }
 
@@ -388,6 +393,15 @@ fn commands_do_not_accept_paths_or_page_supplied_authority() {
             confirmation_id: "2".into(),
         },
         InspectDelivery,
+        InspectImport,
+        PrepareImport {
+            inspection_id: "3".into(),
+            name: "C_Copy".into(),
+            another: false,
+        },
+        ConfirmImport {
+            confirmation_id: "4".into(),
+        },
         DismissDelivery,
     ] {
         for field in [

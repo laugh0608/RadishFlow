@@ -1,4 +1,5 @@
-//! Template cases start with schema 1 and freeze into 2. Forks always use 3.
+//! Templates start with schema 1 and freeze into 2. Local forks stay at 3,
+//! independent imports at 4.
 //! Paths are derived from checked IDs and digests, never parsed from JSON.
 use super::*;
 mod versions;
@@ -17,6 +18,8 @@ pub(super) struct Record {
     v0: Snapshot,
     #[serde(skip_serializing_if = "Option::is_none")]
     origin: Option<CaseOrigin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external_origin: Option<ExternalOrigin>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     versions: Vec<versions::Frozen>,
     pub(super) working: Working,
@@ -74,6 +77,22 @@ const MAX_MS: u64 = 8_640_000_000_000_000;
 
 impl Record {
     pub(super) fn new(name: &str, software: &str) -> Result<Self, Diagnostic> {
+        Self::with_v0(
+            name,
+            software,
+            PROJECT_SHA256,
+            Some(software),
+            compatibility::requirements(),
+        )
+    }
+
+    fn with_v0(
+        name: &str,
+        software: &str,
+        digest: &str,
+        writer: Option<&str>,
+        requirements: compatibility::Requirements,
+    ) -> Result<Self, Diagnostic> {
         let snapshot_id = new_id()?;
         let created_at_ms = now()?.as_millis() as u64;
         Ok(Self {
@@ -85,20 +104,21 @@ impl Record {
             software_version: Some(software.into()),
             versions: vec![],
             origin: None,
+            external_origin: None,
             v0: Snapshot {
                 number: 0,
                 snapshot_id: snapshot_id.clone(),
-                sha256: PROJECT_SHA256.into(),
-                written_with_version: Some(software.into()),
+                sha256: digest.into(),
+                written_with_version: writer.map(str::to_owned),
             },
             working: Working {
                 base_snapshot_id: snapshot_id,
                 generation: 0,
                 saved_at_ms: created_at_ms,
-                last_saved_with_version: Some(software.into()),
-                sha256: PROJECT_SHA256.into(),
+                last_saved_with_version: writer.map(str::to_owned),
+                sha256: digest.into(),
             },
-            requirements: compatibility::requirements(),
+            requirements,
         })
     }
 
@@ -107,49 +127,127 @@ impl Record {
         software: &str,
         origin: CaseOrigin,
     ) -> Result<Self, Diagnostic> {
-        let mut record = Self::new(name, software)?;
+        let mut record = Self::with_v0(
+            name,
+            software,
+            &origin.sha256,
+            origin.written_with_version.as_deref(),
+            compatibility::requirements(),
+        )?;
         record.schema_version = 3;
-        record.v0.sha256 = origin.sha256.clone();
-        record.v0.written_with_version = origin.written_with_version.clone();
-        record.working.sha256 = origin.sha256.clone();
-        record.working.last_saved_with_version = origin.written_with_version.clone();
         record.origin = Some(origin);
         Ok(record)
     }
 
-    // A sealed fork is self-contained. Only compare evidence inside this
-    // manifest; never resolve an origin ID as a file or write destination.
+    pub(super) fn from_delivery(
+        name: &str,
+        software: &str,
+        origin: ExternalOrigin,
+        requirements: compatibility::Requirements,
+    ) -> Result<Self, Diagnostic> {
+        let mut record = Self::with_v0(
+            name,
+            software,
+            &origin.project_sha256,
+            origin.written_with_version.as_deref(),
+            requirements,
+        )?;
+        record.schema_version = 4;
+        record.external_origin = Some(origin);
+        Ok(record)
+    }
+
+    pub(super) fn external_origin(&self) -> Option<&ExternalOrigin> {
+        self.external_origin.as_ref()
+    }
+
+    // Compare evidence inside this manifest only. Never resolve an origin ID
+    // as a local file or write destination, even if a local case has that ID.
+    fn separate_ids(&self, case: &str, snapshot: &str) -> bool {
+        [case, snapshot].into_iter().all(|id| {
+            id != self.case_id
+                && id != self.v0.snapshot_id
+                && self.versions.iter().all(|v| v.snapshot_id != id)
+        })
+    }
+
     fn valid_origin(&self) -> bool {
-        let Some(o) = &self.origin else {
-            return self.schema_version == if self.versions.is_empty() { 1 } else { 2 }
-                && self.v0.sha256 == PROJECT_SHA256;
+        let (digest, writer) = match (&self.origin, &self.external_origin) {
+            (None, None) => {
+                return self.schema_version == if self.versions.is_empty() { 1 } else { 2 }
+                    && self.v0.sha256 == PROJECT_SHA256;
+            }
+            (Some(o), None) if self.schema_version == 3 => {
+                if !valid_name(&o.case_name)
+                    || !valid_id(&o.case_id)
+                    || !valid_id(&o.snapshot_id)
+                    || o.case_id == o.snapshot_id
+                    || !self.separate_ids(&o.case_id, &o.snapshot_id)
+                    || o.sha256.len() != 64
+                    || !hex(&o.sha256)
+                    || o.software_version
+                        .as_deref()
+                        .is_some_and(|s| !version_ok(s))
+                {
+                    return false;
+                }
+                (&o.sha256, &o.written_with_version)
+            }
+            (None, Some(o)) if self.schema_version == 4 => {
+                if !o.valid() {
+                    return false;
+                }
+                if let DeliverySource::Direct {
+                    case_id,
+                    snapshot_id,
+                    ..
+                } = &o.source
+                    && !self.separate_ids(case_id, snapshot_id)
+                {
+                    return false;
+                }
+                (&o.project_sha256, &o.written_with_version)
+            }
+            _ => return false,
         };
-        self.schema_version == 3
-            && self.software_version.is_some()
-            && valid_name(&o.case_name)
-            && valid_id(&o.case_id)
-            && valid_id(&o.snapshot_id)
-            && o.case_id != o.snapshot_id
-            && [&o.case_id, &o.snapshot_id].into_iter().all(|id| {
-                id != &self.case_id
-                    && id != &self.v0.snapshot_id
-                    && self.versions.iter().all(|v| &v.snapshot_id != id)
+        self.software_version.is_some()
+            && *digest == self.v0.sha256
+            && *writer == self.v0.written_with_version
+            && (self.working.generation > 0 || self.working.last_saved_with_version == *writer)
+    }
+
+    // serde by itself accepts positional arrays and treats absent Option
+    // fields as null. A v4 receipt requires named records and explicit nulls.
+    fn valid_import_shape(value: &serde_json::Value) -> bool {
+        if value["schemaVersion"] != 4 {
+            return value.get("externalOrigin").is_none();
+        }
+        value.get("origin").is_none()
+            && value["externalOrigin"]["source"].is_object()
+            && value["v0"].get("writtenWithVersion").is_some()
+            && value["working"].get("lastSavedWithVersion").is_some()
+            && value["requirements"]["requiredCapabilities"]
+                .as_array()
+                .is_some_and(|caps| caps.iter().all(serde_json::Value::is_object))
+            && value.get("versions").is_none_or(|versions| {
+                versions.as_array().is_some_and(|rows| {
+                    rows.iter()
+                        .all(|row| row.get("writtenWithVersion").is_some())
+                })
             })
-            && o.sha256 == self.v0.sha256
-            && o.sha256.len() == 64
-            && hex(&o.sha256)
-            && o.software_version.as_deref().is_none_or(version_ok)
-            && o.written_with_version == self.v0.written_with_version
-            && (self.working.generation > 0
-                || self.working.last_saved_with_version == o.written_with_version)
     }
 
     pub(super) fn decode(raw: &[u8], id: &str) -> Result<Self, Diagnostic> {
         rf_store::strict_json::validate(raw).map_err(|_| invalid())?;
-        let r: Self = serde_json::from_slice(raw).map_err(|_| invalid())?;
+        let value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| invalid())?;
+        if !value.is_object() || !Self::valid_import_shape(&value) {
+            return Err(invalid());
+        }
+        let r: Self = serde_json::from_value(value).map_err(|_| invalid())?;
         let w = &r.working;
         if r.kind != KIND
             || !r.valid_tree()
+            || !valid_id(id)
             || r.case_id != id
             || !valid_name(&r.name)
             || !valid_id(&r.v0.snapshot_id)
@@ -224,7 +322,7 @@ impl Record {
     pub(super) fn initial(&self, dir: &Path) -> Result<Vec<u8>, Diagnostic> {
         let bytes = checked_read(&dir.join(V0))?;
         if sha256_hex(&bytes) != self.v0.sha256
-            || (self.origin.is_none() && bytes != saved::INITIAL)
+            || (self.origin.is_none() && self.external_origin.is_none() && bytes != saved::INITIAL)
         {
             return Err(invalid());
         }
@@ -262,6 +360,7 @@ impl Record {
             saved_at_ms: Some(self.working.saved_at_ms),
             generation: self.working.generation,
             origin: self.origin.clone(),
+            external_origin: self.external_origin.clone().map(Box::new),
             differs_from_v0: false,
             base_version: self.base_version(),
             version_count: self.versions.len() as u32 + 1,
@@ -302,6 +401,7 @@ impl CaseEntry {
     pub(super) fn unreadable(id: String, error: Diagnostic) -> Self {
         Self {
             origin: None,
+            external_origin: None,
             name: format!("无法读取的案例 · {}", &id[..8]),
             case_id: id,
             software_version: None,

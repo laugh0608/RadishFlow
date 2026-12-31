@@ -136,7 +136,7 @@ AcetatePlant/
 
 现有[工程 v4](../../crates/rf-store/src/project_v4/mod.rs)可选保存流程单元和流股的创建标识。查看旧档不推断缺失身份。整体复刻保留已有内部引用，在目标案例内解析。复制一个单元或删除后重建时分配新身份，旧关联留在原记录。移动同一工程只更新可验证的位置，不因同名目录出现就合并历史。
 
-**同一个 v4 可以指两种契约。** 工作台模板的工程正文采用 `*.rfproj.json` v4。本机 `case.json` 从模板 v1、建版 v2 到本机复刻 v3，[接收清单 v4](../reference/case-delivery-v1.md#接收记录与版本区分)仍属导入规划。交换文件另用 `*.rfcase.json` v1。选择读者时同时检查文件类型、格式和所需能力，不能把本机来源或构建号直接写进工程 v4 根对象。
+**同一个 v4 可以指两种契约。** 工作台模板的工程正文采用 `*.rfproj.json` v4。本机 `case.json` 从模板 v1、建版 v2 到本机复刻 v3，[接收清单 v4](../reference/case-delivery-v1.md#接收记录与版本区分)记录外部来源。交换文件另用 `*.rfcase.json` v1。选择读者时同时检查文件类型、格式和所需能力，不能把本机来源或构建号直接写进工程 v4 根对象。
 
 ### 工程基线
 
@@ -176,7 +176,7 @@ AcetatePlant/
 
 ## 交付范围与文件选择
 
-先确定接收方要完成的任务，再选文件。现有[指定版本交付](../reference/case-delivery-v1.md)继续使用 `*.rfcase.json` v1，只交一个冻结快照、规定的依赖声明和允许披露的来源。已支持导出与预检，接收写入独立 V0 仍在规划中。`.rfpack` 的引入不改变这条路径。
+先确定接收方要完成的任务，再选文件。现有[指定版本交付](../reference/case-delivery-v1.md)继续使用 `*.rfcase.json` v1，只交一个冻结快照、规定的依赖声明和允许披露的来源。已支持导出、独立预检和[导入为独立 V0](../topics/case-library.md#接收与写入隔离)。`.rfpack` 的引入不改变这条路径。
 
 未来导出 `.rfpack` 时明确选定下表中的一个范围。完整工程用于继续工作，正式交付用于复核既定用途。工程可编辑与专业批准分别核验。
 
@@ -191,7 +191,7 @@ AcetatePlant/
 
 ### 复刻与重新绑定
 
-1. 明确区分新建、本机复刻、外部导入和重开。现有[激活](../../apps/radishflow-studio/src/pr76_workbench/files/library.rs)以是否有本机复刻来源判断新案例的查阅状态。[导入](../topics/case-library.md#接收与写入隔离)没有本机源目录，仍须先查阅、重新确认包、手动恢复计算。来源可隐藏，不能据此推断启动方式。
+1. [激活时](../../apps/radishflow-studio/src/pr76_workbench/files/library.rs)已明确区分新建、本机复刻、外部导入和重开。[导入](../topics/case-library.md#接收与写入隔离)没有本机源目录，仍须先查阅、重新确认包、手动恢复计算。来源可隐藏，不能据此推断启动方式。
 2. 对同一来件，重放一次确认最多发布一个副本。回执遗失先查已发布状态。再次明确同意另建才生成第二案。即使正文相同，切案也撤销旧视图的操作资格，不带入任务、授权、建议、结果或迟到回执。
 3. 多资产复制先列出要复制、保留引用和不可取得的资产。按原范围建立新旧身份对照，重写副本内部的引用，保留冻结原件与来源。不得因复制而认定两套装置就是同一实物。移走源库后验证随附内容可用，外部依赖逐项说明限制。
 
@@ -248,7 +248,7 @@ AcetatePlant-BL-003.rfpack
 
 | 在何时核对 | 使用什么证据 |
 | --- | --- |
-| 现有模板与单版接收 | 复用[分支](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/history.rs)、[复刻](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/fork.rs)和[中断](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/interruption.rs)回归。按 [D01–D12](../topics/case-library.md#单版本离线交付验收矩阵)补接收端，单独记录双目录、跨机和断电证据 |
+| 现有模板与单版接收 | 复用[分支](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/history.rs)、[复刻](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/fork.rs)和[中断](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/interruption.rs)回归。按 [D01–D12](../topics/case-library.md#单版本离线交付验收矩阵)核对接收端，跨机和断电另验 |
 | 第二种实际工程或依赖进入案例库 | 用 A/B 换包分支、同值改依据、缺包和坏正文分别核对。旧模板与新能力双向预检，载入、比较、建版、重开、导出使用同一选定版本 |
 | 首次目录工程 | 用两份模型、两版图纸与独立大附件记录打开入口、展开工段、载入模型、按时间窗回放的读取量。只改稳态模型后检查未变资产字节不变，移动目录后从其他工作目录复开，并复跑原 CLI 请求 |
 | 首次多资产冻结与交接 | 沿 [V-101](../topics/engineering/plant-lifecycle-delivery.md#分期与验收场景)移动目录，移走原件，替换同名图纸，在发布前后注入失败并重复恢复。只接受完整旧版或完整新版，保留未能还原的明确诊断 |

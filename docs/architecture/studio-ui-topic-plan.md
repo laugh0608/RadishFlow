@@ -147,7 +147,7 @@ flowchart TD
 
 #### 接下来的事项
 
-- [ ] **工作台 03。** [单版导出与预检](../devlogs/2026-12/workbench-03-export.md)之后接[导入复刻与独立 V0](../topics/case-library.md#接收与写入隔离)，整案另审。
+- [x] **工作台 03。** [单版导出与预检](../devlogs/2026-12/workbench-03-export.md)、[导入独立 V0](../devlogs/2026-12/workbench-03-import.md)，整案另审。
 - [ ] **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。按[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)评审后再定 DS1。
 - [x] 工作台 03 [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。
 - [x] [本机案例](../topics/case-library.md#实施顺序与验收)已验分支、复刻与恢复。[旧样例](studio-workbench-03-comparison.md#保存副本重开)在独立副本查阅。[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)已验[重开](../../experiments/radishflow-tauri/README.md#打开已保存副本)、取消、重新确认包和显式恢复。原件未改。

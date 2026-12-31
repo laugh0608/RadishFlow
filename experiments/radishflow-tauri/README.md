@@ -45,7 +45,7 @@ cargo build --offline --locked
 
 ### 普通窗口
 
-获准后运行 `src-tauri/target/debug/radishflow-tauri`。在[案例库](../../docs/topics/case-library.md)新建四组分案例，左下 PR76 选内置包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存工作副本。工程菜单可建版、比较、切换或回库。复刻、切换与重开后确认包并手动恢复。首页或历史可导出单个冻结版本，默认隐藏来源。首页可只读预检交付件，暂不导入。
+获准后运行 `src-tauri/target/debug/radishflow-tauri`。[案例库](../../docs/topics/case-library.md)新建四组分案例，左下 PR76 选包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存。工程菜单可建版、比较、切换或回库。首页或历史可导出单版，默认隐藏来源。首页可只读预检，或核对名称后导入独立 V0。复刻、切换、导入与重开均须确认包并手动恢复。
 
 ### 工作台 03 悬浮布局
 
@@ -95,7 +95,7 @@ cargo build --offline --locked
 
 ### 普通版验收
 
-见[案例库实窗](../../docs/devlogs/2026-12/workbench-03-library.md)和[写入中断](../../docs/devlogs/2026-12/workbench-03-recovery.md)。刷新列表隔离残留，不自动续写。
+[案例库实窗](../../docs/devlogs/2026-12/workbench-03-library.md) · [中断隔离](../../docs/devlogs/2026-12/workbench-03-recovery.md) · [单版接收与复算](../../docs/devlogs/2026-12/workbench-03-import.md)
 
 | 操作 | 应观察到的状态 |
 | --- | --- |

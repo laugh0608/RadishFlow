@@ -372,6 +372,21 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
             "confirm_export",
         ),
         (Command::InspectDelivery, "inspect_delivery"),
+        (Command::InspectImport, "inspect_import"),
+        (
+            Command::PrepareImport {
+                inspection_id: "private-review".into(),
+                name: "私人案例".into(),
+                another: true,
+            },
+            "prepare_import",
+        ),
+        (
+            Command::ConfirmImport {
+                confirmation_id: "private-review".into(),
+            },
+            "confirm_import",
+        ),
         (Command::DismissDelivery, "dismiss_delivery"),
         (Command::CloseCase, "close_case"),
         (

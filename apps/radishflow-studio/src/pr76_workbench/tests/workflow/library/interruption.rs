@@ -1,7 +1,9 @@
 //! A second process owns the writer lock. Exiting that process skips all Rust
-//! destructors, including rollback of a not-yet-published fork.
+//! destructors, including rollback of a not-yet-published case.
 use super::*;
 use std::{collections::BTreeMap, env, process};
+
+mod import;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Write {
@@ -18,6 +20,8 @@ const MANIFEST: &[&str] = &[
     "after_manifest",
 ];
 
+const NEW_CASE: &[&str] = &["v0_partial", "index_partial", "before_case", "after_case"];
+
 #[test]
 fn working_copy_interruptions() {
     exercise(Write::Save, MANIFEST);
@@ -30,10 +34,7 @@ fn version_interruptions() {
 
 #[test]
 fn fork_interruptions() {
-    exercise(
-        Write::Fork,
-        &["v0_partial", "index_partial", "before_case", "after_case"],
-    );
+    exercise(Write::Fork, NEW_CASE);
 }
 
 fn history(c: &Client) -> &HistoryView {

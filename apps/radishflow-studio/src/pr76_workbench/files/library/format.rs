@@ -23,7 +23,7 @@ pub struct DeliveryReport {
     pub inputs: Option<VersionInputs>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(
     tag = "mode",
     rename_all = "snake_case",
@@ -39,6 +39,72 @@ pub enum DeliverySource {
         snapshot_id: String,
         number: u32,
     },
+}
+
+/// Evidence kept by the receiver. No file handles, local paths or ancestors.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ExternalOrigin {
+    pub file_sha256: String,
+    pub manifest_sha256: String,
+    pub project_sha256: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub case_software_version: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub snapshot_software_version: Option<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub written_with_version: Option<String>,
+    pub exported_with_version: String,
+    pub source: DeliverySource,
+}
+
+impl ExternalOrigin {
+    pub(super) fn valid(&self) -> bool {
+        [
+            &self.file_sha256,
+            &self.manifest_sha256,
+            &self.project_sha256,
+        ]
+        .into_iter()
+        .all(|digest| digest.len() == 64 && record::hex(digest))
+            && self.source.valid_declaration(
+                self.case_software_version.as_deref(),
+                self.snapshot_software_version.as_deref(),
+                self.written_with_version.as_deref(),
+                &self.exported_with_version,
+            )
+    }
+}
+
+impl DeliverySource {
+    // The same disclosure and software-version rules apply on receipt and
+    // when reopening an independent copy without the original delivery.
+    fn valid_declaration(
+        &self,
+        creator: Option<&str>,
+        snapshot: Option<&str>,
+        writer: Option<&str>,
+        exporter: &str,
+    ) -> bool {
+        if let Self::Direct {
+            case_id,
+            case_name,
+            snapshot_id,
+            number,
+        } = self
+            && (!record::valid_id(case_id)
+                || !record::valid_id(snapshot_id)
+                || case_id == snapshot_id
+                || !valid_name(case_name)
+                || (*number == 0 && creator != snapshot))
+        {
+            return false;
+        }
+        [creator, snapshot, writer, Some(exporter)]
+            .into_iter()
+            .flatten()
+            .all(record::version_ok)
+    }
 }
 
 // Declaration order is the v1 writer order, including nested structures.
@@ -151,28 +217,12 @@ fn read_manifest(bytes: &[u8]) -> Option<Manifest> {
     if fingerprint.len() != 64 || !record::hex(fingerprint) {
         return None;
     }
-    if let DeliverySource::Direct {
-        case_id,
-        case_name,
-        snapshot_id,
-        number,
-    } = &manifest.source
-        && (!record::valid_id(case_id)
-            || !record::valid_id(snapshot_id)
-            || case_id == snapshot_id
-            || !valid_name(case_name)
-            || (*number == 0
-                && manifest.case_software_version != manifest.snapshot_software_version))
-    {
-        return None;
-    }
-    let versions = [
+    let valid = manifest.source.valid_declaration(
         manifest.case_software_version.as_deref(),
         manifest.snapshot_software_version.as_deref(),
         manifest.written_with_version.as_deref(),
-        Some(&manifest.exported_with_version),
-    ];
-    let valid = versions.into_iter().flatten().all(record::version_ok);
+        &manifest.exported_with_version,
+    );
     valid.then_some(manifest)
 }
 
@@ -232,7 +282,7 @@ pub(super) fn encode(
     Ok((bytes, report))
 }
 
-fn verify_contents(raw: &[u8]) -> Result<(Manifest, String), Diagnostic> {
+fn verify_contents(raw: &[u8]) -> Result<(Manifest, String, Vec<u8>), Diagnostic> {
     if raw.len() > MAX_FILE_BYTES {
         return Err(Diagnostic::new(
             "studio.delivery.size",
@@ -273,20 +323,31 @@ fn verify_contents(raw: &[u8]) -> Result<(Manifest, String), Diagnostic> {
     if !strict_object(body) {
         return Err(invalid_project());
     }
-    Ok((manifest, envelope.project_utf8))
+    Ok((
+        manifest,
+        envelope.manifest_sha256,
+        envelope.project_utf8.into_bytes(),
+    ))
 }
 
 pub(super) fn inspect(raw: &[u8], software: &str) -> Result<DeliveryReport, Diagnostic> {
-    inspect_with(raw, software, |body| stage(body).map(drop))
+    Ok(inspect_with(raw, software, |body| stage(body).map(drop))?.report)
+}
+
+struct Inspection {
+    report: DeliveryReport,
+    manifest_sha256: String,
+    requirements: compatibility::Requirements,
+    project: Vec<u8>,
 }
 
 fn inspect_with(
     raw: &[u8],
     software: &str,
     load: impl FnOnce(&[u8]) -> Result<(), Diagnostic>,
-) -> Result<DeliveryReport, Diagnostic> {
-    let (manifest, project) = verify_contents(raw)?;
-    let body = project.as_bytes();
+) -> Result<Inspection, Diagnostic> {
+    let (manifest, manifest_sha256, project) = verify_contents(raw)?;
+    let body = project.as_slice();
     let mut checks = compatibility::check(
         body,
         &manifest.requirements,
@@ -334,7 +395,7 @@ fn inspect_with(
         .then(|| VersionInputs::read(body))
         .transpose()
         .map_err(|_| invalid_project())?;
-    Ok(DeliveryReport {
+    let report = DeliveryReport {
         file_sha256: sha256_hex(raw),
         project_sha256: manifest.project_sha256,
         case_software_version: manifest.case_software_version,
@@ -345,7 +406,45 @@ fn inspect_with(
         checks,
         compatible,
         inputs,
+    };
+    Ok(Inspection {
+        report,
+        manifest_sha256,
+        requirements: manifest.requirements,
+        project,
     })
+}
+
+pub(super) fn import_record(
+    raw: &[u8],
+    software: &str,
+    name: &str,
+) -> Result<(Record, Vec<u8>), Diagnostic> {
+    // Never trust the preview as proof of the current bytes or capabilities.
+    let Inspection {
+        report,
+        manifest_sha256,
+        requirements,
+        project,
+    } = inspect_with(raw, software, |body| stage(body).map(drop))?;
+    if !report.compatible {
+        return Err(Diagnostic::new(
+            "studio.delivery.incompatible",
+            "工程、依赖或内置资源未通过检查，请重新预检交付件。",
+        ));
+    }
+    let origin = ExternalOrigin {
+        file_sha256: report.file_sha256,
+        manifest_sha256,
+        project_sha256: report.project_sha256,
+        case_software_version: report.case_software_version,
+        snapshot_software_version: report.snapshot_software_version,
+        written_with_version: report.written_with_version,
+        exported_with_version: report.exported_with_version,
+        source: report.source,
+    };
+    let record = Record::from_delivery(name, software, origin, requirements)?;
+    Ok((record, project))
 }
 
 #[cfg(test)]

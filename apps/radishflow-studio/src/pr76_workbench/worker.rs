@@ -439,6 +439,22 @@ impl Workbench {
         Ok(Outcome::Accepted)
     }
 
+    pub(super) fn activate_managed(
+        &mut self,
+        mut prepared: files::library::Prepared,
+        full: &mut bool,
+    ) -> Result<Outcome, Diagnostic> {
+        let reviewing = prepared.activate()?;
+        self.install(
+            *prepared.app,
+            prepared.copy,
+            Some(prepared.managed),
+            reviewing,
+        );
+        *full = true;
+        Ok(Outcome::Accepted)
+    }
+
     fn install(
         &mut self,
         app: AppState,
@@ -506,7 +522,7 @@ impl Workbench {
                 self.delivery = None;
                 Err(worker_error())
             }
-            Ok(Finished::Delivery(done)) => self.finish_delivery(done, consent),
+            Ok(Finished::Delivery(done)) => self.finish_delivery(done, consent, &mut full),
             Ok(
                 Finished::Open(_)
                 | Finished::Package(_)
@@ -533,17 +549,9 @@ impl Workbench {
                 full = true;
                 Outcome::Accepted
             }),
-            Ok(Finished::Managed(prepared)) => prepared.and_then(|mut prepared| {
-                let reviewing = prepared.activate()?;
-                self.install(
-                    *prepared.app,
-                    prepared.copy,
-                    Some(prepared.managed),
-                    reviewing,
-                );
-                full = true;
-                Ok(Outcome::Accepted)
-            }),
+            Ok(Finished::Managed(prepared)) => {
+                prepared.and_then(|p| self.activate_managed(*p, &mut full))
+            }
             Ok(Finished::Open(opened)) => opened.map(|Opened { copy, app, staged }| {
                 let reviewing = staged.is_some();
                 if let Some(staged) = staged {

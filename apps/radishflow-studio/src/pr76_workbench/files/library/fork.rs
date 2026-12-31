@@ -130,6 +130,6 @@ impl Library {
             written_with_version: version.written_with_version,
         };
         let record = Record::from_source(name, &self.software, origin)?;
-        self.stage_creation(record, lock, &body, Some(source))
+        self.stage_creation(record, lock, &body, CreationSource::Fork(source))
     }
 }

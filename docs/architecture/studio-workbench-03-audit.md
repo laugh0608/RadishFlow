@@ -283,7 +283,7 @@ egui 可先搭图后选包。预检后根据输入情况进入待补全、暂停
 | 职责 | 共用依据 | 已接入范围与缺口 |
 | --- | --- | --- |
 | Rust 与应用层 | [同一工程的运行职责](app-session-ownership.md#同一工程的运行职责)、文档事务、计划、接收资格、共享 PR76 执行入口 | [共享会话](studio-workbench-03-comparison.md#规格草稿与提交保护)已处理规格、单位、提交、调度与包复核。[接入已审](studio-workbench-03-comparison.md#tauri-2-接入评审) |
-| 桌面宿主 | [案例库](../topics/case-library.md) | macOS 已验[内置选包](../devlogs/2026-12/workbench-03-package.md)、保存、分支、复刻、回库、恢复和[单版导出与预检](../devlogs/2026-12/workbench-03-export.md)。导入复刻待做 |
+| 桌面宿主 | [案例库](../topics/case-library.md) | macOS 已验[内置选包](../devlogs/2026-12/workbench-03-package.md)、保存、分支、复刻、回库、恢复和[单版导出与预检](../devlogs/2026-12/workbench-03-export.md)及[导入复刻](../devlogs/2026-12/workbench-03-import.md) |
 | 呈现 | 03 的紧凑布局、固定标签位置和按需展开 | 已验拖动、滚轮、拼音和[跨面板回焦](../devlogs/2026-12/workbench-03-keys.md)。长表粘贴、完整键盘导航、读屏与失焦恢复待验 |
 
 [首轮校准](studio-workbench-03-comparison.md#接下来的事项)已结束。[重开实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)已验退出后从保存件创建新会话。页面重载只重连原会话。54 对象的 HTML 回放仅验布局。

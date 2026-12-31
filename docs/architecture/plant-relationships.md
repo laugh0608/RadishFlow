@@ -150,7 +150,7 @@ flowchart TB
 
 [案例复刻](../topics/case-library.md#案例版本与工程对象)可以完整保留工程字节、文档身份和已有的创建标识，同时分配新的本机案例和快照身份。摘要用于核对内容。即使摘要相同，也不能合并两案、移交活动会话或判断两者描述的是同一台实物。显式复制文件与在模型内新建对象遵循各自的身份规则。
 
-[单版本交付 v1](../reference/case-delivery-v1.md#接收记录与版本区分)区分本机复刻的 `origin` 与计划用于外部接收的 `externalOrigin`。隐藏来源时不补造标识，披露来源时按发送方声明展示。不得据此扫描其他案例、访问来源路径、恢复授权、绑定物性或继承结果。
+[单版本交付 v1](../reference/case-delivery-v1.md#接收记录与版本区分)区分本机复刻的 `origin` 与外部接收的 `externalOrigin`。隐藏来源时不补造标识，披露来源时按发送方声明展示。不得据此扫描其他案例、访问来源路径、恢复授权、绑定物性或继承结果。
 
 按[工程基线](project-container.md#工程基线)固定配置、模型、映射、工况、资料和运行证据的版本，说明随附、仅引用或缺失的内容。首个多资产任务再定[存储契约](../topics/project-lifecycle-storage.md#装置工程容器规划)。交接分别检查以下问题。
 
@@ -166,7 +166,7 @@ flowchart TB
 | 适用范围 | 用什么检查 | 证据边界 |
 | --- | --- | --- |
 | 当前对象与结果查询 | [改名与同修订分叉](../../crates/rf-ui/src/project_query/tests.rs)、[创建标识](../../crates/rf-app/tests/variable_reference.rs)、[重开及迟到回执](../../crates/rf-app/tests/flow_run.rs) | 已有局部回归。工作区能拒绝过期输入，不证明跨装置档案可用 |
-| 本机案例与单版本接收 | 对照[本机复刻](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/fork.rs)及[同修订分支](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/history.rs)。后续按[同件双副本对照](../topics/case-library.md#接收与写入隔离)检查作用域 | 本机路径已有测试。离线交付的接收写入及跨机路径仍待验证 |
+| 本机案例与单版本接收 | 对照[本机复刻](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/fork.rs)及[同修订分支](../../apps/radishflow-studio/src/pr76_workbench/tests/workflow/library/history.rs)。按[同件双副本对照](../topics/case-library.md#接收与写入隔离)检查作用域 | 已验本机接收与双副本隔离，跨机待验 |
 | DT0 关系与跨视图 | 用[图纸小样](../topics/engineering/drawing-to-model.md#分期与验收条件)对照多图元、等效阀组、断链和旁路启用。新增映射前后比较原模型输入 | 手工小图即可评审，无需预建 CAD 解析器、整厂三维或图数据库 |
 | G3 / Q3 与多资产交接 | 按[换罐场景](../topics/engineering/plant-lifecycle-delivery.md#分期与验收场景)对照改名、换装、迟报与附件缺失。由接收人[独立复算](../topics/engineering/calculation-evidence.md#由非原作者跨机复现) | 拟议场景。局部结果一致不代表工程交付已批准 |
 | DT1–DT4 与可选顾问 | 按模型能力分别验测点改绑、历史窗口、试算隔离和建议失效。相同授权下对照人工查询和顾问引用 | 沿用原有设备试点及 Copilot 分期。现场接入、自动控制与整厂适用性分别评审 |

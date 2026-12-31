@@ -2,12 +2,17 @@
 //! prepare a file, but only the still-attached owner may publish it.
 use super::*;
 use files::library::{
-    ForkGrant, Selection,
+    ForkGrant, Prepared, Selection,
     export::{self, Plan, Staged},
+    import::Review,
 };
 
 pub(super) enum State {
     Waiting,
+    Picking {
+        importing: bool,
+    },
+    Incoming(Box<Review>),
     Preview {
         grant: ForkGrant,
         name: String,
@@ -20,7 +25,8 @@ pub(super) enum State {
 impl State {
     pub(super) fn view(&self) -> Option<Box<DeliveryView>> {
         match self {
-            Self::Waiting => None,
+            Self::Waiting | Self::Picking { .. } => None,
+            Self::Incoming(review) => Some(review.view.clone()),
             Self::Preview { grant, .. } => Some(Box::new(DeliveryView::Preview {
                 case_id: grant.view.case_id.clone(),
                 export_id: grant.view.fork_id.clone(),
@@ -35,6 +41,7 @@ impl State {
 pub(super) enum Completed {
     Ready(State),
     Write(Box<Staged>),
+    Import(Box<Prepared>),
 }
 
 impl Workbench {
@@ -114,12 +121,36 @@ impl Workbench {
                 };
                 self.start_delivery(request, move || plan.stage().map(Completed::Write))?;
             }
-            Command::InspectDelivery => {
+            Command::PrepareImport {
+                inspection_id,
+                name,
+                another,
+            } => {
+                let Some(State::Incoming(review)) = &mut self.delivery else {
+                    return Err(stale());
+                };
+                review.prepare(&inspection_id, &name, another)?;
+            }
+            Command::ConfirmImport { confirmation_id } => {
+                if !matches!(&self.delivery, Some(State::Incoming(review)) if review.matches(&confirmation_id))
+                {
+                    return Err(stale());
+                }
+                let Some(State::Incoming(review)) = self.delivery.take() else {
+                    unreachable!()
+                };
+                self.start_delivery(request, move || {
+                    review.stage(library).map(Completed::Import)
+                })?;
+            }
+            Command::InspectDelivery | Command::InspectImport => {
                 if self.project.is_some() {
                     return Err(busy());
                 }
                 self.fork = None;
-                self.delivery = Some(State::Waiting);
+                self.delivery = Some(State::Picking {
+                    importing: matches!(action, Command::InspectImport),
+                });
                 self.picker = Some(picker::Picking::delivery(&self.view_id, request, None));
             }
             _ => unreachable!(),
@@ -138,15 +169,25 @@ impl Workbench {
         }
         let library = self.library.clone().ok_or_else(stale)?;
         if inspect {
-            self.delivery = None;
+            let Some(State::Picking { importing }) = self.delivery.take() else {
+                return Err(stale());
+            };
             let Some(path) = selected.map_err(|_| export::access())? else {
                 return Ok(Outcome::Cancelled);
             };
             self.start_delivery(request, move || {
-                let report = Box::new(export::inspect(&path, &library.software)?);
-                Ok(Completed::Ready(State::Display(Box::new(
-                    DeliveryView::Inspection { report },
-                ))))
+                let (original, report) = export::Original::inspect(&path, &library.software)?;
+                // The independent inspection never needs a readable local
+                // catalog and cannot be upgraded into a write grant.
+                let state = if importing && report.compatible {
+                    State::Incoming(Review::new(&library, original, report)?)
+                } else {
+                    State::Display(Box::new(DeliveryView::Inspection {
+                        report: Box::new(report),
+                        import: None,
+                    }))
+                };
+                Ok(Completed::Ready(state))
             })?;
         } else {
             let Some(State::Preview { chosen, .. }) = &mut self.delivery else {
@@ -169,12 +210,14 @@ impl Workbench {
         &mut self,
         done: Result<Completed, Diagnostic>,
         consent: bool,
+        full: &mut bool,
     ) -> Result<Outcome, Diagnostic> {
         if !matches!(self.delivery.take(), Some(State::Waiting)) || !consent {
             return Ok(Outcome::Cancelled);
         }
         self.delivery = Some(match done? {
             Completed::Ready(state) => state,
+            Completed::Import(prepared) => return self.activate_managed(*prepared, full),
             Completed::Write(staged) => State::Display(Box::new(staged.publish()?)),
         });
         Ok(Outcome::Accepted)

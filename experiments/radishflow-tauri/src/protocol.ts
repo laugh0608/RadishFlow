@@ -22,6 +22,9 @@ export type Action =
   | { command: 'choose_export', payload: { exportId: string, snapshotId: string, disclose: boolean } }
   | { command: 'confirm_export', payload: { confirmationId: string } }
   | { command: 'inspect_delivery' }
+  | { command: 'inspect_import' }
+  | { command: 'prepare_import', payload: { inspectionId: string, name: string, another: boolean } }
+  | { command: 'confirm_import', payload: { confirmationId: string } }
   | { command: 'dismiss_delivery' }
   | { command: 'close_case' }
   | { command: 'select_package' }
@@ -221,6 +224,7 @@ export type CaseOrigin = {
 
 export type CaseEntry = {
   origin?: CaseOrigin | null
+  externalOrigin?: ExternalOrigin | null
   caseId: string
   name: string
   softwareVersion: string | null
@@ -284,11 +288,20 @@ export type DeliveryReport = {
   inputs: VersionInputs | null
 }
 
+export type ExternalOrigin = Omit<DeliveryReport, 'checks' | 'compatible' | 'inputs'> & { manifestSha256: string }
+
+export type ImportPreview = {
+  inspectionId: string
+  suggestedName: string
+  existing: { caseId: string, name: string }[]
+}
+
 export type DeliveryView =
   | { kind: 'preview', exportId: string, caseId: string, history: HistoryView }
   | { kind: 'destination', confirmationId: string, number: number, fileName: string, overwrite: boolean, report: DeliveryReport }
   | { kind: 'exported', fileName: string, warning: string | null }
-  | { kind: 'inspection', report: DeliveryReport }
+  | { kind: 'inspection', report: DeliveryReport, import: ImportPreview | null }
+  | { kind: 'import_confirmation', report: DeliveryReport, confirmationId: string, name: string, another: boolean }
 
 export type LibraryView = {
   delivery?: DeliveryView | null
@@ -340,8 +353,26 @@ export type Frame = {
   snapshot: Snapshot
 }
 
+function text(value: unknown) {
+  return typeof value === 'string' && value.length > 0
+}
+
+function validSource(source: DeliveryReport['source']) {
+  if (source?.mode === 'hidden') return Object.keys(source).length === 1
+  return source?.mode === 'direct' && Object.keys(source).length === 5 && text(source.caseId) && text(source.caseName) &&
+    text(source.snapshotId) && Number.isSafeInteger(source.number) && source.number >= 0
+}
+
+function validOrigin(entry: CaseEntry) {
+  const origin = entry.externalOrigin
+  if (origin == null) return true
+  return !entry.origin && Object.keys(origin).length === 8 && validSource(origin.source) &&
+    [origin.fileSha256, origin.manifestSha256, origin.projectSha256].every(hash => /^[0-9a-f]{64}$/.test(hash)) &&
+    [origin.caseSoftwareVersion, origin.snapshotSoftwareVersion, origin.writtenWithVersion].every(v => v === null || text(v)) &&
+    text(origin.exportedWithVersion)
+}
+
 function validDelivery(view: DeliveryView) {
-  const text = (value: unknown) => typeof value === 'string' && value.length > 0
   const file = (name: string) => text(name) && !name.includes('/')
   switch (view.kind) {
     case 'preview':
@@ -350,6 +381,7 @@ function validDelivery(view: DeliveryView) {
     case 'exported':
       return file(view.fileName) && (view.warning === null || text(view.warning))
     case 'inspection':
+    case 'import_confirmation':
     case 'destination': {
       if (view.kind === 'destination' && (!text(view.confirmationId) || !file(view.fileName) ||
         !Number.isSafeInteger(view.number) || view.number < 0 ||
@@ -358,10 +390,17 @@ function validDelivery(view: DeliveryView) {
       if (!report || !Array.isArray(report.checks) || !report.checks.length ||
         typeof report.compatible !== 'boolean' || !text(report.fileSha256) || !text(report.projectSha256) ||
         !text(report.exportedWithVersion) || (report.compatible && !report.inputs)) return false
-      const { source } = report
-      if (source?.mode === 'hidden') return Object.keys(source).length === 1
-      return source?.mode === 'direct' && text(source.caseId) && text(source.caseName) &&
-        text(source.snapshotId) && Number.isSafeInteger(source.number) && source.number >= 0
+      if (!validSource(report.source)) return false
+      if (view.kind === 'destination') return true
+      if (view.kind === 'inspection' && view.import == null) return true
+      if (!report.compatible || !report.checks.every(row => row.status === 'ok' || row.status === 'notice')) return false
+      if (view.kind === 'import_confirmation') {
+        return text(view.confirmationId) && text(view.name) && typeof view.another === 'boolean'
+      }
+      const plan = view.import
+      return !!plan && text(plan.inspectionId) && text(plan.suggestedName) && Array.isArray(plan.existing) &&
+        plan.existing.every(item => text(item.caseId) && text(item.name)) &&
+        new Set(plan.existing.map(item => item.caseId)).size === plan.existing.length
     }
     default:
       return false
@@ -380,6 +419,9 @@ function assertSections(snapshot: Snapshot) {
   }
   if (library?.delivery != null && !validDelivery(library.delivery)) {
     throw new Error('案例交付预览格式异常，请重新获取快照。')
+  }
+  if ((library?.active && !validOrigin(library.active)) || library?.entries?.some(entry => !validOrigin(entry))) {
+    throw new Error('外部案例来源记录异常，请重新获取快照。')
   }
 }
 

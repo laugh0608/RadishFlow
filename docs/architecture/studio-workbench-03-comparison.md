@@ -102,20 +102,21 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 31 项动作。用 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
+内部协议 v1 共 34 项动作。用 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
-| `attach_workbench`、`get_snapshot` | 接入或重载分配视图身份并返回快照。查询不启动任务 |
+| `attach_workbench`、`get_snapshot` | 接入或重载分配视图并返回快照。查询只读 |
 | `list_cases`、`create_case` | 刷新或新建 V0。`library.recovery` 为恢复提示或 `null` |
 | `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
 | `preview_fork`、`fork_case` | 凭案例与预检 ID 取 `library.fork`，凭 `forkId`、`snapshotId` 和名称复刻 |
-| `preview_export`、`choose_export`、`confirm_export` | 核对案例与预检 ID，选快照与披露方式，原生选址后凭一次性 ID [发布](../topics/case-library.md#导出范围与预览) |
-| `inspect_delivery`、`dismiss_delivery` | 首页只读预检。关闭撤销 `library.delivery` 授权 |
+| `preview_export`、`choose_export`、`confirm_export` | 凭案例与预检 ID 选版和披露，原生选址后凭一次性 ID [发布](../topics/case-library.md#导出范围与预览) |
+| `inspect_delivery`、`dismiss_delivery` | 只读预检不签发导入提议。关闭撤销 `library.delivery` 授权 |
+| `inspect_import`、`prepare_import`、`confirm_import` | `inspectionId`、名称及 `another` 确认另建意图。一次性 `confirmationId` 导入独立 V0，换会话暂停 |
 | `save_version` | 凭 `saveId` 冻结正式输入，可填名称和说明，宿主分配编号和父版本 |
 | `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动选 `continue`，有改动选 `keep` 或 `discard` |
 | `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
-| `open_saved_copy` | 无参数。原生选择保存件，核验后复制到新目录，换会话并暂停，确认包后显式恢复 |
+| `open_saved_copy` | 原生选件，核验后复制到新目录并暂停，确认包后手动恢复 |
 | `select_package`、`confirm_package` | 预览副本内置包，按候选 ID 确认全组分 |
 | `confirm_components`、`discard_package` | 03 按候选 ID 和组分 ID 集合确认，拒绝缺项、重复或未知项。取消仅撤销该候选 |
 | `update_draft`、`switch_unit` | 携草稿身份和字段，仅 E-101 负荷与进料温度可写。提交原文，W／kW 切换在 Rust 完成 |
@@ -153,10 +154,10 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 [Workbench](../../apps/radishflow-studio/src/pr76_workbench/mod.rs) 在 Studio 库内串行处理请求，与 egui 共用规格事务、物性声明、运行和存储规则。egui 保留原入口。
 
-1. `Workbench::with_library` 授予案例库和旧副本读取范围。自检用 `Workbench::new`，限启动目录。首次连接留空会话与视图。打开、回库、复刻、切换版本均换会话。重载前 `disconnect` 作废页面、预览和控件身份，保留工程、草稿和任务。
+1. `Workbench::with_library` 授予案例库和旧副本读取范围。自检用 `Workbench::new`，限启动目录。首次连接留空会话与视图。打开、回库、复刻、导入、切版均换会话。重载前 `disconnect` 作废页面、预览和控件身份，保留工程、草稿和任务。
 2. [请求](../../apps/radishflow-studio/src/pr76_workbench/protocol.rs)的 `requestId` 是单个视图内递增的正整数十进制字符串。拒绝未知动作、额外字段、重复请求及过期身份。数值草稿原文限 1024 字节。业务拒绝会附诊断。协议或作用域不符时序号为 0，无视图数据。每次重新连接重新计数。
 3. [视图](../../apps/radishflow-studio/src/pr76_workbench/view.rs)在连接、打开成功和查询时发 `snapshot`，其余回执发 `changes`。按类型替换变化的区段，空值清除旧内容。负荷改动可能不改变文档修订。只用当前 `resultId` 加流股 ID 回图。[投影](../../apps/radishflow-studio/src/pr76_workbench/projection.rs)保留正式进料、端口、五股物流、相组成、焓、四步执行及收支，不将模板值当成计算结果。
-4. 宿主用 `take_picker` 取一次性凭据。内置包走 `finish_picker`，旧保存件走 `finish_saved_picker`，导出与预检走 `finish_delivery_picker`。文件操作与计算互斥。断连仍须 `poll` 回收[任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)。求解和复核共用运行 ID。异步更新可无请求号。
+4. 宿主用 `take_picker` 取一次性凭据。内置包走 `finish_picker`，旧保存件走 `finish_saved_picker`，交付件走 `finish_delivery_picker`。文件操作与计算互斥。断连仍须 `poll` 回收[任务](../../apps/radishflow-studio/src/pr76_workbench/worker.rs)。求解和复核共用运行 ID。异步更新可无请求号。
 5. [退出](../../apps/radishflow-studio/src/pr76_workbench/lifecycle.rs)用 `request_close` 进入确认，直到 `is_closed` 才可放行。普通保存只写正式输入。存在未应用草稿时，保存并退出要求先返回处理草稿。已确认退出后返回保留暂停，过期打开和选择回调不能重新生效。
 6. [副本保护](../../apps/radishflow-studio/src/pr76_workbench/files.rs)限定独占目录中三份普通文件。核对初始工程原文摘要、规范化载荷指纹、包版本及组分。Unix 复核设备号、文件号及硬链接数。其他平台拒绝开启此原型。宿主仍需确保目录独占，边界检查无法隔离并发恶意文件替换。
 

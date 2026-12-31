@@ -97,6 +97,41 @@ test('tracing leaves commands unchanged and separates ordered Channel deliveries
   assert.equal(events(trace, 'commit_readings')[0].result, '33')
 })
 
+test('import samples distinguish read-only checks from import and exclude names, grants and provenance', async t => {
+  const { app, calls, read, emit } = await page(t, 'case-import')
+  const name = '独立案例'
+  const inspectionId = 'secret-review'
+  const confirmationId = 'secret-confirmation'
+  const report = {
+    compatible: true, inputs: { heaterDutyW: 40000 }, checks: [{ status: 'ok' }], exportedWithVersion: 'dev',
+    source: { mode: 'direct', caseId: 'sender-id', caseName: '源案例', snapshotId: 'sender-snapshot', number: 3 },
+    fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64),
+  }
+  function home(delivery) {
+    const reply = snapshot(calls.length, String(calls.length))
+    reply.data.value.graph = null
+    reply.data.value.library = { loaded: true, entries: [], active: null, recovery: null, delivery }
+    emit(reply)
+  }
+  home(null)
+  app.send({ command: 'inspect_delivery' })
+  home({ kind: 'inspection', report, import: null })
+  app.send({ command: 'dismiss_delivery' })
+  home(null)
+  app.send({ command: 'inspect_import' })
+  home({ kind: 'inspection', report, import: { inspectionId, suggestedName: '源案例_Copy', existing: [] } })
+  app.send({ command: 'prepare_import', payload: { inspectionId, name, another: false } })
+  home({ kind: 'import_confirmation', report, confirmationId, name, another: false })
+  app.send({ command: 'confirm_import', payload: { confirmationId } })
+  home(null)
+  await settle()
+  const trace = read()
+  assert.deepEqual(events(trace, 'invoke').map(row => row.action),
+    ['attach_workbench', 'inspect_delivery', 'dismiss_delivery', 'inspect_import', 'prepare_import', 'confirm_import'])
+  assert.doesNotMatch(JSON.stringify(trace), /独立案例|源案例|secret-|sender-|a{64}|b{64}|payload|source/)
+  assert.equal(trace.pending, 0)
+})
+
 test('queued Enter keeps the original input until apply, with UTF-8 sizing and no draft or diagnostic in rows', async t => {
   const { app, calls, read, emit } = await page(t, 'queued')
   const text = '保密·热负荷🔥'

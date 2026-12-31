@@ -10,7 +10,7 @@ maintenance: living
 
 ## 用途
 
-供 Studio 与 `rf-store` 维护者核对持久化。[案例库](case-library.md)管理历史，[交付 v1](../reference/case-delivery-v1.md)支持单版导出和预检，文件另存改变路径。云同步、多人协作与通用版本控制另审。
+供 Studio 与 `rf-store` 维护者核对持久化。[案例库](case-library.md)管理历史，[交付 v1](../reference/case-delivery-v1.md)支持单版交接，文件另存改变路径。云同步、多人协作与通用版本控制另审。
 
 ## 专题目标
 
