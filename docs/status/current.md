@@ -4,7 +4,7 @@ maintenance: living
 
 # 当前状态
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 ## 用途
 
@@ -70,7 +70,7 @@ maintenance: living
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 - [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot（Go）已具备独立建仓条件，未建仓，集成后置。
 - [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)与 [P7 工况研究](../topics/engineering/flowsheet-studies.md)未排期。P7 涵盖固定拓扑灵敏度、瓶颈、补算、候选复算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
-- [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
+- [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期。[对象与关系](../architecture/plant-relationships.md)及 DT0 可选图纸建模未排期。
 
 ### 后续事项
 

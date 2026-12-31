@@ -138,7 +138,7 @@ maintenance: living
 | [求解策略协同与性能评估](modeling/solver-evaluation.md) | 流程图建模与求解 | P4 复核策略可用性，协同 P7 对照搜索预算。CPU / GPU 与离线算法实验各有[启动条件和验收依据](modeling/solver-evaluation.md#分期与验收条件) |
 | [计算成熟度与工程复现](engineering/calculation-evidence.md) | 结果审阅与恢复 | Q1 按用途核对[物性依据与模型假设](engineering/calculation-evidence.md#复核物性依据与模型假设)，G3 追踪变更，Q3 验收[跨机复现](engineering/calculation-evidence.md#由非原作者跨机复现) |
 | [流程工况研究与优化](engineering/flowsheet-studies.md) | 工程基础与工况 | P7 从固定拓扑稳态研究起步，与 A3、流程求解、设备校核和结果审阅协同。[灵敏度分析](engineering/flowsheet-studies.md#灵敏度分析的变量与方程) · [约束与瓶颈识别](engineering/flowsheet-studies.md#约束与瓶颈识别) · [探索与验证](engineering/flowsheet-studies.md#快速探索与严格验证) · [混合流程比较](engineering/flowsheet-studies.md#混合流程的产能与方案比较) · [分期与验收条件](engineering/flowsheet-studies.md#分期与验收条件) |
-| [统一工程对象与装置全生命周期数字化交付](engineering/plant-lifecycle-delivery.md) | 工程基础与工况 | DT0 的跨视图定位与 G3 / Q3 交接复核，协同[装置运行与验收](engineering/plant-lifecycle-delivery.md#分期与验收场景)和 [Copilot 查证](engineering/radishflow-copilot.md#跨视图查证与交接复核) |
+| [统一工程对象与装置全生命周期数字化交付](engineering/plant-lifecycle-delivery.md) | 工程基础与工况 | [对象与装置关系架构](../architecture/plant-relationships.md)定义身份、拓扑和查询边界。DT0 跨视图定位与 G3 / Q3 交接复核协同[装置运行与验收](engineering/plant-lifecycle-delivery.md#分期与验收场景)和 [Copilot 查证](engineering/radishflow-copilot.md#跨视图查证与交接复核) |
 | [工程图纸数字化与模拟模型辅助构建](engineering/drawing-to-model.md) | 工程基础与工况 | DT0 可选扩展，先核对局部装置与工况。与流程建模、生命周期和 G3 / Q3 协同，[分期与验收](engineering/drawing-to-model.md#分期与验收条件)归该专题 |
 | [账户与联合登录](platform/account-and-federated-login.md) | Control Plane 后端服务 | 未排期，架构决策及验收在该专题 |
 | [公共 API 与访问控制](platform/public-api-and-access-control.md) | Control Plane 后端服务 | 方向已确认但未排期，协议 / 部署决策及验收在该专题 |

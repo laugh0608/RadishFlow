@@ -242,7 +242,7 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 
 ### 装置工程与数字孪生的演进切片
 
-2026-09-26 确认[装置工程与数字孪生愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景)。同一装置的模型与任务共用工程基础。以 Plexus 为长期重点参考，按[统一工程对象与数字化交付](topics/engineering/plant-lifecycle-delivery.md)核对跨视图关联与版本交接。DT0—DT4 未实现、未排期，沿用[当前顺序](status/current.md#当前优先级)。
+2026-09-26 确认[装置工程愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景)。长期重点参考 Plexus，按[装置关系架构](architecture/plant-relationships.md)和[数字化交付](topics/engineering/plant-lifecycle-delivery.md)核对多模型共用工程基础、跨视图定位与版本交接。DT0—DT4 未实现、未排期，沿用[当前顺序](status/current.md#当前优先级)。
 
 | 切片 | 进入条件与范围 | 退出依据 |
 | --- | --- | --- |

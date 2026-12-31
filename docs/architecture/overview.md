@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 ## 用途
 
@@ -228,6 +228,8 @@ Bridge 包含 Interop、Adapter、UnitOp、Registration、ContractTests、SmokeT
 4. **私有控制面后接入。** D3 真实流程离线跑通和原型评估完成后，再在 `../Private/RadishFlowCommercial/` 启动 Go 服务。[私有扩展](commercial-boundary.md#基础真实物性库与私有扩展)的获准制品进入[项目后端加密库](../topics/platform/control-plane-service.md#项目后端加密库)。可提前核对[四个接口与摘要规则](../topics/platform/control-plane-service.md)，公共构建与计算无需 Go、登录或私仓。`.NET 10` 继续专职 CAPE-OPEN / COM 适配。
 
 ## 已确认的规划扩展
+
+[统一工程对象与装置关系架构设计](plant-relationships.md)区分装置配置、模型、资料与运行证据。装置可以关联多个模型，具体任务只装配所需计算输入。[现有工程查询](../../crates/rf-ui/src/project_query/mod.rs)以当前工作区为范围，跨版本回查和实物安装历史仍属规划。单文档工作区与现有 crate 依赖不变。
 
 [模块化交付](../topics/platform/modular-delivery.md)以本地基础平台为起点。行业清单选择专业能力和数据包，[插件宿主](../topics/platform/plugin-system.md)负责独立执行的扩展，[远程任务](../topics/platform/remote-compute-and-deployment.md)由可选计算节点承担。现有静态目录、单包装配与控制面客户端分别复用。未新增加载器、服务器或构建依赖。
 
