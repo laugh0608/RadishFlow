@@ -5,7 +5,7 @@ status: open
 
 # 可扩展流程模拟平台长期规划
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 ## 用途与决策状态
 
@@ -344,7 +344,7 @@ flowchart TB
 
 联立模块的概念依据早期 [Mahalec 等的论文摘要](https://www.sciencedirect.com/science/article/pii/0098135479800587)：它保留模块软件，并通过耦合问题获得联立求解能力；不据此认定某个商业软件使用该论文的实现。[Aspen 官方课程](https://esupport.aspentech.com/T_course?id=a3p0B0000004YmaQAE) 将 SM 与 EO 作为不同建模策略；RadishFlow 的混合分区策略仍需自行设计与验证。
 
-同一单元可以逐步提供局部求解和方程表达，两种入口应共享物理定义及参数，防止形成两套不一致的模型。不能把只有一次输入输出计算的黑箱自动视为支持 EO、导数或动态。能力组合需显式检查，允许先完成一个小型 EO 或动态模型，不必等待所有设备都升级。切换策略需重验规格、能力和初始化；数值索引、工作区和迭代状态属于运行装配，不进入 `rf-model` 的工程真相源。
+同一单元的局部求解与方程表达共用物理定义和参数。黑箱能算一次输入输出，不能据此认定支持 EO、导数或动态。显式检查能力组合后可先做小型 EO 或动态模型。切换策略重验规格、能力和初始化。数值索引、工作区和迭代状态归运行装配，不进 `rf-model`。
 
 ### 递归分块与原子求解块
 
@@ -371,7 +371,9 @@ flowchart TB
 
 动态计算需要质量与能量积存、设备几何 / 容积、压流关系、控制与事件、初始状态和一致初始化。稳态结果可以提供初值，但不足以凭空补出容积、控制器状态或边界条件；缺失时应列出待补项。动态方程可表达为 `F(t, y, y_dot, p) = 0` 一类 DAE 问题，具体可解性和求解器能力需要验证，可参考 [SUNDIALS IDA 的数学说明](https://sundials.readthedocs.io/en/latest/ida/Mathematics_link.html)。
 
-时间积分和空间离散按模型选择，不在规划阶段锁定单一组合。IDA 的 BDF 与 Radau IIA 隐式 Runge–Kutta 是不同方法；MOL 表示先做空间半离散，不等于正交配置法。有限差分、有限体积与配置法按守恒、平滑性和波传播需求验证；快平衡假设也须保持与动态状态的耦合一致。Rust 语言与稀疏存储选择不代替这些数值验证。参考 [IDA](https://sundials.readthedocs.io/en/latest/ida/Mathematics_link.html)、[Radau](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.Radau.html) 和 [Clawpack](https://www.clawpack.org/)。
+时间积分和空间离散按模型选择，暂不锁定组合。IDA 的 BDF 与 [Radau IIA](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.Radau.html) 隐式 Runge–Kutta 是不同方法。MOL 指先做空间半离散，不等于正交配置法。有限差分、有限体积与配置法按守恒、平滑性和波传播需求验证，参见 [Clawpack](https://www.clawpack.org/)。Rust 与稀疏存储不能替代数值验证。
+
+快平衡须与设备积存和动态状态一致。拟按位置保留[闪蒸计算历史](../topics/property/flash-acceleration.md#一次时间步怎样接受或回滚)，仅随积分器接受时间步更新。拒步回滚，事件两侧分别核对。
 
 管网分布参数瞬态还需要空间离散、质量 / 动量 / 能量输运、流动与传热闭合关系、边界条件及网格 / 时间步收敛验证。OLGA 作为这一能力轨道的产品参考，不表示将其全套物理模型或精度纳入首版承诺。
 

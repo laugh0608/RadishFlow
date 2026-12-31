@@ -6,7 +6,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 
 # RadishFlow 开发路线图
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 ## 用途
 
@@ -278,9 +278,9 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究�
 | [QS3 多单元 EO](topics/modeling/equation-oriented-block.md) | P4，正向物料方程与单比例反算；D01—D08 核心及工程 / GUI / CLI v6 已实现 | 模型 / 结构、独立复核、采纳 / 资格及兼容验证通过；2,031 项正式基线与 macOS 代表实窗通过 |
 | [QS4 混合分区](topics/modeling/mixed-partition-execution.md) | P4，M1 的 DAG、v4 与 GUI / CLI v7 已接通。M2 单撕裂跨块回流已验证核心执行、独立 v4 保存、[CLI v9](topics/modeling/mixed-partition-execution.md#m2-cli-首片评审)与 [Studio 首片](topics/modeling/mixed-partition-execution.md#m2-studio-界面接入评审)。[M3](topics/modeling/mixed-serial-recycle.md) 两区串联回流已接通 v4、CLI v15 与 Studio | M1—M3 已完成各自的数值对照与本机接入验证。通用混合回路与黑箱另审 |
 
-QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也不要求所有问题先取得完整 SM 收敛解。MC1 / MC2 提供所需模型工厂和物性上下文，第三方加载只在实际案例需要时依赖 MC3；完整插件系统、动态和 SDK 不作为前置。DS 反算可先基于局部或 SM 路径实施。
+QS2、QS3 可并行。首个 EO 块无需全部设备支持 EO 或先取得完整 SM 解。MC1 / MC2 提供模型工厂与物性上下文，第三方加载按需依赖 MC3。完整插件系统、动态与 SDK 均非前置。DS 反算可先用局部或 SM 路径。
 
-固定模型、版本与规格，按解分支核对结果、残差与衡算。精度另需物性与单元证据。[策略协同与性能评估](topics/modeling/solver-evaluation.md)未排期。先测 CPU 基准，按瓶颈评估并行或 GPU。AI 辅助研发限离线对照。
+固定模型、版本与规格，按解分支核对结果、残差与衡算。精度另需物性与单元证据。[性能评估](topics/modeling/solver-evaluation.md)与[闪蒸加速](topics/property/flash-acceleration.md)未排期。先测 CPU 基准，按瓶颈评估复用、并行或 GPU。AI 辅助研发限离线对照。
 
 ### 模型装配与物性上下文的配套切片
 

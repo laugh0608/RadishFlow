@@ -4,7 +4,7 @@ maintenance: living
 
 # 开发专题索引
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 <a id="用途"></a><a id="总进度关系"></a>
 
@@ -51,6 +51,8 @@ maintenance: living
 | [MCP 工具与 ACP 会话](automation/agent-protocols.md) | 命令行、可编程自动化与 AI Agent 集成 | A5 与 Studio 协同。[授权与审计](automation/agent-protocols.md#授权与审计) · [互通验证](automation/agent-protocols.md#互通验证) |
 
 ### 物性系统
+
+[闪蒸加速与连续计算工作区](property/flash-acceleration.md)维护跨次复用、拒步回滚和[验证与采用条件](property/flash-acceleration.md#验证与采用条件)，协同[求解性能评估](modeling/solver-evaluation.md#从-cpu-基准判断是否需要-gpu)。
 
 [D3 首包证据与待核条件](../thermo/pr76-evidence.md#d3-公开轻烃包准备)由物性系统牵头，协同[计划执行](modeling/solver-strategies-and-assembly.md#共享稳态执行契约)、[存储](project-lifecycle-storage.md#工程版本与能力兼容矩阵)与 [CLI v17](../reference/headless-cli-v17.md)。
 
