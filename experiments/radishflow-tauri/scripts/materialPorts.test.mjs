@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { materialPorts, materialRoute } from '../src/materialPorts.ts'
+import { materialPorts, materialRoute, materialRoutes } from '../src/materialPorts.ts'
 
 const file = new URL('../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json', import.meta.url)
 
@@ -22,6 +22,7 @@ test('source and destination follow the sample material ports independently of r
   }
   graph.units.find(u => u.id === 'u-heater').tag = 'renamed'
   assert.equal(materialRoute(graph, 's-heated'), 'renamed → u-valve')
+  assert.deepEqual(materialRoutes(graph), new Map(graph.streams.map(({ id }) => [id, materialRoute(graph, id)])))
 })
 
 test('nonmaterial ports, detached ports and deleted streams never produce connections', () => {
@@ -33,6 +34,7 @@ test('nonmaterial ports, detached ports and deleted streams never produce connec
   const graph = { streams: [{ id: 'a' }, { id: 'b' }], units: [unit] }
   assert.deepEqual(materialPorts(graph, 'a'), [{ unit, port: inlet }, { unit, port: feed }])
   assert.equal(materialRoute(graph, 'b'), '未连接')
+  assert.equal(materialRoutes(graph).get('b'), '未连接')
   feed.streamId = 'b'
   assert.equal(materialRoute(graph, 'a'), '未连接 → U')
   assert.equal(materialRoute(graph, 'b'), 'U → 流程外')

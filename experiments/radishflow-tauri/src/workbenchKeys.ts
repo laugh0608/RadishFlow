@@ -12,7 +12,7 @@ export function restorePanelFocus(root: HTMLElement | null, owner: EventTarget |
   }
   // The opener may have disappeared while the command box was active.
   for (const selector of [
-    '#finder', '#tray .dismiss', 'tr[aria-selected=true] button:enabled', '.sheet-body > .grid-scroll',
+    '#finder', '#tray .dismiss', '.stream-table [data-column][tabindex="0"]', '.sheet-body > .grid-scroll',
     '.process-diagram [aria-pressed=true]', '.process-diagram', '#project',
   ]) {
     const target = root.querySelector<HTMLElement | SVGElement>(selector)

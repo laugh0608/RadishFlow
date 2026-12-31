@@ -45,6 +45,9 @@ export function TrayPanel(props: Props) {
             <dt>缩放 / 适配全图</dt><dd>+ − / 0</dd>
             <dt>专注模式</dt><dd>F</dd>
             <dt>工程浏览器 / 流股表</dt><dd>B / R</dd>
+            <dt>表内移动 / 翻页</dt><dd>方向键 / Page Up、Page Down</dd>
+            <dt>行首 / 行尾</dt><dd>Home / End</dd>
+            <dt>回图 / 返回原格</dt><dd>Enter / R</dd>
             <dt>查找对象或命令</dt><dd>⌘ K</dd>
             <dt>撤销已应用的修改</dt><dd>⌘ Z</dd>
             <dt>保存已应用的修改</dt><dd>⌘ S</dd>

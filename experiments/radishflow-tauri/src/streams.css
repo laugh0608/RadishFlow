@@ -30,6 +30,7 @@
 .sheet-body { min-width: 0; min-height: 0 }
 .bottom .sheet-body { display: flex; flex-direction: column }
 .expanded .sheet-body { flex: 1; overflow: auto }
+.expanded .sheet-body > .grid-scroll { max-height: 100% }
 .grid-scroll { overflow: auto; scrollbar-color: #b0c5ca transparent; overscroll-behavior: contain }
 .expanded .grid-scroll { overscroll-behavior-y: auto }
 .stream-table table, .phase-table table { white-space: nowrap; margin: 0; border-spacing: 0; border-collapse: separate }
@@ -55,13 +56,13 @@
 .stream-tag button:last-child { order: -1; width: 20px }
 .stream-table .flow-value { font-weight: 640 }
 .sheet-body > .grid-scroll td[tabindex] {
-  min-width: 124px;
   user-select: text;
   -webkit-user-select: text;
   cursor: text;
-  scroll-margin: var(--row-height) 0 0 104px;
+  scroll-margin: var(--row-height) 0 0 128px;
 }
-.stream-table td:focus { outline: 1px solid #74b6aa; outline-offset: -2px; background: #dbf2ec }
+.sheet-body td[data-number] { min-width: 124px }
+.stream-table td:focus { outline: 2px solid var(--green); outline-offset: -2px; background: #dbf2ec }
 .grid-scroll:focus { outline: none }
 .stream-table td button {
   display: inline-flex;
@@ -80,6 +81,7 @@
 .stream-table td button:disabled { color: var(--muted) }
 .stream-table tr[data-row]:hover { background: #f3faf8 }
 .stream-table tr[aria-selected=true] { background: var(--mint) }
+.stream-table tr:focus-within { background: var(--mint) }
 .stream-table tr[aria-selected=true] td:first-child { box-shadow: inset 3px 0 var(--green), 1px 0 #d7e8e6 }
 .stream-table tr[data-row=s-vap] td:first-child button { color: #096aad }
 .nav-notice { border-top: 1px solid var(--line); font-size: 12px; padding: 5px 20px; background: #fff6e2; color: #80530e }

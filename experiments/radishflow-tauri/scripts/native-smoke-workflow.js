@@ -267,7 +267,7 @@
     key(tag, 'f')
     key(await wait('.studio.focus .process-diagram:focus'), 'Escape')
     await wait('[data-row=s-liq] button:focus')
-    const cell = find('[data-row=s-liq] td[tabindex]')
+    const cell = find('[data-row=s-liq] td[data-column=temperatureK][tabindex]')
     cell.focus()
     for (const options of [{ repeat: true }, { isComposing: true }, { shiftKey: true },
       { ctrlKey: true }, { altKey: true }, { metaKey: true }, { keyCode: 229 }]) {
@@ -277,7 +277,17 @@
     await wait('[data-pfd-stream=s-liq][aria-pressed=true]:focus')
     await wait('.quick #back-to-table')
     key(product, 'r')
-    await wait('[data-row=s-liq][aria-selected=true] button:focus')
+    const restored = await wait('[data-row=s-liq][aria-selected=true] td[data-column=temperatureK]:focus')
+    assert(document.querySelectorAll('[data-row] [tabindex="0"]').length === 1 &&
+      restored.tabIndex === 0, 'expected one table stop at the restored cell')
+    assert(key(restored, 'Tab') && key(restored, 'ArrowRight', { shiftKey: true }) &&
+      document.activeElement === restored, 'stole Tab or modified arrow')
+    key(restored, 'ArrowRight')
+    const pressure = await wait('[data-row=s-liq] td[data-column=pressurePa]:focus')
+    assert(getSelection().toString() === pressure.textContent, 'arrow did not select pressure')
+    key(pressure, 'End')
+    key(await wait('[data-row=s-liq] td:last-child:focus'), 'Home')
+    await wait('[data-row=s-liq][aria-selected=true] button[data-column=tag]:focus')
     await click('.table-bar button[title=展开]')
     await wait('.expanded [data-row=s-liq] button:focus')
     await click('[data-row=s-liq] button')
@@ -340,10 +350,10 @@
       if (mode === 'expanded' && find('.stream-table.bottom')) await click('.table-bar > button:not([aria-label])')
       await wait('.stream-table.' + mode)
       const row = '[data-row=' + id + ']'
-      await pick(row + ' td[tabindex]')
+      await pick(row + ' td[data-number][tabindex]')
       await wait(row + '[aria-selected=true]')
       if (mode === 'bottom' && id === 's-vap' && !details) {
-        const cell = find(row + ' td[tabindex]')
+        const cell = find(row + ' td[data-number][tabindex]')
         cell.focus()
         window.getSelection().removeAllRanges()
         const copy = new Event('copy', { bubbles: true, cancelable: true })
@@ -432,7 +442,7 @@
     await wait('[data-pfd-unit=u-flash][aria-pressed=true]:focus')
     assert(!find('#back-to-table') && !find('.card'), 'stale return or open card after changing unit')
     await click('#show-streams')
-    await pick('[data-row=s-vap] td[tabindex]')
+    await pick('[data-row=s-vap] td[data-number][tabindex]')
     await wait('[data-row=s-vap][aria-selected=true]')
     await click('#status')
     await click('#pause-auto')

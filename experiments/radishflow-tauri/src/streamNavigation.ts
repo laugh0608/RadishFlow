@@ -1,15 +1,16 @@
 import type { FieldKey, Frame, Snapshot } from './protocol'
 import { deviceFor, diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
+import { streamColumns } from './streamGrid.ts'
 
 export type TableMode = 'bottom' | 'expanded'
 export type TableTab = 'values' | 'composition'
-export type Position = { left: number, top: number, pageTop: number }
+export type Position = { left: number, top: number, pageTop: number, column?: string }
 export type ReadOnlyUnit = 'u-flash' | 'u-valve'
 export type Device = FieldKey | ReadOnlyUnit
 type Target =
   | { kind: 'found', object: ObjectRef }
   | { kind: 'device', device: Device }
-  | { kind: 'stream', id: string, details: boolean, origin?: Position & { mode: TableMode, tab: TableTab } }
+  | { kind: 'stream', id: string, details: boolean, column?: string, origin?: Position & { mode: TableMode, tab: TableTab } }
 
 export type Navigation = {
   scope: string
@@ -28,7 +29,8 @@ export type Action =
   | { type: 'device', device: Device | null }
   | { type: 'table', mode?: TableMode }
   | { type: 'tab', tab: TableTab }
-  | { type: 'cell' | 'diagram' | 'details', id: string }
+  | { type: 'cell', id: string, column?: string }
+  | { type: 'diagram' | 'details', id: string }
   | { type: 'locate', id: string, position: Position }
   | { type: 'return' }
 
@@ -63,6 +65,14 @@ export function reconcile(nav: Navigation | undefined, frame: Frame): Navigation
       (resultId !== nav.resultId || !reading(frame.snapshot, nav.target.id))) {
     return { scope, resultId, tab: nav.tab, mode: nav.mode,
       notice: nav.target.origin ? '无法返回原表 · 原计算结果已失效。' : '原流股选择已失效。' }
+  }
+  if (nav.target?.kind === 'stream') {
+    const { origin, column } = nav.target
+    const key = origin?.column ?? column
+    if (key && !streamColumns(origin?.tab ?? nav.tab, graph?.components ?? []).some(c => c.key === key)) {
+      return { ...nav, target: { ...nav.target, origin: undefined, column: undefined },
+        focus: undefined, notice: '原列已不在表中，已清除单元格位置。' }
+    }
   }
   return resultId === nav.resultId ? nav : { ...nav, resultId }
 }
@@ -100,7 +110,8 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
       return { ...base, target: { kind: 'device', device: action.device }, mode: undefined,
         focus: { at: action.device === 'u-flash' || action.device === 'u-valve' ? 'unit' : 'editor' } }
     case 'tab':
-      return { ...base, tab: action.tab }
+      return { ...base, tab: action.tab, target: target?.kind === 'stream' && action.tab !== nav.tab
+        ? { ...target, column: undefined } : target }
     case 'table': {
       // A search locates a drawing object. Only opening its current result
       // makes it a table selection, without borrowing any earlier return.
@@ -116,7 +127,7 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
     case 'return':
       if (target?.kind !== 'stream' || !target.origin) return nav
       return { ...base, mode: target.origin.mode, tab: target.origin.tab,
-        target: { kind: 'stream', id: target.id, details: false },
+        target: { kind: 'stream', id: target.id, details: false, column: target.origin.column },
         focus: { at: 'table', restore: target.origin } }
   }
   if (!reading(frame.snapshot, action.id)) return nav
@@ -128,7 +139,7 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
       return { ...base, mode: undefined, focus: { at: 'diagram' },
         target: { ...stream, origin: { ...action.position, mode, tab: nav.tab } } }
     case 'cell':
-      return mode ? { ...base, target: stream } : nav
+      return mode ? { ...base, target: { ...stream, column: action.column } } : nav
     case 'details':
       return { ...base, mode: undefined, target: { ...stream, details: true, origin: same ? target.origin : undefined },
         focus: { at: 'card' } }

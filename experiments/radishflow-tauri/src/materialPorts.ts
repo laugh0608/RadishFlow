@@ -2,22 +2,34 @@ import type { GraphView, UnitView } from './protocol'
 
 type Connection = { unit: UnitView, port: UnitView['ports'][number] }
 
-export function materialPorts(graph: GraphView, streamId: string): Connection[] {
-  if (!graph.streams.some(s => s.id === streamId)) return []
-  const connections: Connection[] = []
+function connectionsByStream(graph: GraphView) {
+  const connections = new Map(graph.streams.map(s => [s.id, [] as Connection[]]))
   for (const unit of graph.units) {
     for (const port of unit.ports) {
-      if (port.kind === 'material' && port.streamId === streamId) connections.push({ unit, port })
+      if (port.kind === 'material' && port.streamId != null) connections.get(port.streamId)?.push({ unit, port })
     }
   }
   return connections
 }
 
-export function materialRoute(graph: GraphView, streamId: string) {
-  const ports = materialPorts(graph, streamId)
+export function materialPorts(graph: GraphView, streamId: string): Connection[] {
+  return connectionsByStream(graph).get(streamId) ?? []
+}
+
+function route(ports: Connection[]) {
   if (!ports.length) return '未连接'
   const tags = (direction: 'outlet' | 'inlet') => ports.filter(c => c.port.direction === direction)
     .map(c => c.unit.tag).join('、')
   // A material outlet with no consuming unit leaves the flowsheet.
   return (tags('outlet') || '未连接') + ' → ' + (tags('inlet') || '流程外')
+}
+
+export function materialRoute(graph: GraphView, streamId: string) {
+  return route(materialPorts(graph, streamId))
+}
+
+export function materialRoutes(graph: GraphView) {
+  const routes = new Map<string, string>()
+  for (const [id, ports] of connectionsByStream(graph)) routes.set(id, route(ports))
+  return routes
 }

@@ -48,11 +48,11 @@ maintenance: living
 - 12 月 23 日，egui [编辑区前三阶段](../topics/studio-main-workflow.md#可编辑工程实施与验收)已验离屏操作和保存重开。
 - 12 月 24 日，egui 已验[自动计算与诊断](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)。[空白建图](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)三件与 [macOS 实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)四件复算一致。限合成工程。
 - 12 月 26–27 日，egui 已验[建图续建和取消](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)。[2C 双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件复算一致，取消用受控测试核对。
-- 12 月 28–31 日，macOS 工作台 03 已验基础交互、内置选包、案例库、分支、复刻与恢复。[单版导出与独立预检](../devlogs/2026-12/workbench-03-export.md)及[导入独立 V0](../devlogs/2026-12/workbench-03-import.md)已通过同机双目录实窗验证与 CLI 复算。
+- 工作台 03 已验 macOS 基础交互、选包、案例库、分支、复刻与恢复。[单版导出预检](../devlogs/2026-12/workbench-03-export.md)及[导入 V0](../devlogs/2026-12/workbench-03-import.md)已验双目录交接与 CLI 复算。[只读长表](../devlogs/2026-12/workbench-03-grid.md)已验键盘与原格返回。
 
 ### 下一步
 
-- [ ] **工作台 03。** 完整建模与长表待补。整案、迁移和回流编辑另审。保留采样，暂停详比。
+- [ ] **工作台 03。** 完整建模与批量粘贴待补。整案、迁移和回流编辑另审。保留采样，暂停详比。
 - [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
@@ -120,6 +120,6 @@ maintenance: living
 
 ## 更新规则
 
-- 本文只维护现状、优先级、临时基线与暂缓项；稳定文档导航统一见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
-- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W53](../devlogs/2026-12/2026-W53.md)。
+- 本文仅维护现状、优先级、临时基线与暂缓项。导航见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
+- 协作规则归协作指南，领域细节归专题，证据见记录与 [W53](../devlogs/2026-12/2026-W53.md)。
 - 先更新专题或治理文档，再同步摘要。
