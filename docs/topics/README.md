@@ -25,7 +25,7 @@ maintenance: living
 | [流程图建模与求解](flowsheet-modeling-and-solve.md) | 建模、连接、运行资格与求解 | 单元、物流股、模型装配、多策略求解 |
 | [结果审阅与恢复](results-review-diagnostics.md) | 结果有效性、诊断恢复、检查覆盖与工程差异 | 本文内切片及 Q1—Q3；与工程基础、运行诊断及物流股协同 |
 | [运行、消息与诊断](runtime-messages-and-diagnostics.md) | N0—N5 的运行控制、消息与诊断边界 | 下列七项职责子专题 |
-| [项目生命周期与存储](project-lifecycle-storage.md) | 打开、保存、最近项目、脏改确认与工程容器 | [本机案例库](case-library.md) · [工程容器与版本管理](../architecture/project-container.md) |
+| [项目生命周期与存储](project-lifecycle-storage.md) | 打开、保存、最近项目、脏改确认与工程容器 | [本机案例库](case-library.md) · [目录式工程](../architecture/project-container.md#解决方案入口与目录式工程) · [工程包往返验收](../architecture/project-container.md#工程包往返验收) |
 | [CAPE-OPEN PMC](capeopen-pmc-adapter.md) | .NET / COM PMC 生命周期、物料边界与未来 COBIA 适配 | [物料治理](capeopen-pmc-adapter.md#物料边界与成功语义治理)、[COBIA 计划](capeopen-pmc-adapter.md#cobia-分阶段接入计划)及 PME 验收入口 |
 | [工程基础与工况](engineering-basis-and-cases.md) | 条件、来源、工况及变更影响 / 证据复核 | 本文内 G0—G3；分离器关联见 C2／C3，换热器关联见 H3，与设备工程和 Q1—Q3 协同 |
 | [单位系统](units-and-quantity-system.md) | 量目录、单位集、输入输出一致性 | 下列四项职责子专题与 UNIT / UA 追踪 |

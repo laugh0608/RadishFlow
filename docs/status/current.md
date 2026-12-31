@@ -70,7 +70,7 @@ maintenance: living
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
 - [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot（Go）具备建仓条件但尚未建仓，集成与跨视图调查后置。
 - [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)与 [P7 工况研究](../topics/engineering/flowsheet-studies.md)未排期。P7 涵盖固定拓扑灵敏度、瓶颈、补算、候选复算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
-- 装置工程与数字孪生（DT0—DT4）、可选图纸建模、[工程容器](../architecture/project-container.md)与[变更交付](../architecture/change-evidence-delivery.md)未排期。V-101 按原顺序分段验收。
+- 装置工程与数字孪生（DT0—DT4）、可选图纸建模、[`.rfsln` 与 `.rfpack`](../architecture/project-container.md)、[变更交付](../architecture/change-evidence-delivery.md)未排期。V-101 分段验收。
 
 ### 后续事项
 

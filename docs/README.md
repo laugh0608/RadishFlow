@@ -34,7 +34,8 @@
 
 - [模块分层](architecture/overview.md) · [App 架构](architecture/app-architecture.md) · [会话与状态所有权](architecture/app-session-ownership.md)
 - [统一工程对象与装置关系架构设计](architecture/plant-relationships.md) · [装置全生命周期数字化交付](topics/engineering/plant-lifecycle-delivery.md)
-- [工程容器、案例库与版本管理架构设计](architecture/project-container.md) · [工程变更、计算证据与数字化交付架构设计](architecture/change-evidence-delivery.md)
+- [工程容器、案例库与版本管理架构设计](architecture/project-container.md) · [`.rfsln` 目录工程](architecture/project-container.md#解决方案入口与目录式工程) · [`.rfpack` 导出与导入](architecture/project-container.md#工程包的导出与导入)
+- [工程变更、计算证据与数字化交付架构设计](architecture/change-evidence-delivery.md)
 - [RadishFlowCopilot 工程上下文与跨视图交互架构设计](architecture/copilot-context.md)
 - [RadishFlow Studio 多专业工作区与跨视图交互架构设计](architecture/studio-workspace.md)
 - [公私仓分工](architecture/commercial-boundary.md) · [身份、授权与许可](architecture/auth-entitlement-architecture.md) · [开源参考与许可边界](architecture/open-source-references.md)
