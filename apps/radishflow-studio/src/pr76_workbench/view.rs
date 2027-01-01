@@ -90,6 +90,9 @@ impl Workbench {
         let can_undo = idle
             && pending_drafts == 0
             && p.is_some_and(|p| p.app.workspace.command_history.can_undo());
+        let graph = p.map(|p| projection::graph(&p.app.workspace));
+        let current = graph.as_ref().and_then(VersionInputs::from_graph);
+        let can_save = current.is_some();
         let controls = Controls {
             mode: match state.mode {
                 Mode::Review => RunMode::Review,
@@ -115,7 +118,7 @@ impl Workbench {
             reviewing_saved: p.is_some_and(|p| p.reviewing_saved),
             can_edit: editable && !self.closed,
             history_id: p.filter(|_| can_undo).map(|p| p.history_id.clone()),
-            save_id: p.filter(|_| idle).map(|p| p.save_id.clone()),
+            save_id: p.filter(|_| idle && can_save).map(|p| p.save_id.clone()),
             saved_sha256: p.and_then(|p| p.app.workspace.last_saved_file_sha256.clone()),
             dirty: p.is_some_and(|p| p.app.workspace.project_save_state().has_unsaved_changes()),
             pending_drafts,
@@ -140,11 +143,10 @@ impl Workbench {
         let issue = p
             .and_then(|p| p.package_error.clone())
             .or_else(|| projection::issue(state));
-        let graph = p.map(|p| projection::graph(&p.app.workspace));
         let managed = p.and_then(|p| p.managed.as_ref());
-        let history = managed.zip(graph.as_ref()).map(|(case, graph)| {
+        let history = managed.zip(current).map(|(case, current)| {
             let mut view = case.history.clone();
-            view.current = VersionInputs::from_graph(graph);
+            view.current = current;
             Box::new(view)
         });
         Snapshot {
@@ -171,7 +173,7 @@ impl Workbench {
                 return_to_library: c.return_to_library,
                 close_id: c.id.clone(),
                 waiting: c.choice.is_some(),
-                can_save: p.is_some() && pending_drafts == 0 && c.choice.is_none(),
+                can_save: can_save && pending_drafts == 0 && c.choice.is_none(),
             }),
         }
     }

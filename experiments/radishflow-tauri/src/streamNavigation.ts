@@ -1,15 +1,13 @@
-import type { FieldKey, Frame, Snapshot } from './protocol'
-import { deviceFor, diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
+import type { Frame, Snapshot } from './protocol'
+import { sampleDrawing, diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
 import { streamColumns } from './streamGrid.ts'
 
 export type TableMode = 'bottom' | 'expanded'
 export type TableTab = 'values' | 'composition'
 export type Position = { left: number, top: number, pageTop: number, column?: string }
-export type ReadOnlyUnit = 'u-flash' | 'u-valve'
-export type Device = FieldKey | ReadOnlyUnit
 type Target =
   | { kind: 'found', object: ObjectRef }
-  | { kind: 'device', device: Device }
+  | { kind: 'device', device: string }
   | { kind: 'stream', id: string, details: boolean, column?: string, origin?: Position & { mode: TableMode, tab: TableTab } }
 
 export type Navigation = {
@@ -26,7 +24,7 @@ export type Navigation = {
 export type Action =
   | { type: 'pick', object: ObjectRef, hidden?: boolean }
   | { type: 'find', object: ObjectRef, scope: string }
-  | { type: 'device', device: Device | null }
+  | { type: 'device', device: string | null }
   | { type: 'table', mode?: TableMode }
   | { type: 'tab', tab: TableTab }
   | { type: 'cell', id: string, column?: string }
@@ -55,11 +53,13 @@ export function reconcile(nav: Navigation | undefined, frame: Frame): Navigation
   const resultId = result?.resultId
   if (nav?.scope !== scope) {
     return { scope, resultId, tab: 'values',
-      notice: nav?.target?.kind === 'stream' || nav?.target?.kind === 'found'
+      notice: nav?.target
         ? '会话已切换，原选择已清除。' : undefined }
   }
-  if (nav.target?.kind === 'found' && !onDrawing(frame.snapshot, nav.target.object)) {
-    return { scope, resultId, tab: nav.tab, mode: nav.mode, notice: '原对象已不在画布上。' }
+  const current = nav.target
+  if ((current?.kind === 'found' && !onDrawing(frame.snapshot, current.object)) ||
+      (current?.kind === 'device' && !graph?.units.some(u => u.id === current.device))) {
+    return { scope, resultId, tab: nav.tab, mode: nav.mode, notice: '原对象或连接已改变，已清除选择。' }
   }
   if (nav.target?.kind === 'stream' &&
       (resultId !== nav.resultId || !reading(frame.snapshot, nav.target.id))) {
@@ -90,25 +90,30 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
       const follow = cardOpen(nav) && !action.hidden
       const focus = { at: 'pick' } as const
       if (kind === 'unit') {
-        const device = deviceFor(id)
-        return { ...base, focus, target: follow && device
-          ? { kind: 'device', device } : { kind: 'found', object: { kind, id } } }
+        return { ...base, focus, target: follow
+          ? { kind: 'device', device: id } : { kind: 'found', object: { kind, id } } }
       }
-      if (!reading(frame.snapshot, id)) return nav
+      if (!reading(frame.snapshot, id)) {
+        if (!frame.snapshot.graph || sampleDrawing(frame.snapshot.graph)) return nav
+        return { ...base, focus, target: { kind: 'found', object: action.object } }
+      }
       const origin = target?.kind === 'stream' && target.id === id ? target.origin : undefined
       return { ...base, focus, target: { kind, id, details: follow, origin } }
     }
     case 'find': {
       // This is a drawing selection only. Never inherit a result or table return.
       if (action.scope !== nav.scope || !onDrawing(frame.snapshot, action.object)) return nav
-      const { kind, id } = action.object
-      return { ...base, mode: undefined, target: { kind: 'found', object: { kind, id } },
+      const { kind, id, attachment } = action.object
+      return { ...base, mode: undefined, target: { kind: 'found', object: { kind, id, attachment } },
         focus: { at: 'diagram' } }
     }
-    case 'device':
-      if (!action.device) return { ...base, target: undefined, mode: undefined }
+    case 'device': {
+      if (action.device === null) return { ...base, target: undefined, mode: undefined }
+      if (!frame.snapshot.graph?.units.some(u => u.id === action.device)) return nav
+      const draft = frame.snapshot.drafts.find(d => d.unitId === action.device)
       return { ...base, target: { kind: 'device', device: action.device }, mode: undefined,
-        focus: { at: action.device === 'u-flash' || action.device === 'u-valve' ? 'unit' : 'editor' } }
+        focus: { at: draft?.canEdit ? 'editor' : 'unit' } }
+    }
     case 'tab':
       return { ...base, tab: action.tab, target: target?.kind === 'stream' && action.tab !== nav.tab
         ? { ...target, column: undefined } : target }

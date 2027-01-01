@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
-import type { Action, FeedDraftView, FeedEdit, FeedTarget, FieldKey, Frame, Reply, Request } from './protocol.ts'
+import type { Action, DraftView, FeedDraftView, FeedEdit, FeedTarget, Frame, GraphView, Reply, Request } from './protocol.ts'
 import type { PasteEdit } from './feedPaste.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
@@ -8,8 +8,13 @@ import { nameIssue, reviewedCase } from './caseReview.ts'
 import { allowsDelivery } from './caseDelivery.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
-type FeedQueue = { unitId: string, streamId: string, queue: { target: FeedTarget, edit: FeedEdit }[] }
-type Typing = { field: FieldKey, text: string, enter?: boolean, feed?: FeedQueue }
+type FeedQueue = { target: FeedTarget, edit: FeedEdit }[]
+type Typing = Pick<DraftView, 'unitId' | 'field'> & {
+  streamId?: string
+  text: string
+  enter?: boolean
+  feed?: FeedQueue
+}
 type Status = {
   frame: Frame | null
   error?: string
@@ -78,6 +83,16 @@ export function send(action: Command) {
   const { frame } = status
   if (!frame || awaiting || !allowsDelivery(frame.snapshot, action)) return
   const { graph, controls, library, close } = frame.snapshot
+  if (action.command === 'switch_unit' || action.command === 'discard_draft') {
+    const draft = frame.snapshot.drafts.find(d => d.draftId === action.payload.draftId)
+    if (!draft?.draftId || !controls.canEdit || close) return
+    if (action.command === 'switch_unit' && (draft.field !== 'heaterDuty' || !draft.canEdit)) return
+  }
+  if (action.command === 'apply_draft') {
+    const draft = frame.snapshot.drafts.find(d => d.submissionId === action.payload.submissionId)
+    if (!draft?.submissionId || !draft.canEdit || !controls.canEdit || close) return
+    if (action.payload.intent === 'dutyEnter' && !draft.canDutyEnter) return
+  }
   if (action.command === 'save_version' || action.command === 'continue_version') {
     const history = library?.history
     if (!history || versionBlock(frame.snapshot) || controls.saveId !== action.payload.saveId) return
@@ -109,62 +124,95 @@ export function send(action: Command) {
   dispatch(frame, action, undefined, input)
 }
 
+// A field names a kind of editor, not its owner. Bind local events to the
+// exact rendered review. Only a receipt may advance to the next review.
+function editable(frame: Frame, draft: DraftView) {
+  const { drafts, controls, close, library } = frame.snapshot
+  return drafts.includes(draft) && !!draft.draftId && draft.canEdit && controls.canEdit && !close && !library?.delivery
+}
+
+function owns(typing: Typing, draft: DraftView) {
+  return draft.unitId === typing.unitId && draft.field === typing.field && draft.feed?.streamId === typing.streamId
+}
+
+export function pendingInput(state: Status, draft: DraftView) {
+  if (state.typing && owns(state.typing, draft) && state.frame?.snapshot.drafts.includes(draft)) return state.typing
+}
+
+export function reviewedOutlet(graph: GraphView | null, unitId: string) {
+  const unit = graph?.units.find(u => u.id === unitId)
+  const outlets = unit?.ports?.filter(p => p.kind === 'material' && p.direction === 'outlet')
+  return outlets?.length === 1 ? outlets[0].streamId : null
+}
+
+function nextReview(before: Frame, frame: Frame, typing: Typing) {
+  const previous = before.snapshot
+  const { graph, drafts, library } = frame.snapshot
+  if (!graph || before.sessionId !== frame.sessionId || before.viewId !== frame.viewId ||
+      previous.graph?.documentId !== graph.documentId || previous.graph?.revision !== graph.revision ||
+      previous.library?.active?.caseId !== library?.active?.caseId) return
+  const draft = drafts.find(d => owns(typing, d))
+  if (!draft || !editable(frame, draft)) return
+  if (reviewedOutlet(previous.graph, typing.unitId) !== reviewedOutlet(graph, typing.unitId)) return
+  return draft
+}
+
 function sameTarget(a: FeedTarget, b: FeedTarget) {
   return a.kind === 'fraction' ? b.kind === 'fraction' && a.componentId === b.componentId : a.kind === b.kind
 }
 
 // A later field may already have focus while the previous one is awaiting
 // Rust. Keep each pending value visible, including across unrelated replies.
-export function pendingFeedText(state: Status, target: FeedTarget) {
-  const queue = state.typing?.feed?.queue ?? []
+export function pendingFeedText(state: Status, draft: DraftView, target: FeedTarget) {
+  const queue = pendingInput(state, draft)?.feed ?? []
   for (let i = queue.length - 1; i >= 0; --i) {
     const { target: other, edit } = queue[i]
     if (sameTarget(other, target)) return edit.kind === 'replace' ? edit.text : undefined
   }
 }
 
-function writeFeed(frame: Frame, feed: FeedQueue) {
-  const { controls, library, drafts, close } = frame.snapshot
-  const draft = drafts.find(d => d.feed?.unitId === feed.unitId && d.feed.streamId === feed.streamId)
-  const item = feed.queue[0]
-  if (!item || close || library?.delivery || !draft?.canEdit || !controls.canEdit) return false
-  dispatch(frame, { command: 'edit_feed', payload: { draftId: draft.draftId, unitId: feed.unitId, ...item } },
-    { field: 'feedTemperature', text: '', feed })
+function writeFeed(frame: Frame, draft: DraftView, queue: FeedQueue) {
+  const { feed, draftId, unitId, field } = draft
+  const item = queue[0]
+  if (!item || !feed || !editable(frame, draft) || feed.unitId !== unitId) return false
+  const { target } = item
+  if (target.kind === 'fraction' && !feed.fractions.some(f => f.componentId === target.componentId)) return false
+  dispatch(frame, { command: 'edit_feed', payload: { draftId, unitId, ...item } },
+    { field, unitId, streamId: feed.streamId, text: '', feed: queue })
   return true
 }
 
-function enqueueFeed(target: FeedTarget, edit: FeedEdit) {
-  const { frame, typing } = status
-  if (!frame) return
-  const draft = frame.snapshot.drafts.find(d => d.feed)
-  if (!draft?.feed) return
-  const { unitId, streamId } = draft.feed
+function enqueueFeed(draft: DraftView, target: FeedTarget, edit: FeedEdit) {
+  const { frame } = status
+  if (!frame || !draft.feed || !editable(frame, draft)) return
   if (!awaiting) {
-    writeFeed(frame, { unitId, streamId, queue: [{ target, edit }] })
+    writeFeed(frame, draft, [{ target, edit }])
     return
   }
-  if (!typing?.feed || typing.feed.unitId !== unitId || typing.feed.streamId !== streamId) return
+  const typing = pendingInput(status, draft)
+  if (!typing?.feed) return
   // Index zero is in flight. Never overwrite it or move a keystroke across
   // an explicit restore or a unit switch.
-  const queue = typing.feed.queue.slice()
+  const queue = typing.feed.slice()
   const last = queue.at(-1)
   if (queue.length > 1 && last?.edit.kind === 'replace' && edit.kind === 'replace' &&
       sameTarget(last.target, target)) queue.pop()
   queue.push({ target, edit })
-  publish({ ...status, typing: { ...typing, feed: { unitId, streamId, queue } } })
+  publish({ ...status, typing: { ...typing, feed: queue } })
 }
 
-export const editFeed = (target: FeedTarget, text: string) => enqueueFeed(target, { kind: 'replace', text })
-export const restoreFeed = (target: FeedTarget) => enqueueFeed(target, { kind: 'restore' })
-export const switchFeed = (target: FeedTarget, unit: string) => enqueueFeed(target, { kind: 'switch', unit })
+export const editFeed = (draft: DraftView, target: FeedTarget, text: string) =>
+  enqueueFeed(draft, target, { kind: 'replace', text })
+export const restoreFeed = (draft: DraftView, target: FeedTarget) => enqueueFeed(draft, target, { kind: 'restore' })
+export const switchFeed = (draft: DraftView, target: FeedTarget, unit: string) =>
+  enqueueFeed(draft, target, { kind: 'switch', unit })
 
 // Never enqueue a table behind keystrokes or rebind it to a newer review.
 export function pasteFeed(draftId: string, feed: FeedDraftView, edit: PasteEdit) {
   const frame = status.frame
   if (!frame || awaiting) return false
-  const { controls, drafts, close, library } = frame.snapshot
-  const draft = drafts.find(d => d.draftId === draftId && d.feed === feed)
-  if (!draft?.canEdit || !controls.canEdit || close || library?.delivery) return false
+  const draft = frame.snapshot.drafts.find(d => d.draftId === draftId && d.unitId === feed.unitId && d.feed === feed)
+  if (!draft || !editable(frame, draft)) return false
   if (edit.kind === 'accept' || edit.kind === 'cancel') {
     if (feed.paste?.previewId !== edit.previewId) return false
     if (edit.kind === 'accept' && (!feed.paste.valid || !feed.paste.rows[edit.index])) return false
@@ -175,11 +223,8 @@ export function pasteFeed(draftId: string, feed: FeedDraftView, edit: PasteEdit)
   return true
 }
 
-function write(frame: Frame, typing: Typing) {
-  if (frame.snapshot.library?.delivery) return false
+function write(frame: Frame, draft: DraftView, typing: Typing) {
   const { field, text } = typing
-  const draft = frame.snapshot.drafts.find(d => d.field === field)
-  if (!draft?.canEdit || !frame.snapshot.controls.canEdit) return false
   if (draft.text !== text) {
     dispatch(frame, { command: 'update_draft', payload: { field, draftId: draft.draftId, text } },
       typing, trace?.associated(typing))
@@ -196,27 +241,28 @@ function write(frame: Frame, typing: Typing) {
 
 // Keep only the latest unacknowledged text. No queued command ever carries
 // a draft or submission token from the previous review.
-export function edit(field: FieldKey, text: string, enter = false) {
-  if (!status.frame) return
-  const typing = { field, text, enter }
-  if (trace && enter && field === 'heaterDuty') {
-    const queued = awaiting ? status.typing?.field === field
-      : status.frame.snapshot.drafts.find(d => d.field === field)?.text !== text
-    trace.enter(status.frame, typing, queued)
+export function edit(draft: DraftView, text: string, enter = false) {
+  const { frame } = status
+  if (!frame || draft.feed || !editable(frame, draft)) return
+  const previous = pendingInput(status, draft)
+  if (awaiting && !previous) return
+  const typing = { field: draft.field, unitId: draft.unitId, text, enter }
+  if (trace && enter && draft.field === 'heaterDuty') {
+    trace.enter(frame, typing, !!awaiting || draft.text !== text)
   }
   if (!awaiting) {
-    if (!write(status.frame, typing)) trace?.superseded(typing)
-  } else if (status.typing?.field === field && !status.typing.feed) {
-    trace?.superseded(status.typing)
+    if (!write(frame, draft, typing)) trace?.superseded(typing)
+  } else {
+    trace?.superseded(previous)
     publish({ ...status, typing })
-  } else trace?.superseded(typing)
+  }
 }
 
 // A new composition supersedes Enter even before its first input event.
 // Never replace the last confirmed text with an intermediate IME string.
-export function cancelPendingEnter(field: FieldKey) {
-  const { typing } = status
-  if (typing?.field === field && typing.enter) {
+export function cancelPendingEnter(draft: DraftView) {
+  const typing = pendingInput(status, draft)
+  if (typing?.enter) {
     trace?.superseded(typing)
     publish({ ...status, typing: { ...typing, enter: false } })
   }
@@ -264,26 +310,29 @@ function incoming(reply: Reply) {
   trace?.reply('adopted', reply, frame)
   const sent = awaiting
   let typing = status.typing
+  const review = typing && before && nextReview(before, frame, typing)
   if (!before || before.sessionId !== frame.sessionId || sent?.requestId === reply.requestId) {
     window.clearTimeout(deadline)
     awaiting = null
     recovery = null
-    if (typing?.feed && sent?.action.command === 'edit_feed' && typing.feed.queue.length > 1) {
-      const { feed } = typing
-      if (reply.outcome === 'accepted' && sent.requestId === reply.requestId &&
-          sent.sessionId === frame.sessionId && sent.viewId === frame.viewId &&
-          writeFeed(frame, { ...feed, queue: feed.queue.slice(1) })) return
+    const accepted = sent && sent.requestId === reply.requestId && reply.outcome === 'accepted' &&
+      sent.sessionId === frame.sessionId && sent.viewId === frame.viewId
+    if (typing?.feed && sent?.action.command === 'edit_feed' && typing.feed.length > 1) {
+      if (accepted && review && writeFeed(frame, review, typing.feed.slice(1))) return
       publish({ frame, pending: false, error: (reply.diagnostic?.message ?? '进料编辑已过期') +
         '。后续输入未发送，请复核进料草稿。' })
       return
     }
-    if (typing && sent?.action.command === 'update_draft' && reply.outcome === 'accepted' &&
-        sent.sessionId === frame.sessionId && !frame.snapshot.close) {
-      const draft = frame.snapshot.drafts.find(d => d.field === typing?.field)
-      if (draft?.text === sent.action.payload.text && write(frame, typing)) return
-    }
+    if (typing && accepted && review && sent.action.command === 'update_draft' &&
+        review.text === sent.action.payload.text && write(frame, review, typing)) return
     trace?.superseded(typing)
     typing = undefined
+  } else if (typing && (!review || !sent || (sent.action.command !== 'edit_feed' &&
+      sent.action.command !== 'update_draft') || review.draftId !== sent.action.payload.draftId)) {
+    // Invalidation is permanent even if the owner reappears before the reply.
+    trace?.superseded(typing)
+    publish({ frame, pending: true, error: '规格已变更，后续输入未发送，请复核草稿。' })
+    return
   }
   const error = reply.diagnostic
     ? reply.diagnostic.message + ' · ' + reply.diagnostic.code

@@ -307,6 +307,12 @@ test('a gap hides the frame until a new snapshot from this view arrives', async 
   assert.equal(calls.length, 3)
 })
 
+function owner(connection, unitId) {
+  const draft = connection.current().frame.snapshot.drafts.find(d => d.unitId === unitId)
+  assert.ok(draft, 'missing review for ' + unitId)
+  return draft
+}
+
 async function editor(t, name) {
   const { connection, calls } = await page(t, name)
   window.__RF_PAGE__ = '1'
@@ -318,8 +324,12 @@ async function editor(t, name) {
     const reply = snapshot(++sequence, requestId)
     reply.outcome = outcome
     reply.data.value.controls = { canOpen: false, canEdit: true }
+    reply.data.value.graph = {
+      documentId: 'doc', revision: 1, units: [{ id: 'heater-7', kind: 'heater', ports: [] }],
+    }
+    const review = requestId === null ? sequence - 1 : sequence
     reply.data.value.drafts = [{
-      field: 'heaterDuty', draftId: 'draft-' + sequence, submissionId: 'apply-' + sequence,
+      unitId: 'heater-7', field: 'heaterDuty', draftId: 'draft-' + review, submissionId: 'apply-' + review,
       unit: 'kW', text, canEdit: true, canDutyEnter: enter,
     }]
     replies.onmessage(reply)
@@ -330,9 +340,9 @@ async function editor(t, name) {
 
 test('fast input keeps the latest text and Enter waits for its actual submission ID', async t => {
   const { connection, calls, receipt } = await editor(t, 'fast')
-  connection.edit('heaterDuty', '4')
-  connection.edit('heaterDuty', '40')
-  connection.edit('heaterDuty', '40.0', true)
+  connection.edit(owner(connection, 'heater-7'), '4')
+  connection.edit(owner(connection, 'heater-7'), '40')
+  connection.edit(owner(connection, 'heater-7'), '40.0', true)
   assert.equal(calls.length, 2)
   assert.equal(connection.current().typing.text, '40.0')
   receipt('35', { requestId: null })
@@ -353,9 +363,9 @@ test('fast input keeps the latest text and Enter waits for its actual submission
 test('a rejection, newer edit, or lost Enter permission stops the earlier submission', async t => {
   for (const mode of ['rejected', 'changed', 'blocked']) {
     const { connection, calls, receipt } = await editor(t, mode)
-    connection.edit('heaterDuty', '40')
-    connection.edit('heaterDuty', '40', true)
-    if (mode === 'changed') connection.edit('heaterDuty', '41')
+    connection.edit(owner(connection, 'heater-7'), '40')
+    connection.edit(owner(connection, 'heater-7'), '40', true)
+    if (mode === 'changed') connection.edit(owner(connection, 'heater-7'), '41')
     receipt('40', { enter: mode !== 'blocked', outcome: mode === 'rejected' ? 'rejected' : 'accepted' })
     if (mode === 'changed') {
       assert.equal(calls.at(-1).request.action.payload.text, '41')
@@ -463,9 +473,9 @@ test('late transport failure after recovery cannot disconnect the new snapshot',
 
 test('starting IME composition revokes queued Enter but keeps the latest real draft', async t => {
   const { connection, calls, receipt } = await editor(t, 'ime')
-  connection.edit('heaterDuty', '4')
-  connection.edit('heaterDuty', '40', true)
-  connection.cancelPendingEnter('heaterDuty')
+  connection.edit(owner(connection, 'heater-7'), '4')
+  connection.edit(owner(connection, 'heater-7'), '40', true)
+  connection.cancelPendingEnter(owner(connection, 'heater-7'))
   assert.equal(connection.current().typing.text, '40')
   receipt('4')
   assert.equal(calls[2].request.action.command, 'update_draft')
@@ -473,7 +483,7 @@ test('starting IME composition revokes queued Enter but keeps the latest real dr
   receipt('40')
   assert.equal(calls.length, 3)
   assert.equal(connection.current().pending, false)
-  connection.edit('heaterDuty', '40', true)
+  connection.edit(owner(connection, 'heater-7'), '40', true)
   assert.deepEqual(calls[3].request.action, {
     command: 'apply_draft', payload: { intent: 'dutyEnter', submissionId: 'apply-3' },
   })
@@ -778,7 +788,6 @@ function feedFrame(sequence, requestId, options = {}) {
   const reply = librarySnapshot(sequence, requestId, true)
   const view = reply.data.value
   view.controls.canEdit = true
-  view.graph = { components: [{ id: 'b' }, { id: 'a' }] }
   const cell = (text, unit) => ({ text, unit, units: [unit], applied: text, dirty: false, error: null })
   const feed = {
     unitId: 'u-feed', streamId: 's-feed', total: 1, normalized: true, canRevertPaste: false,
@@ -786,7 +795,12 @@ function feedFrame(sequence, requestId, options = {}) {
     fractions: ['a', 'b'].map(componentId => ({ ...cell('50', 'mol%'), componentId })),
     ...options,
   }
-  view.drafts = [{ field: 'feedTemperature', draftId: 'd' + sequence, canEdit: true, feed }]
+  const { unitId, streamId } = feed
+  view.graph = {
+    documentId: 'doc', revision: 1, components: [{ id: 'b' }, { id: 'a' }], streams: [{ id: streamId }],
+    units: [{ id: unitId, kind: 'feed', ports: [{ kind: 'material', direction: 'outlet', streamId }] }],
+  }
+  view.drafts = [{ unitId, field: 'feedTemperature', draftId: 'd' + sequence, canEdit: true, feed }]
   return reply
 }
 
@@ -799,17 +813,19 @@ test('rapid cross-field edits, Esc and unit switches use fresh reviews and never
   const pressure = { kind: 'pressure' }
   const a = { kind: 'fraction', componentId: 'a' }
   const b = { kind: 'fraction', componentId: 'b' }
-  c.editFeed(pressure, '4.8')
-  c.editFeed(a, '2')
-  c.editFeed(a, '23')
-  c.editFeed(b, '77')
-  c.restoreFeed(pressure)
-  c.switchFeed(a, 'mol/mol')
+  c.editFeed(owner(c, 'u-feed'), pressure, '4.8')
+  c.editFeed(owner(c, 'u-feed'), a, '2')
+  c.editFeed(owner(c, 'u-feed'), a, '23')
+  c.editFeed(owner(c, 'u-feed'), b, '77')
+  c.restoreFeed(owner(c, 'u-feed'), pressure)
+  c.switchFeed(owner(c, 'u-feed'), a, 'mol/mol')
   c.send({ command: 'apply_draft', payload: { submissionId: 'previous', intent: 'apply' } })
   assert.equal(calls.length, 2)
-  host.onmessage(feedFrame(2, null))
-  assert.equal(c.pendingFeedText(c.current(), b), '77')
-  assert.equal(c.pendingFeedText(c.current(), a), undefined)
+  const update = feedFrame(2, null)
+  update.data.value.drafts[0].draftId = 'd1'
+  host.onmessage(update)
+  assert.equal(c.pendingFeedText(c.current(), owner(c, 'u-feed'), b), '77')
+  assert.equal(c.pendingFeedText(c.current(), owner(c, 'u-feed'), a), undefined)
   assert.equal(calls.length, 2)
   for (const [i, [target, edit]] of [
     [pressure, { kind: 'replace', text: '4.8' }], [a, { kind: 'replace', text: '23' }],
@@ -833,8 +849,8 @@ test('a rejected review, a changed outlet or a new session never inherits pendin
     c.connect()
     const host = calls[0].replies
     host.onmessage(feedFrame(1, '1'))
-    c.editFeed({ kind: 'flow' }, '11')
-    c.editFeed({ kind: 'pressure' }, '4')
+    c.editFeed(owner(c, 'u-feed'), { kind: 'flow' }, '11')
+    c.editFeed(owner(c, 'u-feed'), { kind: 'pressure' }, '4')
     const reply = feedFrame(2, '2', scenario === 'moved' ? { streamId: 'other' } : {})
     if (scenario === 'new') reply.sessionId = 'other'
     if (scenario === 'rejected') reply.outcome = 'rejected'
@@ -851,8 +867,8 @@ test('a duplicate composition row invalidates the snapshot and prevents replay',
   c.connect()
   const host = calls[0].replies
   host.onmessage(feedFrame(1, '1'))
-  c.editFeed({ kind: 'temperature' }, '330.5')
-  c.editFeed({ kind: 'flow' }, '12')
+  c.editFeed(owner(c, 'u-feed'), { kind: 'temperature' }, '330.5')
+  c.editFeed(owner(c, 'u-feed'), { kind: 'flow' }, '12')
   const bad = feedFrame(2, '2')
   const rows = bad.data.value.drafts[0].feed.fractions
   rows[1].componentId = rows[0].componentId
@@ -872,7 +888,7 @@ test('paste uses one reviewed request, never joins the single-field queue or fol
   host.onmessage(feedFrame(1, '1'))
   const original = current()
   const edit = { kind: 'preview', anchor: 'a', componentIds: ['a', 'b'], sourceUnit: 'mol%', text: '40\t60' }
-  c.editFeed({ kind: 'flow' }, '12')
+  c.editFeed(owner(c, 'u-feed'), { kind: 'flow' }, '12')
   assert.equal(c.pasteFeed('d1', original.feed, edit), false)
   host.onmessage(feedFrame(2, '2'))
   assert.equal(calls.length, 2)
@@ -881,7 +897,7 @@ test('paste uses one reviewed request, never joins the single-field queue or fol
   assert.deepEqual(calls[2].request.action, {
     command: 'paste_feed', payload: { draftId: 'd2', unitId: 'u-feed', streamId: 's-feed', edit },
   })
-  c.editFeed({ kind: 'flow' }, '13')
+  c.editFeed(owner(c, 'u-feed'), { kind: 'flow' }, '13')
   assert.equal(c.current().typing, undefined)
   const cells = ['a', 'b'].map((componentId, i) => ({
     componentId, sourceRow: 1, sourceColumn: i + 1, text: ['40', '60'][i], error: null,
@@ -903,4 +919,162 @@ test('paste uses one reviewed request, never joins the single-field queue or fol
   assert.equal(c.pasteFeed('d4', current().feed, { kind: 'revert' }), true)
   host.onmessage(feedFrame(5, '5'))
   assert.equal(calls.length, 5)
+})
+
+function twoFeeds(sequence, requestId) {
+  const reply = feedFrame(sequence, requestId)
+  const second = feedFrame(sequence, requestId, { unitId: 'feed-2', streamId: 'inlet-2' }).data.value
+  const { drafts, graph } = reply.data.value
+  graph.units.push(...second.graph.units)
+  graph.streams.push(...second.graph.streams)
+  drafts.push({ ...second.drafts[0], draftId: 'second-' + sequence })
+  if (sequence % 2 === 0) drafts.reverse()
+  return reply
+}
+
+test('two feeds isolate identical cells, Esc, switches and paste across review reordering', async t => {
+  const { connection: c, calls } = await page(t, 'two-feeds')
+  window.__RF_PAGE__ = '1'
+  c.connect()
+  const host = calls[0].replies
+  host.onmessage(twoFeeds(1, '1'))
+  const first = owner(c, 'u-feed')
+  const second = owner(c, 'feed-2')
+  const a = { kind: 'fraction', componentId: 'a' }
+  const pressure = { kind: 'pressure' }
+  c.editFeed(second, a, '33')
+  c.editFeed(first, a, '76')
+  c.restoreFeed(first, a)
+  c.switchFeed(first, a, 'mol/mol')
+  c.restoreFeed(second, pressure)
+  c.switchFeed(second, pressure, 'Pa')
+  assert.equal(c.pendingFeedText(c.current(), first, a), undefined)
+  assert.equal(c.pendingFeedText(c.current(), second, a), '33')
+  assert.equal(c.pendingInput(c.current(), first), undefined)
+  assert.equal(calls.length, 2)
+  for (const [i, [target, edit]] of [
+    [a, { kind: 'replace', text: '33' }], [pressure, { kind: 'restore' }],
+    [pressure, { kind: 'switch', unit: 'Pa' }],
+  ].entries()) {
+    const request = calls[i + 1].request
+    assert.deepEqual(request.action, { command: 'edit_feed', payload: {
+      unitId: 'feed-2', draftId: 'second-' + (i + 1), target, edit,
+    } })
+    host.onmessage(twoFeeds(i + 2, request.requestId))
+  }
+  c.editFeed(second, a, 'stale')
+  assert.equal(calls.length, 4)
+  assert.equal(c.current().typing, undefined)
+  const current = owner(c, 'feed-2')
+  const edit = { kind: 'preview', anchor: 'a', componentIds: ['a', 'b'], sourceUnit: 'mol%', text: '25\t75' }
+  assert.equal(c.pasteFeed(owner(c, 'u-feed').draftId, current.feed, edit), false)
+  assert.equal(c.pasteFeed(current.draftId, current.feed, edit), true)
+  assert.deepEqual(calls[4].request.action.payload, {
+    draftId: 'second-4', unitId: 'feed-2', streamId: 'inlet-2', edit,
+  })
+  host.onmessage(twoFeeds(5, calls[4].request.requestId))
+})
+
+function twoHeaters(sequence, requestId, text = '40') {
+  const reply = snapshot(sequence, requestId)
+  const view = reply.data.value
+  view.controls = { canEdit: true }
+  const units = ['unit-A', 'unit-B'].map(id => ({
+    id, kind: 'heater', ports: [{ kind: 'material', direction: 'outlet', streamId: 'out-' + id }],
+  }))
+  view.graph = { documentId: 'doc', revision: 1, units, streams: units.map(unit => ({ id: 'out-' + unit.id })) }
+  view.drafts = units.map(({ id }, i) => ({
+    unitId: id, field: 'heaterDuty', unit: 'kW', text: i ? text : '40', canEdit: true,
+    canDutyEnter: true, draftId: id + '-' + sequence, submissionId: 'submit-' + id + '-' + sequence,
+  }))
+  if (sequence % 2 === 0) view.drafts.reverse()
+  return reply
+}
+
+test('two heater reviews isolate pending text, IME, Enter, units and outdated tokens', async t => {
+  const { connection: c, calls } = await page(t, 'two-heaters')
+  window.__RF_PAGE__ = '1'
+  c.connect()
+  const host = calls[0].replies
+  host.onmessage(twoHeaters(1, '1'))
+  const a = owner(c, 'unit-A')
+  const b = owner(c, 'unit-B')
+  c.edit(b, '4')
+  c.edit(b, '40', true)
+  c.edit(a, '41')
+  c.cancelPendingEnter(a)
+  assert.equal(c.pendingInput(c.current(), b).text, '40')
+  assert.equal(c.pendingInput(c.current(), a), undefined)
+  assert.equal(calls[1].request.action.payload.draftId, 'unit-B-1')
+  host.onmessage(twoHeaters(2, '2', '4'))
+  assert.deepEqual(calls[2].request.action.payload, { field: 'heaterDuty', draftId: 'unit-B-2', text: '40' })
+  host.onmessage(twoHeaters(3, '3'))
+  assert.deepEqual(calls[3].request.action, {
+    command: 'apply_draft', payload: { submissionId: 'submit-unit-B-3', intent: 'dutyEnter' },
+  })
+  host.onmessage(twoHeaters(4, '4'))
+  c.edit(b, 'stale')
+  c.send({ command: 'switch_unit', payload: { draftId: b.draftId, unit: 'W' } })
+  c.send({ command: 'discard_draft', payload: { draftId: a.draftId } })
+  c.send({ command: 'apply_draft', payload: { submissionId: b.submissionId, intent: 'apply' } })
+  assert.equal(calls.length, 4)
+  c.send({ command: 'switch_unit', payload: { draftId: owner(c, 'unit-B').draftId, unit: 'W' } })
+  assert.deepEqual(calls[4].request.action.payload, { draftId: 'unit-B-4', unit: 'W' })
+  host.onmessage(twoHeaters(5, '5'))
+})
+
+test('a later receipt cannot revive a queue after its owner, outlet or project was invalidated', async t => {
+  for (const scenario of ['owner', 'locked', 'review', 'outlet', 'document', 'revision', 'session']) {
+    const { connection: c, calls } = await page(t, 'invalid-' + scenario)
+    window.__RF_PAGE__ = '1'
+    c.connect()
+    const host = calls[0].replies
+    host.onmessage(twoHeaters(1, '1'))
+    const b = owner(c, 'unit-B')
+    c.edit(b, '4')
+    c.edit(b, '40', true)
+    const reply = twoHeaters(2, null)
+    const { graph, drafts } = reply.data.value
+    if (scenario !== 'review') drafts.find(d => d.unitId === b.unitId).draftId = b.draftId
+    if (scenario === 'owner') drafts.splice(drafts.findIndex(d => d.unitId === b.unitId), 1)
+    if (scenario === 'locked') drafts.find(d => d.unitId === b.unitId).canEdit = false
+    if (scenario === 'outlet') {
+      graph.units.find(u => u.id === b.unitId).ports[0].streamId = 'changed'
+      graph.streams.push({ id: 'changed' })
+    }
+    if (scenario === 'document') graph.documentId = 'other'
+    if (scenario === 'revision') graph.revision++
+    if (scenario === 'session') reply.sessionId = 'new'
+    host.onmessage(reply)
+    assert.equal(c.current().typing, undefined, scenario)
+    host.onmessage(scenario === 'session' ? stale(calls[1].request) : twoHeaters(3, '2', '4'))
+    assert.equal(c.current().pending, false, scenario)
+    assert.equal(calls.length, 2, scenario)
+  }
+})
+
+test('a disconnected view never advances the queue or supplies input to its replacement page', async t => {
+  const { connection: c, calls } = await page(t, 'disconnected-editor')
+  window.__RF_PAGE__ = '1'
+  c.connect()
+  const host = calls[0].replies
+  host.onmessage(twoFeeds(1, '1'))
+  const draft = owner(c, 'feed-2')
+  const failure = Promise.withResolvers()
+  window.__TAURI_INTERNALS__.invoke = () => failure.promise
+  c.editFeed(draft, { kind: 'pressure' }, '3')
+  c.editFeed(draft, { kind: 'flow' }, '2')
+  failure.reject(Error('transport'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(c.current().disconnected, true)
+  assert.equal(c.current().typing, undefined)
+  const next = await page(t, 'reconnected-editor')
+  window.__RF_PAGE__ = '2'
+  next.connection.connect()
+  next.calls[0].replies.onmessage({ ...twoFeeds(1, '1'), viewId: 'new-view' })
+  host.onmessage(twoFeeds(2, '2'))
+  next.connection.editFeed(draft, { kind: 'pressure' }, '3')
+  assert.equal(c.current().frame, null)
+  assert.equal(next.calls.length, 1)
+  assert.equal(next.connection.current().typing, undefined)
 })

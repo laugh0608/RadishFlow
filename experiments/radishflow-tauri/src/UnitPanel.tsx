@@ -1,7 +1,7 @@
-import type { current } from './connection'
-import type { FieldKey, GraphView, Snapshot, StreamView, UnitView } from './protocol'
+import { type current, reviewedOutlet, send } from './connection'
+import type { GraphView, Snapshot, StreamView, UnitView } from './protocol'
 import { Icon } from './Icon'
-import type { ObjectRef } from './diagramObjects'
+import { sampleConnections, type ObjectRef } from './diagramObjects'
 import { connections, watchedProducts } from './cardModel'
 import { feedSource } from './materialPorts'
 import { reading, type Action } from './streamNavigation'
@@ -14,7 +14,6 @@ type Props = {
   snapshot: Snapshot
   status: ReturnType<typeof current>
   unit: UnitView
-  selected: FieldKey | null
   tab: number
   activate: (index: number) => void
   go: (action: Action) => void
@@ -42,7 +41,7 @@ function Products({ unit, graph, snapshot, go, locate }: Readings) {
       <i />{s?.tag} <small>{index ? '液相' : '气相'}</small><span className="grow" />
       <b>{!s ? '连接已变' : valueText(flow(s), 4)}</b><Icon name="flow" />
     </button>)}
-    <small>关注结果 · {graph.units.find(u => u.id === 'u-flash')?.tag}
+    <small>关注结果 · {sampleConnections(graph)?.flash.tag}
       {share != null ? '　气相占比 ' + valueText(share, 2) + '%' :
         gas === 0 && liquid === 0 ? '　总流量为零，暂无占比' : '　暂无完整出口读数'}</small>
   </div>
@@ -51,8 +50,8 @@ function Products({ unit, graph, snapshot, go, locate }: Readings) {
 function Summary(props: Readings) {
   const { snapshot, unit, graph, locate } = props
   const links = connections(graph, unit)
-  const heater = unit.id === 'u-heater'
-  const feed = links.find(c => c.port.direction === 'outlet')?.stream.feed
+  const heater = unit.kind === 'heater'
+  const feed = unit.kind === 'feed' && links.find(c => c.port.direction === 'outlet')?.stream.feed
   if (!snapshot.result) return <div className="no-readings">
     <b>暂无当前结果</b>
     <small>{snapshot.controls.mode === 'paused' ? '自动计算已暂停。' :
@@ -114,15 +113,16 @@ function Results(props: Readings) {
 }
 
 export function UnitPanel(props: Props) {
-  const { graph, snapshot, status, unit, selected, tab, go, locate } = props
-  const draft = selected && snapshot.drafts.find(d => d.field === selected)
+  const { graph, snapshot, status, unit, tab, go, locate } = props
+  const draft = snapshot.drafts.find(d => d.unitId === unit.id)
   if (tab === 0 && draft?.feed && feedSource(snapshot, draft.feed.streamId)?.id === unit.id) {
     const feed = draft.feed
     const stream = graph.streams.find(s => s.id === feed.streamId)
-    if (stream) return <FeedSpecification key={feed.streamId} feed={feed} stream={stream}
+    if (stream) return <FeedSpecification key={JSON.stringify([unit.id, feed.streamId])} feed={feed} stream={stream}
       draft={draft} snapshot={snapshot} status={status} activate={props.activate} />
   }
-  if (tab === 0 && draft && !draft.feed) return <Specification key={draft.field} snapshot={snapshot} status={status}
+  if (tab === 0 && draft?.canEdit && !draft.feed) return <Specification
+    key={JSON.stringify([unit.id, reviewedOutlet(graph, unit.id)])} snapshot={snapshot} status={status}
     draft={draft} activate={props.activate}>
     <Summary {...props} />
   </Specification>
@@ -130,17 +130,24 @@ export function UnitPanel(props: Props) {
     <div className="card-scroll" tabIndex={0}>
       {tab === 0 ? <>
         <h3>已应用规格 <span>只读</span></h3>
+        {draft?.diagnostic && <p role="status">{draft.diagnostic.message} · {draft.diagnostic.code}</p>}
+        {draft?.dirty && draft.draftId && <button id="discard-draft"
+          disabled={!!status.pending || !snapshot.controls.canEdit || !!snapshot.close || !!snapshot.library?.delivery}
+          onClick={() => send({ command: 'discard_draft', payload: { draftId: draft.draftId } })}>放弃草稿</button>}
         <dl><dt>设备名称</dt><dd>{unit.name}</dd>
-          <dt>出口压力 (Pa)</dt><dd>{valueText(unit.outletPressurePa, 0)}</dd>
+          {unit.outletPressurePa != null && <><dt>出口压力 (Pa)</dt><dd>{valueText(unit.outletPressurePa, 0)}</dd></>}
+          {unit.outletTemperatureK != null && <><dt>出口温度 (K)</dt><dd>{valueText(unit.outletTemperatureK, 2)}</dd></>}
           <dt>物性方法</dt><dd>{snapshot.package.bound ? 'PR76' : '物性包待确认'}</dd></dl>
       </> : tab === 1 ? <Results {...props} /> : <div className="connections">
         <h3>物料端口 <span>{unit.tag}</span></h3>
-        {connections(graph, unit).map(({ port, stream }) =>
-          <button key={port.name} onClick={() => reading(snapshot, stream.id)
-            ? go({ type: 'details', id: stream.id }) : locate({ kind: 'stream', id: stream.id })}>
+        {unit.ports.filter(p => p.kind === 'material').map(port => {
+          const stream = graph.streams.find(s => s.id === port.streamId)
+          return <button key={port.name} disabled={!stream} onClick={() => stream && (reading(snapshot, stream.id)
+            ? go({ type: 'details', id: stream.id }) : locate({ kind: 'stream', id: stream.id }))}>
             {port.direction === 'outlet' ? '出口' : '入口'} <small>{port.name}</small>
-            <span className="grow" />{stream.tag}<Icon name="flow" />
-          </button>)}
+            <span className="grow" />{stream?.tag ?? '未连接'}<Icon name="flow" />
+          </button>
+        })}
       </div>}
     </div>
     <footer className="card-actions">

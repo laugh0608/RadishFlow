@@ -90,6 +90,13 @@ struct Candidate {
 }
 
 impl Project {
+    // Only template persistence exists until the local authoring format lands.
+    fn require_sample_save(&self) -> Result<(), Diagnostic> {
+        VersionInputs::from_graph(&projection::graph(&self.app.workspace))
+            .map(|_| ())
+            .ok_or_else(stale)
+    }
+
     fn changed(&mut self) {
         self.save_id = token();
         self.history_id = token();
@@ -441,12 +448,14 @@ impl Workbench {
                 {
                     return Err(busy());
                 }
+                p.require_sample_save()?;
                 self.start_version(action, request)?;
             }
             SaveCopy { save_id } => {
                 if p.save_id != save_id {
                     return Err(stale());
                 }
+                p.require_sample_save()?;
                 self.start_save(Some(request))?;
             }
             AttachWorkbench

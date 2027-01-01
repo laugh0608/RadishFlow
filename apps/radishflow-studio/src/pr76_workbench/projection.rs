@@ -13,6 +13,7 @@ use rf_ui::{WorkspaceState, flow_plan::FlowPlanConfiguration};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+mod sample;
 #[cfg(test)]
 mod tests;
 
@@ -120,14 +121,15 @@ pub(super) fn graph(w: &WorkspaceState) -> GraphView {
         .units
         .values()
         .map(|unit| {
-            if unit.kind == "feed" {
-                for id in unit.material_outlets().filter_map(|p| p.stream_id.as_ref()) {
-                    feeds.insert(id, &unit.parameters);
-                }
+            let source = (unit.kind == "feed" && unit.material_outlets().count() == 1)
+                .then_some(&unit.parameters);
+            for id in unit.material_outlets().filter_map(|p| p.stream_id.as_ref()) {
+                // A second producer makes the source ambiguous in any iteration order.
+                feeds.entry(id).and_modify(|v| *v = None).or_insert(source);
             }
             UnitView {
                 id: unit.id.to_string(),
-                tag: tag(document_id, unit.id.as_str()),
+                tag: unit.id.to_string(),
                 name: unit.name.clone(),
                 kind: unit.kind.clone(),
                 ports: unit
@@ -146,14 +148,14 @@ pub(super) fn graph(w: &WorkspaceState) -> GraphView {
             }
         })
         .collect();
-    let mut streams: Vec<_> = flow
+    let streams = flow
         .streams
         .values()
         .map(|s| StreamView {
             id: s.id.to_string(),
-            tag: tag(document_id, s.id.as_str()),
+            tag: s.id.to_string(),
             name: s.name.clone(),
-            feed: feeds.get(&s.id).map(|params| {
+            feed: feeds.get(&s.id).copied().flatten().map(|params| {
                 let value = |field| effective_feed_input(params, s, field).value;
                 FeedView {
                     temperature_k: value(FeedInputField::Temperature),
@@ -164,15 +166,24 @@ pub(super) fn graph(w: &WorkspaceState) -> GraphView {
             }),
         })
         .collect();
-    streams.sort_by(|a, b| a.tag.cmp(&b.tag));
-    GraphView {
+    let mut view = GraphView {
         document_id: document_id.to_owned(),
         revision: w.document.revision,
         property_package_id: flow.property_package_id().map(str::to_owned),
         components,
         units,
         streams,
+    };
+    if view.is_sample() {
+        for u in &mut view.units {
+            u.tag = tag(document_id, &u.id);
+        }
+        for s in &mut view.streams {
+            s.tag = tag(document_id, &s.id);
+        }
     }
+    view.streams.sort_by(|a, b| a.tag.cmp(&b.tag));
+    view
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

@@ -1,5 +1,5 @@
-//! Two controls on the fixed sample. Tokens retain the original Rust review
-//! across snapshots, including the exact text and checkpoint for Apply.
+//! Each review belongs to one flowsheet unit. A field selects the editor,
+//! never its owner. Tokens retain the exact text and checkpoint for Apply.
 use super::{Diagnostic, FeedDraftView, FeedEdit, FeedTarget, feed, token};
 use crate::{
     flow_actions::FlowEditAccess,
@@ -12,9 +12,11 @@ use crate::{
 use rf_types::{UnitId, units::MeasurementUnit};
 use rf_ui::AppState;
 use serde::{Deserialize, Serialize};
-use std::time::SystemTime;
+use std::{collections::BTreeMap, time::SystemTime};
 
 mod composition;
+#[cfg(all(test, unix))]
+mod tests;
 pub use composition::{PasteEdit, PastePreview};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -22,15 +24,6 @@ pub use composition::{PasteEdit, PastePreview};
 pub enum FieldKey {
     HeaterDuty,
     FeedTemperature,
-}
-
-impl FieldKey {
-    fn owner(self) -> UnitId {
-        match self {
-            Self::HeaterDuty => "u-heater".into(),
-            Self::FeedTemperature => "u-feed".into(),
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -50,6 +43,7 @@ pub enum PowerUnit {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DraftView {
+    pub unit_id: String,
     pub field: FieldKey,
     pub draft_id: String,
     pub submission_id: Option<String>,
@@ -67,6 +61,7 @@ struct Reviewed {
     id: DraftId,
     view: DraftView,
     submission: Option<Submission>,
+    revert: Option<composition::Revert>,
 }
 
 fn stale() -> Diagnostic {
@@ -76,8 +71,40 @@ fn stale() -> Diagnostic {
     )
 }
 
+impl DraftView {
+    fn unavailable(owner: &UnitId, field: FieldKey, mut error: Diagnostic) -> Self {
+        if error.unit_ids.is_empty() {
+            error.unit_ids.push(owner.to_string());
+        }
+        Self {
+            unit_id: owner.to_string(),
+            field,
+            draft_id: String::new(),
+            submission_id: None,
+            text: String::new(),
+            unit: String::new(),
+            dirty: false,
+            can_edit: false,
+            can_duty_enter: false,
+            feed: None,
+            diagnostic: Some(error),
+        }
+    }
+}
+
 impl Reviewed {
+    fn reusable(&self, draft: &Draft, complete_feed: bool, flow: &rf_model::Flowsheet) -> bool {
+        if self.id != draft.id() {
+            return false;
+        }
+        match &self.view.feed {
+            Some(feed) => complete_feed && feed.matches_components(flow.components.keys()),
+            None => !complete_feed || draft.stale(),
+        }
+    }
+
     fn capture(
+        owner: &UnitId,
         field: FieldKey,
         draft: &Draft,
         feed: Option<Box<FeedDraftView>>,
@@ -92,6 +119,12 @@ impl Reviewed {
                     ..
                 },
             ) => duty,
+            (FieldKey::HeaterDuty, Fields::Heater { .. }) => {
+                return Err(Diagnostic::new(
+                    "studio.pr76.heater_mode",
+                    "此加热器未采用热负荷规格，暂不可编辑。",
+                ));
+            }
             (FieldKey::FeedTemperature, Fields::Feed { .. }) => &form.temperature,
             _ => return Err(stale()),
         };
@@ -102,7 +135,7 @@ impl Reviewed {
         } else {
             Intent::Apply
         };
-        let (submission, diagnostic) = if dirty || draft.stale() {
+        let (submission, diagnostic) = if dirty {
             match draft.prepare(intent) {
                 Ok(request) => (Some(request), None),
                 Err(error) => (None, Some(Diagnostic::input(error))),
@@ -113,26 +146,59 @@ impl Reviewed {
         Ok(Self {
             id: draft.id(),
             view: DraftView {
+                unit_id: owner.to_string(),
                 field,
                 draft_id: token(),
                 submission_id: submission.as_ref().map(|_| token()),
                 text: input.text().to_owned(),
                 unit: input.input_unit().definition().symbol.into(),
                 dirty,
-                can_edit: !draft.stale(),
+                can_edit: true,
                 can_duty_enter: enter && submission.is_some(),
                 feed,
                 diagnostic,
             },
             submission,
+            revert: None,
+        })
+    }
+
+    fn review(
+        app: &AppState,
+        owner: &UnitId,
+        field: FieldKey,
+        draft: &mut Draft,
+        complete_feed: bool,
+    ) -> Self {
+        let review = if draft.stale() {
+            Err(stale())
+        } else {
+            complete_feed
+                .then(|| FeedDraftView::capture(app, owner, draft))
+                .transpose()
+                .and_then(|feed| Self::capture(owner, field, draft, feed))
+        };
+        review.unwrap_or_else(|error| {
+            // An invalidated draft may still be discarded. Never publish its
+            // former outlet or component IDs as part of the current graph.
+            let mut view = DraftView::unavailable(owner, field, error);
+            view.dirty = draft.form().dirty();
+            if view.dirty {
+                view.draft_id = token();
+            }
+            Self {
+                id: draft.id(),
+                view,
+                submission: None,
+                revert: None,
+            }
         })
     }
 }
 
 #[derive(Default)]
 pub(super) struct Editing {
-    controls: [Option<Reviewed>; 2],
-    revert: Option<composition::Revert>,
+    controls: BTreeMap<UnitId, Reviewed>,
 }
 
 impl Editing {
@@ -143,80 +209,70 @@ impl Editing {
         binding: Option<&Binding>,
         managed: bool,
     ) -> Vec<DraftView> {
-        let drafts = [FieldKey::HeaterDuty, FieldKey::FeedTemperature]
-            .into_iter()
-            .zip(&mut self.controls)
-            .map(|(field, slot)| {
-                let review = session
-                    .drafts
-                    .review(&app.workspace, &field.owner(), None, binding)
-                    .map_err(Diagnostic::input)
-                    .and_then(|draft| {
-                        if let Some(cached) = slot.take().filter(|old| old.id == draft.id()) {
-                            return Ok(cached);
-                        }
-                        let mut feed = (managed && field == FieldKey::FeedTemperature)
-                            .then(|| FeedDraftView::capture(app, &field.owner(), draft))
-                            .transpose()?;
-                        if let Some(feed) = &mut feed {
-                            feed.can_revert_paste =
-                                self.revert.as_ref().is_some_and(|r| r.id == draft.id());
-                        }
-                        Reviewed::capture(field, draft, feed)
-                    });
-                match review {
-                    Ok(control) => slot.insert(control).view.clone(),
-                    Err(error) => {
-                        *slot = None;
-                        DraftView {
-                            field,
-                            draft_id: String::new(),
-                            submission_id: None,
-                            text: String::new(),
-                            unit: String::new(),
-                            dirty: false,
-                            can_edit: false,
-                            can_duty_enter: false,
-                            feed: None,
-                            diagnostic: Some(error),
-                        }
-                    }
+        let mut previous = std::mem::take(&mut self.controls);
+        let mut drafts = Vec::new();
+        let flow = &app.workspace.document.flowsheet;
+        for (owner, node) in &flow.units {
+            let field = match node.kind.as_str() {
+                "heater" => FieldKey::HeaterDuty,
+                "feed" => FieldKey::FeedTemperature,
+                _ => continue,
+            };
+            let complete_feed = managed && field == FieldKey::FeedTemperature;
+            let old = previous.remove(owner).filter(|old| old.view.field == field);
+            let undo_current = old
+                .as_ref()
+                .and_then(|c| c.revert.as_ref())
+                .is_some_and(|r| session.drafts.reviewed_mut(owner, r.id).is_ok());
+            let draft = match session.drafts.review(&app.workspace, owner, None, binding) {
+                Ok(draft) => draft,
+                Err(error) => {
+                    drafts.push(DraftView::unavailable(
+                        owner,
+                        field,
+                        Diagnostic::input(error),
+                    ));
+                    continue;
                 }
-            })
-            .collect();
-        if !self
-            .controls
-            .iter()
-            .flatten()
-            .any(|c| c.view.feed.as_ref().is_some_and(|f| f.can_revert_paste))
-        {
-            self.revert = None;
+            };
+            let control = match old {
+                Some(cached) if cached.reusable(draft, complete_feed, flow) => cached,
+                old => {
+                    let mut next = Reviewed::review(app, owner, field, draft, complete_feed);
+                    if undo_current && let Some(old) = old {
+                        next.inherit_revert(old);
+                    }
+                    next
+                }
+            };
+            drafts.push(control.view.clone());
+            self.controls.insert(owner.clone(), control);
         }
         drafts
     }
 
-    fn control(&self, draft_id: &str) -> Result<&Reviewed, Diagnostic> {
+    fn control(&mut self, draft_id: &str) -> Result<(&UnitId, &mut Reviewed), Diagnostic> {
         self.controls
-            .iter()
-            .flatten()
-            .find(|r| r.view.draft_id == draft_id)
+            .iter_mut()
+            .find(|(_, r)| !draft_id.is_empty() && r.view.draft_id == draft_id)
             .ok_or_else(stale)
     }
 
     fn editable<'a>(
-        &self,
+        &mut self,
         session: &'a mut EditSession,
         field: FieldKey,
         draft_id: &str,
-    ) -> Result<&'a mut Draft, Diagnostic> {
-        let control = self.control(draft_id)?;
+    ) -> Result<(&mut Reviewed, &'a mut Draft), Diagnostic> {
+        let (owner, control) = self.control(draft_id)?;
         if control.view.field != field || !control.view.can_edit {
             return Err(stale());
         }
-        session
+        let draft = session
             .drafts
-            .reviewed_mut(&field.owner(), control.id)
-            .map_err(Diagnostic::input)
+            .reviewed_mut(owner, control.id)
+            .map_err(Diagnostic::input)?;
+        Ok((control, draft))
     }
 
     pub(super) fn update(
@@ -226,8 +282,7 @@ impl Editing {
         draft_id: &str,
         text: &str,
     ) -> Result<(), Diagnostic> {
-        let draft = self.editable(session, field, draft_id)?;
-        let old = draft.id();
+        let (control, draft) = self.editable(session, field, draft_id)?;
         draft.edit(|form| {
             let input = match (field, &mut form.fields) {
                 (
@@ -247,7 +302,7 @@ impl Editing {
             }
             Ok(())
         })?;
-        self.preserve_composition(old, draft.id());
+        control.preserve_composition(draft.id());
         Ok(())
     }
 
@@ -259,20 +314,19 @@ impl Editing {
         target: FeedTarget,
         edit: FeedEdit,
     ) -> Result<(), Diagnostic> {
-        let view = &self.control(draft_id)?.view;
-        if view
+        let (control, draft) = self.editable(session, FieldKey::FeedTemperature, draft_id)?;
+        if control
+            .view
             .feed
             .as_ref()
             .is_none_or(|feed| feed.unit_id != unit_id)
         {
             return Err(stale());
         }
-        let draft = self.editable(session, FieldKey::FeedTemperature, draft_id)?;
-        let old = draft.id();
         let state_edit = !matches!(target, FeedTarget::Fraction { .. });
         draft.edit(|form| feed::edit(form, target, edit))?;
         if state_edit {
-            self.preserve_composition(old, draft.id());
+            control.preserve_composition(draft.id());
         }
         Ok(())
     }
@@ -283,22 +337,22 @@ impl Editing {
         draft_id: &str,
         unit: PowerUnit,
     ) -> Result<(), Diagnostic> {
-        self.editable(session, FieldKey::HeaterDuty, draft_id)?
-            .edit(|form| {
-                let Fields::Heater {
-                    duty,
-                    mode: Mode::Duty,
-                    ..
-                } = &mut form.fields
-                else {
-                    return Err(stale());
-                };
-                duty.select(match unit {
-                    PowerUnit::W => MeasurementUnit::Watt,
-                    PowerUnit::Kw => MeasurementUnit::Kilowatt,
-                })
-                .map_err(|e| Diagnostic::new("studio.pr76.unit_switch", e.to_string()))
+        let (_, draft) = self.editable(session, FieldKey::HeaterDuty, draft_id)?;
+        draft.edit(|form| {
+            let Fields::Heater {
+                duty,
+                mode: Mode::Duty,
+                ..
+            } = &mut form.fields
+            else {
+                return Err(stale());
+            };
+            duty.select(match unit {
+                PowerUnit::W => MeasurementUnit::Watt,
+                PowerUnit::Kw => MeasurementUnit::Kilowatt,
             })
+            .map_err(|e| Diagnostic::new("studio.pr76.unit_switch", e.to_string()))
+        })
     }
 
     pub(super) fn discard(
@@ -306,13 +360,12 @@ impl Editing {
         session: &mut EditSession,
         draft_id: &str,
     ) -> Result<(), Diagnostic> {
-        let control = self.control(draft_id)?;
-        let unit = control.view.field.owner();
+        let (unit, control) = self.control(draft_id)?;
         session
             .drafts
-            .reviewed_mut(&unit, control.id)
+            .reviewed_mut(unit, control.id)
             .map_err(Diagnostic::input)?;
-        session.drafts.discard(&unit);
+        session.drafts.discard(unit);
         Ok(())
     }
 
@@ -326,8 +379,7 @@ impl Editing {
     ) -> Result<bool, Diagnostic> {
         let control = self
             .controls
-            .iter()
-            .flatten()
+            .values()
             .find(|r| r.view.submission_id.as_deref() == Some(submission_id))
             .ok_or_else(stale)?;
         if intent == ApplyIntent::DutyEnter && !control.view.can_duty_enter {

@@ -1,4 +1,4 @@
-import { sampleDrawing } from './diagramObjects.ts'
+import { sampleConnections } from './diagramObjects.ts'
 import type { GraphView, UnitView } from './protocol'
 
 export const deviceTabs = ['规格', '结果', '连接']
@@ -23,9 +23,8 @@ export function connections(graph: GraphView, unit: UnitView) {
 // The sample's watched outlets are downstream of the heater. They are not
 // equipment outputs. Resolve both intervening connections before reading either.
 export function watchedProducts(graph: GraphView, unit: UnitView) {
-  const d = sampleDrawing(graph)
-  if (!d || unit.id !== d.heater.id || d.heater.kind !== 'heater' || d.valve.kind !== 'valve' ||
-      d.flash.kind !== 'flash_drum' || graph.documentId !== 'doc-pr76-acyclic' ||
+  const d = sampleConnections(graph)
+  if (!d || unit.id !== d.heater.id ||
       graph.components.length !== 4 || !['comp-a', 'comp-b', 'comp-c', 'comp-d'].every(id =>
         graph.components.some(c => c.id === id)) ||
       (graph.propertyPackageId != null && graph.propertyPackageId !== 'synthetic-quaternary-v17')) return

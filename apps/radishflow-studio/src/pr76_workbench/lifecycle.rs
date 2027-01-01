@@ -96,6 +96,12 @@ impl Workbench {
                 "Apply or discard pending drafts before saving and closing",
             ));
         }
+        if choice == CloseChoice::Save {
+            self.project
+                .as_ref()
+                .ok_or_else(stale)?
+                .require_sample_save()?;
+        }
         let close = self.close.as_mut().expect("validated");
         close.choice = Some(choice);
         if choice == CloseChoice::Save

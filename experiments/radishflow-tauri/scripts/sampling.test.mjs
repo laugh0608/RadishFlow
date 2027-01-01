@@ -33,8 +33,9 @@ function snapshot(sequence, requestId, { phase = 'idle', runId = null, text = '4
   return {
     protocolVersion: 1, sessionId: '12', viewId: '13', sequence, requestId, outcome: 'accepted',
     data: { kind: 'snapshot', value: {
-      graph: { documentId: 'test-document' }, controls: { phase, runId, canEdit: true, historyId: '22' },
-      drafts: [{ field: 'heaterDuty', draftId: String(sequence), text, canEdit: true,
+      graph: { documentId: 'test-document', revision: 1, units: [{ id: 'heater-1', kind: 'heater', ports: [] }] },
+      controls: { phase, runId, canEdit: true, historyId: '22' },
+      drafts: [{ unitId: 'heater-1', field: 'heaterDuty', draftId: String(sequence), text, canEdit: true,
         canDutyEnter: true, submissionId: String(100 + sequence) }],
       package: {}, issue: null, close: null, result: resultId && {
         resultId, readings: { streams: [
@@ -58,7 +59,7 @@ test('tracing leaves commands unchanged and separates ordered Channel deliveries
   async function run(enabled) {
     const { app, calls, emit, read } = await page(t, 'apply-' + enabled, enabled)
     emit(snapshot(1, '1', { resultId: '31' }))
-    app.edit('heaterDuty', '40000', true)
+    app.edit(app.current().frame.snapshot.drafts[0], '40000', true)
     assert.equal(app.current().frame.snapshot.result.resultId, '31')
     emit(snapshot(2, '2', { phase: 'solving', runId: '32' }))
     app.observeCommit(app.current().frame, diagram('—', '—'))
@@ -111,6 +112,7 @@ test('import samples distinguish read-only checks from import and exclude names,
   function home(delivery) {
     const reply = snapshot(calls.length, String(calls.length))
     reply.data.value.graph = null
+    reply.data.value.drafts = []
     reply.data.value.library = { loaded: true, entries: [], active: null, recovery: null, delivery }
     emit(reply)
   }
@@ -137,8 +139,8 @@ test('queued Enter keeps the original input until apply, with UTF-8 sizing and n
   const { app, calls, read, emit } = await page(t, 'queued')
   const text = '保密·热负荷🔥'
   emit(snapshot(1, '1', { text: '35000' }))
-  app.edit('heaterDuty', text)
-  app.edit('heaterDuty', '40000', true)
+  app.edit(app.current().frame.snapshot.drafts[0], text)
+  app.edit(app.current().frame.snapshot.drafts[0], '40000', true)
   emit(snapshot(2, '2', { text }))
   emit(snapshot(3, '3'))
   assert.equal(calls[3].args.request.action.payload.submissionId, '103')
@@ -158,11 +160,11 @@ test('queued Enter keeps the original input until apply, with UTF-8 sizing and n
 test('IME and a later edit supersede queued Enter without extra submissions', async t => {
   const { app, emit, read, calls } = await page(t, 'ime')
   emit(snapshot(1, '1', { text: '35' }))
-  app.edit('heaterDuty', '4')
-  app.edit('heaterDuty', '40', true)
-  app.cancelPendingEnter('heaterDuty')
-  app.edit('heaterDuty', '40', true)
-  app.edit('heaterDuty', '41')
+  app.edit(app.current().frame.snapshot.drafts[0], '4')
+  app.edit(app.current().frame.snapshot.drafts[0], '40', true)
+  app.cancelPendingEnter(app.current().frame.snapshot.drafts[0])
+  app.edit(app.current().frame.snapshot.drafts[0], '40', true)
+  app.edit(app.current().frame.snapshot.drafts[0], '41')
   emit(snapshot(2, '2', { text: '4' }))
   emit(snapshot(3, '3', { text: '41' }))
   await settle()

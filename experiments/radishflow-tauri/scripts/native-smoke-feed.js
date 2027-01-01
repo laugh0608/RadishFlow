@@ -25,8 +25,11 @@
   const result = () => idle()?.dataset.result
   const updated = previous => wait('fresh result', () => result() && previous !== result() && result())
   const feed = async () => {
-    key(await wait('[data-field=feedTemperature]'), 'Enter')
+    const owner = await wait('[data-field=feedTemperature]')
+    assert(owner.dataset.pfdUnit === 'u-feed', 'feed identity')
+    key(owner, 'Enter')
     await wait('.feed-spec')
+    assert(owner.getAttribute('aria-pressed') === 'true', 'wrong active feed')
   }
   const a = '[data-component-id=comp-a] input'
   const b = '[data-component-id=comp-b] input'
@@ -136,9 +139,15 @@
   await wait('#apply:enabled')
   check(331, 4.8, 11, 23, 17)
   assert(result() === first && find('#feed-total').textContent.includes('100 mol%'), 'draft replaced readings')
+  key(await wait('[data-pfd-unit=u-heater]'), 'Enter')
+  await wait('.unit-switch')
+  const scale = { W: 1, kW: 1000 }[find('.unit-switch [aria-pressed=true]').textContent]
+  assert(find('[data-field=heaterDuty][aria-pressed=true]') && Number(find('#spec-value').value) * scale === 35000 &&
+    !find('#apply:enabled'), 'heater inherited feed draft')
   key(await wait('[data-pfd-stream=s-feed]'), 'Enter')
   await click('#edit-feed-source')
   await wait('#apply:enabled')
+  assert(find('[data-pfd-unit=u-feed][aria-pressed=true]'), 'outlet selected another owner')
   check(331, 4.8, 11, 23, 17)
   await click('#apply')
   const second = await updated(first)

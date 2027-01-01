@@ -1,4 +1,5 @@
 // Wire format of Studio's pr76_workbench. IDs are opaque strings even when numeric.
+import { connectionsByStream, feedOutletOwner } from './materialPorts.ts'
 import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
 export type { PastePreview } from './feedPaste.ts'
 export const PROTOCOL_VERSION = 1
@@ -136,6 +137,7 @@ export type FeedDraftView = {
 }
 
 export type DraftView = {
+  unitId: string
   feed?: FeedDraftView
   field: FieldKey
   draftId: string
@@ -438,6 +440,34 @@ function validFeed(draft: DraftView, graph: GraphView | null) {
     typeof feed.canRevertPaste === 'boolean' && validPaste(feed)
 }
 
+function validDrafts(snapshot: Snapshot) {
+  const { drafts, graph } = snapshot
+  if (!drafts.length) return true
+  if (!graph || !Array.isArray(graph.units)) return false
+  const units = new Map(graph.units.map(unit => [unit.id, unit]))
+  if (units.size !== graph.units.length) return false
+  const ports = drafts.some(d => d?.feed) ? connectionsByStream(graph) : null
+  if (ports && ports.size !== graph.streams.length) return false
+  const owners = new Set<string>()
+  const tokens = new Set<string>()
+  for (const d of drafts) {
+    if (!d || !text(d.unitId) || owners.has(d.unitId) || typeof d.draftId !== 'string' ||
+        (!d.draftId && (d.canEdit || d.dirty || d.submissionId != null))) return false
+    owners.add(d.unitId)
+    for (const id of [d.draftId, d.submissionId]) {
+      if (!id) continue
+      if (!text(id) || tokens.has(id)) return false
+      tokens.add(id)
+    }
+    const kind = d.field === 'feedTemperature' ? 'feed' : d.field === 'heaterDuty' ? 'heater' : undefined
+    if (!kind || units.get(d.unitId)?.kind !== kind || !validFeed(d, graph)) return false
+    if (d.feed && (d.feed.unitId !== d.unitId || feedOutletOwner(ports?.get(d.feed.streamId) ?? [])?.id !== d.unitId)) {
+      return false
+    }
+  }
+  return true
+}
+
 function validDelivery(view: DeliveryView) {
   const file = (name: string) => text(name) && !name.includes('/')
   switch (view.kind) {
@@ -480,7 +510,7 @@ function assertSections(snapshot: Snapshot) {
     throw new Error('工作台缺少视图区段，请重新获取快照。')
   }
   const { library } = snapshot
-  if (!snapshot.drafts.every(draft => validFeed(draft, snapshot.graph)) ||
+  if (!validDrafts(snapshot) ||
       (library?.history && !validHistory(library.history)) || (library?.fork && !validHistory(library.fork.history))) {
     throw new Error('进料或版本数据不完整，请重新获取快照。')
   }

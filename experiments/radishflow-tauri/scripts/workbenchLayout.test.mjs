@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { sample as drawing } from './diagramSample.mjs'
 import assert from 'node:assert/strict'
 import { initialNavigation, phaseLabel, primaryAction, suggestions } from '../src/workbenchLayout.ts'
 import { navigate, reconcile } from '../src/streamNavigation.ts'
@@ -8,7 +9,7 @@ function sample() {
     sessionId: '3', viewId: '2',
     snapshot: {
       controls: { phase: 'idle', mode: 'auto', pendingDrafts: 0, canResume: false },
-      graph: { documentId: 'sample', units: [{ id: 'u-heater' }], streams: [{ id: 's-vap' }] },
+      ...drawing().snapshot,
       package: { bound: {}, candidate: null },
       result: { resultId: '12', readings: { streams: [{ id: 's-vap' }] } },
     },
@@ -22,7 +23,7 @@ test('only open the sample heater on a wide, tall first view, without stealing t
     [1120, 680, true], [1280, 768, true], [1536, 960, true],
   ]) {
     const nav = initialNavigation(frame, width, height)
-    assert.equal(nav.target?.device, open ? 'heaterDuty' : undefined)
+    assert.equal(nav.target?.device, open ? 'u-heater' : undefined)
     assert.equal(nav.focus, undefined)
   }
   frame.snapshot.graph.units = []
@@ -41,7 +42,7 @@ test('a table cell stays in the table, while choosing a device or opening detail
     const details = navigate(row, frame, { type: 'details', id: 's-vap' })
     assert.equal(details.mode, undefined)
     assert.equal(details.focus.at, 'card')
-    const editor = navigate(row, frame, { type: 'device', device: 'feedTemperature' })
+    const editor = navigate(row, frame, { type: 'device', device: 'u-feed' })
     assert.equal(editor.mode, undefined)
     assert.equal(editor.focus.at, 'editor')
     const closed = navigate(editor, frame, { type: 'device', device: null })

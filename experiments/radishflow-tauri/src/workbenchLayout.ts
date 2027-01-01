@@ -1,5 +1,5 @@
 import type { Frame, GraphView, Snapshot } from './protocol'
-import { findObjects, searchText, type DiagramObject } from './diagramObjects.ts'
+import { sampleDrawing, findObjects, searchText, type DiagramObject } from './diagramObjects.ts'
 import { reconcile, type Navigation } from './streamNavigation.ts'
 import { phases } from './workbenchStatus.ts'
 
@@ -9,8 +9,9 @@ export type Menu = 'project' | 'status' | 'settings' | 'layers' | 'commands'
 export function initialNavigation(frame: Frame, width: number, height: number): Navigation {
   const nav = reconcile(undefined, frame)
   const { graph } = frame.snapshot
-  if (width < 1120 || height < 680 || !graph?.units.some(unit => unit.id === 'u-heater')) return nav
-  return { ...nav, target: { kind: 'device', device: 'heaterDuty' } }
+  const sample = graph && sampleDrawing(graph)
+  if (width < 1120 || height < 680 || !sample) return nav
+  return { ...nav, target: { kind: 'device', device: sample.heater.id } }
 }
 
 // Only project actions the current snapshot already offers. An accepted result

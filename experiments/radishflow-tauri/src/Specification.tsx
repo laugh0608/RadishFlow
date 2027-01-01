@@ -1,7 +1,7 @@
 import { Icon } from './Icon'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { draftComposition } from './draftComposition'
-import { cancelPendingEnter, current, edit, send } from './connection'
+import { cancelPendingEnter, current, edit, pendingInput, reviewedOutlet, send } from './connection'
 import type { DraftView, PowerUnit, Snapshot } from './protocol'
 import './specification.css'
 
@@ -15,28 +15,33 @@ type Props = {
 
 export function Specification({ draft, snapshot, status, children, activate }: Props) {
   const { field, unit, diagnostic, draftId, submissionId } = draft
-  const { pending, typing } = status
+  const { pending } = status
   const { graph, controls } = snapshot
   const input = useRef<HTMLInputElement>(null)
   const [preedit, setPreedit] = useState<string | null>(null)
   const duty = field === 'heaterDuty'
   const label = duty ? '热负荷' : '进料温度'
-  const feed = graph?.streams.find(s => s.feed)?.feed
-  const watts = graph?.units.find(u => u.id === 'u-heater')?.heatDutyW
+  const owner = graph?.units.find(u => u.id === draft.unitId)
+  const streamId = reviewedOutlet(graph, draft.unitId)
+  const feed = graph?.streams.find(s => s.id === streamId)?.feed
+  const watts = owner?.heatDutyW
   const applied = duty ? (watts == null ? '—' : watts / 1000 + ' kW') : (feed ? feed.temperatureK + ' K' : '—')
-  const editable = controls.canEdit && draft.canEdit
+  const editable = controls.canEdit && draft.canEdit && !snapshot.close && !snapshot.library?.delivery
+  const unsent = pendingInput(status, draft)?.text ?? null
+  const readOnly = !editable || (!!pending && unsent === null)
+  const review = useRef(draft)
+  useLayoutEffect(() => { review.current = draft }, [draft])
   const [ime] = useState(() => draftComposition(
-    setPreedit, text => edit(field, text), () => cancelPendingEnter(field),
+    setPreedit, text => edit(review.current, text), () => cancelPendingEnter(review.current),
   ))
   useLayoutEffect(() => () => ime.dispose(), [ime])
   useLayoutEffect(() => {
-    if (!editable || snapshot.close) {
+    if (readOnly) {
       ime.dispose()
       setPreedit(null)
     }
-  }, [editable, snapshot.close, ime])
+  }, [readOnly, ime])
   const busy = pending || preedit !== null
-  const unsent = typing?.field === field ? typing.text : null
   const changed = draft.dirty || unsent != null || preedit != null
 
   function switchUnit(next: PowerUnit) {
@@ -54,7 +59,7 @@ export function Specification({ draft, snapshot, status, children, activate }: P
         <Icon name={duty ? 'heat' : 'lab'} />
         <input ref={input} id="spec-value" type="text" spellCheck={false} autoComplete="off"
           aria-invalid={!!diagnostic} aria-describedby="draft-help"
-          readOnly={!editable || (!!pending && unsent === null)}
+          readOnly={readOnly}
           value={preedit ?? unsent ?? draft.text}
           onChange={e => ime.input(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)}
           onCompositionStart={e => ime.start(e.currentTarget.value)}
@@ -68,9 +73,9 @@ export function Specification({ draft, snapshot, status, children, activate }: P
               activate(0)
               return
             }
-            if (!ime.enter(e.nativeEvent) || !duty || !editable) return
+            if (readOnly || !ime.enter(e.nativeEvent) || !duty) return
             e.preventDefault()
-            edit(field, e.currentTarget.value, true)
+            edit(draft, e.currentTarget.value, true)
           }} />
         {duty ? <div className="unit-switch" role="group" aria-label="热负荷单位">
           {(['W', 'kW'] as const).map(u => <button key={u} aria-pressed={unit === u}
@@ -87,7 +92,7 @@ export function Specification({ draft, snapshot, status, children, activate }: P
       <button className="link" onClick={() => activate(1)}>
         <Icon name="table" />设备结果</button>
       <span className="grow" />
-      <button id="discard-draft" disabled={busy || !draftId || !controls.canEdit || (!changed && draft.canEdit)}
+      <button id="discard-draft" disabled={busy || !draftId || !controls.canEdit || !!snapshot.close || (!changed && draft.canEdit)}
         onClick={() => send({ command: 'discard_draft', payload: { draftId } })}>放弃草稿</button>
       <button id="apply" className="primary" disabled={busy || !editable || !submissionId}
         onClick={() => submissionId && send({ command: 'apply_draft', payload: { submissionId, intent: 'apply' } })}>

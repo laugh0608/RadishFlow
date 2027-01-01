@@ -18,6 +18,7 @@ type Props = LookupProps & {
   menu?: Menu
   toggle: (menu?: Menu) => void
   pan: boolean
+  canPan: boolean
   setPan: (pan: boolean) => void
   plain: boolean
   setPlain: (plain: boolean) => void
@@ -148,11 +149,11 @@ export function WorkbenchBars(props: Props) {
       {graph && <div className="ministatus">{library?.active
         ? <>{dirty ? '有未保存修改' : '已保存'} <span>/</span> 上次保存 · {baseline(library.active)}</>
         : <>主流程图 <span>/</span> {graph.units.length} 个单元 · {graph.streams.length} 股物流
-          <span>/</span> PR76 合成样例</>}</div>}
+          <span>/</span> {props.canPan ? 'PR76 合成样例' : '对象清单'}</>}</div>}
       <div className="float bar tools" role="group" aria-label="画布工具">
         <button className="bare" aria-label="选择与编辑" aria-pressed={!pan} title="选择与编辑 · V" onClick={() => setPan(false)}>
           <Icon name="pointer" /></button>
-        <button className="bare" aria-label="平移" aria-pressed={pan} title="平移 · H 或按住空格" onClick={() => setPan(true)}>
+        <button className="bare" aria-label="平移" disabled={!props.canPan} aria-pressed={pan} title="平移 · H 或按住空格" onClick={() => setPan(true)}>
           <Icon name="hand" /></button>
         <i className="sep" />
         <button disabled title="当前样例不支持添加设备"><Icon name="add" />添加设备</button>

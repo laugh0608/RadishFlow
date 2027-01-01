@@ -1,8 +1,10 @@
-import { useLayoutEffect, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react'
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react'
 import { Icon } from './Icon'
 import { CompositionPaste } from './CompositionPaste'
 import { draftComposition } from './draftComposition'
-import { cancelPendingEnter, editFeed, pasteFeed, pendingFeedText, restoreFeed, send, switchFeed, type current } from './connection'
+import {
+  cancelPendingEnter, editFeed, pasteFeed, pendingFeedText, pendingInput, restoreFeed, send, switchFeed, type current,
+} from './connection'
 import { isTablePaste, pasteTooLarge, type PasteEdit } from './feedPaste'
 import { feedFields, feedTotal, type FeedField } from './feedReview'
 import type { DraftView, FeedDraftView, Snapshot, StreamView } from './protocol'
@@ -19,6 +21,7 @@ type Props = {
 
 type Preedit = { id: string, text: string } | null
 type Editor = {
+  draft: DraftView
   field: FeedField
   status: Props['status']
   activate: Props['activate']
@@ -34,12 +37,14 @@ function focusField(id: string) {
   input?.select()
 }
 
-function FeedInput({ field, status, activate, readOnly, preedit, setPreedit, paste }: Editor) {
+function FeedInput({ field, draft, status, activate, readOnly, preedit, setPreedit, paste }: Editor) {
   const { id, target, cell } = field
+  const review = useRef(draft)
+  useLayoutEffect(() => { review.current = draft }, [draft])
   const [ime] = useState(() => draftComposition(
     text => setPreedit(old => text !== null ? { id, text } : old?.id === id ? null : old),
-    text => editFeed(target, text),
-    () => cancelPendingEnter('feedTemperature'),
+    text => editFeed(review.current, target, text),
+    () => cancelPendingEnter(review.current),
   ))
   useLayoutEffect(() => () => ime.dispose(), [ime])
   useLayoutEffect(() => {
@@ -49,7 +54,7 @@ function FeedInput({ field, status, activate, readOnly, preedit, setPreedit, pas
     }
   }, [id, readOnly, setPreedit, ime])
 
-  const preview = preedit?.id === id ? preedit.text : pendingFeedText(status, target)
+  const preview = preedit?.id === id ? preedit.text : pendingFeedText(status, draft, target)
   const error = preview === undefined && cell.error
   return <>
     <input id={id} type="text" spellCheck={false} autoComplete="off" readOnly={readOnly}
@@ -66,7 +71,7 @@ function FeedInput({ field, status, activate, readOnly, preedit, setPreedit, pas
         if (preedit || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return
         if (e.key === 'Escape') {
           e.preventDefault()
-          if (!readOnly && (cell.dirty || preview !== undefined)) restoreFeed(target)
+          if (!readOnly && (cell.dirty || preview !== undefined)) restoreFeed(draft, target)
           activate(0)
         } else if (!readOnly && ime.enter(e.nativeEvent)) {
           e.preventDefault()
@@ -80,7 +85,7 @@ function FeedInput({ field, status, activate, readOnly, preedit, setPreedit, pas
   </>
 }
 
-function Units({ field, disabled }: { field: FeedField, disabled: boolean }) {
+function Units({ draft, field, disabled }: { draft: DraftView, field: FeedField, disabled: boolean }) {
   const { id, target, label, cell } = field
   const fraction = target.kind === 'fraction'
   return <select id={fraction ? 'feed-composition-unit' : id + '-unit'}
@@ -89,7 +94,7 @@ function Units({ field, disabled }: { field: FeedField, disabled: boolean }) {
     onChange={e => {
       const next = e.currentTarget.value
       focusField(id)
-      if (next !== cell.unit) switchFeed(target, next)
+      if (next !== cell.unit) switchFeed(draft, target, next)
     }}>
     {cell.units.map(u => <option key={u} value={u}>{u}</option>)}
   </select>
@@ -102,13 +107,13 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
   const [dialog, setDialog] = useState<{ draftId: string, anchor: string, initialText: string }>()
   const [notice, setNotice] = useState('')
   const busy = !!status.pending || !!preedit
-  const editable = snapshot.controls.canEdit && draft.canEdit && !snapshot.close
-  const pendingEdit = status.typing?.feed?.queue[0]?.edit
+  const editable = snapshot.controls.canEdit && draft.canEdit && !snapshot.close && !snapshot.library?.delivery
+  const pendingEdit = pendingInput(status, draft)?.feed?.[0]?.edit
   const readOnly = !editable || (!!status.pending && (!pendingEdit || pendingEdit.kind === 'switch'))
-  const editor = { status, activate, readOnly, preedit, setPreedit, paste }
+  const editor = { draft, status, activate, readOnly, preedit, setPreedit, paste }
   const invalid = [...states, ...fractions].some(f => f.cell.error)
   const compositionPending = fractions.some(f =>
-    f.id === preedit?.id || pendingFeedText(status, f.target) !== undefined)
+    f.id === preedit?.id || pendingFeedText(status, draft, f.target) !== undefined)
   const compositionError = !compositionPending && !feed.normalized
   const message = !busy && (!draft.canEdit || (!invalid && !compositionError)) ? diagnostic : null
   const locked = busy || !editable
@@ -156,17 +161,17 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
       }} />}
     <div className="card-scroll spec feed-spec" tabIndex={0}>
       <h3>进料条件 <span className={changed ? 'changed' : ''}>
-        {stream.tag} · {changed ? '已改 ' + changed + ' 项' : preedit || status.typing?.feed ? '编辑中' : '已应用'}
+        {stream.tag} · {changed ? '已改 ' + changed + ' 项' : preedit || pendingEdit ? '编辑中' : '已应用'}
       </span></h3>
       {states.map(field => <div key={field.id} className="feed-state">
         <label htmlFor={field.id}>{field.label}</label>
         <FeedInput {...editor} field={field} />
-        <Units field={field} disabled={locked} />
+        <Units draft={draft} field={field} disabled={locked} />
         {field.cell.dirty && <small className="changed">已应用 {field.cell.applied} {field.cell.unit}</small>}
       </div>)}
       <div className="feed-mixture">
         <h3>摩尔组成</h3><small>已应用</small>
-        {fractions[0] && <Units field={fractions[0]} disabled={locked} />}
+        {fractions[0] && <Units draft={draft} field={fractions[0]} disabled={locked} />}
       </div>
       <div className="feed-paste-actions">
         <button id="paste-feed" disabled={locked || !fractions.length} onClick={() => {

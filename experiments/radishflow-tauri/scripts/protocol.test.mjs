@@ -53,7 +53,7 @@ test('a rejection still replaces complete sections and clears explicit nulls', (
   const original = snapshot()
   original.graph = {
     documentId: 'doc-pr76-acyclic', revision: 2, propertyPackageId: null,
-    components: [], units: [], streams: [],
+    components: [], units: [{ id: 'heater-41', kind: 'heater', ports: [] }], streams: [],
   }
   original.result = { resultId: '26', readings: { streams: [], steps: [] } }
   original.close = { closeId: '31', waiting: true, canSave: false }
@@ -63,7 +63,7 @@ test('a rejection still replaces complete sections and clears explicit nulls', (
     unitIds: ['u-feed'], streamIds: ['s-feed'], componentIds: ['comp-d'],
   }
   const draft = {
-    field: 'heaterDuty', draftId: '41', submissionId: null, text: '1e-', unit: 'kW',
+    unitId: 'heater-41', field: 'heaterDuty', draftId: '41', submissionId: null, text: '1e-', unit: 'kW',
     dirty: true, canEdit: true, canDutyEnter: false, diagnostic: issue,
   }
   const failed = receive(prior, reply(2, changes(

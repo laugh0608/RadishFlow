@@ -1,28 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { sample, tags } from './diagramSample.mjs'
 import { test } from 'node:test'
-import { diagramObjects, findObjects, sampleDrawing } from '../src/diagramObjects.ts'
+import { diagramObjects, findObjects, sameObject, sampleDrawing } from '../src/diagramObjects.ts'
 import { cardOpen, navigate, reconcile } from '../src/streamNavigation.ts'
 import { commandChoices } from '../src/workbenchLayout.ts'
-
-const file = new URL('../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json', import.meta.url)
-const tags = {
-  'u-feed': 'F-101', 'u-heater': 'E-101', 'u-valve': 'VLV-101', 'u-flash': 'V-101',
-  's-feed': 'S-01', 's-heated': 'S-02', 's-throttled': 'S-03', 's-vap': 'S-04', 's-liq': 'S-05',
-}
-
-function sample() {
-  const { document } = JSON.parse(readFileSync(file, 'utf8'))
-  const { units, streams } = document.flowsheet
-  const graph = {
-    documentId: 'sample', revision: document.revision,
-    units: Object.values(units).reverse().map(u => ({
-      ...u, tag: tags[u.id], ports: u.ports.reverse().map(p => ({ ...p, streamId: p.stream_id })),
-    })),
-    streams: Object.values(streams).reverse().map(s => ({ ...s, tag: tags[s.id] })),
-  }
-  return { viewId: '1', sessionId: '2', snapshot: { graph, result: null } }
-}
 
 function find(nav, frame, object) {
   return navigate(nav, frame, { type: 'find', scope: nav.scope, object })
@@ -33,7 +14,7 @@ test('a first pick never reserves card space, an already visible card follows th
   const { graph } = frame.snapshot
   frame.snapshot.result = { resultId: 'r', readings: { streams: graph.streams } }
   const start = reconcile(undefined, frame)
-  const opened = navigate(start, frame, { type: 'device', device: 'heaterDuty' })
+  const opened = navigate(start, frame, { type: 'device', device: 'u-heater' })
   for (const object of diagramObjects(graph)) {
     const pick = { type: 'pick', object }
     const selected = navigate(start, frame, pick)
@@ -146,7 +127,12 @@ test('an orphaned or replaced pipe cannot be located via its old hit even at the
     const item = findObjects(graph, 'S-02').exact
     const located = find(start, frame, item)
     change(sampleDrawing(graph))
-    assert.deepEqual(findObjects(graph, 'S-02').items, [])
+    assert.equal(sampleDrawing(graph), undefined)
+    const matches = findObjects(graph, 'S-02').items
+    assert.deepEqual(matches.filter(hit => sameObject(hit, item)), [])
+    // The old connection is gone. A fresh lookup still exposes the actual
+    // object in the overview, including a detached stream.
+    assert.deepEqual(matches.map(hit => hit.id), graph.streams.filter(s => s.tag === 'S-02').map(s => s.id))
     assert.equal(find(start, frame, item), start)
     const next = reconcile(located, frame)
     assert.equal(next.target, undefined)

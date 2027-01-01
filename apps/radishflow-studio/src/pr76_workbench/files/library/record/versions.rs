@@ -25,25 +25,39 @@ fn valid_label(name: &str, note: &str) -> bool {
 }
 
 impl VersionInputs {
-    pub(in crate::pr76_workbench) fn from_graph(graph: &GraphView) -> Self {
-        let feed = graph
-            .units
-            .iter()
-            .find(|u| u.id == "u-feed")
-            .expect("verified feed");
+    pub(in crate::pr76_workbench) fn from_graph(graph: &GraphView) -> Option<Self> {
+        if !graph.is_sample()
+            || graph.components.len() != 4
+            || !["comp-a", "comp-b", "comp-c", "comp-d"]
+                .iter()
+                .all(|id| graph.components.iter().any(|c| c.id == *id))
+            || graph
+                .property_package_id
+                .as_deref()
+                .is_some_and(|id| id != PACKAGE_ID)
+        {
+            return None;
+        }
+        let feed = graph.units.iter().find(|u| u.id == "u-feed")?;
         let stream = graph
             .streams
             .iter()
             .find(|s| s.id == "s-feed")
-            .and_then(|s| s.feed.as_ref())
-            .expect("verified feed stream");
-        Self {
+            .and_then(|s| s.feed.as_ref())?;
+        if stream.overall_mole_fractions.len() != graph.components.len()
+            || graph
+                .components
+                .iter()
+                .any(|c| !stream.overall_mole_fractions.contains_key(&c.id))
+        {
+            return None;
+        }
+        Some(Self {
             heater_duty_w: graph
                 .units
                 .iter()
                 .find(|u| u.id == "u-heater")
-                .and_then(|u| u.heat_duty_w)
-                .expect("verified heater"),
+                .and_then(|u| u.heat_duty_w)?,
             feed_temperature_k: stream.temperature_k,
             temperature_specified: feed.outlet_temperature_k.is_some(),
             feed_pressure_pa: stream.pressure_pa,
@@ -51,7 +65,7 @@ impl VersionInputs {
             total_molar_flow_mol_s: stream.total_molar_flow_mol_s,
             overall_mole_fractions: stream.overall_mole_fractions.clone(),
             property_package_id: graph.property_package_id.clone(),
-        }
+        })
     }
 
     pub(in super::super) fn read(bytes: &[u8]) -> Result<Self, Diagnostic> {

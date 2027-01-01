@@ -8,7 +8,9 @@ function frame() {
   return {
     viewId: '1', sessionId: '2',
     snapshot: {
-      graph: { documentId: 'doc', revision: 2, streams },
+      graph: { documentId: 'doc', revision: 2, streams,
+        units: ['u-valve', 'u-flash', 'u-heater'].map(id => ({ id, ports: [] })) },
+      drafts: [{ unitId: 'u-heater', canEdit: true }],
       result: { resultId: '3', readings: { streams: [{ id: 's-vap' }, { id: 's-liq' }] } },
     },
   }
@@ -53,11 +55,11 @@ test('changing the selected object abandons the old return while a diagram pick 
   const f = frame()
   for (const action of [{ type: 'device', device: 'u-flash' }, { type: 'device', device: 'u-valve' },
     { type: 'diagram', id: 's-liq' },
-    { type: 'details', id: 's-liq' }, { type: 'device', device: 'heaterDuty' }]) {
+    { type: 'details', id: 's-liq' }, { type: 'device', device: 'u-heater' }]) {
     const changed = navigate(locate(f), f, action)
     assert.equal(changed.target.origin, undefined)
-    if (action.device?.startsWith('u-')) {
-      assert.equal(changed.focus.at, 'unit')
+    if (action.device) {
+      assert.equal(changed.focus.at, action.device === 'u-heater' ? 'editor' : 'unit')
       assert.equal(changed.target.device, action.device)
     }
     assert.equal(navigate(changed, f, { type: 'return' }), changed)

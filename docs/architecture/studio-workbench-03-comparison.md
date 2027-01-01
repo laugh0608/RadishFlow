@@ -119,7 +119,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `open_saved_copy` | 原生选件，核验后复制到新目录并暂停，确认包后手动恢复 |
 | `select_package`、`confirm_package` | 预览副本内置包，按候选 ID 确认全组分 |
 | `confirm_components`、`discard_package` | 03 按候选 ID 和组分 ID 集合确认，拒绝缺项、重复或未知项。取消仅撤销该候选 |
-| `update_draft`、`switch_unit` | E-101 负荷或进料温度原文，负荷可切 W／kW |
+| `update_draft`、`switch_unit` | 凭草稿改加热器负荷或旧件进料温度，负荷可切 W／kW |
 | `edit_feed` | 本机案例凭草稿、设备和字段身份改原文、换单位或还原单格。组成按组分 ID 定位，换单位作用于整列 |
 | `paste_feed` | 本机进料按草稿、设备、出口和有序组分 ID 预览 TSV。凭预览 ID 取消或选一行填入。按当前草稿撤回最近一次填入 |
 | `apply_draft`、`discard_draft` | 前者携提交身份和意图，后者携草稿身份。保留原检查点，拒绝迟到动作 |
@@ -131,7 +131,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按身份与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理和完成分别回报。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
 
-快照含案例、拓扑、输入、草稿、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
+快照含案例、拓扑、输入、[按 unitId 归属的草稿](studio-workbench-03-modeling.md#m01-对象与草稿)、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
 
 ### 文件与退出
 

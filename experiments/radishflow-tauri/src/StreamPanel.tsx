@@ -2,7 +2,6 @@ import type { GraphView, Snapshot, StreamResult } from './protocol'
 import { reading, type Action, type Navigation } from './streamNavigation'
 import { Icon } from './Icon'
 import { feedSource, materialPorts } from './materialPorts'
-import { deviceFor } from './diagramObjects'
 import { molarPercent, properties, propertiesLabels, valueText } from './streamValues'
 
 type Props = {
@@ -49,6 +48,7 @@ export function StreamPanel({ graph, snapshot, nav, go, tab }: Props) {
   if (!s || !r) return null
   const numbers = properties(r)
   const ports = materialPorts(graph, id)
+  const source = feedSource(snapshot, id)
   return <>
     <div className="card-scroll" tabIndex={0}>
       {tab === 0 ? <>
@@ -62,9 +62,8 @@ export function StreamPanel({ graph, snapshot, nav, go, tab }: Props) {
       </> : tab === 1 ? <PhaseTable graph={graph} stream={r} /> : <div className="connections">
         <h3>物料连接 <span>{s.tag}</span></h3>
         {ports.map(({ unit, port }) => {
-          const device = deviceFor(unit.id)
-          return <button key={unit.id + ':' + port.name} disabled={!device}
-            onClick={() => device && go({ type: 'device', device })}>
+          return <button key={JSON.stringify([unit.id, port.name])}
+            onClick={() => go({ type: 'device', device: unit.id })}>
             {port.direction === 'outlet' ? '上游' : '下游'} <small>{port.name}</small>
             <span className="grow" />{unit.tag} · {unit.id}<Icon name="flow" />
           </button>
@@ -73,8 +72,8 @@ export function StreamPanel({ graph, snapshot, nav, go, tab }: Props) {
       </div>}
     </div>
     <footer className="card-actions">
-      {feedSource(snapshot, id) && <button id="edit-feed-source"
-        onClick={() => go({ type: 'device', device: 'feedTemperature' })}>
+      {source && <button id="edit-feed-source"
+        onClick={() => go({ type: 'device', device: source.id })}>
         <Icon name="edit" />编辑进料规格</button>}
       {origin ? <button id="back-to-table" className="primary" onClick={() => go({ type: 'return' })}>
         <Icon name="table" />返回原表</button> :

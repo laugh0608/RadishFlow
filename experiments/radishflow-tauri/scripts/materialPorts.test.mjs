@@ -50,7 +50,7 @@ test('only a reviewed material outlet can navigate to its managed feed draft', (
     units: [{ id: 'sink', kind: 'heater', ports: [{ ...port, direction: 'inlet' }] }, source],
     streams: [{ id: 'other', tag: 'S-01' }, { id: 'pipe-A', tag: 'renamed' }],
   }
-  const draft = { field: 'feedTemperature', feed: { unitId: 'source-B', streamId: 'pipe-A' } }
+  const draft = { unitId: 'source-B', field: 'feedTemperature', feed: { unitId: 'source-B', streamId: 'pipe-A' } }
   const snapshot = { graph, drafts: [draft] }
   assert.equal(feedSource(snapshot, 'pipe-A'), source)
   assert.equal(feedSource(snapshot, 'other'), undefined)

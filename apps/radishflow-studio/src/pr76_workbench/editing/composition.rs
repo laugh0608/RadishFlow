@@ -4,7 +4,7 @@ use super::super::{
     Project,
     paste::{self, Fractions, PasteTable},
 };
-use super::{Diagnostic, DraftId, EditSession, Editing, Fields, UnitId, stale, token};
+use super::{Diagnostic, DraftId, EditSession, Editing, Fields, Reviewed, UnitId, stale, token};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -44,22 +44,38 @@ pub(super) struct Revert {
     previous: Fractions,
 }
 
-impl Editing {
-    pub(in crate::pr76_workbench) fn dismiss_paste(&mut self) {
-        for control in self.controls.iter_mut().flatten() {
-            if let Some(feed) = &mut control.view.feed {
-                feed.paste = None;
-            }
+impl Reviewed {
+    // T, P and F edits retain only the composition undo.
+    pub(super) fn preserve_composition(&mut self, new: DraftId) {
+        if let Some(revert) = &mut self.revert
+            && revert.id == self.id
+        {
+            revert.id = new;
         }
     }
 
-    // Coexisting changes to T, P or F retain only the composition undo,
-    // never an outstanding preview or submission.
-    pub(super) fn preserve_composition(&mut self, old: DraftId, new: DraftId) {
-        if let Some(revert) = &mut self.revert
-            && revert.id == old
+    // Applying a different unit renews the project checkpoint for all drafts.
+    // Carry only the undo of an unchanged column, never its preview or token.
+    pub(super) fn inherit_revert(&mut self, old: Self) {
+        if let (Some(feed), Some(before), Some(mut undo)) =
+            (&mut self.view.feed, old.view.feed, old.revert)
+            && feed.stream_id == before.stream_id
+            && feed.matches_components(undo.previous.keys())
+            && (undo.id == self.id || feed.fractions == before.fractions)
         {
-            revert.id = new;
+            undo.id = self.id;
+            self.revert = Some(undo);
+            feed.can_revert_paste = true;
+        }
+    }
+}
+
+impl Editing {
+    pub(in crate::pr76_workbench) fn dismiss_paste(&mut self) {
+        for control in self.controls.values_mut() {
+            if let Some(feed) = &mut control.view.feed {
+                feed.paste = None;
+            }
         }
     }
 
@@ -72,11 +88,11 @@ impl Editing {
         stream_id: &str,
         edit: PasteEdit,
     ) -> Result<(), Diagnostic> {
+        let unit = UnitId::from(unit_id.to_owned());
         let control = self
             .controls
-            .iter_mut()
-            .flatten()
-            .find(|c| c.view.draft_id == draft_id && c.view.can_edit)
+            .get_mut(&unit)
+            .filter(|c| c.view.draft_id == draft_id && c.view.can_edit)
             .ok_or_else(stale)?;
         let feed = control
             .view
@@ -86,7 +102,6 @@ impl Editing {
                 project.managed.is_some() && f.unit_id == unit_id && f.stream_id == stream_id
             })
             .ok_or_else(stale)?;
-        let unit = UnitId::from(feed.unit_id.clone());
         let draft = session
             .drafts
             .reviewed_mut(&unit, control.id)
@@ -97,10 +112,7 @@ impl Editing {
         };
         if !draft.review_is_current(w, project.binding.as_ref())
             || !fractions.keys().eq(w.document.flowsheet.components.keys())
-            || !fractions
-                .keys()
-                .map(|id| id.as_str())
-                .eq(feed.fractions.iter().map(|f| f.component_id.as_str()))
+            || !feed.matches_components(fractions.keys())
         {
             return Err(stale());
         }
@@ -147,13 +159,12 @@ impl Editing {
                 paste::candidate(fractions, &preview.table, index)?
             }
             PasteEdit::Revert => {
-                if feed.paste.is_some() || self.revert.as_ref().is_none_or(|r| r.id != draft.id()) {
+                if feed.paste.is_some()
+                    || control.revert.as_ref().is_none_or(|r| r.id != draft.id())
+                {
                     return Err(stale());
                 }
-                self.revert
-                    .take()
-                    .expect("checked composition undo")
-                    .previous
+                control.revert.take().ok_or_else(stale)?.previous
             }
         };
 
@@ -166,7 +177,7 @@ impl Editing {
                 };
                 std::mem::replace(fractions, next)
             });
-            self.revert = (!restoring).then(|| Revert {
+            control.revert = (!restoring).then_some(Revert {
                 id: draft.id(),
                 previous,
             });

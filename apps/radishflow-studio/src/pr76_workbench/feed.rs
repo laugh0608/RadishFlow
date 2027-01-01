@@ -1,4 +1,4 @@
-//! A managed case exposes one complete Feed review, including its outlet.
+//! A managed case exposes a complete review per Feed and its own outlet.
 //! The presentation only addresses cells. Parsing, validation and submission
 //! are shared with the other Studio views.
 use super::Diagnostic;
@@ -132,6 +132,14 @@ impl FeedCell {
 }
 
 impl FeedDraftView {
+    pub(super) fn matches_components<'a>(
+        &self,
+        ids: impl Iterator<Item = &'a ComponentId>,
+    ) -> bool {
+        ids.map(ComponentId::as_str)
+            .eq(self.fractions.iter().map(|f| f.component_id.as_str()))
+    }
+
     pub(super) fn capture(
         app: &AppState,
         unit: &UnitId,
@@ -151,12 +159,22 @@ impl FeedDraftView {
         let Fields::Feed { fractions, .. } = &draft.form().fields else {
             return Err(invalid());
         };
-        // A fresh review follows project units except for the SI template's
-        // compact pressure and composition defaults. Pin the entire column so
-        // a pasted suffix can never silently change one row's scale.
-        if fractions.values().all(|f| f.explicit_unit().is_none()) && !draft.form().dirty() {
+        if fractions.is_empty() {
+            return Err(Diagnostic::new(
+                "studio.pr76.feed_components",
+                "请先为工程选择组分，再编辑进料规格。",
+            ));
+        }
+        // New components start blank and adopt the existing column's scale.
+        // Leave all pinned rows alone, including any incomplete input.
+        if fractions.values().any(|f| f.explicit_unit().is_none()) {
+            let pinned = fractions.values().find_map(Field::explicit_unit);
             draft.edit(|form| {
-                if form.pressure.display_unit() == MeasurementUnit::Pascal {
+                if pinned.is_none()
+                    && !form.dirty()
+                    && form.pressure.explicit_unit().is_none()
+                    && form.pressure.display_unit() == MeasurementUnit::Pascal
+                {
                     form.pressure
                         .select(MeasurementUnit::Megapascal)
                         .map_err(switch_error)?;
@@ -164,8 +182,11 @@ impl FeedDraftView {
                 let Fields::Feed { fractions, .. } = &mut form.fields else {
                     return Err(invalid());
                 };
-                for row in fractions.values_mut() {
-                    row.select(MeasurementUnit::MolePercent)
+                for row in fractions
+                    .values_mut()
+                    .filter(|f| f.explicit_unit().is_none())
+                {
+                    row.select(pinned.unwrap_or(MeasurementUnit::MolePercent))
                         .map_err(switch_error)?;
                 }
                 Ok(())

@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { deviceFor, findObjects, sameObject, type DiagramObject, type ObjectRef } from './diagramObjects'
+import { findObjects, sameObject, type DiagramObject, type ObjectRef } from './diagramObjects'
 import { Icon } from './Icon'
 import type { Frame, Snapshot } from './protocol'
 import { reading, type Navigation } from './streamNavigation'
 import { commandChoices, type Choice, type Menu, type Tray } from './workbenchLayout'
 import './finder.css'
 
-const keyOf = (item: Choice) => 'action' in item ? item.action : item.kind + ':' + item.id
+const keyOf = (item: Choice) => 'action' in item ? item.action : JSON.stringify([item.kind, item.id, item.attachment])
 
 // Keep focus on the input for continued typing. Track the highlighted option
 // by object identity, not by the row number of an earlier snapshot.
@@ -76,7 +76,7 @@ export function ObjectFinder({ snapshot, target, filter, setFilter, locate, show
   })
   const current = (item: DiagramObject) => {
     if (target?.kind === 'found') return sameObject(target.object, item)
-    if (target?.kind === 'device') return item.kind === 'unit' && deviceFor(item.id) === target.device
+    if (target?.kind === 'device') return item.kind === 'unit' && item.id === target.device
     return sameObject(target, item)
   }
   return <div className="finder">

@@ -1,13 +1,13 @@
 # RadishFlow · Tauri 2 macOS 单窗口原型
 
-Tauri 2 是[后续桌面客户端的优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。本原型仍限 macOS 单窗口与 PR76 合成样例。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)持有工程、规格、任务和保存权限。保留现有 Studio 与 CLI 入口。
+Tauri 2 是[后续桌面客户端的优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。限 macOS 单窗口和 PR76 合成样例。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)持有工程、规格、任务和保存权限。[M01](../../docs/architecture/studio-workbench-03-modeling.md) 已按对象 ID 管理草稿。
 
 [同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。正式迁移与发布另审。
 
 ## 构建边界
 
 - 本目录管理 npm 清单和锁文件。`src-tauri/` 使用独立 Cargo 工作区、锁文件与目标目录。根目录的 `cargo test --workspace` 不包含此原型。
-- 仅以路径依赖复用关闭默认特性的 Studio 库。不得在根工作区引入 Tauri、前端构建步骤或桌面特性。普通验证不启动 WebView 或 Vite 服务。
+- 路径依赖关闭默认特性的 Studio 库。根工作区不引入 Tauri、前端构建或桌面特性。普通验证不启动 WebView 或 Vite 服务。
 - 编译产物、依赖目录、生成的权限 schema 及本地环境文件均不入库。仓库根 `Cargo.lock` 保持不变。
 - 本机基线为 Apple Silicon、Rust 1.96.0、Node 24.16.0、npm 11.13.0。原型不参与 Studio 打包、签名或发布。
 

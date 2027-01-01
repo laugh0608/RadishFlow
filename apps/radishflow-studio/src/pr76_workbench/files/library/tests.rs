@@ -12,7 +12,7 @@ fn apply_feed(app: &mut AppState, edit: impl FnOnce(&mut FeedInput)) -> VersionI
         app.apply_pr76_specification(&checkpoint, &unit, Specification::Feed(feed), UNIX_EPOCH)
             .unwrap()
     );
-    VersionInputs::from_graph(&projection::graph(&app.workspace))
+    VersionInputs::from_graph(&projection::graph(&app.workspace)).unwrap()
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn each_feed_change_survives_history_reload_and_only_legacy_versions_export() {
     assert!(reopened.activate().unwrap());
     assert_eq!(reopened.managed.history, managed.history);
     assert_eq!(
-        VersionInputs::from_graph(&projection::graph(&reopened.app.workspace)),
+        VersionInputs::from_graph(&projection::graph(&reopened.app.workspace)).unwrap(),
         recipe
     );
     let versions = &reopened.managed.history.versions;

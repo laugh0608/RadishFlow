@@ -31,7 +31,7 @@ function useCardPosition() {
       reveal.disconnect()
       // On a narrow, fitted drawing place the card next to the selected
       // object. Don't reserve a second column that would shrink the PFD.
-      const svg = card.closest('.studio')?.querySelector<SVGSVGElement>('.process-diagram')
+      const svg = card.closest('.studio')?.querySelector<SVGSVGElement>('svg.process-diagram')
       card.dataset.obstacle = 'right'
       if (svg) positionOverlay(card, svg)
       card.style.setProperty('--card-top', card.getBoundingClientRect().top + 'px')
@@ -120,7 +120,7 @@ export function ObjectCard({ kind, objectId, title, label, focus, close, childre
           activate(index)
         }}>{text}</button>)}
     </div>
-    <div key={objectId + tab} className="card-page" role="tabpanel" id="card-page" aria-labelledby={'card-tab-' + tab}>
+    <div key={JSON.stringify([objectId, tab])} className="card-page" role="tabpanel" id="card-page" aria-labelledby={'card-tab-' + tab}>
       {children(tab, activate)}
     </div>
   </aside>

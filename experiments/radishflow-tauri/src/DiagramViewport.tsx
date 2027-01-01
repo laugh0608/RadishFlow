@@ -17,14 +17,14 @@ type Props = {
 }
 type Drag = { id: number, x: number, y: number, moved: boolean, blank: boolean }
 
-function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolean,
+export function useDrawingArea(canvas: { current: SVGSVGElement | HTMLDivElement | null }, expanded: boolean,
   focusRequest: Navigation['focus']) {
   const [layout, setLayout] = useState(() => {
     const surface = { left: 0, top: 0, width: innerWidth, height: innerHeight }
     return { surface, area: visibleArea(surface, []) }
   })
   useLayoutEffect(() => {
-    const el = svg.current
+    const el = canvas.current
     const root = el?.closest('.studio')
     if (!el || !root) return
     let panels: HTMLElement[] = []
@@ -64,7 +64,7 @@ function useDrawingArea(svg: { current: SVGSVGElement | null }, expanded: boolea
     return () => { resize.disconnect(); position.disconnect(); mounts.disconnect() }
   // Table navigation can focus a stream before the asynchronous panel
   // observer has committed the new fit. Remeasure in the same layout pass.
-  }, [expanded, svg, focusRequest])
+  }, [expanded, canvas, focusRequest])
   return layout
 }
 

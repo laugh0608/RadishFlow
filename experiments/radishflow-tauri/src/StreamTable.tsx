@@ -50,7 +50,8 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
   const expanded = nav.mode === 'expanded'
   const selected = nav.target?.kind === 'stream' ? nav.target.id : null
   const mix = nav.tab === 'composition'
-  const duty = graph.units.find(u => u.id === 'u-heater')?.heatDutyW
+  const heaters = graph.units.filter(u => u.kind === 'heater')
+  const duty = heaters.length === 1 ? heaters[0].heatDutyW : undefined
   const columns = useMemo(() => streamColumns(nav.tab, graph.components), [nav.tab, graph.components])
   const routes = useMemo(() => materialRoutes(graph), [graph])
   const rows = useMemo(() => streamRows(graph, snapshot), [graph, snapshot])

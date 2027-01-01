@@ -90,3 +90,59 @@
 .pfd-zoom button:nth-child(2) { width: auto; padding: 0 6px; font-size: 12px }
 .pfd-zoom .ic { width: 16px; height: 16px }
 .pfd-zoom span { width: 1px; height: 17px; background: var(--line); margin: 0 3px }
+
+.process-diagram.pfd-overview {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-inline: var(--pad);
+  touch-action: auto;
+}
+.overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.overview-header h2 { flex-wrap: wrap; gap: 4px 12px }
+.overview-header .quick { position: static; max-width: 75%; overflow-x: auto }
+.overview-header .quick button { flex: none }
+.overview-empty {
+  margin: auto;
+  padding: 24px;
+  color: var(--muted);
+  background: #f6f9f9;
+  border: 1px dashed #a7bfbe;
+  border-radius: 12px;
+}
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr));
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  gap: 12px;
+}
+.overview-object {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 4px;
+  padding: 14px 16px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 450;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.overview-object[aria-pressed=true] { background: var(--mint); border-color: var(--green) }
+.overview-title { display: flex; align-items: center; gap: 8px; font-size: 15px }
+.overview-title small { margin-left: auto }
+.overview-title .ic { color: var(--green) }
+[data-pfd-stream] .overview-title .ic { color: #1978bf }

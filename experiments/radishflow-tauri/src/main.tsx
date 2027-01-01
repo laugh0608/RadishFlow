@@ -2,9 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
-import { feedSource } from './materialPorts'
-import { deviceFor, type ObjectRef } from './diagramObjects'
-import type { CloseChoice, FieldKey, Frame, Snapshot } from './protocol'
+import { feedSource, pressureFeed } from './materialPorts'
+import { sampleDrawing, unitLabel, type ObjectRef } from './diagramObjects'
+import type { CloseChoice, Frame, Snapshot } from './protocol'
 import { phases } from './workbenchStatus'
 import { initialNavigation, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { WorkbenchBars } from './WorkbenchBars'
@@ -100,15 +100,17 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     }
   }, [nav.scope])
   const found = target?.kind === 'found' ? target.object : undefined
-  const device = target?.kind === 'device' ? target.device : found?.kind === 'unit' ? deviceFor(found.id) : null
-  const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
+  const unitId = target?.kind === 'device' ? target.device : found?.kind === 'unit' ? found.id : null
   const streamId = target?.kind === 'stream' ? target.id : found?.kind === 'stream' ? found.id : null
-  const feed = s.drafts.find(d => d.feed)?.feed
-  const unitId = selected === 'heaterDuty' ? 'u-heater' : selected === 'feedTemperature' ? feed?.unitId ?? 'u-feed' : device
   const unit = graph?.units.find(u => u.id === unitId)
+  const editable = s.drafts.some(d => d.unitId === unitId && d.canEdit)
+  const canPan = !!graph && !!sampleDrawing(graph)
   const notice = found?.kind === 'stream' && !reading(s, found.id)
     ? '已定位流股，暂无当前结果可供查看。' : nav.notice
-  const valveCheck = feed && issue?.code === 'solver.step.parameter' && issue.unitIds.includes('u-valve')
+  const valveCheck = pressureFeed(s)
+  const issueUnit = issue?.unitIds.length === 1 ? graph?.units.find(u => u.id === issue.unitIds[0]) : undefined
+  const issueSource = issue?.streamIds.length === 1 && !issue.unitIds.length ? feedSource(s, issue.streamIds[0]) : undefined
+  const problemUnit = valveCheck ?? issueUnit ?? issueSource
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
   const recovery = s.library?.active && s.library.recovery
@@ -131,15 +133,15 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     } else if (next.mode || next.target) setTray(undefined)
     setNav(next)
   }
-  const select = (field: FieldKey | null) => go({ type: 'device', device: field })
+  const select = (device: string | null) => go({ type: 'device', device })
   const locate = (object: ObjectRef) => go({ type: 'find', object, scope: nav.scope })
   const showTable = () => go({ type: 'table', mode: table ?? 'bottom' })
   const card = cardOpen(nav)
   const stream = graph?.streams.find(s => s.id === streamId)
   const object = stream ?? unit
-  const kind = stream ? 'stream' : selected === 'heaterDuty' ? 'heater' : selected ? 'feed' : 'device'
-  const label = stream ? ' · 流股详情' : selected === 'heaterDuty' ? '加热器' : selected ? '原料进料'
-    : unitId === 'u-flash' ? '闪蒸罐' : '节流阀'
+  const source = stream && feedSource(s, stream.id)
+  const kind = stream ? 'stream' : unit?.kind === 'heater' || unit?.kind === 'feed' ? unit.kind : 'device'
+  const label = unit ? unit.kind === 'feed' ? '原料进料' : unitLabel(unit.kind) : ' · 流股详情'
   const origin = target?.kind === 'stream' && target.origin
   const quick = !card && !table && !focused && (stream && reading(s, stream.id) ? <>
     <button onClick={() => go({ type: 'details', id: stream.id })}>
@@ -148,14 +150,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     {origin && <><span className="sep" />
       <button id="back-to-table" onClick={() => go({ type: 'return' })}><Icon name="table" />返回原表</button>
     </>}
-  </> : stream && feedSource(s, stream.id) ? <button id="edit-feed-source" onClick={() => select('feedTemperature')}>
+  </> : source ? <button id="edit-feed-source" onClick={() => select(source.id)}>
     <Icon name="edit" />编辑进料规格
-  </button> : device && <button onClick={() => go({ type: 'device', device })}>
-    <Icon name={selected ? 'edit' : 'box'} />{selected ? '编辑' : '查看设备'}
+  </button> : unit && <button onClick={() => select(unit.id)}>
+    <Icon name={editable ? 'edit' : 'box'} />{editable ? '编辑' : '查看设备'}
   </button>)
 
   function closeCard() {
-    root.current?.querySelector<SVGElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
+    root.current?.querySelector<SVGElement | HTMLElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
     select(null)
   }
   function toggle(next?: Menu) {
@@ -182,13 +184,15 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   function primary() {
     switch (primaryAction(s)) {
       case 'draft': {
-        const draft = s.drafts.find(d => d.dirty)
-        if (draft) select(draft.field)
+        const draft = s.drafts.find(d => d.dirty && d.unitId === (source?.id ?? unitId)) ?? s.drafts.find(d => d.dirty)
+        if (draft) select(draft.unitId)
         break
       }
       case 'problem':
-        if (issue?.unitIds.includes('u-feed') || valveCheck) select('feedTemperature')
-        else open('package', true)
+        if (problemUnit) select(problemUnit.id)
+        else if (issue?.streamIds.length === 1 && graph?.streams.some(s => s.id === issue.streamIds[0])) {
+          locate({ kind: 'stream', id: issue.streamIds[0] })
+        } else open('package', true)
         break
       case 'check': open('package', true); break
       case 'result': showTable(); break
@@ -208,13 +212,13 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   }
   useLayoutEffect(() => {
     if (focus?.at === 'diagram' || focus?.at === 'unit' || focus?.at === 'pick') {
-      root.current?.querySelector<SVGElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
+      root.current?.querySelector<SVGElement | HTMLElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
     } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
     else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
     else if (focus?.at === 'editor') {
       const invalid = root.current?.querySelector<HTMLInputElement>('.feed-spec input[aria-invalid=true]')
       const balance = root.current?.querySelector('#feed-total .feed-error')
-      const selector = balance ? '.feed-fraction input' : valveCheck ? '#feed-pressure' : '#spec-value'
+      const selector = balance ? '.feed-fraction input' : valveCheck?.id === unitId ? '#feed-pressure' : '#spec-value'
       const editor = root.current?.querySelector<HTMLInputElement>(selector)
       const fallback = root.current?.querySelector<HTMLInputElement>('#spec-value')
       const input = invalid ?? editor ?? fallback
@@ -230,7 +234,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     if (tray) focusTray(tray)
   }, [tray])
   useLayoutEffect(() => {
-    if (focused) root.current?.querySelector<SVGElement>('.process-diagram')?.focus()
+    if (focused) root.current?.querySelector<SVGElement | HTMLElement>('.process-diagram')?.focus()
     else if (focusOwner.current) {
       restorePanelFocus(root.current, focusOwner.current)
       focusOwner.current = null
@@ -301,7 +305,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
           if (origin) go({ type: 'return' })
           else showTable()
           break
-        case 'v': case 'h': setPan(key === 'h'); break
+        case 'v': case 'h': if (canPan) setPan(key === 'h'); break
         case 'f': if (table !== 'expanded') enterFocus(); break
         case 'escape':
           if (tray) closeTray()
@@ -330,12 +334,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     data-dirty={String(c.dirty)} aria-busy={!!pending}>
     <main>
       {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}
-        panMode={pan} onFocusMode={enterFocus} focusRequest={focus}
-        selected={selected} onSelect={select} activeStream={streamId}
+        panMode={canPan && pan} onFocusMode={enterFocus} focusRequest={focus}
+        activeStream={streamId}
         quick={quick} clear={() => { if (!table && !focused && target) select(null) }}
         onPick={object => go({ type: 'pick', object, hidden: focused || (!!tray && innerWidth < 1120) })}
         onStreamDetails={id => go({ type: 'details', id })}
-        activeUnit={unit?.id} onUnit={device => go({ type: 'device', device })} /> :
+        activeUnit={unit?.id} onUnit={select} /> :
         <div className="canvas empty">
           <button disabled={pending || !c.canOpen} onClick={() => send({ command: 'open_sample_copy' })}>
             {c.canOpen ? '打开样例副本' : phases[c.phase]}</button>
@@ -343,7 +347,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     </main>
     <WorkbenchBars key={nav.scope} frame={frame} pending={!!pending} menu={menu} toggle={toggle}
       locate={locate} filterTree={query => open('tree', true, query)}
-      tray={tray} open={open} pan={pan} setPan={setPan} plain={plain} setPlain={setPlain}
+      tray={tray} open={open} pan={canPan && pan} canPan={canPan} setPan={setPan} plain={plain} setPlain={setPlain}
       primary={primary} table={!!table} showTable={showTable}
       toggleTable={() => table ? go({ type: 'table' }) : showTable()} />
     {focused && <button className="restore float" onClick={() => setFocused(false)}><Icon name="exit" />退出专注</button>}
@@ -351,9 +355,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       tabIndex={recovery ? 0 : undefined}>
       {message && <div role="alert">{message}
         {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
-        {!error && valveCheck && <button onClick={() => select('feedTemperature')}>核对进料绝压</button>}
-        {!error && issue?.unitIds.includes('u-feed') &&
-          <button onClick={() => select('feedTemperature')}>{feed ? '定位进料规格' : '定位进料温度'}</button>}
+        {!error && valveCheck && <button onClick={() => select(valveCheck.id)}>核对进料绝压</button>}
+        {!error && !valveCheck && problemUnit?.kind === 'feed' &&
+          <button onClick={() => select(problemUnit.id)}>
+            {s.drafts.some(d => d.unitId === problemUnit.id && d.feed) ? '定位进料规格' : '定位进料温度'}
+          </button>}
       </div>}
       {recovery && <RecoveryNotice message={recovery} />}
       {notice && <div className="nav-notice" role="status">{notice}</div>}
@@ -363,10 +369,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       target={target} locate={locate} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
     {graph && card && object && <ObjectCard key={nav.scope + '-card'}
-      kind={kind} objectId={object.id} title={object.tag} label={label} close={closeCard} focus={focus}>
+      kind={kind} objectId={JSON.stringify([stream ? 'stream' : 'unit', object.id])} title={object.tag} label={label} close={closeCard} focus={focus}>
       {(tab, activate) => stream ? <StreamPanel graph={graph} snapshot={s} nav={nav} go={go} tab={tab} />
         : unit && <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} tab={tab}
-          status={status} selected={selected} locate={locate} activate={activate} />}
+          status={status} locate={locate} activate={activate} />}
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
     {s.close && <Departure snapshot={s} />}
