@@ -5,7 +5,7 @@ status: open
 
 # 工程容器、案例库与版本管理架构设计
 
-更新时间：2026-12-31
+更新时间：2027-01-01
 
 工程师交出一个分离方案、交接整个试算过程、签发一套装置资料，接收人需要还原的内容各不相同。**模拟文件保存模型，案例库管理试算历史，工程基线固定一组相互适用的资产版本。** 三者可以引用同一份不可变内容。
 
@@ -151,7 +151,7 @@ AcetatePlant/
 
 ## 从模板扩展到独立依赖
 
-工作台 03 的无回路四组分模板共用一份 [`requirements`](../topics/case-library.md#首版落盘与授权)。[输入比较](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/versions.rs)只需核对热负荷、进料温度、是否显式指定温度和物性包声明。[发布](../../apps/radishflow-studio/src/pr76_workbench/files/library/publish.rs)和历史读取都按此范围排除重复版本。保留原格式的严格校验。
+工作台 03 的无回路四组分模板共用一份 [`requirements`](../topics/case-library.md#首版落盘与授权)。[输入比较](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/versions.rs)核对热负荷、进料温度和绝压及各自来源、总摩尔流量、按组分 ID 对齐的摩尔分率与物性包声明。[发布](../../apps/radishflow-studio/src/pr76_workbench/files/library/publish.rs)和历史读取都按此范围排除重复版本。保留原格式的严格校验。
 
 ### 四个独立判断
 

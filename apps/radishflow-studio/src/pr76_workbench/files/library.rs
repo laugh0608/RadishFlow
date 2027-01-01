@@ -11,6 +11,8 @@ mod publish;
 mod record;
 mod recovery;
 mod storage;
+#[cfg(all(test, unix))]
+mod tests;
 
 use super::*;
 use crate::{

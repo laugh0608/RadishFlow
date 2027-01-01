@@ -64,9 +64,12 @@ impl Workbench {
         let editable = self.can_edit();
         let idle = editable && self.worker.is_none();
         let drafts = match p {
-            Some(p) => self
-                .editing
-                .refresh(&p.app, &mut self.session, p.binding.as_ref()),
+            Some(p) => self.editing.refresh(
+                &p.app,
+                &mut self.session,
+                p.binding.as_ref(),
+                p.managed.is_some(),
+            ),
             None => vec![],
         };
         let pending_drafts = self.session.drafts.pending_count();

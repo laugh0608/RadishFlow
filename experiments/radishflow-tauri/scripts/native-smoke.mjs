@@ -69,7 +69,7 @@ function verifyCancellation(rows, stage) {
   console.log(stage, 'cancelled and collected, latest 40 kW resumed once')
 }
 
-for (const stage of ['workflow', 'failure', 'solving', 'verifying']) {
+for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {
   const child = spawn(binary, [], {
     env: { ...process.env, RADISHFLOW_NATIVE_SMOKE: '1', RADISHFLOW_SMOKE_STAGE: stage },
     stdio: ['ignore', 'inherit', 'pipe'],
@@ -87,6 +87,17 @@ for (const stage of ['workflow', 'failure', 'solving', 'verifying']) {
   assert.equal((log.match(/\bRejected\b/g) ?? []).length, stage === 'workflow' ? 1 : 0)
   const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
+  if (stage === 'feed') {
+    assert.deepEqual(steps, ['close', 'drained'])
+    const launches = rows.filter(r => r.phase === 'solving')
+    assert.deepEqual(launches.map(r => r.kelvin), [330, 331, 330, 331])
+    assert.equal(new Set(launches.map(r => r.run)).size, 4)
+    const publications = rows.filter((r, i) => r.result && r.result !== rows[i - 1]?.result)
+    assert.equal(new Set(publications.map(r => r.result)).size, 4)
+    assert.equal(rows.filter(r => r.phase === 'saving').length, 1)
+    console.log('feed: grouped edits, S-01, undo and managed reopen verified')
+    continue
+  }
   if (stage === 'workflow' || stage === 'failure') {
     assert.deepEqual(steps, ['close', 'drained'])
     verifyWorkflow(rows, stage)

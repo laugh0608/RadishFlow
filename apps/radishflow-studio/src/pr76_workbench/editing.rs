@@ -1,6 +1,6 @@
 //! Two controls on the fixed sample. Tokens retain the original Rust review
 //! across snapshots, including the exact text and checkpoint for Apply.
-use super::{Diagnostic, token};
+use super::{Diagnostic, FeedDraftView, FeedEdit, FeedTarget, feed, token};
 use crate::{
     flow_actions::FlowEditAccess,
     pr76_edit_session::{
@@ -55,6 +55,8 @@ pub struct DraftView {
     pub dirty: bool,
     pub can_edit: bool,
     pub can_duty_enter: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub feed: Option<Box<FeedDraftView>>,
     pub diagnostic: Option<Diagnostic>,
 }
 
@@ -72,7 +74,11 @@ fn stale() -> Diagnostic {
 }
 
 impl Reviewed {
-    fn capture(field: FieldKey, draft: &Draft) -> Result<Self, Diagnostic> {
+    fn capture(
+        field: FieldKey,
+        draft: &Draft,
+        feed: Option<Box<FeedDraftView>>,
+    ) -> Result<Self, Diagnostic> {
         let form = draft.form();
         let input = match (field, &form.fields) {
             (
@@ -112,6 +118,7 @@ impl Reviewed {
                 dirty,
                 can_edit: !draft.stale(),
                 can_duty_enter: enter && submission.is_some(),
+                feed,
                 diagnostic,
             },
             submission,
@@ -130,6 +137,7 @@ impl Editing {
         app: &AppState,
         session: &mut EditSession,
         binding: Option<&Binding>,
+        managed: bool,
     ) -> Vec<DraftView> {
         [FieldKey::HeaterDuty, FieldKey::FeedTemperature]
             .into_iter()
@@ -143,7 +151,10 @@ impl Editing {
                         if let Some(cached) = slot.take().filter(|old| old.id == draft.id()) {
                             return Ok(cached);
                         }
-                        Reviewed::capture(field, draft)
+                        let feed = (managed && field == FieldKey::FeedTemperature)
+                            .then(|| FeedDraftView::capture(app, &field.owner(), draft))
+                            .transpose()?;
+                        Reviewed::capture(field, draft, feed)
                     });
                 match review {
                     Ok(control) => slot.insert(control).view.clone(),
@@ -158,6 +169,7 @@ impl Editing {
                             dirty: false,
                             can_edit: false,
                             can_duty_enter: false,
+                            feed: None,
                             diagnostic: Some(error),
                         }
                     }
@@ -216,6 +228,26 @@ impl Editing {
             }
             Ok(())
         })
+    }
+
+    pub(super) fn edit_feed(
+        &mut self,
+        session: &mut EditSession,
+        draft_id: &str,
+        unit_id: &str,
+        target: FeedTarget,
+        edit: FeedEdit,
+    ) -> Result<(), Diagnostic> {
+        let view = &self.control(draft_id)?.view;
+        if view
+            .feed
+            .as_ref()
+            .is_none_or(|feed| feed.unit_id != unit_id)
+        {
+            return Err(stale());
+        }
+        self.editable(session, FieldKey::FeedTemperature, draft_id)?
+            .edit(|form| feed::edit(form, target, edit))
     }
 
     pub(super) fn switch(

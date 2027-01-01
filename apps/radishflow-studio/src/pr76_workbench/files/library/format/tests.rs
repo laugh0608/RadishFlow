@@ -19,6 +19,7 @@ fn sample() -> (CaseEntry, CaseVersion) {
         written_with_version: None,
         sha256: sha256_hex(saved::INITIAL),
         inputs: VersionInputs::read(saved::INITIAL).unwrap(),
+        can_export_v1: true,
     };
     (entry, version)
 }
@@ -472,6 +473,34 @@ fn sender_refuses_snapshot_or_requirement_drift() {
     assert!(send(&version, &compatibility::requirements()).is_err());
 }
 
+#[test]
+fn managed_feed_cannot_be_disguised_as_a_v1_snapshot_with_fresh_digests() {
+    let raw = project(|p| {
+        p["document"]["flowsheet"]["streams"]["s-feed"]["total_molar_flow_mol_s"] = json!(9.0);
+    });
+    let (_, _, bytes) = verify_contents(&raw).unwrap();
+    let requirements = compatibility::requirements();
+    let (entry, mut version) = sample();
+    version.sha256 = sha256_hex(&bytes);
+    version.inputs = VersionInputs::read(&bytes).unwrap();
+    // A stale preview must not override actual inspection of the body.
+    assert!(version.can_export_v1);
+    assert_eq!(
+        encode(&entry, &version, &requirements, &bytes, EXPORT, false)
+            .unwrap_err()
+            .code,
+        "studio.delivery.incompatible"
+    );
+    let report = inspect_with(&raw, EXPORT, |_| panic!("invalid v1 body was staged"))
+        .unwrap()
+        .report;
+    assert!(!report.compatible && report.inputs.is_none());
+    let Err(error) = import_record(&raw, RECEIVER, "不兼容") else {
+        panic!("extended feed was imported as v1");
+    };
+    assert_eq!(error.code, "studio.delivery.incompatible");
+}
+
 const RECEIVER: &str = "26.11.1";
 
 fn imported(raw: &[u8]) -> (Record, Value) {
@@ -482,6 +511,42 @@ fn imported(raw: &[u8]) -> (Record, Value) {
     let decoded = Record::decode(&encoded, &record.case_id).unwrap();
     assert_eq!(decoded.external_origin(), record.external_origin());
     (decoded, serde_json::from_slice(&encoded).unwrap())
+}
+
+#[test]
+fn imported_initial_body_stays_strict_while_its_local_descendants_can_edit_the_feed() {
+    let (mut record, mut initial) = imported(vector());
+    let root = PropertyPackageCacheRoot::temporary("pr76-import-feed").unwrap();
+    let dir = root.path();
+    let mut edited: Value = serde_json::from_slice(saved::INITIAL).unwrap();
+    edited["document"]["flowsheet"]["streams"]["s-feed"]["total_molar_flow_mol_s"] = json!(9.0);
+    let bytes = serde_json::to_vec(&edited).unwrap();
+    let digest = sha256_hex(&bytes);
+    record.check_inputs(&bytes, RECEIVER).unwrap();
+    write_new(&record.body_path(dir, &digest), &bytes).unwrap();
+    let writer = Some(RECEIVER.to_owned());
+    record
+        .freeze(digest.clone(), writer.clone(), RECEIVER, "", "")
+        .unwrap();
+    record.advance(digest.clone(), writer).unwrap();
+    let history = record
+        .history(dir, &bytes, saved::INITIAL, RECEIVER)
+        .unwrap();
+    assert!(history.versions[0].can_export_v1);
+    assert!(!history.versions[1].can_export_v1);
+    assert_eq!(history.saved.total_molar_flow_mol_s, 9.0);
+    assert_eq!(json!(record)["externalOrigin"], initial["externalOrigin"]);
+
+    // A locally valid snapshot cannot replace the receipt's original V0.
+    for path in [
+        "/v0/sha256",
+        "/working/sha256",
+        "/externalOrigin/projectSha256",
+    ] {
+        *initial.pointer_mut(path).unwrap() = json!(digest);
+    }
+    let replaced = Record::decode(&serde_json::to_vec(&initial).unwrap(), &record.case_id).unwrap();
+    assert!(replaced.history(dir, &bytes, &bytes, RECEIVER).is_err());
 }
 
 fn reject_record(value: &Value) {

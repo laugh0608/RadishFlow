@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { history, inputs } from './feed-fixture.mjs'
 import { receive } from '../src/protocol.ts'
 
 function snapshot() {
@@ -138,4 +139,23 @@ test('invalid scope, protocol and missing sections never advance a valid frame',
     assert.throws(() => receive(first, bad))
   }
   assert.deepEqual(first, attach())
+})
+
+test('incomplete feed projections and missing export eligibility are rejected before rendering history', () => {
+  const base = history('v0', ['v0'])
+  const library = { loaded: true, active: null, recovery: null, entries: [] }
+  const withHistory = history => full({ ...snapshot(), library: { ...library, history } })
+  const attached = receive(null, reply(1, withHistory(base)))
+  for (const invalid of [
+    { ...base, current: { ...inputs, overallMoleFractions: null } },
+    { ...base, saved: { ...inputs, pressureSpecified: undefined } },
+    { ...base, versions: [{ ...base.versions[0], canExportV1: 'true' }] },
+    { ...base, versions: [{ ...base.versions[0], inputs: { ...inputs, totalMolarFlowMolS: NaN } }] },
+  ]) {
+    assert.throws(() => receive(attached, reply(2, withHistory(invalid))), /进料或版本数据不完整/)
+    const delivery = { kind: 'preview', caseId: 'c', exportId: 'e', history: invalid }
+    const update = changes({ kind: 'library', value: { ...library, delivery } })
+    assert.throws(() => receive(attached, reply(2, update)), /交付预览格式异常/)
+  }
+  assert.deepEqual(attached.snapshot.library.history, base)
 })

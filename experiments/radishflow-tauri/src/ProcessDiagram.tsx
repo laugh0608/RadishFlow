@@ -300,6 +300,7 @@ export function ProcessDiagram({
   const withReading = (s?: StreamView): Stream | undefined => s && ({
     id: s.id, tag: s.tag, reading: result?.readings.streams.find(r => r.id === s.id),
   })
+  const feedLabel = snapshot.drafts.some(d => d.feed?.unitId === feed.id) ? '进料规格' : '进料温度'
   const inlet = withReading(drawing.inlet)
   const heated = withReading(drawing.heated)
   const throttled = withReading(drawing.throttled)
@@ -340,7 +341,7 @@ export function ProcessDiagram({
                 <Product zoom={zoom} scale={scale} stream={liquidOut} vapor={false} />
               </StreamTarget>}
             </g>
-            <EditableDevice id={feed.id} onPick={selection.onPick} field="feedTemperature" label={`编辑 ${feed.tag} 进料温度`}
+            <EditableDevice id={feed.id} onPick={selection.onPick} field="feedTemperature" label={`编辑 ${feed.tag} ${feedLabel}`}
               scale={scale} selected={selected} onSelect={onSelect}>
               <g stroke="#10796c" filter="url(#pfd-depth)">
                 <path d="M-36 -26H6L40 0 6 26H-36L-20 0Z" fill="url(#pfd-feed)" strokeWidth="2.4" />

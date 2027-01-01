@@ -30,7 +30,7 @@ impl State {
             Self::Preview { grant, .. } => Some(Box::new(DeliveryView::Preview {
                 case_id: grant.view.case_id.clone(),
                 export_id: grant.view.fork_id.clone(),
-                history: grant.view.history.clone(),
+                history: Box::new(grant.view.history.clone()),
             })),
             Self::Destination(plan) => Some(plan.view.clone()),
             Self::Display(view) => Some(view.clone()),

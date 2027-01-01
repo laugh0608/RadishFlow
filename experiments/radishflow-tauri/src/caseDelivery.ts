@@ -1,8 +1,14 @@
 import { nameIssue, openable, reviewedCase } from './caseReview.ts'
-import type { Action, CaseEntry, Controls, DeliveryReport, HistoryView, ImportPreview, LibraryView, Snapshot } from './protocol.ts'
+import type {
+  Action, CaseEntry, CaseVersion, Controls, DeliveryReport, HistoryView, ImportPreview, LibraryView, Snapshot,
+} from './protocol.ts'
 
 export function exportVersion(history: HistoryView, snapshotId?: string) {
   return history.versions.find(v => v.snapshotId === (snapshotId ?? history.baseSnapshotId))
+}
+
+export function exportIssue(version: CaseVersion) {
+  if (version.canExportV1 !== true) return '该版本的进料规格超出交付范围。v1 要求沿用模板的绝压、总摩尔流量和组成。'
 }
 
 export function exclusions(entry: CaseEntry, controls: Controls) {
@@ -54,7 +60,7 @@ export function allowsDelivery(snapshot: Snapshot, action: Action) {
       const { exportId, snapshotId, disclose } = action.payload
       const entry = graph ? library.active : library.entries.find(item => item.caseId === view.caseId)
       return !!entry && entry.caseId === view.caseId && openable(entry) && !!exportId && exportId === view.exportId &&
-        typeof disclose === 'boolean' && !!snapshotId && !!exportVersion(view.history, snapshotId)
+        typeof disclose === 'boolean' && !!snapshotId && exportVersion(view.history, snapshotId)?.canExportV1 === true
     }
     case 'confirm_export':
       return ready && view?.kind === 'destination' && !!view.confirmationId && only(action, 'confirmationId') &&

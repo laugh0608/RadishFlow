@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
+import { feedSource } from './materialPorts'
 import { deviceFor, type ObjectRef } from './diagramObjects'
 import type { CloseChoice, FieldKey, Frame, Snapshot } from './protocol'
 import { phases } from './workbenchStatus'
@@ -102,10 +103,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const device = target?.kind === 'device' ? target.device : found?.kind === 'unit' ? deviceFor(found.id) : null
   const selected = device === 'heaterDuty' || device === 'feedTemperature' ? device : null
   const streamId = target?.kind === 'stream' ? target.id : found?.kind === 'stream' ? found.id : null
-  const unitId = selected === 'heaterDuty' ? 'u-heater' : selected === 'feedTemperature' ? 'u-feed' : device
+  const feed = s.drafts.find(d => d.feed)?.feed
+  const unitId = selected === 'heaterDuty' ? 'u-heater' : selected === 'feedTemperature' ? feed?.unitId ?? 'u-feed' : device
   const unit = graph?.units.find(u => u.id === unitId)
   const notice = found?.kind === 'stream' && !reading(s, found.id)
     ? '已定位流股，暂无当前结果可供查看。' : nav.notice
+  const valveCheck = feed && issue?.code === 'solver.step.parameter' && issue.unitIds.includes('u-valve')
   const guidance = issue?.code === 'studio.pr76.basis_required'
   const message = error || (issue && !guidance && issue.message + ' · ' + issue.code)
   const recovery = s.library?.active && s.library.recovery
@@ -145,7 +148,9 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     {origin && <><span className="sep" />
       <button id="back-to-table" onClick={() => go({ type: 'return' })}><Icon name="table" />返回原表</button>
     </>}
-  </> : device && <button onClick={() => go({ type: 'device', device })}>
+  </> : stream && feedSource(s, stream.id) ? <button id="edit-feed-source" onClick={() => select('feedTemperature')}>
+    <Icon name="edit" />编辑进料规格
+  </button> : device && <button onClick={() => go({ type: 'device', device })}>
     <Icon name={selected ? 'edit' : 'box'} />{selected ? '编辑' : '查看设备'}
   </button>)
 
@@ -182,7 +187,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         break
       }
       case 'problem':
-        if (issue?.unitIds.includes('u-feed')) select('feedTemperature')
+        if (issue?.unitIds.includes('u-feed') || valveCheck) select('feedTemperature')
         else open('package', true)
         break
       case 'check': open('package', true); break
@@ -206,7 +211,15 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       root.current?.querySelector<SVGElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
     } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
     else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
-    else if (focus?.at === 'editor') document.querySelector<HTMLInputElement>('#spec-value')?.select()
+    else if (focus?.at === 'editor') {
+      const invalid = root.current?.querySelector<HTMLInputElement>('.feed-spec input[aria-invalid=true]')
+      const balance = root.current?.querySelector('#feed-total .feed-error')
+      const selector = balance ? '.feed-fraction input' : valveCheck ? '#feed-pressure' : '#spec-value'
+      const editor = root.current?.querySelector<HTMLInputElement>(selector)
+      const fallback = root.current?.querySelector<HTMLInputElement>('#spec-value')
+      const input = invalid ?? editor ?? fallback
+      input?.select()
+    }
   }, [focus])
   useLayoutEffect(() => {
     if (menu && menu !== 'commands') {
@@ -338,8 +351,9 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       tabIndex={recovery ? 0 : undefined}>
       {message && <div role="alert">{message}
         {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
+        {!error && valveCheck && <button onClick={() => select('feedTemperature')}>核对进料绝压</button>}
         {!error && issue?.unitIds.includes('u-feed') &&
-          <button onClick={() => select('feedTemperature')}>定位进料温度</button>}
+          <button onClick={() => select('feedTemperature')}>{feed ? '定位进料规格' : '定位进料温度'}</button>}
       </div>}
       {recovery && <RecoveryNotice message={recovery} />}
       {notice && <div className="nav-notice" role="status">{notice}</div>}

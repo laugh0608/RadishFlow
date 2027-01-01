@@ -1,4 +1,4 @@
-import type { GraphView, UnitView } from './protocol'
+import type { GraphView, UnitView, Snapshot } from './protocol'
 
 type Connection = { unit: UnitView, port: UnitView['ports'][number] }
 
@@ -14,6 +14,15 @@ function connectionsByStream(graph: GraphView) {
 
 export function materialPorts(graph: GraphView, streamId: string): Connection[] {
   return connectionsByStream(graph).get(streamId) ?? []
+}
+
+// Follow the reviewed material outlet, never the visible tag or grid order.
+export function feedSource(snapshot: Snapshot, streamId: string) {
+  const { graph, drafts } = snapshot
+  const feed = drafts.find(d => d.feed?.streamId === streamId)?.feed
+  if (!graph || !feed) return
+  return materialPorts(graph, streamId).find(({ unit, port }) =>
+    unit.id === feed.unitId && unit.kind === 'feed' && port.direction === 'outlet')?.unit
 }
 
 function route(ports: Connection[]) {

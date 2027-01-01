@@ -6,7 +6,7 @@ import { Icon } from './Icon'
 import { Modal } from './Modal'
 import type { CaseEntry, CaseVersion, ForkPreview } from './protocol'
 import { duty } from './versionHistory'
-import { VersionTree } from './VersionPreview'
+import { FeedInputs, VersionTree } from './VersionPreview'
 import './versionHistory.css'
 
 type Fork = {
@@ -27,7 +27,7 @@ function ForkInputs({ fork, version }: { fork: Fork, version: CaseVersion }) {
     <dl>
       <dt>建版时间</dt><dd>{savedAt(version.createdAtMs)}</dd>
       <dt>E-101 热负荷</dt><dd>{duty(data.heaterDutyW)}</dd>
-      <dt>进料温度</dt><dd>{data.feedTemperatureK} K · {data.temperatureSpecified ? '显式指定' : '沿用 S-01'}</dd>
+      <FeedInputs inputs={data} />
       <dt>物性方法</dt><dd>PR76 · 四组分内置合成包 {history.packageVersion}</dd>
       <dt>物性包声明</dt><dd>{data.propertyPackageId ?? '未声明'}</dd>
       <dt>建版软件</dt><dd>{version.softwareVersion ?? '未知'}</dd>

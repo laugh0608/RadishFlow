@@ -5,7 +5,11 @@ import {
   comparison, equivalentVersion, protectionPreview, protectWork, versionBlock, versionIssue, versionTree,
 } from '../src/versionHistory.ts'
 
-const original = { heaterDutyW: 40000, feedTemperatureK: 330, temperatureSpecified: false, propertyPackageId: null }
+const original = {
+  heaterDutyW: 40000, feedTemperatureK: 330, temperatureSpecified: false, propertyPackageId: null,
+  feedPressurePa: 5000000, pressureSpecified: false, totalMolarFlowMolS: 10,
+  overallMoleFractions: { 'comp-a': 0.22, 'comp-b': 0.18, 'comp-c': 0.25, 'comp-d': 0.35 },
+}
 const saved = { ...original, heaterDutyW: 42000 }
 const current = { ...saved, feedTemperatureK: 333 }
 const v0 = { snapshotId: 'root', number: 0, parentSnapshotId: null, inputs: original }
@@ -23,13 +27,22 @@ test('history follows parent identities rather than numbering, including after r
   assert.equal(baseline({ baseVersion: 3, differsFromBase: true, differsFromV0: false }), '基于 V3 · 有改动')
 })
 
-test('compare exact formal inputs, including explicit temperature and package declaration', () => {
-  const right = { ...current, temperatureSpecified: true, propertyPackageId: 'pr76' }
+test('compare exact formal inputs, including each feed specification and the package declaration', () => {
+  const right = {
+    ...current, temperatureSpecified: true, propertyPackageId: 'pr76',
+    feedPressurePa: 5100000, pressureSpecified: true, totalMolarFlowMolS: 12.5,
+    overallMoleFractions: { 'comp-d': 0.35, 'comp-b': 0.22, 'comp-c': 0.25, 'comp-a': 0.18 },
+  }
   const rows = comparison(original, right)
   assert.deepEqual(rows.filter(r => r.changed).map(r => [r.field, r.left, r.right]), [
     ['heaterDutyW', '40 kW', '42 kW'],
     ['feedTemperatureK', '330 K', '333 K'],
     ['temperatureSpecified', '沿用 S-01', '显式指定'],
+    ['feedPressurePa', '5000000 Pa', '5100000 Pa'],
+    ['pressureSpecified', '沿用 S-01', '显式指定'],
+    ['totalMolarFlowMolS', '10 mol/s', '12.5 mol/s'],
+    ['overallMoleFractions.comp-a', '0.22', '0.18'],
+    ['overallMoleFractions.comp-b', '0.18', '0.22'],
     ['propertyPackageId', '未声明', 'pr76'],
   ])
   for (const key of Object.keys(original)) {
@@ -37,6 +50,35 @@ test('compare exact formal inputs, including explicit temperature and package de
   }
   assert.equal(equivalentVersion(history, { ...original, heaterDutyW: 40000.00000000001 }), undefined)
   assert.equal(equivalentVersion(history, { ...original }), v0)
+})
+
+test('mole fractions follow stable component IDs, distinguishing exact changes, zero and absent entries', () => {
+  const reordered = { ...original, overallMoleFractions: Object.fromEntries(Object.entries(original.overallMoleFractions).reverse()) }
+  assert.equal(equivalentVersion(history, reordered), v0)
+  assert.match(versionIssue({ ...history, current: reordered }, '', ''), /V0/)
+  const precise = { ...original, overallMoleFractions: { ...original.overallMoleFractions, 'comp-c': 0.25000000000000006 } }
+  assert.equal(equivalentVersion(history, precise), undefined)
+  const zero = { ...original, overallMoleFractions: { 'comp-a': 1, 'comp-b': 0 } }
+  const missing = { ...original, overallMoleFractions: { 'comp-a': 1, 'comp-c': 0 } }
+  assert.deepEqual(comparison(zero, missing).filter(r => r.changed).map(r => [r.field, r.left, r.right]), [
+    ['overallMoleFractions.comp-b', '0', '缺失'],
+    ['overallMoleFractions.comp-c', '缺失', '0'],
+  ])
+})
+
+test('save and continue both preserve feed changes even if only pressure provenance differs', () => {
+  const saved = { ...original, pressureSpecified: true }
+  assert.equal(versionIssue({ ...history, current: saved }, '', ''), undefined)
+  for (const edit of [
+    { feedPressurePa: 5000000.000000001 },
+    { totalMolarFlowMolS: 10.000000000000002 },
+    { overallMoleFractions: { ...saved.overallMoleFractions, 'comp-a': 0.2, 'comp-b': 0.2 } },
+  ]) {
+    const current = { ...saved, ...edit }
+    const rows = protectionPreview({ ...history, saved, current })
+    assert.deepEqual(rows.map(r => [r.number, !!r.existing]), [[1, false], [2, false]])
+    assert.equal(versionIssue({ ...history, versions: [v0, { ...v1, inputs: saved }], current }, '', ''), undefined)
+  }
 })
 
 test('names and notes are optional, trimmed by character, only notes allow line breaks', () => {

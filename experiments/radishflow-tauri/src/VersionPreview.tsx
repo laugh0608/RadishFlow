@@ -3,7 +3,18 @@ import { savedAt } from './caseReview'
 import { CaseOriginDetails } from './CaseOriginDetails'
 import { Icon } from './Icon'
 import type { CaseEntry, CaseVersion, GraphView, HistoryView, VersionInputs } from './protocol'
-import { comparison, versionTree } from './versionHistory'
+import { comparison, feedSource, fractionIds, versionTree } from './versionHistory'
+
+export function FeedInputs({ inputs }: { inputs: VersionInputs }) {
+  return <>
+    <dt>F-101 进料温度</dt><dd>{inputs.feedTemperatureK} K · {feedSource(inputs.temperatureSpecified)}</dd>
+    <dt>F-101 进料绝压</dt><dd>{inputs.feedPressurePa} Pa · {feedSource(inputs.pressureSpecified)}</dd>
+    <dt>总摩尔流量</dt><dd>{inputs.totalMolarFlowMolS} mol/s</dd>
+    <dt>总体摩尔分率</dt><dd className="version-fractions">
+      {fractionIds(inputs).map(id => <span key={id}>{id}　{inputs.overallMoleFractions[id]}</span>)}
+    </dd>
+  </>
+}
 
 export function Differences({ left, target, right }: {
   left: CaseVersion, target: string, right: VersionInputs
@@ -37,15 +48,10 @@ function move(event: KeyboardEvent, index: number, last: number, choose: (index:
 }
 
 function FixedInputs({ graph, history }: { graph: GraphView, history: HistoryView }) {
-  const feed = graph.streams.find(stream => stream.id === 's-feed')?.feed
   return <div className="version-fixed">
     <h3>模板固定项 <span>各版本相同</span></h3>
     <div>设备与物流　{[...graph.units, ...graph.streams].map(o => o.tag).join(' · ')}</div>
-    {feed && <>
-      <div>S-01 摩尔分率　{graph.components.map(c =>
-        c.name + ' ' + (feed.overallMoleFractions[c.id] ?? '未知')).join(' / ')}</div>
-      <div>进料条件　{feed.pressurePa} Pa · {feed.totalMolarFlowMolS} mol/s</div>
-    </>}
+    <div>工程组分　{graph.components.map(c => c.name + ' (' + c.id + ')').join(' / ')}</div>
     <div>物性方法　PR76 · 内置合成包 {history.packageVersion}　基本单位　K / Pa / mol/s / W</div>
     <div>此模板未记录画布布局。版本不含计算结果、未应用草稿或待确认的物性包。</div>
   </div>
@@ -68,12 +74,14 @@ export function VersionTree({ history, selected, choose, disabled }: {
       const name = version.name || (parent === undefined ? '初始版本' : '未命名')
       return <button key={version.snapshotId} disabled={disabled} aria-pressed={version === selected}
         tabIndex={version === selected ? 0 : -1} style={{ paddingLeft: 12 + Math.min(depth, 5) * 15 }}
-        aria-label={'V' + version.number + ' ' + name + (base ? ' · 工作基线' : '')}
+        aria-label={'V' + version.number + ' ' + name + (base ? ' · 工作基线' : '') +
+          (version.canExportV1 ? '' : ' · 不支持 v1 交付')}
         onKeyDown={e => move(e, index, tree.length - 1, next => choose(tree[next].version))}
         onClick={() => choose(version)} title={name}>
         <div className="grow">
           <div className="row">{depth > 0 && <i />}<b>V{version.number}</b>
             <small>{parent === undefined ? '起点' : '来自 V' + parent}</small>
+            {!version.canExportV1 && <small className="version-warning">不支持 v1 交付</small>}
             {base && <span className="version-tag">工作基线</span>}</div>
           <span className="version-name" dir="auto">{name}</span>
         </div>

@@ -1,13 +1,14 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
-import type { Action, FieldKey, Frame, Reply, Request } from './protocol.ts'
+import type { Action, FeedEdit, FeedTarget, FieldKey, Frame, Reply, Request } from './protocol.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase } from './caseReview.ts'
 import { allowsDelivery } from './caseDelivery.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
-type Typing = { field: FieldKey, text: string, enter?: boolean }
+type FeedQueue = { unitId: string, streamId: string, queue: { target: FeedTarget, edit: FeedEdit }[] }
+type Typing = { field: FieldKey, text: string, enter?: boolean, feed?: FeedQueue }
 type Status = {
   frame: Frame | null
   error?: string
@@ -107,6 +108,55 @@ export function send(action: Command) {
   dispatch(frame, action, undefined, input)
 }
 
+function sameTarget(a: FeedTarget, b: FeedTarget) {
+  return a.kind === 'fraction' ? b.kind === 'fraction' && a.componentId === b.componentId : a.kind === b.kind
+}
+
+// A later field may already have focus while the previous one is awaiting
+// Rust. Keep each pending value visible, including across unrelated replies.
+export function pendingFeedText(state: Status, target: FeedTarget) {
+  const queue = state.typing?.feed?.queue ?? []
+  for (let i = queue.length - 1; i >= 0; --i) {
+    const { target: other, edit } = queue[i]
+    if (sameTarget(other, target)) return edit.kind === 'replace' ? edit.text : undefined
+  }
+}
+
+function writeFeed(frame: Frame, feed: FeedQueue) {
+  const { controls, library, drafts, close } = frame.snapshot
+  const draft = drafts.find(d => d.feed?.unitId === feed.unitId && d.feed.streamId === feed.streamId)
+  const item = feed.queue[0]
+  if (!item || close || library?.delivery || !draft?.canEdit || !controls.canEdit) return false
+  dispatch(frame, { command: 'edit_feed', payload: { draftId: draft.draftId, unitId: feed.unitId, ...item } },
+    { field: 'feedTemperature', text: '', feed })
+  return true
+}
+
+function enqueueFeed(target: FeedTarget, edit: FeedEdit) {
+  const { frame, typing } = status
+  if (!frame) return
+  const draft = frame.snapshot.drafts.find(d => d.feed)
+  if (!draft?.feed) return
+  const { unitId, streamId } = draft.feed
+  if (!awaiting) {
+    writeFeed(frame, { unitId, streamId, queue: [{ target, edit }] })
+    return
+  }
+  if (!typing?.feed || typing.feed.unitId !== unitId || typing.feed.streamId !== streamId) return
+  // Index zero is in flight. Never overwrite it or move a keystroke across
+  // an explicit restore or a unit switch.
+  const queue = typing.feed.queue.slice()
+  const last = queue.at(-1)
+  if (queue.length > 1 && last?.edit.kind === 'replace' && edit.kind === 'replace' &&
+      sameTarget(last.target, target)) queue.pop()
+  queue.push({ target, edit })
+  publish({ ...status, typing: { ...typing, feed: { unitId, streamId, queue } } })
+}
+
+export const editFeed = (target: FeedTarget, text: string) => enqueueFeed(target, { kind: 'replace', text })
+export const restoreFeed = (target: FeedTarget) => enqueueFeed(target, { kind: 'restore' })
+export const switchFeed = (target: FeedTarget, unit: string) => enqueueFeed(target, { kind: 'switch', unit })
+
 function write(frame: Frame, typing: Typing) {
   if (frame.snapshot.library?.delivery) return false
   const { field, text } = typing
@@ -138,7 +188,7 @@ export function edit(field: FieldKey, text: string, enter = false) {
   }
   if (!awaiting) {
     if (!write(status.frame, typing)) trace?.superseded(typing)
-  } else if (status.typing?.field === field) {
+  } else if (status.typing?.field === field && !status.typing.feed) {
     trace?.superseded(status.typing)
     publish({ ...status, typing })
   } else trace?.superseded(typing)
@@ -200,6 +250,15 @@ function incoming(reply: Reply) {
     window.clearTimeout(deadline)
     awaiting = null
     recovery = null
+    if (typing?.feed && sent?.action.command === 'edit_feed' && typing.feed.queue.length > 1) {
+      const { feed } = typing
+      if (reply.outcome === 'accepted' && sent.requestId === reply.requestId &&
+          sent.sessionId === frame.sessionId && sent.viewId === frame.viewId &&
+          writeFeed(frame, { ...feed, queue: feed.queue.slice(1) })) return
+      publish({ frame, pending: false, error: (reply.diagnostic?.message ?? '进料编辑已过期') +
+        '。后续输入未发送，请复核进料草稿。' })
+      return
+    }
     if (typing && sent?.action.command === 'update_draft' && reply.outcome === 'accepted' &&
         sent.sessionId === frame.sessionId && !frame.snapshot.close) {
       const draft = frame.snapshot.drafts.find(d => d.field === typing?.field)

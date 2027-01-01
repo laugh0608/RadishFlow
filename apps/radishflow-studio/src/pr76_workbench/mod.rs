@@ -3,6 +3,7 @@
 //! supplies the isolated copy directory, file picker replies and close requests.
 mod delivery;
 mod editing;
+mod feed;
 mod files;
 mod lifecycle;
 mod picker;
@@ -14,6 +15,7 @@ mod view;
 mod worker;
 
 pub use editing::{ApplyIntent, DraftView, FieldKey, PowerUnit};
+pub use feed::{FeedCell, FeedDraftView, FeedEdit, FeedFraction, FeedTarget};
 pub use files::library::{DeliveryReport, DeliverySource, ExternalOrigin};
 pub use picker::Picker;
 pub use projection::*;
@@ -39,6 +41,16 @@ use std::{
     time::SystemTime,
 };
 use worker::Worker;
+
+fn check_numeric_length(text: &str) -> Result<(), Diagnostic> {
+    if text.len() > 1024 {
+        return Err(Diagnostic::new(
+            "studio.workbench.input_length",
+            "Numeric input exceeds 1024 bytes",
+        ));
+    }
+    Ok(())
+}
 
 fn token() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -315,14 +327,25 @@ impl Workbench {
                 field,
                 text,
             } => {
-                if text.len() > 1024 {
-                    return Err(Diagnostic::new(
-                        "studio.workbench.input_length",
-                        "Numeric input exceeds 1024 bytes",
-                    ));
-                }
+                check_numeric_length(&text)?;
                 self.editing
                     .update(&mut self.session, field, &draft_id, &text)?;
+                self.schedule()?;
+            }
+            EditFeed {
+                draft_id,
+                unit_id,
+                target,
+                edit,
+            } => {
+                if p.managed.is_none() {
+                    return Err(stale());
+                }
+                if let FeedEdit::Replace { text } = &edit {
+                    check_numeric_length(text)?;
+                }
+                self.editing
+                    .edit_feed(&mut self.session, &draft_id, &unit_id, target, edit)?;
                 self.schedule()?;
             }
             SwitchUnit { draft_id, unit } => {

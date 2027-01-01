@@ -50,6 +50,7 @@ const ACTIONS: &[&str] = &[
     "confirm_components",
     "discard_package",
     "update_draft",
+    "edit_feed",
     "switch_unit",
     "apply_draft",
     "discard_draft",

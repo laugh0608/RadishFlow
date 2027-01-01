@@ -4,6 +4,8 @@ export const PROTOCOL_VERSION = 1
 export type FieldKey = 'heaterDuty' | 'feedTemperature'
 export type ApplyIntent = 'apply' | 'dutyEnter'
 export type PowerUnit = 'W' | 'kW'
+export type FeedTarget = { kind: 'temperature' | 'pressure' | 'flow' } | { kind: 'fraction', componentId: string }
+export type FeedEdit = { kind: 'replace', text: string } | { kind: 'switch', unit: string } | { kind: 'restore' }
 export type CloseChoice = 'save' | 'discard' | 'return'
 
 export type ContinueChoice = 'keep' | 'discard' | 'continue'
@@ -32,6 +34,7 @@ export type Action =
   | { command: 'confirm_components', payload: { candidateId: string, componentIds: string[] } }
   | { command: 'discard_package', payload: { candidateId: string } }
   | { command: 'update_draft', payload: { draftId: string, field: FieldKey, text: string } }
+  | { command: 'edit_feed', payload: { draftId: string, unitId: string, target: FeedTarget, edit: FeedEdit } }
   | { command: 'switch_unit', payload: { draftId: string, unit: PowerUnit } }
   | { command: 'apply_draft', payload: { submissionId: string, intent: ApplyIntent } }
   | { command: 'discard_draft', payload: { draftId: string } }
@@ -107,7 +110,28 @@ export type GraphView = {
   streams: StreamView[]
 }
 
+export type FeedCell = {
+  text: string
+  unit: string
+  units: string[]
+  applied: string
+  dirty: boolean
+  error: string | null
+}
+
+export type FeedDraftView = {
+  unitId: string
+  streamId: string
+  temperature: FeedCell
+  pressure: FeedCell
+  flow: FeedCell
+  fractions: (FeedCell & { componentId: string })[]
+  total: number | null
+  normalized: boolean
+}
+
 export type DraftView = {
+  feed?: FeedDraftView
   field: FieldKey
   draftId: string
   submissionId: string | null
@@ -240,6 +264,10 @@ export type CaseEntry = {
 }
 
 export type VersionInputs = {
+  feedPressurePa: number
+  pressureSpecified: boolean
+  totalMolarFlowMolS: number
+  overallMoleFractions: Record<string, number>
   heaterDutyW: number
   feedTemperatureK: number
   temperatureSpecified: boolean
@@ -247,6 +275,7 @@ export type VersionInputs = {
 }
 
 export type CaseVersion = {
+  canExportV1: boolean
   snapshotId: string
   number: number
   parentSnapshotId: string | null
@@ -372,12 +401,42 @@ function validOrigin(entry: CaseEntry) {
     text(origin.exportedWithVersion)
 }
 
+function validInputs(inputs: VersionInputs) {
+  if (!inputs || ![inputs.feedTemperatureK, inputs.feedPressurePa, inputs.totalMolarFlowMolS,
+    inputs.heaterDutyW].every(Number.isFinite) || typeof inputs.pressureSpecified !== 'boolean' ||
+    typeof inputs.temperatureSpecified !== 'boolean') return false
+  const z = inputs.overallMoleFractions
+  return !!z && typeof z === 'object' && !Array.isArray(z) && Object.keys(z).length > 0 &&
+    Object.entries(z).every(([id, value]) => text(id) && Number.isFinite(value))
+}
+
+function validHistory(history: HistoryView) {
+  return Array.isArray(history?.versions) && validInputs(history.current) && validInputs(history.saved) &&
+    history.versions.every(v => text(v?.snapshotId) && validInputs(v.inputs) && typeof v.canExportV1 === 'boolean') &&
+    history.versions.some(v => v.snapshotId === history.baseSnapshotId)
+}
+
+function validFeed(draft: DraftView, graph: GraphView | null) {
+  const feed = draft.feed
+  if (feed === undefined) return true
+  if (!feed || draft.field !== 'feedTemperature' || !text(feed.unitId) || !text(feed.streamId) ||
+      !Array.isArray(feed.fractions) || typeof feed.normalized !== 'boolean' ||
+      (feed.total !== null && !Number.isFinite(feed.total))) return false
+  const ids = new Set(feed.fractions.map(f => f?.componentId))
+  if (!graph || !ids.size || ids.size !== feed.fractions.length || ids.size !== graph.components.length ||
+      !graph.components.every(c => ids.has(c.id))) return false
+  const cells = [feed.temperature, feed.pressure, feed.flow, ...feed.fractions]
+  return cells.every(c => c && typeof c.text === 'string' && typeof c.applied === 'string' &&
+    typeof c.dirty === 'boolean' && (c.error === null || text(c.error)) && text(c.unit) &&
+    Array.isArray(c.units) && c.units.every(text) && c.units.includes(c.unit)) &&
+    feed.fractions.every(row => row.unit === feed.fractions[0].unit)
+}
+
 function validDelivery(view: DeliveryView) {
   const file = (name: string) => text(name) && !name.includes('/')
   switch (view.kind) {
     case 'preview':
-      return text(view.caseId) && text(view.exportId) && Array.isArray(view.history?.versions) &&
-        view.history.versions.some(v => text(v.snapshotId) && v.snapshotId === view.history.baseSnapshotId)
+      return text(view.caseId) && text(view.exportId) && validHistory(view.history)
     case 'exported':
       return file(view.fileName) && (view.warning === null || text(view.warning))
     case 'inspection':
@@ -389,7 +448,8 @@ function validDelivery(view: DeliveryView) {
       const report = view.report
       if (!report || !Array.isArray(report.checks) || !report.checks.length ||
         typeof report.compatible !== 'boolean' || !text(report.fileSha256) || !text(report.projectSha256) ||
-        !text(report.exportedWithVersion) || (report.compatible && !report.inputs)) return false
+        !text(report.exportedWithVersion) || (report.compatible && !report.inputs) ||
+        (report.inputs != null && !validInputs(report.inputs))) return false
       if (!validSource(report.source)) return false
       if (view.kind === 'destination') return true
       if (view.kind === 'inspection' && view.import == null) return true
@@ -414,6 +474,10 @@ function assertSections(snapshot: Snapshot) {
     throw new Error('工作台缺少视图区段，请重新获取快照。')
   }
   const { library } = snapshot
+  if (!snapshot.drafts.every(draft => validFeed(draft, snapshot.graph)) ||
+      (library?.history && !validHistory(library.history)) || (library?.fork && !validHistory(library.fork.history))) {
+    throw new Error('进料或版本数据不完整，请重新获取快照。')
+  }
   if (library && library.recovery !== null && typeof library.recovery !== 'string') {
     throw new Error('案例库恢复提示格式异常，请重新获取快照。')
   }

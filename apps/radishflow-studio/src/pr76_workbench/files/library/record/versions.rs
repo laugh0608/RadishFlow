@@ -1,5 +1,5 @@
-//! This template can change only two specifications, the feed override and
-//! the package declaration. Validate the whole project before projecting it.
+//! Compare effective feed values and their distinct input sources. Only
+//! the original template subset can also travel in a v1 delivery.
 use super::*;
 use std::collections::BTreeSet;
 
@@ -46,6 +46,10 @@ impl VersionInputs {
                 .expect("verified heater"),
             feed_temperature_k: stream.temperature_k,
             temperature_specified: feed.outlet_temperature_k.is_some(),
+            feed_pressure_pa: stream.pressure_pa,
+            pressure_specified: feed.outlet_pressure_pa.is_some(),
+            total_molar_flow_mol_s: stream.total_molar_flow_mol_s,
+            overall_mole_fractions: stream.overall_mole_fractions.clone(),
             property_package_id: graph.property_package_id.clone(),
         }
     }
@@ -53,16 +57,23 @@ impl VersionInputs {
     pub(in super::super) fn read(bytes: &[u8]) -> Result<Self, Diagnostic> {
         let body: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| invalid())?;
         let flow = &body["document"]["flowsheet"];
+        let stream = &flow["streams"]["s-feed"];
+        let parameters = &flow["units"]["u-feed"]["parameters"];
         Ok(Self {
             heater_duty_w: body["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"]["u-heater"]
                 .as_f64()
                 .ok_or_else(invalid)?,
-            feed_temperature_k: flow["streams"]["s-feed"]["temperature_k"]
+            feed_temperature_k: stream["temperature_k"].as_f64().ok_or_else(invalid)?,
+            temperature_specified: parameters.get("outlet_temperature_k").is_some(),
+            feed_pressure_pa: stream["pressure_pa"].as_f64().ok_or_else(invalid)?,
+            pressure_specified: parameters.get("outlet_pressure_pa").is_some(),
+            total_molar_flow_mol_s: stream["total_molar_flow_mol_s"]
                 .as_f64()
                 .ok_or_else(invalid)?,
-            temperature_specified: flow["units"]["u-feed"]["parameters"]
-                .get("outlet_temperature_k")
-                .is_some(),
+            overall_mole_fractions: serde::Deserialize::deserialize(
+                &stream["overall_mole_fractions"],
+            )
+            .map_err(|_| invalid())?,
             property_package_id: flow["thermo"]["property_package_id"]
                 .as_str()
                 .map(str::to_owned),
@@ -114,6 +125,12 @@ impl Record {
         initial: &[u8],
         software: &str,
     ) -> Result<HistoryView, Diagnostic> {
+        let initial_v1 = saved::check_project(initial).is_ok();
+        // Imported V0 is the exact delivery, even after local edits. A local
+        // fork instead inherits the selected managed snapshot's full feed.
+        if self.external_origin.is_some() && !initial_v1 {
+            return Err(invalid());
+        }
         if self.origin.is_some() || self.external_origin.is_some() {
             self.check_inputs(initial, software)?;
         }
@@ -128,6 +145,7 @@ impl Record {
             written_with_version: self.v0.written_with_version.clone(),
             sha256: self.v0.sha256.clone(),
             inputs: VersionInputs::read(initial)?,
+            can_export_v1: initial_v1,
         }];
         for v in &self.versions {
             let bytes = checked_read(&self.body_path(dir, &v.sha256))?;
@@ -150,6 +168,7 @@ impl Record {
                 written_with_version: v.written_with_version.clone(),
                 sha256: v.sha256.clone(),
                 inputs,
+                can_export_v1: saved::check_project(&bytes).is_ok(),
             });
         }
         let saved = VersionInputs::read(head)?;
@@ -168,9 +187,16 @@ impl Record {
         bytes: &[u8],
         software: &str,
     ) -> Result<(), Diagnostic> {
-        if compatibility::check(bytes, &self.requirements, None, None, software)
-            .iter()
-            .any(|r| matches!(r.status, CheckStatus::Blocked | CheckStatus::Unknown))
+        if compatibility::check(
+            bytes,
+            &self.requirements,
+            None,
+            None,
+            software,
+            compatibility::Scope::Managed,
+        )
+        .iter()
+        .any(|r| matches!(r.status, CheckStatus::Blocked | CheckStatus::Unknown))
         {
             return Err(invalid());
         }

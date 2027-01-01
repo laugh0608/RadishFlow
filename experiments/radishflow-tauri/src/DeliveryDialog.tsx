@@ -1,14 +1,14 @@
 import { useLayoutEffect, useState } from 'react'
 import { CaseChecks } from './CaseChecks'
 import { DirectSource, Software } from './CaseOriginDetails'
-import { exclusions, exportVersion, passes } from './caseDelivery'
+import { exclusions, exportIssue, exportVersion, passes } from './caseDelivery'
 import { send } from './connection'
 import { Icon } from './Icon'
 import { ImportReview } from './ImportReview'
 import { Modal } from './Modal'
 import type { CaseEntry, CaseVersion, Controls, DeliveryReport, DeliveryView, LibraryView, VersionInputs } from './protocol'
 import { duty } from './versionHistory'
-import { VersionTree } from './VersionPreview'
+import { FeedInputs, VersionTree } from './VersionPreview'
 import './versionHistory.css'
 import './delivery.css'
 
@@ -25,8 +25,7 @@ type Props = {
 function Inputs({ inputs }: { inputs: VersionInputs }) {
   return <>
     <dt>E-101 热负荷</dt><dd>{duty(inputs.heaterDutyW)}</dd>
-    <dt>S-01 进料</dt><dd>{inputs.feedTemperatureK} K</dd>
-    <dt>F-101 温度</dt><dd>{inputs.temperatureSpecified ? '显式指定' : '沿用 S-01'}</dd>
+    <FeedInputs inputs={inputs} />
     <dt>物性包声明</dt><dd>{inputs.propertyPackageId ?? '未声明，仍需核对内置包'}</dd>
   </>
 }
@@ -46,9 +45,12 @@ function Selection({ entry, selected, controls, software, packageVersion, busy, 
   busy: boolean, disclose: boolean, change: (value: boolean) => void
 }) {
   const omitted = exclusions(entry, controls)
+  const issue = exportIssue(selected)
   return <div className="version-preview" role="region" aria-label="导出内容与来源披露" tabIndex={0}>
-    <h3 aria-live="polite">指定版本 V{selected.number}<span>接收方须预检</span></h3>
-    {!!omitted.length && <p className="version-warning">不含{omitted.join('、')}。如需带出，请先处理草稿并另存为新版本。</p>}
+    <h3 aria-live="polite">指定版本 V{selected.number}<span>{issue ? '无法导出' : '接收方须预检'}</span></h3>
+    {issue && <p className="version-warning" role="alert">{issue}仍可在本机继续工作或复刻。</p>}
+    {!!omitted.length && <p className="version-warning">不含{omitted.join('、')}。
+      {!issue && '如需带出，请先处理草稿并另存为兼容版本。'}</p>}
     <dl>
       <Inputs inputs={selected.inputs} />
       <dt>所需依赖</dt><dd>PR76 v1 · 内置四组分合成包 {packageVersion}</dd>
@@ -58,7 +60,7 @@ function Selection({ entry, selected, controls, software, packageVersion, busy, 
     <Scope />
     <div className="case-origin">
       <label>
-        <input id="disclose-source" type="checkbox" disabled={busy} checked={disclose}
+        <input id="disclose-source" type="checkbox" disabled={busy || !!issue} checked={disclose}
           onChange={event => change(event.currentTarget.checked)} />
         披露直接来源
       </label>
@@ -128,6 +130,9 @@ export function DeliveryDialog({ library, delivery, initialId, controls, busy, m
   const inspection = kind === 'inspection' && locate && passes(delivery.report) ? delivery : undefined
   const receiving = kind === 'inspection' || kind === 'import_confirmation'
   const expired = preview && !selected
+  const alternative = preview && selected && exportIssue(selected) && (
+    preview.history.versions.some(v => v.canExportV1) ? '可在历史分支中另选兼容版本。' : '本案例暂无可导出的版本。'
+  )
   const hint = confirmation ? (locate ? '仅复制版本输入并保留来源记录，不改动原件。' : '请取消后从首页重新导入。') :
     kind === 'inspection' ? '仅预检，不创建案例或启动计算。' :
       destination ? '接收方须预检。更改来源或位置请取消后重选。' : '接收方须预检。'
@@ -170,13 +175,13 @@ export function DeliveryDialog({ library, delivery, initialId, controls, busy, m
     {inspection?.import && locate ? <ImportReview key={inspection.import.inspectionId} library={library}
       report={inspection.report} plan={inspection.import} busy={busy} message={message} locate={locate} dismiss={dismiss} /> :
     <div className="version-footer">
-      <small className={'grow' + (message ? ' version-warning' : '')} role="status">
-        {busy ? '正在处理…' : message || hint}
+      <small className={'grow' + (message || alternative ? ' version-warning' : '')} role="status">
+        {busy ? '正在处理…' : message || alternative || hint}
       </small>
       <button id="dismiss-delivery" disabled={busy} onClick={dismiss}>
         {kind === 'inspection' ? '关闭' : kind === 'exported' ? '完成' : '取消'}
       </button>
-      {preview && selected && <button id="choose-export" className="primary" disabled={busy}
+      {preview && selected && <button id="choose-export" className="primary" disabled={busy || selected.canExportV1 !== true}
         onClick={() => send({ command: 'choose_export', payload: {
           exportId: preview.exportId, snapshotId: selected.snapshotId, disclose,
         } })}>选择保存位置…</button>}

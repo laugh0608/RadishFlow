@@ -1,3 +1,4 @@
+import { history, inputs } from './feed-fixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { workbenchStatus } from '../src/workbenchStatus.ts'
@@ -511,8 +512,7 @@ test('history mutations use live save and snapshot IDs, explicit protection and 
     Object.assign(value.controls, { saveId: 'save', dirty: false }, controls)
     value.package.candidateId = candidateId
     value.library.active = { differsFromBase: sequence <= 5 }
-    value.library.history = { baseSnapshotId: 'a', versions: [{ snapshotId: 'a', number: 0,
-      inputs: { heaterDutyW: 40000 } }], current: { heaterDutyW: 42000 } }
+    value.library.history = { ...history('a', ['a']), current: { ...inputs, heaterDutyW: 42000 } }
     replies.onmessage(reply)
   }
   const save = { command: 'save_version', payload: { saveId: 'save', name: '新版本', note: '工况' } }
@@ -558,8 +558,7 @@ test('forking needs a live case review and sends only the chosen snapshot, name 
   const { replies } = calls[0]
   const source = { caseId: 'case', previewId: 'review' }
   const entry = { ...source, name: 'C', checks: [{ status: 'ok' }] }
-  const fork = { ...source, forkId: 'f1', history: { baseSnapshotId: 'v2',
-    versions: [{ snapshotId: 'v0' }, { snapshotId: 'v1' }, { snapshotId: 'v2' }] } }
+  const fork = { ...source, forkId: 'f1', history: history('v2', ['v0', 'v1', 'v2']) }
   const preview = { command: 'preview_fork', payload: source }
   const confirm = { command: 'fork_case', payload: { forkId: 'f1', snapshotId: 'v1', name: 'C_Copy' } }
   replies.onmessage(librarySnapshot(1, '1', true, [entry]))
@@ -608,9 +607,9 @@ test('single-version export binds the review, picker and one explicit confirmati
   const source = { caseId: 'c', previewId: 'review' }
   const entry = { ...source, checks: [{ status: 'ok' }] }
   const preview = { kind: 'preview', exportId: 'e', caseId: 'c',
-    history: { baseSnapshotId: 'v1', versions: [{ snapshotId: 'v0' }, { snapshotId: 'v1' }] } }
+    history: history('v1', ['v0', 'v1']) }
   const report = {
-    source: { mode: 'hidden' }, inputs: { heaterDutyW: 40000 }, checks: [{ status: 'ok' }],
+    source: { mode: 'hidden' }, inputs, checks: [{ status: 'ok' }],
     compatible: true, fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64), exportedWithVersion: 'dev',
   }
   const destination = { kind: 'destination', number: 1, confirmationId: 'one', fileName: 'C.rfcase.json', overwrite: true, report }
@@ -706,7 +705,7 @@ test('a hidden import consumes separate grants, cancellation writes nothing and 
   connection.connect()
   const { replies } = calls[0]
   const report = {
-    source: { mode: 'hidden' }, compatible: true, inputs: { heaterDutyW: 40000 }, checks: [{ status: 'notice' }],
+    source: { mode: 'hidden' }, compatible: true, inputs, checks: [{ status: 'notice' }],
     fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64), exportedWithVersion: 'dev',
   }
   const inspection = { kind: 'inspection', report, import: { inspectionId: 'i', suggestedName: '外部副本', existing: [] } }
@@ -773,4 +772,93 @@ test('a hidden import consumes separate grants, cancellation writes nothing and 
   assert.equal(current.result, null)
   connection.send(confirm)
   assert.equal(calls.length, 9)
+})
+
+function feedFrame(sequence, requestId, options = {}) {
+  const reply = librarySnapshot(sequence, requestId, true)
+  const view = reply.data.value
+  view.controls.canEdit = true
+  view.graph = { components: [{ id: 'b' }, { id: 'a' }] }
+  const cell = (text, unit) => ({ text, unit, units: [unit], applied: text, dirty: false, error: null })
+  const feed = {
+    unitId: 'u-feed', streamId: 's-feed', total: 1, normalized: true,
+    temperature: cell('330', 'K'), pressure: cell('5', 'MPa'), flow: cell('10', 'mol/s'),
+    fractions: ['a', 'b'].map(componentId => ({ ...cell('50', 'mol%'), componentId })),
+    ...options,
+  }
+  view.drafts = [{ field: 'feedTemperature', draftId: 'd' + sequence, canEdit: true, feed }]
+  return reply
+}
+
+test('rapid cross-field edits, Esc and unit switches use fresh reviews and never resubmit a group', async t => {
+  const { connection: c, calls } = await page(t, 'feed-queue')
+  window.__RF_PAGE__ = '1'
+  c.connect()
+  const host = calls[0].replies
+  host.onmessage(feedFrame(1, '1'))
+  const pressure = { kind: 'pressure' }
+  const a = { kind: 'fraction', componentId: 'a' }
+  const b = { kind: 'fraction', componentId: 'b' }
+  c.editFeed(pressure, '4.8')
+  c.editFeed(a, '2')
+  c.editFeed(a, '23')
+  c.editFeed(b, '77')
+  c.restoreFeed(pressure)
+  c.switchFeed(a, 'mol/mol')
+  c.send({ command: 'apply_draft', payload: { submissionId: 'previous', intent: 'apply' } })
+  assert.equal(calls.length, 2)
+  host.onmessage(feedFrame(2, null))
+  assert.equal(c.pendingFeedText(c.current(), b), '77')
+  assert.equal(c.pendingFeedText(c.current(), a), undefined)
+  assert.equal(calls.length, 2)
+  for (const [i, [target, edit]] of [
+    [pressure, { kind: 'replace', text: '4.8' }], [a, { kind: 'replace', text: '23' }],
+    [b, { kind: 'replace', text: '77' }], [pressure, { kind: 'restore' }], [a, { kind: 'switch', unit: 'mol/mol' }],
+  ].entries()) {
+    const request = calls[i + 1].request
+    assert.deepEqual(request.action, { command: 'edit_feed', payload: {
+      unitId: 'u-feed', draftId: 'd' + (i ? i + 2 : 1), target, edit,
+    } })
+    host.onmessage(feedFrame(i + 3, request.requestId))
+  }
+  assert.equal(c.current().pending, false)
+  assert.equal(c.current().typing, undefined)
+  assert.equal(calls.length, 6)
+})
+
+test('a rejected review, a changed outlet or a new session never inherits pending feed edits', async t => {
+  for (const scenario of ['rejected', 'moved', 'new']) {
+    const { connection: c, calls } = await page(t, 'feed-' + scenario)
+    window.__RF_PAGE__ = '1'
+    c.connect()
+    const host = calls[0].replies
+    host.onmessage(feedFrame(1, '1'))
+    c.editFeed({ kind: 'flow' }, '11')
+    c.editFeed({ kind: 'pressure' }, '4')
+    const reply = feedFrame(2, '2', scenario === 'moved' ? { streamId: 'other' } : {})
+    if (scenario === 'new') reply.sessionId = 'other'
+    if (scenario === 'rejected') reply.outcome = 'rejected'
+    host.onmessage(reply)
+    assert.equal(calls.length, 2)
+    assert.equal(c.current().typing, undefined)
+    assert.match(c.current().error, /未发送/)
+  }
+})
+
+test('a duplicate composition row invalidates the snapshot and prevents replay', async t => {
+  const { connection: c, calls } = await page(t, 'feed-recovery')
+  window.__RF_PAGE__ = '1'
+  c.connect()
+  const host = calls[0].replies
+  host.onmessage(feedFrame(1, '1'))
+  c.editFeed({ kind: 'temperature' }, '330.5')
+  c.editFeed({ kind: 'flow' }, '12')
+  const bad = feedFrame(2, '2')
+  const rows = bad.data.value.drafts[0].feed.fractions
+  rows[1].componentId = rows[0].componentId
+  host.onmessage(bad)
+  assert.equal(calls[2].request.action.command, 'get_snapshot')
+  host.onmessage(feedFrame(3, calls[2].request.requestId))
+  assert.equal(c.current().pending, false)
+  assert.equal(calls.length, 3)
 })

@@ -3,9 +3,11 @@ import type { FieldKey, GraphView, Snapshot, StreamView, UnitView } from './prot
 import { Icon } from './Icon'
 import type { ObjectRef } from './diagramObjects'
 import { connections, watchedProducts } from './cardModel'
+import { feedSource } from './materialPorts'
 import { reading, type Action } from './streamNavigation'
 import { valueText } from './streamValues'
 import { Specification } from './Specification'
+import { FeedSpecification } from './FeedSpecification'
 
 type Props = {
   graph: GraphView
@@ -114,7 +116,13 @@ function Results(props: Readings) {
 export function UnitPanel(props: Props) {
   const { graph, snapshot, status, unit, selected, tab, go, locate } = props
   const draft = selected && snapshot.drafts.find(d => d.field === selected)
-  if (tab === 0 && draft) return <Specification key={draft.field} snapshot={snapshot} status={status}
+  if (tab === 0 && draft?.feed && feedSource(snapshot, draft.feed.streamId)?.id === unit.id) {
+    const feed = draft.feed
+    const stream = graph.streams.find(s => s.id === feed.streamId)
+    if (stream) return <FeedSpecification key={feed.streamId} feed={feed} stream={stream}
+      draft={draft} snapshot={snapshot} status={status} activate={props.activate} />
+  }
+  if (tab === 0 && draft && !draft.feed) return <Specification key={draft.field} snapshot={snapshot} status={status}
     draft={draft} activate={props.activate}>
     <Summary {...props} />
   </Specification>

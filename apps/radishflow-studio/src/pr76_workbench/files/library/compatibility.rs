@@ -75,6 +75,12 @@ const PACKAGE: &str = "物性包声明";
 const COMPONENTS: &str = "组分与引用";
 const FIELDS: &str = "字段与单位";
 
+#[derive(Clone, Copy)]
+pub(super) enum Scope {
+    Managed,
+    DeliveryV1,
+}
+
 fn stop(mut rows: Vec<CaseCheck>, label: &str, reason: impl Into<String>) -> Vec<CaseCheck> {
     rows.push(row(label, CheckStatus::Blocked, reason));
     let labels = [FORMAT, CAPABILITIES, METHOD, PACKAGE, COMPONENTS, FIELDS];
@@ -133,6 +139,7 @@ pub(super) fn check(
     creator: Option<&str>,
     writer: Option<&str>,
     software: &str,
+    scope: Scope,
 ) -> Vec<CaseCheck> {
     let mut rows = vec![
         version("创建软件", creator, software),
@@ -224,22 +231,33 @@ pub(super) fn check(
         local.component_ids.join("、"),
     ));
     // Never infer editability from the manifest or a permissive Value parse.
-    let editable = matches!(
-        project_v4::parse_with_support(text, FlowPlanSupport::Pr76),
-        Ok(ProjectV4Read::Editable(p)) if matches!(p.steady_state_plan, StoredFlowPlan::Pr76(_))
-    );
-    if !editable || saved::check_project(bytes).is_err() {
+    let supported = match project_v4::parse_with_support(text, FlowPlanSupport::Pr76) {
+        Ok(ProjectV4Read::Editable(p))
+            if matches!(p.steady_state_plan, StoredFlowPlan::Pr76(_)) =>
+        {
+            match scope {
+                Scope::Managed => {
+                    saved::check_managed_project(&body, &p.document.flowsheet).is_ok()
+                }
+                Scope::DeliveryV1 => saved::check_project(bytes).is_ok(),
+            }
+        }
+        _ => false,
+    };
+    if !supported {
         return stop(
             rows,
             FIELDS,
             "字段、引用、单位或拓扑超出样例编辑范围，请核对原工程",
         );
     }
-    rows.push(row(
-        FIELDS,
-        CheckStatus::Ok,
-        "四组分样例，可编辑进料温度 (K) 与热负荷 (W)",
-    ));
+    let detail = match scope {
+        Scope::Managed => {
+            "四组分模板，进料温度 (K)、绝压 (Pa)、摩尔流量 (mol/s)、摩尔分率与热负荷 (W)"
+        }
+        Scope::DeliveryV1 => "符合单版交付 v1 的四组分模板，进料温度 (K) 与热负荷 (W) 可变",
+    };
+    rows.push(row(FIELDS, CheckStatus::Ok, detail));
     rows
 }
 

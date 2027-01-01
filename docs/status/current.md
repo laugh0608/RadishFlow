@@ -4,7 +4,7 @@ maintenance: living
 
 # 当前状态
 
-更新时间：2026-12-31
+更新时间：2027-01-01
 
 ## 用途
 
@@ -48,7 +48,7 @@ maintenance: living
 - 12 月 23 日，egui [编辑区前三阶段](../topics/studio-main-workflow.md#可编辑工程实施与验收)已验离屏操作和保存重开。
 - 12 月 24 日，egui 已验[自动计算与诊断](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)。[空白建图](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)三件与 [macOS 实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)四件复算一致。限合成工程。
 - 12 月 26–27 日，egui 已验[建图续建和取消](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)。[2C 双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件复算一致，取消用受控测试核对。
-- 工作台 03 已验 macOS 基础交互、选包、案例库、分支、复刻与恢复。[单版导出预检](../devlogs/2026-12/workbench-03-export.md)及[导入 V0](../devlogs/2026-12/workbench-03-import.md)已验双目录交接与 CLI 复算。[只读长表](../devlogs/2026-12/workbench-03-grid.md)已验键盘与原格返回。
+- 工作台 03 已验 macOS 基础交互、选包、案例库、分支、复刻与恢复。[单版交接](../devlogs/2026-12/workbench-03-import.md)已验双目录与复算。[只读长表](../devlogs/2026-12/workbench-03-grid.md)已验原格返回。本机案例支持 F-101 整组编辑与撤销，交付 v1 范围不变。
 
 ### 下一步
 
@@ -106,7 +106,7 @@ maintenance: living
 - 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
 - 沙盒、还原、项目引用或原生装载影响验证时，先告知并申请最小宿主复验。
 
-- [12 月 31 日](../devlogs/2026-12/workbench-03-import.md)根工作区 3,272 项通过，1 项计时忽略。Tauri 独立构建。
+- [1 月 1 日进料验收](../devlogs/2026-12/workbench-03-feed.md)根工作区 3,286 项通过，1 项计时忽略。Tauri 独立构建。
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。
 - 共享运行、选包、四组分样例和回流的无窗口对照及门禁见[12 月 23 日复核](../devlogs/2026-12/2026-W52.md#2026-12-23-日终复核)，早期 PR76 与纯 CLI 验证见 [W51](../devlogs/2026-12/2026-W51.md)。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。

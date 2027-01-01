@@ -258,12 +258,15 @@ pub fn run() {
                         }
                     });
             #[cfg(all(feature = "native-smoke", debug_assertions))]
-            let window =
-                if smoke && std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("workflow") {
-                    window.inner_size(980., 650.)
-                } else {
-                    window
-                };
+            let window = if smoke
+                && matches!(
+                    std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
+                    Ok("workflow" | "feed")
+                ) {
+                window.inner_size(980., 650.)
+            } else {
+                window
+            };
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             let window = window.on_document_title_changed(move |window, title| {
                 if smoke && title.starts_with("rf-smoke:") {

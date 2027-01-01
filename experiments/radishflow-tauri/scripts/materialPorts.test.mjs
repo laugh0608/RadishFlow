@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { materialPorts, materialRoute, materialRoutes } from '../src/materialPorts.ts'
+import { feedSource, materialPorts, materialRoute, materialRoutes } from '../src/materialPorts.ts'
 
 const file = new URL('../../../examples/automation/pr76-v17-synthetic/acyclic.rfproj.json', import.meta.url)
 
@@ -41,4 +41,22 @@ test('nonmaterial ports, detached ports and deleted streams never produce connec
   graph.streams = []
   assert.deepEqual(materialPorts(graph, 'a'), [])
   assert.equal(materialRoute(graph, 'b'), '未连接')
+})
+
+test('only a reviewed material outlet can navigate to its managed feed draft', () => {
+  const port = { direction: 'outlet', kind: 'material', streamId: 'pipe-A' }
+  const source = { id: 'source-B', kind: 'feed', ports: [port] }
+  const graph = {
+    units: [{ id: 'sink', kind: 'heater', ports: [{ ...port, direction: 'inlet' }] }, source],
+    streams: [{ id: 'other', tag: 'S-01' }, { id: 'pipe-A', tag: 'renamed' }],
+  }
+  const draft = { field: 'feedTemperature', feed: { unitId: 'source-B', streamId: 'pipe-A' } }
+  const snapshot = { graph, drafts: [draft] }
+  assert.equal(feedSource(snapshot, 'pipe-A'), source)
+  assert.equal(feedSource(snapshot, 'other'), undefined)
+  assert.equal(feedSource({ graph, drafts: [{ field: 'feedTemperature' }] }, 'pipe-A'), undefined)
+  for (const change of [{ direction: 'inlet' }, { kind: 'information' }, { streamId: 'other' }]) {
+    source.ports = [{ ...port, ...change }]
+    assert.equal(feedSource(snapshot, 'pipe-A'), undefined)
+  }
 })

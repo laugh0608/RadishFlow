@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { exportIssue } from './caseDelivery'
 import { current, send } from './connection'
 import { DeliveryDialog } from './DeliveryDialog'
 import { draftComposition } from './draftComposition'
@@ -143,7 +144,8 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
       controls={controls} busy={exportBusy} message={error ?? null} />
   }
   const startingExport = exportRequested && exportBusy
-  const notice = (exportRequested && error) || (startingExport ? '正在准备导出…' : warning)
+  const incompatible = exportIssue(selected)
+  const notice = (exportRequested && error) || (startingExport ? '正在准备导出…' : warning || incompatible)
   function cancel() {
     if (busy || startingExport) return
     if (!confirming) return close()
@@ -179,11 +181,12 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
             <small className={notice ? 'grow version-warning' : 'grow'} role="status">
               {notice || '预览与对比不会修改工作副本。'}</small>
             <span>已选 V{selected.number}</span>
-            <button id="preview-export" disabled={exportBusy || !active.previewId} onClick={() => {
-              if (!active.previewId) return
-              setExportRequested(true)
-              send({ command: 'preview_export', payload: { caseId: active.caseId, previewId: active.previewId } })
-            }}><Icon name="save" />导出案例…</button>
+            <button id="preview-export" title={incompatible} disabled={exportBusy || !active.previewId || !!incompatible}
+              onClick={() => {
+                if (!active.previewId || incompatible) return
+                setExportRequested(true)
+                send({ command: 'preview_export', payload: { caseId: active.caseId, previewId: active.previewId } })
+              }}><Icon name="save" />导出案例…</button>
             <button id="continue-version" disabled={!!pending || !!warning} className="primary"
               onClick={() => setConfirming(true)}>从此版本继续…</button>
           </div>

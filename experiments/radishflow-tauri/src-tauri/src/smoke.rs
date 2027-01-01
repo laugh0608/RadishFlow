@@ -11,6 +11,9 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("feed") {
+        return include_str!("../../scripts/native-smoke-feed.js").to_owned();
+    }
     if let Ok(case @ ("workflow" | "failure")) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
         return include_str!("../../scripts/native-smoke-workflow.js").replace("__CASE__", case);
@@ -88,7 +91,7 @@ impl Cancellation {
         if self.closing
             || matches!(
                 std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
-                Ok("workflow" | "failure")
+                Ok("workflow" | "failure" | "feed")
             )
         {
             return false;

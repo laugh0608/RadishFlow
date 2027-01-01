@@ -1,11 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { allowsDelivery, exclusions, exportVersion, importedCases, passes } from '../src/caseDelivery.ts'
+import { allowsDelivery, exclusions, exportIssue, exportVersion, importedCases, passes } from '../src/caseDelivery.ts'
 import { receive } from '../src/protocol.ts'
 
+const feed = {
+  feedTemperatureK: 330, temperatureSpecified: false, propertyPackageId: null,
+  feedPressurePa: 5000000, pressureSpecified: false, totalMolarFlowMolS: 10,
+  overallMoleFractions: { 'comp-a': 0.22, 'comp-b': 0.18, 'comp-c': 0.25, 'comp-d': 0.35 },
+}
 const history = {
-  baseSnapshotId: 'v1', saved: { heaterDutyW: 42000 }, current: { heaterDutyW: 43000 },
-  versions: [35000, 40000, 45000].map((heaterDutyW, i) => ({ snapshotId: 'v' + i, inputs: { heaterDutyW } })),
+  baseSnapshotId: 'v1', saved: { ...feed, heaterDutyW: 42000 }, current: { ...feed, heaterDutyW: 43000 },
+  versions: [35000, 40000, 45000].map((heaterDutyW, i) => ({
+    snapshotId: 'v' + i, canExportV1: i !== 2, inputs: { ...feed, heaterDutyW, totalMolarFlowMolS: i === 2 ? 12 : 10 },
+  })),
 }
 const entry = { caseId: 'c', previewId: 'generation', checks: [{ status: 'ok' }], differsFromBase: true }
 const controls = { phase: 'idle', dirty: true, pendingDrafts: 2 }
@@ -25,6 +32,29 @@ test('export selects the exact frozen input and identifies each layer of work le
   assert.equal(exportVersion({ ...history, baseSnapshotId: 'gone' }), undefined)
   assert.deepEqual(exclusions(entry, controls), ['上次保存与工作基线不同的输入', '未保存的修改', '2 项未应用草稿'])
   assert.deepEqual(exclusions({ ...entry, differsFromV0: true, differsFromBase: false }, {}), [])
+})
+
+test('incompatible versions remain selectable, only the chosen v1-compatible snapshot can open the picker', () => {
+  const mixed = { ...history, baseSnapshotId: 'v2' }
+  const delivery = { kind: 'preview', exportId: 'e', caseId: entry.caseId, history: mixed }
+  const choose = snapshotId => ({ command: 'choose_export', payload: { exportId: 'e', snapshotId, disclose: false } })
+  assert.equal(exportVersion(mixed).inputs.totalMolarFlowMolS, 12)
+  assert.match(exportIssue(exportVersion(mixed)), /进料.*v1/)
+  assert.equal(exportIssue(exportVersion(mixed, 'v0')), undefined)
+  for (const view of [
+    { ...active, library: { active: entry, history: mixed, delivery } },
+    { controls, library: { entries: [entry], delivery } },
+  ]) {
+    assert.ok(!allowsDelivery(view, choose('v2')))
+    assert.ok(!allowsDelivery(view, choose('gone')))
+    assert.ok(allowsDelivery(view, choose('v0')))
+    assert.ok(allowsDelivery(view, choose('v1')))
+    for (const canExportV1 of [undefined, false, 'true']) {
+      const versions = [{ ...history.versions[0], canExportV1 }]
+      const blocked = { ...delivery, history: { ...history, baseSnapshotId: 'v0', versions } }
+      assert.ok(!allowsDelivery({ ...view, library: { ...view.library, delivery: blocked } }, choose('v0')))
+    }
+  }
 })
 
 test('active history can export with drafts but never while busy, closing, unmanaged or under another review', () => {

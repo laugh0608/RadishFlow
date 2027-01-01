@@ -348,6 +348,7 @@ impl Record {
             self.software_version.as_deref(),
             self.working.last_saved_with_version.as_deref(),
             software,
+            compatibility::Scope::Managed,
         );
         let allowed = checks
             .iter()

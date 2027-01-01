@@ -1,7 +1,7 @@
 import type { GraphView, Snapshot, StreamResult } from './protocol'
 import { reading, type Action, type Navigation } from './streamNavigation'
 import { Icon } from './Icon'
-import { materialPorts } from './materialPorts'
+import { feedSource, materialPorts } from './materialPorts'
 import { deviceFor } from './diagramObjects'
 import { molarPercent, properties, propertiesLabels, valueText } from './streamValues'
 
@@ -73,6 +73,9 @@ export function StreamPanel({ graph, snapshot, nav, go, tab }: Props) {
       </div>}
     </div>
     <footer className="card-actions">
+      {feedSource(snapshot, id) && <button id="edit-feed-source"
+        onClick={() => go({ type: 'device', device: 'feedTemperature' })}>
+        <Icon name="edit" />编辑进料规格</button>}
       {origin ? <button id="back-to-table" className="primary" onClick={() => go({ type: 'return' })}>
         <Icon name="table" />返回原表</button> :
         <button className="primary" onClick={() => go({ type: 'table', mode: 'bottom' })}>

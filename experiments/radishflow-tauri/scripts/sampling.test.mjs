@@ -1,3 +1,4 @@
+import { inputs } from './feed-fixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -103,7 +104,7 @@ test('import samples distinguish read-only checks from import and exclude names,
   const inspectionId = 'secret-review'
   const confirmationId = 'secret-confirmation'
   const report = {
-    compatible: true, inputs: { heaterDutyW: 40000 }, checks: [{ status: 'ok' }], exportedWithVersion: 'dev',
+    compatible: true, inputs, checks: [{ status: 'ok' }], exportedWithVersion: 'dev',
     source: { mode: 'direct', caseId: 'sender-id', caseName: '源案例', snapshotId: 'sender-snapshot', number: 3 },
     fileSha256: 'a'.repeat(64), projectSha256: 'b'.repeat(64),
   }

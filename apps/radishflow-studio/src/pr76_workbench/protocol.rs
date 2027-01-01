@@ -86,6 +86,12 @@ pub enum Command {
         field: FieldKey,
         text: String,
     },
+    EditFeed {
+        draft_id: String,
+        unit_id: String,
+        target: FeedTarget,
+        edit: FeedEdit,
+    },
     SwitchUnit {
         draft_id: String,
         unit: PowerUnit,
@@ -228,7 +234,7 @@ pub enum DeliveryView {
     Preview {
         export_id: String,
         case_id: String,
-        history: HistoryView,
+        history: Box<HistoryView>,
     },
     Destination {
         // Sender-side selection only. Hidden deliveries omit it from the file.
@@ -452,6 +458,7 @@ pub struct CaseVersion {
     pub software_version: Option<String>,
     pub written_with_version: Option<String>,
     pub sha256: String,
+    pub can_export_v1: bool,
     pub inputs: VersionInputs,
 }
 
@@ -461,5 +468,9 @@ pub struct VersionInputs {
     pub heater_duty_w: f64,
     pub feed_temperature_k: f64,
     pub temperature_specified: bool,
+    pub feed_pressure_pa: f64,
+    pub pressure_specified: bool,
+    pub total_molar_flow_mol_s: f64,
+    pub overall_mole_fractions: std::collections::BTreeMap<String, f64>,
     pub property_package_id: Option<String>,
 }

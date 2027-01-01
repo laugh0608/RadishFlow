@@ -5,6 +5,7 @@ use super::*;
 pub(in crate::pr76_workbench) struct ForkGrant {
     pub(in crate::pr76_workbench) view: Box<ForkPreview>,
     directory: FileId,
+    scope: compatibility::Scope,
 }
 
 pub(super) struct Source {
@@ -34,6 +35,12 @@ impl ForkGrant {
             .iter()
             .find(|v| v.snapshot_id == snapshot_id)
             .ok_or_else(crate::pr76_workbench::stale)?;
+        if matches!(self.scope, compatibility::Scope::DeliveryV1) && !version.can_export_v1 {
+            return Err(Diagnostic::new(
+                "studio.delivery.feed_outside_v1",
+                "所选版本的进料规格超出单版交付 v1 范围。请选择兼容版本，或在本机复刻该版本。",
+            ));
+        }
         Ok(Selection {
             source: Source {
                 case_id: view.case_id.clone(),
@@ -87,10 +94,11 @@ impl Library {
         preview: &str,
         active: Option<&Managed>,
     ) -> Result<ForkGrant, Diagnostic> {
-        let grant = self.preview_fork(id, preview)?;
+        let mut grant = self.preview_fork(id, preview)?;
         if active.is_some_and(|m| m.directory != grant.directory) {
             return Err(conflict());
         }
+        grant.scope = compatibility::Scope::DeliveryV1;
         Ok(grant)
     }
 
@@ -102,6 +110,7 @@ impl Library {
         let read = self.review_preview(id, preview)?;
         Ok(ForkGrant {
             directory: read.directory,
+            scope: compatibility::Scope::Managed,
             view: Box::new(ForkPreview {
                 fork_id: token(),
                 case_id: id.into(),

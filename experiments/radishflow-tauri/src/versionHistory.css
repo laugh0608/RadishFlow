@@ -86,6 +86,7 @@ dialog.versions.browser {
 .version-diff thead th { background: #f3f6f6; font-size: 12px; font-weight: 550 }
 .version-diff tr.changed { background: #f1faf6 }
 .version-diff .changed :is(td, th) { color: #026954; font-weight: 600 }
+.version-fractions { display: flex; flex-wrap: wrap; gap: 2px 18px; font-variant-numeric: tabular-nums }
 .version-fixed { margin: 14px 0 6px; color: var(--muted); font-size: 12px; line-height: 1.82 }
 .version-fixed h3 { color: var(--ink); font-size: 13px; margin-bottom: 3px }
 .version-preview details { font-size: 12px; color: var(--muted) }

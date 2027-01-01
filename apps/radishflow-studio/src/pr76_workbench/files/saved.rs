@@ -33,15 +33,50 @@ fn staging_error() -> Diagnostic {
     )
 }
 
-// The regular v4 editor also accepts other topologies and projects in progress.
-// Match the entire sample except for fields the two controls and package
-// confirmation can write. The editor still parses the exact staged bytes.
+// Legacy copies and v1 deliveries keep the original two-control template.
 pub(super) fn check_project(bytes: &[u8]) -> Result<(), Diagnostic> {
+    let saved: Value = serde_json::from_slice(bytes).map_err(|_| unsupported())?;
+    if saved != expected_project(&saved)? {
+        return Err(unsupported());
+    }
+    Ok(())
+}
+
+// Only a managed case may change the rest of the feed. Validate the same
+// typed input as Apply, then match all remaining fields against the fixture.
+pub(super) fn check_managed_project(
+    saved: &Value,
+    flow: &rf_model::Flowsheet,
+) -> Result<(), Diagnostic> {
+    rf_ui::pr76_feed::FeedInput::read(flow, &"u-feed".into())
+        .and_then(|input| input.validate(flow))
+        .map_err(|_| unsupported())?;
+    let mut expected = expected_project(saved)?;
+    let actual = &saved["document"]["flowsheet"];
+    let template = &mut expected["document"]["flowsheet"];
+    // Inherited pressure must keep the template value. A changed pressure
+    // requires a matching explicit override on F-101 and its outlet.
+    if let Some(p) = actual["units"]["u-feed"]["parameters"].get("outlet_pressure_pa") {
+        if !p.as_f64().is_some_and(|pa| pa > 0.0) {
+            return Err(unsupported());
+        }
+        template["units"]["u-feed"]["parameters"]["outlet_pressure_pa"] = p.clone();
+        template["streams"]["s-feed"]["pressure_pa"] = p.clone();
+    }
+    for field in ["total_molar_flow_mol_s", "overall_mole_fractions"] {
+        template["streams"]["s-feed"][field] = actual["streams"]["s-feed"][field].clone();
+    }
+    if *saved != expected {
+        return Err(unsupported());
+    }
+    Ok(())
+}
+
+fn expected_project(saved: &Value) -> Result<Value, Diagnostic> {
     if rf_store::sha256_hex(INITIAL) != PROJECT_SHA256 {
         return Err(unsupported());
     }
     let mut expected: Value = serde_json::from_slice(INITIAL).map_err(|_| unsupported())?;
-    let saved: Value = serde_json::from_slice(bytes).map_err(|_| unsupported())?;
     let plan = &saved["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"];
     let duty = &plan["u-heater"];
     let doc = &saved["document"];
@@ -59,18 +94,14 @@ pub(super) fn check_project(bytes: &[u8]) -> Result<(), Diagnostic> {
     if flow.get("thermo").is_some() {
         template["thermo"] = serde_json::json!({"property_package_id":PACKAGE_ID});
     }
-    if let Some(parameters) = flow["units"]["u-feed"].get("parameters") {
-        let t = &parameters["outlet_temperature_k"];
+    if let Some(t) = flow["units"]["u-feed"]["parameters"].get("outlet_temperature_k") {
         if !t.as_f64().is_some_and(|k| k > 0.0) {
             return Err(unsupported());
         }
         template["units"]["u-feed"]["parameters"]["outlet_temperature_k"] = t.clone();
         template["streams"]["s-feed"]["temperature_k"] = t.clone();
     }
-    if saved != expected {
-        return Err(unsupported());
-    }
-    Ok(())
+    Ok(expected)
 }
 
 pub(super) fn read(path: &Path) -> Result<Vec<u8>, Diagnostic> {

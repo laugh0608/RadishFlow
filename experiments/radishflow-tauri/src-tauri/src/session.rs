@@ -69,6 +69,13 @@ pub struct Session {
 
 impl Session {
     pub fn smoke() -> Result<Self, Box<dyn std::error::Error>> {
+        #[cfg(all(feature = "native-smoke", debug_assertions))]
+        if std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("feed") {
+            let lease = PropertyPackageCacheRoot::temporary("pr76-feed-window")?;
+            let mut session = Self::library(lease.path().to_owned())?;
+            session.root = lease;
+            return Ok(session);
+        }
         let root = crate::sample::prepare()?;
         Ok(Self {
             workbench: Workbench::new(root.path().to_owned()),
@@ -289,6 +296,11 @@ mod tests {
         let request: Request = serde_json::from_value(saved.clone()).unwrap();
         assert!(matches!(request.action, Command::OpenSavedCopy));
         for action in [
+            serde_json::json!({"command":"edit_feed","payload":{
+                "draftId":"review","unitId":"u-feed",
+                "target":{"kind":"fraction","componentId":"comp-c"},
+                "edit":{"kind":"replace","text":"0"}
+            }}),
             serde_json::json!({"command":"create_case","payload":{"name":"C"}}),
             serde_json::json!({"command":"open_case","payload":{"caseId":"id","previewId":"review"}}),
         ] {

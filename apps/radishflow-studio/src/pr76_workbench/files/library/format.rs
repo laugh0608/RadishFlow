@@ -354,6 +354,7 @@ fn inspect_with(
         manifest.case_software_version.as_deref(),
         manifest.written_with_version.as_deref(),
         software,
+        compatibility::Scope::DeliveryV1,
     );
     checks.insert(
         1,

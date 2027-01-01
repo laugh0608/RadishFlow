@@ -30,14 +30,34 @@ export function duty(watts: number) {
   return watts !== 0 && kw * 1000 === watts && Math.abs(kw) >= 1 ? kw + ' kW' : watts + ' W'
 }
 
+export function feedSource(specified: boolean) {
+  return specified ? '显式指定' : '沿用 S-01'
+}
+
+export function fractionIds(...inputs: VersionInputs[]) {
+  return [...new Set(inputs.flatMap(input => Object.keys(input.overallMoleFractions)))].sort()
+}
+
 export function comparison(left: VersionInputs, right: VersionInputs) {
   function row<K extends keyof VersionInputs>(field: K, label: string, display: (v: VersionInputs[K]) => string) {
     return { field, label, left: display(left[field]), right: display(right[field]), changed: left[field] !== right[field] }
   }
+  function fraction(id: string) {
+    const a = left.overallMoleFractions[id]
+    const b = right.overallMoleFractions[id]
+    return {
+      field: 'overallMoleFractions.' + id, label: id + ' 摩尔分率',
+      left: a == null ? '缺失' : String(a), right: b == null ? '缺失' : String(b), changed: a !== b,
+    }
+  }
   return [
     row('heaterDutyW', 'E-101 热负荷', duty),
     row('feedTemperatureK', 'S-01 进料温度', v => v + ' K'),
-    row('temperatureSpecified', 'F-101 温度来源', v => v ? '显式指定' : '沿用 S-01'),
+    row('temperatureSpecified', 'F-101 温度来源', feedSource),
+    row('feedPressurePa', 'S-01 进料绝压', v => v + ' Pa'),
+    row('pressureSpecified', 'F-101 压力来源', feedSource),
+    row('totalMolarFlowMolS', 'S-01 总摩尔流量', v => v + ' mol/s'),
+    ...fractionIds(left, right).map(fraction),
     row('propertyPackageId', '物性包声明', v => v ?? '未声明'),
   ]
 }
