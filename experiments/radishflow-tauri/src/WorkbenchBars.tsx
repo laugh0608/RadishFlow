@@ -8,6 +8,7 @@ import type { Frame } from './protocol'
 import { phaseLabel, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { unsaved, workbenchStatus } from './workbenchStatus'
 import { baseline } from './caseReview'
+import type { Wiring } from './ModelTopology'
 
 type Props = LookupProps & {
   frame: Frame
@@ -20,6 +21,7 @@ type Props = LookupProps & {
   pan: boolean
   canPan: boolean
   addUnit: () => void
+  wire: Wiring
   queuedView: boolean
   setPan: (pan: boolean) => void
   plain: boolean
@@ -143,6 +145,8 @@ export function WorkbenchBars(props: Props) {
   const { menu, toggle, frame, pending, open, table, tray, pan, setPan, toggleTable, plain, setPlain } = props
   const { graph, controls, library } = frame.snapshot
   const { historyId, layout } = controls
+  const redoId = controls.topology?.redoId
+  const { wire } = props
   const [mode, setMode] = useState<VersionMode>()
   const authoring = library?.active?.authoring
   const unavailable = authoring ? '当前暂不支持' : '当前样例不支持'
@@ -160,7 +164,7 @@ export function WorkbenchBars(props: Props) {
         : <>主流程图 <span>/</span> {graph.units.length} 个单元 · {graph.streams.length} 股物流
           <span>/</span> {props.canPan ? 'PR76 合成样例' : '对象清单'}</>}</div>}
       <div className="float bar tools" role="group" aria-label="画布工具">
-        <button className="bare" aria-label="选择与编辑" aria-pressed={!pan} title="选择与编辑 · V" onClick={() => setPan(false)}>
+        <button className="bare" aria-label="选择与编辑" aria-pressed={!pan && !wire.choice} title="选择与编辑 · V" onClick={() => setPan(false)}>
           <Icon name="pointer" /></button>
         <button className="bare" aria-label="平移" disabled={!props.canPan} aria-pressed={pan} title="平移 · H 或按住空格" onClick={() => setPan(true)}>
           <Icon name="hand" /></button>
@@ -168,12 +172,19 @@ export function WorkbenchBars(props: Props) {
         <button id="add-unit" disabled={pending || !layout?.placeId} onClick={props.addUnit}
           title={layout ? controls.pendingDrafts ? '请先处理未应用的草稿' : '选择设备并放置到画布' : unavailable + '添加设备'}>
           <Icon name="add" />添加设备</button>
-        <button className="bare" disabled title={unavailable + '连接物流'} aria-label="连接物流"><Icon name="link" /></button>
+        <button id="wire-tool" className="bare" disabled={!wire.enabled || pending}
+          title={!authoring ? unavailable + '连接物流' : controls.pendingDrafts ? '请先处理未应用的草稿'
+            : wire.enabled ? '连接物流 · L' : '请先放置设备'}
+          aria-pressed={!!wire.choice} aria-label="连接物流" aria-keyshortcuts="L"
+          onClick={() => wire.choice ? wire.close() : wire.selectStream()}><Icon name="link" /></button>
         <button className="bare" disabled title={unavailable + '标注'} aria-label="添加标注"><Icon name="text" /></button>
         <i className="sep" />
-        <button id="undo" className="bare" disabled={!historyId || pending} aria-label="撤销" title="撤销 · ⌘ Z"
+        <button id="undo" className="bare" disabled={!historyId || wire.busy} aria-label="撤销" title="撤销 · ⌘ Z"
           onClick={() => historyId && send({ command: 'undo', payload: { historyId } })}><Icon name="undo" /></button>
-        <button className="bare" disabled title={unavailable + '重做'} aria-label="重做"><Icon name="redo" /></button>
+        <button id="redo" className="bare" disabled={!redoId || wire.busy}
+          title={authoring ? '重做 · ⇧ ⌘ Z' : unavailable + '重做'} aria-label="重做"
+          aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z"
+          onClick={() => redoId && send({ command: 'redo', payload: { redoId } })}><Icon name="redo" /></button>
         <i className="sep" />
         <button id="show-streams" className="bare" disabled={!graph} aria-label="流股表" aria-pressed={table}
           title="流股表与结果 · R" onClick={toggleTable}><Icon name="table" /></button>

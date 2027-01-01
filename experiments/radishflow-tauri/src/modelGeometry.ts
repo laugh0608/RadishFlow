@@ -1,4 +1,4 @@
-import type { CanvasLayout, CanvasPoint, GraphView, PortView, UnitView } from './protocol'
+import type { CanvasLayout, CanvasPoint, GraphView, PortView, TopologyEdit, TopologyPort, UnitView } from './protocol'
 import { diagramObjects } from './diagramObjects.ts'
 import { worldPoint } from './diagramView.ts'
 import type { Projection } from './DiagramViewport'
@@ -126,16 +126,34 @@ export function modelScene(graph: GraphView, positions: Position[], moving?: Pos
   const y = nodes.length ? bottom + 48 : 0
   const streams = diagramObjects(graph).filter(o => o.kind === 'stream').map(object => {
     const line = routes.get(object.id)
-    if (line) return { object, line, label: line.label }
+    if (line) {
+      const pair = ends.get(object.id)!
+      const status = !pair.outlet ? '缺少来源' : !pair.inlet ? '外送' : ''
+      return { object, line, label: line.label, status }
+    }
     // Keep unattached streams discoverable and selectable without drawing
     // a fabricated pipe to an arbitrary unit.
     const label = { x: x + (loose % 4) * 170, y: y + Math.floor(loose / 4) * 68 }
     loose++
     include(label, 80, 26)
-    return { object, line, label }
+    return { object, line, label, status: object.label }
   })
   const bounds = nodes.length || streams.length
     ? { left, top, width: right - left, height: bottom - top }
     : { left: -1, top: -1, width: 2, height: 2 }
   return { bounds, nodes, streams }
+}
+
+export function connectionPreview(nodes: ReturnType<typeof modelScene>['nodes'], edit?: TopologyEdit) {
+  if (!edit || (edit.kind !== 'connect' && edit.kind !== 'bind')) return
+  function locate(target: TopologyPort, direction: PortView['direction']) {
+    const node = nodes.find(n => n.unit.id === target.unitId)
+    const match = node?.ports.find(p => p.port.direction === direction && p.port.name === target.port)
+    if (!node || !match) return
+    return { x: node.position.x + match.anchor.x, y: node.position.y + match.anchor.y }
+  }
+  const outlet = locate(edit.source, 'outlet')
+  const inlet = edit.sink ? locate(edit.sink, 'inlet') : undefined
+  if (!outlet || (edit.sink && !inlet)) return
+  return route({ outlet, inlet })
 }

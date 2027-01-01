@@ -155,15 +155,22 @@ pub(super) fn graph(w: &WorkspaceState) -> GraphView {
             id: s.id.to_string(),
             tag: s.id.to_string(),
             name: s.name.clone(),
-            feed: feeds.get(&s.id).copied().flatten().map(|params| {
-                let value = |field| effective_feed_input(params, s, field).value;
-                FeedView {
-                    temperature_k: value(FeedInputField::Temperature),
-                    pressure_pa: value(FeedInputField::Pressure),
-                    total_molar_flow_mol_s: value(FeedInputField::MolarFlow),
-                    overall_mole_fractions: fractions(&s.overall_mole_fractions),
-                }
-            }),
+            // Newly wired streams have constructor values but no applied feed.
+            // Never infer confirmation by comparing temperature or flow to defaults.
+            feed: feeds
+                .get(&s.id)
+                .copied()
+                .flatten()
+                .filter(|_| !flow.components.is_empty() || !s.overall_mole_fractions.is_empty())
+                .map(|params| {
+                    let value = |field| effective_feed_input(params, s, field).value;
+                    FeedView {
+                        temperature_k: value(FeedInputField::Temperature),
+                        pressure_pa: value(FeedInputField::Pressure),
+                        total_molar_flow_mol_s: value(FeedInputField::MolarFlow),
+                        overall_mole_fractions: fractions(&s.overall_mole_fractions),
+                    }
+                }),
         })
         .collect();
     let mut view = GraphView {

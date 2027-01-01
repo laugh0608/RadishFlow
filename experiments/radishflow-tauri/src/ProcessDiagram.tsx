@@ -7,6 +7,7 @@ import { overviewRows } from './diagramOverview'
 import { Icon } from './Icon'
 import { gestures, Materials, UnitSymbol } from './ModelSymbols'
 import { ModelCanvas } from './ModelCanvas'
+import type { Wiring } from './ModelTopology'
 import './diagram.css'
 
 const ink = '#172f38'
@@ -63,6 +64,7 @@ type StreamSelection = {
 
 export type DiagramProps = UnitSelection & StreamSelection & {
   addRequest?: number
+  wire?: Wiring
   pending?: boolean
   quick?: ReactNode
   clear: () => void

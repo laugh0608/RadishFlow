@@ -73,6 +73,11 @@ impl Workbench {
             None => vec![],
         };
         let pending_drafts = self.session.drafts.pending_count();
+        let topology = self
+            .project
+            .as_mut()
+            .and_then(|p| p.topology_view(idle && pending_drafts == 0));
+        let idle = idle && topology.as_ref().is_none_or(|t| t.preview.is_none());
         let layout = self
             .project
             .as_mut()
@@ -103,6 +108,7 @@ impl Workbench {
             .and_then(VersionInputs::from_graph);
         let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
+            topology,
             layout,
             mode: match state.mode {
                 Mode::Review => RunMode::Review,

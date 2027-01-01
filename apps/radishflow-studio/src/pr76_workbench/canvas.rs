@@ -190,6 +190,7 @@ impl Project {
         }
         // Both halves are ready. No fallible operation may split publication.
         layout.positions.insert(unit.to_string(), point);
+        self.truncate_positions(self.app.workspace.command_history.cursor);
         self.app = next;
         self.changed();
         Ok(())
@@ -211,6 +212,7 @@ impl Project {
         update(layout)?;
         layout.refresh_dirty();
         self.canvas = Grants::default();
+        self.topology.revoke();
         self.save_id = token();
         Ok(())
     }

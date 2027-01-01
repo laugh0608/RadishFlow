@@ -1,6 +1,10 @@
 // Wire format of Studio's pr76_workbench. IDs are opaque strings even when numeric.
 import { connectionsByStream, feedOutletOwner } from './materialPorts.ts'
 import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
+import { validTopology, type TopologyAction, type TopologyView } from './topologyProtocol.ts'
+export type {
+  TopologyAction, TopologyView, TopologyPreview, TopologyEdit, TopologyPort, TopologyEnd,
+} from './topologyProtocol.ts'
 export type { PastePreview } from './feedPaste.ts'
 export const PROTOCOL_VERSION = 1
 
@@ -30,6 +34,7 @@ export type CanvasAction =
 
 export type Action =
   | CanvasAction
+  | TopologyAction
   | { command: 'attach_workbench' }
   | { command: 'get_snapshot' }
   | { command: 'open_sample_copy' }
@@ -190,6 +195,7 @@ export type RunMode = 'review' | 'auto' | 'paused'
 
 export type Controls = {
   layout: CanvasLayout | null
+  topology: TopologyView | null
   mode: RunMode
   phase: Phase
   runId: string | null
@@ -573,6 +579,7 @@ function assertSections(snapshot: Snapshot) {
     throw new Error('建模案例能力不匹配，请重新获取快照。')
   }
   if (!validLayout(snapshot)) throw new Error('画布布局与当前工程不匹配，请重新获取快照。')
+  if (!validTopology(snapshot)) throw new Error('拓扑审阅与当前工程不匹配，请重新获取快照。')
   if ((library?.active && !validOrigin(library.active)) || library?.entries?.some(entry => !validOrigin(entry))) {
     throw new Error('外部案例来源记录异常，请重新获取快照。')
   }

@@ -37,6 +37,11 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("connect" | "complete" | "topology")) =
+        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    {
+        return include_str!("../../scripts/native-smoke-topology.js").replace("__CASE__", case);
+    }
     if let Ok(case @ ("layout" | "restore")) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
         return include_str!("../../scripts/native-smoke-model.js").replace("__CASE__", case);
     }
@@ -125,7 +130,16 @@ impl Cancellation {
         if self.closing
             || matches!(
                 std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
-                Ok("workflow" | "failure" | "feed" | "blank" | "reopen" | "layout" | "restore")
+                Ok("workflow"
+                    | "failure"
+                    | "feed"
+                    | "blank"
+                    | "reopen"
+                    | "layout"
+                    | "restore"
+                    | "connect"
+                    | "complete"
+                    | "topology")
             )
         {
             return false;

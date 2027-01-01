@@ -30,7 +30,14 @@ impl AppState {
         &self,
         connection: &CanvasSuggestedMaterialConnection,
     ) -> RfResult<()> {
-        let flowsheet = &self.workspace.document.flowsheet;
+        Self::prepare_acyclic_material_connection(&self.workspace.document.flowsheet, connection)
+            .map(drop)
+    }
+
+    pub(super) fn prepare_acyclic_material_connection(
+        flowsheet: &Flowsheet,
+        connection: &CanvasSuggestedMaterialConnection,
+    ) -> RfResult<(DocumentCommand, Flowsheet)> {
         for unit_id in
             std::iter::once(&connection.source_unit_id).chain(connection.sink_unit_id.as_ref())
         {
@@ -40,7 +47,7 @@ impl AppState {
                 .ok_or_else(|| RfError::missing_entity("unit", unit_id))?;
             rf_unitops::validate_unit_node(unit)?;
         }
-        apply_material_connection_acceptance(flowsheet, connection)?;
+        let prepared = apply_material_connection_acceptance(flowsheet, connection)?;
         if let Some(sink) = &connection.sink_unit_id {
             // Recommendation targets require unambiguous stream sources.
             let mut sources = BTreeSet::new();
@@ -60,10 +67,13 @@ impl AppState {
             {
                 return Err(RfError::invalid_connection(
                     "connection would introduce a unit dependency cycle",
-                ));
+                )
+                .with_diagnostic_code("studio.topology.cycle")
+                .with_related_unit_id(connection.source_unit_id.clone())
+                .with_related_unit_id(sink.clone()));
             }
         }
-        Ok(())
+        Ok(prepared)
     }
 
     /// Low-level application transaction; callers own revision and pending-edit checks.

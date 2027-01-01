@@ -7,6 +7,7 @@ import { feedSource } from './materialPorts'
 import { reading, type Action } from './streamNavigation'
 import { valueText } from './streamValues'
 import { Specification } from './Specification'
+import type { Wiring } from './ModelTopology'
 import { FeedSpecification } from './FeedSpecification'
 
 type Props = {
@@ -15,6 +16,7 @@ type Props = {
   status: ReturnType<typeof current>
   unit: UnitView
   tab: number
+  wire?: Wiring
   activate: (index: number) => void
   go: (action: Action) => void
   locate: (object: ObjectRef) => void
@@ -114,7 +116,7 @@ function Results(props: Readings) {
 }
 
 export function UnitPanel(props: Props) {
-  const { graph, snapshot, status, unit, tab, go, locate } = props
+  const { graph, snapshot, status, unit, tab, go, locate, wire } = props
   const draft = snapshot.drafts.find(d => d.unitId === unit.id)
   if (tab === 0 && draft?.feed && feedSource(snapshot, draft.feed.streamId)?.id === unit.id) {
     const feed = draft.feed
@@ -130,7 +132,7 @@ export function UnitPanel(props: Props) {
   return <>
     <div className="card-scroll" tabIndex={0}>
       {tab === 0 ? <>
-        <h3>已应用规格 <span>只读</span></h3>
+        <h3>{wire && unit.kind === 'feed' ? '进料待配置' : '已应用规格'} <span>只读</span></h3>
         {draft?.diagnostic && <p role="status">{draft.diagnostic.message} · {draft.diagnostic.code}</p>}
         {draft?.dirty && draft.draftId && <button id="discard-draft"
           disabled={!!status.pending || !snapshot.controls.canEdit || !!snapshot.close || !!snapshot.library?.delivery}
@@ -144,6 +146,11 @@ export function UnitPanel(props: Props) {
         <h3>物料端口 <span>{unit.tag}</span></h3>
         {unit.ports.filter(p => p.kind === 'material').map(port => {
           const stream = graph.streams.find(s => s.id === port.streamId)
+          if (wire) return <button key={port.name} disabled={!wire.enabled}
+            onClick={() => wire.pick({ unitId: unit.id, port: port.name }, port.streamId)}>
+            {port.direction === 'outlet' ? '出口' : '入口'} <small>{port.name}</small>
+            <span className="grow" />{stream?.tag ?? '连接'}<Icon name="link" />
+          </button>
           return <button key={port.name} disabled={!stream} onClick={() => stream && (reading(snapshot, stream.id)
             ? go({ type: 'details', id: stream.id }) : locate({ kind: 'stream', id: stream.id }))}>
             {port.direction === 'outlet' ? '出口' : '入口'} <small>{port.name}</small>
@@ -153,7 +160,9 @@ export function UnitPanel(props: Props) {
       </div>}
     </div>
     <footer className="card-actions">
-      <button onClick={() => go({ type: 'table', mode: 'bottom' })}><Icon name="table" />流股表</button>
+      {wire ? <button className="wire-danger" disabled={!wire.enabled || wire.busy}
+        onClick={() => wire.remove('unit', unit.id)}>删除设备…</button>
+        : <button onClick={() => go({ type: 'table', mode: 'bottom' })}><Icon name="table" />流股表</button>}
       <button className="primary" onClick={() => locate({ kind: 'unit', id: unit.id })}><Icon name="fit" />定位</button>
     </footer>
   </>

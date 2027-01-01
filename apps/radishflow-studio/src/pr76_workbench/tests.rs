@@ -44,6 +44,9 @@ fn wire_rejects_paths_access_overrides_unknown_actions_and_versions() {
         json!({"command":"set_viewport","payload":{"editId":"1"}}),
         json!({"command":"set_viewport","payload":{"editId":"1","viewport":[1,2,1]}}),
         json!({"command":"set_viewport","payload":{"editId":"1","viewport":{"x":1,"y":2,"zoom":1,"path":"spoof"}}}),
+        json!({"command":"confirm_topology","payload":{"previewId":"1","edit":{}}}),
+        json!({"command":"cancel_topology","payload":{"previewId":"1","path":"a"}}),
+        json!({"command":"redo","payload":{"historyId":"1"}}),
         json!({"command":"dispatch","payload":"run"}),
     ] {
         request["action"] = value;
@@ -56,3 +59,24 @@ fn wire_rejects_paths_access_overrides_unknown_actions_and_versions() {
 
 #[cfg(unix)]
 mod workflow;
+
+#[test]
+fn topology_wire_requires_the_whole_target_and_no_client_created_identity() {
+    let from = json!({"unitId":"a","port":"outlet"});
+    for edit in [
+        json!({"kind":"connect","source":from}),
+        json!({"kind":"connect","source":from,"sink":null,"streamId":"reserved"}),
+        json!({"kind":"connect","source":["a","outlet"],"sink":null}),
+        json!({"kind":"connect","source":from,"sink":{"unitId":"b","port":"inlet","force":true}}),
+        json!({"kind":"bind","source":from,"sink":null}),
+        json!({"kind":"disconnect","streamId":"s","end":"all"}),
+        json!({"kind":"delete_unit","unitId":"b","cascade":true}),
+        json!({"kind":"delete_stream","streamId":"s","keepPorts":true}),
+    ] {
+        let action = json!({"command":"preview_topology","payload":{"editId":"1","edit":edit}});
+        assert!(
+            serde_json::from_value::<Command>(action.clone()).is_err(),
+            "{action}"
+        );
+    }
+}

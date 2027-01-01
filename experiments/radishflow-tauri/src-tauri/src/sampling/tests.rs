@@ -1,7 +1,9 @@
 use super::{web::WebTrace, *};
 use radishflow_studio::{
     PropertyPackageCacheRoot,
-    pr76_workbench::{CloseChoice, FieldKey, PROTOCOL_VERSION, Request, Workbench},
+    pr76_workbench::{
+        CloseChoice, FieldKey, PROTOCOL_VERSION, Request, TopologyEdit, TopologyPort, Workbench,
+    },
 };
 use serde_json::{Value, json};
 use std::{
@@ -323,6 +325,38 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
     for (command, label) in [
         (Command::ListCases, "list_cases"),
         (
+            Command::PreviewTopology {
+                edit_id: "private-review".into(),
+                edit: TopologyEdit::Bind {
+                    stream_id: "private-stream".into(),
+                    source: TopologyPort {
+                        unit_id: "private-id".into(),
+                        port: "private-port".into(),
+                    },
+                    sink: None,
+                },
+            },
+            "preview_topology",
+        ),
+        (
+            Command::ConfirmTopology {
+                preview_id: "private-preview".into(),
+            },
+            "confirm_topology",
+        ),
+        (
+            Command::CancelTopology {
+                preview_id: "private-preview".into(),
+            },
+            "cancel_topology",
+        ),
+        (
+            Command::Redo {
+                redo_id: "private-redo".into(),
+            },
+            "redo",
+        ),
+        (
             Command::PlaceUnit {
                 place_id: "private-review".into(),
                 kind: radishflow_studio::pr76_workbench::PlacementKind::Valve,
@@ -456,6 +490,10 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
         "1827.125",
         "private-id",
         "private-review",
+        "private-stream",
+        "private-port",
+        "private-preview",
+        "private-redo",
         "私人版本",
         "私人说明",
         "private-snapshot",

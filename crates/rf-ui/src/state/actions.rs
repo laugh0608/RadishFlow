@@ -1,5 +1,7 @@
 use super::*;
 
+mod binding;
+
 pub(super) fn prepare_builtin_unit_creation(
     flowsheet: &Flowsheet,
     builtin_kind: BuiltinUnitKind,

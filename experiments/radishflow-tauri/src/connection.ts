@@ -7,6 +7,7 @@ import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase, reviewedVersionSource } from './caseReview.ts'
 import { allowsDelivery } from './caseDelivery.ts'
 import { allowsCanvas, canvasQueue } from './canvasQueue.ts'
+import { allowsTopology } from './topologyProtocol.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type FeedQueue = { target: FeedTarget, edit: FeedEdit }[]
@@ -96,9 +97,15 @@ export const beginCanvasDrag = canvas.beginDrag
 
 // Opening the picker just after scrolling may race the coalesced camera
 // receipt. Only that exact receipt may keep an uncommitted world point.
-let cameraReceipt: { frame: Frame, priorPlaceId: string } | undefined
+let layoutReceipt: { frame: Frame, placeId?: string | null, editId?: string | null } | undefined
 export function retainsPreview(placeId: string | null) {
-  return !!cameraReceipt && cameraReceipt.frame === status.frame && cameraReceipt.priorPlaceId === placeId
+  return !!placeId && !!layoutReceipt && layoutReceipt.frame === status.frame && layoutReceipt.placeId === placeId
+}
+
+// A port choice is still local before requesting a preview. A plain move
+// also preserves the named ports, but never transfers a preview credential.
+export function retainsTopologyChoice(editId: string | null) {
+  return !!editId && !!layoutReceipt && layoutReceipt.frame === status.frame && layoutReceipt.editId === editId
 }
 
 export function requestSave() {
@@ -111,7 +118,8 @@ export function requestSave() {
 
 export function send(action: Command): boolean {
   const { frame } = status
-  if (!frame || !allowsDelivery(frame.snapshot, action)) return false
+  if (!frame || !allowsDelivery(frame.snapshot, action) ||
+      !allowsTopology(frame.snapshot, action, canvas.busy())) return false
   if (action.command === 'place_unit' || action.command === 'move_unit' || action.command === 'set_viewport') {
     if (recovery || !allowsCanvas(frame, action)) return false
     if (action.command === 'set_viewport') {
@@ -183,7 +191,8 @@ function sendReady(frame: Frame, action: Command) {
   }
   if (action.command === 'open_saved_copy' && !frame.snapshot.controls.canOpenSaved) return
   if (action.command === 'cancel_run' && action.payload.runId !== frame.snapshot.controls.runId) return
-  const input = action.command === 'undo' || action.command === 'cancel_run' || action.command === 'resume_auto'
+  const input = action.command === 'undo' || action.command === 'redo' ||
+    action.command === 'cancel_run' || action.command === 'resume_auto'
     ? trace?.input(frame, action.command) : undefined
   dispatch(frame, action, undefined, input)
   return true
@@ -193,7 +202,8 @@ function sendReady(frame: Frame, action: Command) {
 // exact rendered review. Only a receipt may advance to the next review.
 function editable(frame: Frame, draft: DraftView) {
   const { drafts, controls, close, library } = frame.snapshot
-  return drafts.includes(draft) && !!draft.draftId && draft.canEdit && controls.canEdit && !close && !library?.delivery
+  return drafts.includes(draft) && !!draft.draftId && draft.canEdit && controls.canEdit &&
+    !close && !library?.delivery && !controls.topology?.preview
 }
 
 function owns(typing: Typing, draft: DraftView) {
@@ -380,13 +390,16 @@ function incoming(reply: Reply) {
   const returned = own && sent.action.command === 'resolve_close' &&
     sent.action.payload.choice === 'return' && reply.outcome === 'cancelled'
   const ok = reply.outcome === 'accepted' || returned
-  const priorPlaceId = before?.snapshot.controls.layout?.placeId
-  cameraReceipt = priorPlaceId && own && ok && !reply.diagnostic && sent.action.command === 'set_viewport' &&
+  layoutReceipt = before && own && ok && !reply.diagnostic &&
+    (sent.action.command === 'set_viewport' || sent.action.command === 'move_unit') &&
     sent.sessionId === frame.sessionId && sent.viewId === frame.viewId &&
     before.snapshot.library?.active?.caseId === frame.snapshot.library?.active?.caseId &&
     before.snapshot.graph?.documentId === frame.snapshot.graph?.documentId &&
     before.snapshot.graph?.revision === frame.snapshot.graph?.revision
-    ? { frame, priorPlaceId } : undefined
+    ? {
+        frame, editId: before.snapshot.controls.topology?.editId,
+        placeId: sent.action.command === 'set_viewport' ? before.snapshot.controls.layout?.placeId : null,
+      } : undefined
   canvas.adopt(frame, !!own && !!ok, !ok || !!reply.diagnostic)
   let typing = status.typing
   const review = typing && before && nextReview(before, frame, typing)

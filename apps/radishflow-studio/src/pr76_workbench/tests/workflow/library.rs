@@ -1,6 +1,7 @@
 mod authoring;
 mod canvas;
 mod profiles;
+mod topology;
 use super::*;
 use serde_json::Value;
 

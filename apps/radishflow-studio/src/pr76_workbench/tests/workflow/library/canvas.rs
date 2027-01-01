@@ -4,7 +4,7 @@ use super::*;
 use PlacementKind::{Feed, FlashDrum, Heater, Valve};
 
 impl Client {
-    fn layout(&self) -> &CanvasLayout {
+    pub(super) fn layout(&self) -> &CanvasLayout {
         self.view.controls.layout.as_ref().unwrap()
     }
 
@@ -17,7 +17,7 @@ impl Client {
         }
     }
 
-    fn movement(&self, unit_id: &str, x: f64, y: f64) -> Command {
+    pub(super) fn movement(&self, unit_id: &str, x: f64, y: f64) -> Command {
         MoveUnit {
             edit_id: self.layout().edit_id.clone().unwrap(),
             unit_id: unit_id.into(),
@@ -26,7 +26,7 @@ impl Client {
         }
     }
 
-    fn camera(&self, viewport: Option<CanvasViewport>) -> Command {
+    pub(super) fn camera(&self, viewport: Option<CanvasViewport>) -> Command {
         SetViewport {
             edit_id: self.layout().edit_id.clone().unwrap(),
             viewport,

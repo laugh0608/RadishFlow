@@ -192,6 +192,7 @@ test('blank creation and reviewed reopen have no implicit simulation, export, fo
     Object.assign(s.library, { active: entry, history: null })
     Object.assign(s.controls, { reviewingSaved, mode: 'paused', canResume: false, canSelectPackage: false,
       dirty: false, saveId: null, canOpenSaved: false, canEdit: true, pendingDrafts: 0,
+      topology: { editId: 'ports', redoId: null, preview: null },
       layout: { editId: 'edit', placeId: 'place', positions: [], viewport: null, dirty: false, warning: null } })
     replies.onmessage(reply)
     assert.equal(connection.current().frame.snapshot, s)
@@ -1144,7 +1145,7 @@ async function canvasPage(t, name) {
   connection.connect()
   const { replies } = calls[0]
   let sequence = 0
-  function receipt(patch = {}, overrides = {}, snapshot = {}) {
+  function receipt(patch = {}, overrides = {}, snapshot = {}, controls = {}) {
     const reply = librarySnapshot(++sequence, String(calls.length), false)
     const s = reply.data.value
     s.graph = { documentId: 'a', revision: 1, units: [{ id: 'u1', kind: 'heater', ports: [] }], streams: [], components: [] }
@@ -1154,7 +1155,8 @@ async function canvasPage(t, name) {
       positions: [{ unitId: 'u1', x: 5, y: 8 }], ...patch,
     }
     Object.assign(s.controls, { canEdit: true, canResume: false, canSelectPackage: false, pendingDrafts: 0,
-      dirty: false, saveId: layout.dirty ? 'save-' + sequence : null, layout })
+      dirty: false, saveId: layout.dirty ? 'save-' + sequence : null, layout,
+      topology: { editId: layout.placeId ? 't' + sequence : null, redoId: null, preview: null }, ...controls })
     Object.assign(s, snapshot)
     replies.onmessage({ ...reply, ...overrides })
     assert.equal(connection.current().frame?.snapshot, s)
@@ -1322,5 +1324,100 @@ test('a cancelled drag has no effect and a captured pan saves its final position
   assert.deepEqual(calls[1].request.action, viewport(25))
   receipt({ dirty: true })
   assert.deepEqual(calls[2].request.action, { command: 'save_copy', payload: { saveId: 'save-2' } })
+  receipt()
+})
+
+const deletion = { kind: 'delete_unit', unitId: 'u1' }
+const reviewDeletion = editId => ({ command: 'preview_topology', payload: { editId, edit: deletion } })
+const confirmDeletion = { command: 'confirm_topology', payload: { previewId: 'review' } }
+const cancelDeletion = { command: 'cancel_topology', payload: { previewId: 'review' } }
+const redo = { command: 'redo', payload: { redoId: 'r' } }
+const undo = { command: 'undo', payload: { historyId: 'h' } }
+
+function receiveDeletion(receipt) {
+  const preview = { previewId: 'review', edit: deletion, summary: '删除设备', impact: ['保留流股'], streamId: null }
+  receipt({ editId: null, placeId: null }, {}, {}, {
+    topology: { editId: null, redoId: null, preview }, historyId: null,
+  })
+}
+
+test('topology preview can only be confirmed or cancelled once by its current review ID', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'delete-preview')
+  const review = reviewDeletion('t1')
+  for (const bad of [
+    redo, confirmDeletion, cancelDeletion, reviewDeletion('e1'),
+    { ...review, payload: { ...review.payload, path: '/tmp' } },
+    { ...review, payload: { ...review.payload, edit: { ...deletion, unitId: 'u2' } } },
+    { ...review, payload: { ...review.payload, edit: { ...deletion, force: true } } },
+  ]) assert.equal(connection.send(bad), false)
+  assert.equal(connection.send(review), true)
+  assert.equal(connection.send(review), false)
+  receiveDeletion(receipt)
+  for (const bad of [
+    redo, undo, review, moveUnit, viewport(20), { command: 'close_case' },
+    { ...confirmDeletion, payload: { previewId: 'expired' } },
+    { ...cancelDeletion, payload: { previewId: 'expired' } },
+    { ...confirmDeletion, payload: { previewId: 'review', edit: deletion } },
+  ]) assert.equal(connection.send(bad), false)
+  assert.equal(connection.send(cancelDeletion), true)
+  assert.equal(connection.send(confirmDeletion), false)
+  receipt({}, { outcome: 'cancelled' })
+  assert.equal(connection.send(confirmDeletion), false)
+  assert.equal(connection.send(review), false)
+  assert.equal(connection.send(reviewDeletion('t3')), true)
+  receiveDeletion(receipt)
+  assert.equal(connection.send(confirmDeletion), true)
+  assert.equal(connection.send(confirmDeletion), false)
+  connection.requestSave()
+  const empty = { documentId: 'a', revision: 2, streams: [], units: [], components: [] }
+  receipt({ dirty: true, positions: [] }, {}, { graph: empty }, { historyId: 'h', dirty: true })
+  assert.deepEqual(calls.slice(1).map(c => c.request.action), [
+    review, cancelDeletion, reviewDeletion('t3'), confirmDeletion, { command: 'save_copy', payload: { saveId: 'save-5' } },
+  ])
+  receipt({ positions: [] }, {}, { graph: empty }, { historyId: 'h' })
+  assert.equal(connection.send(confirmDeletion), false)
+})
+
+test('topology waits for pending views and drags, never reusing previews or history across sessions', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'topology-authority')
+  const permissions = { historyId: 'h', topology: { editId: 't2', redoId: 'r', preview: null } }
+  const attempts = [redo, undo, reviewDeletion('t2')]
+  receipt({}, { requestId: null }, {}, permissions)
+  assert.equal(connection.send(viewport(30, 'e2')), true)
+  for (const action of attempts) assert.equal(connection.send(action), false)
+  connection.requestSave()
+  assert.deepEqual(calls[1].request.action, viewport(30, 'e2'))
+  receipt({ viewport: viewport(30).payload.viewport })
+  assert.ok(connection.retainsTopologyChoice('t2'))
+  assert.equal(connection.send(reviewDeletion('t2')), false)
+  const release = connection.beginCanvasDrag()
+  assert.equal(connection.send(reviewDeletion('t3')), false)
+  release()
+  await Promise.resolve()
+  assert.equal(connection.send({ ...moveUnit, payload: { ...moveUnit.payload, editId: 'e3' } }), true)
+  receipt({}, {}, {}, permissions)
+  assert.ok(connection.retainsTopologyChoice('t3'))
+  assert.equal(connection.retainsPreview('p3'), false)
+  assert.equal(connection.send({ ...redo, payload: { redoId: 'h' } }), false)
+  assert.equal(connection.send({ ...undo, payload: { historyId: 'r' } }), false)
+  assert.equal(connection.send(redo), true)
+  connection.requestSave()
+  receipt({ dirty: true }, { sessionId: 'replacement' })
+  for (const action of attempts) assert.equal(connection.send(action), false)
+  assert.equal(connection.retainsTopologyChoice('t2'), false)
+  assert.equal(calls.length, 4)
+  receipt({}, { requestId: null }, {}, { historyId: 'h' })
+  assert.equal(connection.send(undo), true)
+  receipt()
+})
+
+test('pending drafts block topology history and previews without blocking camera or movement', async t => {
+  const { connection, receipt } = await canvasPage(t, 'topology-drafts')
+  receipt({ placeId: null }, { requestId: null }, {}, { pendingDrafts: 1 })
+  for (const action of [redo, undo, reviewDeletion('t1'), confirmDeletion]) assert.equal(connection.send(action), false)
+  assert.ok(connection.send({ ...moveUnit, payload: { ...moveUnit.payload, editId: 'e2' } }))
+  receipt({ placeId: null }, {}, {}, { pendingDrafts: 1 })
+  assert.ok(connection.send(viewport(30, 'e3')))
+  connection.requestSave()
   receipt()
 })

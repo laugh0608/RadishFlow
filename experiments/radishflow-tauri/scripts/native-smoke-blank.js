@@ -40,6 +40,7 @@
       'blank case needs a clean editable drawing')
     assert(!studio.dataset.result && !find('[data-pfd-unit], [data-pfd-stream], .feed-spec'), 'template leaked')
     assert(find('#undo:disabled') && studio.dataset.session, 'unexpected undo history or missing session')
+    assert(find('#wire-tool:disabled') && find('#redo:disabled'), 'empty graph offered a port or redo')
     assert(find('#package:disabled') && find('#project .project-name')?.textContent === blank, 'wrong case or package')
     await click('#status')
     await wait('#sync')
@@ -58,6 +59,7 @@
     await create(example)
     await wait(idle + '[data-authoring=false] [data-pfd-unit=u-heater]')
     assert(find('#add-unit:disabled'), 'example must keep its fixed drawing')
+    assert(find('#wire-tool:disabled') && find('#redo:disabled'), 'example offered a topology operation')
     await click('#project')
     await click('#close-case')
   }

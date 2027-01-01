@@ -70,7 +70,8 @@ export function canvasQueue(flush: () => void) {
   // not the previous save token. Never carry a close or save across a switch.
   function finish(frame: Frame, pending: Request | null, command: Finish) {
     if (!queued && !pending && !drag) return false
-    if (pending && !['place_unit', 'move_unit', 'set_viewport'].includes(pending.action.command)) return false
+    if (pending && !['place_unit', 'move_unit', 'set_viewport', 'confirm_topology', 'undo', 'redo']
+      .includes(pending.action.command)) return false
     if (queued?.finish && queued.finish !== command) return false
     if (!frame.snapshot.controls.layout || frame.snapshot.close) return false
     stop()
@@ -113,5 +114,9 @@ export function canvasQueue(flush: () => void) {
     if (finish && saveId && (dirty || layout?.dirty)) return { command: finish, payload: { saveId } }
   }
 
-  return { clear, beginDrag, viewport, finish, adopt, next, pending: () => !!queued }
+  return {
+    clear, beginDrag, viewport, finish, adopt, next,
+    pending: () => !!queued,
+    busy: () => !!drag || !!queued,
+  }
 }

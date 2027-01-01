@@ -172,11 +172,11 @@ for (const stage of ['blank', 'reopen']) {
 
 // Two fresh hosts exercise a combined save and a layout-only save. The
 // v5 case inherited from the previous two launches still has its original V0.
-async function readModel({ directory, body: initial }) {
+async function readModel({ directory, body: initial }, generation = 1) {
   const index = await readFile(join(directory, 'case.json'), 'utf8')
   const { schemaVersion, caseId, documentId, working, v0 } = JSON.parse(index)
   assert.equal(schemaVersion, 5)
-  assert.equal(working.generation, 1)
+  assert.equal(working.generation, generation)
   assert.equal(working.baseSnapshotId, v0.snapshotId)
   assert.equal(await readFile(join(directory, 'v0.rfproj.json'), 'utf8'), initial)
   assert.equal(v0.sha256, createHash('sha256').update(initial).digest('hex'))
@@ -189,17 +189,19 @@ async function readModel({ directory, body: initial }) {
   assert.equal(project.document.metadata.documentId, documentId)
   const { units, streams, components, thermo } = project.document.flowsheet
   assert.deepEqual(Object.values(units).map(u => u.kind).sort(), ['feed', 'feed', 'flash_drum', 'heater', 'valve'])
-  assert.deepEqual([streams, components, thermo], [{}, {}, undefined])
-  const layout = JSON.parse(await readFile(join(directory, 'layout-1-' + digest + '.json'), 'utf8'))
+  if (generation === 1) assert.deepEqual(streams, {})
+  assert.deepEqual([components, thermo], [{}, undefined])
+  const layoutBytes = await readFile(join(directory, 'layout-' + generation + '-' + digest + '.json'), 'utf8')
+  const layout = JSON.parse(layoutBytes)
   assert.equal(layout.kind, 'radishflow.local-case-layout')
   assert.equal(layout.schemaVersion, 1)
-  assert.equal(layout.generation, 1)
+  assert.equal(layout.generation, generation)
   assert.equal(layout.projectSha256, digest)
   assert.equal(layout.caseId, caseId)
   assert.equal(layout.documentId, documentId)
   assert.deepEqual(Object.keys(layout.positions).sort(), Object.keys(units).sort())
   assert.ok(layout.viewport.zoom > 1)
-  return { index, body, digest, units, layout }
+  return { index, body, digest, units, streams, layout, layoutBytes }
 }
 
 function closeEnough(a, b) {
@@ -251,4 +253,88 @@ for (const stage of ['layout', 'restore']) {
     assert.deepEqual(model.layout, expected)
     console.log('restore camera and positions matched, layout-only save preserved case and project bytes')
   }
+}
+
+// The v5 case now has five placed units and a manually adjusted viewport.
+// Resolve every binding independently from the saved v4 body, never by tag.
+function checkNetwork(model, drawing, partial) {
+  const { units, streams, layout } = model
+  const ids = Object.keys(streams).sort()
+  assert.equal(ids.length, partial ? 3 : 5)
+  assert.deepEqual(drawing.ids, ids)
+  const ports = []
+  const bound = []
+  for (const [id, u] of Object.entries(units)) {
+    for (const p of u.ports) {
+      assert.equal(p.kind, 'material')
+      if (p.stream_id != null) {
+        assert.ok(ids.includes(p.stream_id))
+        bound.push(p.stream_id)
+      }
+      ports.push([id, p.name, p.stream_id ?? null])
+    }
+  }
+  assert.deepEqual(drawing.ports.sort(), ports.sort())
+  for (const [id, s] of Object.entries(streams)) {
+    assert.equal(s.id, id)
+    assert.deepEqual([s.overall_mole_fractions, s.phases], [{}, []])
+  }
+  const byKind = kind => Object.keys(units).filter(id => units[id].kind === kind)
+  const [feed, other] = byKind('feed').sort((a, b) => layout.positions[a].y - layout.positions[b].y)
+  const [heater] = byKind('heater')
+  const [valve] = byKind('valve')
+  const [flash] = byKind('flash_drum')
+  const at = (id, port) => units[id].ports.find(p => p.name === port).stream_id
+  const first = at(feed, 'outlet')
+  const second = at(heater, 'outlet')
+  assert.equal(at(other, 'outlet'), null)
+  assert.ok(first && second && first !== second)
+  assert.equal(at(heater, 'inlet'), first)
+  assert.equal(at(valve, 'inlet'), second)
+  if (partial) {
+    assert.equal(bound.length, 4)
+    return [first, second, ids.find(id => !bound.includes(id))]
+  }
+  const third = at(valve, 'outlet')
+  assert.equal(at(flash, 'inlet'), third)
+  assert.equal(bound.length, 8)
+  assert.deepEqual([first, second, third, at(flash, 'vapor'), at(flash, 'liquid')].sort(), ids)
+  return [first, second, third]
+}
+
+const blank = saved.get(5)
+const example = saved.get(1)
+const placed = await readModel(blank)
+let previous = placed
+let partialIds
+for (const stage of ['connect', 'complete', 'topology']) {
+  const { rows, steps, drawings } = await run(stage)
+  assert.deepEqual(steps, ['close', 'drained'])
+  assert.equal(drawings.length, 1)
+  assert.ok(rows.every(r => ['opening', 'idle', 'saving', 'closed'].includes(r.phase) &&
+    !r.run && !r.canResume && !r.result && !r.bound && !r.canSelectPackage && r.outcome !== 'rejected'))
+  assert.ok(rows.every(r => r.kelvin === null), 'unconfigured feed exposed constructor values')
+  assert.ok(rows.some(r => r.phase === 'idle' && r.sha256 === previous.digest && !r.dirty &&
+    r.reviewingSaved && !r.layoutDirty && r.mode === 'paused'))
+  const model = await readModel(blank, stage === 'connect' ? 2 : 3)
+  const writes = rows.filter(r => r.phase === 'saving')
+  if (stage === 'topology') {
+    assert.equal(writes.length, 0)
+    assert.ok(rows.some(r => r.dirty && r.layoutDirty), 'device removal should dirty the layout')
+    assert.deepEqual(model, previous, 'discard changed project, manifest or layout')
+  } else {
+    assert.equal(writes.length, 1)
+    assert.ok(writes[0].dirty && !writes[0].layoutDirty)
+    assert.notEqual(model.digest, previous.digest)
+    assert.ok(rows.some(r => r.phase === 'idle' && !r.dirty && !r.layoutDirty && r.sha256 === model.digest))
+  }
+  assert.deepEqual(model.layout.positions, placed.layout.positions)
+  assert.deepEqual(model.layout.viewport, placed.layout.viewport)
+  assert.equal(await readFile(join(example.directory, 'case.json'), 'utf8'), example.index)
+  assert.equal(await readFile(join(example.directory, 'v0.rfproj.json'), 'utf8'), example.body)
+  const ids = checkNetwork(model, drawings[0], stage === 'connect')
+  if (stage === 'connect') partialIds = ids
+  else assert.deepEqual(ids, partialIds, 'completing the disconnected stream changed its identity')
+  previous = model
+  console.log(stage, 'verified', Object.keys(model.streams).length, 'streams and all bindings, no run or layout drift')
 }

@@ -2,6 +2,9 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+mod topology;
+pub use topology::*;
+
 pub const PROTOCOL_VERSION: u8 = 1;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -129,8 +132,21 @@ pub enum Command {
         #[serde(deserialize_with = "viewport_or_fit")]
         viewport: Option<CanvasViewport>,
     },
+    PreviewTopology {
+        edit_id: String,
+        edit: TopologyEdit,
+    },
+    ConfirmTopology {
+        preview_id: String,
+    },
+    CancelTopology {
+        preview_id: String,
+    },
     Undo {
         history_id: String,
+    },
+    Redo {
+        redo_id: String,
     },
     PauseAuto,
     ResumeAuto,
@@ -403,6 +419,7 @@ pub enum RunMode {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Controls {
+    pub topology: Option<TopologyView>,
     pub layout: Option<CanvasLayout>,
     pub mode: RunMode,
     pub phase: Phase,

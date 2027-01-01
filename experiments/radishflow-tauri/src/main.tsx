@@ -21,6 +21,7 @@ import { ObjectCard } from './ObjectCard'
 import { restorePanelFocus } from './workbenchKeys'
 import { CaseLibrary, RecoveryNotice } from './CaseLibrary'
 import { Modal } from './Modal'
+import { TopologyPanel, TopologyReview, useTopology } from './ModelTopology'
 
 function Departure({ snapshot, queuedView }: { snapshot: Snapshot, queuedView?: boolean }) {
   const close = snapshot.close!
@@ -123,6 +124,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   function go(action: Action) {
     const next = navigate(nav, frame, action)
     if (next === nav) return
+    wire.close()
     setMenu(undefined)
     focusOwner.current = null
     if (action.type === 'pick') {
@@ -137,6 +139,13 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     } else if (next.mode || next.target) setTray(undefined)
     setNav(next)
   }
+  const wire = useTopology(s, !!pending || !!status.queuedView, () => {
+    setMenu(undefined)
+    setTray(undefined)
+    setPan(false)
+    setFocused(false)
+    if (table || target) setNav(navigate(nav, frame, { type: 'device', device: null }))
+  })
   const preceding = useRef(frame)
   useLayoutEffect(() => {
     const id = placedUnit(preceding.current, frame)
@@ -146,6 +155,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
 
   function startAdding() {
     if (!c.layout?.placeId || pending || s.close) return
+    wire.close()
     document.getElementById('add-unit')?.focus({ preventScroll: true })
     setMenu(undefined)
     setTray(undefined)
@@ -163,7 +173,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const kind = stream ? 'stream' : unit?.kind === 'heater' || unit?.kind === 'feed' ? unit.kind : 'device'
   const label = unit ? unit.kind === 'feed' ? '原料进料' : unitLabel(unit.kind) : ' · 流股详情'
   const origin = target?.kind === 'stream' && target.origin
-  const quick = !card && !table && !focused && (stream && reading(s, stream.id) ? <>
+  const inspect = stream && reading(s, stream.id) ? <>
     <button onClick={() => go({ type: 'details', id: stream.id })}>
       <Icon name="fit" />{stream.tag} · 详情
     </button>
@@ -174,7 +184,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     <Icon name="edit" />编辑进料规格
   </button> : unit && <button onClick={() => select(unit.id)}>
     <Icon name={editable ? 'edit' : 'box'} />{editable ? '编辑' : '查看设备'}
-  </button>)
+  </button>
+  const quick = !card && !table && !focused && !wire.choice && (c.topology && object
+    ? <>{inspect}
+      {stream && <button id="edit-connection" disabled={!wire.enabled}
+        onClick={() => wire.selectStream(stream.id)}><Icon name="link" />编辑连接</button>}
+      <button id="delete-object" className="wire-danger" disabled={!wire.enabled || wire.busy}
+        onClick={() => wire.remove(stream ? 'stream' : 'unit', object.id)}>删除…</button>
+    </> : inspect)
 
   function closeCard() {
     root.current?.querySelector<SVGElement | HTMLElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
@@ -188,6 +205,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   }
   function open(next: Tray, force = false, query = '') {
     if (next === 'package' && s.library?.active?.authoring) return
+    wire.close()
     const command = menu === 'commands'
     if (tray === next && !force && !command) {
       setMenu(undefined)
@@ -263,6 +281,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   }, [focused])
 
   function enterFocus() {
+    wire.close()
     focusOwner.current = document.activeElement
     setFocused(true)
   }
@@ -298,11 +317,25 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         closeTray()
         return
       }
+      if (key === 'escape' && wire.choice) {
+        e.preventDefault()
+        wire.close()
+        document.getElementById('wire-tool')?.focus()
+        return
+      }
+      if (e.target instanceof HTMLSelectElement) return
       const search = e.target instanceof HTMLInputElement && ['command', 'finder'].includes(e.target.id)
       if ((e.target instanceof HTMLInputElement && !(search && key === 'k' && (e.metaKey || e.ctrlKey))) ||
           e.target instanceof HTMLTextAreaElement ||
           (e.target instanceof HTMLElement && e.target.isContentEditable)) return
-      if (!graph || e.altKey || (e.shiftKey && key !== '?')) return
+      if (!graph || e.altKey) return
+      if (c.topology && !focused && (e.metaKey || e.ctrlKey) && e.shiftKey && key === 'z') {
+        e.preventDefault()
+        const { redoId } = c.topology
+        if (!wire.busy && redoId) send({ command: 'redo', payload: { redoId } })
+        return
+      }
+      if (e.shiftKey && key !== '?') return
       if (focused) {
         if (key === 'escape' || (key === 'f' && !e.metaKey && !e.ctrlKey)) setFocused(false)
         return
@@ -310,7 +343,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       if (e.metaKey || e.ctrlKey) {
         if (key === 'z') {
           e.preventDefault()
-          if (!pending && c.historyId) send({ command: 'undo', payload: { historyId: c.historyId } })
+          if (!wire.busy && c.historyId) send({ command: 'undo', payload: { historyId: c.historyId } })
         } else if (key === 'k') {
           e.preventDefault()
           setMenu('commands')
@@ -326,7 +359,15 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
           if (origin) go({ type: 'return' })
           else showTable()
           break
-        case 'v': case 'h': if (canPan) setPan(key === 'h'); break
+        case 'l':
+          if (!wire.enabled) return
+          if (wire.choice) wire.close()
+          else wire.selectStream()
+          break
+        case 'v': case 'h':
+          wire.close()
+          if (canPan) setPan(key === 'h')
+          break
         case 'f': if (table !== 'expanded') enterFocus(); break
         case 'escape':
           if (tray) closeTray()
@@ -357,10 +398,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     aria-busy={!!pending || (!!status.queuedView && !s.close)}>
     <main>
       {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}
-        addRequest={addRequest} pending={!!pending}
+        addRequest={addRequest} pending={!!pending} wire={c.topology ? wire : undefined}
         panMode={canPan && pan} onFocusMode={enterFocus} focusRequest={focus}
         activeStream={streamId}
-        quick={quick} clear={() => { if (!table && !focused && target) select(null) }}
+        quick={quick} clear={() => { if (!wire.choice && !table && !focused && target) select(null) }}
         onPick={object => go({ type: 'pick', object, hidden: focused || (!!tray && innerWidth < 1120) })}
         onStreamDetails={id => go({ type: 'details', id })}
         activeUnit={unit?.id} onUnit={select} /> :
@@ -370,9 +411,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         </div>}
     </main>
     <WorkbenchBars key={nav.scope} frame={frame} pending={!!pending} menu={menu} toggle={toggle}
-      addUnit={startAdding} queuedView={!!status.queuedView}
+      addUnit={startAdding} queuedView={!!status.queuedView} wire={wire}
       locate={locate} filterTree={query => open('tree', true, query)}
-      tray={tray} open={open} pan={canPan && pan} canPan={canPan} setPan={setPan} plain={plain} setPlain={setPlain}
+      tray={tray} open={open} pan={canPan && pan} canPan={canPan}
+      setPan={v => { wire.close(); setPan(v) }} plain={plain} setPlain={setPlain}
       primary={primary} table={!!table} showTable={showTable}
       toggleTable={() => table ? go({ type: 'table' }) : showTable()} />
     {focused && <button className="restore float" onClick={() => setFocused(false)}><Icon name="exit" />退出专注</button>}
@@ -398,9 +440,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       kind={kind} objectId={JSON.stringify([stream ? 'stream' : 'unit', object.id])} title={object.tag} label={label} close={closeCard} focus={focus}>
       {(tab, activate) => stream ? <StreamPanel graph={graph} snapshot={s} nav={nav} go={go} tab={tab} />
         : unit && <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} tab={tab}
-          status={status} locate={locate} activate={activate} />}
+          status={status} locate={locate} activate={activate} wire={c.topology ? wire : undefined} />}
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
+    {graph && wire.choice && <TopologyPanel graph={graph} wire={wire} />}
+    {!s.close && c.topology?.preview && <TopologyReview key={c.topology.preview.previewId}
+      review={c.topology.preview} pending={!!pending} error={error} />}
     {s.close && <Departure snapshot={s} queuedView={status.queuedView} />}
   </div>
 }

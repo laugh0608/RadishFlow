@@ -142,6 +142,8 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 
 [恢复扫描](../../apps/radishflow-studio/src/pr76_workbench/files/library/recovery.rs)从已核验清单直接取得 V0、工作副本和所有冻结版本的保留路径。其他按摘要命名的正文只有在文件身份、摘要和对应案例的输入检查都通过时才隔离。来源不明、文档 ID 不符或正式清单损坏时保留原件，不根据文件时间或候选清单推断新工作副本。详见[混库与中断验证](../devlogs/2026-12/workbench-03-m02.md)。
 
+[拓扑编辑](../architecture/studio-workbench-03-modeling.md#m04-拓扑事务)允许保存只有来源、只有目标或两端均未连接的流股。重开可按同一 ID 补接。删除设备后保存仍保留相邻流股和对端。清单不保存预览、撤销栈或已移除设备的恢复坐标。纯布局保存不改变工程代次，也不截断当前会话的重做。
+
 ### 建模案例的独立布局 v1
 
 [布局文件](../../apps/radishflow-studio/src/pr76_workbench/files/library/layout.rs)只用于 v5 工作副本。宿主按正式清单在本案目录定位 `layout-<generation>-<sha256>.json`，不接收前端路径。缺少该文件仍能读工程。空白 V0 不要求布局。工程 v4、清单 v5、单版交付 v1 和 egui 的布局文件均不变。

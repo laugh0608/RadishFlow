@@ -490,6 +490,7 @@ impl Workbench {
             history_id: token(),
             save_id: token(),
             canvas: canvas::Grants::default(),
+            topology: Default::default(),
         });
     }
 

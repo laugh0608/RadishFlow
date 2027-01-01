@@ -13,6 +13,7 @@ mod projection;
 mod protocol;
 #[cfg(test)]
 mod tests;
+mod topology;
 mod view;
 mod worker;
 
@@ -82,6 +83,7 @@ struct Project {
     history_id: String,
     save_id: String,
     canvas: canvas::Grants,
+    topology: topology::State,
 }
 
 struct Candidate {
@@ -125,6 +127,7 @@ impl Project {
     }
 
     fn changed(&mut self) {
+        self.topology.revoke();
         self.update_canvas();
         self.save_id = token();
         self.history_id = token();
@@ -289,6 +292,17 @@ impl Workbench {
                 return self.resolve_close(&close_id, choice, request);
             }
             _ if self.close.is_some() => return Err(busy()),
+            _ if self
+                .project
+                .as_ref()
+                .is_some_and(|p| p.topology.reviewing())
+                && !matches!(
+                    action,
+                    ConfirmTopology { .. } | CancelTopology { .. } | CloseCase
+                ) =>
+            {
+                return Err(busy());
+            }
             PreviewExport { .. }
             | ChooseExport { .. }
             | ConfirmExport { .. }
@@ -413,6 +427,7 @@ impl Workbench {
                 submission_id,
                 intent,
             } => {
+                let slot = p.app.workspace.command_history.cursor;
                 self.editing.apply(
                     &mut p.app,
                     &mut self.session,
@@ -420,6 +435,9 @@ impl Workbench {
                     &submission_id,
                     intent,
                 )?;
+                if p.app.workspace.command_history.cursor > slot {
+                    p.truncate_positions(slot);
+                }
                 p.changed();
                 self.schedule()?;
             }
@@ -447,6 +465,30 @@ impl Workbench {
                 p.move_unit(&edit_id, &unit_id, CanvasPoint { x, y })?;
             }
             SetViewport { edit_id, viewport } => p.set_viewport(&edit_id, viewport)?,
+            PreviewTopology { edit_id, edit } => {
+                if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
+                    return Err(busy());
+                }
+                p.preview_topology(&edit_id, edit)?;
+            }
+            CancelTopology { preview_id } => p.resolve_topology(&preview_id, false)?,
+            ConfirmTopology { .. } | Redo { .. } | Undo { .. } if p.authoring() => {
+                if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
+                    return Err(busy());
+                }
+                match action {
+                    ConfirmTopology { preview_id } => p.resolve_topology(&preview_id, true)?,
+                    Redo { redo_id } => p.replay_topology(&redo_id, true)?,
+                    Undo { history_id } => p.replay_topology(&history_id, false)?,
+                    _ => unreachable!(),
+                }
+                // The previous endpoint and every clean editor review have
+                // expired. Never forward queued text to a replacement feed.
+                self.session.drafts = Default::default();
+                self.editing = Editing::default();
+                self.sync();
+            }
+            ConfirmTopology { .. } | Redo { .. } => return Err(stale()),
             Undo { history_id } => {
                 if self.worker.is_some() {
                     return Err(busy());

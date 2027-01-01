@@ -20,7 +20,7 @@ function device(target: EventTarget) {
   return (target as Element).closest<SVGElement>('[data-pfd-unit]')
 }
 
-export function useModelInteraction({ layout, pending, addRequest, panMode, expanded }: Options) {
+export function useModelInteraction({ layout, pending, addRequest, panMode, expanded, wire }: Options) {
   const { editId, placeId, positions } = layout
   const root = useRef<HTMLDivElement>(null)
   const projection = useRef<Projection | null>(null)
@@ -48,7 +48,7 @@ export function useModelInteraction({ layout, pending, addRequest, panMode, expa
   }
 
   function open(point: CanvasPoint | undefined = projection.current?.camera) {
-    if (!point || !placeId || pending || panMode || expanded || drag.current) return
+    if (!point || !placeId || pending || panMode || expanded || drag.current || wire?.choice) return
     placementGrant.current = placeId
     setPreview(undefined)
     setLibrary({ x: point.x, y: point.y })
@@ -67,7 +67,7 @@ export function useModelInteraction({ layout, pending, addRequest, panMode, expa
   }
 
   useLayoutEffect(() => {
-    if (expanded || panMode || !editId) cancel()
+    if (expanded || panMode || !editId || wire?.choice) cancel()
     else {
       if (drag.current && drag.current.editId !== editId) cancel()
       if (!placeId || (placeId !== placementGrant.current && !retainsPreview(placementGrant.current))) {
@@ -78,7 +78,7 @@ export function useModelInteraction({ layout, pending, addRequest, panMode, expa
     }
     if (previous.current !== addRequest && addRequest) open()
     previous.current = addRequest
-  }, [expanded, panMode, editId, placeId, addRequest])
+  }, [expanded, panMode, editId, placeId, addRequest, !!wire?.choice])
 
   useLayoutEffect(() => {
     if (!preview) return
@@ -115,6 +115,7 @@ export function useModelInteraction({ layout, pending, addRequest, panMode, expa
     suppress.current = false
     if (preview) { e.stopPropagation(); e.preventDefault(); return }
     if (e.button !== 0 || e.ctrlKey || panMode || drawing.classList.contains('grabbing-ready')) return
+    if (wire?.choice || (e.target as Element).closest('[data-port]')) return
     const element = device(e.target)
     if (!element || pending || !editId) return
     const start = positions.find(p => p.unitId === element.dataset.pfdUnit)
@@ -160,6 +161,12 @@ export function useModelInteraction({ layout, pending, addRequest, panMode, expa
       e.preventDefault()
       e.stopPropagation()
       return
+    } else if (wire?.choice || (e.target as Element).closest('[data-port]')) return
+    else if (!preview && wire?.enabled && (e.key === 'Delete' || e.key === 'Backspace')) {
+      const unit = device(e.target)?.dataset.pfdUnit
+      const stream = (e.target as Element).closest<SVGElement>('[data-pfd-stream]')?.dataset.pfdStream
+      if (!unit && !stream) return
+      if (!e.repeat) wire.remove(unit ? 'unit' : 'stream', unit ?? stream!)
     } else if (e.shiftKey && e.key === 'F10') open()
     else if (preview) {
       const point = nudge(preview.point, e.key, e.shiftKey)
@@ -192,7 +199,7 @@ export function useModelInteraction({ layout, pending, addRequest, panMode, expa
   function pickHere(e: MouseEvent) {
     if (!canvas(e.target) || (e.target as Element).closest('.pfd-target') || panMode || suppress.current) return
     e.preventDefault()
-    if (!preview) open(at(e))
+    if (!preview && !wire?.choice) open(at(e))
   }
 
   return {
