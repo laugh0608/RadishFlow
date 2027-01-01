@@ -405,13 +405,15 @@ impl Workbench {
     }
 
     pub(super) fn schedule(&mut self) -> Result<(), Diagnostic> {
+        // Revoke a superseded attempt even while its worker owns the slot.
+        self.sync();
         if self.worker.is_some() || self.picker.is_some() || self.close.is_some() || self.closed {
             return Ok(());
         }
         let Some(p) = &self.project else {
             return Ok(());
         };
-        if p.authoring() {
+        if !p.model_ready() {
             return Ok(());
         }
         if let Some(job) = self.session.prepare(&p.app.workspace, p.binding.as_ref()) {
@@ -427,18 +429,21 @@ impl Workbench {
             Phase::Solving
         };
         let id = job.run_id().clone();
-        let copy = self
-            .project
-            .as_ref()
-            .expect("run requires a project")
-            .copy
-            .sample()?
-            .clone();
+        let p = self.project.as_ref().expect("run requires a project");
+        let copy = p.copy.clone();
+        let bundle = p.basis.bundle.clone();
         if let Err(e) = self.start(phase, None, move || {
-            Finished::Run(
-                copy.check_package_files()
-                    .map(|_| Box::new(job.execute(|_| {}))),
-            )
+            // Both phases need the original host grant. Never stage a new
+            // resource while a run is holding a ticket to an old binding.
+            let checked = match copy {
+                ProjectFiles::Sample(sample) => sample.check_package_files(),
+                ProjectFiles::Authoring { .. } => bundle
+                    .as_ref()
+                    .ok_or_else(stale)
+                    .and_then(files::Bundle::check_package_files)
+                    .map(drop),
+            };
+            Finished::Run(checked.map(|_| Box::new(job.execute(|_| {}))))
         }) {
             self.session.worker_failed(&id, e.code.clone());
             return Err(e);
@@ -450,6 +455,7 @@ impl Workbench {
     fn reject_package(&mut self, error: &Diagnostic) {
         if let Some(p) = &mut self.project {
             p.binding = None;
+            p.basis.bundle = None;
             p.package_error = Some(error.clone());
             p.changed();
         }
@@ -516,9 +522,11 @@ impl Workbench {
         reviewing_saved: bool,
     ) {
         self.session = EditSession::default();
-        if reviewing_saved || matches!(copy, ProjectFiles::Authoring { .. }) {
+        if reviewing_saved {
             // Edits and confirmation cannot release this pause.
             self.session.pause();
+        } else if matches!(copy, ProjectFiles::Authoring { .. }) {
+            self.session.applied();
         }
         self.entries = None;
         self.fork = None;
@@ -538,6 +546,7 @@ impl Workbench {
             canvas: canvas::Grants::default(),
             topology: Default::default(),
             basis: Default::default(),
+            preflight: None,
         });
     }
 
@@ -626,9 +635,6 @@ impl Workbench {
                         .map(|_| Outcome::Accepted)
                 }
                 Err(error) => {
-                    if let Some(p) = &mut self.project {
-                        p.basis.bundle = None;
-                    }
                     self.reject_package(&error);
                     Err(error)
                 }

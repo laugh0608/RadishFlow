@@ -24,7 +24,7 @@ impl Client {
             .unwrap()
     }
 
-    pub(super) fn set_cell(&mut self, unit: &str, target: FeedTarget, text: &str) {
+    pub(in super::super) fn set_cell(&mut self, unit: &str, target: FeedTarget, text: &str) {
         self.ok(EditFeed {
             unit_id: unit.into(),
             draft_id: self.feed_draft(unit).draft_id.clone(),
@@ -33,7 +33,7 @@ impl Client {
         });
     }
 
-    fn paste_action(&self, unit: &str, edit: PasteEdit) -> Command {
+    pub(in super::super) fn paste_action(&self, unit: &str, edit: PasteEdit) -> Command {
         PasteFeed {
             draft_id: self.feed_draft(unit).draft_id.clone(),
             unit_id: unit.into(),
@@ -42,7 +42,12 @@ impl Client {
         }
     }
 
-    fn paste_choice(&mut self, unit: &str, text: &str, index: usize) -> Command {
+    pub(in super::super) fn paste_choice(
+        &mut self,
+        unit: &str,
+        text: &str,
+        index: usize,
+    ) -> Command {
         let form = self.form_for(unit);
         let preview = Preview {
             anchor: form.fractions[0].component_id.clone(),
@@ -84,6 +89,99 @@ impl Client {
         self.ok(fill);
         self.apply_feed(unit);
     }
+}
+
+#[test]
+fn a_subset_can_be_saved_but_each_added_id_needs_an_explicit_value_to_solve() {
+    let mut c = fresh();
+    c.create_blank("子集与零值");
+    let (feed, stream) = c.export_feed(25.);
+    c.select_basis(&[D, C, A]);
+    c.specify(&feed, "25\t40\t35");
+    let check = c.view.controls.preflight.as_ref().unwrap();
+    assert_eq!(check.status, PreflightStatus::Unsupported);
+    assert_eq!(check.components, PreflightStatus::Unsupported);
+    assert_eq!(check.method, PreflightStatus::Ready);
+    assert_eq!(check.parameters, PreflightStatus::Ready);
+    assert_eq!(check.binding, PreflightStatus::Ready);
+    assert_eq!(c.view.controls.mode, RunMode::Auto);
+    c.upgrade();
+    c.select_basis(&[D, B, A, C]);
+    let check = c.view.controls.preflight.as_ref().unwrap();
+    assert_eq!(check.status, PreflightStatus::Missing);
+    assert_eq!(check.components, PreflightStatus::Ready);
+    assert!(check.issues.iter().any(|issue| {
+        issue.unit_id.as_ref() == Some(&feed)
+            && issue.component_id.as_deref() == Some(B)
+            && issue.field.as_deref() == Some("composition")
+    }));
+    assert!(
+        !c.applied_feed(&stream)
+            .overall_mole_fractions
+            .contains_key(B)
+    );
+    c.set_cell(
+        &feed,
+        FeedTarget::Fraction {
+            component_id: B.into(),
+        },
+        "0",
+    );
+    assert!(c.view.controls.run_id.is_none());
+    c.apply(Feed);
+    c.settle();
+    let r = &c.view.result.as_ref().unwrap().readings;
+    assert_eq!(r.streams.len(), 1);
+    assert_eq!(r.streams[0].id, stream);
+    assert_eq!(
+        r.streams[0].overall_mole_fractions,
+        c.applied_feed(&stream).overall_mole_fractions
+    );
+    assert_eq!(r.streams[0].overall_mole_fractions[B], 0.);
+}
+
+#[test]
+fn same_value_source_review_can_be_the_last_requirement_for_a_run() {
+    let mut c = fresh();
+    c.create_blank("同值确认");
+    let (first, stream) = c.export_feed(0.);
+    let other = c.place(Source, 200., 0.);
+    c.select_basis(&[A, B, C, D]);
+    c.specify(&first, "22\t18\t25\t35");
+    c.commit_edit(TopologyEdit::DeleteUnit { unit_id: first });
+    let check = c.view.controls.preflight.as_ref().unwrap();
+    assert!(
+        check
+            .issues
+            .iter()
+            .any(|i| i.stream_id.as_ref() == Some(&stream))
+    );
+    c.commit_edit(TopologyEdit::Bind {
+        stream_id: stream.clone(),
+        source: port(&other, "outlet"),
+        sink: None,
+    });
+    let check = c.view.controls.preflight.as_ref().unwrap();
+    assert_eq!(check.status, PreflightStatus::Review);
+    assert!(check.issues.iter().any(|issue| {
+        issue.category == PreflightStatus::Review
+            && issue.stream_id.as_ref() == Some(&stream)
+            && issue.unit_id.as_ref() == Some(&other)
+    }));
+    let graph = c.model().clone();
+    let confirm = ConfirmFeedReview {
+        review_id: c.basis().reviews[0].review_id.clone().unwrap(),
+    };
+    c.ok(confirm.clone());
+    assert_eq!(c.model(), &graph);
+    assert!(c.basis().reviews.is_empty());
+    let run = c.view.controls.run_id.clone().unwrap();
+    c.reject(confirm);
+    assert_eq!(c.view.controls.run_id.as_ref(), Some(&run));
+    c.settle();
+    let readings = &c.view.result.as_ref().unwrap().readings;
+    assert_eq!(readings.steps[0].unit_id, other);
+    assert_eq!(readings.streams[0].id, stream);
 }
 
 #[test]

@@ -17,7 +17,7 @@ const CASES: [Pending; 4] = [
     Pending::MissingFile,
 ];
 
-fn wait_for_worker(c: &Client, phase: Phase) {
+pub(super) fn wait_for_worker(c: &Client, phase: Phase) {
     assert_eq!(c.view.controls.phase, phase);
     assert!(c.view.result.is_none() && c.view.issue.is_none());
     let deadline = Instant::now() + Duration::from_secs(10);

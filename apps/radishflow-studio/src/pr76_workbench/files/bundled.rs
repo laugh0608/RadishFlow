@@ -38,7 +38,17 @@ impl Bundle {
             Some(lease) => lease,
             None => Self::create()?,
         };
-        let root = this.root.path();
+        let package = SampleCopy::checked_package(this.check_package_files()?)?;
+        Ok((this, Box::new(package)))
+    }
+
+    pub(in crate::pr76_workbench) fn owns(&self, files: &Files) -> bool {
+        files.manifest == self.root.path().join(MANIFEST)
+            && files.payload == self.root.path().join(PAYLOAD)
+    }
+
+    pub(in crate::pr76_workbench) fn check_package_files(&self) -> Result<Files, Diagnostic> {
+        let root = self.root.path();
         let verify = |name: &str, original: FileId, bytes: &[u8]| {
             let path = root.join(name);
             if identity(&path, false) != Some(original)
@@ -49,14 +59,13 @@ impl Bundle {
             }
             Ok(path)
         };
-        if identity(root, true) != Some(this.directory) {
+        if identity(root, true) != Some(self.directory) {
             return Err(package_changed());
         }
-        let package = SampleCopy::checked_package(Files {
-            manifest: verify(MANIFEST, this.manifest, library::PACKAGE_MANIFEST)?,
-            payload: verify(PAYLOAD, this.payload, library::PACKAGE_PAYLOAD)?,
-        })?;
-        Ok((this, Box::new(package)))
+        Ok(Files {
+            manifest: verify(MANIFEST, self.manifest, library::PACKAGE_MANIFEST)?,
+            payload: verify(PAYLOAD, self.payload, library::PACKAGE_PAYLOAD)?,
+        })
     }
 }
 

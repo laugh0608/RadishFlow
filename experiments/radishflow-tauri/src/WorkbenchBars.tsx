@@ -38,7 +38,8 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
   const authoring = s.library?.active?.authoring
   const { status, cancelling } = workbenchStatus(s)
   const label = phaseLabel(s)
-  const warn = authoring || action === 'check' || action === 'problem' || action === 'draft' || c.mode === 'paused'
+  const warn = action === 'check' || action === 'problem' || action === 'draft' || c.mode === 'paused' ||
+    !!authoring && c.preflight?.status !== 'ready'
   const resume = <button id="resume-auto" className={action === 'resume' ? 'primary' : ''}
     disabled={pending || !c.canResume} onClick={() => {
       toggle()
@@ -47,7 +48,7 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
   const actions = {
     result: ['table', '查看结果'], check: ['check', '检查'], draft: ['edit', '查看草稿'],
     review: ['warn', '复核进料'], problem: ['warn', '查看问题'], busy: ['stop', cancelling ? '取消中…' : '处理中…'],
-    wait: ['play', '等待计算…'],
+    wait: ['play', '等待计算…'], preflight: ['check', '预检清单'],
   } as const
   function button() {
     if (action === 'authoring') return null
@@ -74,7 +75,7 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
     {menu === 'status' && <div className="popover" role="group" aria-label={authoring ? '建模状态' : '计算状态'}>
       <strong>{status}</strong>
       <small>已连接 · 本地 Rust 会话</small>
-      {!authoring && c.canPause && !c.runId && <button id="pause-auto" disabled={pending}
+      {c.canPause && !c.runId && <button id="pause-auto" disabled={pending}
         onClick={() => { toggle(); send({ command: 'pause_auto' }) }}>
         <Icon name="pause" />暂停自动计算</button>}
       {c.canResume && action === 'result' && resume}
@@ -200,8 +201,16 @@ export function WorkbenchBars(props: Props) {
           title="物性包与合成组分"
           onClick={() => open('package')}><Icon name="lab" />PR76</button>
         <i className="sep" />
+        {controls.preflight && <>
+          <button id="preflight" className={controls.preflight.status === 'ready' ? 'good' : 'warn'}
+            disabled={!!frame.snapshot.package.candidate} aria-expanded={tray === 'preflight'}
+            title="自动计算预检清单" onClick={() => open('preflight')}>
+            <Icon name="check" />预检{controls.preflight.issues.length || ''}
+          </button>
+          <i className="sep" />
+        </>}
         <button id="layers" aria-expanded={menu === 'layers'} onClick={() => toggle('layers')} title="图层与标注">
-          <Icon name="layers" />{authoring ? '显示设置' : '关键值'}</button>
+          <Icon name="layers" />{authoring ? <span className="model-display">显示设置</span> : '关键值'}</button>
         <i className="sep" />
         <button id="help" className="bare" title="使用帮助 · ?" aria-label="使用帮助" onClick={() => open('help')}>
           <Icon name="help" /></button>

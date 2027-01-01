@@ -27,7 +27,7 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 
 ## 用户能看到什么
 
-本机建模案例支持新建、打开、保存、关闭、内置选包和[单元规格](../architecture/studio-workbench-03-modeling.md#m06-单元规格)。运行、版本和交付仍限示例。
+本机建模案例支持建案、保存重开、内置选包、单元规格与[预检及自动计算](../architecture/studio-workbench-03-modeling.md#m07-自动计算预检与恢复)。建版和交付仍限示例。
 
 | 位置与操作 | 执行结果 | 容易误解的地方 |
 | --- | --- | --- |
@@ -150,7 +150,7 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 
 普通保存和保存关闭在首次带包发布前须[确认升级](../architecture/studio-workbench-03-modeling.md#m05-组分与选包)。[保全原件](../../apps/radishflow-studio/src/pr76_workbench/files/library/upgrade.rs)在案内 `v5-<摘要>` 逐字节保存旧清单、V0、工作正文和已有布局。确认后以替换清单为发布点。中断按正式清单重开，重试先核对备份。旧版可能无法读取 v6，不自动降级。
 
-[清单核验](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/profile.rs)保持文档、案例、V0 身份及工程 v4。`requirements.package` 为内置包 ID、版本、载荷指纹及工程组分 ID，须与实际正文、内置资源一致。撤销至无包为 `null`。`working.reviewStreams` 只含有配方且待复核的流股 ID。只保存同值复核时推进清单与布局代次，沿用工程正文和摘要。重开不恢复活动绑定。示例 v1–v4 规则不变。
+[清单核验](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/profile.rs)保持文档、案例、V0 身份及工程 v4。`requirements.package` 为内置包 ID、版本、载荷指纹及工程组分 ID，须与实际正文、内置资源一致。撤销至无包为 `null`。`working.reviewStreams` 只含有配方且待复核的流股 ID。只保存同值复核时推进清单与布局代次，沿用工程正文和摘要。重开不恢复绑定、任务或结果，重绑后须手动恢复。示例 v1–v4 规则不变。
 
 ### 建模案例的独立布局 v1
 

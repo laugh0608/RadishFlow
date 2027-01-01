@@ -46,7 +46,9 @@ export function PackagePanel({ snapshot, pending, selection, setSelection, locat
         </details>
       </> : <p>Peng–Robinson 1976。随应用提供，仅供流程演示。先核对组分，确认后才会绑定。</p>}
       {c.basis ? <p className="review-note">
-        {!bound && graph.propertyPackageId ? '工程已声明内置物性包，请重新确认。' : info ? '仅供流程演示。' : ''}建模案例暂不计算。
+        {!bound && graph.propertyPackageId ? '工程已声明内置物性包，请重新确认。' : info ? '仅供流程演示。' : ''}
+        可保存部分组分。计算需选齐四项，并在每股进料中填写全部组成，包括零值。
+        {c.mode === 'paused' && '预检通过后需手动恢复计算。'}
       </p> : c.reviewingSaved && <p className="review-note">
         查阅副本 · {bound && !candidate ? '已确认' : '请重新确认'}，需手动恢复计算。
       </p>}

@@ -5,6 +5,7 @@ import { modelFeeds, reviewBasis } from '../src/componentSelection.ts'
 import { primaryAction, phaseLabel, commandChoices } from '../src/workbenchLayout.ts'
 import { workbenchStatus } from '../src/workbenchStatus.ts'
 import { receive } from '../src/protocol.ts'
+import { waitingForModel } from './model-fixture.mjs'
 
 const ids = ['comp-a', 'comp-b', 'comp-c', 'comp-d']
 const pkg = {
@@ -25,7 +26,8 @@ function model() {
       ], units,
     },
     controls: {
-      phase: 'idle', canResume: false, canEdit: true, canSelectPackage: true, pendingDrafts: 0,
+      ...waitingForModel(),
+      phase: 'idle', canEdit: true, canSelectPackage: true, pendingDrafts: 0,
       basis: { schemaVersion: 6, components, reviews: [], upgradeId: null },
       layout: { editId: 'move', placeId: 'place', positions: units.map((u, i) => ({ unitId: u.id, x: 5 * i, y: 0 })),
         dirty: false, viewport: null, warning: null },

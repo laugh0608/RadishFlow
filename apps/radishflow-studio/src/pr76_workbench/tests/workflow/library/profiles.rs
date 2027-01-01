@@ -82,6 +82,7 @@ fn local_v1_through_v6_coexist_without_migration() {
         assert_eq!(c.library_view().history.is_some(), schema < 5);
         assert!(c.view.controls.can_select_package);
         assert_eq!(c.view.controls.basis.is_some(), schema >= 5);
+        assert_eq!(c.view.controls.preflight.is_some(), schema >= 5);
         if let Some(basis) = &c.view.controls.basis {
             assert_eq!(u64::from(basis.schema_version), schema);
             assert_eq!(c.model().components.len(), if schema == 5 { 0 } else { 2 });

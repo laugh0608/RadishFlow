@@ -10,6 +10,7 @@ import { Specification } from './Specification'
 import type { Wiring } from './ModelTopology'
 import { FeedSpecification } from './FeedSpecification'
 import { EquipmentSpecification } from './EquipmentSpecification'
+import { workbenchStatus } from './workbenchStatus'
 
 type Props = {
   graph: GraphView
@@ -58,7 +59,7 @@ function Summary(props: Readings) {
   const feed = unit.kind === 'feed' && links.find(c => c.port.direction === 'outlet')?.stream.feed
   if (!snapshot.result) return <div className="no-readings">
     <b>暂无当前结果</b>
-    <small>{snapshot.library?.active?.authoring ? '建模案例暂不支持计算。' :
+    <small>{snapshot.library?.active?.authoring ? workbenchStatus(snapshot).status :
       snapshot.controls.mode === 'paused' ? '自动计算已暂停。' :
       snapshot.package.bound ? '等本次计算通过复核后显示读数。' : '确认物性包并完成计算后显示读数。'}</small>
   </div>
@@ -95,6 +96,7 @@ function Results(props: Readings) {
   if (!snapshot.result) return <Summary {...props} />
   return <div className="readings">
     <h3>设备自身结果 <span>已应用规格</span></h3>
+    {!!snapshot.controls.pendingDrafts && <small>读数不含未应用草稿。</small>}
     {connections(graph, unit).map(({ port, stream }) => {
       const r = reading(snapshot, stream.id)
       return <div className="port-reading" key={port.name}>

@@ -1,4 +1,4 @@
-//! Debug-only comparison. Only step 07 defers collection, never the worker, UI or IPC.
+//! Debug-only comparison. Cancellation checks defer collection, never the worker, UI or IPC.
 //! The regular host has no checkpoints or extra commands.
 use radishflow_studio::pr76_workbench::{Change, Controls, GraphView, Phase, Reply, Update};
 use std::{env, io, path::PathBuf};
@@ -29,7 +29,10 @@ pub fn authoring_root() -> io::Result<PathBuf> {
 }
 
 fn stage() -> Phase {
-    if std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("verifying") {
+    if matches!(
+        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
+        Ok("verifying" | "calculation")
+    ) {
         Phase::Verifying
     } else {
         Phase::Solving
@@ -37,6 +40,11 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("calculation" | "calculation_reopen")) =
+        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    {
+        return include_str!("../../scripts/native-smoke-calculation.js").replace("__CASE__", case);
+    }
     if let Ok(case @ ("equipment" | "equipment_reopen")) =
         std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
@@ -86,7 +94,7 @@ fn inputs(graph: &GraphView) -> (Option<f64>, Option<f64>) {
     let duty = graph
         .units
         .iter()
-        .find(|u| u.id == "u-heater")
+        .find(|u| u.kind == "heater")
         .and_then(|u| u.heat_duty_w);
     let feed = graph.streams.iter().find_map(|s| s.feed.as_ref());
     (duty, feed.map(|f| f.temperature_k))
@@ -123,6 +131,8 @@ impl Cancellation {
                 "[native-run] {}",
                 serde_json::json!({
                     "phase": c.phase, "mode": c.mode, "run": c.run_id, "canResume": c.can_resume,
+                    "preflight": c.preflight.as_ref().map(|p| &p.status),
+                    "checks": c.preflight.as_ref().map(|p| [&p.components, &p.method, &p.parameters, &p.binding]),
                     "reviewingSaved": c.reviewing_saved, "canSelectPackage": c.can_select_package,
                     "watts": self.watts, "result": self.result, "bound": self.bound, "outcome": reply.outcome,
                     "kelvin": self.kelvin, "dirty": c.dirty, "sha256": c.saved_sha256,
@@ -142,28 +152,14 @@ impl Cancellation {
             return false;
         };
         if self.closing
-            || matches!(
+            || !matches!(
                 std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
-                Ok("workflow"
-                    | "failure"
-                    | "feed"
-                    | "blank"
-                    | "reopen"
-                    | "layout"
-                    | "restore"
-                    | "connect"
-                    | "complete"
-                    | "topology"
-                    | "basis"
-                    | "source"
-                    | "review"
-                    | "equipment"
-                    | "equipment_reopen")
+                Ok("solving" | "verifying" | "calculation")
             )
         {
             return false;
         }
-        // Let the real UI cancel the 39 kW run, then apply 30 and 40 kW
+        // Let the real UI cancel the 39 kW run, then apply 40 kW
         // before poll() is allowed to join the old thread.
         (self.watts == Some(39_000.) && c.phase == stage())
             || (c.phase == Phase::Draining && self.watts != Some(40_000.))

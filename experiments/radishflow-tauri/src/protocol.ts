@@ -4,6 +4,7 @@ import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
 import { validEquipment, type EquipmentDraftView, type EquipmentEdit } from './equipmentProtocol.ts'
 import { validBasis, type BasisAction, type BasisView } from './basisProtocol.ts'
 import { validTopology, type TopologyAction, type TopologyView } from './topologyProtocol.ts'
+import { validPreflight, type Preflight } from './preflightProtocol.ts'
 export type {
   TopologyAction, TopologyView, TopologyPreview, TopologyEdit, TopologyPort, TopologyEnd,
 } from './topologyProtocol.ts'
@@ -200,6 +201,7 @@ export type Phase =
 export type RunMode = 'review' | 'auto' | 'paused'
 
 export type Controls = {
+  preflight: Preflight | null
   basis?: BasisView | null
   layout: CanvasLayout | null
   topology: TopologyView | null
@@ -586,12 +588,12 @@ function assertSections(snapshot: Snapshot) {
     throw new Error('案例类型不明确，请重新获取快照。')
   }
   if (!validBasis(snapshot) || (library?.active?.authoring && (library.history != null ||
-      library.delivery != null || library.fork != null || snapshot.result != null || snapshot.controls.runId != null ||
-      snapshot.controls.canPause || snapshot.controls.canResume !== false))) {
+      library.delivery != null || library.fork != null))) {
     throw new Error('建模案例能力不匹配，请重新获取快照。')
   }
   if (!validLayout(snapshot)) throw new Error('画布布局与当前工程不匹配，请重新获取快照。')
   if (!validTopology(snapshot)) throw new Error('拓扑审阅与当前工程不匹配，请重新获取快照。')
+  if (!validPreflight(snapshot)) throw new Error('建模计算能力不匹配，请重新获取快照。')
   if ((library?.active && !validOrigin(library.active)) || library?.entries?.some(entry => !validOrigin(entry))) {
     throw new Error('外部案例来源记录异常，请重新获取快照。')
   }
@@ -633,5 +635,11 @@ export function receive(previous: Frame | null, reply: Reply): Frame {
     }
   }
   assertSections(snapshot)
+  // In this protocol a Graph delta replaces committed inputs, including
+  // plan-only edits whose revision can be unchanged.
+  if (snapshot.controls.preflight && snapshot.graph !== previous.snapshot.graph &&
+      snapshot.result && snapshot.result.resultId === previous.snapshot.result?.resultId) {
+    throw new Error('工程输入已改变，旧结果不能沿用。')
+  }
   return { sessionId, viewId, sequence, snapshot }
 }

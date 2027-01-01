@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { receive } from '../src/protocol.ts'
+import { waitingForModel } from './model-fixture.mjs'
 import { allowsTopology } from '../src/topologyProtocol.ts'
 
 const source = { unitId: 'same', port: 'outlet' }
@@ -25,7 +26,8 @@ function snapshot() {
     library: { active: { authoring: true, caseId: 'model' }, entries: [], recovery: null },
     drafts: [], issue: null, result: null, package: {}, close: null,
     controls: {
-      canEdit: true, phase: 'idle', pendingDrafts: 0, canResume: false, canSelectPackage: false,
+      ...waitingForModel(),
+      canEdit: true, phase: 'idle', pendingDrafts: 0, canSelectPackage: false,
       layout: { positions: units.map(({ id }, i) => ({ unitId: id, x: i, y: -i })), editId: 'move',
         placeId: 'place', viewport: null, dirty: false, warning: null },
       topology: { editId: 'edit', redoId: 'redo', preview: null }, saveId: 'save', historyId: 'undo',

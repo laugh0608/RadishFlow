@@ -5,6 +5,8 @@ import { ProcessDiagram } from './ProcessDiagram'
 import { feedOutletOwner, feedSource, materialPorts, pressureFeed } from './materialPorts'
 import { sampleDrawing, unitLabel, type ObjectRef } from './diagramObjects'
 import type { CloseChoice, Frame, Snapshot } from './protocol'
+import type { CheckIssue } from './preflightProtocol'
+import { focusCheck } from './ModelPreflight'
 import { phases, unsaved } from './workbenchStatus'
 import { initialNavigation, placedUnit, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { WorkbenchBars } from './WorkbenchBars'
@@ -243,8 +245,23 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         } else open('package', true)
         break
       case 'check': open('package', true); break
+      case 'preflight': open('preflight', true); break
       case 'result': showTable(); break
     }
+  }
+
+  function locateIssue(item: CheckIssue) {
+    if (!graph || !c.preflight?.issues.includes(item)) return
+    const { unitId, streamId, port, field } = item
+    if (field === 'basis') return open('package', true)
+    if (unitId && port) {
+      if (wire.enabled) return wire.pick({ unitId, port }, null)
+      return locate({ kind: 'unit', id: unitId })
+    }
+    if (unitId) return go({ type: 'device', device: unitId, check: item })
+    if (streamId) return locate({ kind: 'stream', id: streamId })
+    if (!graph.units.length && c.layout?.placeId) startAdding()
+    else open('tree', true)
   }
   // A check can finish after Esc or a switch to another panel. Release
   // that preview only after its reply, never while a confirmation is running.
@@ -264,6 +281,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
     else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
     else if (focus?.at === 'editor') {
+      const check = focus.check
+      if (check && check.unitId === unitId && focusCheck(check, unit?.kind === 'feed')) return
       const invalid = root.current?.querySelector<HTMLInputElement>('.spec-fields input[aria-invalid=true]')
       const balance = root.current?.querySelector('#feed-total .feed-error')
       const selector = balance ? '.feed-fraction input' : valveCheck?.id === unitId ? '#feed-pressure' : '#spec-value'
@@ -403,6 +422,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   return <div ref={root} className={'studio' + (plain ? ' plain' : '') + (focused ? ' focus' : '')}
     onFocusCapture={e => { if (e.target.id === 'command') commandOwner.current = e.relatedTarget }}
     data-view={frame.viewId} data-session={frame.sessionId} data-phase={c.phase} data-result={result?.resultId}
+    data-preflight={c.preflight?.status} data-mode={c.mode}
     data-authoring={!!s.library?.active?.authoring} data-reviewing={c.reviewingSaved}
     data-case-schema={c.basis?.schemaVersion} data-package-bound={!!s.package.bound} data-reviews={c.basis?.reviews.length}
     data-dirty={String(c.dirty)} data-layout-dirty={String(!!c.layout?.dirty)}
@@ -429,8 +449,12 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       primary={primary} table={!!table} showTable={showTable}
       toggleTable={() => table ? go({ type: 'table' }) : showTable()} />
     {focused && <button className="restore float" onClick={() => setFocused(false)}><Icon name="exit" />退出专注</button>}
-    {(message || notice || recovery || c.layout?.warning) && <div className="notifications" data-obstacle="top"
+    {(message || notice || recovery || c.layout?.warning || (c.preflight && result && c.pendingDrafts > 0)) &&
+    <div className="notifications" data-obstacle="top"
       tabIndex={recovery ? 0 : undefined}>
+      {c.preflight && result && c.pendingDrafts > 0 && <div role="status" className="review-note" data-applied-result="">
+        结果仅含已应用规格 · {c.pendingDrafts} 项草稿未参与计算
+      </div>}
       {message && <div role="alert">{message}
         {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
         {!error && valveCheck && <button onClick={() => select(valveCheck.id)}>核对进料绝压</button>}
@@ -446,7 +470,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       {notice && <div className="nav-notice" role="status">{notice}</div>}
     </div>}
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending || status.queuedView} close={closeTray}
-      selection={selection} setSelection={setSelection} showFeed={select}
+      selection={selection} setSelection={setSelection} showFeed={select} locateIssue={locateIssue}
       target={target} locate={locate} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
     {graph && card && object && <ObjectCard key={nav.scope + '-card'}

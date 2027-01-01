@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { history, inputs } from './feed-fixture.mjs'
 import { receive } from '../src/protocol.ts'
+import { waitingForModel } from './model-fixture.mjs'
 
 function snapshot() {
   return {
@@ -53,6 +54,7 @@ test('case type comes from the host for each row and active session, including d
   const active = { authoring: true, caseId: 'a', baseVersion: 0, generation: 1 }
   const library = { entries: [], active, history: null, recovery: null }
   const opened = { ...snapshot(), library, graph: { documentId: 'a', units: [], streams: [], components: [] } }
+  Object.assign(opened.controls, waitingForModel())
   opened.controls.topology = { editId: null, redoId: null, preview: null }
   opened.controls.layout = { editId: null, placeId: null, positions: [], viewport: null, dirty: false, warning: null }
   const frame = receive(null, reply(1, full(opened)))
@@ -198,7 +200,7 @@ test('an authoring layout belongs to the complete graph after an atomic delta', 
   project.library = { active: { caseId: 'a', authoring: true }, entries: [], recovery: null }
   project.graph = { documentId: 'a', units: [unit], streams: [], components: [] }
   const topology = { editId: 't', redoId: null, preview: null }
-  Object.assign(project.controls, { canEdit: true, layout, topology })
+  Object.assign(project.controls, waitingForModel(), { canEdit: true, layout, topology })
   const frame = receive(null, reply(1, full(project)))
   const update = (value, overrides = {}) => ({ kind: 'controls', value: { ...project.controls, layout: value, ...overrides } })
   const apply = (...deltas) => receive(frame, reply(2, changes(...deltas)))

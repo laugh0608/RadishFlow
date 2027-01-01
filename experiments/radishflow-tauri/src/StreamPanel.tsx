@@ -51,6 +51,7 @@ export function StreamPanel({ graph, snapshot, nav, go, tab }: Props) {
   const source = feedSource(snapshot, id)
   return <>
     <div className="card-scroll" tabIndex={0}>
+      {!!snapshot.controls.pendingDrafts && <small>读数仅含已应用规格，草稿未参与计算。</small>}
       {tab === 0 ? <>
         <h3>{s.name} <span>{s.id}</span></h3>
         <dl>{propertiesLabels.map((label, i) =>

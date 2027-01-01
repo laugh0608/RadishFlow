@@ -128,14 +128,14 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `paste_feed` | 按草稿、设备、出口和有序组分 ID 预览 TSV。凭预览 ID 取消或填入一行。当前草稿可撤回末次填入 |
 | `apply_draft`、`discard_draft` | 凭提交 ID 和意图应用，凭草稿 ID 放弃。凭检查点拒绝迟到动作 |
 | `undo`、`redo` | 核对历史和输入。仅建模可重做。文本编辑优先 |
-| `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或凭运行身份撤权。由共享会话调度 |
+| `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或按运行 ID 撤权，建模还查 `controls.preflight` |
 | `save_copy`、`resolve_close` | 凭保存身份写副本。退出时选择保存、放弃或返回 |
 
 `library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。`authoring` 仅存工作副本与布局。建版独占保存。采样省略名称、说明与来源。
 
 请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。按身份和序号回传 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步分报受理和完成。Rust 防重放并保管凭据、检查点、工程、绑定与提交件。
 
-快照含案例、拓扑、输入、[设备草稿](studio-workbench-03-modeling.md#m01-对象与草稿)、包、动作及运行保存状态。按 `resultId` 替换或撤值。诊断保留码、消息与对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动及复制。串行确认，组字回车不提交。回图核对会话、结果与流股。
+快照含案例、拓扑、输入、[草稿与预检](studio-workbench-03-modeling.md)、包、动作与运行保存状态。按 `resultId` 替换或撤值。诊断保留码、消息与对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动及复制。串行确认，组字回车不提交。回图核对会话、结果与流股。
 
 ### 文件与退出
 

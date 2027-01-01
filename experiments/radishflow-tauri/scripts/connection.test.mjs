@@ -1,4 +1,5 @@
 import { history, inputs } from './feed-fixture.mjs'
+import { waitingForModel } from './model-fixture.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { workbenchStatus } from '../src/workbenchStatus.ts'
@@ -190,7 +191,7 @@ test('blank creation and reviewed reopen have no implicit simulation, export, fo
     const s = reply.data.value
     s.graph = { documentId: 'm', revision: 0, units: [], streams: [], components: [] }
     Object.assign(s.library, { active: entry, history: null })
-    Object.assign(s.controls, { reviewingSaved, mode: 'paused', canResume: false, canSelectPackage: false,
+    Object.assign(s.controls, waitingForModel(), { reviewingSaved, canSelectPackage: false,
       dirty: false, saveId: null, canOpenSaved: false, canEdit: true, pendingDrafts: 0,
       topology: { editId: 'ports', redoId: null, preview: null },
       layout: { editId: 'edit', placeId: 'place', positions: [], viewport: null, dirty: false, warning: null } })
@@ -1154,7 +1155,7 @@ async function canvasPage(t, name) {
       editId: 'e' + sequence, placeId: 'p' + sequence, viewport: null, dirty: false, warning: null,
       positions: [{ unitId: 'u1', x: 5, y: 8 }], ...patch,
     }
-    Object.assign(s.controls, { canEdit: true, canResume: false, canSelectPackage: false, pendingDrafts: 0,
+    Object.assign(s.controls, waitingForModel(), { canEdit: true, canSelectPackage: false, pendingDrafts: 0,
       dirty: false, saveId: layout.dirty ? 'save-' + sequence : null, layout,
       topology: { editId: layout.placeId ? 't' + sequence : null, redoId: null, preview: null }, ...controls })
     Object.assign(s, snapshot)

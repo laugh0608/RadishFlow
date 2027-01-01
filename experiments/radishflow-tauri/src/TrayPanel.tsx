@@ -3,9 +3,12 @@ import { workbenchStatus } from './workbenchStatus'
 import type { Tray } from './workbenchLayout'
 import { Icon } from './Icon'
 import { PackagePanel, type PackageDraft } from './PackagePanel'
+import { ModelPreflight } from './ModelPreflight'
+import type { CheckIssue } from './preflightProtocol'
 
 type Props = FinderProps & PackageDraft & {
   showFeed: (unitId: string) => void
+  locateIssue: (item: CheckIssue) => void
   tray: Tray
   pending?: boolean
   close: () => void
@@ -17,12 +20,13 @@ export function TrayPanel(props: Props) {
   const authoring = snapshot.library?.active?.authoring
   const { status } = workbenchStatus(snapshot)
   return <aside className="panel tray" id="tray" data-obstacle="left" aria-label={
-    { package: '物性方法', tree: '工程浏览器', assist: '建模助手', help: '使用帮助' }[tray]}>
+    { package: '物性方法', tree: '工程浏览器', assist: '建模助手', help: '使用帮助', preflight: '计算预检' }[tray]}>
     <button className="bare dismiss" onClick={close} aria-label="关闭面板"><Icon name="x" /></button>
     <div className="tray-body">
       {tray === 'package' && <PackagePanel snapshot={snapshot} pending={pending} selection={props.selection} setSelection={props.setSelection}
         locate={props.locate} showFeed={props.showFeed} />}
       {tray === 'tree' && <ObjectFinder {...props} />}
+      {tray === 'preflight' && <ModelPreflight {...props} />}
       {tray === 'assist' && <>
         <h2><Icon name="spark" />建模助手 <span className="badge ready">本地提示</span></h2>
         <section>
@@ -46,7 +50,9 @@ export function TrayPanel(props: Props) {
             <p>点击 PR76 预览内置合成包，选择组分。双击已连接的进料设备，填写温压、流量与组成。可从表格粘贴，换源后请复核。</p>
             <p>加热器可指定热负荷或出口温度。加热器与阀门的出口压力留空时沿用入口压力。闪蒸罐请选择绝热定压或定温定压。</p>
             <p>每台设备单独应用规格。仅修改已指定的热负荷时，也可按回车应用。Esc 还原当前输入，放弃草稿可还原整组。</p>
-            <p>首次保存物性包时需确认升级案例清单。重开请重新确认包，建模案例暂不计算。</p>
+            <p>新建工程默认自动计算。左下角「预检」列出缺项和冲突，点击问题可定位。计算只接受完整四组分，各股进料的零值也要显式填写。</p>
+            <p>右上角可暂停自动计算或取消任务。计算中可继续编辑和应用规格，结果只对应已应用的输入。取消、暂停或修复冲突与计算失败后，请手动恢复自动计算。</p>
+            <p>首次保存物性包时需确认升级案例清单。重开请重新确认包，查看预检后再恢复计算。</p>
           </> : <>
             <h3>四组分闪蒸</h3>
             <p>在左下角 PR76 选择内置合成包，核对进料引用的四个组分后确认。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>

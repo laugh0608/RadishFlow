@@ -67,6 +67,7 @@ impl Model {
                 canvas: Default::default(),
                 topology: Default::default(),
                 basis: Default::default(),
+                preflight: None,
             },
             session: EditSession::default(),
             editing: Editing::default(),

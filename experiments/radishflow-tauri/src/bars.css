@@ -110,6 +110,7 @@ kbd {
   .bar.brand { gap: 4px }
 }
 @media (max-width: 1110px) {
+  .model-display { display: none }
   .tools .ic { width: 18px; height: 18px }
   .bar.tools { gap: 1px }
   #status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }

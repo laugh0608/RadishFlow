@@ -2,8 +2,9 @@ import type { Frame, GraphView, Snapshot } from './protocol'
 import { sampleDrawing, findObjects, searchText, type DiagramObject } from './diagramObjects.ts'
 import { reconcile, type Navigation } from './streamNavigation.ts'
 import { phases } from './workbenchStatus.ts'
+import { checkLabels } from './preflightProtocol.ts'
 
-export type Tray = 'package' | 'tree' | 'assist' | 'help'
+export type Tray = 'package' | 'tree' | 'assist' | 'help' | 'preflight'
 export type Menu = 'project' | 'status' | 'settings' | 'layers' | 'commands'
 
 export function initialNavigation(frame: Frame, width: number, height: number): Navigation {
@@ -38,7 +39,10 @@ export function primaryAction(snapshot: Snapshot) {
   if (c.pendingDrafts) return 'draft'
   if (snapshot.library?.active?.authoring) {
     if (!c.basis) return 'authoring'
-    return !candidate && bound && c.basis.reviews.length ? 'review' : 'check'
+    if (candidate || !bound) return 'check'
+    if (c.basis.reviews.length) return 'review'
+    if (c.preflight?.status !== 'ready') return 'preflight'
+    if (c.canResume && !result) return 'resume'
   }
   if (issue && issue.code !== 'studio.pr76.basis_required') return 'problem'
   if (!bound || candidate || issue) return 'check'
@@ -53,7 +57,11 @@ export function phaseLabel(snapshot: Snapshot) {
   if (c.basis?.reviews.length && snapshot.package.bound) return '待复核'
   if (c.reviewingSaved) return '查阅中'
   if (c.pendingDrafts) return c.pendingDrafts + ' 项草稿'
-  if (snapshot.library?.active?.authoring) return '待补全'
+  if (snapshot.library?.active?.authoring) {
+    if (!c.preflight) return '待补全'
+    if (c.preflight.status !== 'ready') return checkLabels[c.preflight.status]
+    if (snapshot.issue) return '有问题'
+  }
   if (primaryAction(snapshot) === 'problem') return '有问题'
   if (primaryAction(snapshot) === 'check') return '待确认'
   return c.mode === 'paused' ? '已暂停' : result ? '已收敛' : '自动计算'

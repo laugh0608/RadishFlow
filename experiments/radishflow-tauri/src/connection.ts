@@ -144,7 +144,16 @@ function sendReady(frame: Frame, action: Command) {
   const { graph, controls, library, close } = frame.snapshot
   if (library?.active?.authoring) {
     switch (action.command) {
-      case 'pause_auto': case 'resume_auto': case 'cancel_run':
+      case 'pause_auto':
+        if (close || !controls.canPause || Object.keys(action).length !== 1) return
+        break
+      case 'resume_auto':
+        if (close || !controls.canResume || Object.keys(action).length !== 1) return
+        break
+      case 'cancel_run':
+        if (close || !controls.runId || Object.keys(action).length !== 2 ||
+            !action.payload || Object.keys(action.payload).length !== 1) return
+        break
       case 'open_sample_copy': case 'open_saved_copy': case 'save_version': case 'continue_version': return
       case 'save_copy':
         if (close || !(controls.dirty || controls.layout?.dirty) ||

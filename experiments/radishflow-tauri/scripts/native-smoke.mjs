@@ -410,6 +410,8 @@ for (const [stage, generation] of [['basis', 4], ['source', 5], ['review', 6]]) 
   assert.equal(confirmed[0].kelvin, stage === 'basis' ? null : 330)
   const bound = rows.find(r => r.phase === 'idle' && r.bound)
   assert.ok(bound && bound.dirty === (stage === 'basis'))
+  assert.equal(bound.preflight, 'unsupported')
+  assert.deepEqual(bound.checks, ['unsupported', 'ready', 'ready', 'ready'], 'component subset qualified for execution')
   assert.equal(bound.kelvin, stage === 'basis' ? null : 330, 'constructor defaults leaked as feed inputs')
   assert.equal(rows.filter((r, i) => r.upgrade && !rows[i - 1]?.upgrade).length, stage === 'basis' ? 2 : 0)
   const writes = rows.filter(r => r.phase === 'saving')
@@ -457,7 +459,7 @@ async function readEquipment() {
   assert.deepEqual(device('heater').parameters, { outlet_pressure_pa: 3250000 })
   assert.deepEqual(device('valve').parameters, { outlet_pressure_pa: 2000000 })
   assert.deepEqual(device('flash_drum').parameters, { outlet_pressure_pa: 1500000, outlet_temperature_k: 298.15 })
-  return { index, initial, body, digest: working.sha256 }
+  return { directory: dirs[0], index, initial, body, digest: working.sha256 }
 }
 
 let equipment
@@ -480,4 +482,98 @@ for (const stage of ['equipment', 'equipment_reopen']) {
   }
   assert.deepEqual(await readModel(blank, 6, 6), previous, 'editing a new case changed M05')
   console.log(stage, 'verified heater duty, valve pressure and TP flash in SI without a package or run')
+}
+
+// Read the fourth case independently. No run state should be necessary to
+// recover the same inputs, solve them again and display the same outlets.
+async function readCalculation() {
+  const root = join(home.path, 'm02', 'cases')
+  const dirs = (await readdir(root, { withFileTypes: true }))
+    .filter(item => item.isDirectory() && /^case-[0-9a-f]{32}$/.test(item.name))
+    .map(item => join(root, item.name))
+    .filter(dir => ![blank.directory, example.directory, equipment.directory].includes(dir))
+  assert.equal(dirs.length, 1)
+  const index = await readFile(join(dirs[0], 'case.json'), 'utf8')
+  const record = JSON.parse(index)
+  const { schemaVersion, v0, working, documentId, requirements } = record
+  assert.equal(schemaVersion, 6)
+  assert.equal(record.name, 'M07 自动计算')
+  assert.equal(record.versions, undefined)
+  assert.equal(working.generation, 1)
+  assert.equal(working.baseSnapshotId, v0.snapshotId)
+  assert.deepEqual(working.reviewStreams, [])
+  assert.match(working.sha256, /^[a-f0-9]{64}$/)
+  const body = await readFile(join(dirs[0], 'work-' + working.sha256 + '.rfproj.json'), 'utf8')
+  assert.equal(createHash('sha256').update(body).digest('hex'), working.sha256)
+  const project = JSON.parse(body)
+  assert.equal(project.schemaVersion, 4)
+  assert.equal(project.document.metadata.documentId, documentId)
+  const { components, thermo, streams, units } = project.document.flowsheet
+  const componentIds = ['comp-a', 'comp-b', 'comp-c', 'comp-d']
+  assert.deepEqual(Object.keys(components).sort(), componentIds)
+  assert.equal(thermo.property_package_id, builtIn.packageId)
+  assert.deepEqual(requirements.package, {
+    packageId: builtIn.packageId, packageVersion: builtIn.version, payloadFingerprint: builtIn.hash, componentIds,
+  })
+  const devices = Object.values(units)
+  const device = kind => devices.find(u => u.kind === kind)
+  assert.deepEqual(devices.map(u => u.kind).sort(), ['feed', 'flash_drum', 'heater', 'valve'])
+  const method = { id: 'radishflow.acyclic-pr76', version: 1 }
+  assert.equal(requirements.methodId, method.id)
+  assert.equal(requirements.methodVersion, method.version)
+  assert.deepEqual(project.simulation.steadyStatePlan, {
+    method, pr76: { heatDutiesW: { [device('heater').id]: 40000 } },
+  })
+  for (const kind of ['valve', 'flash_drum']) assert.deepEqual(device(kind).parameters, { outlet_pressure_pa: 2000000 })
+  const feed = streams[device('feed').ports[0].stream_id]
+  assert.deepEqual([feed.temperature_k, feed.pressure_pa, feed.total_molar_flow_mol_s], [330, 5e6, 10])
+  assert.deepEqual(feed.overall_mole_fractions, { 'comp-a': .22, 'comp-b': .18, 'comp-c': .25, 'comp-d': .35 })
+  assert.equal(Object.keys(streams).length, 5)
+  for (const stream of Object.values(streams)) {
+    assert.deepEqual(stream.phases, [])
+    if (stream.id !== feed.id) assert.deepEqual(stream.overall_mole_fractions, {})
+  }
+  return { index, body, digest: working.sha256 }
+}
+
+let calculation
+for (const stage of ['calculation', 'calculation_reopen']) {
+  const { rows, steps } = await run(stage)
+  const reopen = stage === 'calculation_reopen'
+  assert.deepEqual(steps, ['close', 'drained'])
+  const current = await readCalculation()
+  const launches = rows.filter(r => r.phase === 'solving')
+  const jobs = reopen ? [[40000, 330]] :
+    [[35000, 330], [35000, 330], [35000, 299], [35000, 330], [39000, 330], [40000, 330]]
+  const inputs = r => [r.watts, r.kelvin]
+  const ids = launches.map(r => r.run)
+  assert.deepEqual(launches.map(inputs), jobs)
+  assert.equal(new Set(ids).size, jobs.length)
+  assert.deepEqual(rows.filter(r => r.phase === 'verifying').map(r => r.run), ids)
+  for (const r of rows.filter(r => r.run)) {
+    assert.ok(r.mode === 'auto' && r.bound && !r.result && r.preflight === 'ready' && !r.canResume)
+    assert.deepEqual(r.checks, ['ready', 'ready', 'ready', 'ready'])
+  }
+  const publications = rows.filter((r, i) => r.result && r.result !== rows[i - 1]?.result)
+  assert.deepEqual(publications.map(inputs), jobs.filter(([w, k]) => w !== 39000 && k !== 299))
+  assert.equal(new Set(publications.map(r => r.result)).size, publications.length)
+  assert.ok(rows.some(r => r.result && !r.dirty && !r.layoutDirty && r.sha256 === current.digest))
+  if (reopen) {
+    assert.deepEqual(current, calculation, 'rebind and computation changed saved inputs')
+    const before = rows.slice(0, rows.indexOf(launches[0])).filter(r => r.reviewingSaved)
+    assert.ok(before.some(r => !r.bound && !r.canResume && r.checks[3] !== 'ready'))
+    assert.ok(before.some(r => r.bound && r.canResume && r.preflight === 'ready'))
+    assert.ok(before.every(r => r.mode === 'paused' && !r.result && !r.run))
+    assert.ok(rows.every(r => !r.dirty && !r.layoutDirty && r.phase !== 'saving'))
+  } else {
+    calculation = current
+    verifySaves(rows, [[40000, 330]])
+    const blocked = rows.filter(r => r.preflight === 'conflict')
+    assert.ok(blocked.length && blocked.every(r => r.mode === 'paused' && !r.run && !r.canResume && !r.result))
+    const revoked = rows.filter(r => r.phase === 'draining')
+    assert.deepEqual([...new Set(revoked.map(r => r.watts))], [39000, 40000])
+    assert.ok(revoked.every(r => r.mode === 'paused' && !r.run && !r.canResume && !r.result))
+    assert.ok(rows.some(r => r.outcome === 'cancelled' && r.phase === 'idle' && r.canResume && r.watts === 40000))
+  }
+  console.log(stage, 'verified', jobs.length, 'jobs and', publications.length, 'accepted results with dynamic stream IDs')
 }

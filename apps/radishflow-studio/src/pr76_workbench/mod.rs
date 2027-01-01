@@ -11,6 +11,7 @@ mod files;
 mod lifecycle;
 mod paste;
 mod picker;
+mod preflight;
 mod projection;
 mod protocol;
 #[cfg(test)]
@@ -24,6 +25,7 @@ pub use equipment::{EquipmentDraftView, EquipmentEdit, EquipmentMode, EquipmentT
 pub use feed::{FeedCell, FeedDraftView, FeedEdit, FeedFraction, FeedTarget};
 pub use files::library::{DeliveryReport, DeliverySource, ExternalOrigin};
 pub use picker::Picker;
+pub use preflight::{CheckIssue, Preflight, PreflightStatus};
 pub use projection::*;
 pub use protocol::*;
 
@@ -88,6 +90,7 @@ struct Project {
     canvas: canvas::Grants,
     topology: topology::State,
     basis: basis::State,
+    preflight: Option<Preflight>,
 }
 
 struct Candidate {
@@ -132,12 +135,27 @@ impl Project {
     }
 
     fn changed(&mut self) {
+        self.preflight = None;
         self.basis.revoke();
         self.topology.revoke();
         self.update_canvas();
         self.save_id = token();
         self.history_id = token();
         self.candidate = None;
+    }
+
+    fn model_review_open(&self) -> bool {
+        self.authoring()
+            && (self.candidate.is_some() || self.topology.reviewing() || self.basis.upgrading())
+    }
+
+    fn model_ready(&self) -> bool {
+        !self.authoring()
+            || (!self.model_review_open()
+                && self
+                    .preflight
+                    .as_ref()
+                    .is_some_and(|v| v.status == PreflightStatus::Ready))
     }
 }
 
@@ -388,11 +406,12 @@ impl Workbench {
                 }
             }
             ConfirmFeedReview { review_id } => {
-                if self.session.drafts.pending_count() != 0 {
+                if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
                     return Err(busy());
                 }
                 p.confirm_feed_review(&review_id)?;
                 self.editing.dismiss_paste();
+                self.schedule()?;
             }
             ConfirmPackage { candidate_id } => {
                 self.start_confirmation(&candidate_id, None, request)?
@@ -433,6 +452,7 @@ impl Workbench {
                 }
                 self.editing
                     .edit_equipment(&mut self.session, &draft_id, &unit_id, edit)?;
+                self.schedule()?;
             }
             EditFeed {
                 draft_id,
@@ -456,7 +476,7 @@ impl Workbench {
                 stream_id,
                 edit,
             } => {
-                // Preview and fill never apply the specification or start a job.
+                let pending = p.authoring() && self.session.drafts.pending_count() != 0;
                 self.editing.paste_feed(
                     p,
                     &mut self.session,
@@ -465,6 +485,11 @@ impl Workbench {
                     &stream_id,
                     edit,
                 )?;
+                // A revert or a return to the applied values can clear the
+                // last draft holding back another unit's committed change.
+                if pending && self.session.drafts.pending_count() == 0 {
+                    self.schedule()?;
+                }
             }
             SwitchUnit { draft_id, unit } => {
                 self.editing.switch(&mut self.session, &draft_id, unit)?;
@@ -537,7 +562,7 @@ impl Workbench {
                 // expired. Never forward queued text to a replacement feed.
                 self.session.drafts = Default::default();
                 self.editing = Editing::default();
-                self.sync();
+                self.schedule()?;
             }
             ConfirmTopology { .. } | Redo { .. } => return Err(stale()),
             Undo { history_id } => {
@@ -558,7 +583,6 @@ impl Workbench {
                 self.schedule()?;
             }
             PauseAuto => {
-                p.copy.sample()?;
                 if self.session.state().mode != Mode::Auto {
                     return Err(busy());
                 }
@@ -599,6 +623,9 @@ impl Workbench {
                 self.start_version(action, request)?;
             }
             SaveCopy { save_id } => {
+                if self.worker.is_some() {
+                    return Err(busy());
+                }
                 if p.save_id != save_id {
                     return Err(stale());
                 }
@@ -645,7 +672,16 @@ impl Workbench {
             ));
             self.session.pause();
         }
-        self.session.sync(&p.app.workspace, p.binding.as_ref());
+        let changed = self.session.sync(&p.app.workspace, p.binding.as_ref());
+        // A same-value Feed source review changes eligibility without
+        // advancing the document revision or the plan generation.
+        if p.authoring() && (changed || p.preflight.is_none()) {
+            let check = Preflight::committed(p);
+            if check.status == PreflightStatus::Conflict {
+                self.session.pause();
+            }
+            p.preflight = Some(check);
+        }
     }
 
     fn can_open(&self) -> bool {
@@ -673,7 +709,7 @@ impl Workbench {
         self.can_edit()
             && self.session.can_resume()
             && self.project.as_ref().is_some_and(|p| {
-                !p.authoring()
+                p.model_ready()
                     && p.binding.is_some()
                     && (!p.reviewing_saved || p.candidate.is_none())
                     && !EditSession::workspace_pending(&p.app.workspace)

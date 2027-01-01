@@ -1,6 +1,7 @@
 import type { Frame, Snapshot } from './protocol'
 import { sampleDrawing, diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
 import { streamColumns } from './streamGrid.ts'
+import type { CheckIssue } from './preflightProtocol.ts'
 
 export type TableMode = 'bottom' | 'expanded'
 export type TableTab = 'values' | 'composition'
@@ -17,14 +18,14 @@ export type Navigation = {
   mode?: TableMode
   tab: TableTab
   notice?: string
-  focus?: { at: 'diagram' | 'pick' | 'card' | 'unit' | 'opener' | 'editor' }
+  focus?: { at: 'diagram' | 'pick' | 'card' | 'unit' | 'opener' | 'editor', check?: CheckIssue }
     | { at: 'table', restore?: Position }
 }
 
 export type Action =
   | { type: 'pick', object: ObjectRef, hidden?: boolean }
   | { type: 'find', object: ObjectRef, scope: string }
-  | { type: 'device', device: string | null }
+  | { type: 'device', device: string | null, check?: CheckIssue }
   | { type: 'table', mode?: TableMode }
   | { type: 'tab', tab: TableTab }
   | { type: 'cell', id: string, column?: string }
@@ -112,7 +113,8 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
       if (!frame.snapshot.graph?.units.some(u => u.id === action.device)) return nav
       const draft = frame.snapshot.drafts.find(d => d.unitId === action.device)
       return { ...base, target: { kind: 'device', device: action.device }, mode: undefined,
-        focus: { at: draft?.canEdit ? 'editor' : 'unit' } }
+        focus: action.check && draft?.canEdit ? { at: 'editor', check: action.check } :
+          { at: draft?.canEdit ? 'editor' : 'unit' } }
     }
     case 'tab':
       return { ...base, tab: action.tab, target: target?.kind === 'stream' && action.tab !== nav.tab

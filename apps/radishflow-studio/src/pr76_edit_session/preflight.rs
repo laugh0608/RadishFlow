@@ -4,7 +4,8 @@ use crate::modeling_specifications::SpecificationTarget;
 use rf_flowsheet::{
     pressure_context::document_pressure_context,
     specifications::{
-        ParameterViolation, UnitParameter, check_parameter_value, input_specification,
+        InletPressureLimit, ParameterViolation, UnitParameter, check_parameter_value,
+        input_specification,
     },
 };
 use rf_model::{Flowsheet, UnitNode};
@@ -163,29 +164,43 @@ pub fn check(flow: &Flowsheet, duties: &BTreeMap<UnitId, f64>, bound: bool) -> R
                 });
             }
         };
-        // PR76 has different required fields from the demo authoring rules.
-        // An absent Valve or Heater pressure inherits the inlet pressure.
-        match kind {
-            BuiltinUnitKind::Feed => check_feed(flow, &id)?,
-            BuiltinUnitKind::Heater
-                if unit.parameters.outlet_temperature_k.is_none() && !duties.contains_key(&id) =>
-            {
-                return Err(Issue::missing(
-                    "请指定加热器出口温度或热负荷",
-                    "Specify Heater outlet temperature or heat duty",
-                )
-                .at(&id));
-            }
-            BuiltinUnitKind::FlashDrum if unit.parameters.outlet_pressure_pa.is_none() => {
-                return Err(Issue {
-                    pressure: true,
-                    ..Issue::missing("请填写闪蒸罐出口压力", "Specify Flash outlet pressure")
-                        .at(&id)
-                });
-            }
-            _ => {}
+        check_requirements(flow, unit, kind, duties)?;
+        let limit = unit
+            .parameters
+            .outlet_pressure_pa
+            .and_then(|_| document_pressure_context(flow, unit, kind).limit());
+        check_parameters(unit, kind, limit)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn check_requirements(
+    flow: &Flowsheet,
+    unit: &UnitNode,
+    kind: BuiltinUnitKind,
+    duties: &BTreeMap<UnitId, f64>,
+) -> Result<(), Issue> {
+    let id = &unit.id;
+    // PR76 has different required fields from the demo authoring rules.
+    // An absent Valve or Heater pressure inherits the inlet pressure.
+    match kind {
+        BuiltinUnitKind::Feed => check_feed(flow, id)?,
+        BuiltinUnitKind::Heater
+            if unit.parameters.outlet_temperature_k.is_none() && !duties.contains_key(id) =>
+        {
+            return Err(Issue::missing(
+                "请指定加热器出口温度或热负荷",
+                "Specify Heater outlet temperature or heat duty",
+            )
+            .at(id));
         }
-        check_parameters(flow, unit, kind)?;
+        BuiltinUnitKind::FlashDrum if unit.parameters.outlet_pressure_pa.is_none() => {
+            return Err(Issue {
+                pressure: true,
+                ..Issue::missing("请填写闪蒸罐出口压力", "Specify Flash outlet pressure").at(id)
+            });
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -210,17 +225,16 @@ fn check_feed(flow: &Flowsheet, id: &UnitId) -> Result<(), Issue> {
         .map_err(|error| Issue::blocked(error).at(id))
 }
 
-fn check_parameters(flow: &Flowsheet, unit: &UnitNode, kind: BuiltinUnitKind) -> Result<(), Issue> {
+pub(crate) fn check_parameters(
+    unit: &UnitNode,
+    kind: BuiltinUnitKind,
+    limit: Option<InletPressureLimit>,
+) -> Result<(), Issue> {
     for &parameter in input_specification(kind).parameters {
         let Some(value) = parameter.value(&unit.parameters) else {
             continue;
         };
         let pressure = parameter == UnitParameter::OutletPressure;
-        let limit = if pressure {
-            document_pressure_context(flow, unit, kind).limit()
-        } else {
-            None
-        };
         if let Err(reason) = check_parameter_value(kind, parameter, value, limit.as_ref()) {
             let issue = match reason {
                 ParameterViolation::AboveInletPressure => Issue::missing(

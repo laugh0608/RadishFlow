@@ -39,8 +39,18 @@ impl Client {
         );
         let controls = &self.view.controls;
         assert_eq!(controls.phase, Phase::Idle);
-        assert_eq!(controls.mode, RunMode::Paused);
-        assert!(controls.can_select_package && !controls.can_resume && !controls.can_pause);
+        let expected = if controls.reviewing_saved {
+            RunMode::Paused
+        } else {
+            RunMode::Auto
+        };
+        assert_eq!(controls.mode, expected);
+        assert_eq!(controls.can_pause, expected == RunMode::Auto);
+        assert!(controls.can_select_package && !controls.can_resume);
+        let check = controls.preflight.as_ref().unwrap();
+        assert_eq!(check.components, PreflightStatus::Missing);
+        assert_eq!(check.binding, PreflightStatus::Missing);
+        assert_eq!(check.status, PreflightStatus::Missing);
         assert_eq!(controls.basis.as_ref().unwrap().schema_version, 5);
         assert!(controls.run_id.is_none() && controls.copy_name.is_none());
         assert_eq!(controls.save_id.is_some(), controls.dirty);

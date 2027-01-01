@@ -20,15 +20,15 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-const PACKAGE_ID: &str = "synthetic-quaternary-v17";
-const PACKAGE_VERSION: &str = "2026.12.1";
-const COMPONENT_IDS: [&str; 4] = ["comp-a", "comp-b", "comp-c", "comp-d"];
+pub(super) const PACKAGE_ID: &str = "synthetic-quaternary-v17";
+pub(super) const PACKAGE_VERSION: &str = "2026.12.1";
+pub(super) const COMPONENT_IDS: [&str; 4] = ["comp-a", "comp-b", "comp-c", "comp-d"];
 const PROJECT: &str = "acyclic.rfproj.json";
 const MANIFEST: &str = "full-manifest.json";
 const PAYLOAD: &str = "full-payload.json";
 // Raw project bytes from execute-acyclic.json and canonical payload from full-manifest.json.
 const PROJECT_SHA256: &str = "6dfb133fae0f4f132465ef6c897c64da4d083d01825f13e167bdd75c15585cde";
-const PAYLOAD_FINGERPRINT: &str =
+pub(super) const PAYLOAD_FINGERPRINT: &str =
     "sha256:6aa37f52f825cf8795b77131520070742031509e96eb3e9837ab37de35154850";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

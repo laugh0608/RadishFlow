@@ -1,0 +1,253 @@
+// Build the same SI inputs as the four-component fixture using fresh IDs.
+// The driver checks the worker sequence and the saved inputs independently.
+;(async () => {
+  const stage = '__CASE__'
+  const name = 'M07 自动计算'
+  const entry = '.case-item[data-authoring=true][aria-label="' + name + '"]'
+  const find = selector => document.querySelector(selector)
+  const all = selector => [...document.querySelectorAll(selector)]
+  const assert = (ok, what) => { if (!ok) throw Error(what) }
+  const state = () => find('.studio[data-authoring=true][aria-busy=false]')?.dataset
+  const idle = () => state()?.phase === 'idle' && state()
+  const clean = () => idle()?.dirty === 'false' && idle().layoutDirty === 'false'
+  const wait = async (what, check = () => find(what)) => {
+    for (let i = 0; i < 200; i++) {
+      const value = check()
+      if (value) return value
+      if (find('.connecting button')) break
+      await new Promise(resolve => setTimeout(resolve, 40))
+    }
+    const context = find('[role=alert], dialog[open], #tray, .card') ?? document.body
+    throw Error(what + ' · ' + JSON.stringify(state()) + ' · ' + context.innerText.slice(0, 300))
+  }
+  const click = async selector => (await wait(selector + ':enabled')).click()
+  const fill = (input, text) => {
+    assert(!input.disabled && !input.readOnly, 'read-only ' + input.id)
+    input.focus()
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+  const device = kind => find('svg [data-unit-kind="' + kind + '"]')
+  const id = kind => device(kind).dataset.pfdUnit
+  const port = (kind, key) => device(kind).querySelector('[data-port="' + key + '"]')
+  const stream = (kind, key = 'outlet') => port(kind, key).dataset.portStream
+  const applies = () => idle() && find('#apply:disabled') && find('#discard-draft:disabled')
+
+  async function select(kind) {
+    const node = await wait(kind, () => idle() && device(kind))
+    node.focus({ preventScroll: true })
+    node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+    await wait('selected ' + kind, () => device(kind)?.getAttribute('aria-pressed') === 'true' &&
+      (kind === 'feed' ? find('.feed-spec') : find('.equipment-spec')?.dataset.unitId === id(kind)))
+  }
+
+  async function edit(selector, text) {
+    fill(await wait(selector + ':read-write'), text)
+    await new Promise(resolve => requestAnimationFrame(resolve))
+    await wait(selector + '=' + text, () => state() && find(selector)?.value === text && find('#discard-draft:enabled'))
+  }
+
+  async function connect(source, outlet, sink) {
+    const choose = async (kind, key, selector) => {
+      port(kind, key).dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true, cancelable: true }))
+      await wait(kind + '/' + key, () => find(selector)?.value === JSON.stringify([id(kind), key]))
+    }
+    if (source === 'feed') {
+      await click('#preflight')
+      await click('#model-preflight [data-check-code][data-unit="' + id(source) + '"][data-port=outlet]')
+      await wait('locate unbound port', () => find('#wire-source')?.value === JSON.stringify([id(source), outlet]))
+    } else {
+      await click('#wire-tool')
+      await wait('#wire-panel')
+      await choose(source, outlet, '#wire-source')
+    }
+    if (sink) await choose(sink, 'inlet', '#wire-sink')
+    else await click('#wire-export')
+    await click('#wire-preview')
+    await click('#confirm-topology')
+    await wait('connected ' + outlet, () => idle() && !find('#wire-panel, dialog') && stream(source, outlet))
+    if (sink) assert(stream(source, outlet) === stream(sink, 'inlet'), 'incorrect target')
+  }
+
+  async function bind() {
+    await click('#package')
+    await click('#select')
+    await wait('#confirm:enabled')
+    assert(all('[data-component] input:checked').length === 4, 'missing package components')
+    await click('#confirm')
+    await wait('runtime binding', () => idle()?.packageBound === 'true' && !find('#confirm'))
+    await click('#tray .dismiss')
+    await wait('closed selection', () => !find('#tray'))
+  }
+
+  async function build() {
+    await click('#new-case')
+    fill(await wait('#case-name'), name)
+    await click('#start-blank')
+    await wait('#start-blank:checked')
+    await click('#create-case')
+    await wait('blank case', () => clean() && idle().mode === 'auto' && idle().preflight === 'missing')
+    for (const [i, kind] of ['feed', 'heater', 'valve', 'flash_drum'].entries()) {
+      await click('#add-unit')
+      await click('[data-add-kind="' + kind + '"]')
+      await wait('[data-model-preview="' + kind + '"]')
+      const svg = find('svg.process-diagram')
+      const box = svg.getBoundingClientRect()
+      svg.dispatchEvent(new MouseEvent('click', {
+        bubbles: true, cancelable: true, detail: 1,
+        clientX: box.left + (i + 1) * box.width / 5, clientY: box.top + box.height / 2,
+      }))
+      await wait('placed ' + kind, () => idle() && device(kind))
+    }
+    await connect('feed', 'outlet', 'heater')
+    await connect('heater', 'outlet', 'valve')
+    await connect('valve', 'outlet', 'flash_drum')
+    await connect('flash_drum', 'vapor')
+    await connect('flash_drum', 'liquid')
+    await bind()
+    await select('feed')
+    assert(find('#feed-composition-unit').value === 'mol%' && find('#feed-pressure-unit').value === 'MPa',
+      'unexpected feed units')
+    await edit('#spec-value', '330')
+    await edit('#feed-pressure', '5')
+    await edit('#feed-flow', '10')
+    for (const [key, percent] of [['a', '22'], ['b', '18'], ['c', '25'], ['d', '35']]) {
+      await edit('#feed-fraction-comp-' + key, percent)
+    }
+    await click('#apply')
+    await wait('feed applied', applies)
+    for (const kind of ['valve', 'flash_drum']) {
+      await select(kind)
+      if (kind === 'flash_drum') await click('[data-equipment-mode=adiabatic]')
+      await edit('#equipment-pressure', '2 MPa')
+      await click('#apply')
+      await wait(kind + ' applied', applies)
+      if (kind === 'valve') {
+        assert(find('#effective-pressure').textContent === '2000000 Pa', 'incorrect applied valve pressure')
+      } else {
+        const unit = await wait('#equipment-pressure-unit:enabled')
+        if (unit.value !== 'Pa') {
+          unit.value = 'Pa'
+          unit.dispatchEvent(new Event('change', { bubbles: true }))
+        }
+        await wait('applied flash pressure', () => applies() &&
+          find('.equipment-spec').dataset.appliedMode === 'adiabatic' &&
+          find('#equipment-pressure-unit').value === 'Pa' && Number(find('#equipment-pressure').value) === 2000000)
+      }
+    }
+    assert(idle().preflight === 'missing' && idle().mode === 'auto' && !idle().result, 'missing heat specification')
+    await locate('heater')
+    await click('[data-equipment-mode=duty]')
+    await edit('#equipment-duty', '35 kW')
+    assert(idle().mode === 'auto' && !idle().result, 'draft launched a run')
+    await click('#apply')
+  }
+
+  async function locate(kind, field) {
+    await click('#preflight')
+    await wait('#model-preflight')
+    const dimensions = all('#model-preflight [data-check] dd')
+    assert(dimensions.length === 4 && dimensions.every(item => item.textContent === '就绪'), 'wrong basis qualification')
+    const issue = '#model-preflight [data-check-code][data-unit="' + id(kind) + '"]'
+    await click(issue + (field ? '[data-field="' + field + '"]' : ''))
+    await wait('located ' + kind, () => find('.equipment-spec')?.dataset.unitId === id(kind))
+  }
+
+  async function result(old, raised = false) {
+    const accepted = await wait('accepted result', () => idle()?.result && idle().result !== old &&
+      idle().mode === 'auto' && idle().preflight === 'ready' && idle().result)
+    assert(find('#primary-action')?.textContent.includes('查看结果'), 'result action unavailable')
+    await click('#primary-action')
+    await wait('.stream-table [data-row] [data-column=totalMolarFlowMolS]')
+    assert(all('.stream-table [data-row]').length === 5, 'wrong stream count')
+    const read = (kind, key, column) => Number(find('[data-row="' + stream(kind, key) + '"] [data-column=' + column + ']').title)
+    const gas = read('flash_drum', 'vapor', 'totalMolarFlowMolS')
+    const liquid = read('flash_drum', 'liquid', 'totalMolarFlowMolS')
+    assert(gas.toFixed(4) === (raised ? '5.0713' : '4.8785') && liquid.toFixed(4) === (raised ? '4.9287' : '5.1215')
+      && Math.abs(gas + liquid - 10) < 1e-8, 'wrong outlet readings ' + gas + '/' + liquid)
+    assert(read('feed', 'outlet', 'temperatureK') === 330 && read('valve', 'outlet', 'pressurePa') === 2000000,
+      'unexpected temperature or pressure')
+    await click('.stream-table button[aria-label=关闭流股表]')
+    await wait('table closed', () => !find('.stream-table'))
+    return accepted
+  }
+
+  async function resume(old, raised = false) {
+    await wait('#resume-auto:enabled')
+    assert(idle()?.mode === 'paused' && idle().preflight === 'ready' && !idle().result, 'implicit resume')
+    await click('#resume-auto')
+    return result(old, raised)
+  }
+
+  async function repair(previous) {
+    await click('#status')
+    await click('#pause-auto')
+    await wait('paused with results', () => idle()?.mode === 'paused' && idle().result === previous)
+    await click('#status')
+    await click('#resume-auto')
+    await wait('resume without input changes', () => idle()?.mode === 'auto' && idle().result === previous)
+    await select('feed')
+    await edit('#feed-pressure', '1.8')
+    assert(idle().result === previous && idle().preflight === 'draft' && find('[data-applied-result]'),
+      'draft lost or relabelled the accepted readings')
+    await click('#apply')
+    await wait('inherited pressure conflict', () => idle()?.preflight === 'conflict' && idle().mode === 'paused')
+    assert(!idle().result && !find('#resume-auto:enabled'), 'conflict offered a result or resume')
+    await locate('valve', 'pressure')
+    assert(find('#equipment-pressure-error'), 'missing valve pressure error')
+    await select('feed')
+    await edit('#feed-pressure', '5')
+    await click('#apply')
+    const recovered = await resume(previous)
+    await select('feed')
+    await edit('#spec-value', '299')
+    await click('#apply')
+    await wait('Cp failure', () => idle()?.mode === 'paused' && !idle().result &&
+      find('[role=alert]')?.textContent.includes('thermo.pr76.temperature_outside_cp_domain'))
+    assert(!find('#resume-auto:enabled'), 'solver failure can retry before correction')
+    await edit('#spec-value', '330')
+    await click('#apply')
+    return resume(recovered)
+  }
+
+  async function cancel(previous) {
+    await select('heater')
+    await edit('#equipment-duty', '39 kW')
+    await click('#apply')
+    await wait('.studio[data-phase=verifying]:not([data-result]) #cancel-run:enabled')
+    assert(find('#wire-tool:disabled') && find('#undo:disabled'), 'verification allowed topology or undo')
+    await click('#cancel-run')
+    await wait('revoked', () => state()?.phase === 'draining' && state().mode === 'paused')
+    assert(!state().result && !find('#resume-auto:enabled'), 'revoked reply retained authority')
+    await edit('#equipment-duty', '40 kW')
+    await click('#apply')
+    return resume(previous, true)
+  }
+
+  if (stage === 'calculation') {
+    await build()
+    const first = await result()
+    const recovered = await repair(first)
+    const latest = await cancel(recovered)
+    await click('#project')
+    assert(!find('#save-version, #version-history'), 'authoring version controls exposed')
+    await click('#save')
+    await click('#confirm-upgrade')
+    await wait('saved current result', () => clean() && idle().caseSchema === '6' && idle().result === latest)
+  } else {
+    await click(entry)
+    await wait('selected case', () => find('#case-title')?.textContent === name)
+    await click('.case-preview[data-authoring=true] #open-case')
+    await wait('reopened model', () => clean() && idle().reviewing === 'true')
+    assert(idle().mode === 'paused' && idle().packageBound === 'false' && !idle().result &&
+      !find('#resume-auto:enabled'), 'automatic rebind or solve')
+    await bind()
+    await resume(undefined, true)
+    assert(clean(), 'rebind or calculation changed the saved model')
+  }
+  await click('#project')
+  await click('#close-case')
+  await wait(entry)
+  document.title = 'rf-smoke:close'
+  await click('#discard')
+})().catch(error => { document.title = 'rf-smoke:error __CASE__ ' + error })

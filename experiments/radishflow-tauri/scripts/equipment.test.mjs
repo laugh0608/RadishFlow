@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { receive } from '../src/protocol.ts'
+import { waitingForModel } from './model-fixture.mjs'
 
 function cell(text, units, applied = text) {
   return { text, unit: units[0], units, applied, dirty: text !== applied, error: null }
@@ -35,7 +36,8 @@ function snapshot(sequence, { mode = 'duty', duty = '35', pressure = '' } = {}) 
     library: { active: { authoring: true, caseId: 'model' }, entries: [], recovery: null },
     drafts, issue: null, result: null, package: {}, close: null,
     controls: {
-      canEdit: true, phase: 'idle', pendingDrafts, canResume: false, canSelectPackage: false,
+      ...waitingForModel(),
+      canEdit: true, phase: 'idle', pendingDrafts, canSelectPackage: false,
       layout: { positions: units.map(({ id }, x) => ({ unitId: id, x, y: 0 })), editId: 'move',
         placeId: pendingDrafts ? null : 'place', viewport: null, dirty: false, warning: null },
       topology: { editId: pendingDrafts ? null : 'edit', redoId: null, preview: null },

@@ -45,7 +45,10 @@
     assert(find('#primary-action:enabled')?.textContent.includes('检查'), 'blank model must expose checks only')
     await click('#status')
     await wait('#sync')
-    assert(!find('#resume-auto, #pause-auto, #cancel-run'), 'unexpected calculation controls')
+    assert(studio.dataset.preflight === 'missing' && studio.dataset.mode === (reopened ? 'paused' : 'auto'),
+      'empty model must remain incomplete, paused only after reopen')
+    assert(!find('#resume-auto, #cancel-run') && !!find('#pause-auto:enabled') === !reopened,
+      'unexpected calculation controls')
     await click('#project')
     await wait('#close-case:enabled')
     assert(find('#save:disabled') && !find('#save-version, #version-history'), 'unexpected save or history')

@@ -5,6 +5,8 @@ use EquipmentTarget::{Duty, Pressure, Temperature};
 use PlacementKind::{FlashDrum, Heater, Valve};
 use topology::{port, wire};
 
+mod automatic;
+
 impl Client {
     pub(super) fn device_draft(&self, id: &str) -> &DraftView {
         self.view
@@ -193,7 +195,7 @@ fn flash_partial_tp_never_becomes_adiabatic_on_save_or_reopen() {
 }
 
 #[test]
-fn complete_train_rechecks_valve_after_upstream_edits_and_never_starts_a_job() {
+fn complete_train_rechecks_valve_and_stays_paused_through_repair_save_and_rebinding() {
     let mut c = fresh();
     c.create_blank("四单元");
     let feed = c.place(PlacementKind::Feed, -200., 10.);
@@ -222,6 +224,8 @@ fn complete_train_rechecks_valve_after_upstream_edits_and_never_starts_a_job() {
     assert_eq!(c.equipment(&valve).inlet_pressure_pa, Some(5e6));
     c.replace_equipment(&heater, Pressure, "1.8 MPa");
     c.submit_unit(&heater);
+    assert_eq!(c.view.controls.mode, RunMode::Paused);
+    assert!(!c.view.controls.can_resume);
     assert!(c.equipment(&valve).pressure.error.is_some());
     assert!(c.equipment(&valve).effective_pressure_pa.is_none());
     assert_eq!(c.applied_unit(&valve).outlet_pressure_pa, Some(2e6));
@@ -240,16 +244,36 @@ fn complete_train_rechecks_valve_after_upstream_edits_and_never_starts_a_job() {
     c.choose(&flash, Mode::Adiabatic);
     c.replace_equipment(&flash, Pressure, "2 MPa");
     c.submit_unit(&flash);
+    assert!(c.view.controls.can_resume);
     let saved = c.model().clone();
     c.upgrade();
     c.ok(CloseCase);
     c.list();
     c.open_entry();
     assert_eq!(c.model(), &saved);
+    assert_eq!(
+        c.view.controls.preflight.as_ref().unwrap().binding,
+        PreflightStatus::Missing
+    );
+    c.reject(ResumeAuto);
     c.select_basis(&["comp-a", "comp-b", "comp-c", "comp-d"]);
     assert_eq!(c.equipment(&valve).effective_pressure_pa, Some(2e6));
     assert!(c.view.issue.is_none(), "{:?}", c.view.issue);
     c.quiet_model();
+    assert!(c.view.controls.can_resume && c.view.controls.reviewing_saved);
+    c.ok(ResumeAuto);
+    c.settle();
+    assert!(!c.view.controls.reviewing_saved);
+    let readings = &c.view.result.as_ref().unwrap().readings;
+    assert_eq!((readings.steps.len(), readings.streams.len()), (4, 5));
+    let stream = |outlet: &str| {
+        let id = c.bound(&flash, outlet).unwrap();
+        readings.streams.iter().find(|s| s.id == id).unwrap()
+    };
+    let liquid = stream("liquid");
+    let vapor = stream("vapor");
+    assert_eq!((liquid.pressure_pa, vapor.pressure_pa), (2e6, 2e6));
+    assert!((liquid.total_molar_flow_mol_s + vapor.total_molar_flow_mol_s - 10.).abs() < 1e-9);
 }
 
 #[test]

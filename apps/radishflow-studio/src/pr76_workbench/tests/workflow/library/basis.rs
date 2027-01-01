@@ -28,7 +28,16 @@ impl Client {
     pub(super) fn quiet_model(&self) {
         let controls = &self.view.controls;
         assert_eq!(controls.phase, Phase::Idle);
-        assert!(!controls.can_resume && !controls.can_pause);
+        let available = self.view.package.candidate.is_none() && self.basis().upgrade_id.is_none();
+        let ready = controls.preflight.as_ref().unwrap().status == PreflightStatus::Ready;
+        assert_eq!(
+            controls.can_pause,
+            available && controls.mode == RunMode::Auto
+        );
+        assert_eq!(
+            controls.can_resume,
+            available && ready && controls.mode == RunMode::Paused
+        );
         assert!(controls.run_id.is_none() && self.view.result.is_none());
         assert!(self.library_view().history.is_none());
         assert!(self.w.worker.is_none());

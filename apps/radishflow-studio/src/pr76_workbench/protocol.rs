@@ -431,6 +431,7 @@ pub enum RunMode {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Controls {
+    pub preflight: Option<Box<Preflight>>,
     pub basis: Option<Box<BasisView>>,
     pub topology: Option<TopologyView>,
     pub layout: Option<CanvasLayout>,

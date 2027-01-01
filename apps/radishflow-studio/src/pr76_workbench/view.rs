@@ -114,6 +114,11 @@ impl Workbench {
             .and_then(VersionInputs::from_graph);
         let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
+            preflight: p.and_then(|p| {
+                p.preflight
+                    .as_ref()
+                    .map(|check| check.with_drafts(&self.session, p))
+            }),
             basis,
             topology,
             layout,
@@ -127,7 +132,9 @@ impl Workbench {
                 .worker
                 .as_ref()
                 .and_then(|w| w.run_token(self.session.pending())),
-            can_pause: !authoring && editable && state.mode == Mode::Auto,
+            can_pause: editable
+                && state.mode == Mode::Auto
+                && !p.is_some_and(Project::model_review_open),
             can_resume: self.can_resume(),
             can_select_package,
             can_open: !self.closed && self.can_open(),
@@ -167,8 +174,7 @@ impl Workbench {
         });
         let issue = p
             .and_then(|p| p.package_error.clone())
-            .or_else(|| projection::issue(state))
-            .filter(|issue| !authoring || issue.code != "studio.pr76.basis_required");
+            .or_else(|| projection::issue(state).filter(|_| !authoring || state.failure.is_some()));
         let managed = p.and_then(|p| p.managed.as_ref());
         let history = managed
             .and_then(|case| case.history.as_ref())

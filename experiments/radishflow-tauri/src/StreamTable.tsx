@@ -136,7 +136,8 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
     <div className="table-bar">
       <h3>流程结果</h3>
       <small className={snapshot.result ? 'badge ready' : 'badge'}>
-        {snapshot.result ? '已应用规格' + (duty == null ? '' : ' · ' + duty / 1000 + ' kW') : '暂无当前结果'}
+        {snapshot.result ? (snapshot.controls.pendingDrafts ? '已应用规格 · 不含草稿' : '已应用规格') +
+          (duty == null ? '' : ' · ' + duty / 1000 + ' kW') : '暂无当前结果'}
       </small>
       <div className="table-tabs" role="group" aria-label="表格内容">
         <button aria-pressed={!mix} onClick={() => go({ type: 'tab', tab: 'values' })}>流股表</button>

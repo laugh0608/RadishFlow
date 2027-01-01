@@ -1,4 +1,5 @@
 import type { Phase, Snapshot } from './protocol.ts'
+import { checkLabels } from './preflightProtocol.ts'
 
 export const phases: Record<Phase, string> = {
   idle: '就绪', picking: '正在选择', checking: '检查物性包', confirming: '确认物性包',
@@ -29,7 +30,14 @@ export function workbenchStatus(snapshot: Snapshot) {
         if (snapshot.graph?.propertyPackageId && !bound) return prefix + '待补全 · 请重新确认内置物性包'
         if (bound && !snapshot.graph?.components.length) return prefix + '待补全 · 请选择工程组分'
       }
-      return prefix + (c.pendingDrafts ? '请先应用或放弃草稿' : '流程待补全 · 暂不支持计算')
+      if (c.pendingDrafts) return prefix + '请先应用或放弃草稿' + (result ? ' · 结果仅含已应用规格' : '')
+      if (c.preflight?.status === 'ready') {
+        if (result) return mode + ' · 已复核'
+        if (c.canResume) return prefix + '点击「恢复自动计算」开始复算'
+        if (issue) return mode + ' · 请先修正输入'
+        return mode + ' · 预检就绪'
+      }
+      return prefix + '流程' + checkLabels[c.preflight?.status ?? 'missing'] + ' · 查看预检清单'
     }
     if (c.reviewingSaved) {
       if (c.pendingDrafts) return '查阅中 · 请先应用或放弃草稿'
