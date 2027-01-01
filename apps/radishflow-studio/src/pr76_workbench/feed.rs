@@ -44,6 +44,9 @@ pub struct FeedDraftView {
     /// Sum of valid mole fractions in mol/mol, independent of display units.
     pub total: Option<f64>,
     pub normalized: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paste: Option<Box<super::PastePreview>>,
+    pub can_revert_paste: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -190,6 +193,8 @@ impl FeedDraftView {
                 .collect::<Result<_, Diagnostic>>()?,
             total: values.as_ref().map(|v| v.values().sum()),
             normalized: values.as_ref().is_some_and(normalized),
+            paste: None,
+            can_revert_paste: false,
         }))
     }
 }

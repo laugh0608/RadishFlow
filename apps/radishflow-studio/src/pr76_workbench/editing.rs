@@ -14,6 +14,9 @@ use rf_ui::AppState;
 use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
 
+mod composition;
+pub use composition::{PasteEdit, PastePreview};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FieldKey {
@@ -129,6 +132,7 @@ impl Reviewed {
 #[derive(Default)]
 pub(super) struct Editing {
     controls: [Option<Reviewed>; 2],
+    revert: Option<composition::Revert>,
 }
 
 impl Editing {
@@ -139,7 +143,7 @@ impl Editing {
         binding: Option<&Binding>,
         managed: bool,
     ) -> Vec<DraftView> {
-        [FieldKey::HeaterDuty, FieldKey::FeedTemperature]
+        let drafts = [FieldKey::HeaterDuty, FieldKey::FeedTemperature]
             .into_iter()
             .zip(&mut self.controls)
             .map(|(field, slot)| {
@@ -151,9 +155,13 @@ impl Editing {
                         if let Some(cached) = slot.take().filter(|old| old.id == draft.id()) {
                             return Ok(cached);
                         }
-                        let feed = (managed && field == FieldKey::FeedTemperature)
+                        let mut feed = (managed && field == FieldKey::FeedTemperature)
                             .then(|| FeedDraftView::capture(app, &field.owner(), draft))
                             .transpose()?;
+                        if let Some(feed) = &mut feed {
+                            feed.can_revert_paste =
+                                self.revert.as_ref().is_some_and(|r| r.id == draft.id());
+                        }
                         Reviewed::capture(field, draft, feed)
                     });
                 match review {
@@ -175,7 +183,16 @@ impl Editing {
                     }
                 }
             })
-            .collect()
+            .collect();
+        if !self
+            .controls
+            .iter()
+            .flatten()
+            .any(|c| c.view.feed.as_ref().is_some_and(|f| f.can_revert_paste))
+        {
+            self.revert = None;
+        }
+        drafts
     }
 
     fn control(&self, draft_id: &str) -> Result<&Reviewed, Diagnostic> {
@@ -209,7 +226,9 @@ impl Editing {
         draft_id: &str,
         text: &str,
     ) -> Result<(), Diagnostic> {
-        self.editable(session, field, draft_id)?.edit(|form| {
+        let draft = self.editable(session, field, draft_id)?;
+        let old = draft.id();
+        draft.edit(|form| {
             let input = match (field, &mut form.fields) {
                 (
                     FieldKey::HeaterDuty,
@@ -227,7 +246,9 @@ impl Editing {
                 input.replace(text);
             }
             Ok(())
-        })
+        })?;
+        self.preserve_composition(old, draft.id());
+        Ok(())
     }
 
     pub(super) fn edit_feed(
@@ -246,8 +267,14 @@ impl Editing {
         {
             return Err(stale());
         }
-        self.editable(session, FieldKey::FeedTemperature, draft_id)?
-            .edit(|form| feed::edit(form, target, edit))
+        let draft = self.editable(session, FieldKey::FeedTemperature, draft_id)?;
+        let old = draft.id();
+        let state_edit = !matches!(target, FeedTarget::Fraction { .. });
+        draft.edit(|form| feed::edit(form, target, edit))?;
+        if state_edit {
+            self.preserve_composition(old, draft.id());
+        }
+        Ok(())
     }
 
     pub(super) fn switch(

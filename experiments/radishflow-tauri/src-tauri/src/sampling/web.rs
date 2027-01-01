@@ -51,6 +51,7 @@ const ACTIONS: &[&str] = &[
     "discard_package",
     "update_draft",
     "edit_feed",
+    "paste_feed",
     "switch_unit",
     "apply_draft",
     "discard_draft",

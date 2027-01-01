@@ -44,6 +44,7 @@ impl Workbench {
 
     pub(super) fn begin_departure(&mut self, return_to_library: bool) {
         self.delivery = None;
+        self.editing.dismiss_paste();
         self.session.drafts.remember_departure();
         self.close = Some(Departure {
             id: token(),

@@ -44,6 +44,69 @@
     assert(!find('#apply:enabled'), 'unreviewed input reached Apply')
   }
 
+  // Exercise the WebView paste handler without accessing the OS clipboard.
+  function paste(selector, text) {
+    const input = find(selector)
+    input.focus()
+    const event = new Event('paste', { bubbles: true, cancelable: true })
+    Object.defineProperty(event, 'clipboardData', {
+      value: { getData: type => type === 'text/plain' ? text : '' },
+    })
+    assert(!input.dispatchEvent(event), 'multi-cell paste must prevent native insertion')
+  }
+
+  async function previewAndRevert(first) {
+    paste('#feed-flow', '10\t11')
+    assert(!find('#paste-input') && find('#feed-flow').value === '10', 'flow accepted a table')
+    paste(b, '17\r\n26\r\n')
+    await wait('#paste-accept:enabled')
+    assert(find('[data-source-row="2"][data-source-column="1"] span').textContent === '26', 'vertical anchor')
+    assert(first === result() && !find('#apply:enabled'), 'preview changed case')
+    await click('#paste-accept')
+    await wait('#revert-paste:enabled')
+    check(330, 5, 10, 22, 17)
+    fill('#feed-flow', '11')
+    await click('#revert-paste')
+    await wait('restored prior recipe', () => idle() && !find('#revert-paste'))
+    check(330, 5, 11, 22, 18)
+    await click('#discard-draft')
+    await wait('clean after revert', () => idle() && find('#feed-flow').value === '10')
+    await click('#paste-feed')
+    await wait('#paste-input')
+    paste('#paste-input', '0.23\t0.17\t0.25\t0.35')
+    await wait('#paste-preview td[aria-invalid=true]')
+    assert(!find('#paste-accept:enabled'), 'unit guessed')
+    const source = find('#paste-source-unit')
+    source.value = 'mol/mol'
+    source.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait('#paste-accept:enabled')
+    assert(find('#feed-composition-unit').value === 'mol%', 'source changed the draft unit')
+    await click('#paste-cancel')
+    await wait('cancelled preview', () => idle() && !find('#paste-input'))
+    assert(first === result() && !find('#apply:enabled'), 'cancel failed')
+  }
+
+  async function selectRecipe(previous) {
+    const rows = Array.from({ length: 64 }, (_, i) =>
+      [(200 + i) / 10, (200 - i) / 10, 25, 35].join('\t')).join('\r\n')
+    paste(a, rows.slice(0, -2) + 'bad')
+    await wait('td[data-source-row="64"][data-source-column="4"] .paste-error')
+    assert(!find('#paste-accept:enabled') && !find('#paste-preview input:enabled'), 'invalid batch selectable')
+    await click('#paste-status button')
+    paste('#paste-input', rows)
+    await wait('#paste-preview input:enabled')
+    assert(document.querySelectorAll('#paste-preview tbody tr').length === 64, 'missing recipes')
+    assert(!find('#paste-preview input:checked') && !find('#paste-accept:enabled'), 'implicit row choice')
+    const dialog = find('dialog.composition-paste')
+    assert(dialog.scrollWidth <= dialog.clientWidth && find('#paste-accept').getBoundingClientRect().bottom <= innerHeight,
+      'paste preview overflow at minimum size')
+    await click('#paste-preview input[value="30"]')
+    await click('#paste-accept')
+    await wait('#revert-paste:enabled')
+    check(331, 4.8, 11, 23, 17)
+    assert(previous === result(), 'fill changed accepted readings')
+  }
+
   await click('#new-case')
   await wait('#case-name')
   fill('#case-name', 'F-101 校验')
@@ -58,6 +121,7 @@
   const panel = find('.feed-spec')
   assert(panel.scrollWidth <= panel.clientWidth && find('#apply').getBoundingClientRect().bottom <= innerHeight,
     'feed editor overflow at minimum window size')
+  await previewAndRevert(first)
   fill(a, '23')
   await wait('invalid composition', () => idle() && find('#feed-total .feed-error'))
   assert(!find('#apply:enabled') && first === result(), 'unbalanced recipe')
@@ -83,6 +147,10 @@
   check(330, 5, 10, 22, 18)
   const third = result()
   modify()
+  fill(a, '24')
+  fill(b, '16')
+  await wait('#apply:enabled')
+  await selectRecipe(third)
   await click('#apply')
   await updated(third)
   await click('#project')

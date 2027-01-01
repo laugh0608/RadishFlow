@@ -781,7 +781,7 @@ function feedFrame(sequence, requestId, options = {}) {
   view.graph = { components: [{ id: 'b' }, { id: 'a' }] }
   const cell = (text, unit) => ({ text, unit, units: [unit], applied: text, dirty: false, error: null })
   const feed = {
-    unitId: 'u-feed', streamId: 's-feed', total: 1, normalized: true,
+    unitId: 'u-feed', streamId: 's-feed', total: 1, normalized: true, canRevertPaste: false,
     temperature: cell('330', 'K'), pressure: cell('5', 'MPa'), flow: cell('10', 'mol/s'),
     fractions: ['a', 'b'].map(componentId => ({ ...cell('50', 'mol%'), componentId })),
     ...options,
@@ -861,4 +861,46 @@ test('a duplicate composition row invalidates the snapshot and prevents replay',
   host.onmessage(feedFrame(3, calls[2].request.requestId))
   assert.equal(c.current().pending, false)
   assert.equal(calls.length, 3)
+})
+
+test('paste uses one reviewed request, never joins the single-field queue or follows a replacement draft', async t => {
+  const { connection: c, calls } = await page(t, 'paste-feed')
+  window.__RF_PAGE__ = '1'
+  c.connect()
+  const host = calls[0].replies
+  const current = () => c.current().frame.snapshot.drafts[0]
+  host.onmessage(feedFrame(1, '1'))
+  const original = current()
+  const edit = { kind: 'preview', anchor: 'a', componentIds: ['a', 'b'], sourceUnit: 'mol%', text: '40\t60' }
+  c.editFeed({ kind: 'flow' }, '12')
+  assert.equal(c.pasteFeed('d1', original.feed, edit), false)
+  host.onmessage(feedFrame(2, '2'))
+  assert.equal(calls.length, 2)
+  assert.equal(c.pasteFeed('d1', original.feed, edit), false)
+  assert.equal(c.pasteFeed('d2', current().feed, edit), true)
+  assert.deepEqual(calls[2].request.action, {
+    command: 'paste_feed', payload: { draftId: 'd2', unitId: 'u-feed', streamId: 's-feed', edit },
+  })
+  c.editFeed({ kind: 'flow' }, '13')
+  assert.equal(c.current().typing, undefined)
+  const cells = ['a', 'b'].map((componentId, i) => ({
+    componentId, sourceRow: 1, sourceColumn: i + 1, text: ['40', '60'][i], error: null,
+  }))
+  const paste = { previewId: 'one', sourceUnit: 'mol%', valid: true, rows: [{ cells, total: 1, normalized: true }] }
+  const reply = feedFrame(3, '3', { paste })
+  reply.data.value.drafts[0].draftId = 'd2'
+  host.onmessage(reply)
+  const accept = { kind: 'accept', previewId: 'one', index: 0 }
+  assert.equal(c.pasteFeed('d2', current().feed, { ...accept, index: 1 }), false)
+  assert.equal(c.pasteFeed('d2', current().feed, { ...accept, previewId: 'other' }), false)
+  assert.equal(c.pasteFeed('d2', current().feed, accept), true)
+  assert.equal(c.pasteFeed('d2', current().feed, accept), false)
+  assert.equal(calls.length, 4)
+  assert.deepEqual(calls[3].request.action.payload.edit, accept)
+  host.onmessage(feedFrame(4, '4', { canRevertPaste: true }))
+  host.onmessage(reply)
+  assert.equal(current().feed.paste, undefined)
+  assert.equal(c.pasteFeed('d4', current().feed, { kind: 'revert' }), true)
+  host.onmessage(feedFrame(5, '5'))
+  assert.equal(calls.length, 5)
 })

@@ -34,6 +34,9 @@
 }
 .feed-mixture { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px }
 .feed-mixture select { justify-self: end; width: 85px }
+.feed-paste-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap }
+.feed-paste-actions button { height: 26px; padding: 0 8px; font-size: 12px }
+.feed-paste-actions .ic { width: 14px; height: 14px }
 .feed-fraction label { text-align: left; font-weight: 520 }
 .feed-spec .feed-error {
   grid-column: 1 / -1;

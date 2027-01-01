@@ -4,6 +4,7 @@ use super::*;
 use FeedEdit::{Replace, Restore, Switch};
 use FeedTarget::{Flow, Fraction, Pressure, Temperature};
 
+mod paste;
 mod replay;
 
 fn created() -> Client {

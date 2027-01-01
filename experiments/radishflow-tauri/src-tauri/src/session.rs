@@ -296,6 +296,11 @@ mod tests {
         let request: Request = serde_json::from_value(saved.clone()).unwrap();
         assert!(matches!(request.action, Command::OpenSavedCopy));
         for action in [
+            serde_json::json!({"command":"paste_feed","payload":{
+                "draftId":"review","unitId":"u-feed","streamId":"s-feed",
+                "edit":{"kind":"preview","anchor":"comp-a","componentIds":["comp-a","comp-b"],
+                    "sourceUnit":"mol%","text":"23\t77"}
+            }}),
             serde_json::json!({"command":"edit_feed","payload":{
                 "draftId":"review","unitId":"u-feed",
                 "target":{"kind":"fraction","componentId":"comp-c"},

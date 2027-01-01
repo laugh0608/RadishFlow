@@ -114,6 +114,14 @@ impl Draft {
         self.id
     }
 
+    /// Validate an outstanding multi-cell review without refreshing its identity.
+    pub(crate) fn review_is_current(&self, w: &WorkspaceState, binding: Option<&Binding>) -> bool {
+        !self.stale
+            && self.review.matches(w, binding)
+            && !binding.is_some_and(Binding::expired)
+            && Source::read(w, &self.unit).as_ref().ok() == Some(&self.source)
+    }
+
     /// For a discrete edit, unsuccessful unit switches leave the draft intact.
     pub fn edit<T>(&mut self, edit: impl FnOnce(&mut Form) -> T) -> T {
         let before = self.form.clone();

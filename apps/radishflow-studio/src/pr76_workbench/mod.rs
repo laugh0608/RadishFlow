@@ -6,6 +6,7 @@ mod editing;
 mod feed;
 mod files;
 mod lifecycle;
+mod paste;
 mod picker;
 mod projection;
 mod protocol;
@@ -14,7 +15,7 @@ mod tests;
 mod view;
 mod worker;
 
-pub use editing::{ApplyIntent, DraftView, FieldKey, PowerUnit};
+pub use editing::{ApplyIntent, DraftView, FieldKey, PasteEdit, PastePreview, PowerUnit};
 pub use feed::{FeedCell, FeedDraftView, FeedEdit, FeedFraction, FeedTarget};
 pub use files::library::{DeliveryReport, DeliverySource, ExternalOrigin};
 pub use picker::Picker;
@@ -347,6 +348,22 @@ impl Workbench {
                 self.editing
                     .edit_feed(&mut self.session, &draft_id, &unit_id, target, edit)?;
                 self.schedule()?;
+            }
+            PasteFeed {
+                draft_id,
+                unit_id,
+                stream_id,
+                edit,
+            } => {
+                // Preview and fill never apply the specification or start a job.
+                self.editing.paste_feed(
+                    p,
+                    &mut self.session,
+                    &draft_id,
+                    &unit_id,
+                    &stream_id,
+                    edit,
+                )?;
             }
             SwitchUnit { draft_id, unit } => {
                 self.editing.switch(&mut self.session, &draft_id, unit)?;

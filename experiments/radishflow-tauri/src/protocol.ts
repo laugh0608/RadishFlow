@@ -1,4 +1,6 @@
 // Wire format of Studio's pr76_workbench. IDs are opaque strings even when numeric.
+import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
+export type { PastePreview } from './feedPaste.ts'
 export const PROTOCOL_VERSION = 1
 
 export type FieldKey = 'heaterDuty' | 'feedTemperature'
@@ -35,6 +37,7 @@ export type Action =
   | { command: 'discard_package', payload: { candidateId: string } }
   | { command: 'update_draft', payload: { draftId: string, field: FieldKey, text: string } }
   | { command: 'edit_feed', payload: { draftId: string, unitId: string, target: FeedTarget, edit: FeedEdit } }
+  | { command: 'paste_feed', payload: { draftId: string, unitId: string, streamId: string, edit: PasteEdit } }
   | { command: 'switch_unit', payload: { draftId: string, unit: PowerUnit } }
   | { command: 'apply_draft', payload: { submissionId: string, intent: ApplyIntent } }
   | { command: 'discard_draft', payload: { draftId: string } }
@@ -126,6 +129,8 @@ export type FeedDraftView = {
   pressure: FeedCell
   flow: FeedCell
   fractions: (FeedCell & { componentId: string })[]
+  paste?: PastePreview
+  canRevertPaste: boolean
   total: number | null
   normalized: boolean
 }
@@ -429,7 +434,8 @@ function validFeed(draft: DraftView, graph: GraphView | null) {
   return cells.every(c => c && typeof c.text === 'string' && typeof c.applied === 'string' &&
     typeof c.dirty === 'boolean' && (c.error === null || text(c.error)) && text(c.unit) &&
     Array.isArray(c.units) && c.units.every(text) && c.units.includes(c.unit)) &&
-    feed.fractions.every(row => row.unit === feed.fractions[0].unit)
+    feed.fractions.every(row => row.unit === feed.fractions[0].unit) &&
+    typeof feed.canRevertPaste === 'boolean' && validPaste(feed)
 }
 
 function validDelivery(view: DeliveryView) {

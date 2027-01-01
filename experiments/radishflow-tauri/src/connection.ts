@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import { PROTOCOL_VERSION, receive } from './protocol.ts'
-import type { Action, FeedEdit, FeedTarget, FieldKey, Frame, Reply, Request } from './protocol.ts'
+import type { Action, FeedDraftView, FeedEdit, FeedTarget, FieldKey, Frame, Reply, Request } from './protocol.ts'
+import type { PasteEdit } from './feedPaste.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase } from './caseReview.ts'
@@ -156,6 +157,23 @@ function enqueueFeed(target: FeedTarget, edit: FeedEdit) {
 export const editFeed = (target: FeedTarget, text: string) => enqueueFeed(target, { kind: 'replace', text })
 export const restoreFeed = (target: FeedTarget) => enqueueFeed(target, { kind: 'restore' })
 export const switchFeed = (target: FeedTarget, unit: string) => enqueueFeed(target, { kind: 'switch', unit })
+
+// Never enqueue a table behind keystrokes or rebind it to a newer review.
+export function pasteFeed(draftId: string, feed: FeedDraftView, edit: PasteEdit) {
+  const frame = status.frame
+  if (!frame || awaiting) return false
+  const { controls, drafts, close, library } = frame.snapshot
+  const draft = drafts.find(d => d.draftId === draftId && d.feed === feed)
+  if (!draft?.canEdit || !controls.canEdit || close || library?.delivery) return false
+  if (edit.kind === 'accept' || edit.kind === 'cancel') {
+    if (feed.paste?.previewId !== edit.previewId) return false
+    if (edit.kind === 'accept' && (!feed.paste.valid || !feed.paste.rows[edit.index])) return false
+  }
+  if (edit.kind === 'revert' && (!feed.canRevertPaste || feed.paste)) return false
+  const { unitId, streamId } = feed
+  dispatch(frame, { command: 'paste_feed', payload: { draftId, unitId, streamId, edit } })
+  return true
+}
 
 function write(frame: Frame, typing: Typing) {
   if (frame.snapshot.library?.delivery) return false

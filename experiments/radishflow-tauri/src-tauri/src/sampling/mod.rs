@@ -145,6 +145,7 @@ fn action(command: &Command) -> &'static str {
         Command::GetSnapshot => "get_snapshot",
         Command::UpdateDraft { .. } => "update_draft",
         Command::EditFeed { .. } => "edit_feed",
+        Command::PasteFeed { .. } => "paste_feed",
         Command::SwitchUnit { .. } => "switch_unit",
         Command::ApplyDraft { .. } => "apply_draft",
         Command::DiscardDraft { .. } => "discard_draft",

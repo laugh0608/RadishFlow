@@ -92,6 +92,12 @@ pub enum Command {
         target: FeedTarget,
         edit: FeedEdit,
     },
+    PasteFeed {
+        draft_id: String,
+        unit_id: String,
+        stream_id: String,
+        edit: PasteEdit,
+    },
     SwitchUnit {
         draft_id: String,
         unit: PowerUnit,

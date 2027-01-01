@@ -1,7 +1,9 @@
-import { useLayoutEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useLayoutEffect, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react'
 import { Icon } from './Icon'
+import { CompositionPaste } from './CompositionPaste'
 import { draftComposition } from './draftComposition'
-import { cancelPendingEnter, editFeed, pendingFeedText, restoreFeed, send, switchFeed, type current } from './connection'
+import { cancelPendingEnter, editFeed, pasteFeed, pendingFeedText, restoreFeed, send, switchFeed, type current } from './connection'
+import { isTablePaste, pasteTooLarge, type PasteEdit } from './feedPaste'
 import { feedFields, feedTotal, type FeedField } from './feedReview'
 import type { DraftView, FeedDraftView, Snapshot, StreamView } from './protocol'
 import './feedSpecification.css'
@@ -23,6 +25,7 @@ type Editor = {
   readOnly: boolean
   preedit: Preedit
   setPreedit: Dispatch<SetStateAction<Preedit>>
+  paste: (e: ClipboardEvent<HTMLInputElement>, field: FeedField) => void
 }
 
 function focusField(id: string) {
@@ -31,7 +34,7 @@ function focusField(id: string) {
   input?.select()
 }
 
-function FeedInput({ field, status, activate, readOnly, preedit, setPreedit }: Editor) {
+function FeedInput({ field, status, activate, readOnly, preedit, setPreedit, paste }: Editor) {
   const { id, target, cell } = field
   const [ime] = useState(() => draftComposition(
     text => setPreedit(old => text !== null ? { id, text } : old?.id === id ? null : old),
@@ -53,6 +56,7 @@ function FeedInput({ field, status, activate, readOnly, preedit, setPreedit }: E
       aria-label={field.label + ' (' + cell.unit + ')'}
       aria-invalid={!!error} aria-describedby={error ? id + '-error' : 'draft-help'}
       value={preview ?? cell.text} title={'已应用 ' + cell.applied + ' ' + cell.unit}
+      onPaste={e => paste(e, field)}
       onChange={e => ime.input(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)}
       onCompositionStart={e => ime.start(e.currentTarget.value)}
       onCompositionEnd={e => ime.end(e.currentTarget.value, e.data)}
@@ -95,11 +99,13 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
   const { diagnostic, draftId, submissionId } = draft
   const { states, fractions, changed } = feedFields(feed, snapshot.graph?.components ?? [])
   const [preedit, setPreedit] = useState<Preedit>(null)
+  const [dialog, setDialog] = useState<{ draftId: string, anchor: string, initialText: string }>()
+  const [notice, setNotice] = useState('')
   const busy = !!status.pending || !!preedit
   const editable = snapshot.controls.canEdit && draft.canEdit && !snapshot.close
   const pendingEdit = status.typing?.feed?.queue[0]?.edit
   const readOnly = !editable || (!!status.pending && (!pendingEdit || pendingEdit.kind === 'switch'))
-  const editor = { status, activate, readOnly, preedit, setPreedit }
+  const editor = { status, activate, readOnly, preedit, setPreedit, paste }
   const invalid = [...states, ...fractions].some(f => f.cell.error)
   const compositionPending = fractions.some(f =>
     f.id === preedit?.id || pendingFeedText(status, f.target) !== undefined)
@@ -107,7 +113,47 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
   const message = !busy && (!draft.canEdit || (!invalid && !compositionError)) ? diagnostic : null
   const locked = busy || !editable
 
+  useLayoutEffect(() => {
+    if (dialog && (!editable || dialog.draftId !== draftId)) {
+      setDialog(undefined)
+      setNotice('进料规格已变更，请重新粘贴。')
+    }
+  }, [dialog, draftId, editable])
+
+  function request(edit: PasteEdit) {
+    const sent = pasteFeed(draftId, feed, edit)
+    setNotice(sent ? '' : '当前进料正在更新，请核对草稿后重试。')
+    return sent
+  }
+
+  function preview(anchor: string, text: string, sourceUnit: string) {
+    const componentIds = feed.fractions.map(f => f.componentId)
+    return request({ kind: 'preview', anchor, componentIds, sourceUnit, text })
+  }
+
+  function paste(e: ClipboardEvent<HTMLInputElement>, field: FeedField) {
+    const text = e.clipboardData.getData('text/plain')
+    if (!isTablePaste(text)) return
+    e.preventDefault()
+    if (locked) return setNotice('请先完成当前编辑，再粘贴组成。')
+    if (field.target.kind !== 'fraction') return setNotice('请从摩尔组成格开始粘贴表格。')
+    if (pasteTooLarge(text)) return setNotice('粘贴文本不能超过 256 KiB。')
+    const anchor = field.target.componentId
+    if (preview(anchor, text, field.cell.unit)) setDialog({ draftId, anchor, initialText: text })
+  }
+
   return <>
+    {dialog && dialog.draftId === draftId && editable && <CompositionPaste
+      feed={feed} components={snapshot.graph?.components ?? []} streamTag={stream.tag}
+      anchor={dialog.anchor} initialText={dialog.initialText} pending={busy} error={notice || status.error}
+      preview={(text, unit) => preview(dialog.anchor, text, unit)}
+      accept={(previewId, index) => {
+        if (request({ kind: 'accept', previewId, index })) setDialog(undefined)
+      }}
+      cancel={() => {
+        if (feed.paste) request({ kind: 'cancel', previewId: feed.paste.previewId })
+        setDialog(undefined)
+      }} />}
     <div className="card-scroll spec feed-spec" tabIndex={0}>
       <h3>进料条件 <span className={changed ? 'changed' : ''}>
         {stream.tag} · {changed ? '已改 ' + changed + ' 项' : preedit || status.typing?.feed ? '编辑中' : '已应用'}
@@ -122,6 +168,15 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
         <h3>摩尔组成</h3><small>已应用</small>
         {fractions[0] && <Units field={fractions[0]} disabled={locked} />}
       </div>
+      <div className="feed-paste-actions">
+        <button id="paste-feed" disabled={locked || !fractions.length} onClick={() => {
+          setNotice('')
+          setDialog({ draftId, anchor: fractions[0].target.componentId, initialText: '' })
+        }}><Icon name="table" />粘贴组成</button>
+        {feed.canRevertPaste && <button id="revert-paste" disabled={locked}
+          onClick={() => request({ kind: 'revert' })}>撤回本次粘贴</button>}
+      </div>
+      {notice && <div role="alert" className="feed-error">{notice}</div>}
       {fractions.map(field => {
         const { cell, target, label, id } = field
         return <div className="feed-fraction" key={id} data-component-id={target.componentId}>
