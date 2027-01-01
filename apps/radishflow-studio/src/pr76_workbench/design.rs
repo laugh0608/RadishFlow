@@ -1,5 +1,6 @@
 //! Supply authoritative facts to the PR76 design task without granting access
 //! to worker dispatch, writable state, package paths or the IPC protocol.
+mod trial;
 use super::*;
 use crate::{
     design_specifications::heater::{HeaterContext, HeaterIssue},

@@ -88,6 +88,7 @@ struct Project {
     reviewing_saved: bool,
     binding: Option<Binding>,
     candidate: Option<Candidate>,
+    heater_candidate: Option<Box<crate::design_specifications::heater::trial::HeaterCandidate>>,
     package_error: Option<Diagnostic>,
     history_id: String,
     save_id: String,
@@ -139,6 +140,7 @@ impl Project {
     }
 
     fn changed(&mut self) {
+        self.heater_candidate = None;
         self.preflight = None;
         if let Some(m) = &mut self.managed {
             m.version_id = token();
@@ -703,6 +705,14 @@ impl Workbench {
             self.session.pause();
         }
         let changed = self.session.sync(&p.app.workspace, p.binding.as_ref());
+        if p.heater_candidate.is_some()
+            && (changed
+                || self.session.drafts.pending_count() != 0
+                || p.model_review_open()
+                || self.editing.reviewing_paste())
+        {
+            p.heater_candidate = None;
+        }
         // A same-value Feed source review changes eligibility without
         // advancing the document revision or the plan generation.
         if p.authoring() && (changed || p.preflight.is_none()) {

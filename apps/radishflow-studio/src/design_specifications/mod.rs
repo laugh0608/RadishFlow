@@ -1,5 +1,5 @@
-//! Session-local design tasks. Only QS3 has a trial and adoption path.
-//! PR76 stops at read-only preflight of a heater on an authoring workbench.
+//! Session-local design tasks with isolated trials. Only the QS3 path can
+//! explicitly adopt a value. PR76 heater candidates remain read-only.
 mod basis;
 pub mod desktop;
 pub mod forward;

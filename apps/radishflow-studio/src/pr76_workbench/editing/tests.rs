@@ -61,6 +61,7 @@ impl Model {
                 reviewing_saved: false,
                 binding: None,
                 candidate: None,
+                heater_candidate: None,
                 package_error: None,
                 history_id: token(),
                 save_id: token(),

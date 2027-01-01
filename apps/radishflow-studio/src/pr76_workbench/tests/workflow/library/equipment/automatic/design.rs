@@ -1,5 +1,8 @@
 //! Drive the authoring host through real model edits. Preflight itself never
 //! borrows the workbench mutably or starts a calculation.
+mod guards;
+mod trials;
+
 use super::*;
 use crate::design_specifications::{
     Capability, DesignModel, Strategy,
