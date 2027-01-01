@@ -65,6 +65,22 @@ maintenance: living
 
 ## 长期重点跟踪的开源项目
 
+### KG4DT
+
+2027-01-01 将 [KG4DT](https://github.com/sustainable-processes/KG4DT) 列为数字孪生与模型装配的**长期重点研究对象**。从[《面向化工过程数字孪生的知识图谱框架》](https://mp.weixin.qq.com/s/otXJmIV6PLyurNBD4pAshw)追溯到 Shuyuan Zhang、Jiyizhe Zhang 和 Alexei A. Lapkin 的[论文原文](https://doi.org/10.1038/s44286-026-00392-1)及仓库说明。仅静态审阅，未部署或复现实验。
+
+论文用 OntoModel 描述现象、公式、变量与单位，用 OntoProcess 描述过程条件和适用规则。已知机理时，从守恒关系出发逐层组装方程。关联式尚不确定时，先按工况筛选，再用实验数据校准并比较候选。项目说明还展示了添加定律与变量、查看推理规则的路径。
+
+[论文图 3](https://www.nature.com/articles/s44286-026-00392-1#Fig3)比较了同一台带肋 Taylor–Couette 反应器的出口产物浓度。下列平均绝对百分比误差仅限该案例，不作为本项目验收阈值。
+
+| 工况 | 论文结果 | 复核重点 |
+| --- | --- | --- |
+| 乙腈，转子旋转 | Moore 与 Cooney 关联式的误差低至 2.8% | 记录基准工况及校准依据 |
+| 转子停转 | 两条旋转关联式超出适用范围，模型退化为理想活塞流，误差 34.2%。常数分散系数模型为 7.2% | 检查原式依赖的物理条件是否仍成立 |
+| 与旋转基准同转速，乙腈换为甲苯 | 原模型高估浓度，重新校准后仍选中 Moore 与 Cooney 关联式，误差为 3.7% | 公式相同也要重审参数能否沿用 |
+
+后续评审[模型候选与工况](../topics/modeling/model-catalog-and-runtime.md#按工况复核模型候选)时，跟踪上游如何记录关联式出处、解释入选与排除、区分更换公式和重新标定。用[独立工况对照](../topics/engineering/flowsheet-studies.md#不同模型如何比较同一组工况)检验本项目设计。研究不改变开发顺序，不引入图数据库、本体运行时或自动生成代码。复用实现、公式库或数据前分别审阅版本与使用权限。
+
 ### ReShiki
 
 2026-12-23 根据[问药之旅的介绍](https://mp.weixin.qq.com/s/WS-dcKEupHvMG53osS3W4A)，对照 [ReShiki 官网](https://reshiki.com/)与[上游仓库](https://github.com/Ameyanagi/ReShiki)的 0.18.0 说明。重点跟踪分子结构编辑、跨格式交换和计算结果的来源标注，服务于[组分创建与物性估算](../topics/property/component-authoring.md)。本次仅审阅公开说明，未安装、集成或验证计算精度。

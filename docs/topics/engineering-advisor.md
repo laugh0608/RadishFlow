@@ -53,6 +53,7 @@ Studio 的原生入口沿用「工程顾问」。基础检查由本地规则引�
 | 这次为什么失败？ | [运行与诊断](runtime-messages-and-diagnostics.md) | 从本次失败阶段、残差和输入追查可验证原因。推测单列，下一步给出验证办法 |
 | 这个读数怎么来的？ | [变量浏览器](variable-and-object-browser.md#变量定义与取值上下文)与[结果审阅](results-review-diagnostics.md#分层检查面板) | 区分输入、测量、模型预测和衡算推导。流程连通只能提示可能的影响路径 |
 | 换罐后哪些结论还能用？ | [装置关系与变更影响](../architecture/plant-relationships.md#沿实际依赖判断影响) | 按[证据卡](../architecture/copilot-context.md#可回查的证据卡)区分采用旧值、仅提及位号和未查明的依赖。逐项回到依据，保留原签发决定 |
+| 设备没换，为什么要重新选模型？ | [模型候选](modeling/model-catalog-and-runtime.md#按工况复核模型候选)与[物性依据](property/methods-and-evidence.md#工况改变后复核哪些依据) | 对照两次工况，指出哪项条件改变、原式是否适用、参数和独立验证能否沿用。按[选模依据对照](engineering/radishflow-copilot.md#选模依据对照)列出需补查的证据 |
 | 要恰好达到某个目标，该调多少？ | [反算](modeling/design-specifications.md#从目标选择计算任务) | 对允许释放的输入给出试值、偏差、适用范围和未解原因 |
 | 哪个条件限制了目标，改善要付出什么？ | [P7 工况研究](engineering/flowsheet-studies.md#约束与瓶颈识别)与[设备校核](equipment-design-and-rating.md) | 先在原条件内比较，再核对可能的瓶颈及转移。无价格、时间基准或成本模型时只列物理量 |
 
