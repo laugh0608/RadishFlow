@@ -64,6 +64,7 @@ impl Model {
                 package_error: None,
                 history_id: token(),
                 save_id: token(),
+                canvas: Default::default(),
             },
             session: EditSession::default(),
             editing: Editing::default(),

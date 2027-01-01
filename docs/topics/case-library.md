@@ -135,12 +135,27 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 | --- | --- |
 | [case.json](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/profile.rs) | `kind=radishflow.local-case`、`schemaVersion=5`。沿用名称、创建时间和软件版本字段。`caseId`、`documentId`、`v0.snapshotId` 是互异的 32 位小写十六进制 ID。禁止 `origin`、`externalOrigin` 和 `versions`，包括空值和空数组 |
 | `requirements` | 仅有 `schemaVersion=4`、`requiredCapabilities`、`methodId`、`methodVersion`。依次声明流程计划及 PR76 稳态能力 v1，方法为 PR76 v1。不存在示例包 ID、指纹或组分表 |
-| `v0` 与 `working` | V0 编号为 0，写入软件与创建软件一致。初始代次为 0，工作基线指向 V0，两者共用空白正文和摘要。工作副本记录最后写入软件与时间。每次成功保存推进代次，基线不变，按正文摘要区分与 V0 是否相同 |
+| `v0` 与 `working` | V0 编号为 0，写入软件与创建软件一致。初始代次为 0，工作基线指向 V0，两者共用空白正文和摘要。工作副本记录最后写入软件与时间。工程保存推进代次，基线不变，按正文摘要区分与 V0 是否相同 |
 | 正文 | 新建时写入不可变的 `v0.rfproj.json`。后续工作副本按摘要定位 `work-<sha256>.rfproj.json`，与 V0 完全相同则复用 V0。两份正文均校验清单中的文档 ID。首份还须为初始修订、空图和默认显示单位 |
 
 [保存](../../apps/radishflow-studio/src/pr76_workbench/files/library/publish.rs)前核对会话、原路径、目录身份、预检凭据和原摘要。写入后回读目标正文和候选清单，再以替换正式清单为发布点。明确拒绝未修改时重复保存。打开时只载入已发布工作副本，不要求存在旧模板的标量历史，也不在本机准备示例物性包。
 
 [恢复扫描](../../apps/radishflow-studio/src/pr76_workbench/files/library/recovery.rs)从已核验清单直接取得 V0、工作副本和所有冻结版本的保留路径。其他按摘要命名的正文只有在文件身份、摘要和对应案例的输入检查都通过时才隔离。来源不明、文档 ID 不符或正式清单损坏时保留原件，不根据文件时间或候选清单推断新工作副本。详见[混库与中断验证](../devlogs/2026-12/workbench-03-m02.md)。
+
+### 建模案例的独立布局 v1
+
+[布局文件](../../apps/radishflow-studio/src/pr76_workbench/files/library/layout.rs)只用于 v5 工作副本。宿主按正式清单在本案目录定位 `layout-<generation>-<sha256>.json`，不接收前端路径。缺少该文件仍能读工程。空白 V0 不要求布局。工程 v4、清单 v5、单版交付 v1 和 egui 的布局文件均不变。
+
+| 字段 | 含义 |
+| --- | --- |
+| `kind`、`schemaVersion` | 固定为 `radishflow.local-case-layout` 和 `1` |
+| `caseId`、`documentId`、`generation`、`projectSha256` | 与本案、文档、工作代次及正文摘要逐项相等。不得借用同名或同修订案例 |
+| `positions` | 设备 ID 到中心点 `{x,y}` 的映射，世界坐标绝对值不超过 1 000 000 |
+| `viewport` | 自动适配为 `null`，手动视口为中心和倍率 `{x,y,zoom}`，倍率范围 0.0001 至 3 |
+
+读入时拒绝重复键、未知字段和越界值。布局缺失、损坏或身份不符时按设备 ID 稳定排列并提示。仅设备集合有差异时保留匹配位置，补齐缺项。打开和临时定位均不写盘。原文件不可安全读取时禁止原位覆盖，修复可读的异常布局前另存 `layout-backup-<id>.json`。
+
+[保存](../../apps/radishflow-studio/src/pr76_workbench/files/library/layout/publish.rs)在案例库写锁内复核原件身份及内容。纯布局以临时文件回读后替换为发布点，清单、工程代次和正文不动。联合保存先准备并回读新代正文与布局，再替换清单。旧布局只在发布后且原件核对无误时清退。恢复时按正式清单保留现用布局，核对残留文件名、归属、对应正文及真实设备集合后才隔离。无法确认的文件留在原处。
 
 ## 首版落盘与授权
 

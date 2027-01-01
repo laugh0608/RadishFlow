@@ -8,6 +8,8 @@ mod format;
 pub(in crate::pr76_workbench) mod import;
 pub(in crate::pr76_workbench) use fork::{ForkGrant, Selection};
 pub use format::{DeliveryReport, DeliverySource, ExternalOrigin};
+mod layout;
+pub(in crate::pr76_workbench) use layout::Layout;
 mod publish;
 mod record;
 mod recovery;
@@ -75,6 +77,7 @@ pub(in crate::pr76_workbench) struct Managed {
     pub(in crate::pr76_workbench) warning: Option<&'static str>,
     pub(in crate::pr76_workbench) entry: CaseEntry,
     pub(in crate::pr76_workbench) history: Option<HistoryView>,
+    pub(in crate::pr76_workbench) layout: Option<Layout>,
     library: Library,
     _lease: PropertyPackageCacheRoot,
     directory: FileId,
@@ -324,8 +327,18 @@ impl Library {
             _ => return Err(invalid()),
         };
         read.entry.bundle_check(true);
-        app.workspace.document_path =
-            Some(read.record.target(&self.root.case(&read.entry.case_id)));
+        let dir = self.root.case(&read.entry.case_id);
+        app.workspace.document_path = Some(read.record.target(&dir));
+        let layout = if read.entry.authoring {
+            let path = pending.as_ref().map_or(&dir, |c| &c.pending.path);
+            self.root.check()?;
+            if identity(path, true) != Some(read.directory) {
+                return Err(conflict());
+            }
+            Some(Layout::load(path, &read.record, &app))
+        } else {
+            None
+        };
         Ok(Prepared {
             copy,
             app: Box::new(app),
@@ -334,6 +347,7 @@ impl Library {
                 warning: None,
                 entry: read.entry,
                 history: read.history,
+                layout,
                 library: self,
                 _lease: lease,
                 directory: read.directory,
@@ -380,6 +394,9 @@ impl Managed {
             .map_err(|_| conflict())?;
         if self.directory != read.directory || read.entry.preview_id != self.entry.preview_id {
             return Err(conflict());
+        }
+        if let Some(layout) = &self.layout {
+            layout.verify(directory, &read.record)?;
         }
         Ok(read)
     }

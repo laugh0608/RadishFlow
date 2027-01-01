@@ -6,6 +6,13 @@ export const phases: Record<Phase, string> = {
   saving: '保存中', closed: '已关闭',
 }
 
+export function unsaved(c: Snapshot['controls'], queuedView = false) {
+  const layout = c.layout?.dirty || queuedView
+  if (layout && c.dirty) return '工程和布局未保存'
+  if (layout) return '布局未保存'
+  if (c.dirty) return '有未保存修改'
+}
+
 export function workbenchStatus(snapshot: Snapshot) {
   const { controls: c, package: { bound, candidate }, result, issue } = snapshot
   const cancelling = c.phase === 'draining' && c.mode === 'paused'

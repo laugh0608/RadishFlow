@@ -1,4 +1,5 @@
 mod authoring;
+mod canvas;
 mod profiles;
 use super::*;
 use serde_json::Value;

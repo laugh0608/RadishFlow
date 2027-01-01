@@ -3,8 +3,8 @@
 use radishflow_studio::pr76_workbench::{Change, Controls, GraphView, Phase, Reply, Update};
 use std::{env, io, path::PathBuf};
 
-// Only the driver owns this temporary HOME. Keep the library between two
-// processes, never fall back to the ordinary profile or take a path from IPC.
+// Only the driver owns this temporary HOME. Keep the library between
+// launches, never fall back to the ordinary profile or take a path from IPC.
 pub fn authoring_root() -> io::Result<PathBuf> {
     let invalid = || io::Error::other("需要调试脚本创建的独立临时案例库。");
     let home = PathBuf::from(env::var_os("HOME").ok_or_else(invalid)?);
@@ -37,6 +37,9 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("layout" | "restore")) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
+        return include_str!("../../scripts/native-smoke-model.js").replace("__CASE__", case);
+    }
     if let Ok(case @ ("blank" | "reopen")) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
         return include_str!("../../scripts/native-smoke-blank.js").replace("__CASE__", case);
     }
@@ -108,6 +111,7 @@ impl Cancellation {
                     "reviewingSaved": c.reviewing_saved, "canSelectPackage": c.can_select_package,
                     "watts": self.watts, "result": self.result, "bound": self.bound, "outcome": reply.outcome,
                     "kelvin": self.kelvin, "dirty": c.dirty, "sha256": c.saved_sha256,
+                    "layoutDirty": c.layout.as_ref().map(|layout| layout.dirty),
                     "diagnostic": reply.diagnostic.as_ref().map(|d| &d.code),
                 })
             );
@@ -121,7 +125,7 @@ impl Cancellation {
         if self.closing
             || matches!(
                 std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
-                Ok("workflow" | "failure" | "feed" | "blank" | "reopen")
+                Ok("workflow" | "failure" | "feed" | "blank" | "reopen" | "layout" | "restore")
             )
         {
             return false;

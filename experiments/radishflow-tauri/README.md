@@ -1,6 +1,6 @@
 # RadishFlow · Tauri 2 macOS 单窗口原型
 
-Tauri 2 是[桌面优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。限 macOS 单窗口。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)管理工作区与任务。[M01–M02](../../docs/architecture/studio-workbench-03-modeling.md) 已验对象身份与空白案例。
+Tauri 2 是[桌面优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。限 macOS 单窗口。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)管理工作区与任务。[M01–M03](../../docs/architecture/studio-workbench-03-modeling.md) 已验建案、放置和布局。
 
 [同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。正式迁移与发布另审。
 
@@ -45,14 +45,14 @@ cargo build --offline --locked
 
 ### 普通窗口
 
-获准后运行 `src-tauri/target/debug/radishflow-tauri`。[新建](../../docs/topics/case-library.md)默认四组分示例，左下选包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存。支持建版、比较、分支、复刻和单版交付。重开后确认包并手动恢复。选择空白时首次保存 PR76 v4，重开仅查阅，暂不支持放置、连线或运行。
+获准后运行 `src-tauri/target/debug/radishflow-tauri`。[新建](../../docs/topics/case-library.md)默认四组分示例，左下选包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存。支持建版、比较、分支、复刻和单版交付。重开后确认包并手动恢复。空白案用 PR76 v4。双击空白处或按 Shift+F10 选设备，回车预览并放置，Esc 取消。拖动与取景另存布局。暂不连线或运行。
 
 ### 工作台 03 悬浮布局
 
 按[03 精细稿](../../docs/architecture/designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html)还原全幅画布和三组顶部、三组底部控件。已做[离屏对照](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局)，并在 [macOS 普通 release 实窗](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局实窗验收)复验宽窄布局、画布操作、回图焦点、拼音输入和副本重开。
 
 - 工程菜单显示工作基线和上次保存差异。旧副本另列目录、修订。左下 PR76 和「检查」可选包、确认、查指纹、组分及进料。
-- 顶部提供选择（V）、平移（H）、撤销、流股表（R）。样例禁用添加设备、连线、标注和重做。右上可刷新、暂停或恢复。主按钮按状态查看草稿、检查、定位、取消、恢复或查看结果。
+- 顶部有选择（V）、平移（H）、撤销、流股表（R）。示例禁放设备。连线、标注与重做未开放。右上可刷新、暂停或恢复。主按钮随状态变化。
 - 命令框（⌘K）可查对象，打开工程浏览器、物性包、流股表或帮助。建模助手仅作本地提示。显示设置与关键值菜单可切换点阵。F 切换专注，Esc 逐层关闭。编辑、组字和离开确认优先。
 - 核对内容区 980 × 650、1280 × 768、1536 × 960。初始不小于 1120 × 680 时展开 E-101。宽度不足 1120 时左右面板互斥。开表时两侧让位。浮条间可拖画布，切换面板或专注保留手动平移。
 
@@ -150,12 +150,13 @@ node scripts/native-smoke.mjs
 cargo build --manifest-path src-tauri/Cargo.toml --locked --offline
 ```
 
-[脚本](scripts/native-smoke.mjs)运行七个调试窗口。每轮请求焦点，45 秒超时仅停本轮。正常退出清理临时副本，强停可能残留。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
+[脚本](scripts/native-smoke.mjs)运行九个调试窗口。每轮取焦，45 秒超时仅停本轮，强停可能残留临时副本。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
 
 - [首轮](scripts/native-smoke-feed.js)用临时案例库验跨格输入、合计、还原、64 行粘贴与撤回、S-01 返回、整组应用、撤销与保存重开。
 - [第二、三轮](scripts/native-smoke-workflow.js)验选包、取消与回焦。第二轮在 980 × 650 验面板、草稿、35 → 40 kW、暂停撤销与恢复、保存及自动改参。两股出口从图或详情返回底表和展开页，限宽高验末行纠偏和立即滚动，复制仅写内存。第三轮验 299 K 失败、保存定位、330 K 修复与显式恢复。
 - [第四、五轮](scripts/native-smoke.js)验拒绝越权、保存重连、E-101 键盘开卡和关窗返回。求解、复核时分别取消 39 kW，依次应用 30、40 kW。无旧值，绑定保留，回收后显式恢复只算一次 40 kW。[宿主](src-tauri/src/smoke.rs)只推迟回收，不据此测耗时。
 - [第六、七轮](scripts/native-smoke-blank.js)验混库与跨进程重开，无计算，原件不变。
+- [第八、九轮](scripts/native-smoke-model.js)验放置、撤销、拖动、视口和重开。
 
 ### 双端保存件复算
 

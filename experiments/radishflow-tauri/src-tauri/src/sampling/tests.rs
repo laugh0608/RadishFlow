@@ -323,6 +323,35 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
     for (command, label) in [
         (Command::ListCases, "list_cases"),
         (
+            Command::PlaceUnit {
+                place_id: "private-review".into(),
+                kind: radishflow_studio::pr76_workbench::PlacementKind::Valve,
+                x: 1827.125,
+                y: -1.,
+            },
+            "place_unit",
+        ),
+        (
+            Command::MoveUnit {
+                edit_id: "private-review".into(),
+                unit_id: "private-id".into(),
+                x: 1827.125,
+                y: 0.,
+            },
+            "move_unit",
+        ),
+        (
+            Command::SetViewport {
+                edit_id: "private-review".into(),
+                viewport: Some(radishflow_studio::pr76_workbench::CanvasViewport {
+                    x: 1827.125,
+                    y: 2.,
+                    zoom: 1.,
+                }),
+            },
+            "set_viewport",
+        ),
+        (
             Command::CreateBlankCase {
                 name: "私人案例".into(),
             },
@@ -424,6 +453,7 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
     let output = fs::read_to_string(path).unwrap();
     for secret in [
         "私人案例",
+        "1827.125",
         "private-id",
         "private-review",
         "私人版本",

@@ -36,6 +36,8 @@
     const studio = await wait(idle + '[data-authoring=true]' + (reopened ? '[data-reviewing=true]' : ''))
     const state = (await wait('.overview-empty')).textContent
     assert(state.includes('空白流程') && state.includes('待补全'), 'missing empty canvas guidance')
+    assert(find('svg.process-diagram') && find('#add-unit:enabled') && studio.dataset.layoutDirty === 'false',
+      'blank case needs a clean editable drawing')
     assert(!studio.dataset.result && !find('[data-pfd-unit], [data-pfd-stream], .feed-spec'), 'template leaked')
     assert(find('#undo:disabled') && studio.dataset.session, 'unexpected undo history or missing session')
     assert(find('#package:disabled') && find('#project .project-name')?.textContent === blank, 'wrong case or package')
@@ -55,6 +57,7 @@
     await click('#close-case')
     await create(example)
     await wait(idle + '[data-authoring=false] [data-pfd-unit=u-heater]')
+    assert(find('#add-unit:disabled'), 'example must keep its fixed drawing')
     await click('#project')
     await click('#close-case')
   }

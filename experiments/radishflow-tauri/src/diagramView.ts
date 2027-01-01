@@ -40,9 +40,15 @@ export function visibleArea(surface: Bounds, obstacles: Obstacle[]) {
   return { left, top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) }
 }
 
-export function fitTo(box: Bounds): Camera {
-  const zoom = Math.min((box.width - 36) / drawing.width, (box.height - 24) / drawing.height)
-  return { ...fit, zoom: clamp(zoom, 0.065, 1.55) }
+export function fitTo(box: Bounds, content?: Bounds): Camera {
+  const width = box.width - 36
+  const height = box.height - 24
+  if (!content) return { ...fit, zoom: clamp(Math.min(width / drawing.width, height / drawing.height), .065, 1.55) }
+  // Labels and terminal stubs may extend beyond the valid camera centre.
+  const point = worldPoint(centreX(content), centreY(content))
+  const w = content.width + 2 * Math.abs(centreX(content) - point.x)
+  const h = content.height + 2 * Math.abs(centreY(content) - point.y)
+  return { ...point, zoom: clamp(Math.min(width / w, height / h), .0001, 1) }
 }
 
 // Avoid the complete target first. At high zoom a pipe can span the viewport.
@@ -88,9 +94,9 @@ export function quickPosition(area: Bounds, target: Bounds, mark: Bounds, width:
   }
 }
 
-export function minimumZoom(box: Bounds) {
+export function minimumZoom(box: Bounds, content?: Bounds) {
   // A narrow open panel or a tall table can require less than 50% to see all objects.
-  return Math.min(minZoom, fitTo(box).zoom)
+  return Math.min(minZoom, fitTo(box, content).zoom)
 }
 
 // Keep the SVG itself full bleed. Pointer deltas, zoom anchors, and clipping
@@ -102,7 +108,15 @@ export function viewBox({ x, y, zoom }: Camera, surface: Bounds = drawing, box =
   ].join(' ')
 }
 
-function bounded(x: number, y: number, zoom: number): Camera {
+// A model can grow on any side of its current extent. Restrict only the
+// host's world-coordinate limits, never the fixed example's page edges.
+export const worldLimit = 1_000_000
+export function worldPoint(x: number, y: number) {
+  return { x: clamp(x, -worldLimit, worldLimit), y: clamp(y, -worldLimit, worldLimit) }
+}
+
+function bounded(x: number, y: number, zoom: number, content?: Bounds): Camera {
+  if (content) return { ...worldPoint(x, y), zoom }
   const margin = 0.25 / zoom
   return {
     x: clamp(x, drawing.left - drawing.width * margin, drawing.left + drawing.width * (1 + margin)),
@@ -111,35 +125,36 @@ function bounded(x: number, y: number, zoom: number): Camera {
   }
 }
 
-export function panBy(view: Camera, box: Bounds, dx: number, dy: number) {
+export function panBy(view: Camera, box: Bounds, dx: number, dy: number, content?: Bounds) {
   if (!box.width || !box.height || (!dx && !dy)) return view
-  return bounded(view.x - dx / view.zoom, view.y - dy / view.zoom, view.zoom)
+  return bounded(view.x - dx / view.zoom, view.y - dy / view.zoom, view.zoom, content)
 }
 
-export function zoomAt(view: Camera, box: Bounds, requested: number, clientX?: number, clientY?: number) {
-  const zoom = clamp(requested, minimumZoom(box), maxZoom)
+export function zoomAt(view: Camera, box: Bounds, requested: number, clientX?: number, clientY?: number,
+  content?: Bounds) {
+  const zoom = clamp(requested, minimumZoom(box, content), maxZoom)
   if (!box.width || !box.height || zoom === view.zoom) return view
   const dx = clientX == null ? 0 : clientX - centreX(box)
   const dy = clientY == null ? 0 : clientY - centreY(box)
   const offset = 1 / view.zoom - 1 / zoom
-  return bounded(view.x + dx * offset, view.y + dy * offset, zoom)
+  return bounded(view.x + dx * offset, view.y + dy * offset, zoom, content)
 }
 
 export function wheel(view: Camera, box: Bounds,
-  e: Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY' | 'shiftKey' | 'clientX' | 'clientY'>) {
+  e: Pick<WheelEvent, 'deltaMode' | 'deltaX' | 'deltaY' | 'shiftKey' | 'clientX' | 'clientY'>, content?: Bounds) {
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? box.height : 1
   if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-    return panBy(view, box, -(e.deltaX || e.deltaY) * unit, 0)
+    return panBy(view, box, -(e.deltaX || e.deltaY) * unit, 0, content)
   }
-  return zoomAt(view, box, view.zoom * Math.exp(-e.deltaY * unit / 500), e.clientX, e.clientY)
+  return zoomAt(view, box, view.zoom * Math.exp(-e.deltaY * unit / 500), e.clientX, e.clientY, content)
 }
 
-export function reveal(view: Camera, box: Bounds, label: Bounds) {
+export function reveal(view: Camera, box: Bounds, label: Bounds, content?: Bounds) {
   function shift(start: number, length: number, space: number) {
     if (length + 16 > space) return (space - length) / 2 - start
     return clamp(start, 8, space - length - 8) - start
   }
   return panBy(view, box,
     shift(label.left - box.left, label.width, box.width),
-    shift(label.top - box.top, label.height, box.height))
+    shift(label.top - box.top, label.height, box.height), content)
 }

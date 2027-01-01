@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { VersionDialog, type VersionMode } from './VersionDialog'
 import { Composer, type LookupProps } from './ObjectFinder'
-import { send } from './connection'
+import { requestSave, send } from './connection'
 import { Icon } from './Icon'
 import brand from './brand.svg'
 import type { Frame } from './protocol'
 import { phaseLabel, primaryAction, type Menu, type Tray } from './workbenchLayout'
-import { workbenchStatus } from './workbenchStatus'
+import { unsaved, workbenchStatus } from './workbenchStatus'
 import { baseline } from './caseReview'
 
 type Props = LookupProps & {
@@ -19,6 +19,8 @@ type Props = LookupProps & {
   toggle: (menu?: Menu) => void
   pan: boolean
   canPan: boolean
+  addUnit: () => void
+  queuedView: boolean
   setPan: (pan: boolean) => void
   plain: boolean
   setPlain: (plain: boolean) => void
@@ -80,10 +82,11 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
   </div>
 }
 
-function Project({ frame, menu, toggle, open, pending, version }: Props & { version: (mode: VersionMode) => void }) {
+function Project({ frame, menu, toggle, open, pending, version, queuedView }: Props & { version: (mode: VersionMode) => void }) {
   const { graph, controls: c, library } = frame.snapshot
   const active = library?.active
-  const saved = c.dirty ? '有未保存修改' : active || c.savedSha256 ? '已保存' : '样例副本'
+  const changes = unsaved(c, queuedView)
+  const saved = changes ?? (active || c.savedSha256 ? '已保存' : '样例副本')
   const title = active?.name ?? '四组分闪蒸'
   const { saveId } = c
   function dismiss() {
@@ -98,7 +101,7 @@ function Project({ frame, menu, toggle, open, pending, version }: Props & { vers
       aria-label={active ? '工程菜单 · ' + title : undefined}
       title={'工程菜单 · ' + saved + (active ? ' · ' + title : c.copyName ? ' · ' + c.copyName : '')}>
       <span className="project-name" dir="auto">{title}</span>
-      {c.dirty && <i className="dot warn" aria-label="有未保存修改" />}<Icon name="down" />
+      {changes && <i className="dot warn" aria-label={changes} />}<Icon name="down" />
     </button>
     {menu === 'project' && <div className="popover" role="group" aria-label="工程菜单">
       {active ? <>
@@ -108,11 +111,12 @@ function Project({ frame, menu, toggle, open, pending, version }: Props & { vers
         <strong>{c.reviewingSaved ? '查阅中' : '样例副本'} · {saved}{graph && ' · 修订 ' + graph.revision}</strong>
         {c.copyName && <small className="copy-name">保存至 {c.copyName}</small>}
       </>}
+      {c.layout?.warning && <small role="status">{c.layout.warning}</small>}
       {c.pendingDrafts > 0 && <small>{c.pendingDrafts} 项草稿未应用，保存仅写入已应用的规格。</small>}
-      <button id="save" aria-keyshortcuts="Meta+S Control+S" disabled={pending || !saveId || !c.dirty} onClick={() => {
+      <button id="save" aria-keyshortcuts="Meta+S Control+S" disabled={pending || (!saveId && !queuedView) || !changes} onClick={() => {
         dismiss()
-        if (saveId) send({ command: 'save_copy', payload: { saveId } })
-      }}><Icon name="save" />{active ? '保存案例' : '保存副本'}<kbd aria-hidden="true">⌘ S</kbd></button>
+        requestSave()
+      }}><Icon name="save" />{active ? c.layout && !c.dirty && changes ? '保存布局' : '保存案例' : '保存副本'}<kbd aria-hidden="true">⌘ S</kbd></button>
       {active && library.history && <>
         <button id="save-version" disabled={pending} onClick={() => { dismiss(); version('save') }}>
           <Icon name="layers" />另存为新版本…</button>
@@ -137,7 +141,8 @@ function Project({ frame, menu, toggle, open, pending, version }: Props & { vers
 
 export function WorkbenchBars(props: Props) {
   const { menu, toggle, frame, pending, open, table, tray, pan, setPan, toggleTable, plain, setPlain } = props
-  const { graph, controls: { historyId, dirty }, library } = frame.snapshot
+  const { graph, controls, library } = frame.snapshot
+  const { historyId, layout } = controls
   const [mode, setMode] = useState<VersionMode>()
   const authoring = library?.active?.authoring
   const unavailable = authoring ? '当前暂不支持' : '当前样例不支持'
@@ -151,7 +156,7 @@ export function WorkbenchBars(props: Props) {
     <header className="rail top">
       <Project {...props} version={setMode} />
       {graph && <div className="ministatus">{library?.active
-        ? <>{dirty ? '有未保存修改' : '已保存'} <span>/</span> 上次保存 · {baseline(library.active)}</>
+        ? <>{unsaved(controls, props.queuedView) ?? '已保存'} <span>/</span> 上次保存 · {baseline(library.active)}</>
         : <>主流程图 <span>/</span> {graph.units.length} 个单元 · {graph.streams.length} 股物流
           <span>/</span> {props.canPan ? 'PR76 合成样例' : '对象清单'}</>}</div>}
       <div className="float bar tools" role="group" aria-label="画布工具">
@@ -160,7 +165,9 @@ export function WorkbenchBars(props: Props) {
         <button className="bare" aria-label="平移" disabled={!props.canPan} aria-pressed={pan} title="平移 · H 或按住空格" onClick={() => setPan(true)}>
           <Icon name="hand" /></button>
         <i className="sep" />
-        <button disabled title={unavailable + '添加设备'}><Icon name="add" />添加设备</button>
+        <button id="add-unit" disabled={pending || !layout?.placeId} onClick={props.addUnit}
+          title={layout ? controls.pendingDrafts ? '请先处理未应用的草稿' : '选择设备并放置到画布' : unavailable + '添加设备'}>
+          <Icon name="add" />添加设备</button>
         <button className="bare" disabled title={unavailable + '连接物流'} aria-label="连接物流"><Icon name="link" /></button>
         <button className="bare" disabled title={unavailable + '标注'} aria-label="添加标注"><Icon name="text" /></button>
         <i className="sep" />

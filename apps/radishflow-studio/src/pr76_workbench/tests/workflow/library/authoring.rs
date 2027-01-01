@@ -370,11 +370,12 @@ fn modified_working_file_is_not_overwritten_by_the_next_save() {
     assert_eq!(fs::read(&body).unwrap(), external);
 }
 
-#[test]
-fn reopened_half_graph_edits_and_saves_a_heater_spec_without_starting_a_run() {
+// A newly placed heater has no specification. Seed a supported duty through
+// the shared editor, then reopen it at the wire boundary.
+pub(super) fn reopened_heater() -> Client {
     let mut c = fresh();
     c.create_blank("负荷");
-    c.add_unit(BuiltinUnitKind::Heater);
+    c.place(PlacementKind::Heater, 10., 20.);
     let p = c.w.project.as_mut().unwrap();
     let w = &p.app.workspace;
     let unit = w.document.flowsheet.units.keys().next().unwrap().clone();
@@ -399,6 +400,12 @@ fn reopened_half_graph_edits_and_saves_a_heater_spec_without_starting_a_run() {
     c.ok(CloseCase);
     c.list();
     c.open_entry();
+    c
+}
+
+#[test]
+fn reopened_half_graph_edits_and_saves_a_heater_spec_without_starting_a_run() {
+    let mut c = reopened_heater();
     c.heat("23");
     c.check_authoring();
     assert_eq!(

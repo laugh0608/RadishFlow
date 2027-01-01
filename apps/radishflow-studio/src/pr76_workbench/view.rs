@@ -73,6 +73,11 @@ impl Workbench {
             None => vec![],
         };
         let pending_drafts = self.session.drafts.pending_count();
+        let layout = self
+            .project
+            .as_mut()
+            .and_then(|p| p.canvas_view(idle, pending_drafts));
+        let p = self.project.as_ref();
         let state = self.session.state();
         let phase = if self.closed {
             Phase::Closed
@@ -98,6 +103,7 @@ impl Workbench {
             .and_then(VersionInputs::from_graph);
         let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
+            layout,
             mode: match state.mode {
                 Mode::Review => RunMode::Review,
                 Mode::Auto => RunMode::Auto,

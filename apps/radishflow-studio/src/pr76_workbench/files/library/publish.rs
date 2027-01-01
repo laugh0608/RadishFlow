@@ -62,8 +62,16 @@ impl Managed {
             bytes: saved,
             ..
         } = self.source(app, copy)?;
-        if record.document_id.is_some() && (freeze.is_some() || !dirty(app)) {
-            return Err(invalid());
+        if record.document_id.is_some() {
+            if freeze.is_some() {
+                return Err(invalid());
+            }
+            let layout = self.layout.as_mut().ok_or_else(invalid)?;
+            crate::pr76_workbench::canvas::align_layout(&mut layout.positions, app);
+            layout.refresh_dirty();
+            if !dirty(app) {
+                return self.save_layout(&record);
+            }
         }
         let software = &self.library.software;
         // Sealing an unchanged on-disk file does not make this build its writer.
@@ -187,11 +195,17 @@ impl Managed {
         }
         entry.bundle_check(true);
         let _lock = root.lock()?;
-        let old = self.current()?.record.target(&dir);
+        let original = self.current()?.record;
+        let old = original.target(&dir);
         if let Some(body) = new_body {
             storage::store_body(&record.body_path(&dir, &sha256_hex(body)), body)?;
         }
         let initial = record.initial(&dir)?;
+        let layout = self
+            .layout
+            .as_ref()
+            .map(|layout| layout.stage(&dir, &record))
+            .transpose()?;
         let history = if entry.authoring {
             None
         } else {
@@ -203,6 +217,9 @@ impl Managed {
         write_new(&next, &raw)?;
         storage::sync_dir(&dir)?;
         self.current()?;
+        if let Some(layout) = &layout {
+            layout.verify(&dir, &record)?;
+        }
         // A previous snapshot may be readable but protected. Never publish
         // a new working path that would fail the next open's permission check.
         if !record.writable(&dir) || checked_read(&target)? != head || checked_read(&next)? != raw {
@@ -214,6 +231,13 @@ impl Managed {
         self.warning = storage::published(&dir, "after_manifest");
         self.entry = entry;
         self.history = history;
+        if self.warning.is_none()
+            && let Some(previous) = &self.layout
+            && previous.retire(&dir, &original).is_err()
+        {
+            self.warning = Some("案例已发布，旧布局未能清理。请返回案例库刷新检查。");
+        }
+        self.layout = layout;
         if self.warning.is_none()
             && !record.referenced_bodies(&dir).any(|path| path == old)
             && let Err(error) = fs::remove_file(old)

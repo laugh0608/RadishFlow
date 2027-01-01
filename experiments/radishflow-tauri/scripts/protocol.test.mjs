@@ -53,6 +53,7 @@ test('case type comes from the host for each row and active session, including d
   const active = { authoring: true, caseId: 'a', baseVersion: 0, generation: 1 }
   const library = { entries: [], active, history: null, recovery: null }
   const opened = { ...snapshot(), library, graph: { documentId: 'a', units: [], streams: [], components: [] } }
+  opened.controls.layout = { editId: null, placeId: null, positions: [], viewport: null, dirty: false, warning: null }
   const frame = receive(null, reply(1, full(opened)))
   assert.equal(frame.snapshot.library.active.authoring, true)
   for (const authoring of [undefined, 'false', null, 1]) {
@@ -183,4 +184,40 @@ test('incomplete feed projections and missing export eligibility are rejected be
     assert.throws(() => receive(attached, reply(2, update)), /交付预览格式异常/)
   }
   assert.deepEqual(attached.snapshot.library.history, base)
+})
+
+test('an authoring layout belongs to the complete graph after an atomic delta', () => {
+  const project = snapshot()
+  const unit = { id: 'u1', kind: 'heater', ports: [] }
+  const spot = { unitId: unit.id, x: -1_000_000, y: 1_000_000 }
+  const layout = {
+    editId: 'e1', placeId: 'p1', positions: [spot], viewport: { x: 25, y: 55, zoom: 0.0001 },
+    dirty: true, warning: '已恢复默认布局',
+  }
+  project.library = { active: { caseId: 'a', authoring: true }, entries: [], recovery: null }
+  project.graph = { documentId: 'a', units: [unit], streams: [], components: [] }
+  Object.assign(project.controls, { canEdit: true, layout })
+  const frame = receive(null, reply(1, full(project)))
+  const update = (value, overrides = {}) => ({ kind: 'controls', value: { ...project.controls, layout: value, ...overrides } })
+  const apply = (...deltas) => receive(frame, reply(2, changes(...deltas)))
+  const graph = { kind: 'graph', value: { ...project.graph, units: [unit, { ...unit, id: 'u2' }] } }
+  const both = { ...layout, positions: [spot, { ...spot, unitId: 'u2' }] }
+  for (const deltas of [[graph, update(both)], [update(both), graph]]) {
+    assert.equal(apply(...deltas).snapshot.controls.layout, both)
+  }
+  const paused = { ...layout, placeId: null }
+  assert.equal(apply(update(paused, { pendingDrafts: 1 })).snapshot.controls.layout, paused)
+  for (const delta of [
+    graph, update(null), update(undefined), update(both),
+    update(layout, { pendingDrafts: 1 }), update(layout, { phase: 'saving' }), update(layout, { canEdit: false }),
+    { kind: 'library', value: { ...project.library, active: { caseId: 'a', authoring: false } } },
+    ...[
+      { warning: [] }, { dirty: 'false' }, { editId: null }, { placeId: '' }, { editId: 'x', placeId: undefined },
+      { positions: [] }, { positions: [spot, spot] }, { positions: [{ ...spot, unitId: 'old' }] },
+      { positions: [{ ...spot, x: -1_000_001 }] }, { positions: [{ ...spot, y: NaN }] },
+      { viewport: undefined }, { viewport: { x: 0, y: Infinity, zoom: 3 } },
+      ...[NaN, 0, 0.00009, 3.001].map(zoom => ({ viewport: { x: 0, y: 0, zoom } })),
+    ].map(patch => update({ ...layout, ...patch })),
+  ]) assert.throws(() => apply(delta), /画布布局/)
+  assert.equal(frame.snapshot.controls.layout, layout)
 })

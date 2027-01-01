@@ -43,7 +43,7 @@ struct Snapshot {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Working {
     base_snapshot_id: String,
-    generation: u64,
+    pub(super) generation: u64,
     saved_at_ms: u64,
     pub(super) last_saved_with_version: Option<String>,
     pub(super) sha256: String,

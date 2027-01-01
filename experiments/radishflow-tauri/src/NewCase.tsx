@@ -150,7 +150,7 @@ export function NewCase({ entries, busy, message, cancel, text, setText, fork, s
         </label>
       </div>
       <p id="start-guide" aria-live="polite">{blank
-        ? '确认后将在本机首次保存空白 PR76 工程（v4），保留初始版本 V0 和工作副本。可关闭后重新打开，添加设备、连线和计算将在后续开放。'
+        ? '确认后将在本机首次保存空白 PR76 工程（v4），保留初始版本 V0 和工作副本。可放置设备、保存布局并重开。连线与计算将在后续开放。'
         : '创建时在本机保留初始版本 V0。之后按 ⌘ S 只更新工作副本。'}</p>
       <div className="row">
         <button disabled={busy} onClick={dismiss}>取消</button>

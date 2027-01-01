@@ -489,6 +489,7 @@ impl Workbench {
             package_error: None,
             history_id: token(),
             save_id: token(),
+            canvas: canvas::Grants::default(),
         });
     }
 

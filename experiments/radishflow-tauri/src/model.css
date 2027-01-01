@@ -1,0 +1,75 @@
+.model-surface {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.model-surface .overview-empty {
+  position: relative;
+  pointer-events: none;
+  user-select: none;
+  background: #fbfdfdf2;
+  padding: 24px 30px;
+  box-shadow: var(--shadow);
+}
+.model-surface .overview-empty h2 small { margin-left: auto }
+.model-tip {
+  position: absolute;
+  top: calc(var(--top) + var(--h) + 14px);
+  max-width: calc(100% - 32px);
+  color: var(--muted);
+  padding: 9px 14px;
+  font-size: 13px;
+  pointer-events: none;
+}
+.model-tip strong {
+  color: var(--green);
+  margin-right: 12px;
+  border-right: 1px solid var(--line);
+  padding-right: 12px;
+}
+.model-surface[data-placing=true] .process-diagram,
+.model-surface[data-placing=true] .process-diagram * { cursor: crosshair }
+.model-unit[data-moving=true] { cursor: grabbing }
+.model-unit[data-moving=true] .pfd-glow { opacity: 1; stroke-dasharray: 5 4 }
+.model-unit:active { cursor: grabbing }
+
+dialog.model-library {
+  padding: 15px 18px 16px;
+  width: min(402px, 94vw);
+  max-height: calc(100vh - 24px);
+  box-shadow: var(--lift);
+}
+.model-library h2 .ic { color: var(--green) }
+.model-library input {
+  display: block;
+  font: inherit;
+  margin: 14px 0 10px;
+  width: 100%;
+  background: #fafcfc;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px;
+}
+#model-options { display: grid; gap: 5px }
+#model-options button {
+  text-align: left;
+  gap: 10px;
+  border-color: transparent;
+  padding: 9px 11px;
+}
+#model-options button[aria-selected=true] {
+  background: #ecf8f4;
+  border-color: #9bd3c5;
+  color: #086754;
+}
+#model-options button:hover { background: var(--mint) }
+#model-options svg { width: 40px; height: 40px; flex: none }
+#model-options .grow small { display: block }
+.model-library p { padding: 30px 0; text-align: center; color: var(--muted) }
+.model-library > small {
+  display: block;
+  margin-top: 12px;
+  padding-top: 11px;
+  border-top: 1px solid var(--line);
+}

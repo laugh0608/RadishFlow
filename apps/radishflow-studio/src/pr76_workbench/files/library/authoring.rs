@@ -49,6 +49,14 @@ pub(super) fn blank(document_id: &str, name: &str) -> Result<Vec<u8>, Diagnostic
 }
 
 pub(super) fn check(bytes: &[u8], document_id: &str, initial: bool) -> Result<(), Diagnostic> {
+    checked_flow(bytes, document_id, initial).map(drop)
+}
+
+pub(super) fn checked_flow(
+    bytes: &[u8],
+    document_id: &str,
+    initial: bool,
+) -> Result<Flowsheet, Diagnostic> {
     let text = std::str::from_utf8(bytes).map_err(|_| invalid())?;
     let ProjectV4Read::Editable(project) =
         project_v4::parse_with_support(text, FlowPlanSupport::Pr76).map_err(|_| invalid())?
@@ -75,7 +83,7 @@ pub(super) fn check(bytes: &[u8], document_id: &str, initial: bool) -> Result<()
     {
         return Err(invalid());
     }
-    Ok(())
+    Ok(project.document.flowsheet)
 }
 
 pub(in crate::pr76_workbench) fn supports(app: &AppState, document_id: &str) -> bool {

@@ -37,6 +37,13 @@ fn wire_rejects_paths_access_overrides_unknown_actions_and_versions() {
         json!({"command":"continue_version","payload":{"saveId":"1","snapshotId":"a","choice":"force"}}),
         json!({"command":"continue_version","payload":{"saveId":"1","snapshotId":"a","choice":"keep","path":"/tmp"}}),
         json!({"command":"apply_draft","payload":{"submissionId":"1","intent":"apply","editable":true}}),
+        json!({"command":"place_unit","payload":{"placeId":"1","kind":"cooler","x":1,"y":2}}),
+        json!({"command":"place_unit","payload":{"placeId":"1","kind":"feed","x":1,"y":2,"unitId":"spoof"}}),
+        json!({"command":"place_unit","payload":{"placeId":"1","kind":"feed","x":1,"y":2,"ports":[]}}),
+        json!({"command":"move_unit","payload":{"editId":"1","unitId":"u","x":1,"y":2,"path":"spoof"}}),
+        json!({"command":"set_viewport","payload":{"editId":"1"}}),
+        json!({"command":"set_viewport","payload":{"editId":"1","viewport":[1,2,1]}}),
+        json!({"command":"set_viewport","payload":{"editId":"1","viewport":{"x":1,"y":2,"zoom":1,"path":"spoof"}}}),
         json!({"command":"dispatch","payload":"run"}),
     ] {
         request["action"] = value;

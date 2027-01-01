@@ -1,7 +1,8 @@
 import test from 'node:test'
 import { sample as drawing } from './diagramSample.mjs'
 import assert from 'node:assert/strict'
-import { commandChoices, initialNavigation, phaseLabel, primaryAction, suggestions } from '../src/workbenchLayout.ts'
+import { commandChoices, initialNavigation, phaseLabel, placedUnit, primaryAction, suggestions } from '../src/workbenchLayout.ts'
+import { unsaved } from '../src/workbenchStatus.ts'
 import { navigate, reconcile } from '../src/streamNavigation.ts'
 
 function sample() {
@@ -122,4 +123,35 @@ test('the command field only resolves local views, never instructions to edit a 
   for (const value of ['S-04', 'E-101 40 kW', '保存', '撤销', '计算']) {
     assert.deepEqual(suggestions(value), [])
   }
+})
+
+test('selection follows a single newly issued ID in the same authoring case only', () => {
+  function view(revision, ids, caseId = 'a') {
+    return {
+      sessionId: 'case', viewId: 'v',
+      snapshot: {
+        library: { active: { caseId, authoring: true } },
+        controls: { layout: { placeId: 'p' + revision } },
+        graph: { documentId: 'doc', revision, units: ids.map(id => ({ id })) },
+      },
+    }
+  }
+  const first = view(4, ['A', 'B'])
+  const next = view(5, ['B', 'new', 'A'])
+  assert.equal(placedUnit(first, next), 'new')
+  for (const frame of [
+    { ...next, viewId: 'v2' }, { ...next, sessionId: 'other' }, view(5, ['A', 'B', 'N'], 'b'),
+    view(4, ['A', 'B', 'N']), view(5, ['B', 'N']), view(5, ['B', 'N', 'M']), view(5, ['B', 'A', 'N', 'M']),
+  ]) assert.equal(placedUnit(first, frame), undefined)
+})
+
+test('layout-only changes and document edits are distinguished in project and departure messages', () => {
+  const controls = { dirty: false, layout: { dirty: false } }
+  assert.equal(unsaved(controls), undefined)
+  assert.equal(unsaved(controls, true), '布局未保存')
+  assert.equal(unsaved({ dirty: true }), '有未保存修改')
+  controls.layout.dirty = true
+  assert.equal(unsaved(controls), '布局未保存')
+  controls.dirty = true
+  assert.equal(unsaved(controls), '工程和布局未保存')
 })

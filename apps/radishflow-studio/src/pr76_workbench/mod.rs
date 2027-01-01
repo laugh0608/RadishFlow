@@ -1,6 +1,7 @@
-//! Single-owner, framework-independent host for the four-component PR76 comparison.
+//! Single-owner host for managed PR76 models and the four-component comparison.
 //! The desktop pumps poll() even when its view is disconnected. Only the host
 //! supplies the isolated copy directory, file picker replies and close requests.
+mod canvas;
 mod delivery;
 mod editing;
 mod feed;
@@ -80,6 +81,7 @@ struct Project {
     package_error: Option<Diagnostic>,
     history_id: String,
     save_id: String,
+    canvas: canvas::Grants,
 }
 
 struct Candidate {
@@ -99,11 +101,12 @@ impl Project {
             return false;
         };
         self.managed.as_ref().is_some_and(|m| m.entry.authoring)
-            && self
-                .app
-                .workspace
-                .project_save_state()
-                .has_unsaved_changes()
+            && (self.layout_dirty()
+                || self
+                    .app
+                    .workspace
+                    .project_save_state()
+                    .has_unsaved_changes())
             && files::library::authoring::supports(&self.app, document_id)
     }
 
@@ -122,6 +125,7 @@ impl Project {
     }
 
     fn changed(&mut self) {
+        self.update_canvas();
         self.save_id = token();
         self.history_id = token();
         self.candidate = None;
@@ -423,6 +427,26 @@ impl Workbench {
                 self.editing.discard(&mut self.session, &draft_id)?;
                 self.schedule()?;
             }
+            PlaceUnit {
+                place_id,
+                kind,
+                x,
+                y,
+            } => {
+                if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
+                    return Err(busy());
+                }
+                p.place_unit(&place_id, kind, CanvasPoint { x, y })?;
+            }
+            MoveUnit {
+                edit_id,
+                unit_id,
+                x,
+                y,
+            } => {
+                p.move_unit(&edit_id, &unit_id, CanvasPoint { x, y })?;
+            }
+            SetViewport { edit_id, viewport } => p.set_viewport(&edit_id, viewport)?,
             Undo { history_id } => {
                 if self.worker.is_some() {
                     return Err(busy());
@@ -534,10 +558,12 @@ impl Workbench {
             && self.picker.is_none()
             && self.session.drafts.pending_count() == 0
             && self.project.as_ref().is_none_or(|p| {
-                !p.app
-                    .workspace
-                    .project_save_state()
-                    .needs_close_confirmation()
+                !p.layout_dirty()
+                    && !p
+                        .app
+                        .workspace
+                        .project_save_state()
+                        .needs_close_confirmation()
             })
     }
     fn can_edit(&self) -> bool {

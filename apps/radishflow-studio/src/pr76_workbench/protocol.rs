@@ -112,6 +112,23 @@ pub enum Command {
     DiscardDraft {
         draft_id: String,
     },
+    PlaceUnit {
+        place_id: String,
+        kind: PlacementKind,
+        x: f64,
+        y: f64,
+    },
+    MoveUnit {
+        edit_id: String,
+        unit_id: String,
+        x: f64,
+        y: f64,
+    },
+    SetViewport {
+        edit_id: String,
+        #[serde(deserialize_with = "viewport_or_fit")]
+        viewport: Option<CanvasViewport>,
+    },
     Undo {
         history_id: String,
     },
@@ -386,6 +403,7 @@ pub enum RunMode {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Controls {
+    pub layout: Option<CanvasLayout>,
     pub mode: RunMode,
     pub phase: Phase,
     pub run_id: Option<String>,
@@ -483,4 +501,72 @@ pub struct VersionInputs {
     pub total_molar_flow_mol_s: f64,
     pub overall_mole_fractions: std::collections::BTreeMap<String, f64>,
     pub property_package_id: Option<String>,
+}
+
+/// Only the managed acyclic editor accepts these unit types.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlacementKind {
+    Feed,
+    Heater,
+    Valve,
+    FlashDrum,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasPoint {
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanvasViewport {
+    pub x: f64,
+    pub y: f64,
+    pub zoom: f64,
+}
+
+// Require an explicit null for fit or a named object. Derived struct
+// deserialization also accepts positional arrays, which are not on this wire.
+fn viewport_or_fit<'de, D: serde::Deserializer<'de>>(
+    de: D,
+) -> Result<Option<CanvasViewport>, D::Error> {
+    struct Camera;
+    impl<'de> serde::de::Visitor<'de> for Camera {
+        type Value = Option<CanvasViewport>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a viewport object or null")
+        }
+
+        fn visit_unit<E>(self) -> Result<Self::Value, E> {
+            Ok(None)
+        }
+
+        fn visit_map<A: serde::de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+            CanvasViewport::deserialize(serde::de::value::MapAccessDeserializer::new(map)).map(Some)
+        }
+    }
+    de.deserialize_any(Camera)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitPosition {
+    pub unit_id: String,
+    pub x: f64,
+    pub y: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CanvasLayout {
+    pub edit_id: Option<String>,
+    pub place_id: Option<String>,
+    pub positions: Vec<UnitPosition>,
+    pub viewport: Option<CanvasViewport>,
+    pub dirty: bool,
+    pub warning: Option<String>,
 }

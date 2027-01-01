@@ -98,38 +98,39 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 - **2A 共享命令与视图。** 在 Studio 库中、不启用默认特性，复用 `AppState` 和 `EditSession`。无窗口验证选包、编辑、保存、任务回收、异常与视图重连。主窗口独占一个可写工作区。
 - **2B 单窗口宿主。** 独立原型接入命令、通道、原生文件选择与退出。复核依赖及权限，实测未授权命令拒绝、离线运行、窗口重载和退出。
-- **2C 工作台。** React 呈现 SVG 流程图、属性卡、流股表和诊断。回放[七步](#同工程操作表)，再用两端保存件和 CLI v17 对照。建图和多平台另验。
+- **2C 工作台。** React 呈现 SVG 流程图、属性卡、流股表和诊断。[七步](#同工程操作表)保存件用 CLI v17 对照。建图和多平台另验。
 
 ### 命令与视图
 
-内部协议 v1 共 37 项动作。用 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
+内部协议 v1 有 40 项动作。以 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
-| `attach_workbench`、`get_snapshot` | 接入或重载分配视图并返回快照。查询只读 |
-| `list_cases`、`create_case`、`create_blank_case` | 刷新、按名称新建示例或空白 V0。`library.recovery` 为恢复提示或 `null` |
-| `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
+| `attach_workbench`、`get_snapshot` | 接入或重载返回新视图与快照。查询只读 |
+| `list_cases`、`create_case`、`create_blank_case` | 刷新、按名称建示例或空白 V0。`library.recovery` 为恢复提示或 `null` |
+| `place_unit`、`move_unit`、`set_viewport` | v5 凭 `controls.layout` 授权放置、移动或取景 |
+| `open_case`、`close_case` | 凭案例与预检 ID 打开，回库前确认改动 |
 | `preview_fork`、`fork_case` | 凭案例与预检 ID 取 `library.fork`，凭 `forkId`、`snapshotId` 和名称复刻 |
 | `preview_export`、`choose_export`、`confirm_export` | 凭案例与预检 ID 选版和披露，原生选址后凭一次性 ID [发布](../topics/case-library.md#导出范围与预览) |
 | `inspect_delivery`、`dismiss_delivery` | 只读预检不签发导入提议。关闭撤销 `library.delivery` 授权 |
 | `inspect_import`、`prepare_import`、`confirm_import` | `inspectionId`、名称及 `another` 确认另建意图。一次性 `confirmationId` 导入独立 V0，换会话暂停 |
-| `save_version` | 凭 `saveId` 冻结正式输入，可填名称和说明，宿主分配编号和父版本 |
+| `save_version` | 凭 `saveId` 冻结输入，可填名称与说明。编号与父版本由宿主定 |
 | `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动选 `continue`，有改动选 `keep` 或 `discard` |
 | `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
 | `open_saved_copy` | 原生选件，核验后复制到新目录并暂停，确认包后手动恢复 |
 | `select_package`、`confirm_package` | 预览副本内置包，按候选 ID 确认全组分 |
-| `confirm_components`、`discard_package` | 03 按候选 ID 和组分 ID 集合确认，拒绝缺项、重复或未知项。取消仅撤销该候选 |
+| `confirm_components`、`discard_package` | 按候选和组分 ID 确认，拒绝缺项、重复或未知项。仅取消当前候选 |
 | `update_draft`、`switch_unit` | 凭草稿改加热器负荷或旧件进料温度，负荷可切 W／kW |
 | `edit_feed` | 本机案例凭草稿、设备和字段身份改原文、换单位或还原单格。组成按组分 ID 定位，换单位作用于整列 |
-| `paste_feed` | 本机进料按草稿、设备、出口和有序组分 ID 预览 TSV。凭预览 ID 取消或选一行填入。按当前草稿撤回最近一次填入 |
-| `apply_draft`、`discard_draft` | 前者携提交身份和意图，后者携草稿身份。保留原检查点，拒绝迟到动作 |
+| `paste_feed` | 按草稿、设备、出口和有序组分 ID 预览 TSV。凭预览 ID 取消或填入一行。当前草稿可撤回末次填入 |
+| `apply_draft`、`discard_draft` | 凭提交 ID 和意图应用，凭草稿 ID 放弃。凭检查点拒绝迟到动作 |
 | `undo` | 核对原历史位置与输入，复用联合撤销。文本框内撤销由输入控件处理 |
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或凭运行身份撤权。由共享会话调度 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-`library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。`authoring` 案例无历史，仅保存工作副本。建版独占保存。采样省略名称、说明与来源。
+`library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。`authoring` 仅存工作副本与布局。建版独占保存。采样省略名称、说明与来源。
 
-请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按身份与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理和完成分别回报。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
+请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按身份与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步分报受理与完成。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
 
 快照含案例、拓扑、输入、[按 unitId 归属的草稿](studio-workbench-03-modeling.md#m01-对象与草稿)、包、动作、运行与保存状态。增量按 `resultId` 替换或撤下结果。诊断保留求解码、消息和对象 ID，隐去路径。丢弃乱序，缺帧重取。React 管理组字、选区、页签、视口、焦点、滚动和复制，串行确认编辑，组字回车不提交。回图核对会话、结果和流股。
 

@@ -31,6 +31,7 @@ pub(super) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), Diagnostic> {
             V0 => "v0_partial",
             INDEX => "index_partial",
             n if n.starts_with(".body-") => "body_partial",
+            n if n.starts_with(".layout-") => "layout_partial",
             _ => "next_partial",
         })?;
         rest

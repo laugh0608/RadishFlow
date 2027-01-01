@@ -6,6 +6,7 @@ import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase, reviewedVersionSource } from './caseReview.ts'
 import { allowsDelivery } from './caseDelivery.ts'
+import { allowsCanvas, canvasQueue } from './canvasQueue.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type FeedQueue = { target: FeedTarget, edit: FeedEdit }[]
@@ -20,6 +21,7 @@ type Status = {
   error?: string
   pending?: boolean
   disconnected?: boolean
+  queuedView?: boolean
   typing?: Typing
 }
 
@@ -32,6 +34,16 @@ let openOnArrival = true
 let requestedList = false
 let deadline: number | undefined
 let trace: ReturnType<typeof startTrace>
+const canvas = canvasQueue(() => {
+  if (status.frame && !awaiting && !recovery) flushCanvas(status.frame)
+})
+
+function flushCanvas(frame: Frame) {
+  const action = canvas.next(frame)
+  if (!action) return false
+  dispatch(frame, action)
+  return true
+}
 
 export function observeCommit(frame: Frame | null, root: HTMLElement | null) {
   trace?.commit(frame, root)
@@ -44,13 +56,14 @@ export function subscribe(listener: () => void) {
 export const current = () => status
 
 function publish(next: Status) {
-  status = next
+  status = { ...next, queuedView: canvas.pending() }
   listeners.forEach(listener => listener())
 }
 
 function fail(error: unknown) {
   trace?.superseded(status.typing)
   trace?.disconnected()
+  canvas.clear()
   window.clearTimeout(deadline)
   publish({ frame: null, disconnected: true, error: String(error) })
 }
@@ -79,9 +92,41 @@ function dispatch(frame: Frame, action: Command, typing?: Typing, input?: number
   })
 }
 
-export function send(action: Command) {
+export const beginCanvasDrag = canvas.beginDrag
+
+// Opening the picker just after scrolling may race the coalesced camera
+// receipt. Only that exact receipt may keep an uncommitted world point.
+let cameraReceipt: { frame: Frame, priorPlaceId: string } | undefined
+export function retainsPreview(placeId: string | null) {
+  return !!cameraReceipt && cameraReceipt.frame === status.frame && cameraReceipt.priorPlaceId === placeId
+}
+
+export function requestSave() {
   const { frame } = status
-  if (!frame || awaiting || !allowsDelivery(frame.snapshot, action)) return
+  if (!frame || recovery || frame.snapshot.close) return
+  if (canvas.finish(frame, awaiting, 'save_copy')) return
+  const { saveId, dirty, layout } = frame.snapshot.controls
+  if (saveId && (dirty || layout?.dirty)) send({ command: 'save_copy', payload: { saveId } })
+}
+
+export function send(action: Command): boolean {
+  const { frame } = status
+  if (!frame || !allowsDelivery(frame.snapshot, action)) return false
+  if (action.command === 'place_unit' || action.command === 'move_unit' || action.command === 'set_viewport') {
+    if (recovery || !allowsCanvas(frame, action)) return false
+    if (action.command === 'set_viewport') {
+      if (awaiting && !['place_unit', 'move_unit', 'set_viewport'].includes(awaiting.action.command)) return false
+      if (!canvas.viewport(frame, action.payload.viewport)) return false
+      if (!status.queuedView) publish(status)
+      return true
+    }
+  }
+  if (action.command === 'close_case' && canvas.finish(frame, awaiting, 'close_case')) return true
+  if (awaiting) return false
+  return sendReady(frame, action) ?? false
+}
+
+function sendReady(frame: Frame, action: Command) {
   const { graph, controls, library, close } = frame.snapshot
   if (library?.active?.authoring) {
     switch (action.command) {
@@ -89,9 +134,15 @@ export function send(action: Command) {
       case 'pause_auto': case 'resume_auto': case 'cancel_run':
       case 'open_sample_copy': case 'open_saved_copy': case 'save_version': case 'continue_version': return
       case 'save_copy':
-        if (close || !controls.dirty || !controls.saveId || controls.saveId !== action.payload.saveId) return
+        if (close || !(controls.dirty || controls.layout?.dirty) ||
+            !controls.saveId || controls.saveId !== action.payload.saveId) return
+        if (canvas.finish(frame, awaiting, 'save_copy')) return true
         break
     }
+  }
+  if (action.command === 'resolve_close' && canvas.pending()) {
+    if (!close || close.closeId !== action.payload.closeId || action.payload.choice === 'save') return
+    if (action.payload.choice === 'discard') canvas.clear()
   }
   if (action.command === 'switch_unit' || action.command === 'discard_draft') {
     const draft = frame.snapshot.drafts.find(d => d.draftId === action.payload.draftId)
@@ -135,6 +186,7 @@ export function send(action: Command) {
   const input = action.command === 'undo' || action.command === 'cancel_run' || action.command === 'resume_auto'
     ? trace?.input(frame, action.command) : undefined
   dispatch(frame, action, undefined, input)
+  return true
 }
 
 // A field names a kind of editor, not its owner. Bind local events to the
@@ -299,6 +351,7 @@ function incoming(reply: Reply) {
     trace?.superseded(status.typing)
     window.clearTimeout(deadline)
     awaiting = null
+    canvas.clear()
     publish({ frame: before, pending: false, error: '操作已过期，请核对当前状态。 · ' + reply.diagnostic.code })
     return
   }
@@ -310,6 +363,7 @@ function incoming(reply: Reply) {
     if (before && !recovery && reply.sequence > 0 && reply.protocolVersion === PROTOCOL_VERSION) {
       trace?.reply('recovery', reply)
       trace?.superseded(status.typing)
+      canvas.clear()
       recovery = before
       awaiting = null
       send({ command: 'get_snapshot' })
@@ -322,6 +376,18 @@ function incoming(reply: Reply) {
   if (frame === before) return trace?.reply('ignored', reply)
   trace?.reply('adopted', reply, frame)
   const sent = awaiting
+  const own = sent && sent.requestId === reply.requestId
+  const returned = own && sent.action.command === 'resolve_close' &&
+    sent.action.payload.choice === 'return' && reply.outcome === 'cancelled'
+  const ok = reply.outcome === 'accepted' || returned
+  const priorPlaceId = before?.snapshot.controls.layout?.placeId
+  cameraReceipt = priorPlaceId && own && ok && !reply.diagnostic && sent.action.command === 'set_viewport' &&
+    sent.sessionId === frame.sessionId && sent.viewId === frame.viewId &&
+    before.snapshot.library?.active?.caseId === frame.snapshot.library?.active?.caseId &&
+    before.snapshot.graph?.documentId === frame.snapshot.graph?.documentId &&
+    before.snapshot.graph?.revision === frame.snapshot.graph?.revision
+    ? { frame, priorPlaceId } : undefined
+  canvas.adopt(frame, !!own && !!ok, !ok || !!reply.diagnostic)
   let typing = status.typing
   const review = typing && before && nextReview(before, frame, typing)
   if (!before || before.sessionId !== frame.sessionId || sent?.requestId === reply.requestId) {
@@ -350,6 +416,7 @@ function incoming(reply: Reply) {
   const error = reply.diagnostic
     ? reply.diagnostic.message + ' · ' + reply.diagnostic.code
     : undefined
+  if (!awaiting && !error && flushCanvas(frame)) return
   publish({ frame, pending: !!awaiting, error, typing })
   const first = openOnArrival
   openOnArrival = false

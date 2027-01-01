@@ -96,7 +96,8 @@ async function run(stage) {
   assert.equal((log.match(/\bRejected\b/g) ?? []).length, stage === 'workflow' ? 1 : 0)
   const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
-  return { rows, steps }
+  const drawings = [...log.matchAll(/^\[native-smoke\] rf-smoke:drawing (.+)$/gm)].map(m => JSON.parse(m[1]))
+  return { rows, steps, drawings }
 }
 
 for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {
@@ -147,7 +148,7 @@ async function readLibrary() {
       assert.deepEqual([components, units, streams], [{}, {}, {}])
       assert.deepEqual(project.simulation.steadyStatePlan.pr76.heatDutiesW, {})
     }
-    records.set(schemaVersion, { index, body, sha256: v0.sha256 })
+    records.set(schemaVersion, { index, body, sha256: v0.sha256, directory: join(root, name) })
   }
   assert.ok(records.has(1) && records.has(5), 'template and blank case must coexist')
   return records
@@ -167,4 +168,87 @@ for (const stage of ['blank', 'reopen']) {
   assert.ok(blank.some(r => r.reviewingSaved && r.mode === 'paused'))
   assert.ok(blank.every(r => !r.canSelectPackage && r.watts === null && r.kelvin === null))
   console.log(stage, 'blank v4 and example preserved, no package selection or solver launch')
+}
+
+// Two fresh hosts exercise a combined save and a layout-only save. The
+// v5 case inherited from the previous two launches still has its original V0.
+async function readModel({ directory, body: initial }) {
+  const index = await readFile(join(directory, 'case.json'), 'utf8')
+  const { schemaVersion, caseId, documentId, working, v0 } = JSON.parse(index)
+  assert.equal(schemaVersion, 5)
+  assert.equal(working.generation, 1)
+  assert.equal(working.baseSnapshotId, v0.snapshotId)
+  assert.equal(await readFile(join(directory, 'v0.rfproj.json'), 'utf8'), initial)
+  assert.equal(v0.sha256, createHash('sha256').update(initial).digest('hex'))
+  const digest = working.sha256
+  assert.match(digest, /^[0-9a-f]{64}$/)
+  const body = await readFile(join(directory, 'work-' + digest + '.rfproj.json'), 'utf8')
+  assert.equal(createHash('sha256').update(body).digest('hex'), digest)
+  const project = JSON.parse(body)
+  assert.equal(project.schemaVersion, 4)
+  assert.equal(project.document.metadata.documentId, documentId)
+  const { units, streams, components, thermo } = project.document.flowsheet
+  assert.deepEqual(Object.values(units).map(u => u.kind).sort(), ['feed', 'feed', 'flash_drum', 'heater', 'valve'])
+  assert.deepEqual([streams, components, thermo], [{}, {}, undefined])
+  const layout = JSON.parse(await readFile(join(directory, 'layout-1-' + digest + '.json'), 'utf8'))
+  assert.equal(layout.kind, 'radishflow.local-case-layout')
+  assert.equal(layout.schemaVersion, 1)
+  assert.equal(layout.generation, 1)
+  assert.equal(layout.projectSha256, digest)
+  assert.equal(layout.caseId, caseId)
+  assert.equal(layout.documentId, documentId)
+  assert.deepEqual(Object.keys(layout.positions).sort(), Object.keys(units).sort())
+  assert.ok(layout.viewport.zoom > 1)
+  return { index, body, digest, units, layout }
+}
+
+function closeEnough(a, b) {
+  assert.ok(Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 1e-6, a + ' != ' + b)
+}
+
+function checkDrawing({ items, viewport }, { units, layout }) {
+  assert.deepEqual(items.map(item => item.id).sort(), Object.keys(units).sort())
+  assert.equal(new Set(items.map(item => item.x + ',' + item.y)).size, items.length)
+  for (const item of items) {
+    const unit = units[item.id]
+    assert.equal(item.kind, unit.kind)
+    assert.ok(unit.ports.length && unit.ports.every(p => p.kind === 'material' && p.stream_id == null))
+    assert.deepEqual(item.ports, unit.ports.map(p => p.name + '/' + p.direction).sort())
+    closeEnough(item.x, layout.positions[item.id].x)
+    closeEnough(item.y, layout.positions[item.id].y)
+  }
+  for (const key of ['zoom', 'x', 'y']) closeEnough(viewport[key], layout.viewport[key])
+}
+
+let first
+for (const stage of ['layout', 'restore']) {
+  const { rows, steps, drawings } = await run(stage)
+  assert.deepEqual(steps, ['close', 'drained'])
+  assert.equal(drawings.length, 1)
+  assert.ok(rows.every(r => ['opening', 'idle', 'saving', 'closed'].includes(r.phase) &&
+    !r.run && !r.canResume && !r.result && !r.bound && !r.canSelectPackage && r.outcome !== 'rejected'))
+  const model = await readModel(saved.get(5))
+  const writes = rows.filter(r => r.phase === 'saving')
+  assert.equal(writes.length, 1)
+  assert.equal(writes[0].dirty, stage === 'layout')
+  assert.equal(writes[0].layoutDirty, true)
+  assert.ok(rows.some(r => r.phase === 'idle' && !r.dirty && !r.layoutDirty && r.sha256 === model.digest))
+  if (stage === 'layout') {
+    checkDrawing(drawings[0], model)
+    first = model
+    console.log('layout placement cancelled, five units and ports checked after undo, drag and zoom saved')
+  } else {
+    checkDrawing(drawings[0], first)
+    assert.equal(model.index, first.index)
+    assert.equal(model.body, first.body)
+    assert.ok(rows.every(r => !r.dirty))
+    const expected = structuredClone(first.layout)
+    const id = Object.keys(first.units).find(id => first.units[id].kind === 'heater')
+    const moved = model.layout.positions[id]
+    closeEnough(moved.x, expected.positions[id].x + 36 / expected.viewport.zoom)
+    closeEnough(moved.y, expected.positions[id].y + 48 / expected.viewport.zoom)
+    expected.positions[id] = moved
+    assert.deepEqual(model.layout, expected)
+    console.log('restore camera and positions matched, layout-only save preserved case and project bytes')
+  }
 }

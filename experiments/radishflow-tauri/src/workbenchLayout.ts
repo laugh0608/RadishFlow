@@ -14,6 +14,21 @@ export function initialNavigation(frame: Frame, width: number, height: number): 
   return { ...nav, target: { kind: 'device', device: sample.heater.id } }
 }
 
+// Creation is the only operation that can add a unit in an authoring session.
+// Resolve its real ID from the confirmed graph, never a tag or array index.
+export function placedUnit(previous: Frame, current: Frame) {
+  const a = previous.snapshot
+  const b = current.snapshot
+  if (previous.sessionId !== current.sessionId || previous.viewId !== current.viewId ||
+      !a.library?.active?.authoring || !b.library?.active?.authoring || a.library.active.caseId !== b.library.active.caseId ||
+      !a.controls.layout?.placeId || !b.controls.layout || a.controls.layout.placeId === b.controls.layout.placeId ||
+      !a.graph || !b.graph || a.graph.documentId !== b.graph.documentId || a.graph.revision === b.graph.revision ||
+      a.graph.units.length + 1 !== b.graph.units.length) return
+  const seen = new Set(a.graph.units.map(u => u.id))
+  const added = b.graph.units.filter(u => !seen.has(u.id))
+  if (added.length === 1) return added[0].id
+}
+
 // Only project actions the current snapshot already offers. An accepted result
 // remains inspectable during a pause, without implicitly scheduling another run.
 export function primaryAction(snapshot: Snapshot) {

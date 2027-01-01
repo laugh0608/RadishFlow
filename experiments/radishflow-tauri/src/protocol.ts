@@ -13,7 +13,23 @@ export type CloseChoice = 'save' | 'discard' | 'return'
 
 export type ContinueChoice = 'keep' | 'discard' | 'continue'
 
+export type ModelKind = 'feed' | 'heater' | 'valve' | 'flash_drum'
+export type CanvasPoint = { x: number, y: number }
+export type CanvasLayout = {
+  editId: string | null
+  placeId: string | null
+  positions: (CanvasPoint & { unitId: string })[]
+  viewport: (CanvasPoint & { zoom: number }) | null
+  dirty: boolean
+  warning: string | null
+}
+export type CanvasAction =
+  | { command: 'place_unit', payload: CanvasPoint & { placeId: string, kind: ModelKind } }
+  | { command: 'move_unit', payload: CanvasPoint & { editId: string, unitId: string } }
+  | { command: 'set_viewport', payload: { editId: string, viewport: CanvasLayout['viewport'] } }
+
 export type Action =
+  | CanvasAction
   | { command: 'attach_workbench' }
   | { command: 'get_snapshot' }
   | { command: 'open_sample_copy' }
@@ -173,6 +189,7 @@ export type Phase =
 export type RunMode = 'review' | 'auto' | 'paused'
 
 export type Controls = {
+  layout: CanvasLayout | null
   mode: RunMode
   phase: Phase
   runId: string | null
@@ -442,6 +459,29 @@ function validFeed(draft: DraftView, graph: GraphView | null) {
     typeof feed.canRevertPaste === 'boolean' && validPaste(feed)
 }
 
+export function validPoint(p: CanvasPoint) {
+  return !!p && [p.x, p.y].every(n => Number.isFinite(n) && Math.abs(n) <= 1_000_000)
+}
+
+export function validViewport(view: CanvasLayout['viewport']) {
+  return view === null || (validPoint(view) && Number.isFinite(view.zoom) && view.zoom >= 0.0001 && view.zoom <= 3)
+}
+
+// Layout and topology can arrive in either order in a delta. Validate the
+// complete pair before React sees a single new coordinate or edit token.
+function validLayout({ controls, graph, library, close }: Snapshot) {
+  const l = controls.layout
+  if (!library?.active?.authoring) return l == null
+  if (!l || !graph || !Array.isArray(graph.units) || !graph.units.every(u => text(u?.id)) ||
+      !Array.isArray(l.positions) ||
+      typeof l.dirty !== 'boolean' || !(l.warning === null || text(l.warning)) || !validViewport(l.viewport)) return false
+  if (l.editId !== null && (!text(l.editId) || !controls.canEdit || close || controls.phase !== 'idle')) return false
+  if (l.placeId !== null && (!text(l.placeId) || !l.editId || controls.pendingDrafts !== 0)) return false
+  const units = new Set(graph.units.map(u => u.id))
+  return units.size === graph.units.length && l.positions.every(p =>
+    validPoint(p) && text(p.unitId) && units.delete(p.unitId)) && units.size === 0
+}
+
 function validDrafts(snapshot: Snapshot) {
   const { drafts, graph } = snapshot
   if (!drafts.length) return true
@@ -532,6 +572,7 @@ function assertSections(snapshot: Snapshot) {
       snapshot.controls.canSelectPackage !== false || snapshot.controls.canResume !== false)) {
     throw new Error('建模案例能力不匹配，请重新获取快照。')
   }
+  if (!validLayout(snapshot)) throw new Error('画布布局与当前工程不匹配，请重新获取快照。')
   if ((library?.active && !validOrigin(library.active)) || library?.entries?.some(entry => !validOrigin(entry))) {
     throw new Error('外部案例来源记录异常，请重新获取快照。')
   }

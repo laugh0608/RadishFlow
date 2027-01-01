@@ -95,7 +95,16 @@ fn interrupt(create: bool, phases: &[&str]) {
                     .canonicalize()
                     .unwrap();
                 let after = files(&dir);
-                assert_eq!(after.len(), 3);
+                let manifest = json(&dir.join("case.json"));
+                let digest = manifest["working"]["sha256"].as_str().unwrap();
+                let layout = json(&dir.join(format!("layout-{expected}-{digest}.json")));
+                assert_eq!(layout["projectSha256"], digest);
+                assert_eq!(layout["generation"], expected);
+                assert_eq!(layout["positions"].as_object().unwrap().len(), expected);
+                for unit in &cold.view.graph.as_ref().unwrap().units {
+                    assert!(layout["positions"][&unit.id].is_object());
+                }
+                assert_eq!(after.len(), 4);
                 assert_eq!(
                     after[&dir.join("v0.rfproj.json")],
                     before[&dir.join("v0.rfproj.json")]
@@ -118,5 +127,8 @@ fn blank_creation_interruptions() {
 
 #[test]
 fn incomplete_model_interruptions() {
-    interrupt(false, MANIFEST);
+    interrupt(
+        false,
+        &[MANIFEST, &["layout_partial", "layout_ready"]].concat(),
+    );
 }

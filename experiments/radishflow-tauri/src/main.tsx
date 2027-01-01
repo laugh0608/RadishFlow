@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { connect, current, observeCommit, send, subscribe } from './connection'
+import { connect, current, observeCommit, requestSave, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
 import { feedSource, pressureFeed } from './materialPorts'
 import { sampleDrawing, unitLabel, type ObjectRef } from './diagramObjects'
 import type { CloseChoice, Frame, Snapshot } from './protocol'
-import { phases } from './workbenchStatus'
-import { initialNavigation, primaryAction, type Menu, type Tray } from './workbenchLayout'
+import { phases, unsaved } from './workbenchStatus'
+import { initialNavigation, placedUnit, primaryAction, type Menu, type Tray } from './workbenchLayout'
 import { WorkbenchBars } from './WorkbenchBars'
 import type { Selection } from './componentSelection'
 import { TrayPanel } from './TrayPanel'
@@ -22,8 +22,9 @@ import { restorePanelFocus } from './workbenchKeys'
 import { CaseLibrary, RecoveryNotice } from './CaseLibrary'
 import { Modal } from './Modal'
 
-function Departure({ snapshot }: { snapshot: Snapshot }) {
+function Departure({ snapshot, queuedView }: { snapshot: Snapshot, queuedView?: boolean }) {
   const close = snapshot.close!
+  const changes = unsaved(snapshot.controls, queuedView)
   function choose(choice: CloseChoice) {
     send({ command: 'resolve_close', payload: { closeId: close.closeId, choice } })
   }
@@ -31,16 +32,17 @@ function Departure({ snapshot }: { snapshot: Snapshot }) {
     <h2 id="close-title">{close.returnToLibrary
       ? close.waiting ? '正在关闭案例' : '关闭案例并返回案例库？'
       : close.waiting ? '正在结束工作台会话' : '关闭工作台？'}</h2>
-    <p>{close.waiting ? '等待任务结束和写入完成。' : snapshot.controls.dirty
-      ? '工程有未保存的修改。' : '当前没有未保存的工程修改。'}
+    <p>{close.waiting ? '等待任务结束和写入完成。' : changes
+      ? changes + '。' : '当前没有未保存的修改。'}
+      {queuedView && '视口调整尚未完成。请先返回再保存，或放弃并关闭。'}
       {snapshot.controls.pendingDrafts > 0 && '尚有未应用的草稿，请返回处理或放弃。'}
     </p>
     <div className="row">
       <button id="return" onClick={() => choose('return')}>返回</button>
       <button id="discard" disabled={close.waiting} onClick={() => choose('discard')}>
-        {snapshot.controls.dirty || snapshot.controls.pendingDrafts ? '放弃并关闭' : '关闭'}
+        {changes || snapshot.controls.pendingDrafts ? '放弃并关闭' : '关闭'}
       </button>
-      {snapshot.controls.dirty && <button className="primary" disabled={!close.canSave}
+      {changes && <button className="primary" disabled={!close.canSave || queuedView}
         onClick={() => choose('save')}>保存并关闭</button>}
     </div>
   </Modal>
@@ -78,6 +80,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const trayOwner = useRef('')
   const commandOwner = useRef<EventTarget | null>(null)
   const focusOwner = useRef<Element | null>(null)
+  const [addRequest, setAddRequest] = useState(0)
   const [pan, setPan] = useState(false)
   const [plain, setPlain] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -87,6 +90,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     setMenu(undefined)
     setTray(undefined)
     setFilter('')
+    setAddRequest(0)
     setPan(false)
     setFocused(false)
   } else if (nav !== previous) setNav(nav)
@@ -104,7 +108,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const streamId = target?.kind === 'stream' ? target.id : found?.kind === 'stream' ? found.id : null
   const unit = graph?.units.find(u => u.id === unitId)
   const editable = s.drafts.some(d => d.unitId === unitId && d.canEdit)
-  const canPan = !!graph && !!sampleDrawing(graph)
+  const canPan = !!graph && (!!c.layout || !!sampleDrawing(graph))
   const notice = found?.kind === 'stream' && !reading(s, found.id)
     ? '已定位流股，暂无当前结果可供查看。' : nav.notice
   const valveCheck = pressureFeed(s)
@@ -132,6 +136,22 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       if (tray !== 'tree' || menu === 'commands' || innerWidth < 1120) setTray(undefined)
     } else if (next.mode || next.target) setTray(undefined)
     setNav(next)
+  }
+  const preceding = useRef(frame)
+  useLayoutEffect(() => {
+    const id = placedUnit(preceding.current, frame)
+    preceding.current = frame
+    if (id && !s.close) go({ type: 'pick', object: { kind: 'unit', id }, hidden: true })
+  }, [frame])
+
+  function startAdding() {
+    if (!c.layout?.placeId || pending || s.close) return
+    document.getElementById('add-unit')?.focus({ preventScroll: true })
+    setMenu(undefined)
+    setTray(undefined)
+    setPan(false)
+    if (table || card) select(null)
+    setAddRequest(n => n + 1)
   }
   const select = (device: string | null) => go({ type: 'device', device })
   const locate = (object: ObjectRef) => go({ type: 'find', object, scope: nav.scope })
@@ -258,10 +278,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       const key = e.key.toLowerCase()
       if (graph && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && key === 's') {
         e.preventDefault()
-        if (!pending && c.saveId && c.dirty) {
+        if (c.layout || (!pending && c.saveId && c.dirty)) {
           if (menu === 'project') document.getElementById('project')?.focus()
           setMenu(undefined)
-          send({ command: 'save_copy', payload: { saveId: c.saveId } })
+          requestSave()
         }
         return
       }
@@ -333,9 +353,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     onFocusCapture={e => { if (e.target.id === 'command') commandOwner.current = e.relatedTarget }}
     data-view={frame.viewId} data-session={frame.sessionId} data-phase={c.phase} data-result={result?.resultId}
     data-authoring={!!s.library?.active?.authoring} data-reviewing={c.reviewingSaved}
-    data-dirty={String(c.dirty)} aria-busy={!!pending}>
+    data-dirty={String(c.dirty)} data-layout-dirty={String(!!c.layout?.dirty)}
+    aria-busy={!!pending || (!!status.queuedView && !s.close)}>
     <main>
       {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}
+        addRequest={addRequest} pending={!!pending}
         panMode={canPan && pan} onFocusMode={enterFocus} focusRequest={focus}
         activeStream={streamId}
         quick={quick} clear={() => { if (!table && !focused && target) select(null) }}
@@ -348,12 +370,13 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
         </div>}
     </main>
     <WorkbenchBars key={nav.scope} frame={frame} pending={!!pending} menu={menu} toggle={toggle}
+      addUnit={startAdding} queuedView={!!status.queuedView}
       locate={locate} filterTree={query => open('tree', true, query)}
       tray={tray} open={open} pan={canPan && pan} canPan={canPan} setPan={setPan} plain={plain} setPlain={setPlain}
       primary={primary} table={!!table} showTable={showTable}
       toggleTable={() => table ? go({ type: 'table' }) : showTable()} />
     {focused && <button className="restore float" onClick={() => setFocused(false)}><Icon name="exit" />退出专注</button>}
-    {(message || notice || recovery) && <div className="notifications" data-obstacle="top"
+    {(message || notice || recovery || c.layout?.warning) && <div className="notifications" data-obstacle="top"
       tabIndex={recovery ? 0 : undefined}>
       {message && <div role="alert">{message}
         {!error && targets.length > 0 && <span> · {targets.join(' / ')}</span>}
@@ -363,6 +386,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
             {s.drafts.some(d => d.unitId === problemUnit.id && d.feed) ? '定位进料规格' : '定位进料温度'}
           </button>}
       </div>}
+      {c.layout?.warning && <div role="status">{c.layout.warning}</div>}
       {recovery && <RecoveryNotice message={recovery} />}
       {notice && <div className="nav-notice" role="status">{notice}</div>}
     </div>}
@@ -377,7 +401,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
           status={status} locate={locate} activate={activate} />}
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
-    {s.close && <Departure snapshot={s} />}
+    {s.close && <Departure snapshot={s} queuedView={status.queuedView} />}
   </div>
 }
 

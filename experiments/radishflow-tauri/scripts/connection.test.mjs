@@ -191,7 +191,8 @@ test('blank creation and reviewed reopen have no implicit simulation, export, fo
     s.graph = { documentId: 'm', revision: 0, units: [], streams: [], components: [] }
     Object.assign(s.library, { active: entry, history: null })
     Object.assign(s.controls, { reviewingSaved, mode: 'paused', canResume: false, canSelectPackage: false,
-      dirty: false, saveId: null, canOpenSaved: false })
+      dirty: false, saveId: null, canOpenSaved: false, canEdit: true, pendingDrafts: 0,
+      layout: { editId: 'edit', placeId: 'place', positions: [], viewport: null, dirty: false, warning: null } })
     replies.onmessage(reply)
     assert.equal(connection.current().frame.snapshot, s)
     return s
@@ -1135,4 +1136,191 @@ test('a disconnected view never advances the queue or supplies input to its repl
   assert.equal(c.current().frame, null)
   assert.equal(next.calls.length, 1)
   assert.equal(next.connection.current().typing, undefined)
+})
+
+async function canvasPage(t, name) {
+  const { connection, calls } = await page(t, name)
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  let sequence = 0
+  function receipt(patch = {}, overrides = {}, snapshot = {}) {
+    const reply = librarySnapshot(++sequence, String(calls.length), false)
+    const s = reply.data.value
+    s.graph = { documentId: 'a', revision: 1, units: [{ id: 'u1', kind: 'heater', ports: [] }], streams: [], components: [] }
+    s.library.active = { caseId: 'case-a', authoring: true }
+    const layout = {
+      editId: 'e' + sequence, placeId: 'p' + sequence, viewport: null, dirty: false, warning: null,
+      positions: [{ unitId: 'u1', x: 5, y: 8 }], ...patch,
+    }
+    Object.assign(s.controls, { canEdit: true, canResume: false, canSelectPackage: false, pendingDrafts: 0,
+      dirty: false, saveId: layout.dirty ? 'save-' + sequence : null, layout })
+    Object.assign(s, snapshot)
+    replies.onmessage({ ...reply, ...overrides })
+    assert.equal(connection.current().frame?.snapshot, s)
+  }
+  receipt()
+  return { connection, calls, receipt }
+}
+
+const viewport = (x, editId = 'e1') => ({ command: 'set_viewport', payload: { editId, viewport: { x, y: 0, zoom: 1 } } })
+const moveUnit = { command: 'move_unit', payload: { editId: 'e1', unitId: 'u1', x: 1, y: 2 } }
+
+test('canvas grants cover a specific edit, a real unit and finite world coordinates', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-grants')
+  const place = { command: 'place_unit', payload: { kind: 'flash_drum', placeId: 'p1', x: 5, y: 8 } }
+  for (const [action, patch] of [
+    [place, { placeId: 'old' }], [place, { kind: 'pump' }], [place, { y: NaN }],
+    [moveUnit, { editId: 'old' }], [moveUnit, { x: 1_000_001 }], [moveUnit, { unitId: 'u2' }],
+    [viewport(3), { viewport: { x: 0, y: 0, zoom: 5 } }],
+  ]) assert.equal(connection.send({ ...action, payload: { ...action.payload, ...patch } }), false)
+  assert.equal(calls.length, 1)
+  assert.equal(connection.send(place), true)
+  assert.equal(connection.send(place), false)
+  assert.deepEqual(calls[1].request.action, place)
+  receipt({ dirty: true })
+  assert.equal(connection.send(place), false)
+  assert.equal(connection.send(moveUnit), false)
+  assert.equal(connection.send(viewport(3)), false)
+  assert.equal(connection.send({ command: 'save_copy', payload: { saveId: 'old' } }), false)
+  connection.requestSave()
+  assert.deepEqual(calls[2].request.action, { command: 'save_copy', payload: { saveId: 'save-2' } })
+  receipt()
+})
+
+test('wheel bursts coalesce across a pending drag, then save with the acknowledged tokens', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-save')
+  assert.equal(connection.send(moveUnit), true)
+  assert.equal(connection.send(viewport(10)), true)
+  assert.equal(connection.send(viewport(20)), true)
+  assert.equal(connection.current().queuedView, true)
+  connection.requestSave()
+  assert.equal(connection.send(viewport(30)), false)
+  assert.equal(calls.length, 2)
+  receipt({ dirty: true })
+  assert.deepEqual(calls[2].request.action, viewport(20, 'e2'))
+  receipt({ dirty: true, viewport: viewport(20).payload.viewport })
+  assert.deepEqual(calls[3].request.action, { command: 'save_copy', payload: { saveId: 'save-3' } })
+  receipt()
+  assert.equal(connection.current().queuedView, false)
+  assert.equal(connection.current().pending, false)
+})
+
+test('the last unsent viewport is acknowledged before returning to the library', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-close')
+  connection.send(viewport(1))
+  connection.send(viewport(2))
+  assert.equal(calls.length, 1)
+  assert.equal(connection.send({ command: 'close_case' }), true)
+  assert.deepEqual(calls[1].request.action, viewport(2))
+  receipt({ dirty: true })
+  assert.deepEqual(calls[2].request.action, { command: 'close_case' })
+  receipt()
+})
+
+test('rejected or replaced canvas reviews cannot save or close a newer case', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-stale')
+  connection.send(viewport(1))
+  connection.requestSave()
+  receipt({ dirty: true }, { outcome: 'rejected', diagnostic: { code: 'stale', message: '请重试' } })
+  assert.equal(connection.current().queuedView, false)
+  assert.match(connection.current().error, /请重试/)
+  assert.equal(calls.length, 2)
+  connection.send(viewport(2, 'e2'))
+  connection.send({ command: 'close_case' })
+  receipt({ dirty: true }, { sessionId: 'replacement' })
+  assert.equal(connection.current().queuedView, false)
+  assert.equal(calls.length, 3)
+})
+
+test('a quiet wheel burst sends only the last camera and drops a superseded edit grant', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-wheel')
+  const timers = new Map()
+  window.setTimeout = (callback, delay) => {
+    timers.set(callback, delay)
+    return callback
+  }
+  window.clearTimeout = timer => timers.delete(timer)
+  for (let x = 1; x <= 20; x++) assert.equal(connection.send(viewport(x)), true)
+  assert.equal(calls.length, 1)
+  assert.equal(timers.size, 1)
+  const [timeout, duration] = [...timers][0]
+  assert.ok(duration > 0)
+  timers.delete(timeout)
+  timeout()
+  assert.deepEqual(calls[1].request.action, viewport(20))
+  receipt({ dirty: true })
+  assert.equal(connection.retainsPreview('p1'), true)
+  assert.equal(connection.retainsPreview('other-grant'), false)
+  assert.equal(connection.current().queuedView, false)
+  assert.equal(timers.size, 0)
+  connection.send(viewport(30, 'e2'))
+  receipt({ dirty: true }, { requestId: null })
+  assert.equal(connection.retainsPreview('p1'), false)
+  assert.equal(connection.retainsPreview('p2'), false)
+  assert.equal(connection.current().queuedView, false)
+  assert.equal(timers.size, 0)
+  assert.equal(calls.length, 2)
+})
+
+test('native close during a wheel burst requires returning to the same review or explicit discard', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-quit')
+  const choice = choice => ({ command: 'resolve_close', payload: { closeId: 'c', choice } })
+  function close() {
+    receipt({ editId: null, placeId: null }, { requestId: null }, {
+      close: { closeId: 'c', canSave: true, waiting: false },
+    })
+  }
+  connection.send(viewport(45))
+  close()
+  assert.equal(connection.current().queuedView, true)
+  assert.equal(connection.send(choice('save')), false)
+  assert.equal(connection.send(choice('return')), true)
+  assert.deepEqual(calls[1].request.action, choice('return'))
+  receipt({}, { outcome: 'cancelled' })
+  assert.deepEqual(calls[2].request.action, viewport(45, 'e3'))
+  receipt({ dirty: true })
+  assert.equal(connection.current().queuedView, false)
+  connection.send(viewport(55, 'e4'))
+  close()
+  assert.equal(connection.send(choice('discard')), true)
+  assert.deepEqual(calls[3].request.action, choice('discard'))
+  receipt({}, { sessionId: 'replacement' })
+  assert.equal(calls.length, 4)
+  assert.equal(connection.current().queuedView, false)
+})
+
+test('a save during pointer capture waits for the released unit and preceding wheel change', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-capture')
+  connection.send(viewport(15))
+  const release = connection.beginCanvasDrag()
+  connection.requestSave()
+  assert.equal(calls.length, 1)
+  release()
+  connection.send(moveUnit)
+  await Promise.resolve()
+  assert.deepEqual(calls[1].request.action, moveUnit)
+  receipt({ dirty: true })
+  assert.deepEqual(calls[2].request.action, viewport(15, 'e2'))
+  receipt({ dirty: true })
+  assert.deepEqual(calls[3].request.action, { command: 'save_copy', payload: { saveId: 'save-3' } })
+  receipt()
+})
+
+test('a cancelled drag has no effect and a captured pan saves its final position', async t => {
+  const { connection, calls, receipt } = await canvasPage(t, 'canvas-cancel')
+  const cancel = connection.beginCanvasDrag()
+  connection.requestSave()
+  cancel()
+  await Promise.resolve()
+  assert.equal(calls.length, 1)
+  const release = connection.beginCanvasDrag()
+  connection.requestSave()
+  assert.equal(connection.send(viewport(25)), true)
+  release()
+  await Promise.resolve()
+  assert.deepEqual(calls[1].request.action, viewport(25))
+  receipt({ dirty: true })
+  assert.deepEqual(calls[2].request.action, { command: 'save_copy', payload: { saveId: 'save-2' } })
+  receipt()
 })

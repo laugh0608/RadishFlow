@@ -35,7 +35,7 @@ fn named(name: &str, prefix: &str) -> bool {
     name.strip_prefix(prefix).is_some_and(record::valid_id)
 }
 
-fn candidates(dir: &Path, pending: bool) -> Result<Vec<PathBuf>, Diagnostic> {
+fn candidates(dir: &Path, pending: bool, authoring: bool) -> Result<Vec<PathBuf>, Diagnostic> {
     let mut paths = vec![];
     for item in fs::read_dir(dir).map_err(|_| failure())? {
         let item = item.map_err(|_| failure())?;
@@ -46,6 +46,7 @@ fn candidates(dir: &Path, pending: bool) -> Result<Vec<PathBuf>, Diagnostic> {
         } else {
             named(name, ".body-")
                 || named(name, ".next-")
+                || (authoring && (named(name, ".layout-") || layout::candidate(name)))
                 || name
                     .strip_prefix("work-")
                     .and_then(|s| s.strip_suffix(".rfproj.json"))
@@ -54,6 +55,10 @@ fn candidates(dir: &Path, pending: bool) -> Result<Vec<PathBuf>, Diagnostic> {
         if matches {
             paths.push(item.path());
         }
+    }
+    // Verify orphaned layouts before isolating the bodies that prove ownership.
+    if authoring {
+        paths.sort();
     }
     Ok(paths)
 }
@@ -82,15 +87,19 @@ impl<'a> Scan<'a> {
     }
 
     fn inspect(&mut self, dir: &Path, read: Option<&Reviewed>) {
-        let Ok(paths) = candidates(dir, read.is_none()) else {
+        let authoring = read.is_some_and(|r| r.entry.authoring);
+        let Ok(paths) = candidates(dir, read.is_none(), authoring) else {
             self.issues += 1;
             return;
         };
         let mut destination = None;
-        let retained: std::collections::HashSet<_> = read
+        let mut retained: std::collections::HashSet<_> = read
             .into_iter()
             .flat_map(|r| r.record.referenced_bodies(dir))
             .collect();
+        if let Some(read) = read.filter(|r| r.entry.authoring) {
+            retained.insert(layout::path(dir, &read.record));
+        }
         for path in paths {
             if retained.contains(&path) {
                 continue;
@@ -118,6 +127,9 @@ impl<'a> Scan<'a> {
         if let Some(read) = read {
             if identity(dir, true) != Some(read.directory) || !ordinary_file(path) {
                 return Err(invalid());
+            }
+            if name.starts_with("layout-") {
+                layout::orphan(dir, path, &read.record)?;
             }
             if name.starts_with("work-") {
                 let bytes = checked_read(path)?;
