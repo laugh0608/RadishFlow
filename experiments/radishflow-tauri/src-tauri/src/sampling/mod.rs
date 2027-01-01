@@ -124,6 +124,7 @@ fn action(command: &Command) -> &'static str {
         Command::AttachWorkbench => "attach_workbench",
         Command::ListCases => "list_cases",
         Command::CreateCase { .. } => "create_case",
+        Command::CreateBlankCase { .. } => "create_blank_case",
         Command::OpenCase { .. } => "open_case",
         Command::PreviewFork { .. } => "preview_fork",
         Command::ForkCase { .. } => "fork_case",

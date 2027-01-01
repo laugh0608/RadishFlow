@@ -1,5 +1,6 @@
 //! Private local library. Only case IDs issued by a completed list operation
 //! can be opened. The project reader and the solver never parse this envelope.
+pub(in crate::pr76_workbench) mod authoring;
 mod compatibility;
 pub(in crate::pr76_workbench) mod export;
 mod fork;
@@ -67,13 +68,13 @@ pub(in crate::pr76_workbench) struct Library {
     pub(in crate::pr76_workbench) software: String,
 }
 
-// Each opened project gets a private copy of the built-in resources. A
-// confirmed package can keep using its paths across working-copy saves.
+// Template sessions keep their own package files across saves. An authoring
+// session stages only its project, without package files or package authority.
 #[derive(Clone)]
 pub(in crate::pr76_workbench) struct Managed {
     pub(in crate::pr76_workbench) warning: Option<&'static str>,
     pub(in crate::pr76_workbench) entry: CaseEntry,
-    pub(in crate::pr76_workbench) history: HistoryView,
+    pub(in crate::pr76_workbench) history: Option<HistoryView>,
     library: Library,
     _lease: PropertyPackageCacheRoot,
     directory: FileId,
@@ -82,7 +83,7 @@ pub(in crate::pr76_workbench) struct Managed {
 pub(in crate::pr76_workbench) struct Prepared {
     pub(in crate::pr76_workbench) managed: Managed,
     pub(in crate::pr76_workbench) app: Box<AppState>,
-    pub(in crate::pr76_workbench) copy: SampleCopy,
+    pub(in crate::pr76_workbench) copy: ProjectFiles,
     pending: Option<Creation>,
 }
 
@@ -93,6 +94,7 @@ struct Creation {
 
 enum CreationSource {
     Template,
+    Blank,
     Fork(fork::Source),
     Import(Box<import::Source>),
 }
@@ -128,6 +130,30 @@ fn stage(bytes: &[u8]) -> Result<(PropertyPackageCacheRoot, SampleCopy, AppState
         payload: path.join(PAYLOAD),
     })?;
     Ok((lease, copy, app))
+}
+
+fn stage_authoring(
+    bytes: &[u8],
+    document_id: &str,
+) -> Result<(PropertyPackageCacheRoot, ProjectFiles, AppState), Diagnostic> {
+    let lease = PropertyPackageCacheRoot::temporary("pr76-model").map_err(|_| failure())?;
+    let path = lease.path().join(PROJECT);
+    fs::File::create_new(&path)
+        .and_then(|mut f| std::io::Write::write_all(&mut f, bytes))
+        .map_err(|_| failure())?;
+    let (opened, digest) = open_studio_project_for_editing(&path)
+        .map_err(|error| file_error(&error, "无法读取本机建模工程。"))?;
+    let StudioProjectOpen::Editable(app) = opened else {
+        return Err(invalid());
+    };
+    if digest != Some(sha256_hex(bytes)) || !authoring::supports(&app, document_id) {
+        return Err(invalid());
+    }
+    let copy = ProjectFiles::Authoring {
+        document_id: document_id.to_owned(),
+        session: app.workspace.flow_run_qualification(),
+    };
+    Ok((lease, copy, *app))
 }
 
 impl Library {
@@ -167,7 +193,7 @@ impl Library {
                 detail: "案例目录、清单或工作副本只读。请核对写入权限后刷新。".into(),
             });
         }
-        let history = if entry.preview_id.is_some() {
+        let history = if entry.preview_id.is_some() && !entry.authoring {
             let history = record.history(path, &bytes, &initial, &self.software)?;
             entry.compare(&history);
             Some(history)
@@ -187,13 +213,17 @@ impl Library {
         let mut entries = Vec::new();
         // Check actual embedded resources once per list. Opening stages and
         // checks the selected project's own files again before granting edits.
-        let bundled = stage(saved::INITIAL).is_ok();
+        let mut bundled = None;
         let mut scan = self.root.lock().map(|lock| recovery::Scan::new(self, lock));
         let ids = self.root.ids()?;
         for id in ids {
             let entry = match self.review(&self.root.case(&id), &id) {
                 Ok(mut read) => {
-                    read.entry.bundle_check(bundled);
+                    if !read.entry.authoring {
+                        read.entry.bundle_check(
+                            *bundled.get_or_insert_with(|| stage(saved::INITIAL).is_ok()),
+                        );
+                    }
                     if read.entry.preview_id.is_some()
                         && let Ok(scan) = &mut scan
                     {
@@ -223,6 +253,18 @@ impl Library {
         let lock = self.reserve_name(name)?;
         let record = Record::new(name, &self.software)?;
         self.stage_creation(record, lock, saved::INITIAL, CreationSource::Template)
+    }
+
+    pub(in crate::pr76_workbench) fn create_blank(
+        self,
+        name: &str,
+    ) -> Result<Prepared, Diagnostic> {
+        let name = name.trim();
+        let lock = self.reserve_name(name)?;
+        let document_id = record::new_id()?;
+        let body = authoring::blank(&document_id, name)?;
+        let record = Record::new_blank(name, &self.software, document_id, &body)?;
+        self.stage_creation(record, lock, &body, CreationSource::Blank)
     }
 
     fn reserve_name(&self, name: &str) -> Result<fs::File, Diagnostic> {
@@ -273,7 +315,14 @@ impl Library {
         if read.entry.preview_id.is_none() {
             return Err(invalid());
         }
-        let (lease, copy, mut app) = stage(&read.bytes)?;
+        let (lease, copy, mut app) = match (&read.record.document_id, &read.history) {
+            (Some(id), None) => stage_authoring(&read.bytes, id)?,
+            (None, Some(_)) => {
+                let (lease, copy, app) = stage(&read.bytes)?;
+                (lease, ProjectFiles::Sample(copy), app)
+            }
+            _ => return Err(invalid()),
+        };
         read.entry.bundle_check(true);
         app.workspace.document_path =
             Some(read.record.target(&self.root.case(&read.entry.case_id)));
@@ -284,7 +333,7 @@ impl Library {
             managed: Managed {
                 warning: None,
                 entry: read.entry,
-                history: read.history.ok_or_else(invalid)?,
+                history: read.history,
                 library: self,
                 _lease: lease,
                 directory: read.directory,
@@ -299,7 +348,7 @@ impl Prepared {
         if let Some(Creation { pending, source }) = self.pending.take() {
             self.managed.verify(&pending.path)?;
             let review = match source {
-                CreationSource::Template => false,
+                CreationSource::Template | CreationSource::Blank => false,
                 CreationSource::Fork(origin) => {
                     origin.verify(&self.managed.library)?;
                     true

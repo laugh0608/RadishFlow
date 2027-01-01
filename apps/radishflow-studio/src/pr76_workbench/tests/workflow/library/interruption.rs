@@ -3,6 +3,7 @@
 use super::*;
 use std::{collections::BTreeMap, env, process};
 
+mod authoring;
 mod import;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

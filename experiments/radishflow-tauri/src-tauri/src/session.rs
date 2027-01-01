@@ -70,11 +70,15 @@ pub struct Session {
 impl Session {
     pub fn smoke() -> Result<Self, Box<dyn std::error::Error>> {
         #[cfg(all(feature = "native-smoke", debug_assertions))]
-        if std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("feed") {
-            let lease = PropertyPackageCacheRoot::temporary("pr76-feed-window")?;
-            let mut session = Self::library(lease.path().to_owned())?;
-            session.root = lease;
-            return Ok(session);
+        match std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
+            Ok("blank" | "reopen") => return Ok(Self::library(crate::smoke::authoring_root()?)?),
+            Ok("feed") => {
+                let lease = PropertyPackageCacheRoot::temporary("pr76-feed-window")?;
+                let mut session = Self::library(lease.path().to_owned())?;
+                session.root = lease;
+                return Ok(session);
+            }
+            _ => {}
         }
         let root = crate::sample::prepare()?;
         Ok(Self {

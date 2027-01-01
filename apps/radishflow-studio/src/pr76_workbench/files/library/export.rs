@@ -224,7 +224,7 @@ impl Plan {
         let (bytes, report) = format::encode(
             &read.entry,
             &selection.version,
-            &read.record.requirements,
+            read.record.template_requirements()?,
             &body,
             &library.software,
             disclose,

@@ -323,6 +323,12 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
     for (command, label) in [
         (Command::ListCases, "list_cases"),
         (
+            Command::CreateBlankCase {
+                name: "私人案例".into(),
+            },
+            "create_blank_case",
+        ),
+        (
             Command::CreateCase {
                 name: "私人案例".into(),
             },

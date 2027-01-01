@@ -330,6 +330,10 @@ function DiagramOverview({
               {!unit && <small>{readingText({ id, tag, reading })}</small>}
             </button>
           })}
+        </div> : snapshot.library?.active?.authoring ? <div className="overview-empty">
+          <h2><Icon name="flow" />空白流程 <small>待补全</small></h2>
+          <p>当前没有设备或流股，后续可添加设备、连接物流。</p>
+          <p>通过工程菜单关闭案例，随时从本机案例库重新打开。</p>
         </div> : <p className="overview-empty">当前流程图还没有设备或流股</p>}
       </div>
     </div>

@@ -73,7 +73,10 @@ impl Workbench {
                         .find(|e| e.case_id == case_id)
                         .ok_or_else(stale)?
                 };
-                if entry.case_id != case_id || entry.preview_id.as_ref() != Some(&preview_id) {
+                if entry.authoring
+                    || entry.case_id != case_id
+                    || entry.preview_id.as_ref() != Some(&preview_id)
+                {
                     return Err(stale());
                 }
                 let name = entry.name.clone();

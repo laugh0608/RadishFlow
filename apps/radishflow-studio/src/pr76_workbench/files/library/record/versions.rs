@@ -139,6 +139,7 @@ impl Record {
         initial: &[u8],
         software: &str,
     ) -> Result<HistoryView, Diagnostic> {
+        let req = self.template_requirements()?;
         let initial_v1 = saved::check_project(initial).is_ok();
         // Imported V0 is the exact delivery, even after local edits. A local
         // fork instead inherits the selected managed snapshot's full feed.
@@ -191,8 +192,8 @@ impl Record {
             versions,
             current: saved.clone(),
             saved,
-            package_version: self.requirements.package_version.clone(),
-            payload_fingerprint: self.requirements.payload_fingerprint.clone(),
+            package_version: req.package_version.clone(),
+            payload_fingerprint: req.payload_fingerprint.clone(),
         })
     }
 
@@ -201,9 +202,12 @@ impl Record {
         bytes: &[u8],
         software: &str,
     ) -> Result<(), Diagnostic> {
+        if let Some(id) = &self.document_id {
+            return authoring::check(bytes, id, false);
+        }
         if compatibility::check(
             bytes,
-            &self.requirements,
+            self.template_requirements()?,
             None,
             None,
             software,

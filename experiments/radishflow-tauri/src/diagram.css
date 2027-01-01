@@ -111,12 +111,17 @@
 .overview-header .quick button { flex: none }
 .overview-empty {
   margin: auto;
+  overflow: auto;
   padding: 24px;
   color: var(--muted);
   background: #f6f9f9;
   border: 1px dashed #a7bfbe;
   border-radius: 12px;
 }
+.overview-empty h2 { margin-bottom: 12px; color: var(--ink) }
+.overview-empty h2 .ic { color: var(--green) }
+.overview-empty small { background: var(--mint); color: #105c51; padding: 2px 8px; border-radius: 5px }
+.overview-empty p + p { margin-top: 5px }
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr));

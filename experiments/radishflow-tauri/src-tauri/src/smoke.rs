@@ -1,6 +1,32 @@
 //! Debug-only comparison. Only step 07 defers collection, never the worker, UI or IPC.
 //! The regular host has no checkpoints or extra commands.
 use radishflow_studio::pr76_workbench::{Change, Controls, GraphView, Phase, Reply, Update};
+use std::{env, io, path::PathBuf};
+
+// Only the driver owns this temporary HOME. Keep the library between two
+// processes, never fall back to the ordinary profile or take a path from IPC.
+pub fn authoring_root() -> io::Result<PathBuf> {
+    let invalid = || io::Error::other("需要调试脚本创建的独立临时案例库。");
+    let home = PathBuf::from(env::var_os("HOME").ok_or_else(invalid)?);
+    let parent = env::temp_dir().canonicalize()?;
+    let suffix = home
+        .file_name()
+        .and_then(|part| part.to_str())
+        .and_then(|name| name.strip_prefix("radishflow-smoke-"))
+        .ok_or_else(invalid)?;
+    if home.parent() != Some(parent.as_path())
+        || suffix.len() != 6
+        || !suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+        || !home.symlink_metadata()?.is_dir()
+    {
+        return Err(invalid());
+    }
+    let root = home.join("m02");
+    if !root.symlink_metadata()?.is_dir() {
+        return Err(invalid());
+    }
+    Ok(root)
+}
 
 fn stage() -> Phase {
     if std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("verifying") {
@@ -11,6 +37,9 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("blank" | "reopen")) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
+        return include_str!("../../scripts/native-smoke-blank.js").replace("__CASE__", case);
+    }
     if std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("feed") {
         return include_str!("../../scripts/native-smoke-feed.js").to_owned();
     }
@@ -76,6 +105,7 @@ impl Cancellation {
                 "[native-run] {}",
                 serde_json::json!({
                     "phase": c.phase, "mode": c.mode, "run": c.run_id, "canResume": c.can_resume,
+                    "reviewingSaved": c.reviewing_saved, "canSelectPackage": c.can_select_package,
                     "watts": self.watts, "result": self.result, "bound": self.bound, "outcome": reply.outcome,
                     "kelvin": self.kelvin, "dirty": c.dirty, "sha256": c.saved_sha256,
                     "diagnostic": reply.diagnostic.as_ref().map(|d| &d.code),
@@ -91,7 +121,7 @@ impl Cancellation {
         if self.closing
             || matches!(
                 std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
-                Ok("workflow" | "failure" | "feed")
+                Ok("workflow" | "failure" | "feed" | "blank" | "reopen")
             )
         {
             return false;

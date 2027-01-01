@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: macOS 工作台 03 已接入四组分模板、V0、工作副本和基础预检。支持版本分支、本机复刻和写入中断恢复。可导出、独立预检和导入单个冻结版本。完整案例与升级另审。
+statusNote: 工作台 03 已支持四组分模板与本机空白案例。建模清单 v5 可保存半图、暂停重开。版本分支、复刻、单版交付仍限原有范围。
 ---
 
 # 本机案例库 · 复刻、版本分支与跨版本打开
@@ -27,9 +27,11 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 
 ## 用户能看到什么
 
+本机建模案例只使用下表的新建、打开、保存与关闭。选包、运行、版本和交付操作沿用四组分示例的能力边界。
+
 | 位置与操作 | 执行结果 | 容易误解的地方 |
 | --- | --- | --- |
-| 首页 · 新建案例 | 输入名称，按[四组分闪蒸模板](../../experiments/radishflow-tauri/src/NewCase.tsx)创建本机 V0 并打开工作副本 | 取消或发布前失败不产生空条目。空白案例见[建模 M02](../architecture/studio-workbench-03-modeling.md#实施顺序)，本批未开放 |
+| 首页 · 新建案例 | 输入名称，选择[四组分示例或空白 PR76](../../experiments/radishflow-tauri/src/NewCase.tsx)，创建本机 V0 并打开工作副本 | 默认选中示例。取消或发布前失败不产生空条目。空白案例见[清单 v5](#本机建模清单-v5) |
 | 首页 · 打开案例，工程菜单 · 关闭案例 | 打开上次成功保存的工作副本，标出工作基线。关闭案例回首页，保留案例和应用进程 | 重开先查阅，重新确认包后手动恢复计算。关闭窗口另走退出确认 |
 | 首页 · 复刻为新案例… | 从本机案例选择快照，核对输入与依赖，确认新案名称后在本机库创建独立 V0 | C 默认建议 C_Copy，重名顺延。保留直接来源，无须先导出 |
 | 工程菜单 · 保存案例（⌘S） | 更新工作副本的正式输入。顶栏分别显示当前保存状态和上次保存与基线的关系 | 草稿不写入。保存推进工作代次，冻结版本不变 |
@@ -124,6 +126,21 @@ V2 的上一个编号是 V1，父版本是 V0。C_Copy 的 V0 只记复刻来源
 | 后续 | [完整案例](#完整案例导出规划)和[逐项批准的迁移](#先检查再开放操作)分别评审 | 前者验证全树、基线和保存件。后者验证转换差异、取消与升级后复算。互不作为首版前置 |
 
 [内置选包](property/component-catalog-and-selection.md#工作台-03-内置合成包)与[首版案例库](../devlogs/2026-12/workbench-03-library.md)限 macOS 工作台 03 的四组分无回路合成模板。第 3 步已接入[同一案例的历史分支](../devlogs/2026-12/workbench-03-history.md)、[本机复刻](../devlogs/2026-12/workbench-03-fork.md)及[进程中断恢复](../devlogs/2026-12/workbench-03-recovery.md)。未验断电恢复、跨机、布局或多包。第 4 步见[导出与预检](../devlogs/2026-12/workbench-03-export.md)及[导入与复刻](../devlogs/2026-12/workbench-03-import.md)。
+
+## 本机建模清单 v5
+
+[建模案例](../architecture/studio-workbench-03-modeling.md#m02-空白案例与保存重开)使用独立的本机清单版本，沿用案例库目录、名称空间、写锁、大小上限和发布规则。工程仍为 `.rfproj.json` v4，单版交付仍为 v1。只支持旧清单的宿主应拒绝新清单。新宿主不会把示例、复刻或导入所得的清单改成 v5。
+
+| 位置 | 读取和发布约束 |
+| --- | --- |
+| [case.json](../../apps/radishflow-studio/src/pr76_workbench/files/library/record/profile.rs) | `kind=radishflow.local-case`、`schemaVersion=5`。沿用名称、创建时间和软件版本字段。`caseId`、`documentId`、`v0.snapshotId` 是互异的 32 位小写十六进制 ID。禁止 `origin`、`externalOrigin` 和 `versions`，包括空值和空数组 |
+| `requirements` | 仅有 `schemaVersion=4`、`requiredCapabilities`、`methodId`、`methodVersion`。依次声明流程计划及 PR76 稳态能力 v1，方法为 PR76 v1。不存在示例包 ID、指纹或组分表 |
+| `v0` 与 `working` | V0 编号为 0，写入软件与创建软件一致。初始代次为 0，工作基线指向 V0，两者共用空白正文和摘要。工作副本记录最后写入软件与时间。每次成功保存推进代次，基线不变，按正文摘要区分与 V0 是否相同 |
+| 正文 | 新建时写入不可变的 `v0.rfproj.json`。后续工作副本按摘要定位 `work-<sha256>.rfproj.json`，与 V0 完全相同则复用 V0。两份正文均校验清单中的文档 ID。首份还须为初始修订、空图和默认显示单位 |
+
+[保存](../../apps/radishflow-studio/src/pr76_workbench/files/library/publish.rs)前核对会话、原路径、目录身份、预检凭据和原摘要。写入后回读目标正文和候选清单，再以替换正式清单为发布点。明确拒绝未修改时重复保存。打开时只载入已发布工作副本，不要求存在旧模板的标量历史，也不在本机准备示例物性包。
+
+[恢复扫描](../../apps/radishflow-studio/src/pr76_workbench/files/library/recovery.rs)从已核验清单直接取得 V0、工作副本和所有冻结版本的保留路径。其他按摘要命名的正文只有在文件身份、摘要和对应案例的输入检查都通过时才隔离。来源不明、文档 ID 不符或正式清单损坏时保留原件，不根据文件时间或候选清单推断新工作副本。详见[混库与中断验证](../devlogs/2026-12/workbench-03-m02.md)。
 
 ## 首版落盘与授权
 

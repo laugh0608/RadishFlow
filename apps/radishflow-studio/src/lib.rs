@@ -124,7 +124,7 @@ pub use document_lifecycle_driver::{
     H3WaterPropertySource, PreparedFlowPlanSave, PreparedH3FlowAssociationSave,
     PreparedMixedRecycleSave, PreparedObjectIdentityInitialization, ProjectSaveCompatibility,
     StudioDocumentLifecycleAction, StudioDocumentLifecycleCommand, StudioH3AssociationEditor,
-    StudioH3FlowReview, StudioH3Review, StudioProjectOpen, StudioReadOnlyProject,
+    StudioH3FlowReview, StudioH3Review, StudioProjectOpen, StudioReadOnlyProject, blank_pr76_app,
     dispatch_document_lifecycle, load_project_app_state, open_studio_project_for_editing,
     prepare_mixed_recycle_save, prepare_mixed_serial_recycle_save,
     prepare_object_identity_initialization, prepare_product_composition_save,

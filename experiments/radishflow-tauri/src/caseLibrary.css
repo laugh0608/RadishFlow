@@ -12,7 +12,7 @@
   padding: 18px clamp(24px, 4vw, 56px) clamp(20px, 4vh, 48px);
   gap: 16px;
 }
-.library-brand, .library-title, .preview-head, .preview-note, .template {
+.library-brand, .library-title, .preview-head, .preview-note {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -114,14 +114,25 @@
 .empty-library h2 { font-size: 20px }
 .empty-library p { margin-top: 8px }
 .new-case { width: min(352px, 80vw) }
-.template {
-  margin: 16px 0 20px;
-  padding: 11px 13px;
-  background: var(--mint);
+.new-case h2 { margin-bottom: 16px }
+.case-start { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px }
+.case-start label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 12px;
+  border: 1px solid var(--line);
   border-radius: 8px;
+  cursor: pointer;
+}
+.case-start label:has(input:checked) {
+  background: var(--mint);
+  border-color: var(--green);
   color: #105c51;
 }
-.new-case input {
+.case-start input { accent-color: var(--green); margin: 0 }
+.case-start small { margin-top: 3px }
+.new-case #case-name {
   display: block;
   width: 100%;
   font: inherit;

@@ -1,3 +1,4 @@
+mod profiles;
 use super::*;
 use crate::pr76_workbench::projection;
 use rf_ui::{pr76_edit::Specification, pr76_feed::FeedInput};
@@ -27,12 +28,12 @@ fn each_feed_change_survives_history_reload_and_only_legacy_versions_export() {
         mut managed,
         ..
     } = created;
-    let original = managed.history.saved.clone();
+    let original = managed.history.as_ref().unwrap().saved.clone();
     let pressure = apply_feed(&mut app, |feed| feed.pressure_pa = 4_900_000.0);
     assert!(pressure.pressure_specified && !pressure.temperature_specified);
     managed.save(&mut app, &copy, None).unwrap();
     assert!(managed.entry.differs_from_base && managed.entry.differs_from_v0);
-    assert_eq!(managed.history.saved, pressure);
+    assert_eq!(managed.history.as_ref().unwrap().saved, pressure);
     managed.save(&mut app, &copy, Some(("绝压", ""))).unwrap();
     let explicit = apply_feed(&mut app, |feed| {
         feed.pressure_pa = original.feed_pressure_pa
@@ -67,7 +68,7 @@ fn each_feed_change_survives_history_reload_and_only_legacy_versions_export() {
         VersionInputs::from_graph(&projection::graph(&reopened.app.workspace)).unwrap(),
         recipe
     );
-    let versions = &reopened.managed.history.versions;
+    let versions = &reopened.managed.history.as_ref().unwrap().versions;
     assert_eq!(versions.len(), 5);
     for (version, expected) in versions
         .iter()
@@ -95,7 +96,7 @@ fn each_feed_change_survives_history_reload_and_only_legacy_versions_export() {
         .unwrap();
     let mut forked = library.fork("复刻进料", selected).unwrap();
     assert!(forked.activate().unwrap());
-    let initial = &forked.managed.history.versions[0];
+    let initial = &forked.managed.history.as_ref().unwrap().versions[0];
     assert_eq!(initial.sha256, latest.sha256);
     assert_eq!(initial.inputs, latest.inputs);
     assert!(!initial.can_export_v1);
@@ -119,10 +120,12 @@ fn keeping_saved_and_dirty_edits_preserves_each_recipe_and_recovers_only_unrefer
         feed.fractions.insert("comp-a".into(), 0.2);
         feed.fractions.insert("comp-b".into(), 0.2);
     });
-    let v0 = managed.history.versions[0].snapshot_id.clone();
+    let v0 = managed.history.as_ref().unwrap().versions[0]
+        .snapshot_id
+        .clone();
     let mut switched = managed.branch(app, &copy, &v0, BranchChoice::Keep).unwrap();
     switched.activate().unwrap();
-    let history = &switched.managed.history;
+    let history = switched.managed.history.as_ref().unwrap();
     assert_eq!(history.base_snapshot_id, v0);
     assert_eq!(history.versions.len(), 3);
     assert_eq!(history.versions[1].inputs, saved);
@@ -141,5 +144,5 @@ fn keeping_saved_and_dirty_edits_preserves_each_recipe_and_recovers_only_unrefer
     let reopened = library
         .open(&entry.case_id, entry.preview_id.as_ref().unwrap())
         .unwrap();
-    assert_eq!(&reopened.managed.history, history);
+    assert_eq!(reopened.managed.history.as_ref().unwrap(), history);
 }

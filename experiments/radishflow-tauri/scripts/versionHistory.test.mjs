@@ -98,7 +98,7 @@ test('continue protects both saved work and unsaved edits, counting each distinc
   assert.deepEqual(preview({ ...history, current: original }), [[1, false], [0, true]])
   assert.deepEqual(preview({ ...history, versions: [v0, v1] }), [[1, true], [2, false]])
   assert.deepEqual(preview({ ...history, versions: [v0, v1], current: original }), [[1, true], [0, true]])
-  const snapshot = { graph: {}, library: { history, active: { differsFromBase: true } },
+  const snapshot = { graph: {}, library: { history, active: { authoring: false, differsFromBase: true } },
     controls: { phase: 'idle', dirty: false, saveId: 'expected' }, package: {} }
   assert.equal(protectWork(snapshot), true)
   snapshot.library.active.differsFromBase = false

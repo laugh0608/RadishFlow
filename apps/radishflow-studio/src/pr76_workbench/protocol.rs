@@ -28,6 +28,9 @@ pub enum Command {
     AttachWorkbench,
     GetSnapshot,
     ListCases,
+    CreateBlankCase {
+        name: String,
+    },
     CreateCase {
         name: String,
     },
@@ -297,6 +300,7 @@ pub struct CaseOrigin {
 #[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct CaseEntry {
+    pub authoring: bool,
     pub external_origin: Option<Box<ExternalOrigin>>,
     pub origin: Option<CaseOrigin>,
     pub case_id: String,

@@ -167,6 +167,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     document.querySelector<HTMLElement>(next === 'tree' ? '#finder' : '#tray .dismiss')?.focus()
   }
   function open(next: Tray, force = false, query = '') {
+    if (next === 'package' && s.library?.active?.authoring) return
     const command = menu === 'commands'
     if (tray === next && !force && !command) {
       setMenu(undefined)
@@ -331,6 +332,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   return <div ref={root} className={'studio' + (plain ? ' plain' : '') + (focused ? ' focus' : '')}
     onFocusCapture={e => { if (e.target.id === 'command') commandOwner.current = e.relatedTarget }}
     data-view={frame.viewId} data-session={frame.sessionId} data-phase={c.phase} data-result={result?.resultId}
+    data-authoring={!!s.library?.active?.authoring} data-reviewing={c.reviewingSaved}
     data-dirty={String(c.dirty)} aria-busy={!!pending}>
     <main>
       {graph ? <ProcessDiagram key={nav.scope} snapshot={s} expanded={table === 'expanded'}

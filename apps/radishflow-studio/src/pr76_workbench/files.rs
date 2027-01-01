@@ -1,4 +1,4 @@
-//! Host-only authority for one private copy of the v17 acyclic sample.
+//! Host-only authority for a sample copy or a managed authoring session.
 //! The host owns this directory for the lifetime of all its workers. The
 //! checks below catch changes between operations, not concurrent hostile I/O.
 pub(super) mod library;
@@ -79,6 +79,25 @@ fn file_error(error: &rf_types::RfError, message: &str) -> Diagnostic {
             .unwrap_or(error.code().as_str()),
         message,
     )
+}
+
+/// The authoring session cannot grant access to sample package paths.
+#[derive(Clone)]
+pub(super) enum ProjectFiles {
+    Sample(SampleCopy),
+    Authoring {
+        document_id: String,
+        session: rf_app::FlowRunQualification,
+    },
+}
+
+impl ProjectFiles {
+    pub(super) fn sample(&self) -> Result<&SampleCopy, Diagnostic> {
+        match self {
+            Self::Sample(copy) => Ok(copy),
+            Self::Authoring { .. } => Err(super::stale()),
+        }
+    }
 }
 
 /// This object never crosses the view boundary. The only writable target is

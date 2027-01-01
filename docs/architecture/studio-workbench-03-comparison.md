@@ -102,12 +102,12 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 36 项动作。用 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
+内部协议 v1 共 37 项动作。用 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回复当前视图。禁止传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
 | `attach_workbench`、`get_snapshot` | 接入或重载分配视图并返回快照。查询只读 |
-| `list_cases`、`create_case` | 刷新或新建 V0。`library.recovery` 为恢复提示或 `null` |
+| `list_cases`、`create_case`、`create_blank_case` | 刷新、按名称新建示例或空白 V0。`library.recovery` 为恢复提示或 `null` |
 | `open_case`、`close_case` | 按案例 ID 和预检凭据打开，受保护地关闭回库 |
 | `preview_fork`、`fork_case` | 凭案例与预检 ID 取 `library.fork`，凭 `forkId`、`snapshotId` 和名称复刻 |
 | `preview_export`、`choose_export`、`confirm_export` | 凭案例与预检 ID 选版和披露，原生选址后凭一次性 ID [发布](../topics/case-library.md#导出范围与预览) |
@@ -127,7 +127,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或凭运行身份撤权。由共享会话调度 |
 | `save_copy`、`resolve_close` | 按保存身份写当前副本。凭退出确认身份选择保存、放弃或返回 |
 
-`library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。建版独占保存。采样省略名称、说明与来源。
+`library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。`authoring` 案例无历史，仅保存工作副本。建版独占保存。采样省略名称、说明与来源。
 
 请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。回执按身份与序号返回 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步受理和完成分别回报。Rust 发放身份、防重放，保管票据、检查点、工程、绑定与待提交件。
 

@@ -22,28 +22,39 @@ fn dirty(app: &AppState) -> bool {
 }
 
 impl Managed {
-    fn source(&self, app: &AppState, copy: &SampleCopy) -> Result<Reviewed, Diagnostic> {
+    fn source(&self, app: &AppState, copy: &ProjectFiles) -> Result<Reviewed, Diagnostic> {
         let read = self.current()?;
         let dir = self.library.root.case(&self.entry.case_id);
-        if !copy
-            .session
-            .same_session(&app.workspace.flow_run_qualification())
+        let session = match (copy, &read.record.document_id) {
+            (ProjectFiles::Sample(copy), None) => {
+                copy.package(Files {
+                    manifest: copy.root.join(MANIFEST),
+                    payload: copy.root.join(PAYLOAD),
+                })?;
+                &copy.session
+            }
+            (
+                ProjectFiles::Authoring {
+                    document_id,
+                    session,
+                },
+                Some(id),
+            ) if id == document_id && authoring::supports(app, id) => session,
+            _ => return Err(invalid()),
+        };
+        if !session.same_session(&app.workspace.flow_run_qualification())
             || app.workspace.document_path != Some(read.record.target(&dir))
             || app.workspace.last_saved_file_sha256.as_ref() != Some(&read.record.working.sha256)
         {
             return Err(conflict());
         }
-        copy.package(Files {
-            manifest: copy.root.join(MANIFEST),
-            payload: copy.root.join(PAYLOAD),
-        })?;
         Ok(read)
     }
 
     pub(in crate::pr76_workbench) fn save(
         &mut self,
         app: &mut AppState,
-        copy: &SampleCopy,
+        copy: &ProjectFiles,
         freeze: Option<(&str, &str)>,
     ) -> Result<(), Diagnostic> {
         let Reviewed {
@@ -51,6 +62,9 @@ impl Managed {
             bytes: saved,
             ..
         } = self.source(app, copy)?;
+        if record.document_id.is_some() && (freeze.is_some() || !dirty(app)) {
+            return Err(invalid());
+        }
         let software = &self.library.software;
         // Sealing an unchanged on-disk file does not make this build its writer.
         let reuse = freeze.is_some() && !dirty(app);
@@ -63,7 +77,14 @@ impl Managed {
         };
         if let Some((name, note)) = freeze {
             let inputs = VersionInputs::read(&bytes)?;
-            if let Some(old) = self.history.versions.iter().find(|v| v.inputs == inputs) {
+            if let Some(old) = self
+                .history
+                .as_ref()
+                .ok_or_else(invalid)?
+                .versions
+                .iter()
+                .find(|v| v.inputs == inputs)
+            {
                 return Err(Diagnostic::new(
                     "studio.case.duplicate_version",
                     format!("当前输入与 V{} 相同，未重复建版。", old.number),
@@ -81,7 +102,7 @@ impl Managed {
     pub(in crate::pr76_workbench) fn branch(
         mut self,
         mut app: Box<AppState>,
-        copy: &SampleCopy,
+        copy: &ProjectFiles,
         id: &str,
         choice: BranchChoice,
     ) -> Result<Box<Prepared>, Diagnostic> {
@@ -93,8 +114,8 @@ impl Managed {
                 "请重新核对当前工作副本，选择保留或放弃差异。",
             ));
         }
-        let target = self
-            .history
+        let history = self.history.as_ref().ok_or_else(invalid)?;
+        let target = history
             .versions
             .iter()
             .find(|v| v.snapshot_id == id)
@@ -113,9 +134,8 @@ impl Managed {
         let mut extra = None;
         if choice == BranchChoice::Keep {
             let software = &self.library.software;
-            let known =
-                |input: &VersionInputs| self.history.versions.iter().any(|v| v.inputs == *input);
-            if !known(&self.history.saved) {
+            let known = |input: &VersionInputs| history.versions.iter().any(|v| v.inputs == *input);
+            if !known(&history.saved) {
                 record.freeze(
                     record.working.sha256.clone(),
                     record.working.last_saved_with_version.clone(),
@@ -128,7 +148,7 @@ impl Managed {
                 let current = render(&mut app)?;
                 record.check_inputs(&current, software)?;
                 let inputs = VersionInputs::read(&current)?;
-                if inputs != self.history.saved && !known(&inputs) {
+                if inputs != history.saved && !known(&inputs) {
                     record.freeze(
                         sha256_hex(&current),
                         Some(software.clone()),
@@ -144,7 +164,7 @@ impl Managed {
         self.publish(record, &bytes, extra.as_deref())?;
         self._lease = lease;
         Ok(Box::new(Prepared {
-            copy: new_copy,
+            copy: ProjectFiles::Sample(new_copy),
             app: Box::new(next),
             managed: self,
             pending: None,
@@ -171,8 +191,14 @@ impl Managed {
         if let Some(body) = new_body {
             storage::store_body(&record.body_path(&dir, &sha256_hex(body)), body)?;
         }
-        let history = record.history(&dir, head, &record.initial(&dir)?, &self.library.software)?;
-        entry.compare(&history);
+        let initial = record.initial(&dir)?;
+        let history = if entry.authoring {
+            None
+        } else {
+            let history = record.history(&dir, head, &initial, &self.library.software)?;
+            entry.compare(&history);
+            Some(history)
+        };
         let next = dir.join(format!(".next-{}", record::new_id()?));
         write_new(&next, &raw)?;
         storage::sync_dir(&dir)?;
@@ -189,8 +215,7 @@ impl Managed {
         self.entry = entry;
         self.history = history;
         if self.warning.is_none()
-            && old != target
-            && !record.retains(&dir, &old)
+            && !record.referenced_bodies(&dir).any(|path| path == old)
             && let Err(error) = fs::remove_file(old)
         {
             self.warning = Some("案例已发布，旧工作副本未能清理。请返回案例库刷新检查。");

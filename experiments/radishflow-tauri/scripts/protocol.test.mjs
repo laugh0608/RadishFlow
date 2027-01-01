@@ -49,6 +49,31 @@ test('opening uses a new session and the same request number on the same view', 
   assert.deepEqual(quiet.snapshot, opened)
 })
 
+test('case type comes from the host for each row and active session, including delta updates', () => {
+  const active = { authoring: true, caseId: 'a', baseVersion: 0, generation: 1 }
+  const library = { entries: [], active, history: null, recovery: null }
+  const opened = { ...snapshot(), library, graph: { documentId: 'a', units: [], streams: [], components: [] } }
+  const frame = receive(null, reply(1, full(opened)))
+  assert.equal(frame.snapshot.library.active.authoring, true)
+  for (const authoring of [undefined, 'false', null, 1]) {
+    const invalid = { ...active, authoring }
+    for (const value of [{ ...library, active: invalid }, { ...library, entries: [invalid] }]) {
+      assert.throws(() => receive(frame, reply(2, changes({ kind: 'library', value }))), /案例类型/)
+    }
+  }
+  for (const change of [
+    { kind: 'library', value: { ...library, history: history('v0', ['v0']) } },
+    { kind: 'controls', value: { ...opened.controls, canSelectPackage: true } },
+    { kind: 'controls', value: { ...opened.controls, canResume: true } },
+    { kind: 'controls', value: { ...opened.controls, canPause: true } },
+    { kind: 'controls', value: { ...opened.controls, runId: 'old' } },
+    { kind: 'package', value: { candidateId: 'old' } },
+    { kind: 'package', value: { bound: {} } },
+    { kind: 'package', value: { candidate: {} } },
+    { kind: 'result', value: { resultId: 'stale' } },
+  ]) assert.throws(() => receive(frame, reply(2, changes(change))), /能力不匹配/)
+})
+
 test('a rejection still replaces complete sections and clears explicit nulls', () => {
   const original = snapshot()
   original.graph = {

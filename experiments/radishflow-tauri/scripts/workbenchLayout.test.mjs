@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { sample as drawing } from './diagramSample.mjs'
 import assert from 'node:assert/strict'
-import { initialNavigation, phaseLabel, primaryAction, suggestions } from '../src/workbenchLayout.ts'
+import { commandChoices, initialNavigation, phaseLabel, primaryAction, suggestions } from '../src/workbenchLayout.ts'
 import { navigate, reconcile } from '../src/streamNavigation.ts'
 
 function sample() {
@@ -89,6 +89,29 @@ test('review does not offer resume before the imported copy is bound and ready',
   assert.equal(primaryAction(s), 'resume')
   s.controls.phase = 'saving'
   assert.equal(primaryAction(s), 'busy')
+})
+
+test('blank sessions show incomplete work, retain draft access and never offer the package command', () => {
+  const frame = sample()
+  const s = frame.snapshot
+  s.library = { active: { authoring: true }, history: null }
+  s.graph = { documentId: 'blank', units: [], streams: [], components: [] }
+  s.package = { bound: null, candidate: null }
+  s.result = null
+  assert.equal(initialNavigation(frame, 1480, 800).target, undefined)
+  assert.equal(primaryAction(s), 'authoring')
+  assert.equal(phaseLabel(s), '待补全')
+  s.controls.reviewingSaved = true
+  assert.equal(phaseLabel(s), '查阅中')
+  assert.equal(primaryAction(s), 'authoring')
+  s.controls.pendingDrafts = 1
+  assert.equal(primaryAction(s), 'draft')
+  assert.deepEqual(commandChoices(s.graph, '', true).items.map(item => item.action), ['table', 'tree', 'help'])
+  for (const query of ['物性', 'PR76']) {
+    assert.deepEqual(commandChoices(s.graph, query, true).items, [])
+    assert.equal(commandChoices(s.graph, query, true).match, undefined)
+    assert.equal(commandChoices(s.graph, query, false).match.action, 'package')
+  }
 })
 
 test('the command field only resolves local views, never instructions to edit a specification', () => {

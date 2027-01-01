@@ -100,12 +100,13 @@ export function ObjectFinder({ snapshot, target, filter, setFilter, locate, show
           })}
         </div>
       })}
-      {!items.length && <p role="status">未找到对象。试试设备类型或完整位号。</p>}
+      {!items.length && <p role="status">{!filter.trim() && snapshot.library?.active?.authoring
+        ? '空白流程中还没有设备或流股。' : '未找到对象。试试设备类型或完整位号。'}</p>}
     </div>
     {filter.trim() && items.length > 1 && !exact &&
       <small role="status">有多个匹配，请点击或用 ↑ ↓ 选择后按回车。</small>}
     <div className="finder-links">
-      <button onClick={showPackage}><Icon name="lab" />物性与组分</button>
+      {!snapshot.library?.active?.authoring && <button onClick={showPackage}><Icon name="lab" />物性与组分</button>}
       <button onClick={showTable}><Icon name="table" />流股表</button>
     </div>
   </div>
@@ -130,7 +131,8 @@ export function Composer({ menu, toggle, open, showTable, tray, frame, locate, f
   const input = useRef<HTMLInputElement>(null)
   const active = menu === 'commands'
   const { graph } = frame.snapshot
-  const { items, match, filter } = commandChoices(graph, query)
+  const authoring = frame.snapshot.library?.active?.authoring
+  const { items, match, filter } = commandChoices(graph, query, authoring)
   const choices = useChoices('choice', active ? query : undefined, active ? items : [], item => {
     if (!graph) return
     const selected = item ?? match
@@ -168,7 +170,7 @@ export function Composer({ menu, toggle, open, showTable, tray, frame, locate, f
           {'action' in item ? <>{item.label}<kbd>{item.key}</kbd></> :
             <><Icon name={item.kind === 'unit' ? 'box' : 'flow'} />{item.tag}<small>{item.label}</small></>}
         </button>)}
-      </> : <small role="status">未找到对象或命令。试试「S-04」「加热器」或「流股表」。</small>}
+      </> : <small role="status">未找到对象或命令。{authoring ? '试试「工程浏览器」。' : '试试「S-04」「加热器」或「流股表」。'}</small>}
     </div>}
   </div>
 }

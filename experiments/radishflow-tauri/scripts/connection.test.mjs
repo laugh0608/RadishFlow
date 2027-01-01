@@ -96,7 +96,7 @@ test('recovery notices do not trigger another list, block opening or turn commit
   window.__RF_PAGE__ = '1'
   connection.connect()
   const { replies } = calls[0]
-  const entry = { caseId: 'case', name: 'C', previewId: 'p', checks: [{ status: 'ok' }] }
+  const entry = { authoring: false, caseId: 'case', name: 'C', previewId: 'p', checks: [{ status: 'ok' }] }
   const home = librarySnapshot(1, '1', true, [entry])
   home.data.value.library.recovery = '已隔离 2 项。'
   replies.onmessage(home)
@@ -135,7 +135,7 @@ test('case actions bind to the latest preview and closing re-enters the library 
   connection.connect()
   const { replies } = calls[0]
   const caseId = 'case-1'
-  const entry = { caseId, name: 'C', previewId: 'a', checks: [{ status: 'ok' }] }
+  const entry = { authoring: false, caseId, name: 'C', previewId: 'a', checks: [{ status: 'ok' }] }
   replies.onmessage(librarySnapshot(1, '1', true, [entry]))
   const newEntry = { ...entry, previewId: 'b' }
   const library = librarySnapshot(2, null, true, [newEntry, { ...entry, caseId: 'blocked', previewId: null }])
@@ -172,6 +172,64 @@ test('case actions bind to the latest preview and closing re-enters the library 
   assert.deepEqual(calls[5].request.action, create)
   replies.onmessage({ ...librarySnapshot(7, '6', true, [newEntry]), sessionId: '4', outcome: 'rejected' })
   assert.equal(calls.length, 6)
+})
+
+test('blank creation and reviewed reopen have no implicit simulation, export, fork or clean writes', async t => {
+  const { connection, calls } = await page(t, 'blank')
+  window.__RF_PAGE__ = '1'
+  connection.connect()
+  const { replies } = calls[0]
+  const source = { caseId: 'm', previewId: 'p' }
+  const entry = { ...source, name: '空白', authoring: true, checks: [{ status: 'ok' }], baseVersion: 0, generation: 0 }
+  const create = { command: 'create_blank_case', payload: { name: entry.name } }
+  const open = { command: 'open_case', payload: source }
+  const save = { command: 'save_copy', payload: { saveId: 'write' } }
+  const frame = (sequence, reviewingSaved) => {
+    const reply = librarySnapshot(sequence, String(calls.length), false)
+    reply.sessionId = 'model-' + sequence
+    const s = reply.data.value
+    s.graph = { documentId: 'm', revision: 0, units: [], streams: [], components: [] }
+    Object.assign(s.library, { active: entry, history: null })
+    Object.assign(s.controls, { reviewingSaved, mode: 'paused', canResume: false, canSelectPackage: false,
+      dirty: false, saveId: null, canOpenSaved: false })
+    replies.onmessage(reply)
+    assert.equal(connection.current().frame.snapshot, s)
+    return s
+  }
+  replies.onmessage(librarySnapshot(1, '1', true))
+  connection.send({ ...create, payload: { name: '   ' } })
+  connection.send(create)
+  connection.send(create)
+  assert.deepEqual(calls[1].request.action, create)
+  assert.match(workbenchStatus(frame(2, false)).status, /^流程待补全/)
+  for (const action of [save, create, open, { command: 'select_package' }, { command: 'pause_auto' },
+    { command: 'resume_auto' }, { command: 'preview_export', payload: source },
+    { command: 'save_version', payload: { saveId: 'write', name: 'V1' } }]) connection.send(action)
+  assert.equal(calls.length, 2)
+  connection.send({ command: 'close_case' })
+  assert.equal(calls[2].request.action.command, 'close_case')
+  replies.onmessage(librarySnapshot(3, '3', true, [entry]))
+  connection.send(create)
+  connection.send({ command: 'preview_fork', payload: source })
+  connection.send({ command: 'preview_export', payload: source })
+  connection.send({ command: 'open_case', payload: { ...source, previewId: 'old' } })
+  assert.equal(calls.length, 3)
+  connection.send(open)
+  assert.deepEqual(calls[3].request.action, open)
+  const s = frame(4, true)
+  assert.match(workbenchStatus(s).status, /^查阅中.*待补全/)
+  connection.send(save)
+  assert.equal(calls.length, 4)
+  const dirty = { ...s.controls, dirty: true, saveId: 'write' }
+  replies.onmessage({ ...librarySnapshot(5, null, false), sessionId: 'model-4',
+    data: { kind: 'changes', value: [{ kind: 'controls', value: dirty }] } })
+  connection.send({ command: 'save_copy', payload: { saveId: 'old' } })
+  connection.send(save)
+  assert.deepEqual(calls[4].request.action, save)
+  replies.onmessage({ ...librarySnapshot(6, '5', false), sessionId: 'model-4',
+    data: { kind: 'changes', value: [{ kind: 'controls', value: s.controls }] } })
+  connection.send(save)
+  assert.equal(calls.length, 5)
 })
 
 function reviewSnapshot(sequence, requestId) {
@@ -521,7 +579,7 @@ test('history mutations use live save and snapshot IDs, explicit protection and 
     value.graph = { documentId: 'doc' }
     Object.assign(value.controls, { saveId: 'save', dirty: false }, controls)
     value.package.candidateId = candidateId
-    value.library.active = { differsFromBase: sequence <= 5 }
+    value.library.active = { authoring: false, differsFromBase: sequence <= 5 }
     value.library.history = { ...history('a', ['a']), current: { ...inputs, heaterDutyW: 42000 } }
     replies.onmessage(reply)
   }
@@ -567,7 +625,7 @@ test('forking needs a live case review and sends only the chosen snapshot, name 
   connection.connect()
   const { replies } = calls[0]
   const source = { caseId: 'case', previewId: 'review' }
-  const entry = { ...source, name: 'C', checks: [{ status: 'ok' }] }
+  const entry = { authoring: false, ...source, name: 'C', checks: [{ status: 'ok' }] }
   const fork = { ...source, forkId: 'f1', history: history('v2', ['v0', 'v1', 'v2']) }
   const preview = { command: 'preview_fork', payload: source }
   const confirm = { command: 'fork_case', payload: { forkId: 'f1', snapshotId: 'v1', name: 'C_Copy' } }
@@ -601,7 +659,7 @@ test('forking needs a live case review and sends only the chosen snapshot, name 
   assert.deepEqual(calls[3].request.action, confirm)
   const opened = copySnapshot(5, '4')
   opened.sessionId = 'independent'
-  opened.data.value.library = { ...reviewed.data.value.library, active: { caseId: 'copy' }, fork: null }
+  opened.data.value.library = { ...reviewed.data.value.library, active: { authoring: false, caseId: 'copy' }, fork: null }
   replies.onmessage(opened)
   assert.equal(connection.current().frame.snapshot.library.active.caseId, 'copy')
   assert.equal(connection.current().error, undefined)
@@ -615,7 +673,7 @@ test('single-version export binds the review, picker and one explicit confirmati
   window.__RF_PAGE__ = '1'
   connection.connect()
   const source = { caseId: 'c', previewId: 'review' }
-  const entry = { ...source, checks: [{ status: 'ok' }] }
+  const entry = { authoring: false, ...source, checks: [{ status: 'ok' }] }
   const preview = { kind: 'preview', exportId: 'e', caseId: 'c',
     history: history('v1', ['v0', 'v1']) }
   const report = {
@@ -758,7 +816,7 @@ test('a hidden import consumes separate grants, cancellation writes nothing and 
   // library and let the user choose the published case with a new local grant.
   replies.onmessage({ ...librarySnapshot(9, null, true), data: { kind: 'changes', value: [] } })
   assert.deepEqual(calls[7].request.action, { command: 'get_snapshot' })
-  const entry = { name: '试验 B', caseId: 'local', previewId: 'p', checks: [{ status: 'ok' }], externalOrigin: {
+  const entry = { authoring: false, name: '试验 B', caseId: 'local', previewId: 'p', checks: [{ status: 'ok' }], externalOrigin: {
     fileSha256: report.fileSha256, projectSha256: report.projectSha256, manifestSha256: 'c'.repeat(64),
     exportedWithVersion: 'dev', writtenWithVersion: null, caseSoftwareVersion: null, snapshotSoftwareVersion: null,
     source: { mode: 'hidden' },

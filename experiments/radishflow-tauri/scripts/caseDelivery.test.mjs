@@ -14,7 +14,7 @@ const history = {
     snapshotId: 'v' + i, canExportV1: i !== 2, inputs: { ...feed, heaterDutyW, totalMolarFlowMolS: i === 2 ? 12 : 10 },
   })),
 }
-const entry = { caseId: 'c', previewId: 'generation', checks: [{ status: 'ok' }], differsFromBase: true }
+const entry = { authoring: false, caseId: 'c', previewId: 'generation', checks: [{ status: 'ok' }], differsFromBase: true }
 const controls = { phase: 'idle', dirty: true, pendingDrafts: 2 }
 const active = { graph: {}, library: { active: entry, history }, controls }
 const preview = { command: 'preview_export', payload: { caseId: 'c', previewId: 'generation' } }
@@ -74,6 +74,23 @@ test('active history can export with drafts but never while busy, closing, unman
   assert.ok(!allowsDelivery(home, { ...begin, payload: { path: 'private' } }))
   assert.ok(!allowsDelivery({ ...home, library: { loaded: false } }, begin))
   assert.ok(!allowsDelivery(active, begin))
+})
+
+test('a modeling case cannot export but its presence never blocks an unrelated inspection or import', () => {
+  const modeling = { ...entry, authoring: true }
+  const home = { controls, graph: null, library: { loaded: true, entries: [modeling] } }
+  const open = { ...active, library: { active: modeling, history } }
+  const delivery = { kind: 'preview', exportId: 'e', caseId: entry.caseId, history }
+  for (const state of [home, open]) {
+    assert.equal(allowsDelivery(state, preview), false)
+    const stale = { ...state, library: { ...state.library, delivery } }
+    assert.equal(allowsDelivery(stale, { command: 'choose_export',
+      payload: { exportId: 'e', snapshotId: 'v0', disclose: false } }), false)
+  }
+  for (const command of ['inspect_delivery', 'inspect_import']) {
+    assert.equal(allowsDelivery(home, { command }), true)
+    assert.equal(allowsDelivery(open, { command }), false)
+  }
 })
 
 test('only a usable report with actual inputs and no unchecked requirements can enable export', () => {

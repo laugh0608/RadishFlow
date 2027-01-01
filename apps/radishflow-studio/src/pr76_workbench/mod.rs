@@ -31,7 +31,7 @@ use crate::{
 };
 use editing::Editing;
 use files::{
-    SampleCopy, SavedCopies,
+    ProjectFiles, SampleCopy, SavedCopies,
     library::{Library, Managed},
 };
 use lifecycle::Departure;
@@ -72,7 +72,7 @@ fn busy() -> Diagnostic {
 
 struct Project {
     app: AppState,
-    copy: SampleCopy,
+    copy: ProjectFiles,
     managed: Option<Managed>,
     reviewing_saved: bool,
     binding: Option<Binding>,
@@ -90,8 +90,32 @@ struct Candidate {
 }
 
 impl Project {
-    // Only template persistence exists until the local authoring format lands.
+    fn authoring(&self) -> bool {
+        matches!(self.copy, ProjectFiles::Authoring { .. })
+    }
+
+    fn can_save_authoring(&self) -> bool {
+        let ProjectFiles::Authoring { document_id, .. } = &self.copy else {
+            return false;
+        };
+        self.managed.as_ref().is_some_and(|m| m.entry.authoring)
+            && self
+                .app
+                .workspace
+                .project_save_state()
+                .has_unsaved_changes()
+            && files::library::authoring::supports(&self.app, document_id)
+    }
+
+    fn require_save(&self) -> Result<(), Diagnostic> {
+        if self.authoring() {
+            return self.can_save_authoring().then_some(()).ok_or_else(stale);
+        }
+        self.require_sample_save()
+    }
+
     fn require_sample_save(&self) -> Result<(), Diagnostic> {
+        self.copy.sample()?;
         VersionInputs::from_graph(&projection::graph(&self.app.workspace))
             .map(|_| ())
             .ok_or_else(stale)
@@ -173,7 +197,10 @@ impl Workbench {
     }
 
     pub fn package_directory(&self) -> &std::path::Path {
-        self.project.as_ref().map_or(&self.root, |p| p.copy.root())
+        self.project
+            .as_ref()
+            .and_then(|p| p.copy.sample().ok())
+            .map_or(&self.root, SampleCopy::root)
     }
 
     /// Invalidate the old page and any pending file consent. A worker still
@@ -269,6 +296,7 @@ impl Workbench {
             _ if self.delivery.is_some() && !matches!(action, CloseCase) => return Err(busy()),
             ListCases
             | CreateCase { .. }
+            | CreateBlankCase { .. }
             | OpenCase { .. }
             | PreviewFork { .. }
             | ForkCase { .. } => {
@@ -305,6 +333,7 @@ impl Workbench {
         let binding = p.binding.as_ref();
         match action {
             SelectPackage => {
+                p.copy.sample()?;
                 if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
                     return Err(busy());
                 }
@@ -412,6 +441,7 @@ impl Workbench {
                 self.schedule()?;
             }
             PauseAuto => {
+                p.copy.sample()?;
                 if self.session.state().mode != Mode::Auto {
                     return Err(busy());
                 }
@@ -455,12 +485,13 @@ impl Workbench {
                 if p.save_id != save_id {
                     return Err(stale());
                 }
-                p.require_sample_save()?;
+                p.require_save()?;
                 self.start_save(Some(request))?;
             }
             AttachWorkbench
             | ListCases
             | CreateCase { .. }
+            | CreateBlankCase { .. }
             | OpenCase { .. }
             | PreviewFork { .. }
             | PreviewExport { .. }
@@ -519,7 +550,8 @@ impl Workbench {
         self.can_edit()
             && self.session.can_resume()
             && self.project.as_ref().is_some_and(|p| {
-                p.binding.is_some()
+                !p.authoring()
+                    && p.binding.is_some()
                     && (!p.reviewing_saved || p.candidate.is_none())
                     && !EditSession::workspace_pending(&p.app.workspace)
             })

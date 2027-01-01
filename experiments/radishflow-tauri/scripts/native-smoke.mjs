@@ -1,10 +1,16 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
+import { mkdir, mkdtempDisposable, readdir, readFile, realpath } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 if (process.platform !== 'darwin') throw Error('macOS required')
 const binary = fileURLToPath(new URL('../src-tauri/target/debug/radishflow-tauri', import.meta.url))
+const parent = await realpath(tmpdir())
+await using home = await mkdtempDisposable(join(parent, 'radishflow-smoke-'))
 
 function verifySaves(rows, inputs) {
   const saves = rows.flatMap((r, i) => r.phase === 'saving' ? [i] : [])
@@ -69,9 +75,12 @@ function verifyCancellation(rows, stage) {
   console.log(stage, 'cancelled and collected, latest 40 kW resumed once')
 }
 
-for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {
+async function run(stage) {
   const child = spawn(binary, [], {
-    env: { ...process.env, RADISHFLOW_NATIVE_SMOKE: '1', RADISHFLOW_SMOKE_STAGE: stage },
+    env: {
+      ...process.env, HOME: home.path, CFFIXED_USER_HOME: home.path, TMPDIR: parent,
+      RADISHFLOW_NATIVE_SMOKE: '1', RADISHFLOW_SMOKE_STAGE: stage,
+    },
     stdio: ['ignore', 'inherit', 'pipe'],
     timeout: 45_000,
     killSignal: 'SIGKILL',
@@ -87,6 +96,11 @@ for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {
   assert.equal((log.match(/\bRejected\b/g) ?? []).length, stage === 'workflow' ? 1 : 0)
   const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
+  return { rows, steps }
+}
+
+for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {
+  const { rows, steps } = await run(stage)
   if (stage === 'feed') {
     assert.deepEqual(steps, ['close', 'drained'])
     const launches = rows.filter(r => r.phase === 'solving')
@@ -105,4 +119,52 @@ for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {
   }
   assert.deepEqual(steps, ['denied', 'saved', 'reconnected', 'resumed', 'close', 'returned', 'close', 'drained'])
   verifyCancellation(rows, stage)
+}
+
+// Read both cases from disk independently of the scan performed by the
+// next host. No path, even for a project body, comes from a manifest.
+async function readLibrary() {
+  const root = join(home.path, 'm02', 'cases')
+  const cases = (await readdir(root, { withFileTypes: true }))
+    .filter(item => item.isDirectory() && /^case-[0-9a-f]{32}$/.test(item.name))
+  assert.equal(cases.length, 2)
+  const records = new Map()
+  for (const { name } of cases) {
+    const index = await readFile(join(root, name, 'case.json'), 'utf8')
+    const body = await readFile(join(root, name, 'v0.rfproj.json'), 'utf8')
+    const { caseId, working, schemaVersion, v0 } = JSON.parse(index)
+    assert.equal(name, 'case-' + caseId)
+    assert.equal(v0.number, 0)
+    assert.equal(working.generation, 0)
+    assert.equal(working.baseSnapshotId, v0.snapshotId)
+    assert.equal(working.sha256, v0.sha256)
+    assert.equal(v0.sha256, createHash('sha256').update(body).digest('hex'))
+    const project = JSON.parse(body)
+    assert.equal(project.schemaVersion, 4)
+    if (schemaVersion === 5) {
+      const { thermo, components, units, streams } = project.document.flowsheet
+      assert.equal(thermo, undefined)
+      assert.deepEqual([components, units, streams], [{}, {}, {}])
+      assert.deepEqual(project.simulation.steadyStatePlan.pr76.heatDutiesW, {})
+    }
+    records.set(schemaVersion, { index, body, sha256: v0.sha256 })
+  }
+  assert.ok(records.has(1) && records.has(5), 'template and blank case must coexist')
+  return records
+}
+
+await mkdir(join(home.path, 'm02'), { mode: 0o700 })
+let saved
+for (const stage of ['blank', 'reopen']) {
+  const { rows, steps } = await run(stage)
+  assert.deepEqual(steps, ['close', 'drained'])
+  assert.ok(rows.every(r => ['opening', 'idle', 'closed'].includes(r.phase) &&
+    !r.run && !r.canResume && !r.result && !r.bound && !r.dirty && r.outcome !== 'rejected'))
+  const records = await readLibrary()
+  if (saved) assert.deepEqual(records, saved, 'cold reopen rewrote the library')
+  saved = records
+  const blank = rows.filter(r => r.sha256 === records.get(5).sha256 && r.phase === 'idle')
+  assert.ok(blank.some(r => r.reviewingSaved && r.mode === 'paused'))
+  assert.ok(blank.every(r => !r.canSelectPackage && r.watts === null && r.kelvin === null))
+  console.log(stage, 'blank v4 and example preserved, no package selection or solver launch')
 }

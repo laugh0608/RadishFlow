@@ -1,4 +1,4 @@
-import { nameIssue, openable, reviewedCase } from './caseReview.ts'
+import { nameIssue, openable, reviewedVersionSource } from './caseReview.ts'
 import type {
   Action, CaseEntry, CaseVersion, Controls, DeliveryReport, HistoryView, ImportPreview, LibraryView, Snapshot,
 } from './protocol.ts'
@@ -51,15 +51,16 @@ export function allowsDelivery(snapshot: Snapshot, action: Action) {
     case 'preview_export': {
       if (!ready || view || !only(action, 'caseId', 'previewId')) return false
       const { active } = library
-      if (!graph) return !!reviewedCase(library, action.payload)
-      return !!active && !!library.history && openable(active) &&
+      if (!graph) return !!reviewedVersionSource(library, action.payload)
+      return !!active && !active.authoring && !!library.history && openable(active) &&
         active.caseId === action.payload.caseId && active.previewId === action.payload.previewId
     }
     case 'choose_export': {
       if (!ready || view?.kind !== 'preview' || !only(action, 'exportId', 'snapshotId', 'disclose')) return false
       const { exportId, snapshotId, disclose } = action.payload
       const entry = graph ? library.active : library.entries.find(item => item.caseId === view.caseId)
-      return !!entry && entry.caseId === view.caseId && openable(entry) && !!exportId && exportId === view.exportId &&
+      return !!entry && !entry.authoring && entry.caseId === view.caseId && openable(entry) &&
+        !!exportId && exportId === view.exportId &&
         typeof disclose === 'boolean' && !!snapshotId && exportVersion(view.history, snapshotId)?.canExportV1 === true
     }
     case 'confirm_export':

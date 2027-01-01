@@ -91,8 +91,12 @@ impl Workbench {
             && pending_drafts == 0
             && p.is_some_and(|p| p.app.workspace.command_history.can_undo());
         let graph = p.map(|p| projection::graph(&p.app.workspace));
-        let current = graph.as_ref().and_then(VersionInputs::from_graph);
-        let can_save = current.is_some();
+        let authoring = p.is_some_and(Project::authoring);
+        let current = graph
+            .as_ref()
+            .filter(|_| !authoring)
+            .and_then(VersionInputs::from_graph);
+        let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
             mode: match state.mode {
                 Mode::Review => RunMode::Review,
@@ -104,16 +108,16 @@ impl Workbench {
                 .worker
                 .as_ref()
                 .and_then(|w| w.run_token(self.session.pending())),
-            can_pause: editable && state.mode == Mode::Auto,
+            can_pause: !authoring && editable && state.mode == Mode::Auto,
             can_resume: self.can_resume(),
-            can_select_package: idle && pending_drafts == 0,
+            can_select_package: !authoring && idle && pending_drafts == 0,
             can_open: !self.closed && self.can_open(),
             can_open_saved: !self.closed
                 && self.saved_copies.is_some()
                 && self.can_open()
                 && p.is_none_or(|p| p.managed.is_none()),
             copy_name: p
-                .and_then(|p| files::copy_name(p.copy.root()))
+                .and_then(|p| files::copy_name(p.copy.sample().ok()?.root()))
                 .map(str::to_owned),
             reviewing_saved: p.is_some_and(|p| p.reviewing_saved),
             can_edit: editable && !self.closed,
@@ -142,13 +146,17 @@ impl Workbench {
         });
         let issue = p
             .and_then(|p| p.package_error.clone())
-            .or_else(|| projection::issue(state));
+            .or_else(|| projection::issue(state))
+            .filter(|issue| !authoring || issue.code != "studio.pr76.basis_required");
         let managed = p.and_then(|p| p.managed.as_ref());
-        let history = managed.zip(current).map(|(case, current)| {
-            let mut view = case.history.clone();
-            view.current = current;
-            Box::new(view)
-        });
+        let history = managed
+            .and_then(|case| case.history.as_ref())
+            .zip(current)
+            .map(|(history, current)| {
+                let mut view = history.clone();
+                view.current = current;
+                Box::new(view)
+            });
         Snapshot {
             graph,
             drafts,

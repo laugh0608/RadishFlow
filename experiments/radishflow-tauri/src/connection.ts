@@ -4,7 +4,7 @@ import type { Action, DraftView, FeedDraftView, FeedEdit, FeedTarget, Frame, Gra
 import type { PasteEdit } from './feedPaste.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
-import { nameIssue, reviewedCase } from './caseReview.ts'
+import { nameIssue, reviewedCase, reviewedVersionSource } from './caseReview.ts'
 import { allowsDelivery } from './caseDelivery.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
@@ -83,6 +83,16 @@ export function send(action: Command) {
   const { frame } = status
   if (!frame || awaiting || !allowsDelivery(frame.snapshot, action)) return
   const { graph, controls, library, close } = frame.snapshot
+  if (library?.active?.authoring) {
+    switch (action.command) {
+      case 'select_package': case 'confirm_package': case 'confirm_components': case 'discard_package':
+      case 'pause_auto': case 'resume_auto': case 'cancel_run':
+      case 'open_sample_copy': case 'open_saved_copy': case 'save_version': case 'continue_version': return
+      case 'save_copy':
+        if (close || !controls.dirty || !controls.saveId || controls.saveId !== action.payload.saveId) return
+        break
+    }
+  }
   if (action.command === 'switch_unit' || action.command === 'discard_draft') {
     const draft = frame.snapshot.drafts.find(d => d.draftId === action.payload.draftId)
     if (!draft?.draftId || !controls.canEdit || close) return
@@ -105,14 +115,17 @@ export function send(action: Command) {
     }
   }
   if (action.command === 'close_case' && (!library || !graph || close)) return
-  if (action.command === 'list_cases' || action.command === 'create_case' || action.command === 'open_case' ||
-    action.command === 'preview_fork' || action.command === 'fork_case') {
+  if (action.command === 'list_cases' || action.command === 'create_case' || action.command === 'create_blank_case' ||
+    action.command === 'open_case' || action.command === 'preview_fork' || action.command === 'fork_case') {
     if (graph || !library || close || controls.phase !== 'idle') return
-    if ((action.command === 'open_case' || action.command === 'preview_fork') && !reviewedCase(library, action.payload)) return
+    if ((action.command === 'create_case' || action.command === 'create_blank_case') &&
+      nameIssue(action.payload.name, library.entries)) return
+    if (action.command === 'open_case' && !reviewedCase(library, action.payload)) return
+    if (action.command === 'preview_fork' && !reviewedVersionSource(library, action.payload)) return
     if (action.command === 'fork_case') {
       const { fork } = library
       const { forkId, snapshotId, name } = action.payload
-      if (!fork || !forkId || fork.forkId !== forkId || !reviewedCase(library, fork) ||
+      if (!fork || !forkId || fork.forkId !== forkId || !reviewedVersionSource(library, fork) ||
         !fork.history.versions.some(version => version.snapshotId === snapshotId) || nameIssue(name, library.entries)) return
     }
     if (action.command === 'list_cases') requestedList = true

@@ -54,7 +54,8 @@ function Summary(props: Readings) {
   const feed = unit.kind === 'feed' && links.find(c => c.port.direction === 'outlet')?.stream.feed
   if (!snapshot.result) return <div className="no-readings">
     <b>暂无当前结果</b>
-    <small>{snapshot.controls.mode === 'paused' ? '自动计算已暂停。' :
+    <small>{snapshot.library?.active?.authoring ? '建模案例暂不支持计算。' :
+      snapshot.controls.mode === 'paused' ? '自动计算已暂停。' :
       snapshot.package.bound ? '等本次计算通过复核后显示读数。' : '确认物性包并完成计算后显示读数。'}</small>
   </div>
   return <div className="readings">
@@ -137,7 +138,8 @@ export function UnitPanel(props: Props) {
         <dl><dt>设备名称</dt><dd>{unit.name}</dd>
           {unit.outletPressurePa != null && <><dt>出口压力 (Pa)</dt><dd>{valueText(unit.outletPressurePa, 0)}</dd></>}
           {unit.outletTemperatureK != null && <><dt>出口温度 (K)</dt><dd>{valueText(unit.outletTemperatureK, 2)}</dd></>}
-          <dt>物性方法</dt><dd>{snapshot.package.bound ? 'PR76' : '物性包待确认'}</dd></dl>
+          <dt>物性方法</dt><dd>{snapshot.library?.active?.authoring ? 'PR76 · 未绑定物性包' :
+            snapshot.package.bound ? 'PR76' : '物性包待确认'}</dd></dl>
       </> : tab === 1 ? <Results {...props} /> : <div className="connections">
         <h3>物料端口 <span>{unit.tag}</span></h3>
         {unit.ports.filter(p => p.kind === 'material').map(port => {

@@ -1,8 +1,10 @@
 //! Templates start with schema 1 and freeze into 2. Local forks stay at 3,
-//! independent imports at 4.
+//! independent imports at 4 and local authoring cases at 5.
 //! Paths are derived from checked IDs and digests, never parsed from JSON.
 use super::*;
+mod profile;
 mod versions;
+use profile::Profile;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -23,7 +25,9 @@ pub(super) struct Record {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     versions: Vec<versions::Frozen>,
     pub(super) working: Working,
-    pub(super) requirements: compatibility::Requirements,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) document_id: Option<String>,
+    requirements: Profile,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -82,7 +86,7 @@ impl Record {
             software,
             PROJECT_SHA256,
             Some(software),
-            compatibility::requirements(),
+            Profile::Template(compatibility::requirements()),
         )
     }
 
@@ -91,13 +95,14 @@ impl Record {
         software: &str,
         digest: &str,
         writer: Option<&str>,
-        requirements: compatibility::Requirements,
+        requirements: Profile,
     ) -> Result<Self, Diagnostic> {
         let snapshot_id = new_id()?;
         let created_at_ms = now()?.as_millis() as u64;
         Ok(Self {
             kind: KIND.into(),
             schema_version: 1,
+            document_id: None,
             case_id: new_id()?,
             name: name.into(),
             created_at_ms,
@@ -132,7 +137,7 @@ impl Record {
             software,
             &origin.sha256,
             origin.written_with_version.as_deref(),
-            compatibility::requirements(),
+            Profile::Template(compatibility::requirements()),
         )?;
         record.schema_version = 3;
         record.origin = Some(origin);
@@ -150,7 +155,7 @@ impl Record {
             software,
             &origin.project_sha256,
             origin.written_with_version.as_deref(),
-            requirements,
+            Profile::Template(requirements),
         )?;
         record.schema_version = 4;
         record.external_origin = Some(origin);
@@ -240,7 +245,7 @@ impl Record {
     pub(super) fn decode(raw: &[u8], id: &str) -> Result<Self, Diagnostic> {
         rf_store::strict_json::validate(raw).map_err(|_| invalid())?;
         let value: serde_json::Value = serde_json::from_slice(raw).map_err(|_| invalid())?;
-        if !value.is_object() || !Self::valid_import_shape(&value) {
+        if !value.is_object() || !Self::valid_profile_shape(&value) {
             return Err(invalid());
         }
         let r: Self = serde_json::from_value(value).map_err(|_| invalid())?;
@@ -253,7 +258,7 @@ impl Record {
             || !valid_id(&r.v0.snapshot_id)
             || r.v0.snapshot_id == id
             || r.v0.number != 0
-            || !r.valid_origin()
+            || !r.valid_profile()
             || !hex(&w.sha256)
             || w.sha256.len() != 64
             || w.generation == 0 && (w.sha256 != r.v0.sha256 || w.saved_at_ms != r.created_at_ms)
@@ -301,12 +306,11 @@ impl Record {
         self.body_path(dir, &self.working.sha256)
     }
 
-    pub(super) fn retains(&self, dir: &Path, path: &Path) -> bool {
-        path == dir.join(V0)
-            || self
-                .versions
-                .iter()
-                .any(|v| self.body_path(dir, &v.sha256) == path)
+    // Recovery must protect all referenced bodies even without a history view.
+    pub(super) fn referenced_bodies(&self, dir: &Path) -> impl Iterator<Item = PathBuf> {
+        [dir.join(V0), self.target(dir)]
+            .into_iter()
+            .chain(self.versions.iter().map(|v| self.body_path(dir, &v.sha256)))
     }
 }
 
@@ -321,8 +325,12 @@ impl Record {
 
     pub(super) fn initial(&self, dir: &Path) -> Result<Vec<u8>, Diagnostic> {
         let bytes = checked_read(&dir.join(V0))?;
-        if sha256_hex(&bytes) != self.v0.sha256
-            || (self.origin.is_none() && self.external_origin.is_none() && bytes != saved::INITIAL)
+        if sha256_hex(&bytes) != self.v0.sha256 {
+            return Err(invalid());
+        }
+        if let Some(id) = &self.document_id {
+            authoring::check(&bytes, id, true)?;
+        } else if self.origin.is_none() && self.external_origin.is_none() && bytes != saved::INITIAL
         {
             return Err(invalid());
         }
@@ -342,18 +350,15 @@ impl Record {
     }
 
     pub(super) fn entry(&self, bytes: &[u8], software: &str, preview: String) -> CaseEntry {
-        let checks = compatibility::check(
-            bytes,
-            &self.requirements,
-            self.software_version.as_deref(),
-            self.working.last_saved_with_version.as_deref(),
-            software,
-            compatibility::Scope::Managed,
-        );
+        let checks = self.checks(bytes, software);
+        // Authoring tracks the file against V0, without a scalar comparison.
+        let authoring = self.document_id.is_some();
+        let changed = authoring && self.working.sha256 != self.v0.sha256;
         let allowed = checks
             .iter()
             .all(|c| matches!(c.status, CheckStatus::Ok | CheckStatus::Notice));
         CaseEntry {
+            authoring,
             case_id: self.case_id.clone(),
             name: self.name.clone(),
             software_version: self.software_version.clone(),
@@ -362,10 +367,10 @@ impl Record {
             generation: self.working.generation,
             origin: self.origin.clone(),
             external_origin: self.external_origin.clone().map(Box::new),
-            differs_from_v0: false,
+            differs_from_v0: changed,
             base_version: self.base_version(),
             version_count: self.versions.len() as u32 + 1,
-            differs_from_base: false,
+            differs_from_base: changed,
             preview_id: allowed.then_some(preview),
             checks,
         }
@@ -380,6 +385,9 @@ impl CaseEntry {
     }
 
     pub(super) fn bundle_check(&mut self, bundled: bool) {
+        if self.authoring {
+            return;
+        }
         if !bundled {
             self.preview_id = None;
         }
@@ -401,6 +409,7 @@ impl CaseEntry {
 
     pub(super) fn unreadable(id: String, error: Diagnostic) -> Self {
         Self {
+            authoring: false,
             origin: None,
             external_origin: None,
             name: format!("无法读取的案例 · {}", &id[..8]),

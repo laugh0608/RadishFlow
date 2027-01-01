@@ -20,6 +20,7 @@ export type Action =
   | { command: 'open_saved_copy' }
   | { command: 'list_cases' }
   | { command: 'create_case', payload: { name: string } }
+  | { command: 'create_blank_case', payload: { name: string } }
   | { command: 'open_case', payload: { caseId: string, previewId: string } }
   | { command: 'preview_fork', payload: { caseId: string, previewId: string } }
   | { command: 'fork_case', payload: { forkId: string, snapshotId: string, name: string } }
@@ -254,6 +255,7 @@ export type CaseOrigin = {
 }
 
 export type CaseEntry = {
+  authoring: boolean
   origin?: CaseOrigin | null
   externalOrigin?: ExternalOrigin | null
   caseId: string
@@ -519,6 +521,16 @@ function assertSections(snapshot: Snapshot) {
   }
   if (library?.delivery != null && !validDelivery(library.delivery)) {
     throw new Error('案例交付预览格式异常，请重新获取快照。')
+  }
+  if ((library?.active && typeof library.active.authoring !== 'boolean') ||
+      library?.entries?.some(entry => typeof entry?.authoring !== 'boolean')) {
+    throw new Error('案例类型不明确，请重新获取快照。')
+  }
+  if (library?.active?.authoring && (library.history != null || library.delivery != null || library.fork != null ||
+      snapshot.result != null || snapshot.package.bound != null || snapshot.package.candidate != null ||
+      snapshot.package.candidateId != null || snapshot.controls.runId != null || snapshot.controls.canPause ||
+      snapshot.controls.canSelectPackage !== false || snapshot.controls.canResume !== false)) {
+    throw new Error('建模案例能力不匹配，请重新获取快照。')
   }
   if ((library?.active && !validOrigin(library.active)) || library?.entries?.some(entry => !validOrigin(entry))) {
     throw new Error('外部案例来源记录异常，请重新获取快照。')

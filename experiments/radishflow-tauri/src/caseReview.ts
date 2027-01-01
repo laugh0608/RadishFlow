@@ -24,6 +24,11 @@ export function reviewedCase(library: LibraryView, source: { caseId: string, pre
     entry.previewId === source.previewId && openable(entry))
 }
 
+export function reviewedVersionSource(library: LibraryView, source: { caseId: string, previewId: string }) {
+  const entry = reviewedCase(library, source)
+  return entry?.authoring === false ? entry : undefined
+}
+
 export function recentCases(entries: CaseEntry[]) {
   return [...entries].sort((a, b) => (b.savedAtMs ?? -1) - (a.savedAtMs ?? -1))
 }

@@ -14,6 +14,10 @@ export function workbenchStatus(snapshot: Snapshot) {
   function status() {
     if (cancelling) return '正在取消 · 回收结束后可手动恢复'
     if (c.phase !== 'idle') return phases[c.phase]
+    if (snapshot.library?.active?.authoring) {
+      const prefix = c.reviewingSaved ? '查阅中 · ' : ''
+      return prefix + (c.pendingDrafts ? '请先应用或放弃草稿' : '流程待补全 · 暂不支持计算')
+    }
     if (c.reviewingSaved) {
       if (c.pendingDrafts) return '查阅中 · 请先应用或放弃草稿'
       if (candidate) return '查阅中 · 待确认物性包'

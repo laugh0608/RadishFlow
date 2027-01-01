@@ -87,17 +87,10 @@ impl<'a> Scan<'a> {
             return;
         };
         let mut destination = None;
-        let mut retained = std::collections::HashSet::new();
-        if let Some(read) = read {
-            let Some(history) = &read.history else { return };
-            retained.insert(read.record.target(dir));
-            retained.extend(
-                history
-                    .versions
-                    .iter()
-                    .map(|v| read.record.body_path(dir, &v.sha256)),
-            );
-        }
+        let retained: std::collections::HashSet<_> = read
+            .into_iter()
+            .flat_map(|r| r.record.referenced_bodies(dir))
+            .collect();
         for path in paths {
             if retained.contains(&path) {
                 continue;

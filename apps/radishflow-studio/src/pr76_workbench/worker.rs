@@ -119,11 +119,11 @@ impl Workbench {
             case_id,
             preview_id,
         } = &action
-            && !self
-                .entries
-                .iter()
-                .flatten()
-                .any(|e| e.case_id == *case_id && e.preview_id.as_ref() == Some(preview_id))
+            && !self.entries.iter().flatten().any(|e| {
+                e.case_id == *case_id
+                    && e.preview_id.as_ref() == Some(preview_id)
+                    && (!e.authoring || matches!(action, Command::OpenCase { .. }))
+            })
         {
             return Err(stale());
         }
@@ -149,6 +149,9 @@ impl Workbench {
                 preview_id,
             } => Finished::ForkPreview(library.preview_fork(&case_id, &preview_id)),
             Command::ListCases => Finished::Listed(library.list()),
+            Command::CreateBlankCase { name } => {
+                Finished::Managed(library.create_blank(&name).map(Box::new))
+            }
             Command::CreateCase { name } => Finished::Managed(library.create(&name).map(Box::new)),
             Command::OpenCase {
                 case_id,
@@ -212,7 +215,7 @@ impl Workbench {
         request: &str,
     ) -> Result<(), Diagnostic> {
         let p = self.project.as_ref().ok_or_else(stale)?;
-        let copy = p.copy.clone();
+        let copy = p.copy.sample()?.clone();
         let current = p
             .binding
             .as_ref()
@@ -349,7 +352,7 @@ impl Workbench {
         self.start(Phase::Saving, request, move || {
             let result = match &mut managed {
                 Some(case) => case.save(&mut app, &copy, None),
-                None => copy.save(&mut app).map(|_| ()),
+                None => copy.sample().and_then(|c| c.save(&mut app)).map(|_| ()),
             };
             Finished::Saved(result.map(|_| (app, managed)))
         })
@@ -362,6 +365,9 @@ impl Workbench {
         let Some(p) = &self.project else {
             return Ok(());
         };
+        if p.authoring() {
+            return Ok(());
+        }
         if let Some(job) = self.session.prepare(&p.app.workspace, p.binding.as_ref()) {
             self.start_run(job, token())?;
         }
@@ -380,6 +386,7 @@ impl Workbench {
             .as_ref()
             .expect("run requires a project")
             .copy
+            .sample()?
             .clone();
         if let Err(e) = self.start(phase, None, move || {
             Finished::Run(
@@ -458,12 +465,12 @@ impl Workbench {
     fn install(
         &mut self,
         app: AppState,
-        copy: SampleCopy,
+        copy: ProjectFiles,
         managed: Option<Managed>,
         reviewing_saved: bool,
     ) {
         self.session = EditSession::default();
-        if reviewing_saved {
+        if reviewing_saved || matches!(copy, ProjectFiles::Authoring { .. }) {
             // Edits and confirmation cannot release this pause.
             self.session.pause();
         }
@@ -557,7 +564,7 @@ impl Workbench {
                 if let Some(staged) = staged {
                     staged.keep();
                 }
-                self.install(*app, copy, None, reviewing);
+                self.install(*app, ProjectFiles::Sample(copy), None, reviewing);
                 full = true;
                 Outcome::Accepted
             }),

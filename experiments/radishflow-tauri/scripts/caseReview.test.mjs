@@ -3,6 +3,7 @@ import test from 'node:test'
 import { baseline, forkName, nameIssue, openable, overview, recentCases, reviewedCase, savedAt } from '../src/caseReview.ts'
 
 const entry = {
+  authoring: false,
   caseId: 'case-a', name: '方案 C', savedAtMs: 42, softwareVersion: 'dev', lastSavedWithVersion: 'dev',
   differsFromV0: false, previewId: 'view-a', checks: [{ status: 'ok' }],
 }

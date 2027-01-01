@@ -5,10 +5,23 @@ use rf_model::Flowsheet;
 use rf_store::project_v4::{
     self, FlowPlanSupport, PreparedProjectV4Write, ProjectV4Read, StoredFlowPlan,
 };
-use rf_ui::flow_plan::FlowPlanConfiguration;
+use rf_ui::flow_plan::{FlowPlanConfiguration, FlowPlanState};
 use std::collections::HashSet;
+use std::time::SystemTime;
 
 const SUPPORT: FlowPlanSupport = FlowPlanSupport::Pr76;
+
+/// Create the same unconfigured, unsaved PR76 workspace for both Studio shells.
+pub fn blank_pr76_app(document_id: &str, title: &str, created_at: SystemTime) -> AppState {
+    let mut app = AppState::new(FlowsheetDocument::new(
+        Flowsheet::new(title),
+        DocumentMetadata::new(document_id, title, created_at),
+    ));
+    app.workspace.flow_plan = FlowPlanState::from_loaded(FlowPlanConfiguration::Pr76 {
+        heat_duties_w: Default::default(),
+    });
+    app
+}
 
 /// Try editing an acyclic PR76 project using the same bytes as the review
 /// loader. Keep the original read-only object for every unsupported project.
@@ -73,7 +86,7 @@ pub(super) fn is_active(app: &AppState) -> bool {
 
 /// Saving incomplete topology must not require an execution order or package.
 /// A missing binding is valid, but an existing binding needs a real endpoint.
-pub(super) fn validate_graph(flow: &Flowsheet) -> RfResult<()> {
+pub(crate) fn validate_graph(flow: &Flowsheet) -> RfResult<()> {
     let mut bindings = HashSet::new();
     for unit in flow.units.values() {
         if !supported_kind(&unit.kind) {

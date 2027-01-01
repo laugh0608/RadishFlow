@@ -31,9 +31,10 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
   const s = frame.snapshot
   const c = s.controls
   const action = primaryAction(s)
+  const authoring = s.library?.active?.authoring
   const { status, cancelling } = workbenchStatus(s)
   const label = phaseLabel(s)
-  const warn = action === 'check' || action === 'problem' || action === 'draft' || c.mode === 'paused'
+  const warn = authoring || action === 'check' || action === 'problem' || action === 'draft' || c.mode === 'paused'
   const resume = <button id="resume-auto" className={action === 'resume' ? 'primary' : ''}
     disabled={pending || !c.canResume} onClick={() => {
       toggle()
@@ -45,6 +46,7 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
     wait: ['play', '等待计算…'],
   } as const
   function button() {
+    if (action === 'authoring') return null
     if (action === 'resume') return resume
     const runId = c.runId
     if (action === 'cancel') return <button id="cancel-run" className="primary halt"
@@ -58,17 +60,17 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
   }
   return <div className="float bar runzone">
     <button id="status" className={warn ? 'warn' : 'good'} title={status}
-      aria-label={'计算状态与暂停设置 · ' + status} aria-expanded={menu === 'status'}
+      aria-label={(authoring ? '建模状态 · ' : '计算状态与暂停设置 · ') + status} aria-expanded={menu === 'status'}
       onClick={() => toggle('status')}>
       <i className="dot" /><span role="status">{label}</span><Icon name="down" />
     </button>
     {button()}
     <button id="settings" className="bare" aria-expanded={menu === 'settings'}
       title="显示设置与帮助" aria-label="显示设置与帮助" onClick={() => toggle('settings')}><Icon name="settings" /></button>
-    {menu === 'status' && <div className="popover" role="group" aria-label="计算状态">
+    {menu === 'status' && <div className="popover" role="group" aria-label={authoring ? '建模状态' : '计算状态'}>
       <strong>{status}</strong>
       <small>已连接 · 本地 Rust 会话</small>
-      {c.canPause && !c.runId && <button id="pause-auto" disabled={pending}
+      {!authoring && c.canPause && !c.runId && <button id="pause-auto" disabled={pending}
         onClick={() => { toggle(); send({ command: 'pause_auto' }) }}>
         <Icon name="pause" />暂停自动计算</button>}
       {c.canResume && action === 'result' && resume}
@@ -137,10 +139,12 @@ export function WorkbenchBars(props: Props) {
   const { menu, toggle, frame, pending, open, table, tray, pan, setPan, toggleTable, plain, setPlain } = props
   const { graph, controls: { historyId, dirty }, library } = frame.snapshot
   const [mode, setMode] = useState<VersionMode>()
+  const authoring = library?.active?.authoring
+  const unavailable = authoring ? '当前暂不支持' : '当前样例不支持'
   const display = <div className="popover" role="group" aria-label="显示设置">
     <button aria-pressed={!plain} onClick={() => setPlain(!plain)}>
       <Icon name="grid" />点阵网格{!plain && <Icon name="check" />}</button>
-    <small>关键值取自已应用规格。蓝色表示气相，绿色表示液相。</small>
+    {!authoring && <small>关键值取自已应用规格。蓝色表示气相，绿色表示液相。</small>}
     <button onClick={() => open('help')}><Icon name="help" />使用帮助</button>
   </div>
   return <>
@@ -156,13 +160,13 @@ export function WorkbenchBars(props: Props) {
         <button className="bare" aria-label="平移" disabled={!props.canPan} aria-pressed={pan} title="平移 · H 或按住空格" onClick={() => setPan(true)}>
           <Icon name="hand" /></button>
         <i className="sep" />
-        <button disabled title="当前样例不支持添加设备"><Icon name="add" />添加设备</button>
-        <button className="bare" disabled title="当前样例不支持连接物流" aria-label="连接物流"><Icon name="link" /></button>
-        <button className="bare" disabled title="当前样例不支持标注" aria-label="添加标注"><Icon name="text" /></button>
+        <button disabled title={unavailable + '添加设备'}><Icon name="add" />添加设备</button>
+        <button className="bare" disabled title={unavailable + '连接物流'} aria-label="连接物流"><Icon name="link" /></button>
+        <button className="bare" disabled title={unavailable + '标注'} aria-label="添加标注"><Icon name="text" /></button>
         <i className="sep" />
         <button id="undo" className="bare" disabled={!historyId || pending} aria-label="撤销" title="撤销 · ⌘ Z"
           onClick={() => historyId && send({ command: 'undo', payload: { historyId } })}><Icon name="undo" /></button>
-        <button className="bare" disabled title="当前样例不支持重做" aria-label="重做"><Icon name="redo" /></button>
+        <button className="bare" disabled title={unavailable + '重做'} aria-label="重做"><Icon name="redo" /></button>
         <i className="sep" />
         <button id="show-streams" className="bare" disabled={!graph} aria-label="流股表" aria-pressed={table}
           title="流股表与结果 · R" onClick={toggleTable}><Icon name="table" /></button>
@@ -174,11 +178,12 @@ export function WorkbenchBars(props: Props) {
     </header>
     <div className="rail bottom-bar">
       <div className="float bar base">
-        <button id="package" disabled={!graph} aria-expanded={tray === 'package'}
-          title="物性包与合成组分" onClick={() => open('package')}><Icon name="lab" />PR76</button>
+        <button id="package" disabled={!graph || authoring} aria-expanded={tray === 'package'}
+          title={authoring ? '已声明 PR76 方法，暂不支持选择物性包' : '物性包与合成组分'}
+          onClick={() => open('package')}><Icon name="lab" />PR76</button>
         <i className="sep" />
         <button id="layers" aria-expanded={menu === 'layers'} onClick={() => toggle('layers')} title="图层与标注">
-          <Icon name="layers" />关键值</button>
+          <Icon name="layers" />{authoring ? '显示设置' : '关键值'}</button>
         <i className="sep" />
         <button id="help" className="bare" title="使用帮助 · ?" aria-label="使用帮助" onClick={() => open('help')}>
           <Icon name="help" /></button>

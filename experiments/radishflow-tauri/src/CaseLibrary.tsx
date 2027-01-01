@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { baseline, forkName, openable, overview, recentCases, reviewedCase, savedAt } from './caseReview'
+import { baseline, forkName, openable, overview, recentCases, reviewedVersionSource, savedAt } from './caseReview'
 import { send } from './connection'
-import { NewCase } from './NewCase'
+import { NewCase, type CaseStart } from './NewCase'
 import { Icon } from './Icon'
 import { CaseOriginDetails } from './CaseOriginDetails'
 import { CaseChecks } from './CaseChecks'
@@ -42,11 +42,12 @@ function CaseList({ entries, selected, select, disabled }: {
       const current = entry === selected
       const summary = overview(entry)
       return <button className="case-item" key={entry.caseId} tabIndex={current ? 0 : -1}
+        data-authoring={entry.authoring}
         aria-pressed={current} aria-label={entry.name} title={entry.name} disabled={disabled}
         onClick={e => { select(entry.caseId); e.currentTarget.focus() }} onKeyDown={e => step(e, index)}>
         <Icon name="file" />
         <span className="grow"><b dir="auto">{entry.name}</b>
-          <small>{savedAt(entry.savedAtMs)} · {entry.lastSavedWithVersion || '写入版本未知'}</small>
+          <small>{entry.authoring && '建模 · '}{savedAt(entry.savedAtMs)} · {entry.lastSavedWithVersion || '写入版本未知'}</small>
         </span>
         <span className={summary === '可打开' ? 'good' : 'warn'}>{summary}</span>
       </button>
@@ -60,16 +61,18 @@ function CasePreview({ entry, disabled, preview, startExport }: {
   const { caseId, previewId, checks } = entry
   const ready = openable(entry)
   const reason = checks.find(check => check.status === 'blocked')?.detail
-  return <article className="case-preview" aria-labelledby="case-title">
+  const guidance = entry.authoring ? '建模案例 · 打开后查阅工作副本。暂不支持计算、建版、复刻和导出。'
+    : '打开后先查阅输入。确认物性包和组分后，可手动恢复计算。'
+  return <article className="case-preview" data-authoring={entry.authoring} aria-labelledby="case-title">
     <div className="preview-head">
       <h2 id="case-title" dir="auto">{entry.name}</h2>
-      <button id="preview-export" disabled={disabled || !ready} onClick={startExport}>
+      {!entry.authoring && <button id="preview-export" disabled={disabled || !ready} onClick={startExport}>
         <Icon name="save" />导出案例…
-      </button>
-      <button id="preview-fork" disabled={disabled || !ready} onClick={e => {
+      </button>}
+      {!entry.authoring && <button id="preview-fork" disabled={disabled || !ready} onClick={e => {
         e.currentTarget.focus()
         preview()
-      }}><Icon name="layers" />复刻为新案例…</button>
+      }}><Icon name="layers" />复刻为新案例…</button>}
       <button id="open-case" className="primary" disabled={disabled || !ready}
         onClick={() => previewId && send({ command: 'open_case', payload: { caseId, previewId } })}>
         打开案例<Icon name="flow" />
@@ -80,6 +83,7 @@ function CasePreview({ entry, disabled, preview, startExport }: {
         <dt>案例 ID</dt><dd className="case-id">{caseId}</dd>
         <dt>最近保存</dt><dd>{savedAt(entry.savedAtMs)}</dd>
         <dt>工作副本</dt><dd>{ready ? baseline(entry) : '未核实'}
+          {ready && entry.authoring && (entry.generation ? '　/　已更新 ' + entry.generation + ' 次' : '　/　初始保存')}
           {ready && entry.versionCount !== undefined && '　/　共 ' + entry.versionCount + ' 个版本'}</dd>
         <dt>创建软件</dt><dd>{entry.softwareVersion || '未知'}</dd>
         <dt>写入软件</dt><dd>{entry.lastSavedWithVersion || '未知'}</dd>
@@ -89,7 +93,7 @@ function CasePreview({ entry, disabled, preview, startExport }: {
     </div>
     <div className={'preview-note' + (ready ? '' : ' warn')}>
       <Icon name={ready ? 'lab' : 'warn'} />
-      {ready ? '打开后先查阅输入。确认物性包和组分后，可手动恢复计算。' : reason || '暂时无法打开。请核对预检详情，处理后刷新列表。'}
+      {ready ? guidance : reason || '暂时无法打开。请核对预检详情，处理后刷新列表。'}
     </div>
   </article>
 }
@@ -108,7 +112,7 @@ function EmptyLibrary({ busy, failed }: { busy: boolean, failed: boolean }) {
       <path d="M203 65q10-6 21 0t21 0" />
     </svg>
     <h2>还没有本机案例</h2>
-    <p>从四组分闪蒸模板新建案例，或导入单版本交付件。</p>
+    <p>新建空白案例、从四组分闪蒸示例开始，或导入单版本交付件。</p>
   </div>
 }
 
@@ -116,11 +120,11 @@ type ForkRequest = { caseId: string, previewId: string, previous?: string, snaps
 
 export function CaseLibrary({ controls, library, pending, closing, message }: Props) {
   const [selection, select] = useState<string>()
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<CaseStart>()
   const [importing, setImporting] = useState(false)
   const [request, setRequest] = useState<ForkRequest>()
   const returnTo = useRef<string | null>(null)
-  // Preserve the name if native Quit temporarily replaces the dialog.
+  // Preserve the chosen start and name if Quit temporarily replaces the dialog.
   const [name, setName] = useState('')
   const root = useRef<HTMLElement>(null)
   const busy = pending || controls.phase !== 'idle' || closing
@@ -131,7 +135,7 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
   const preview = library.fork
   const fork = request && preview && preview.caseId === request.caseId &&
     preview.previewId === request.previewId && preview.forkId !== request.previous &&
-    entry && reviewedCase(library, preview) === entry ? preview : undefined
+    entry && reviewedVersionSource(library, preview) === entry ? preview : undefined
   function previewFork() {
     if (!entry?.previewId || busy) return
     const source = { caseId: entry.caseId, previewId: entry.previewId }
@@ -195,7 +199,7 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
           <Icon name="add" />导入案例…
         </button>
         <button className="primary" id="new-case" disabled={busy}
-          onClick={e => { e.currentTarget.focus(); setRequest(undefined); setName(''); setCreating(true) }}>
+          onClick={e => { e.currentTarget.focus(); setRequest(undefined); setName(''); setCreating('example') }}>
           <Icon name="plus" />新建案例
         </button>
       </div>
@@ -212,7 +216,8 @@ export function CaseLibrary({ controls, library, pending, closing, message }: Pr
       {(creating || fork) && !closing && <NewCase entries={entries} busy={busy} message={message}
         fork={request && fork && { preview: fork, source: entry, snapshotId: request.snapshotId,
           select: snapshotId => setRequest({ ...request, snapshotId }) }}
-        text={name} setText={setName} cancel={() => { setName(''); setCreating(false); setRequest(undefined) }} />}
+        start={creating} setStart={setCreating}
+        text={name} setText={setName} cancel={() => { setName(''); setCreating(undefined); setRequest(undefined) }} />}
       {delivery && !closing && <DeliveryDialog library={library} delivery={delivery}
         controls={controls} busy={busy} message={message} locate={importing ? locate : undefined} />}
     </div>

@@ -9,6 +9,8 @@ import { duty } from './versionHistory'
 import { FeedInputs, VersionTree } from './VersionPreview'
 import './versionHistory.css'
 
+export type CaseStart = 'example' | 'blank'
+
 type Fork = {
   source: CaseEntry
   preview: ForkPreview
@@ -38,7 +40,8 @@ function ForkInputs({ fork, version }: { fork: Fork, version: CaseVersion }) {
   </>
 }
 
-export function NewCase({ entries, busy, message, cancel, text, setText, fork }: {
+export function NewCase({ entries, busy, message, cancel, text, setText, fork, start, setStart }: {
+  start?: CaseStart, setStart: (start: CaseStart) => void
   fork?: Fork
   text: string, setText: (name: string) => void
   entries: CaseEntry[], busy: boolean, message: string | null, cancel: () => void
@@ -66,6 +69,11 @@ export function NewCase({ entries, busy, message, cancel, text, setText, fork }:
     }
   }, [busy, sent, message])
   const blocked = busy || !!issue || preedit !== null
+  const blank = start === 'blank'
+  function choose(next: CaseStart) {
+    setSent(false)
+    setStart(next)
+  }
   function submit() {
     if (blocked) return
     setSent(true)
@@ -73,12 +81,12 @@ export function NewCase({ entries, busy, message, cancel, text, setText, fork }:
       if (selected) send({ command: 'fork_case', payload: {
         forkId: fork.preview.forkId, snapshotId: selected.snapshotId, name: text.trim(),
       } })
-    } else send({ command: 'create_case', payload: { name: text.trim() } })
+    } else if (start) send({ command: blank ? 'create_blank_case' : 'create_case', payload: { name: text.trim() } })
   }
   const name = <>
     <label htmlFor="case-name">{fork ? '新案例名称' : '案例名称'}</label>
     <input id="case-name" ref={input} spellCheck={false} autoComplete="off"
-      placeholder="例如，闪蒸进料温度对比" value={preedit ?? text} readOnly={busy}
+      placeholder={blank ? '例如，原料预处理流程' : '例如，闪蒸进料温度对比'} value={preedit ?? text} readOnly={busy}
       aria-invalid={!!issue && !!text} aria-describedby="case-name-help"
       onChange={e => {
         setSent(false)
@@ -128,13 +136,26 @@ export function NewCase({ entries, busy, message, cancel, text, setText, fork }:
   return <Modal titleId="create-title" cancel={dismiss}>
     <div className="new-case">
       <h2 id="create-title">新建案例</h2>
-      <div className="template"><Icon name="lab" />四组分闪蒸 · PR76 合成模板</div>
       {name}
-      <p>创建时在本机保留初始版本 V0。之后按 ⌘ S 只更新工作副本。</p>
+      <div className="case-start" role="radiogroup" aria-label="案例起点" aria-describedby="start-guide">
+        <label>
+          <input id="start-example" type="radio" name="start" checked={!blank} disabled={busy}
+            onChange={() => choose('example')} />
+          <span>示例案例<small>四组分闪蒸 · PR76</small></span>
+        </label>
+        <label>
+          <input id="start-blank" type="radio" name="start" checked={blank} disabled={busy}
+            onChange={() => choose('blank')} />
+          <span>空白案例<small>从零开始建模</small></span>
+        </label>
+      </div>
+      <p id="start-guide" aria-live="polite">{blank
+        ? '确认后将在本机首次保存空白 PR76 工程（v4），保留初始版本 V0 和工作副本。可关闭后重新打开，添加设备、连线和计算将在后续开放。'
+        : '创建时在本机保留初始版本 V0。之后按 ⌘ S 只更新工作副本。'}</p>
       <div className="row">
         <button disabled={busy} onClick={dismiss}>取消</button>
         <button className="primary" id="create-case" disabled={blocked} onClick={submit}>
-          {busy ? '正在创建…' : '创建并打开'}
+          {busy ? '正在创建…' : blank ? '创建并保存空白案例' : '创建并打开'}
         </button>
       </div>
     </div>

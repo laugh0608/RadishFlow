@@ -21,6 +21,7 @@ export function primaryAction(snapshot: Snapshot) {
   if (c.runId && (c.phase === 'solving' || c.phase === 'verifying')) return 'cancel'
   if (c.phase !== 'idle') return 'busy'
   if (c.pendingDrafts) return 'draft'
+  if (snapshot.library?.active?.authoring) return 'authoring'
   if (issue && issue.code !== 'studio.pr76.basis_required') return 'problem'
   if (!bound || candidate || issue) return 'check'
   if (result) return 'result'
@@ -33,6 +34,7 @@ export function phaseLabel(snapshot: Snapshot) {
   if (c.phase !== 'idle') return phases[c.phase]
   if (c.reviewingSaved) return '查阅中'
   if (c.pendingDrafts) return c.pendingDrafts + ' 项草稿'
+  if (snapshot.library?.active?.authoring) return '待补全'
   if (primaryAction(snapshot) === 'problem') return '有问题'
   if (primaryAction(snapshot) === 'check') return '待确认'
   return c.mode === 'paused' ? '已暂停' : result ? '已收敛' : '自动计算'
@@ -52,9 +54,9 @@ export function suggestions(query: string) {
 
 export type Choice = DiagramObject | typeof shortcuts[number]
 
-export function commandChoices(graph: GraphView | null, query: string) {
+export function commandChoices(graph: GraphView | null, query: string, authoring = false) {
   const text = searchText(query)
-  const commands = suggestions(text)
+  const commands = suggestions(text).filter(item => !authoring || item.action !== 'package')
   if (!text) return { items: commands, match: undefined, filter: undefined }
   const objects = findObjects(graph, query)
   // R and B are existing shortcuts, even when English names contain those letters.

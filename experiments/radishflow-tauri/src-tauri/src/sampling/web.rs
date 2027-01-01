@@ -31,6 +31,7 @@ const ACTIONS: &[&str] = &[
     "get_snapshot",
     "list_cases",
     "create_case",
+    "create_blank_case",
     "open_case",
     "preview_fork",
     "fork_case",

@@ -2,7 +2,7 @@ pub mod dependencies;
 pub mod pressure_context;
 
 // Shared built-in input contracts used by flowsheet consumers.
-pub use rf_unitops::specifications;
+pub use rf_unitops::{specifications, validate_unit_node};
 
 use std::collections::BTreeMap;
 
@@ -10,7 +10,7 @@ use rf_model::Flowsheet;
 use rf_types::{
     DiagnosticPortTarget, PortDirection, PortKind, RfError, RfResult, StreamId, UnitId,
 };
-use rf_unitops::{builtin_unit_spec_by_name, validate_unit_node};
+use rf_unitops::builtin_unit_spec_by_name;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MaterialPortRef {

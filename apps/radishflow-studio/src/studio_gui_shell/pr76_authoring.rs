@@ -1,19 +1,13 @@
 //! Acyclic PR76 authoring uses the editable workspace, never a review session.
 use super::*;
-use rf_ui::flow_plan::{FlowPlanConfiguration, FlowPlanState};
+use rf_ui::flow_plan::FlowPlanConfiguration;
 
 pub(super) fn new_blank_host(config: &StudioRuntimeConfig) -> RfResult<StudioGuiPlatformHost> {
     let blank = config.untitled_blank_project.as_ref().ok_or_else(|| {
         rf_types::RfError::invalid_input("PR76 authoring requires a blank project")
     })?;
-    let title = "PR76";
-    let mut app = rf_ui::AppState::new(rf_app::FlowsheetDocument::new(
-        rf_model::Flowsheet::new(title),
-        rf_app::DocumentMetadata::new(blank.document_id.as_str(), title, blank.created_at),
-    ));
-    app.workspace.flow_plan = FlowPlanState::from_loaded(FlowPlanConfiguration::Pr76 {
-        heat_duties_w: Default::default(),
-    });
+    let app =
+        radishflow_studio::blank_pr76_app(blank.document_id.as_str(), "PR76", blank.created_at);
     StudioGuiPlatformHost::from_project_app(config, app)
 }
 

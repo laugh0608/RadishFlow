@@ -13,6 +13,7 @@ type Props = FinderProps & PackageDraft & {
 export function TrayPanel(props: Props) {
   const { tray, snapshot, pending, showTable, showPackage, close } = props
   const { controls: c } = snapshot
+  const authoring = snapshot.library?.active?.authoring
   const { status } = workbenchStatus(snapshot)
   return <aside className="panel tray" id="tray" data-obstacle="left" aria-label={
     { package: '物性方法', tree: '工程浏览器', assist: '建模助手', help: '使用帮助' }[tray]}>
@@ -27,22 +28,30 @@ export function TrayPanel(props: Props) {
           <p>{status}</p>
           {snapshot.issue && <p>{snapshot.issue.message}</p>}
           {c.pendingDrafts > 0 && <p>有 {c.pendingDrafts} 项草稿。保存副本只写入已应用的规格。</p>}
-          <button onClick={showPackage}>核对物性包</button>
+          {!authoring && <button onClick={showPackage}>核对物性包</button>}
           {snapshot.result && <button onClick={showTable}>查看已应用规格的结果</button>}
         </section>
       </>}
       {tray === 'help' && <>
         <h2><Icon name="help" />使用帮助</h2>
         <section>
-          <h3>四组分闪蒸</h3>
-          <p>在左下角 PR76 选择内置合成包，核对进料引用的四个组分后确认。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>
-          <p>{snapshot.library?.active ? '在左上角工程菜单保存工作副本、另存为新版本或关闭案例。打开版本历史可比较输入、从指定版本继续工作。'
-            : '在左上角工程菜单保存或打开副本。'}查阅已保存副本时，确认物性包后再恢复自动计算。</p>
+          {authoring ? <>
+            <h3>建模案例</h3>
+            <p>创建时保留初始版本 V0。通过左上角工程菜单保存工作副本、关闭案例，再从本机案例库打开查阅。</p>
+            <p>已声明 PR76 方法。设备放置、连线、物性包选择与计算将在后续开放。</p>
+          </> : <>
+            <h3>四组分闪蒸</h3>
+            <p>在左下角 PR76 选择内置合成包，核对进料引用的四个组分后确认。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>
+            <p>{snapshot.library?.active ? '在左上角工程菜单保存工作副本、另存为新版本或关闭案例。打开版本历史可比较输入、从指定版本继续工作。'
+              : '在左上角工程菜单保存或打开副本。'}查阅已保存副本时，确认物性包后再恢复自动计算。</p>
+          </>}
           <h3>快捷键</h3>
           <dl>
-            <dt>选择 / 平移</dt><dd>V / H</dd>
-            <dt>临时平移</dt><dd>按住空格拖动</dd>
-            <dt>缩放 / 适配全图</dt><dd>+ − / 0</dd>
+            {!authoring && <>
+              <dt>选择 / 平移</dt><dd>V / H</dd>
+              <dt>临时平移</dt><dd>按住空格拖动</dd>
+              <dt>缩放 / 适配全图</dt><dd>+ − / 0</dd>
+            </>}
             <dt>专注模式</dt><dd>F</dd>
             <dt>工程浏览器 / 流股表</dt><dd>B / R</dd>
             <dt>表内移动 / 翻页</dt><dd>方向键 / Page Up、Page Down</dd>
