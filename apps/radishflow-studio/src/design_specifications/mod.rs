@@ -1,6 +1,7 @@
 //! Session-local QS3 task and isolated trials. Only explicit adoption can write
 //! a single input. No trial publishes a workspace result or changes the plan.
 mod basis;
+pub mod forward;
 mod model;
 mod task;
 #[cfg(test)]
@@ -214,13 +215,25 @@ pub struct Host<'a, App = &'a AppState> {
     pub now: SystemTime,
 }
 
+impl Host<'_, &mut AppState> {
+    fn read(&self) -> Host<'_> {
+        Host {
+            app: self.app,
+            access: self.access,
+            worker_busy: self.worker_busy,
+            basis: self.basis,
+            now: self.now,
+        }
+    }
+}
+
 impl<'a> Host<'a> {
-    fn eligible(self, task: &DesignTask) -> Result<&'a DesignBasis, Issue> {
+    fn available(self, own_run: Option<&rf_ui::FlowRunId>) -> Result<(), Issue> {
         let w = &self.app.workspace;
         if self.access != FlowEditAccess::Editable {
             return Err(Issue::new(Field::Workspace, Reason::ReadOnly));
         }
-        if self.worker_busy || w.pending_flow_run().is_some() {
+        if self.worker_busy || w.pending_flow_run().is_some_and(|id| Some(id) != own_run) {
             return Err(Issue::new(Field::Workspace, Reason::Busy));
         }
         if w.drafts.pending_count() != 0 {
@@ -232,11 +245,26 @@ impl<'a> Host<'a> {
         if w.canvas_interaction.pending_edit.is_some() {
             return Err(Issue::new(Field::Workspace, Reason::PendingCanvas));
         }
+        Ok(())
+    }
+
+    fn eligible(self, task: &DesignTask) -> Result<&'a DesignBasis, Issue> {
+        self.available(None)?;
+        let w = &self.app.workspace;
         if !task.start.input.same_session(&w.flow_run_qualification())
             || &task.start.plan != w.flow_plan.generation()
         {
             return Err(Issue::new(Field::Plan, Reason::Changed));
         }
+        let basis = self.live_basis()?;
+        if task.forward.is_some() {
+            task.forward_reading(self.app, basis)?;
+        }
+        Ok(basis)
+    }
+
+    fn live_basis(self) -> Result<&'a DesignBasis, Issue> {
+        let w = &self.app.workspace;
         if !matches!(
             w.flow_plan.current(),
             FlowPlanConfiguration::Simultaneous(_) | FlowPlanConfiguration::EquationOriented(_)
@@ -255,9 +283,6 @@ impl<'a> Host<'a> {
                 reason: Reason::IncompleteInputs,
                 detail: Some(Box::new(Detail::Modeling(blocker))),
             });
-        }
-        if task.forward.is_some() {
-            task.forward_reading(self.app, basis)?;
         }
         Ok(basis)
     }

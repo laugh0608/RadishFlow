@@ -7,7 +7,7 @@ use super::{
     TrialStep,
 };
 use crate::{
-    design_specifications::{DesignBasis, StartPlan},
+    design_specifications::{DesignBasis, StartPlan, forward::ForwardCheck},
     equation_actions::split_write,
     flow_actions::{
         FlowAction, FlowActionError, FlowActionReceipt, FlowActionRequest, FlowEditContext,
@@ -91,6 +91,14 @@ impl AdoptionPreview {
 pub struct AdoptionReceipt {
     pub diff: AdoptionDiff,
     pub write: FlowActionReceipt,
+    forward: ForwardCheck,
+}
+
+impl AdoptionReceipt {
+    /// The comparison keeps the accepted target, independent of any display edits.
+    pub fn into_forward(self) -> ForwardCheck {
+        self.forward
+    }
 }
 
 #[derive(Debug)]
@@ -225,13 +233,7 @@ impl TrialSession {
         host: Host<'_, &mut AppState>,
         completion: AdoptionCompletion,
     ) -> Result<AdoptionOutcome, AdoptionError> {
-        let live = Host {
-            app: &*host.app,
-            access: host.access,
-            worker_busy: host.worker_busy,
-            basis: host.basis,
-            now: host.now,
-        };
+        let live = host.read();
         let Some((pending, loaded)) = self.receive_check(task, live, completion)? else {
             return Ok(AdoptionOutcome::Discarded);
         };
@@ -259,10 +261,12 @@ impl TrialSession {
             host.app.workspace.solve_session.mark_candidate_adopted();
         }
         host.app.set_simulation_mode(SimulationMode::Hold);
-        self.report = None;
+        let checked = self.report.take().expect("qualified trial").checked;
+        let forward = ForwardCheck::after_adoption(host.app, checked, &diff);
         Ok(AdoptionOutcome::Adopted(Box::new(AdoptionReceipt {
             diff,
             write,
+            forward,
         })))
     }
 }

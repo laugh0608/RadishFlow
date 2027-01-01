@@ -103,55 +103,76 @@ impl DesignTask {
         app: &AppState,
         basis: &DesignBasis,
     ) -> Result<(FlowResultGuard, f64), Issue> {
-        let missing = || Issue::new(Field::ForwardResult, Reason::NoCurrentForwardResult);
-        let w = &app.workspace;
-        let plan = w.flow_plan.current();
-        match plan {
-            FlowPlanConfiguration::Simultaneous(_) => {}
-            FlowPlanConfiguration::EquationOriented(o)
-                if o.released.is_none() && o.target.is_none() => {}
-            _ => return Err(missing()),
+        let (guard, snapshot) = forward_snapshot(app, basis)?;
+        if self.forward.as_ref().is_some_and(|old| old != &guard) {
+            return Err(Issue::new(
+                Field::ForwardResult,
+                Reason::NoCurrentForwardResult,
+            ));
         }
-        let FlowResultView::Current { snapshot, origin } = w.flow_result() else {
-            return Err(missing());
-        };
-        let guard = FlowResultGuard::from_snapshot(snapshot).ok_or_else(missing)?;
-        let execution = origin.execution().ok_or_else(missing)?;
-        if !snapshot.matches_plan(plan)
-            || !guard.is_current(w)
-            || self.forward.as_ref().is_some_and(|old| old != &guard)
-            || execution
-                .plan
-                .as_ref()
-                .is_none_or(|p| p.configuration_sha256 != runtime_configuration_sha256(plan))
-        {
-            return Err(missing());
-        }
-        if execution.package.as_ref()
-            != Some(&package_evidence(&basis.descriptor, &basis.provenance))
-        {
-            return Err(Issue::new(Field::Package, Reason::Changed));
-        }
-        let reference = &self.settings().product;
-        model::check_product(&w.document.flowsheet, reference)?;
-        let stream = snapshot
-            .unit_result(&reference.producer.unit)
-            .and_then(|u| {
-                u.produced_streams
-                    .iter()
-                    .find(|s| s.stream_id == reference.producer.stream)
-            })
-            .ok_or_else(missing)?;
-        if !stream.total_molar_flow_mol_s.is_finite() || stream.total_molar_flow_mol_s <= 0.0 {
-            return Err(Issue::new(Field::Product, Reason::UndefinedComposition));
-        }
-        let value = stream
-            .overall_mole_fractions
-            .iter()
-            .find(|(id, _)| id == reference.component.as_str())
-            .map(|(_, x)| *x)
-            .filter(|x| (0.0..=1.0).contains(x))
-            .ok_or_else(missing)?;
+        let (_, value) = product_reading(app, snapshot, &self.settings().product)?;
         Ok((guard, value))
     }
+}
+
+pub(super) fn forward_snapshot<'a>(
+    app: &'a AppState,
+    basis: &DesignBasis,
+) -> Result<(FlowResultGuard, &'a rf_ui::FlowResultRecord), Issue> {
+    let missing = || Issue::new(Field::ForwardResult, Reason::NoCurrentForwardResult);
+    let w = &app.workspace;
+    let plan = w.flow_plan.current();
+    match plan {
+        FlowPlanConfiguration::Simultaneous(_) => {}
+        FlowPlanConfiguration::EquationOriented(o)
+            if o.released.is_none() && o.target.is_none() => {}
+        _ => return Err(missing()),
+    }
+    let FlowResultView::Current { snapshot, origin } = w.flow_result() else {
+        return Err(missing());
+    };
+    let guard = FlowResultGuard::from_snapshot(snapshot).ok_or_else(missing)?;
+    let execution = origin.execution().ok_or_else(missing)?;
+    if !snapshot.matches_plan(plan)
+        || !guard.is_current(w)
+        || execution
+            .plan
+            .as_ref()
+            .is_none_or(|p| p.configuration_sha256 != runtime_configuration_sha256(plan))
+    {
+        return Err(missing());
+    }
+    if execution.package.as_ref() != Some(&package_evidence(&basis.descriptor, &basis.provenance)) {
+        return Err(Issue::new(Field::Package, Reason::Changed));
+    }
+    Ok((guard, snapshot))
+}
+
+pub(super) fn product_reading(
+    app: &AppState,
+    snapshot: &rf_ui::FlowResultRecord,
+    reference: &super::ProductReference,
+) -> Result<(f64, f64), Issue> {
+    let missing = || Issue::new(Field::ForwardResult, Reason::NoCurrentForwardResult);
+    let w = &app.workspace;
+    model::check_product(&w.document.flowsheet, reference)?;
+    let stream = snapshot
+        .unit_result(&reference.producer.unit)
+        .and_then(|u| {
+            u.produced_streams
+                .iter()
+                .find(|s| s.stream_id == reference.producer.stream)
+        })
+        .ok_or_else(missing)?;
+    if !stream.total_molar_flow_mol_s.is_finite() || stream.total_molar_flow_mol_s <= 0.0 {
+        return Err(Issue::new(Field::Product, Reason::UndefinedComposition));
+    }
+    let value = stream
+        .overall_mole_fractions
+        .iter()
+        .find(|(id, _)| id == reference.component.as_str())
+        .map(|(_, x)| *x)
+        .filter(|x| (0.0..=1.0).contains(x))
+        .ok_or_else(missing)?;
+    Ok((stream.total_molar_flow_mol_s, value))
 }

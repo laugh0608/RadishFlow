@@ -226,6 +226,26 @@ impl StudioRunOwner {
         submission
     }
 
+    /// A manual local solve shares the same slot, history and cancellation
+    /// machinery as a cached flow solve. The caller validates the selected source.
+    pub(crate) fn submit_local_flow(
+        &mut self,
+        app: &mut AppState,
+        request: crate::StudioSolveRequest,
+        provider: impl rf_property_package::PropertyPackageProvider + Send + 'static,
+        now: SystemTime,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
+        if !self.accepting {
+            return Ok(StudioRunSubmission::Closing);
+        }
+        if let Some(activity) = &self.activity {
+            return Ok(StudioRunSubmission::Busy(activity.id.clone()));
+        }
+        self.track_flow_submission(app, now, |flow, app| {
+            flow.submit_local_typed(app, request, provider, now)
+        })
+    }
+
     pub(crate) fn resume_flow(
         &mut self,
         app: &mut AppState,
@@ -776,6 +796,19 @@ pub enum StudioBackgroundRunAction {
     Detach,
     BeginShutdown,
     ResumeSubmissions,
+}
+
+#[cfg(test)]
+impl StudioRunOwner {
+    pub(crate) fn with_failing_flow_spawner() -> Self {
+        Self {
+            flow: WorkspaceRunOwner::with_failing_spawner(),
+            ..Self::default()
+        }
+    }
+    pub(crate) fn queue_flow_result(&mut self, now: SystemTime) {
+        self.flow.wait_for_unaccepted_worker_result(now);
+    }
 }
 
 #[cfg(test)]
