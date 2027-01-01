@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly version=1.0.0
+readonly version=1.1.0
 readonly avg_min_non_empty_lines=20
 
 usage() {
@@ -58,6 +58,11 @@ if [[ "$no_policy" == 0 ]]; then
     fi
   else
     [[ -f "$policy" ]] || fail "Missing $policy"
+    if [[ "$mode" == --pre-push ]] && git rev-parse --verify --quiet HEAD >/dev/null; then
+      if ! git diff --quiet HEAD -- "$policy" 2>/dev/null; then
+        printf '[repository size] Warning: %s has uncommitted local changes; pre-push evaluates using the working tree copy.\n' "$policy" >&2
+      fi
+    fi
   fi
 
   while IFS=$'\t' read -r kind f1 f2 f3 f4 f5 rest || [[ -n "${kind-}" ]]; do
@@ -85,7 +90,11 @@ if [[ "$no_policy" == 0 ]]; then
       allow)
         [[ -n "${f1-}" && "${f2-}" =~ ^[1-9][0-9]{0,7}$ && "${f3-}" =~ ^[1-9][0-9]{0,9}$ && "${f4-}" =~ ^[1-9][0-9]{0,7}$ && -n "${f5-}" ]] ||
           fail "Invalid allow row in $policy"
-        printf '%s\t%s\t%s\t%s\n' "$f1" "$f2" "$f3" "$f4" >> "$scratch/allows"
+        if [[ -n "${rest-}" && "${f5-}" =~ ^[1-9][0-9]{0,7}$ ]]; then
+          printf '%s\t%s\t%s\t%s\t%s\n' "$f1" "$f2" "$f3" "$f4" "$f5" >> "$scratch/allows"
+        else
+          printf '%s\t%s\t%s\t%s\t-\n' "$f1" "$f2" "$f3" "$f4" >> "$scratch/allows"
+        fi
         ;;
       *)
         fail "Unknown '$(printf '%q' "$kind")' row in $policy"
@@ -116,7 +125,7 @@ shopt -s nocasematch
 is_exempt() {
   local p=$1 pattern
   case "$p" in
-    .radish-assets/*|.radish-size/*|node_modules/*|*/node_modules/*|vendor/*|*/vendor/*|\
+    .radish-assets/*|.radish-size/*|.radish-layout/*|node_modules/*|*/node_modules/*|vendor/*|*/vendor/*|\
     third_party/*|*/third_party/*|third-party/*|*/third-party/*|\
     docs/third-party/*|docs/reference/*|migrations/*|*/migrations/*|\
     LICENSE.md|*/LICENSE.md|THIRD_PARTY_NOTICES.md|\
@@ -153,7 +162,7 @@ classify_path() {
           return 0 ;;
       esac
       ;;
-    *.rs|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.cs|*.go|*.py|*.dart|*.gd|*.swift|*.kt|*.java|*.c|*.cpp|*.cc|*.h|*.hpp|*.vue|*.svelte|*.css|*.scss|*.sh|*.ps1)
+    *.rs|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.cs|*.go|*.py|*.dart|*.gd|*.swift|*.kt|*.java|*.c|*.cpp|*.cc|*.h|*.hpp|*.m|*.mm|*.vue|*.svelte|*.css|*.scss|*.sh|*.ps1)
       case "$p" in
         tests/*|*/tests/*|test/*|*/test/*|__tests__/*|*/__tests__/*|testdata/*|*/testdata/*|\
         *tests/*|*/*tests/*|*.test.*|*.spec.*|*_test.*|test_*.py|*test.cs|*tests.cs)
@@ -172,8 +181,10 @@ lim_l=0
 lim_b=0
 lim_m=0
 lim_a=0
+budget_from_allow=0
 load_budget() {
-  local p=$1 cls=$2 b_cls b_l b_b b_m b_a a_path al ab am
+  local p=$1 cls=$2 b_cls b_l b_b b_m b_a a_path al ab am aa
+  budget_from_allow=0
   case "$cls" in
     agent_entry) lim_l=300;  lim_b=20480; lim_m=900;  lim_a=450 ;;
     doc_entry)   lim_l=250;  lim_b=18432; lim_m=1200; lim_a=480 ;;
@@ -192,9 +203,13 @@ load_budget() {
     done < "$scratch/budgets"
   fi
   if [[ -s "$scratch/allows" ]]; then
-    while IFS=$'\t' read -r a_path al ab am; do
+    while IFS=$'\t' read -r a_path al ab am aa; do
       if [[ "$a_path" == "$p" ]]; then
-        lim_l=$al; lim_b=$ab; lim_m=$am; lim_a=0
+        lim_l=$al; lim_b=$ab; lim_m=$am
+        if [[ "$aa" != - ]]; then
+          lim_a=$aa
+        fi
+        budget_from_allow=1
         break
       fi
     done < "$scratch/allows"
@@ -235,11 +250,13 @@ measure_blob() {
 
 errors=0
 ratchet_notices=0
+allowed_hits=0
 
 check_metrics() {
   local p=$1 cls=$2 cur_l=$3 cur_b=$4 cur_m=$5 cur_a=$6 cur_ne=$7
   local has_parent=$8 par_l=${9:-0} par_b=${10:-0} par_m=${11:-0} par_a=${12:-0}
   load_budget "$p" "$cls"
+  (( budget_from_allow )) && allowed_hits=$((allowed_hits + 1))
 
   local check_avg=0
   if (( lim_a > 0 && cur_ne >= avg_min_non_empty_lines )); then
@@ -295,24 +312,34 @@ check_metrics() {
 }
 
 scan_diff() {
-  local tree=$1 parent record fields path added oid parent_oid base_oid cls
+  local tree=$1 parent record fields path old_path added oid parent_oid base_oid cls
   local cur_l cur_b cur_m cur_a cur_ne par_l par_b par_m par_a par_ne
   shift
   while IFS= read -r -d '' record; do
     added=${record%%$'\t'*}
-    [[ "$added" == - ]] && continue
     fields=${record#*$'\t'}
     path=${fields#*$'\t'}
+    old_path=
+    if [[ -z "$path" ]]; then
+      IFS= read -r -d '' old_path || break
+      IFS= read -r -d '' path || break
+    fi
+    [[ "$added" == - ]] && continue
     is_exempt "$path" && continue
     classify_path "$path" || continue
     cls=$classified_cls
 
     oid=$(git rev-parse --verify --quiet --end-of-options "$tree:$path") ||
       fail "Could not resolve $(printf '%q' "$path")"
-    # Content inherited verbatim from any parent commit is accounted for in parent history.
+    # Content inherited verbatim from any parent commit (including pure renames) is accounted for in parent history.
     base_oid=
     for parent in "$@"; do
       if parent_oid=$(git rev-parse --verify --quiet --end-of-options "$parent:$path"); then
+        if [[ "$oid" == "$parent_oid" ]]; then
+          continue 2
+        fi
+        [[ -z "$base_oid" ]] && base_oid=$parent_oid
+      elif [[ -n "$old_path" ]] && parent_oid=$(git rev-parse --verify --quiet --end-of-options "$parent:$old_path"); then
         if [[ "$oid" == "$parent_oid" ]]; then
           continue 2
         fi
@@ -342,7 +369,7 @@ scan_range() {
   git cat-file -e "$baseline^{commit}" 2>/dev/null || fail 'Missing adoption baseline; fetch the history first'
   revisions+=("^$baseline")
   git rev-list --parents --topo-order --reverse "${revisions[@]}" -- > "$scratch/commits"
-  diff_args=(--numstat -z --no-renames --no-ext-diff --no-textconv --diff-filter=AMT)
+  diff_args=(--numstat -z -M90% --no-ext-diff --no-textconv --diff-filter=AMRT)
   while read -r -a lineage; do
     commit=${lineage[0]}
     if (( ${#lineage[@]} > 1 )); then
@@ -398,12 +425,12 @@ run_audit() {
       check_metrics "$path" "$classified_cls" "$cur_l" "$cur_b" "$cur_m" "$cur_a" "$cur_ne" 0 || true
     done < "$scratch/audit_metrics"
   fi
-  printf '[repository size] Audit summary: checked=%d exceeded=%d\n' "$checked" "$errors" >&2
+  printf '[repository size] Audit summary: checked=%d exceeded=%d allowed=%d\n' "$checked" "$errors" "$allowed_hits" >&2
 }
 
 case "$mode" in
   --staged)
-    git diff --cached --numstat -z --no-renames --no-ext-diff --no-textconv --diff-filter=AMT -- > "$scratch/diff"
+    git diff --cached --numstat -z -M90% --no-ext-diff --no-textconv --diff-filter=AMRT -- > "$scratch/diff"
     if git rev-parse --verify --quiet HEAD >/dev/null; then
       scan_diff '' HEAD
     else

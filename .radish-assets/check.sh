@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly version=1.0.1
+readonly version=1.0.2
 readonly file_limit=5242880
 readonly batch_limit=10485760
 
 usage() {
-  printf '%s\n' 'Usage: check.sh --staged | --pre-push | --range <base> <head> | --version' >&2
+  printf '%s\n' 'Usage: check.sh --staged | --pre-push | --range <base> <head> | --audit [--no-policy] | --version' >&2
 }
 
 fail() {
@@ -18,14 +18,26 @@ if [[ ${1-} == --version && $# == 1 ]]; then
   printf '%s\n' "$version"
   exit
 fi
+
+mode=
+no_policy=0
 case "${1-}:$#" in
-  --staged:1|--pre-push:1|--range:3) ;;
-  *) usage; exit 2 ;;
+  --staged:1|--pre-push:1|--range:3|--audit:1)
+    mode=$1
+    ;;
+  --audit:2)
+    [[ ${2-} == --no-policy ]] || { usage; exit 2; }
+    mode=$1
+    no_policy=1
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
 esac
 
 cd "$(git rev-parse --show-toplevel)"
 policy=.radish-assets/policy.tsv
-[[ -f "$policy" ]] || fail "Missing $policy"
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/radish-asset-check.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 : > "$scratch/binaries"
@@ -35,46 +47,58 @@ baseline=
 policy_version=
 policy_input=$policy
 
-if [[ "$1" == --staged ]]; then
-  if git cat-file -e ":$policy" 2>/dev/null; then
-    git show ":$policy" > "$scratch/policy"
-    policy_input=$scratch/policy
-  elif git cat-file -e "HEAD:$policy" 2>/dev/null; then
-    fail "The candidate commit removes $policy"
+if [[ "$no_policy" == 0 ]]; then
+  if [[ "$mode" == --staged ]]; then
+    if git cat-file -e ":$policy" 2>/dev/null; then
+      git show ":$policy" > "$scratch/policy"
+      policy_input=$scratch/policy
+    elif git cat-file -e "HEAD:$policy" 2>/dev/null; then
+      fail "The candidate commit removes $policy"
+    elif [[ ! -f "$policy" ]]; then
+      fail "Missing $policy"
+    fi
+  else
+    [[ -f "$policy" ]] || fail "Missing $policy"
+    if [[ "$mode" == --pre-push ]] && git rev-parse --verify --quiet HEAD >/dev/null; then
+      if ! git diff --quiet HEAD -- "$policy" 2>/dev/null; then
+        printf '[repository assets] Warning: %s has uncommitted local changes; pre-push evaluates using the working tree copy.\n' "$policy" >&2
+      fi
+    fi
   fi
-fi
 
-while IFS=$'\t' read -r kind first second third fourth rest || [[ -n "$kind" ]]; do
-  case "$kind" in
-    ''|'#'*) ;;
-    version)
-      [[ -z "$policy_version" && -n "$first" && -z "$second" ]] || fail "Invalid version row in $policy"
-      policy_version=$first
-      ;;
-    baseline)
-      [[ -z "$baseline" && "$first" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && -z "$second" ]] || fail "Invalid baseline row in $policy"
-      baseline=$first
-      ;;
-    deny)
-      [[ -n "$first" && -z "$second" ]] || fail "Invalid deny row in $policy"
-      printf '%s\n' "$first" >> "$scratch/paths"
-      ;;
-    allow)
-      [[ -n "$first" && "$second" =~ ^[1-9][0-9]{0,9}$ && "$third" =~ ^(-|[0-9a-f]{64})$ && -n "$fourth" && -n "$rest" ]] ||
-        fail "Invalid allow row in $policy"
-      printf '%s\t%s\t%s\n' "$first" "$second" "$third" >> "$scratch/exceptions"
-      ;;
-    *) fail "Unknown '$(printf '%q' "$kind")' row in $policy" ;;
-  esac
-done < "$policy_input"
-[[ "$policy_version" == "$version" && -n "$baseline" ]] || fail "Expected policy version $version and an adoption baseline"
-if ! cut -f1 "$scratch/exceptions" | LC_ALL=C sort | uniq -d > "$scratch/duplicates"; then
-  fail "Could not read exception paths"
+  while IFS=$'\t' read -r kind first second third fourth rest || [[ -n "${kind-}" ]]; do
+    case "$kind" in
+      ''|'#'*) ;;
+      version)
+        [[ -z "$policy_version" && -n "${first-}" && -z "${second-}" ]] || fail "Invalid version row in $policy"
+        policy_version=$first
+        ;;
+      baseline)
+        [[ -z "$baseline" && "${first-}" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ && -z "${second-}" ]] || fail "Invalid baseline row in $policy"
+        baseline=$first
+        ;;
+      deny)
+        [[ -n "${first-}" && -z "${second-}" ]] || fail "Invalid deny row in $policy"
+        printf '%s\n' "$first" >> "$scratch/paths"
+        ;;
+      allow)
+        [[ -n "${first-}" && "${second-}" =~ ^[1-9][0-9]{0,9}$ && "${third-}" =~ ^(-|[0-9a-f]{64})$ && -n "${fourth-}" && -n "${rest-}" ]] ||
+          fail "Invalid allow row in $policy"
+        printf '%s\t%s\t%s\n' "$first" "$second" "$third" >> "$scratch/exceptions"
+        ;;
+      *) fail "Unknown '$(printf '%q' "$kind")' row in $policy" ;;
+    esac
+  done < "$policy_input"
+  [[ "$policy_version" == "$version" && -n "$baseline" ]] || fail "Expected policy version $version and an adoption baseline"
+  if ! cut -f1 "$scratch/exceptions" | LC_ALL=C sort | uniq -d > "$scratch/duplicates"; then
+    fail "Could not read exception paths"
+  fi
+  [[ ! -s "$scratch/duplicates" ]] || fail "Each path may have only one exception"
 fi
-[[ ! -s "$scratch/duplicates" ]] || fail "Each path may have only one exception"
 
 shopt -s nocasematch
 errors=0
+allowed_hits=0
 
 is_denied() {
   local pattern
@@ -86,18 +110,19 @@ is_denied() {
       return 0 ;;
   esac
   while IFS= read -r pattern; do
-    [[ "$1" == $pattern ]] && return 0
+    [[ -n "$pattern" && "$1" == $pattern ]] && return 0
   done < "$scratch/paths"
   return 1
 }
 
 is_binary() {
-  [[ "$2" == - ]] && return 0
+  [[ "${2-}" == - ]] && return 0
   case "$1" in
     *.png|*.jpg|*.jpeg|*.gif|*.webp|*.avif|*.bmp|*.ico|*.icns|*.tif|*.tiff|*.psd|*.exr|\
-    *.ttf|*.otf|*.woff|*.woff2|*.eot|*.pdf|*.penpot|*.fig|*.pptx|*.docx|*.xlsx|\
-    *.glb|*.blend|*.fbx|*.mp4|*.mov|*.webm|*.wav|*.mp3|*.ogg|*.flac|\
-    *.db|*.sqlite|*.sqlite3|*.dll|*.so|*.dylib|*.exe|*.wasm|*.pdb|*.jar) return 0 ;;
+    *.ttf|*.otf|*.woff|*.woff2|*.eot|*.pdf|*.pen|*.penpot|*.fig|*.sketch|*.ai|*.pptx|*.docx|*.xlsx|\
+    *.glb|*.gltf|*.blend|*.fbx|*.obj|*.stl|*.step|*.stp|*.mp4|*.mov|*.webm|*.wav|*.mp3|*.ogg|*.flac|\
+    *.db|*.sqlite|*.sqlite3|*.dll|*.so|*.dylib|*.exe|*.wasm|*.pdb|*.jar|\
+    *.pfx|*.p12|*.jks|*.keystore) return 0 ;;
   esac
   return 1
 }
@@ -160,7 +185,9 @@ scan_diff() {
     esac
     (( binary )) && printf '%s %s\n' "$oid" "$size" >> "$scratch/binaries"
     if (( denied || (binary && size > file_limit) )); then
-      if ! has_exception "$path" "$size" "$oid"; then
+      if has_exception "$path" "$size" "$oid"; then
+        allowed_hits=$((allowed_hits + 1))
+      else
         if (( denied )); then
           printf '[repository assets] Blocked path or artifact type %q (%s bytes)\n' "$path" "$size" >&2
         else
@@ -196,10 +223,93 @@ scan_range() {
   done < "$scratch/commits"
 }
 
-case "$1" in
+run_audit() {
+  local line meta file_mode oid path info size binary denied checked=0
+  local allowed_path _cap _hash sample_len stripped_len
+  : > "$scratch/tracked_paths"
+  : > "$scratch/audit_entries"
+  : > "$scratch/audit_oids"
+  while IFS= read -r -d '' line; do
+    meta=${line%%$'\t'*}
+    path=${line#*$'\t'}
+    read -r file_mode oid _ <<< "$meta"
+    printf '%s\n' "$path" >> "$scratch/tracked_paths"
+    checked=$((checked + 1))
+
+    if [[ "$file_mode" == '160000' ]]; then
+      if is_denied "$path"; then
+        printf '[repository assets] Blocked path %q\n' "$path" >&2
+        errors=$((errors + 1))
+      fi
+      continue
+    fi
+
+    printf '%s\t%s\0' "$oid" "$path" >> "$scratch/audit_entries"
+    printf '%s\n' "$oid" >> "$scratch/audit_oids"
+  done < <(git ls-files --stage -z)
+
+  if [[ -s "$scratch/audit_oids" ]]; then
+    git cat-file --batch-check='%(objecttype) %(objectsize)' < "$scratch/audit_oids" > "$scratch/audit_sizes" ||
+      fail 'Could not inspect tracked blob sizes'
+
+    exec 3< "$scratch/audit_sizes"
+    while IFS= read -r -d '' line; do
+      IFS= read -r info <&3 || fail 'Unexpected EOF reading blob sizes'
+      oid=${line%%$'\t'*}
+      path=${line#*$'\t'}
+      case "$info" in
+        blob\ *) size=${info#blob } ;;
+        *) continue ;;
+      esac
+
+      denied=0
+      binary=0
+      is_denied "$path" && denied=1
+      is_binary "$path" "" && binary=1
+
+      if (( ! binary && size > file_limit )); then
+        # Check if Git considers this oversized blob binary (contains NUL in first 8000 bytes).
+        sample_len=$(( size < 8000 ? size : 8000 ))
+        stripped_len=$( (git cat-file blob "$oid" 2>/dev/null || true) | head -c 8000 | LC_ALL=C tr -d '\0' | wc -c | tr -d '[:space:]' )
+        if (( stripped_len < sample_len )); then
+          binary=1
+        fi
+      fi
+
+      if (( denied || (binary && size > file_limit) )); then
+        if has_exception "$path" "$size" "$oid"; then
+          allowed_hits=$((allowed_hits + 1))
+        else
+          if (( denied )); then
+            printf '[repository assets] Blocked path or artifact type %q (%s bytes)\n' "$path" "$size" >&2
+          else
+            printf '[repository assets] Binary needs an exception %q (%s bytes; limit %s)\n' "$path" "$size" "$file_limit" >&2
+          fi
+          errors=$((errors + 1))
+        fi
+      fi
+    done < "$scratch/audit_entries"
+    exec 3<&-
+  fi
+
+  if [[ "$no_policy" == 0 && -s "$scratch/exceptions" ]]; then
+    while IFS=$'\t' read -r allowed_path _cap _hash; do
+      if ! grep -Fxq -- "$allowed_path" "$scratch/tracked_paths"; then
+        printf '[repository assets] Notice: allow entry does not match any tracked file: %q\n' "$allowed_path" >&2
+      fi
+    done < "$scratch/exceptions"
+  fi
+  printf '[repository assets] Audit summary: checked=%d exceeded=%d allowed=%d\n' "$checked" "$errors" "$allowed_hits" >&2
+}
+
+case "$mode" in
   --staged)
     git diff --cached --numstat -z --no-renames --no-ext-diff --no-textconv --diff-filter=AMT -- > "$scratch/diff"
-    scan_diff '' HEAD
+    if git rev-parse --verify --quiet HEAD >/dev/null; then
+      scan_diff '' HEAD
+    else
+      scan_diff ''
+    fi
     ;;
   --range)
     base=$2
@@ -213,13 +323,20 @@ case "$1" in
       scan_range "$remote_oid" "$local_oid"
     done
     ;;
+  --audit)
+    run_audit
+    ;;
 esac
 
-total=$(LC_ALL=C sort -u "$scratch/binaries" | awk '{ sum += $2 } END { printf "%.0f\n", sum }')
-if (( total > batch_limit )); then
-  printf '[repository assets] Notice: unique changed binary content totals %s bytes (10 MiB review threshold).\n' "$total" >&2
+if [[ "$mode" != --audit ]]; then
+  total=$(LC_ALL=C sort -u "$scratch/binaries" | awk '{ sum += $2 } END { printf "%.0f\n", sum }')
+  if (( total > batch_limit )); then
+    printf '[repository assets] Notice: unique changed binary content totals %s bytes (10 MiB review threshold).\n' "$total" >&2
+  fi
 fi
 if (( errors > 0 )); then
-  printf '[repository assets] See .radish-assets/policy.tsv for repository exceptions.\n' >&2
+  if [[ "$mode" != --audit ]]; then
+    printf '[repository assets] See .radish-assets/policy.tsv for repository exceptions.\n' >&2
+  fi
   exit 1
 fi

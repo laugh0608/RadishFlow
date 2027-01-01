@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly version=1.0.0
+readonly version=1.0.1
 
 usage() {
   printf '%s\n' 'Usage: check.sh --staged | --pre-push | --range <base> <head> | --audit [--no-policy] | --version' >&2
@@ -55,6 +55,11 @@ if [[ "$no_policy" == 0 ]]; then
     fi
   else
     [[ -f "$policy" ]] || fail "Missing $policy"
+    if [[ "$mode" == --pre-push ]] && git rev-parse --verify --quiet HEAD >/dev/null; then
+      if ! git diff --quiet HEAD -- "$policy" 2>/dev/null; then
+        printf '[repository layout] Warning: %s has uncommitted local changes; pre-push evaluates using the working tree copy.\n' "$policy" >&2
+      fi
+    fi
   fi
 
   while IFS=$'\t' read -r kind f1 f2 f3 rest || [[ -n "${kind-}" ]]; do
@@ -82,6 +87,10 @@ if [[ "$no_policy" == 0 ]]; then
 
   [[ "$policy_version" == "$version" && -n "$baseline" ]] ||
     fail "Expected policy version $version and an adoption baseline"
+  if ! LC_ALL=C sort "$scratch/allows" | uniq -d > "$scratch/dup_allows"; then
+    fail "Could not read allow entries"
+  fi
+  [[ ! -s "$scratch/dup_allows" ]] || fail "Duplicate allow rule/pattern entry in $policy"
 fi
 
 allow_rules=()
@@ -178,7 +187,8 @@ check_path_rules() {
   # 3. Uppercase standard top-level directory names (case-sensitive check).
   if [[ -n "$rest" ]]; then
     case "$top" in
-      Docs|Scripts|Deploy|DataBases|Databases|ThirdParty|LICENSES|Apps|Crates|Packages|Tests|Assets|Tools|Fixtures)
+      Docs|Scripts|Deploy|DataBases|Databases|ThirdParty|LICENSES|Apps|Crates|Packages|Tests|Assets|Tools|Fixtures|\
+      Clients|Services|Server|Web|Cmd|Internal|Patches|Experiments|Platforms|Adapters)
         report_issue 'uppercase-top-dir' "$path" "use lowercase top-level directory instead of '$top/'" "$top/"
         ;;
       third-party)
@@ -187,13 +197,17 @@ check_path_rules() {
     esac
   fi
 
-  # 4. Executable source inside Go testdata/ or root fixtures/.
+  # 4. Executable source / test harness scripts inside Go testdata/ or root fixtures/.
   case "$path" in
-    testdata/*.go|*/testdata/*.go)
-      report_issue 'testdata-executable-source' "$path" 'Go source files should not live under testdata/'
+    testdata/*.go|*/testdata/*.go|\
+    testdata/*.py|*/testdata/*.py|testdata/*.sh|*/testdata/*.sh|testdata/*.bash|*/testdata/*.bash|\
+    testdata/*.js|*/testdata/*.js|testdata/*.mjs|*/testdata/*.mjs|testdata/*.cjs|*/testdata/*.cjs|\
+    testdata/*.ts|*/testdata/*.ts|testdata/*.tsx|*/testdata/*.tsx)
+      report_issue 'testdata-executable-source' "$path" 'executable source or script should not live under testdata/'
       ;;
-    fixtures/*.rs|fixtures/*/*.rs|fixtures/*.go|fixtures/*/*.go|fixtures/*.ts|fixtures/*/*.ts|fixtures/*.tsx|fixtures/*/*.tsx)
-      report_issue 'testdata-executable-source' "$path" 'source code should not live under root fixtures/'
+    fixtures/*.rs|fixtures/*.go|fixtures/*.ts|fixtures/*.tsx|\
+    fixtures/*.py|fixtures/*.sh|fixtures/*.bash|fixtures/*.js|fixtures/*.mjs|fixtures/*.cjs)
+      report_issue 'testdata-executable-source' "$path" 'source code or script should not live under root fixtures/'
       ;;
   esac
 
@@ -219,35 +233,45 @@ check_path_rules() {
 }
 
 scan_worktree_nested_git() {
-  local entry name
-  for entry in */.git; do
+  local entry name top
+  for entry in */.git */*/.git; do
     [[ -e "$entry" ]] || continue
     name=${entry%/.git}
-    case "$name" in
-      node_modules|target|vendor|.venv|venv|dist|build) continue ;;
+    top=${name%%/*}
+    case "$top" in
+      node_modules|target|vendor|.venv|venv|dist|build|.next|.nuxt|.gradle|Pods|bin|obj) continue ;;
     esac
     report_issue 'nested-git-repo' "$name" 'nested independent Git repository inside worktree; relocate to ../Private/'
   done
 }
 
 scan_tree_diff() {
-  local parent=$1 head_ref=$2 meta path file_mode status
+  local parent=$1 head_ref=$2 meta path file_mode status oid parent_oid extra_parent
+  shift 2
   if [[ "$head_ref" == ':STAGED:' ]]; then
     if [[ -n "$parent" ]]; then
-      git diff --cached --raw -z --no-renames --diff-filter=AM "$parent" -- > "$scratch/raw"
+      git diff --cached --raw --no-abbrev -z --no-renames --diff-filter=AM "$parent" -- > "$scratch/raw"
     else
-      git diff --cached --raw -z --no-renames --diff-filter=AM -- > "$scratch/raw"
+      git diff --cached --raw --no-abbrev -z --no-renames --diff-filter=AM -- > "$scratch/raw"
     fi
   elif [[ -n "$parent" ]]; then
-    git diff --raw -z --no-renames --diff-filter=AM "$parent" "$head_ref" -- > "$scratch/raw"
+    git diff --raw --no-abbrev -z --no-renames --diff-filter=AM "$parent" "$head_ref" -- > "$scratch/raw"
   else
-    git diff-tree --root --no-commit-id -r --raw -z --no-renames --diff-filter=AM "$head_ref" -- > "$scratch/raw"
+    git diff-tree --root --no-commit-id -r --raw --no-abbrev -z --no-renames --diff-filter=AM "$head_ref" -- > "$scratch/raw"
   fi
 
   while IFS= read -r -d '' meta; do
     IFS= read -r -d '' path || break
-    read -r _ file_mode _ _ status <<< "$meta"
+    read -r _ file_mode _ oid status <<< "$meta"
     [[ "$status" == A* || "$status" == M* ]] || continue
+    # For merge commits, content inherited verbatim from another parent is governed by that parent's history.
+    if (( $# > 0 )); then
+      for extra_parent in "$@"; do
+        if parent_oid=$(git rev-parse --verify --quiet --end-of-options "$extra_parent:$path") && [[ "$oid" == "$parent_oid" ]]; then
+          continue 2
+        fi
+      done
+    fi
     check_path_rules "$path" "$file_mode"
   done < "$scratch/raw"
 }
@@ -266,7 +290,9 @@ scan_range() {
   git rev-list --parents --topo-order --reverse "${revisions[@]}" -- > "$scratch/commits"
   while read -r -a lineage; do
     commit=${lineage[0]}
-    if (( ${#lineage[@]} > 1 )); then
+    if (( ${#lineage[@]} > 2 )); then
+      scan_tree_diff "${lineage[1]}" "$commit" "${lineage[@]:2}"
+    elif (( ${#lineage[@]} > 1 )); then
       scan_tree_diff "${lineage[1]}" "$commit"
     else
       scan_tree_diff '' "$commit"
