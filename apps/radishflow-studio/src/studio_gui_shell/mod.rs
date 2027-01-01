@@ -38,6 +38,7 @@ mod chrome;
 mod command_dispatch;
 mod command_palette_rows;
 mod csv;
+mod design_spec;
 mod equipment;
 mod failure_recovery;
 mod file_target;
@@ -186,6 +187,7 @@ struct ReadyAppState {
     screen: StudioShellScreen,
     equipment: equipment::EquipmentPageState,
     material: material_balance::MaterialPanelState,
+    design_spec: design_spec::Panel,
     flow_plan: flow_plan::FlowPlanPanelState,
     temperature_watch: temperature_watch::TemperatureWatchDraft,
     left_sidebar_tab: StudioShellLeftSidebarTab,
@@ -557,6 +559,7 @@ impl ReadyAppState {
             activity_log_return_focus: None,
             execution_trace: execution_trace::ExecutionTraceView::default(),
             material: material_balance::MaterialPanelState::default(),
+            design_spec: Default::default(),
             flow_plan: flow_plan::FlowPlanPanelState::default(),
             temperature_watch: Default::default(),
             platform_host,

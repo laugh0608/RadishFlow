@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: DS1-A 至 D 已验共享预检、隔离试算、单次采纳和正向核对，限 QS3 双进料样例。桌面入口与跨入口对照待实施。
+statusNote: DS1-E 已在 egui 接通隔离试算、单次采纳与正向复算，限 QS3 双进料样例。跨入口对照待验。
 ---
 
 # 通用反算与设计规格
@@ -26,7 +26,7 @@ statusNote: DS1-A 至 D 已验共享预检、隔离试算、单次采纳和正�
 
 ## 先用同一工程走通操作
 
-**[打开 DS0 离线交互稿](../../architecture/designs/reviews/2026-12-24-ds0/ds0.html)** · [预览图、情景与验证记录](../../architecture/designs/reviews/2026-12-24-ds0/README.md)。默认打开已配置目标的工程。也可选「从正向结果带入」，只带入产品、出口和组分，另填目标。[单屏工作台粗稿 02](../../architecture/designs/reviews/2026-12-24-studio-workbench-02/README.md)演示从正向工程创建反算草稿，不涉及移除既有正式反算计划。采纳与恢复按下文分批实施。
+**[打开 DS0 离线交互稿](../../architecture/designs/reviews/2026-12-24-ds0/ds0.html)** · [预览图、情景与验证记录](../../architecture/designs/reviews/2026-12-24-ds0/README.md)。默认打开已配置目标的工程。也可选「从正向结果带入」，只带入产品、出口和组分，另填目标。[单屏工作台粗稿 02](../../architecture/designs/reviews/2026-12-24-studio-workbench-02/README.md)演示从正向工程创建反算草稿，不涉及移除既有正式反算计划。桌面操作见 [DS1-E](#ds1-e-桌面接入)。
 
 使用[双进料交叉回流](../../../examples/flowsheets/fixed-tp-cross-recycle-binary-hydrocarbon.rfproj.json)和[已配置组成目标的工程](../../../examples/flowsheets/fixed-tp-product-composition-binary-hydrocarbon.rfproj.json)做首轮评审。固定温压和另一分流比例 β = 0.25，指定产品 B 的甲烷摩尔分率为 35 mol%，反求 α = 0.5。[解析解](../flowsheet-modeling-and-solve.md#由产品组成反求分流比例)给出独立核对依据。
 
@@ -153,7 +153,7 @@ statusNote: DS1-A 至 D 已验共享预检、隔离试算、单次采纳和正�
 2. **确认。** 只接受当前预览。确认时消费该预览，复核后从会话报告重建差异及[单字段写入请求](../../../apps/radishflow-studio/src/equation_actions.rs)。显示值不参与写入。复核完成但回执未处理时关闭对应弹窗，仍可撤销确认。关闭、取消和拒绝均不写工程。
 3. **成功。** 仅写 `splitter-1.outlet_a_split_fraction`。按原始精度判定改值，改值新增一个可撤销命令并标记 `CandidateAdopted`，已有正式结果过期，原无结果则仍为空。同值保留修订、正式结果和重做历史。两种情况都消费候选并进入 `Hold`，不改计划、不保存、不触发复算。
 
-[无窗口验收](../../devlogs/2026-12/ds1-c.md)只覆盖共享层。弹窗默认焦点在取消、键盘与布局由 DS1-E 接入并验收。
+[无窗口验收](../../devlogs/2026-12/ds1-c.md)只覆盖共享层。弹窗默认焦点在取消，键盘与布局见 [DS1-E 验收](../../devlogs/2026-12/ds1-e.md)。
 
 ### DS1-D 正向恢复与目标核对
 
@@ -168,13 +168,23 @@ statusNote: DS1-A 至 D 已验共享预检、隔离试算、单次采纳和正�
 
 [结果判定](../../../apps/radishflow-studio/src/design_specifications/forward/evidence.rs)逐次核对正式回执与当前结果的运行身份、工况、计划、执行方法、物性证据及生产者出口。EO 还须确认 α 已固定且没有释放量。失败或取消只有诊断，不给达标结论。成功时分列收敛与达标，目标组成、物料及缩放残差均须通过，另核两产品总量与甲烷守恒。改后撤销、切换计划再改回、重开或物性重绑须重新取得资格。
 
-[无窗口验收](../../devlogs/2026-12/ds1-d.md)覆盖两种起点与正式运行。宿主界面接线归 DS1-E，跨入口和保存重开对照归 DS1-F。
+[无窗口验收](../../devlogs/2026-12/ds1-d.md)覆盖两种起点与正式运行。跨入口和保存重开对照归 DS1-F。
+
+### DS1-E 桌面接入
+
+在 egui 打开上述任一可编辑工程，进入「运行 → 计算任务 → 通用反算」。旁边的「稳态计划」仍可运行原有正式计划。两条路径分别管理正式结果和副本候选。
+
+1. **建立草稿。** 已应用组成目标的工程带入原配置。正向工程可直接填写目标，或在「结果」页从产品 B 的甲烷组成新建任务。带入的正向值只读，目标留空。选择 mol% 后填 35，或选择 mol/mol 填 0.35。下限、上限和迭代上限均可修改。
+2. **检查与试算。** 选择「检查」查看策略资格。就绪后点「隔离试算」，也可分两次按 F5。Esc 请求取消。试算期间可查看阶段与最近进度，结束后查看试点、残差和物性依据。可从诊断回到输入，也可定位分流器和产品流。任务页保留草稿，编辑会撤销旧资格。
+3. **核对差异。** 点「预览采纳」。弹窗默认焦点在「取消」，Esc 或关闭窗口请求均撤销本次预览。点「确认采纳」后，直到接收复核回执前仍可取消。只写入本次预览对应的 α，不自动保存或运行。
+4. **单独复算。** 点「切回正向」保留原正向计划，或单独移除原组成目标、释放与对应尺度。再点「正向复算」。取消后可重试，以新运行的残差及收支核对目标。若依据失效，须新建任务。
+
+[桌面面板](../../../apps/radishflow-studio/src/studio_gui_shell/design_spec/mod.rs)经[后台动作](../../../apps/radishflow-studio/src/bootstrap/runtime/background.rs)驱动[会话](../../../apps/radishflow-studio/src/design_specifications/desktop/dispatch.rs)。[本地缓存来源](../../../apps/radishflow-studio/src/design_specifications/desktop/source.rs)按工程选包，工作线程重新读取索引与实际内容。物性加载、试算、复核和正式计算共用一个名额。换工程或请求退出时撤销接收资格，线程回收后才释放名额。运行草稿和候选仅保留在内存中。[桌面验收记录](../../devlogs/2026-12/ds1-e.md)区分离屏与 macOS 实窗范围。
 
 ### DS1 后续批次
 
 | 批次 | 交付与验收条件 |
 | --- | --- |
-| E · 桌面 | 在 egui 接入共享模型、任务入口、键盘与窄栏，核对取消、过期、诊断定位和回到正向 |
 | F · 对照验收 | 保持工程 v4，以 QS2 CLI v5、QS3 CLI v10 和独立衡算对照。验证撤销、保存重开与失败恢复，补操作指南 |
 
 沿用 M07 对未决编辑、自动计算暂停及依赖重绑的处理原则，借鉴 M08 的独立输入与结果隔离。PR76 工作台清单 v7、CLI v17 独立复算和历史版本均不承载 DS1 任务或候选。PR76 反算与多模型工作台另审。

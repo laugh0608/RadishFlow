@@ -82,6 +82,10 @@ pub struct AdoptionPreview {
 }
 
 impl AdoptionPreview {
+    pub(in crate::design_specifications) fn id(&self) -> &FlowRunId {
+        &self.id
+    }
+
     pub fn diff(&self) -> &AdoptionDiff {
         &self.diff
     }

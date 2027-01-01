@@ -224,7 +224,7 @@ fn background_run_notice(submission: &crate::StudioRunSubmission) -> RunPanelNot
             "Already running",
             "This task is already running. View its activity or cancel that task.",
         ),
-        S::Flow(W::Busy(_)) | S::Busy(_) => (
+        S::Flow(W::Busy(_)) | S::Busy(_) | S::DesignBusy => (
             RunPanelNoticeLevel::Info,
             "Calculation busy",
             "Another task is still running. This request was not queued.",

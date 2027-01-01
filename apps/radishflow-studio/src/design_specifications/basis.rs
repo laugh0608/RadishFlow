@@ -88,6 +88,24 @@ pub(super) fn authorization_issue(refusal: RunAuthorizationRefusal) -> Issue {
 }
 
 impl DesignTask {
+    /// Only offer the shortcut for a matching positive-flow product. Actual
+    /// package provenance and authorization are checked again on import.
+    pub fn can_import(app: &AppState) -> bool {
+        let w = &app.workspace;
+        let plan = w.flow_plan.current();
+        let forward = match plan {
+            FlowPlanConfiguration::Simultaneous(_) => true,
+            FlowPlanConfiguration::EquationOriented(o) => {
+                o.target.is_none() && o.released.is_none()
+            }
+            _ => false,
+        };
+        forward
+            && matches!(w.flow_result(), FlowResultView::Current { snapshot, origin }
+            if origin.execution().is_some() && snapshot.matches_plan(plan)
+                && product_reading(app, snapshot, &super::ProductReference::product_b_methane()).is_ok())
+    }
+
     /// Return the observed value separately. It is never assigned to the target.
     pub fn from_forward_result(host: Host<'_>) -> Result<(Self, f64), Issue> {
         let mut task = Self::new(host.app);

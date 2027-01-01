@@ -1,6 +1,7 @@
 //! Session-local QS3 task and isolated trials. Only explicit adoption can write
 //! a single input. No trial publishes a workspace result or changes the plan.
 mod basis;
+pub mod desktop;
 pub mod forward;
 mod model;
 mod task;

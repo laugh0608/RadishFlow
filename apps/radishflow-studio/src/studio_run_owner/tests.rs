@@ -1,4 +1,5 @@
 mod action_receipts;
+mod design;
 mod material;
 use super::*;
 use crate::test_support::{

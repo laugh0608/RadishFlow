@@ -121,6 +121,10 @@ impl Drop for TrialSession {
 }
 
 impl TrialSession {
+    pub(super) fn settled(&self) -> Option<&TrialReport> {
+        self.report.as_ref()
+    }
+
     pub fn pending(&self) -> Option<&TrialStep> {
         self.active
             .as_ref()

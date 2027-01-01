@@ -76,6 +76,9 @@ impl ReadyAppState {
         window: &StudioGuiWindowModel,
     ) {
         use flow_diagnostics::RunDiagnosticSurface;
+        if self.render_design_page(ui) {
+            return;
+        }
         let page = self
             .pr76_page_scroll("material-balance-page")
             .show(ui, |ui| {

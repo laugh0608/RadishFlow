@@ -4,7 +4,7 @@ maintenance: living
 
 # 工程会话与界面状态归属
 
-更新时间：2026-12-30
+更新时间：2027-01-01
 
 以双进料工程重开为例，列出 Studio、`rf-ui` 与无界面入口的状态归属、读写和重置条件。
 
@@ -73,7 +73,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 | 字段 | 现有写入方 → 读取方 | 目标所有者与重开动作 |
 | --- | --- | --- |
-| `platform_host` | 构造候选宿主、替换 → 事件派发、模型读取 | 界面拥有宿主，工程由其内部会话唯一持有。项目和布局都成功才换入 |
+| `platform_host` | 构造候选宿主、替换 → 事件派发、模型读取 | 界面持宿主，内部会话独占工程。项目与布局都成功才换入 |
 | `background_runs` | 共享所有者提交、轮询 → 运行栏、日志与过程 | 应用。分离旧任务，复用所有者，保留编号和摘要 |
 | `pr76_basis`、`pr76_specs`、`pr76_auto`、`pr76_run` | 选包、规格、自动计算、只读复算 → [各自会话](#同一工程的运行职责) | 宿主。编辑与只读分开接收，旧任务回收前不可重启 |
 | `h3_flow_run`、`read_only_project` | [只读审阅与关闭](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only.rs) → 设备复核及轮询 | 应用管理 H3 任务，界面管理审阅页。关闭时分离对应任务，保留回收路径，不把只读页当可编辑工作区 |
@@ -90,6 +90,7 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 | `screen`、`active_authoring_case`、`equipment` | 导航与新建引导 → 页面呈现 | 界面。退出引导、重建设备页，默认进入工作台，有设备任务时进入设备页 |
 | `result_inspector`、`modeling_problems` | 快照选择、规格检查及定位 → 对比、提示、返回 | 界面清快照选择，按新文档替换检查会话和定位。规则与检查结果归应用查询 |
 | `material`、`temperature_watch` | [物料面板](../../apps/radishflow-studio/src/studio_gui_shell/material_balance.rs)与[温度停点](../../apps/radishflow-studio/src/studio_gui_shell/temperature_watch.rs) → 控件和运行请求 | 界面。渲染时按归属丢弃不匹配的物料草稿或重建温度停点，结果表另验当前性 |
+| `design_spec` | [反算草稿与采纳](../topics/modeling/design-specifications.md#ds1-e-桌面接入) → 后台动作 | 工程会话。换工程时撤销试算与未接收确认，回收后释放。任务与候选不落盘 |
 | `flow_plan` | 运行页选择、预检缓存、采纳预览 → 计划面板 | 界面。非工作区正式计划，打开时不整体重置。[就绪缓存](../../apps/radishflow-studio/src/studio_gui_shell/flow_plan/readiness.rs)按输入和计划重新核对，临时选择和提示另审 |
 | `variable_browser`、`reconnect_picker` | 浏览与重连选择 → 字段、候选和预览 | 界面。下一帧在 [浏览器](../../apps/radishflow-studio/src/studio_gui_shell/variable_browser/mod.rs)与[重连](../../apps/radishflow-studio/src/studio_gui_shell/stream_reconnect.rs)校验会话及只读状态，失配清除 |
 | `left_sidebar_tab`、`right_sidebar_tab`、`bottom_drawer_tab`、`module_palette_filter`、`component_filter` | 切页、搜索 → 面板渲染 | 界面。打开清组分过滤，其他选择由各页保持或校正，变量会话失效可退回检查器 |
@@ -123,9 +124,10 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 | 字段 | 现有写入方 → 读取方 | 目标所有者与重置条件 |
 | --- | --- | --- |
-| `flow`、`equipment`、`material` | [提交、取消、分离、轮询](../../apps/radishflow-studio/src/studio_run_owner/mod.rs) → 后台占用与接收 | 应用。共享一个计算名额，分离不等于线程已退出，回收前不能把同一名额交给新运行 |
+| `design` | 反算会话 → 占用检查 | 应用。弱引用，仅在加载、试算与复核时占位，不记正式编号或历史 |
+| `flow`、`equipment`、`material` | [提交、取消、分离、轮询](../../apps/radishflow-studio/src/studio_run_owner/mod.rs) → 后台占用与接收 | 应用。共享一个计算名额，分离后须等线程回收才可复用 |
 | `activity`、`history`、`next_number` | 接受任务、记录终态 → 活动日志与计算过程 | 应用。保留最近 8 条终态摘要，编号跨重开递增，旧明细移出不撤销当前快照 |
-| `accepting` | 退出、恢复提交 → 接单判断 | 应用。等待退出时拒绝新任务，返回后恢复，不随工程重开重新分配 |
+| `accepting` | 退出、恢复提交 → 接单判断 | 应用。退出时停收，返回后恢复，重开工程不重置 |
 | `last_auto_attempt`、`waiting_for_flow_drafts` | 自动检查、草稿阻塞、分离及重新激活 → 自动运行判断 | 应用。按运行资格与待算原因去重，记录尝试解除等待，显式重新激活可再检查 |
 
 ## 草稿提交与放弃
@@ -149,12 +151,12 @@ Studio 的 [`RadishFlowStudioApp.state`](../../apps/radishflow-studio/src/studio
 
 | 场景 | 必须保持的行为 | 自动化依据 |
 | --- | --- | --- |
-| 取消选路、取消确认、确认后正文截断 | `1e-` 原文、已提交快照、复制与导出资格仍在，F5 不新增运行，损坏件不被改写 | [组成草稿与取消](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
-| 等待确认时改为 `0.8` | 数量未变也须重新确认。旧确认不能清草稿、历史或快照。确认后成功换入才丢弃 | [同路径重开](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
-| 有效工程配损坏布局，修复再选 | 失败指向布局，原工作区、偏好与最近顺序保留。重试成功恢复目标视口并置顶 | [布局与英文诊断](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
-| 暂停在第一步再打开 | 取消和读取失败保留原任务。重开成功分离任务，回收为 Cancelled、Detached、未应用，共享所有者与运行号连续 | [离屏暂停与重开](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs) |
+| 取消选路、取消确认、确认后正文截断 | `1e-` 原文、已提交快照、复制与导出资格仍在，F5 不新增运行，损坏件不被改写 | [组成草稿与取消][reopen] |
+| 等待确认时改为 `0.8` | 数量未变也须重新确认。旧确认不能清草稿、历史或快照。确认后成功换入才丢弃 | [同路径重开][reopen] |
+| 有效工程配损坏布局，修复再选 | 失败指向布局，原工作区、偏好与最近顺序保留。重试成功恢复目标视口并置顶 | [布局与英文诊断][reopen] |
+| 暂停在第一步再打开 | 取消和读取失败保留原任务。重开成功分离任务，回收为 Cancelled、Detached、未应用，共享所有者与运行号连续 | [离屏暂停与重开][reopen] |
 | 成功载荷已产生但尚未接收 | 用通道控制线程退出时机。旧执行为 Succeeded，重开后接收为 DifferentSession，整个新 AppState 不变。新任务独立接收，快照从 1 开始 | [工作线程回执](../../apps/radishflow-studio/src/workspace_run_owner/tests.rs) |
-| 同 ID、同修订、同号快照，原路径与异路径往返 | 重开无旧步骤、诊断、快照及可撤销或重做记录。旧复制与导出请求不能复活。将 B 改成 7 mol/s 的同修订副本，混合流量应为 5 → 9 → 5 mol/s | [跨文件重选](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs)、[按钮按下与松开](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs) |
+| 同 ID、同修订、同号快照，原路径与异路径往返 | 重开无旧步骤、诊断、快照及可撤销或重做记录。旧复制与导出请求不能复活。将 B 改成 7 mol/s 的同修订副本，混合流量应为 5 → 9 → 5 mol/s | [跨文件重选][reopen]、[按钮按下与松开](../../apps/radishflow-studio/src/studio_gui_shell/tests/result_export/buttons.rs) |
 | 草稿冲突下撤销、重做、删除或修复 | 取消、过期或操作失败保留原输入，成功只放弃已确认范围，显示历史独立 | [离开保护](../../apps/radishflow-studio/src/studio_gui_shell/tests/input_departure.rs)、[逐股修复](../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed.rs) |
 | Studio 后台与 CLI v4 往返 | 同一后台管理器依次运行原件、副本、原件，每次依序执行 A、B、Mixer、Flash Drum。序号均为 1，旧回执失效。CLI 冷查、执行、再冷查为 missing、current、missing，均退出 0。对照计划和物性包指纹、5 股物流的 45 个 SI 字段与来源。混合出口和汽相 5 → 9 → 5 mol/s，液相零流。原件甲烷 0.6、乙烷 0.4 | [跨入口对照](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs)、[逐字段检查](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution.rs) |
 | 缺组分零值 | r0 两股缺零定位 A，r1 只补 A 定位 B，均退出 4、`solver.step.execution`。同路径 r2 缺 B 零值也无成功字段，恢复原件后复算成功。摘要错配退出 2 | [失败位置与原字节](../../apps/radishflow-studio/tests/headless_cli/shared_flow_execution/dual_feed.rs) |
@@ -397,3 +399,5 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 | 单个组分缺理想气体焓数据 | 包可查询，保留 TP 能力，缺少焓与 PH 能力。执行在求解前返回 `property_package.pr76.missing_enthalpy_model`。步骤与流程查询都保留带包指纹的 `failed` 结果，无流股。另有[二元回流对照](../../apps/radishflow-studio/tests/headless_cli/v17.rs) |
 
 [只读会话回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/review.rs)对照两档热负荷和回流的流股、相组成与设备能量衡算，验证同路径换包、取消、重开及迟到的成功和失败回执。只读页操作与待验范围见[桌面验收](../topics/studio-main-workflow.md#同一工程的桌面验收)。界面直接使用结构化结果，不解析 CLI JSON 或从错误文案推断对象，不回退演示模型。
+
+[reopen]: ../../apps/radishflow-studio/src/studio_gui_shell/tests/modeling_problems/dual_feed/trace_return/reopen.rs

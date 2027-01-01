@@ -103,6 +103,12 @@ impl From<StudioRunSubmission> for StudioRunReply {
             StudioRunSubmission::Accepted(id) => Self::Accepted(id),
             StudioRunSubmission::AlreadyRunning(id) => Self::AlreadyRunning(id),
             StudioRunSubmission::Busy(id) => Self::Busy(id),
+            StudioRunSubmission::DesignBusy => Self::StartFailed {
+                id: None,
+                error: StudioRunStartFailure::Infrastructure(
+                    crate::studio_run_owner::design_busy_error(),
+                ),
+            },
             StudioRunSubmission::Closing => Self::Closing,
             StudioRunSubmission::Flow(flow) => match flow {
                 WorkspaceRunSubmission::Accepted(id) => Self::Accepted(StudioRunId::Flow(id)),
