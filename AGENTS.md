@@ -52,12 +52,13 @@
 - 受托范围内的代码、文档与配置读写。
 - `cargo check`、`cargo test`、`cargo fmt --check`、`cargo clippy --workspace --all-targets`。
 - 仓库治理与文本检查脚本、只读 Git 操作。
+- **离线 xtask 免确认白名单**：仅限本仓 `cargo run --locked -p xtask --` 执行 `check-text-files`、`check-private-resources`、`check-repository-governance`、`validate-workspace` 或 `check-repo`。包括对应的仓内检查脚本及已授权提交自带的检查钩子。使用 `CARGO_NET_OFFLINE=true` 覆盖子进程，单层 Cargo 调用也可用 `--offline`。仅允许现有检查参数和本地引用。缺缓存时停止，不自动联网或改锁文件。该例外只免除上述检查的 `cargo run` 确认，不授权提交或其他副作用。
 
 ### 须事前说明并取得当次授权
 
 （以下操作须事前说明目标、命令、副作用或时长，历史记录不延续授权。）
 
-- 实窗 / GUI 或 `cargo run` 检查（事前说明命令、时长与停止方式）。
+- 实窗 / GUI 或白名单以外的 `cargo run` 检查（事前说明命令、时长与停止方式）。
 - COM 注册/反注册、证书、系统注册表等本机环境写入。
 - 联网操作，或修改依赖与 lockfile（如 `cargo add`、`cargo update`、`dotnet add package`）。
 - 打包、发布、安装与远端写入（push、创建 PR、Release、修改仓库设置）。
@@ -81,6 +82,8 @@
 
 ## Git、验证与高频命令
 
+- **按风险分层验收**：文档与小改动做相关静态检查和定向验证，常规功能做专项测试、格式与 Clippy，跨模块改动或阶段收口按[当前验证基线](docs/status/current.md#当前验证基线)做完整检查。提交本身不触发全仓回归，保留钩子和 CI 门禁。
+
 - **常态开发与分支**：常态串行任务直接在 `dev` 开发（`dev` 不启用 branch protection，普通 push 不触发 CI），不自动创建临时分支或 worktree；隔离、并行写入、高风险改动或外部贡献使用 `agent/<topic>` 或对应主题分支，细则见 [ADR 0001](docs/adr/0001-branch-and-pr-governance.md)。
 - **主线 PR 与回灌底线**：`master` / `main` 只通过 PR 合并（允许 merge / rebase，禁用 squash）；合并到 `master` / `main` 后须先将最新主线回灌并推送到 `dev`（可快进优先 fast-forward，禁止使用 rebase、reset、force push）。
 - **机械兜底与规范**：提交卫生（Conventional Commits）与 AI 署名由 `.githooks/commit-msg` 强制拦截；文本格式、文档体量、链接与仓库治理由下方检查脚本兜底，代码风格与拆分见[代码风格](docs/development/code-style.md)，架构图同步见[协作规则](docs/development/agent-collaboration.md#架构进度图同步)。
@@ -88,10 +91,10 @@
 - **单文件体量门禁**：单文件源码与文档体量由 `.radish-size/check.sh`（`.radish-size/policy.tsv`）在 Git 钩子与 CI 强制约束（行数、UTF-8 字节数、最长单行与非空行平均字节数四维硬上限；存量超标文件只许缩小或持平，禁止压成长行规避）。
 
 ```sh
-./scripts/check-repo.sh
-./scripts/check-text-files.sh
+CARGO_NET_OFFLINE=true ./scripts/check-repo.sh
+CARGO_NET_OFFLINE=true ./scripts/check-text-files.sh
 bash scripts/check-doc-size.sh --include-advisory --fail-on-exceeded
-cargo run --locked --quiet --target-dir target/xtask -p xtask -- check-repository-governance
+CARGO_NET_OFFLINE=true cargo run --locked --quiet --target-dir target/xtask -p xtask -- check-repository-governance
 ```
 
 ## 入口文件维护
