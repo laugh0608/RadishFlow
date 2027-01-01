@@ -11,7 +11,7 @@ pub enum RunAuthorizationRefusal {
 /// Contains authorization facts, never access tokens or credential handles.
 /// No-snapshot local sessions retain the existing local-run compatibility path.
 #[derive(Debug)]
-pub(super) struct RunAuthorization {
+pub(crate) struct RunAuthorization {
     authority: Option<String>,
     subject: Option<AuthenticatedUser>,
     authenticated_at: Option<SystemTime>,
@@ -20,7 +20,7 @@ pub(super) struct RunAuthorization {
 }
 
 impl RunAuthorization {
-    pub(super) fn capture(
+    pub(crate) fn capture(
         app: &AppState,
         package_id: &str,
         now: SystemTime,
@@ -42,7 +42,7 @@ impl RunAuthorization {
         Ok(authorization)
     }
 
-    pub(super) fn allow_start(
+    pub(crate) fn allow_start(
         &self,
         app: &AppState,
         now: SystemTime,

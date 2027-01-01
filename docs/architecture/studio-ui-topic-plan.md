@@ -52,12 +52,12 @@ statusNote: 优先 Tauri 2，保留 egui。M08 已验历史分支与复算，迁
 
 ### 计算任务与反算交互
 
-[通用反算](../topics/modeling/design-specifications.md)独立于求解策略选择。[DS0 单文件交互稿](designs/reviews/2026-12-24-ds0/ds0.html)待评审。[工作台粗稿 02](designs/reviews/2026-12-24-studio-workbench-02/README.md)已演示正向工程创建反算任务，布局认可不覆盖候选采纳和计划恢复。
+[通用反算](../topics/modeling/design-specifications.md)独立于求解策略。[DS0 交互稿](designs/reviews/2026-12-24-ds0/ds0.html)已评审。[粗稿 02](designs/reviews/2026-12-24-studio-workbench-02/README.md)演示正向起点。DS1-A 已验共享预检。
 
 1. **选任务。** 在流程运行区并列展示正向模拟与通用反算。支持从只读结果字段带入目标引用，另填目标值。参数扫描、灵敏度和约束优化按 [P7](../topics/engineering/flowsheet-studies.md)另行设计。
 2. **配规格。** 在同一页显示目标、当前值、可调输入、释放的原规格、初值、上下限、单位和容差。策略区域独立列出支持状态与原因，切换时保留可复用输入，重新检查冲突。
 3. **试算与恢复。** 从配置页启动或取消试算，能回到失败对象修正。把候选和当前工程结果分栏，预览输入差异、目标偏差及边界余量。明确确认后才采纳，再切回正向核对结果。
-4. **首轮走查。** [评审图与证据](designs/reviews/2026-12-24-ds0/README.md)分列无头交互与现有 CLI v10 复算。已覆盖宽屏与窄栏、键盘定位与取消、单位换算、不可用策略、PR76 限制和旧候选拒绝。重点评审副本与正式结果的区分、确认期间源输入变化、两种原计划的恢复。现有 [QS3 Studio](../topics/modeling/equation-oriented-block.md#产品组成反算-studio)仍用正式计划运行。
+4. **首轮走查。** [评审图与证据](designs/reviews/2026-12-24-ds0/README.md)分列无头交互与现有 CLI v10 复算。已覆盖宽屏与窄栏、键盘定位与取消、单位换算、不可用策略、PR76 限制和旧候选拒绝。采纳与切回正向分两步。现有 [QS3 Studio](../topics/modeling/equation-oriented-block.md#产品组成反算-studio)仍用正式计划运行。
 
 ### 四组分工作台 R0 讨论稿
 
@@ -148,7 +148,7 @@ flowchart TD
 #### 接下来的事项
 
 - [x] **工作台 03。** [单版导出与预检](../devlogs/2026-12/workbench-03-export.md)、[导入独立 V0](../devlogs/2026-12/workbench-03-import.md)，整案另审。
-- [ ] **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。评审[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)后定 DS1。
+- [ ] **反算 DS1。** 按[实施批次](../topics/modeling/design-specifications.md#ds1-后续批次)验副本、取消、采纳与两种起点的正向复算。先接 egui。
 - [x] 已验[长表](../devlogs/2026-12/workbench-03-grid.md)、[进料](../devlogs/2026-12/workbench-03-feed.md)与[组成粘贴](../devlogs/2026-12/workbench-03-paste.md)。[建模 M01–M08](studio-workbench-03-modeling.md) 已验计算恢复、历史分支与复算。
 - [x] [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。
 - [x] [本机案例](../topics/case-library.md#实施顺序与验收)已验分支、复刻与恢复。[旧样例](studio-workbench-03-comparison.md#保存副本重开)独立查阅。[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)已验[重开](../../experiments/radishflow-tauri/README.md#打开已保存副本)、取消、重绑与显式恢复。原件未改。

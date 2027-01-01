@@ -31,7 +31,7 @@ use crate::{
         load_local_context,
     },
 };
-use authorization::RunAuthorization;
+pub(crate) use authorization::RunAuthorization;
 pub use authorization::RunAuthorizationRefusal;
 use trace::TraceRecorder;
 pub use trace::{

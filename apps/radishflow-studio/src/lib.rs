@@ -5,6 +5,7 @@ mod builtin_property_package_data;
 mod confirmed_input_action;
 mod control_plane_client;
 mod control_plane_sync;
+pub mod design_specifications;
 pub mod equation_actions;
 pub mod equation_evidence;
 pub mod equation_result_projection;
