@@ -1,3 +1,5 @@
+mod reopen;
+
 use super::super::tests::{ready_app_state, synced_workspace_config};
 use super::*;
 use radishflow_studio::design_specifications::{CompositionInput, forward::Restoration};

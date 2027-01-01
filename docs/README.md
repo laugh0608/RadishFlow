@@ -16,7 +16,7 @@
 ## 使用指南
 
 - [启动 Studio](guides/studio-quick-start.md) → [首次求解与重开](guides/run-first-flowsheet.md) → [审阅结果](guides/review-solve-results.md)
-- [自行搭建小流程](guides/author-small-cases.md) · [示例工程](../examples/flowsheets/README.md) · [示例物性包](../examples/sample-components/README.md)
+- [自行搭建小流程](guides/author-small-cases.md) · [从产品组成反求分流比](guides/design-specification.md) · [示例工程](../examples/flowsheets/README.md) · [示例物性包](../examples/sample-components/README.md)
 
 <a id="reference"></a>
 

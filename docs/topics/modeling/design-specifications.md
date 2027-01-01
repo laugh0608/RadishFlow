@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: DS1-E 已在 egui 接通隔离试算、单次采纳与正向复算，限 QS3 双进料样例。跨入口对照待验。
+statusNote: DS1 已完成固定温压双进料样例的 egui 反算、保存重开、CLI 对照与独立衡算。多模型和多变量另审。
 ---
 
 # 通用反算与设计规格
@@ -181,11 +181,19 @@ statusNote: DS1-E 已在 egui 接通隔离试算、单次采纳与正向复算�
 
 [桌面面板](../../../apps/radishflow-studio/src/studio_gui_shell/design_spec/mod.rs)经[后台动作](../../../apps/radishflow-studio/src/bootstrap/runtime/background.rs)驱动[会话](../../../apps/radishflow-studio/src/design_specifications/desktop/dispatch.rs)。[本地缓存来源](../../../apps/radishflow-studio/src/design_specifications/desktop/source.rs)按工程选包，工作线程重新读取索引与实际内容。物性加载、试算、复核和正式计算共用一个名额。换工程或请求退出时撤销接收资格，线程回收后才释放名额。运行草稿和候选仅保留在内存中。[桌面验收记录](../../devlogs/2026-12/ds1-e.md)区分离屏与 macOS 实窗范围。
 
-### DS1 后续批次
+<a id="ds1-后续批次"></a>
 
-| 批次 | 交付与验收条件 |
+### DS1-F 对照验收
+
+[操作指南](../../guides/design-specification.md)覆盖两种起点、输入与计划的独立撤销、失败恢复和保存件复算。[桌面回归](../../../apps/radishflow-studio/src/studio_gui_shell/design_spec/tests/reopen.rs)按实际另存、重开与手动运行路径检查工程 v4。重开时原任务、候选和旧结果均不能使用，正式输入和正向计划保留。重新运行产生新身份。
+
+| 入口 | 核对内容 |
 | --- | --- |
-| F · 对照验收 | 保持工程 v4，以 QS2 CLI v5、QS3 CLI v10 和独立衡算对照。验证撤销、保存重开与失败恢复，补操作指南 |
+| QS2 CLI v5 | 原工程固定 α = 0.6。采纳后另存的正向副本沿用联立模块计划，读取实际 α 并运行一次 |
+| QS3 CLI v10 | 从原组成工程运行正式反算 v2、内存采纳、切回正向再运行。已另存的正向副本只运行正向 EO v1，确认 α 固定、没有释放量与目标 |
+| 独立衡算 | 35 mol% 和 40 mol% 对应 α 约 0.5 和 0.75。由新鲜进料逐组分计算两产品流量，对照甲烷摩尔分率、双残差、缩放残差和收支。45 mol% 在给定区间未括根，拒绝采纳 |
+
+[跨入口测试](../../../apps/radishflow-studio/tests/headless_cli/design_spec.rs)用独立 CLI 进程读取[桌面会话保存件](../../../apps/radishflow-studio/tests/headless_cli/design_spec/studio.rs)。对照工程身份、实际文件摘要、修订、计划配置摘要、物性包版本与载荷指纹。各次运行只在所属会话核对运行身份。过期文件摘要及缺包各自拒绝，恢复有效依据后重试。详见[验收记录](../../devlogs/2026-12/ds1-f.md)。
 
 沿用 M07 对未决编辑、自动计算暂停及依赖重绑的处理原则，借鉴 M08 的独立输入与结果隔离。PR76 工作台清单 v7、CLI v17 独立复算和历史版本均不承载 DS1 任务或候选。PR76 反算与多模型工作台另审。
 
