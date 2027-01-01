@@ -3,13 +3,17 @@
 use super::*;
 
 #[test]
-fn local_v1_through_v6_coexist_without_migration() {
+fn local_v1_through_v7_coexist_without_migration() {
     let mut c = fresh();
     let blank = c.create_blank("V5");
     c.ok(CloseCase);
     let selected = c.create_blank("V6");
     c.select_basis(&["comp-c", "comp-b"]);
     c.upgrade();
+    c.ok(CloseCase);
+    let frozen = c.create_blank("V7");
+    c.select_basis(&["comp-a", "comp-b"]);
+    c.freeze_model_version();
     c.ok(CloseCase);
     c.create("V1");
     c.ok(CloseCase);
@@ -65,7 +69,7 @@ fn local_v1_through_v6_coexist_without_migration() {
     c.ok(CloseCase);
     c.list();
     let entries = c.library_view().entries.clone();
-    assert_eq!(entries.len(), 6);
+    assert_eq!(entries.len(), 7);
     let root = c.root.clone();
     drop(c);
     let mut c = Client::library(root, "26.12.5");
@@ -75,7 +79,10 @@ fn local_v1_through_v6_coexist_without_migration() {
         let raw = fs::read(&path).unwrap();
         let schema = json(&path)["schemaVersion"].as_u64().unwrap();
         assert_eq!(original.name, format!("V{schema}"));
-        assert_eq!(original.authoring, path == blank || path == selected);
+        assert_eq!(
+            original.authoring,
+            path == blank || path == selected || path == frozen
+        );
         c.ok(open(&original));
         c.finish(Outcome::Accepted);
         assert!(c.view.controls.reviewing_saved);
@@ -83,6 +90,10 @@ fn local_v1_through_v6_coexist_without_migration() {
         assert!(c.view.controls.can_select_package);
         assert_eq!(c.view.controls.basis.is_some(), schema >= 5);
         assert_eq!(c.view.controls.preflight.is_some(), schema >= 5);
+        assert_eq!(c.library_view().model_history.is_some(), schema >= 5);
+        if schema == 7 {
+            assert_eq!(c.model_versions().versions.len(), 2);
+        }
         if let Some(basis) = &c.view.controls.basis {
             assert_eq!(u64::from(basis.schema_version), schema);
             assert_eq!(c.model().components.len(), if schema == 5 { 0 } else { 2 });

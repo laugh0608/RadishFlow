@@ -61,7 +61,7 @@ function CasePreview({ entry, disabled, preview, startExport }: {
   const { caseId, previewId, checks } = entry
   const ready = openable(entry)
   const reason = checks.find(check => check.status === 'blocked')?.detail
-  const guidance = entry.authoring ? '建模案例 · 打开后查阅工作副本。重新确认物性包并通过预检后可恢复计算。暂不支持建版、复刻和导出。'
+  const guidance = entry.authoring ? '建模案例 · 打开后可在工程菜单查阅版本历史。重新确认物性包并通过预检后可恢复计算。暂不支持复刻和导出。'
     : '打开后先查阅输入。确认物性包和组分后，可手动恢复计算。'
   return <article className="case-preview" data-authoring={entry.authoring} aria-labelledby="case-title">
     <div className="preview-head">

@@ -88,6 +88,20 @@ impl Workbench {
             .project
             .as_mut()
             .and_then(|p| p.canvas_view(idle, pending_drafts));
+        let version_ready = idle
+            && pending_drafts == 0
+            && self
+                .project
+                .as_ref()
+                .is_some_and(|p| !EditSession::workspace_pending(&p.app.workspace));
+        // An approval must not survive a draft, review, job or close dialog,
+        // even if cancelling it later restores exactly the same inputs.
+        if !version_ready
+            && let Some(m) = self.project.as_mut().and_then(|p| p.managed.as_mut())
+            && m.entry.authoring
+        {
+            m.version_id = token();
+        }
         let p = self.project.as_ref();
         let state = self.session.state();
         let phase = if self.closed {
@@ -202,6 +216,9 @@ impl Workbench {
                 entries: self.entries.clone().unwrap_or_default(),
                 loaded: self.entries.is_some() || p.is_some(),
                 active: managed.map(|m| m.entry.clone()),
+                model_history: managed
+                    .zip(p)
+                    .and_then(|(case, project)| case.model_history(&project.app, version_ready)),
                 history,
             }),
             close: self.close.as_ref().map(|c| CloseView {

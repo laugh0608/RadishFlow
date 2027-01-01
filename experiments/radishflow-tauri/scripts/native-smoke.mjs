@@ -6,6 +6,7 @@ import { mkdir, mkdtempDisposable, readdir, readFile, realpath } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { verifyModelHistory } from './native-smoke-history.mjs'
 
 if (process.platform !== 'darwin') throw Error('macOS required')
 const binary = fileURLToPath(new URL('../src-tauri/target/debug/radishflow-tauri', import.meta.url))
@@ -533,7 +534,7 @@ async function readCalculation() {
     assert.deepEqual(stream.phases, [])
     if (stream.id !== feed.id) assert.deepEqual(stream.overall_mole_fractions, {})
   }
-  return { index, body, digest: working.sha256 }
+  return { directory: dirs[0], index, body, digest: working.sha256 }
 }
 
 let calculation
@@ -577,3 +578,8 @@ for (const stage of ['calculation', 'calculation_reopen']) {
   }
   console.log(stage, 'verified', jobs.length, 'jobs and', publications.length, 'accepted results with dynamic stream IDs')
 }
+
+await verifyModelHistory(run, calculation)
+assert.deepEqual(await readModel(blank, 6, 6), previous, 'model versioning changed the M05 case')
+assert.equal(await readFile(join(example.directory, 'case.json'), 'utf8'), example.index)
+assert.equal(await readFile(join(equipment.directory, 'case.json'), 'utf8'), equipment.index)

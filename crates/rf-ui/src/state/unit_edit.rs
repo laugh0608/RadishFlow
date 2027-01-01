@@ -161,6 +161,17 @@ impl AppState {
 }
 
 impl WorkspaceState {
+    /// Keep IDs from other snapshots of this document out of both creation
+    /// allocators. Existing objects, editor history and the plan stay intact.
+    pub fn reserve_historical_object_ids(
+        &mut self,
+        units: impl IntoIterator<Item = UnitId>,
+        streams: impl IntoIterator<Item = StreamId>,
+    ) {
+        self.allocated_unit_ids.extend(units);
+        self.allocated_stream_ids.extend(streams);
+    }
+
     pub fn reserve_flow_plan_identities(&mut self) {
         self.allocated_unit_ids
             .extend(self.flow_plan.current().referenced_unit_ids());

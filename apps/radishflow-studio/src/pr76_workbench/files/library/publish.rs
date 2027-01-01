@@ -1,6 +1,8 @@
 //! The manifest rename is the single commit point for ordinary saves,
 //! freezing and branching. Only the worker's isolated app can change before it.
 use super::*;
+mod model;
+use model::LayoutChanges;
 
 fn render(app: &mut AppState) -> Result<Vec<u8>, Diagnostic> {
     let output = PropertyPackageCacheRoot::temporary("pr76-save").map_err(|_| failure())?;
@@ -105,7 +107,7 @@ impl Managed {
         }
         record.advance(digest, writer)?;
         let target = record.target(&self.library.root.case(&self.entry.case_id));
-        self.publish(record, &bytes, Some(&bytes))?;
+        self.publish(record, &bytes, Some(&bytes), LayoutChanges::default())?;
         app.workspace.document_path = Some(target);
         Ok(())
     }
@@ -172,7 +174,7 @@ impl Managed {
             }
         }
         record.select(target)?;
-        self.publish(record, &bytes, extra.as_deref())?;
+        self.publish(record, &bytes, extra.as_deref(), LayoutChanges::default())?;
         self._lease = lease;
         Ok(Box::new(Prepared {
             copy: ProjectFiles::Sample(new_copy),
@@ -187,6 +189,7 @@ impl Managed {
         record: Record,
         head: &[u8],
         new_body: Option<&[u8]>,
+        changes: LayoutChanges,
     ) -> Result<(), Diagnostic> {
         let root = &self.library.root;
         let dir = root.case(&self.entry.case_id);
@@ -200,16 +203,18 @@ impl Managed {
         let _lock = root.lock()?;
         let original = self.current()?.record;
         let old = original.target(&dir);
-        if original.schema_version == 5 && record.schema_version == 6 {
-            self.preserve_v5(&dir, &original)?;
+        if original.document_id.is_some() && original.schema_version < record.schema_version {
+            self.preserve_model(&dir, &original)?;
         }
         if let Some(body) = new_body {
             storage::store_body(&record.body_path(&dir, &sha256_hex(body)), body)?;
         }
+        changes.store(&dir)?;
         let initial = record.initial(&dir)?;
-        let layout = self
-            .layout
+        let mut layout = changes
+            .target
             .as_ref()
+            .or(self.layout.as_ref())
             .map(|layout| layout.stage(&dir, &record))
             .transpose()?;
         let history = if entry.authoring {
@@ -219,10 +224,15 @@ impl Managed {
             entry.compare(&history);
             Some(history)
         };
+        let model = record.model_archive(&dir, &initial, head, &mut entry)?;
         let next = dir.join(format!(".next-{}", record::new_id()?));
         write_new(&next, &raw)?;
         storage::sync_dir(&dir)?;
         self.current()?;
+        changes.verify(&dir)?;
+        if let (Some(target), Some(next)) = (&changes.target, &mut layout) {
+            next.warning.clone_from(&target.warning);
+        }
         if let Some(layout) = &layout {
             layout.verify(&dir, &record)?;
         }
@@ -239,6 +249,7 @@ impl Managed {
         self.schema_version = record.schema_version;
         self.saved_review_streams.clone_from(&self.review_streams);
         self.history = history;
+        self.model = model;
         if self.warning.is_none()
             && let Some(previous) = &self.layout
             && previous.retire(&dir, &original).is_err()

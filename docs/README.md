@@ -23,7 +23,7 @@
 ## 契约与互操作
 
 - [本地 CLI 与版本选择](reference/headless-cli.md) · [v4–v6](reference/headless-cli-v4-v6.md) · [v7](reference/headless-cli-v7.md) · [v17 PR76](reference/headless-cli-v17.md)
-- [工程格式与能力矩阵](topics/project-lifecycle-storage.md#工程版本与能力兼容矩阵) · [v3 字段和样本](reference/project-v3-engineering.md) · [单版本离线交付格式 v1](reference/case-delivery-v1.md)
+- [工程格式与能力矩阵](topics/project-lifecycle-storage.md#工程版本与能力兼容矩阵) · [v3 字段和样本](reference/project-v3-engineering.md) · [本机建模清单与布局](reference/local-case-modeling.md) · [单版本离线交付格式 v1](reference/case-delivery-v1.md)
 - [单位与字段约定](reference/units-and-conventions.md) · [结果快照](reference/solve-snapshot-results.md) · [设备计算表](reference/equipment-calculation-tables.md)
 - [热力学模型与证据要求](thermo/mvp-model.md) · [PR76 轻烃数据复核](thermo/pr76-evidence.md)
 - [CAPE-OPEN 边界](capeopen/boundary.md) · [PME 验证手册](capeopen/pme-validation.md) · [宿主验证记录](../examples/pme-validation/README.md)

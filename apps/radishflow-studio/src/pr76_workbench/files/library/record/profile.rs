@@ -100,8 +100,23 @@ impl Record {
     }
 
     pub(super) fn valid_profile_shape(value: &serde_json::Value) -> bool {
-        let v6 = value["schemaVersion"] == 6;
-        if v6 {
+        let v7 = value["schemaVersion"] == 7;
+        if !v7
+            && value
+                .get("versions")
+                .and_then(|v| v.as_array())
+                .is_some_and(|rows| {
+                    rows.iter().any(|v| {
+                        !v.is_object()
+                            || ["requirements", "reviewStreams", "layoutSha256"]
+                                .iter()
+                                .any(|key| v.get(key).is_some())
+                    })
+                })
+        {
+            return false;
+        }
+        if value["schemaVersion"] == 6 || v7 {
             if !value["working"]["reviewStreams"].is_array()
                 || !value["requirements"]
                     .get("package")
@@ -119,9 +134,31 @@ impl Record {
                 return value.get("documentId").is_none() && Self::valid_import_shape(value);
             }
         }
-        ["origin", "externalOrigin", "versions"]
-            .iter()
-            .all(|key| value.get(key).is_none())
+        if v7
+            && !value["versions"].as_array().is_some_and(|rows| {
+                !rows.is_empty()
+                    && rows.iter().all(|v| {
+                        let req = &v["requirements"];
+                        v.is_object()
+                            && v["reviewStreams"].is_array()
+                            && v["layoutSha256"].is_string()
+                            && v["writtenWithVersion"].is_string()
+                            && req.is_object()
+                            && req["requiredCapabilities"]
+                                .as_array()
+                                .is_some_and(|a| a.iter().all(serde_json::Value::is_object))
+                            && req
+                                .get("package")
+                                .is_some_and(|p| p.is_null() || p.is_object())
+                    })
+            })
+        {
+            return false;
+        }
+        (v7 || value.get("versions").is_none())
+            && ["origin", "externalOrigin"]
+                .iter()
+                .all(|key| value.get(key).is_none())
             && value["v0"].is_object()
             && value["working"].is_object()
             && value["requirements"]["requiredCapabilities"]
@@ -166,7 +203,7 @@ impl Record {
             &self.working.review_streams,
         ) {
             (5, Dependency::Legacy, None) => true,
-            (6, Dependency::Selected(_) | Dependency::Unbound, Some(ids))
+            (6 | 7, Dependency::Selected(_) | Dependency::Unbound, Some(ids))
                 if self.working.generation > 0 =>
             {
                 ids.iter().all(|id| !id.trim().is_empty())
@@ -197,10 +234,10 @@ impl Record {
                 Err(invalid())
             };
         }
-        if !matches!(self.schema_version, 5 | 6) {
+        if !matches!(self.schema_version, 5..=7) {
             return Err(invalid());
         }
-        self.schema_version = 6;
+        self.schema_version = self.schema_version.max(6);
         self.requirements = Profile::Authoring(requirements(Dependency::from_flow(flow)));
         self.working.review_streams = Some(reviews.iter().cloned().collect());
         Ok(())
@@ -259,10 +296,11 @@ impl Record {
             ),
             Profile::Authoring(_) => {
                 let (status, detail) = match self.check_inputs(bytes, software) {
-                    Ok(()) if self.schema_version == 6 => (
+                    Ok(()) if self.schema_version >= 6 => (
                         CheckStatus::Notice,
                         format!(
-                            "PR76 工程 v4 · 清单 v6 · {} 股物流待复核，暂不计算",
+                            "PR76 工程 v4 · 清单 v{} · {} 股物流待复核，暂不计算",
+                            self.schema_version,
                             self.working.review_streams.as_ref().map_or(0, Vec::len)
                         ),
                     ),
@@ -283,5 +321,44 @@ impl Record {
                 ]
             }
         }
+    }
+}
+
+impl AuthoringRequirements {
+    pub(super) fn for_flow(flow: &Flowsheet) -> Self {
+        requirements(Dependency::from_flow(flow))
+    }
+
+    // Verify stored requirements independently of the currently installed
+    // resource. An older payload can be compared, never silently substituted.
+    pub(super) fn inspect(
+        &self,
+        flow: &Flowsheet,
+        summary: &mut ModelSummary,
+    ) -> Result<bool, Diagnostic> {
+        let mut expected = Self::for_flow(flow);
+        let matches = self == &expected;
+        if let (Dependency::Selected(saved), Dependency::Selected(package)) =
+            (&self.package, &mut expected.package)
+        {
+            if !version_ok(&saved.package_version)
+                || !saved
+                    .payload_fingerprint
+                    .strip_prefix("sha256:")
+                    .is_some_and(|s| s.len() == 64 && hex(s))
+            {
+                return Err(invalid());
+            }
+            package.package_version.clone_from(&saved.package_version);
+            package
+                .payload_fingerprint
+                .clone_from(&saved.payload_fingerprint);
+            summary.package_version = Some(saved.package_version.clone());
+            summary.payload_fingerprint = Some(saved.payload_fingerprint.clone());
+        }
+        if self != &expected {
+            return Err(invalid());
+        }
+        Ok(matches)
     }
 }

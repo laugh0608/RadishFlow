@@ -214,6 +214,9 @@ impl Project {
         self.canvas = Grants::default();
         self.topology.revoke();
         self.save_id = token();
+        if let Some(m) = &mut self.managed {
+            m.version_id = token();
+        }
         Ok(())
     }
 

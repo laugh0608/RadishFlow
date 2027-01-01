@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { exportIssue } from './caseDelivery'
 import { current, send } from './connection'
 import { DeliveryDialog } from './DeliveryDialog'
 import { draftComposition } from './draftComposition'
 import { Icon } from './Icon'
 import { Modal } from './Modal'
-import type { CaseEntry, CaseVersion, ContinueChoice, Frame, GraphView, HistoryView } from './protocol'
+import type { CaseEntry, ContinueChoice, Frame, GraphView, HistoryView } from './protocol'
 import { protectWork, protectionPreview, versionBlock, versionIssue } from './versionHistory'
 import { Differences, VersionPreview } from './VersionPreview'
 import './versionHistory.css'
@@ -20,8 +20,9 @@ type Props = {
   close: () => void
 }
 
-function SaveVersion({ history, base, busy, warning, failure, save, cancel }: {
-  history: HistoryView, base: CaseVersion, busy: boolean, warning?: string, failure?: string,
+export function SaveVersion({ base, next, replace, children, validate, busy, warning, failure, save, cancel, consent }: {
+  base: number, next: number, replace: boolean, children: ReactNode, consent?: ReactNode,
+  validate: (name: string, note: string) => string | undefined, busy: boolean, warning?: string, failure?: string,
   save: (name: string, note: string) => void, cancel: () => void
 }) {
   const [name, setName] = useState('')
@@ -29,21 +30,18 @@ function SaveVersion({ history, base, busy, warning, failure, save, cancel }: {
   const [preedit, setPreedit] = useState<string | null>(null)
   const [ime] = useState(() => draftComposition(setPreedit, setName, () => {}))
   useLayoutEffect(() => () => ime.dispose(), [ime])
-  const issue = warning || versionIssue(history, name, note)
+  const issue = warning || validate(name, note)
   const blocked = busy || !!issue || preedit !== null
-  const next = history.versions.at(-1)!.number + 1
-  const saved = protectionPreview(history)
-  const replace = saved.length === 2 && !saved[0].existing
   function submit() {
     if (!blocked) save(name.trim(), note.trim())
   }
   return <>
     <div className="version-form">
-      <div className="row"><span className="version-tag">父版本 V{base.number}</span>
+      <div className="row"><span className="version-tag">父版本 V{base}</span>
         <Icon name="flow" /><b>新版本 V{next}</b>
         <small>保存当前正式输入，并将工作基线移至 V{next}。</small>
       </div>
-      <Differences left={base} right={history.current} target="当前输入" />
+      {children}
       {replace && <div className="version-warning">上次保存的输入尚未建版，保存后会被当前输入替换。</div>}
       <label htmlFor="version-name">版本名称 <small>可选 · 最多 60 个字符</small></label>
       <input id="version-name" autoComplete="off" spellCheck={false} placeholder="例如，低负荷工况"
@@ -60,29 +58,30 @@ function SaveVersion({ history, base, busy, warning, failure, save, cancel }: {
       <label htmlFor="version-note">版本说明 <small>可选 · 最多 300 个字符</small></label>
       <textarea id="version-note" rows={2} aria-label="版本说明" placeholder="记录改动与原因"
         value={note} readOnly={busy} onChange={e => setNote(e.currentTarget.value)} />
+      {consent}
     </div>
     <div className="version-footer">
       <small className="grow version-warning" role="status">{issue || failure}</small>
-      <button disabled={busy} onClick={cancel}>取消</button>
+      <button id="cancel-version" disabled={busy} onClick={cancel}>取消</button>
       <button id="confirm-version" className="primary" disabled={blocked} onClick={submit}>
         <Icon name="save" />{busy ? '正在保存…' : '保存新版本'}</button>
     </div>
   </>
 }
 
-function ContinueVersion({ history, version, protect, busy, warning, failure, submit, cancel }: {
-  history: HistoryView, version: CaseVersion, protect: boolean, busy: boolean, warning?: string, failure?: string,
+export function ContinueVersion({ rows, version, protect, busy, warning, failure, submit, cancel, children, needsConsent }: {
+  rows: { label: string, number: number, existing: boolean }[], version: number, children?: ReactNode, needsConsent?: boolean,
+  protect: boolean, busy: boolean, warning?: string, failure?: string,
   submit: (choice: ContinueChoice) => void, cancel: () => void
 }) {
   const first = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => first.current?.focus(), [failure])
-  const rows = protectionPreview(history)
   const changes = rows.filter(row => !row.existing)
   const blocked = busy || !!warning
   return <>
     <div className="version-form">
-      <h3>从 V{version.number} 继续工作？</h3>
-      <p>将用 V{version.number} 的输入替换工作副本。已有版本全部保留，下次建版将以 V{version.number} 为父版本。
+      <h3>从 V{version} 继续工作？</h3>
+      <p>将用 V{version} 的输入替换工作副本。已有版本全部保留，下次建版将以 V{version} 为父版本。
         当前结果与撤销记录会清空，进入查阅后需手动恢复计算。</p>
       {protect && <>
         <h3>切换前的工作 <span>默认保留</span></h3>
@@ -93,6 +92,7 @@ function ContinueVersion({ history, version, protect, busy, warning, failure, su
           ? '选择放弃将丢失' + changes.map(row => row.label).join('和') + '中未建版的改动。'
           : '输入已有对应版本，无需重复建版。'}</small>
       </>}
+      {children}
       {(warning || failure) && <div className="version-warning" role="alert">{warning || failure}</div>}
     </div>
     <div className="version-footer">
@@ -100,7 +100,7 @@ function ContinueVersion({ history, version, protect, busy, warning, failure, su
       <span className="grow" />
       {protect && <button id="discard-continue" className="version-warning" disabled={blocked}
         onClick={() => submit('discard')}>放弃并继续</button>}
-      <button id="confirm-continue" className="primary" ref={first} disabled={blocked}
+      <button id="confirm-continue" className="primary" ref={first} disabled={blocked || needsConsent}
         onClick={() => submit(protect ? 'keep' : 'continue')}>
         {busy ? '正在切换…' : protect ? '保留并继续' : '确认继续'}</button>
     </div>
@@ -125,6 +125,7 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
     ? error || (issue ? issue.message + ' · ' + issue.code : undefined) : undefined
   const warning = versionBlock(frame.snapshot)
   const saveId = controls.saveId
+  const rows = protectionPreview(history).map(row => ({ ...row, existing: !!row.existing }))
   const browsing = mode === 'history' && !confirming
   useLayoutEffect(() => {
     // Continuing rotates the session and unmounts this dialog. A new version
@@ -161,13 +162,17 @@ export function VersionDialog({ mode, frame, active, graph, history, close }: Pr
       {browsing && <><span className="version-tag">工作基线 V{base.number}</span>
         <button className="bare" aria-label="关闭版本历史" disabled={startingExport} onClick={cancel}><Icon name="x" /></button></>}
     </div>
-    {mode === 'save' ? <SaveVersion history={history} base={base} busy={busy} warning={warning} failure={failure}
+    {mode === 'save' ? <SaveVersion base={base.number} next={history.versions.at(-1)!.number + 1}
+      replace={rows.length === 2 && !rows[0].existing} validate={(name, note) => versionIssue(history, name, note)}
+      busy={busy} warning={warning} failure={failure}
       save={(name, note) => {
         if (!saveId || pending) return
         setSubmitted(history.versions.length)
         send({ command: 'save_version', payload: { saveId, name, note } })
-      }} cancel={cancel} />
-      : confirming ? <ContinueVersion history={history} version={selected} protect={!!protectWork(frame.snapshot)}
+      }} cancel={cancel}>
+      <Differences left={base} right={history.current} target="当前输入" />
+    </SaveVersion>
+      : confirming ? <ContinueVersion rows={rows} version={selected.number} protect={!!protectWork(frame.snapshot)}
         busy={busy} warning={warning} failure={failure} cancel={cancel} submit={choice => {
           if (!saveId || busy || pending || warning) return
           setSubmitted(history.versions.length)

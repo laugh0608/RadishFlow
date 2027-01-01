@@ -49,6 +49,7 @@ fn candidates(dir: &Path, pending: bool, authoring: bool) -> Result<Vec<PathBuf>
                 || (authoring
                     && (named(name, ".layout-")
                         || named(name, ".backup-")
+                        || layout::frozen_name(name)
                         || layout::candidate(name)))
                 || name
                     .strip_prefix("work-")
@@ -102,6 +103,7 @@ impl<'a> Scan<'a> {
             .collect();
         if let Some(read) = read.filter(|r| r.entry.authoring) {
             retained.insert(layout::path(dir, &read.record));
+            retained.extend(read.record.frozen_layouts(dir));
         }
         for path in paths {
             if retained.contains(&path) {
@@ -145,6 +147,9 @@ impl<'a> Scan<'a> {
             };
             if identity(dir, true) != Some(read.directory) || !known {
                 return Err(invalid());
+            }
+            if layout::frozen_name(name) {
+                layout::orphan_frozen(dir, path, &read.record)?;
             }
             if name.starts_with("layout-") {
                 layout::orphan(dir, path, &read.record)?;

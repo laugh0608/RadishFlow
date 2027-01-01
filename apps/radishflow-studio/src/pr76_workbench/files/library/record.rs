@@ -1,7 +1,8 @@
 //! Templates start with schema 1 and freeze into 2. Local forks stay at 3,
-//! independent imports at 4 and local authoring cases at 5 or 6.
+//! independent imports at 4 and local authoring cases at 5 through 7.
 //! Paths are derived from checked IDs and digests, never parsed from JSON.
 use super::*;
+mod model;
 mod profile;
 mod versions;
 use profile::Profile;

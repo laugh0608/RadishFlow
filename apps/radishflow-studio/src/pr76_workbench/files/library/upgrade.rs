@@ -1,5 +1,5 @@
-//! The first save that declares a package must leave a self-contained copy
-//! of the previous v5 inputs. The archive never acts as a publication record.
+//! The first save that declares a package or a model version must leave a self-contained copy
+//! of the previous inputs. The archive never acts as a publication record.
 use super::*;
 
 fn originals(dir: &Path, record: &Record) -> BTreeSet<PathBuf> {
@@ -12,14 +12,14 @@ fn originals(dir: &Path, record: &Record) -> BTreeSet<PathBuf> {
 }
 
 pub(super) fn file_name(path: &Path, dir: &Path, record: &Record) -> bool {
-    record.schema_version == 5
+    matches!(record.schema_version, 5 | 6)
         && path
             .file_name()
             .is_some_and(|name| originals(dir, record).contains(&dir.join(name)))
 }
 
 impl Managed {
-    pub(super) fn preserve_v5(&self, dir: &Path, original: &Record) -> Result<(), Diagnostic> {
+    pub(super) fn preserve_model(&self, dir: &Path, original: &Record) -> Result<(), Diagnostic> {
         let position = layout::path(dir, original);
         let mut files = Vec::new();
         let mut key = String::new();
@@ -41,7 +41,11 @@ impl Managed {
             key.push_str(&digest);
             files.push((path.file_name().ok_or_else(invalid)?.to_owned(), bytes));
         }
-        let archive = dir.join(format!("v5-{}", sha256_hex(key.as_bytes())));
+        let archive = dir.join(format!(
+            "v{}-{}",
+            original.schema_version,
+            sha256_hex(key.as_bytes())
+        ));
         if archive
             .symlink_metadata()
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)

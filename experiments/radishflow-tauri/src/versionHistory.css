@@ -74,6 +74,7 @@ dialog.versions.browser {
 }
 .version-tree .version-tag { margin-left: auto; background: #fff; border: 1px solid #b7d8ce; line-height: 1.3 }
 .version-preview { padding: 16px 22px; overflow-wrap: anywhere; outline-offset: -3px }
+.versions.browser > .version-preview { flex: 1 }
 .version-preview h2 { align-items: baseline; margin-bottom: 3px }
 .version-note { white-space: pre-wrap; margin-top: 8px; color: #3a565c }
 .version-compare { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 4px; margin: 9px -4px 0 }
@@ -109,3 +110,36 @@ dialog.versions.browser {
 .version-kept b { color: var(--green) }
 .versions .version-warning { color: #a44311 }
 .version-form div.version-warning { margin-top: 12px; overflow-wrap: anywhere }
+
+.model-summary, .version-form label.model-upgrade {
+  margin-top: 12px;
+  background: #f3f7f6;
+  border-radius: 7px;
+  padding: 10px 12px;
+  line-height: 1.7;
+}
+.model-summary b { color: var(--green) }
+.version-form label.model-upgrade { align-items: flex-start; gap: 9px; justify-content: flex-start; cursor: pointer }
+.version-form .model-upgrade input { width: 15px; height: 15px; margin: 3px 0 0; flex: none; accent-color: var(--green) }
+.model-upgrade small, .model-diff .changed small { display: block }
+.model-dependency { line-height: 1.7; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line) }
+.model-dependency code { margin: 2px 0 6px; font-size: 12px }
+.model-diff th:first-child { width: 39% }
+.model-diff th[scope=rowgroup] { font-weight: 550; color: var(--ink) }
+.model-diff th[scope=rowgroup] small { margin-left: 4px }
+.model-diff .changed button {
+  display: inline;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  padding: 2px;
+  border: none;
+  background: transparent;
+}
+.model-diff .changed button:hover { text-decoration-style: solid }
+.model-diff button .ic { width: 14px; height: 14px; margin-left: 5px; vertical-align: middle }
+.model-save-diff { max-height: 27vh; margin: 10px 0 6px; overflow: auto }
+.model-save-diff .version-diff { margin-top: 0 }
+.model-save-diff thead { position: sticky; top: 0 }

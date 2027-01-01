@@ -51,7 +51,15 @@
       'unexpected calculation controls')
     await click('#project')
     await wait('#close-case:enabled')
-    assert(find('#save:disabled') && !find('#save-version, #version-history'), 'unexpected save or history')
+    assert(find('#save:disabled') && find('#version-history:enabled') &&
+      !find('#preview-export, #preview-fork'), 'incorrect initial history or export access')
+    await click('#save-version')
+    await wait('dialog[open] #confirm-version:disabled')
+    await wait(idle)
+    assert(find('.version-footer [role=status]')?.textContent.includes('与 V0 相同'), 'duplicate V0 not detected')
+    await click('#cancel-version')
+    await click('#project')
+    await wait('#close-case:enabled')
     return studio.dataset.session
   }
 

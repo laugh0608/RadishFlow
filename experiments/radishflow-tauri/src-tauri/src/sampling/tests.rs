@@ -472,6 +472,31 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
         (Command::DismissDelivery, "dismiss_delivery"),
         (Command::CloseCase, "close_case"),
         (
+            Command::CompareModelVersions {
+                left_id: "private-snapshot".into(),
+                right_id: "current".into(),
+            },
+            "compare_model_versions",
+        ),
+        (
+            Command::FreezeModelVersion {
+                version_id: "private-id".into(),
+                name: "私人版本".into(),
+                note: "私人说明".into(),
+                confirm_upgrade: true,
+            },
+            "freeze_model_version",
+        ),
+        (
+            Command::ContinueModelVersion {
+                version_id: "private-id".into(),
+                snapshot_id: "private-snapshot".into(),
+                choice: radishflow_studio::pr76_workbench::BranchChoice::Keep,
+                confirm_upgrade: true,
+            },
+            "continue_model_version",
+        ),
+        (
             Command::SaveVersion {
                 save_id: "1".into(),
                 name: "私人版本".into(),

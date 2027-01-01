@@ -2,6 +2,8 @@
 use super::*;
 
 mod examples;
+#[cfg(unix)]
+mod model_history;
 mod recycle;
 mod review;
 

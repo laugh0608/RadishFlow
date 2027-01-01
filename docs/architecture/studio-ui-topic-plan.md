@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 优先 Tauri 2，保留 egui。工作台 03 已验 M07 计算恢复，迁移另审。
+statusNote: 优先 Tauri 2，保留 egui。M08 已验历史分支与复算，迁移另审。
 ---
 
 # Studio UI 专题计划
@@ -10,7 +10,7 @@ statusNote: 优先 Tauri 2，保留 egui。工作台 03 已验 M07 计算恢复�
 
 ## 用途与决策状态
 
-用途：定义 Studio 功能分区重设计、代表用户路径、设计画板与按切片实现的评审要求。
+本文规定 Studio 功能分区、用户路径、画板与分批实现的评审要求。
 读者：负责产品规划、Studio、设备任务、单位输入和设计验收的协作者。
 不包含：本轮完成的新视觉稿、代码重排、完整控件实现、移动端和控制面详细设计。
 
@@ -149,7 +149,7 @@ flowchart TD
 
 - [x] **工作台 03。** [单版导出与预检](../devlogs/2026-12/workbench-03-export.md)、[导入独立 V0](../devlogs/2026-12/workbench-03-import.md)，整案另审。
 - [ ] **同期复核反算。** 用 35 和 45 mol% 核对失败定位、取消、旧候选拒绝、采纳差异、两种原计划恢复及正向读数。评审[候选资格](../topics/modeling/design-specifications.md#试算到正向复算)后定 DS1。
-- [x] 已验[长表](../devlogs/2026-12/workbench-03-grid.md)、[进料](../devlogs/2026-12/workbench-03-feed.md)与[组成粘贴](../devlogs/2026-12/workbench-03-paste.md)。[建模 M01–M07](studio-workbench-03-modeling.md) 已验建模与自动计算恢复。
+- [x] 已验[长表](../devlogs/2026-12/workbench-03-grid.md)、[进料](../devlogs/2026-12/workbench-03-feed.md)与[组成粘贴](../devlogs/2026-12/workbench-03-paste.md)。[建模 M01–M08](studio-workbench-03-modeling.md) 已验计算恢复、历史分支与复算。
 - [x] [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。
 - [x] [本机案例](../topics/case-library.md#实施顺序与验收)已验分支、复刻与恢复。[旧样例](studio-workbench-03-comparison.md#保存副本重开)独立查阅。[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)已验[重开](../../experiments/radishflow-tauri/README.md#打开已保存副本)、取消、重绑与显式恢复。原件未改。
 

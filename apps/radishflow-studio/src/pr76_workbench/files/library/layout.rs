@@ -5,6 +5,8 @@ use crate::pr76_workbench::{CanvasPoint, CanvasViewport, canvas::align_layout};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod frozen;
+pub(super) use frozen::{frozen_name, frozen_path, frozen_status, orphan_frozen};
 mod publish;
 #[cfg(all(test, unix))]
 mod tests;

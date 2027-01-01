@@ -2,6 +2,8 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+mod model;
+pub use model::*;
 mod topology;
 pub use topology::*;
 
@@ -165,6 +167,22 @@ pub enum Command {
     CancelRun {
         run_id: String,
     },
+    CompareModelVersions {
+        left_id: String,
+        right_id: String,
+    },
+    FreezeModelVersion {
+        version_id: String,
+        name: String,
+        note: String,
+        confirm_upgrade: bool,
+    },
+    ContinueModelVersion {
+        version_id: String,
+        snapshot_id: String,
+        choice: BranchChoice,
+        confirm_upgrade: bool,
+    },
     SaveVersion {
         save_id: String,
         name: String,
@@ -263,6 +281,7 @@ pub struct LibraryView {
     pub fork: Option<Box<ForkPreview>>,
     pub delivery: Option<Box<DeliveryView>>,
     pub history: Option<Box<HistoryView>>,
+    pub model_history: Option<Box<ModelHistory>>,
     pub software_version: String,
     pub entries: Vec<CaseEntry>,
     pub active: Option<CaseEntry>,

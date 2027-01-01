@@ -9,7 +9,12 @@ pub(in crate::pr76_workbench) mod import;
 pub(in crate::pr76_workbench) use fork::{ForkGrant, Selection};
 pub use format::{DeliveryReport, DeliverySource, ExternalOrigin};
 mod layout;
+mod model;
+use crate::pr76_workbench::{
+    ModelComparison, ModelHistory, ModelInputs, ModelSummary, ModelVersion, VersionLayout,
+};
 pub(in crate::pr76_workbench) use layout::Layout;
+use model::ModelArchive;
 mod publish;
 mod record;
 mod recovery;
@@ -82,6 +87,9 @@ pub(in crate::pr76_workbench) struct Managed {
     pub(in crate::pr76_workbench) warning: Option<&'static str>,
     pub(in crate::pr76_workbench) entry: CaseEntry,
     pub(in crate::pr76_workbench) history: Option<HistoryView>,
+    model: Option<Arc<ModelArchive>>,
+    pub(in crate::pr76_workbench) version_id: String,
+    pub(in crate::pr76_workbench) comparison: Option<ModelComparison>,
     pub(in crate::pr76_workbench) layout: Option<Layout>,
     library: Library,
     _lease: PropertyPackageCacheRoot,
@@ -115,6 +123,7 @@ pub(in crate::pr76_workbench) struct Listing {
 struct Reviewed {
     record: Record,
     history: Option<HistoryView>,
+    model: Option<Arc<ModelArchive>>,
     entry: CaseEntry,
     bytes: Vec<u8>,
     directory: FileId,
@@ -208,7 +217,9 @@ impl Library {
         } else {
             None
         };
+        let model = record.model_archive(path, &initial, &bytes, &mut entry)?;
         Ok(Reviewed {
+            model,
             record,
             history,
             entry,
@@ -332,6 +343,9 @@ impl Library {
             _ => return Err(invalid()),
         };
         read.entry.bundle_check(true);
+        if let Some(model) = &read.model {
+            model.reserve(&mut app);
+        }
         let dir = self.root.case(&read.entry.case_id);
         app.workspace.document_path = Some(read.record.target(&dir));
         let layout = if read.entry.authoring {
@@ -356,6 +370,9 @@ impl Library {
                 warning: None,
                 entry: read.entry,
                 history: read.history,
+                model: read.model,
+                version_id: token(),
+                comparison: None,
                 layout,
                 library: self,
                 _lease: lease,

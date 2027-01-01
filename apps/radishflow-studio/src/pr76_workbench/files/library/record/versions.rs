@@ -7,14 +7,20 @@ use std::collections::BTreeSet;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Frozen {
     pub(super) snapshot_id: String,
-    number: u32,
-    parent_snapshot_id: String,
-    name: String,
-    note: String,
-    created_at_ms: u64,
-    software_version: String,
-    written_with_version: Option<String>,
+    pub(super) number: u32,
+    pub(super) parent_snapshot_id: String,
+    pub(super) name: String,
+    pub(super) note: String,
+    pub(super) created_at_ms: u64,
+    pub(super) software_version: String,
+    pub(super) written_with_version: Option<String>,
     pub(super) sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) requirements: Option<profile::AuthoringRequirements>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) review_streams: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) layout_sha256: Option<String>,
 }
 
 fn valid_label(name: &str, note: &str) -> bool {
@@ -108,6 +114,7 @@ impl Record {
             if v.number as usize != i + 1
                 || !valid_id(&v.snapshot_id)
                 || self.case_id == v.snapshot_id
+                || self.document_id.as_ref() == Some(&v.snapshot_id)
                 || !seen.contains(&v.parent_snapshot_id)
                 || !seen.insert(&v.snapshot_id)
                 || v.created_at_ms > MAX_MS
@@ -248,6 +255,9 @@ impl Record {
             software_version: software.into(),
             written_with_version: writer,
             sha256: digest,
+            requirements: None,
+            review_streams: None,
+            layout_sha256: None,
         });
         if self.schema_version == 1 {
             self.schema_version = 2;

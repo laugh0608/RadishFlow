@@ -6,6 +6,7 @@ import {
 } from './equipmentProtocol.ts'
 import type { PasteEdit } from './feedPaste.ts'
 import { startTrace } from './sampling.ts'
+import { allowsModelHistory } from './modelHistory.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase, reviewedVersionSource } from './caseReview.ts'
 import { allowsBasis, basisLocked } from './basisProtocol.ts'
@@ -181,6 +182,10 @@ function sendReady(frame: Frame, action: Command) {
     const draft = frame.snapshot.drafts.find(d => d.submissionId === action.payload.submissionId)
     if (!draft?.submissionId || !draft.canEdit || !controls.canEdit || close) return
     if (action.payload.intent === 'dutyEnter' && !draft.canDutyEnter) return
+  }
+  if (action.command === 'compare_model_versions' || action.command === 'freeze_model_version' ||
+      action.command === 'continue_model_version') {
+    if (!allowsModelHistory(frame.snapshot, action, canvas.busy())) return
   }
   if (action.command === 'save_version' || action.command === 'continue_version') {
     const history = library?.history

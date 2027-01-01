@@ -230,7 +230,8 @@
     const recovered = await repair(first)
     const latest = await cancel(recovered)
     await click('#project')
-    assert(!find('#save-version, #version-history'), 'authoring version controls exposed')
+    assert(find('#save-version:enabled') && find('#version-history:enabled') &&
+      !find('#preview-export, #preview-fork'), 'model history or delivery boundary changed')
     await click('#save')
     await click('#confirm-upgrade')
     await wait('saved current result', () => clean() && idle().caseSchema === '6' && idle().result === latest)

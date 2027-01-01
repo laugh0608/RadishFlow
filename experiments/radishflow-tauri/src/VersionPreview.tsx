@@ -3,7 +3,7 @@ import { savedAt } from './caseReview'
 import { CaseOriginDetails } from './CaseOriginDetails'
 import { Icon } from './Icon'
 import type { CaseEntry, CaseVersion, GraphView, HistoryView, VersionInputs } from './protocol'
-import { comparison, feedSource, fractionIds, versionTree } from './versionHistory'
+import { comparison, feedSource, fractionIds, versionTree, type VersionNode } from './versionHistory'
 
 export function FeedInputs({ inputs }: { inputs: VersionInputs }) {
   return <>
@@ -33,7 +33,7 @@ export function Differences({ left, target, right }: {
   </table>
 }
 
-function move(event: KeyboardEvent, index: number, last: number, choose: (index: number) => void) {
+export function moveVersion(event: KeyboardEvent, index: number, last: number, choose: (index: number) => void) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.keyCode === 229) return
   let next: number
   switch (event.key) {
@@ -57,8 +57,8 @@ function FixedInputs({ graph, history }: { graph: GraphView, history: HistoryVie
   </div>
 }
 
-export function VersionTree({ history, selected, choose, disabled }: {
-  history: HistoryView, selected: CaseVersion, choose: (version: CaseVersion) => void, disabled?: boolean
+export function VersionTree<T extends VersionNode>({ history, selected, choose, disabled }: {
+  history: { versions: T[], baseSnapshotId: string }, selected: T, choose: (version: T) => void, disabled?: boolean
 }) {
   const tree = versionTree(history.versions)
   const treeRef = useRef<HTMLDivElement>(null)
@@ -72,16 +72,16 @@ export function VersionTree({ history, selected, choose, disabled }: {
     {tree.map(({ version, parent, depth }, index) => {
       const base = version.snapshotId === history.baseSnapshotId
       const name = version.name || (parent === undefined ? '初始版本' : '未命名')
-      return <button key={version.snapshotId} disabled={disabled} aria-pressed={version === selected}
+      return <button key={version.snapshotId} data-version={version.number} disabled={disabled} aria-pressed={version === selected}
         tabIndex={version === selected ? 0 : -1} style={{ paddingLeft: 12 + Math.min(depth, 5) * 15 }}
         aria-label={'V' + version.number + ' ' + name + (base ? ' · 工作基线' : '') +
-          (version.canExportV1 ? '' : ' · 不支持 v1 交付')}
-        onKeyDown={e => move(e, index, tree.length - 1, next => choose(tree[next].version))}
+          (version.canExportV1 === false ? ' · 不支持 v1 交付' : '')}
+        onKeyDown={e => moveVersion(e, index, tree.length - 1, next => choose(tree[next].version))}
         onClick={() => choose(version)} title={name}>
         <div className="grow">
           <div className="row">{depth > 0 && <i />}<b>V{version.number}</b>
             <small>{parent === undefined ? '起点' : '来自 V' + parent}</small>
-            {!version.canExportV1 && <small className="version-warning">不支持 v1 交付</small>}
+            {version.canExportV1 === false && <small className="version-warning">不支持 v1 交付</small>}
             {base && <span className="version-tag">工作基线</span>}</div>
           <span className="version-name" dir="auto">{name}</span>
         </div>
@@ -130,7 +130,7 @@ export function VersionPreview({ history, active, graph, selected, choose, dirty
             aria-pressed={version === other} tabIndex={version === other ? 0 : -1}
             title={version?.name ?? '工作副本中已应用的正式输入'}
             onClick={() => setComparisonId(version?.snapshotId)}
-            onKeyDown={e => move(e, index, compare.length - 1, next => {
+            onKeyDown={e => moveVersion(e, index, compare.length - 1, next => {
               e.currentTarget.parentElement?.querySelectorAll('button')[next]?.focus()
               setComparisonId(compare[next]?.snapshotId)
             })}>{version === other && <Icon name="check" />}{label}</button>

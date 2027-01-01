@@ -2,6 +2,7 @@
 import { connectionsByStream, feedOutletOwner } from './materialPorts.ts'
 import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
 import { validEquipment, type EquipmentDraftView, type EquipmentEdit } from './equipmentProtocol.ts'
+import { validModelHistory, type ModelHistoryAction, type ModelHistory } from './modelHistory.ts'
 import { validBasis, type BasisAction, type BasisView } from './basisProtocol.ts'
 import { validTopology, type TopologyAction, type TopologyView } from './topologyProtocol.ts'
 import { validPreflight, type Preflight } from './preflightProtocol.ts'
@@ -39,6 +40,7 @@ export type CanvasAction =
 export type Action =
   | CanvasAction
   | BasisAction
+  | ModelHistoryAction
   | TopologyAction
   | { command: 'attach_workbench' }
   | { command: 'get_snapshot' }
@@ -377,6 +379,7 @@ export type LibraryView = {
   delivery?: DeliveryView | null
   fork?: ForkPreview | null
   history?: HistoryView | null
+  modelHistory?: ModelHistory | null
   recovery: string | null
   softwareVersion: string
   entries: CaseEntry[]
@@ -587,7 +590,7 @@ function assertSections(snapshot: Snapshot) {
       library?.entries?.some(entry => typeof entry?.authoring !== 'boolean')) {
     throw new Error('案例类型不明确，请重新获取快照。')
   }
-  if (!validBasis(snapshot) || (library?.active?.authoring && (library.history != null ||
+  if (!validBasis(snapshot) || !validModelHistory(snapshot) || (library?.active?.authoring && (library.history != null ||
       library.delivery != null || library.fork != null))) {
     throw new Error('建模案例能力不匹配，请重新获取快照。')
   }

@@ -424,6 +424,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     data-view={frame.viewId} data-session={frame.sessionId} data-phase={c.phase} data-result={result?.resultId}
     data-preflight={c.preflight?.status} data-mode={c.mode}
     data-authoring={!!s.library?.active?.authoring} data-reviewing={c.reviewingSaved}
+    data-base-version={s.library?.active?.baseVersion} data-version-count={s.library?.active?.versionCount}
     data-case-schema={c.basis?.schemaVersion} data-package-bound={!!s.package.bound} data-reviews={c.basis?.reviews.length}
     data-dirty={String(c.dirty)} data-layout-dirty={String(!!c.layout?.dirty)}
     aria-busy={!!pending || (!!status.queuedView && !s.close)}>

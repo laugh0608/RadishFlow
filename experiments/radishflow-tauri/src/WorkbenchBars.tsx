@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { VersionDialog, type VersionMode } from './VersionDialog'
+import { ModelVersionDialog } from './ModelVersionDialog'
 import { Composer, type LookupProps } from './ObjectFinder'
 import { requestSave, send } from './connection'
 import { Icon } from './Icon'
@@ -120,10 +121,10 @@ function Project({ frame, menu, toggle, open, pending, version, queuedView }: Pr
         dismiss()
         requestSave()
       }}><Icon name="save" />{active ? c.layout && !c.dirty && changes ? '保存布局' : '保存案例' : '保存副本'}<kbd aria-hidden="true">⌘ S</kbd></button>
-      {active && library.history && <>
-        <button id="save-version" disabled={pending} onClick={() => { dismiss(); version('save') }}>
+      {active && (library.history || library.modelHistory) && <>
+        <button id="save-version" disabled={pending || queuedView} onClick={() => { dismiss(); version('save') }}>
           <Icon name="layers" />另存为新版本…</button>
-        <button id="version-history" disabled={pending} onClick={() => { dismiss(); version('history') }}>
+        <button id="version-history" disabled={pending || queuedView} onClick={() => { dismiss(); version('history') }}>
           <Icon name="tree" />版本历史…</button>
       </>}
       {!active && <>
@@ -218,6 +219,9 @@ export function WorkbenchBars(props: Props) {
       </div>
       <Composer {...props} />
     </div>
+    {mode && graph && library?.active && library.modelHistory && <ModelVersionDialog mode={mode}
+      frame={frame} graph={graph} history={library.modelHistory} active={library.active}
+      locate={props.locate} close={() => setMode(undefined)} />}
     {mode && graph && library?.active && library.history && <VersionDialog mode={mode}
       frame={frame} graph={graph} history={library.history} active={library.active} close={() => setMode(undefined)} />}
   </>

@@ -40,6 +40,11 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("history" | "history_reopen")) =
+        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    {
+        return include_str!("../../scripts/native-smoke-history.js").replace("__CASE__", case);
+    }
     if let Ok(case @ ("calculation" | "calculation_reopen")) =
         std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {

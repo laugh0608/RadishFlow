@@ -2,7 +2,7 @@ import type { Action, PackageSummary, Snapshot } from './protocol.ts'
 import { connectionsByStream, feedOutletOwner } from './materialPorts.ts'
 
 export type BasisView = {
-  schemaVersion: 5 | 6
+  schemaVersion: 5 | 6 | 7
   components: { id: string, name: string, streamIds: string[] }[]
   reviews: { unitId: string, streamId: string, reviewId: string | null }[]
   upgradeId: string | null
@@ -41,7 +41,7 @@ export function validBasis({ controls: c, graph, library, package: pkg, close }:
   if (!basis) return basis == null && c.canSelectPackage === false &&
     bound == null && candidate == null && candidateId == null
   if (!graph || !exact(basis, 'schemaVersion', 'components', 'reviews', 'upgradeId') ||
-      ![5, 6].includes(basis.schemaVersion) || !Array.isArray(basis.reviews) ||
+      ![5, 6, 7].includes(basis.schemaVersion) || !Array.isArray(basis.reviews) ||
       !Array.isArray(basis.components) || !Array.isArray(graph.components) ||
       !Array.isArray(graph.streams) || typeof c.canSelectPackage !== 'boolean' ||
       (graph.propertyPackageId !== null && graph.propertyPackageId !== 'synthetic-quaternary-v17')) return false

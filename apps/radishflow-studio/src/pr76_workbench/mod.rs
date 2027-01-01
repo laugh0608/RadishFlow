@@ -9,6 +9,9 @@ mod equipment;
 mod feed;
 mod files;
 mod lifecycle;
+mod model_inputs;
+pub use model_inputs::ModelDifference;
+use model_inputs::ModelInputs;
 mod paste;
 mod picker;
 mod preflight;
@@ -136,6 +139,10 @@ impl Project {
 
     fn changed(&mut self) {
         self.preflight = None;
+        if let Some(m) = &mut self.managed {
+            m.version_id = token();
+            m.comparison = None;
+        }
         self.basis.revoke();
         self.topology.revoke();
         self.update_canvas();
@@ -608,6 +615,28 @@ impl Workbench {
                 if !self.session.cancel(id) {
                     return Err(stale());
                 }
+            }
+            CompareModelVersions { left_id, right_id } => {
+                p.managed
+                    .as_mut()
+                    .ok_or_else(stale)?
+                    .compare_models(&p.app, left_id, right_id)?;
+            }
+            FreezeModelVersion { ref version_id, .. }
+            | ContinueModelVersion { ref version_id, .. } => {
+                if self.worker.is_some()
+                    || self.session.drafts.pending_count() != 0
+                    || EditSession::workspace_pending(&p.app.workspace)
+                    || p.model_review_open()
+                {
+                    return Err(busy());
+                }
+                let m = p.managed.as_mut().ok_or_else(stale)?;
+                if !m.entry.authoring || version_id != &m.version_id {
+                    return Err(stale());
+                }
+                m.version_id = token();
+                self.start_version(action, request)?;
             }
             SaveVersion { ref save_id, .. } | ContinueVersion { ref save_id, .. } => {
                 if *save_id != p.save_id || p.managed.is_none() {

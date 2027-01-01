@@ -280,7 +280,7 @@ egui 可先搭图后选包。预检后根据输入情况进入待补全、暂停
 
 ### Tauri 2 对照边界
 
-[第三批双端七步](studio-workbench-03-comparison.md#2c-双端七步对照)已核对五对保存件与受控取消。[建模 M01–M07](studio-workbench-03-modeling.md) 已验建案、布局、接线、选包、四类规格与合成工程计算恢复。任意工程另验。
+[第三批双端七步](studio-workbench-03-comparison.md#2c-双端七步对照)已核对五对保存件与受控取消。[建模 M01–M08](studio-workbench-03-modeling.md) 已验建案、布局、接线、选包、四类规格、合成工程计算恢复、历史分支与独立复算。任意工程另验。
 
 | 职责 | 共用依据 | 已接入范围与缺口 |
 | --- | --- | --- |

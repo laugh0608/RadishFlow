@@ -2,6 +2,7 @@ mod authoring;
 mod basis;
 mod canvas;
 mod equipment;
+mod model_history;
 mod profiles;
 mod topology;
 use super::*;

@@ -102,7 +102,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 47 项。以 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回传视图。禁传路径、权限或任意调用。
+内部协议 v1 共 50 项。以 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回传视图。禁传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
@@ -115,23 +115,25 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `preview_export`、`choose_export`、`confirm_export` | 凭案例与预检 ID 选版和披露，原生选址后凭一次性 ID [发布](../topics/case-library.md#导出范围与预览) |
 | `inspect_delivery`、`dismiss_delivery` | 只读预检不签发导入提议。关闭撤销 `library.delivery` 授权 |
 | `inspect_import`、`prepare_import`、`confirm_import` | `inspectionId`、名称及 `another` 确认另建意图。一次性 `confirmationId` 导入独立 V0，换会话暂停 |
+| `compare_model_versions` | 按快照 ID、`saved` 或 `current` 比较 |
+| `freeze_model_version`、`continue_model_version` | 凭 `versionId` 建版或切换，升级须 `confirmUpgrade` |
 | `save_version` | 凭 `saveId` 冻结输入，可填名称与说明。编号与父版本由宿主定 |
-| `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动选 `continue`，有改动选 `keep` 或 `discard` |
+| `continue_version` | 凭 `saveId`、`snapshotId` 和 `choice` 切换会话并查阅。无改动 `continue`，否则 `keep` 或 `discard` |
 | `open_sample_copy` | 自检用独立样例，未确认包时不运行 |
 | `open_saved_copy` | 原生选件，核验后复制到新目录并暂停，确认包后手动恢复 |
 | `select_package`、`confirm_package` | 预览内置包。仅样例可直接确认全组分 |
 | `confirm_components`、`discard_package` | 按候选与组分 ID 确认。建模可选子集，引用不可移除。仅取消当前候选 |
 | `confirm_feed_review`、`resolve_upgrade` | 凭 `controls.basis` 同值复核或确认、取消清单升级 |
 | `update_draft`、`switch_unit` | 示例负荷或旧件进料温度，负荷可切 W／kW |
-| `edit_equipment` | 建模按草稿和设备 ID 改模式或活动字段，沿用整组应用 |
-| `edit_feed` | 本机案例凭草稿、设备和字段身份改原文、换单位或还原单格。组成按组分 ID 定位，换单位作用于整列 |
-| `paste_feed` | 按草稿、设备、出口和有序组分 ID 预览 TSV。凭预览 ID 取消或填入一行。当前草稿可撤回末次填入 |
+| `edit_equipment` | 建模按草稿和设备 ID 改规格，整组应用 |
+| `edit_feed` | 凭草稿、设备和字段改值、换单位或还原。组成按 ID 定位，整列换单位 |
+| `paste_feed` | 按草稿、设备、出口和有序组分 ID 预览 TSV，凭预览 ID 取消或填一行，可撤回 |
 | `apply_draft`、`discard_draft` | 凭提交 ID 和意图应用，凭草稿 ID 放弃。凭检查点拒绝迟到动作 |
 | `undo`、`redo` | 核对历史和输入。仅建模可重做。文本编辑优先 |
 | `pause_auto`、`resume_auto`、`cancel_run` | 暂停、显式恢复或按运行 ID 撤权，建模还查 `controls.preflight` |
 | `save_copy`、`resolve_close` | 凭保存身份写副本。退出时选择保存、放弃或返回 |
 
-`library.history` 供[只读比较](../topics/case-library.md#案例内的历史分支)。`authoring` 仅存工作副本与布局。建版独占保存。采样省略名称、说明与来源。
+`library.history` 供模板比较，建模用 `library.modelHistory`。建版独占保存。采样省略名称、说明与来源。
 
 请求含 `protocolVersion`、`requestId`、`sessionId`、`viewId` 和动作。按身份和序号回传 `accepted`、`rejected` 或 `cancelled`、变更与诊断。异步分报受理和完成。Rust 防重放并保管凭据、检查点、工程、绑定与提交件。
 
@@ -141,7 +143,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 1. 仅主窗口本地页，列出 capability、`AppManifest::commands` 和允许命令，禁止跨窗调用、远程页、任意网络、通用文件读写与 Shell。参见 [Capabilities](https://v2.tauri.app/security/capabilities/)、[权限](https://v2.tauri.app/security/permissions/)和 [CSP](https://v2.tauri.app/security/csp/)。
 2. [受管案例](../topics/case-library.md#首版落盘与授权)写工作副本。旧样例只写独立副本。包文件只读。限授权普通文件，拒绝链接和覆盖原件。原生选择器选保存件或交付件。取消保留现用包。确认复核组分、候选、工程和文件。通过 [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs) 写入初始样例缺少的声明，再绑定。保存复用[目标保护](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)，只写正式输入，保留草稿和诊断。不开放路径另存、布局补写、最近文件与偏好持久化。
-3. 单一协调器串行发布状态。求解和接收前复核共用一次运行，取消先撤权，再通知停止。收回线程前不释放计算名额。启动失败或异常按原身份报告。页面断开不影响回收。另跟踪文件选择、包校验、写盘和迟到回调。
+3. 协调器串行发布。求解与复核共用一次运行，取消先撤权再通知，回收后才释放名额。失败按原身份报告。断开仍回收，另跟踪选件、验包、写盘和迟到回调。
 4. 将[关窗](https://docs.rs/tauri/latest/tauri/struct.CloseRequestApi.html)和[退出](https://docs.rs/tauri/latest/tauri/struct.ExitRequestApi.html)汇入同一确认流程。合并重复请求，区分未保存输入与未应用草稿。确认离开后停止接单，撤权并等待回收。写入中等待明确结果。再次核对工程检查点和全部草稿，一致才放行。确认退出后若在等待期间返回，保持暂停。保存失败留在原工程。
 
 ### 保存副本重开

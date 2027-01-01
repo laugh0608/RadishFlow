@@ -1,16 +1,18 @@
 import type { CaseVersion, HistoryView, Snapshot, VersionInputs } from './protocol.ts'
 
-export function versionTree(versions: CaseVersion[]) {
-  const children = new Map<string | null, CaseVersion[]>()
+export type VersionNode = Pick<CaseVersion, 'snapshotId' | 'parentSnapshotId' | 'number' | 'name'> & { canExportV1?: boolean }
+
+export function versionTree<T extends VersionNode>(versions: T[]) {
+  const children = new Map<string | null, T[]>()
   for (const version of versions) {
     const id = version.parentSnapshotId
     if (!children.has(id)) children.set(id, [])
     children.get(id)!.push(version)
   }
-  type Row = { version: CaseVersion, parent?: number, depth: number }
+  type Row = { version: T, parent?: number, depth: number }
   const stack: Row[] = []
   const tree: Row[] = []
-  function append(parent: CaseVersion | undefined, depth: number) {
+  function append(parent: T | undefined, depth: number) {
     const list = children.get(parent?.snapshotId ?? null) ?? []
     for (let i = list.length - 1; i >= 0; i--) {
       stack.push({ version: list[i], parent: parent?.number, depth })
@@ -66,10 +68,15 @@ export function equivalentVersion(history: HistoryView, inputs: VersionInputs) {
   return history.versions.find(version => comparison(version.inputs, inputs).every(row => !row.changed))
 }
 
-export function versionIssue(history: HistoryView, name: string, note: string) {
+export function versionLabelIssue(name: string, note: string) {
   if (Array.from(name.trim()).length > 60) return '版本名称最多 60 个字符。'
   if (Array.from(note.trim()).length > 300) return '版本说明最多 300 个字符。'
   if (/\p{Cc}/u.test(name.trim() + note.trim().replaceAll('\n', ''))) return '请移除控制字符，仅说明允许换行。'
+}
+
+export function versionIssue(history: HistoryView, name: string, note: string) {
+  const problem = versionLabelIssue(name, note)
+  if (problem) return problem
   const existing = equivalentVersion(history, history.current)
   if (existing) return '当前输入与 V' + existing.number + ' 相同，无需重复建版。'
 }

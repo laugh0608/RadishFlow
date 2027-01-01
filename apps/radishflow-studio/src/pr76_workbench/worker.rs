@@ -372,8 +372,32 @@ impl Workbench {
         let mut managed = p.managed.clone().ok_or_else(stale)?;
         let mut app = Box::new(p.app.clone());
         let copy = p.copy.clone();
-        let switching = matches!(action, Command::ContinueVersion { .. });
+        let switching = matches!(
+            action,
+            Command::ContinueVersion { .. } | Command::ContinueModelVersion { .. }
+        );
         self.start(Phase::Saving, Some(request), move || match action {
+            Command::FreezeModelVersion {
+                name,
+                note,
+                confirm_upgrade,
+                ..
+            } => {
+                let saved = managed.freeze_model(&mut app, &copy, &name, &note, confirm_upgrade);
+                Finished::Saved(saved.map(|_| (app, Some(Box::new(managed)))))
+            }
+            Command::ContinueModelVersion {
+                snapshot_id,
+                choice,
+                confirm_upgrade,
+                ..
+            } => Finished::Switched(managed.branch_model(
+                app,
+                &copy,
+                &snapshot_id,
+                choice,
+                confirm_upgrade,
+            )),
             Command::SaveVersion { name, note, .. } => {
                 let saved = managed.save(&mut app, &copy, Some((&name, &note)));
                 Finished::Saved(saved.map(|_| (app, Some(Box::new(managed)))))
