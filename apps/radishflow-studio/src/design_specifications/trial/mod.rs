@@ -248,7 +248,7 @@ impl TrialSession {
                 // Only authorize the numerical phase after the actual package
                 // is known and the owning host has supplied fresh live facts.
                 let work = Work::Solve(Box::new(SolveInput {
-                    flow: active.checked.flow.clone(),
+                    flow: active.checked.inputs.flow.clone(),
                     options: active.checked.options().clone(),
                     context: *context,
                 }));

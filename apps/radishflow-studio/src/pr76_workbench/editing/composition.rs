@@ -71,6 +71,12 @@ impl Reviewed {
 }
 
 impl Editing {
+    pub(in crate::pr76_workbench) fn reviewing_paste(&self) -> bool {
+        self.controls
+            .values()
+            .any(|c| c.view.feed.as_ref().is_some_and(|f| f.paste.is_some()))
+    }
+
     pub(in crate::pr76_workbench) fn dismiss_paste(&mut self) {
         for control in self.controls.values_mut() {
             if let Some(feed) = &mut control.view.feed {

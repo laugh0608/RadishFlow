@@ -99,7 +99,7 @@ impl ForwardCheck {
             |s| s.equations[&composition_row(&target)],
         );
         Self {
-            stage: Stage::Adopted(checked.task),
+            stage: Stage::Adopted(checked.inputs.task),
             binding: Binding::capture(app),
             package: checked.package,
             authorization: checked.authorization,

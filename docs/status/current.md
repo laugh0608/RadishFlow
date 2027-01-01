@@ -49,10 +49,11 @@ maintenance: living
 - 12 月 24 日，egui 已验[自动计算与诊断](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)。[空白建图](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)三件与 [macOS 实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)四件复算一致。限合成工程。
 - 12 月 26–27 日，egui 已验[建图续建和取消](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)。[2C 双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件复算一致，取消用受控测试核对。
 - 工作台 03 已验 macOS 交互、选包、案例库、分支、复刻与恢复。[单版交接](../devlogs/2026-12/workbench-03-import.md)已验双目录与复算。[长表](../devlogs/2026-12/workbench-03-grid.md)已验原格返回。[M01–M08](../architecture/studio-workbench-03-modeling.md) 已验建模、计算恢复、历史分支与独立复算。
-- [通用反算 DS1-F](../topics/modeling/design-specifications.md#ds1-f-对照验收)已验双进料样例的撤销、保存重开、CLI v5 / v10 复算与独立衡算。多模型另审。
+- DS1-F 已验双进料反算、撤销、重开与 CLI 复算。DS1-G 已验 PR76 加热器任务预检。
 
 ### 下一步
 
+- [ ] [通用反算 DS1-H](../topics/modeling/design-specifications.md#ds1-多模型接入安排) 加热器隔离试算与候选证据。
 - 工作台 03 保留采样，暂停详比。整案、迁移和回流另审。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
@@ -106,7 +107,7 @@ maintenance: living
 - 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
 - 沙盒、还原、项目引用或原生装载影响验证时，先告知并申请最小宿主复验。
 
-- [1 月 1 日 DS1-F](../devlogs/2026-12/ds1-f.md)根仓通过 3,489 项，忽略计时 1 项。Tauri 独立构建。
+- [1 月 1 日 DS1-G](../devlogs/2026-12/ds1-g.md)根仓通过 3,499 项，忽略计时 1 项。Tauri 独立构建。
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。
 - 共享运行、选包、四组分样例和回流的无窗口对照及门禁见[12 月 23 日复核](../devlogs/2026-12/2026-W52.md#2026-12-23-日终复核)，早期 PR76 与纯 CLI 验证见 [W51](../devlogs/2026-12/2026-W51.md)。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。

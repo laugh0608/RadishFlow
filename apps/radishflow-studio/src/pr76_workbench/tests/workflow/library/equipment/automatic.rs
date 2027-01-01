@@ -1,5 +1,7 @@
 //! Exercise authoring through protocol actions. The host can hold a completed
 //! worker between dispatch and poll to reproduce stale replies deterministically.
+mod design;
+
 use super::*;
 use PreflightStatus::{Conflict, Draft, Missing, Ready};
 use cancelled::wait_for_worker;

@@ -1,4 +1,4 @@
-use super::{Field, Issue, Reason};
+use super::{Field, Issue, Reason, TaskDraft};
 use crate::FlowResultGuard;
 use rf_solver::equation_oriented::{
     MaterialPort, ParameterBinding, ParameterField, PortBinding, ProductTarget,
@@ -8,8 +8,7 @@ use rf_types::{
     ComponentId,
     units::{MeasurementUnit, QuantityKind, convert},
 };
-use rf_ui::{AppState, FlowExecutionQualification, flow_plan::FlowPlanConfiguration};
-use std::sync::Arc;
+use rf_ui::{AppState, flow_plan::FlowPlanConfiguration};
 
 /// Stable output identity. A stream template and a component's position are never readings.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,13 +134,7 @@ pub struct Settings {
 }
 
 /// A single owner edits the draft. Independent workspaces never inherit this identity.
-#[derive(Debug)]
-pub struct DesignTask {
-    pub(super) start: FlowExecutionQualification,
-    pub(super) generation: Arc<()>,
-    pub(super) forward: Option<FlowResultGuard>,
-    settings: Settings,
-}
+pub type DesignTask = TaskDraft<Settings, FlowResultGuard>;
 
 impl DesignTask {
     /// Import an applied composition specification exactly. A forward plan has no target.
@@ -168,24 +161,10 @@ impl DesignTask {
             settings.target = CompositionInput::MolPerMol(t.value_mol_mol);
             settings.release = release.clone();
         }
-        Self {
-            start: app.workspace.flow_execution_qualification(),
-            generation: Arc::new(()),
-            forward: None,
-            settings,
-        }
-    }
-
-    pub fn settings(&self) -> &Settings {
-        &self.settings
+        Self::begin(&app.workspace, settings, None)
     }
 
     pub fn edit(&mut self, update: impl FnOnce(&mut Settings)) {
-        let mut next = self.settings.clone();
-        update(&mut next);
-        if next != self.settings {
-            self.generation = Arc::new(());
-            self.settings = next;
-        }
+        self.revise(update, PartialEq::eq);
     }
 }

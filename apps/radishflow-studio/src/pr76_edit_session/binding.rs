@@ -39,6 +39,7 @@ pub struct Package {
     files: Files,
     identity: Identity,
     descriptor: Pr76PropertyPackageDescriptor,
+    cp_domain_k: std::ops::RangeInclusive<f64>,
 }
 
 /// A confirmation is a session-local generation. After revocation, even the
@@ -136,6 +137,10 @@ impl Files {
             files: self,
             identity: Identity::from_loaded(&loaded),
             descriptor: loaded.descriptor().clone(),
+            cp_domain_k: loaded
+                .enthalpy_model()
+                .ok_or(LoadFailure::MissingEnthalpy)?
+                .common_temperature_domain_k(),
         })
     }
 }
@@ -182,6 +187,11 @@ impl Identity {
 }
 
 impl Package {
+    /// The intersection computed during model assembly, not an EOS validity claim.
+    pub(crate) fn cp_domain_k(&self) -> &std::ops::RangeInclusive<f64> {
+        &self.cp_domain_k
+    }
+
     pub fn files(&self) -> &Files {
         &self.files
     }

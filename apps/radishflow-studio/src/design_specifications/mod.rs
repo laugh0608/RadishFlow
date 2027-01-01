@@ -1,15 +1,19 @@
-//! Session-local QS3 task and isolated trials. Only explicit adoption can write
-//! a single input. No trial publishes a workspace result or changes the plan.
+//! Session-local design tasks. Only QS3 has a trial and adoption path.
+//! PR76 stops at read-only preflight of a heater on an authoring workbench.
 mod basis;
 pub mod desktop;
 pub mod forward;
+pub mod heater;
 mod model;
+mod preflight;
 mod task;
 #[cfg(test)]
 mod tests;
 pub mod trial;
 
 pub use basis::DesignBasis;
+use preflight::CheckedInputs;
+pub use preflight::{Capability, DesignModel, Preflight, StrategyIssue, TaskDraft};
 pub use task::{
     AddedScales, CompositionInput, DesignTask, ProductReference, Settings, Strategy, alpha,
 };
@@ -17,13 +21,9 @@ pub use task::{
 use crate::{
     FlowResultReview, flow_actions::FlowEditAccess, workspace_run_owner::RunAuthorization,
 };
-use rf_model::Flowsheet;
 use rf_solver::equation_oriented::{EquationFailureKind, EquationOptions};
 use rf_types::RfError;
-use rf_ui::{
-    AppState, FlowExecutionQualification,
-    flow_plan::{FlowPlanConfiguration, FlowPlanGeneration},
-};
+use rf_ui::{AppState, flow_plan::FlowPlanConfiguration};
 use std::{sync::Arc, time::SystemTime};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,14 +123,10 @@ pub enum StartPlan {
 
 #[derive(Debug)]
 pub struct CheckedDesign {
-    qualification: FlowExecutionQualification,
-    draft_generation: FlowPlanGeneration,
-    task: Arc<()>,
+    inputs: CheckedInputs,
     package: Arc<()>,
     authorization: RunAuthorization,
     result: FlowResultReview,
-    flow: Flowsheet,
-    original: FlowPlanConfiguration,
     trial: model::Trial,
 }
 
@@ -141,7 +137,7 @@ enum AuthorizationStage {
 
 impl CheckedDesign {
     pub fn original(&self) -> &FlowPlanConfiguration {
-        &self.original
+        &self.inputs.original
     }
     pub fn start_plan(&self) -> StartPlan {
         self.trial.start
@@ -182,13 +178,7 @@ impl CheckedDesign {
     ) -> Result<&'a DesignBasis, Issue> {
         let w = &host.app.workspace;
         let basis = host.eligible(task)?;
-        if !Arc::ptr_eq(&self.task, &task.generation)
-            || self.qualification != w.flow_execution_qualification()
-            || &self.draft_generation != w.flow_plan.draft_generation()
-            || &self.original != w.flow_plan.current()
-            || self.flow != w.document.flowsheet
-            || self.result != FlowResultReview::capture(w)
-        {
+        if !self.inputs.matches(w, task) || self.result != FlowResultReview::capture(w) {
             return Err(Issue::new(Field::Workspace, Reason::Changed));
         }
         if !Arc::ptr_eq(&self.package, &basis.generation) {
@@ -289,60 +279,30 @@ impl<'a> Host<'a> {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub enum Capability {
-    Available,
-    MissingRequirements(Issue),
-    Unsupported(Issue),
-}
+impl StrategyIssue for Issue {
+    const MODEL: DesignModel = DesignModel::Qs3Composition;
 
-#[derive(Debug)]
-pub struct Preflight {
-    selected: Strategy,
-    equation: Result<CheckedDesign, Issue>,
-}
-
-impl Preflight {
-    pub fn capability(&self, strategy: Strategy) -> Capability {
-        let unsupported = match strategy {
+    fn unavailable(strategy: Strategy) -> Self {
+        let reason = match strategy {
             Strategy::SequentialModular => Reason::MissingOuterSearch,
             Strategy::SimultaneousModular => Reason::RequiresFixedSplit,
             Strategy::Mixed => Reason::MissingMixedAssembly,
-            Strategy::EquationOriented => {
-                return match &self.equation {
-                    Ok(_) => Capability::Available,
-                    Err(i)
-                        if matches!(
-                            i.reason,
-                            Reason::UnsupportedModel
-                                | Reason::UnsupportedTopology
-                                | Reason::UnsupportedComponent
-                        ) =>
-                    {
-                        Capability::Unsupported(i.clone())
-                    }
-                    Err(i) => Capability::MissingRequirements(i.clone()),
-                };
-            }
+            Strategy::EquationOriented => Reason::UnsupportedModel,
         };
-        Capability::Unsupported(Issue::new(Field::Strategy, unsupported))
+        Self::new(Field::Strategy, reason)
     }
 
-    /// Only the explicitly selected strategy can yield a checked task.
-    pub fn into_checked(self) -> Result<CheckedDesign, Issue> {
-        match self.capability(self.selected) {
-            Capability::Available => self.equation,
-            Capability::Unsupported(i) | Capability::MissingRequirements(i) => Err(i),
-        }
+    fn unsupported(&self) -> bool {
+        matches!(
+            self.reason,
+            Reason::UnsupportedModel | Reason::UnsupportedTopology | Reason::UnsupportedComponent
+        )
     }
 }
 
 impl DesignTask {
     pub fn preflight(&self, host: Host<'_>) -> Preflight {
-        Preflight {
-            selected: self.settings().strategy,
-            equation: self.check_equation(host),
-        }
+        Preflight::new(self.settings().strategy, self.check_equation(host))
     }
 
     fn check_equation(&self, host: Host<'_>) -> Result<CheckedDesign, Issue> {
@@ -353,14 +313,10 @@ impl DesignTask {
         let flow = &w.document.flowsheet;
         let trial = model::assemble(flow, original, self.settings())?;
         Ok(CheckedDesign {
-            qualification: w.flow_execution_qualification(),
-            draft_generation: w.flow_plan.draft_generation().clone(),
-            task: self.generation.clone(),
+            inputs: CheckedInputs::capture(w, self),
             package: basis.generation.clone(),
             authorization,
             result: FlowResultReview::capture(w),
-            flow: flow.clone(),
-            original: original.clone(),
             trial,
         })
     }

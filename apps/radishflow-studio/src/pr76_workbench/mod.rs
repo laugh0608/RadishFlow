@@ -4,6 +4,7 @@
 mod basis;
 mod canvas;
 mod delivery;
+mod design;
 mod editing;
 mod equipment;
 mod feed;

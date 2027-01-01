@@ -183,6 +183,14 @@ impl Drop for EditSession {
 }
 
 impl EditSession {
+    pub(crate) fn matches_inputs(&self, w: &WorkspaceState, binding: &Binding) -> bool {
+        self.inputs.as_ref().is_some_and(|current| {
+            current.binding() == Some(binding)
+                && current.flow.same_input(&w.flow_execution_qualification())
+                && self.rejected.as_ref() != Some(binding)
+        })
+    }
+
     pub fn state(&self) -> &State {
         &self.state
     }

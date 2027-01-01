@@ -63,8 +63,8 @@ pub(super) fn validate(
     {
         return Err(EvidenceError::Contract);
     }
-    let problem =
-        eo::assemble(&checked.flow, checked.options()).map_err(|_| EvidenceError::Definition)?;
+    let problem = eo::assemble(&checked.inputs.flow, checked.options())
+        .map_err(|_| EvidenceError::Definition)?;
     if result.evidence.definition.as_ref() != Some(&EquationDefinition::from(&problem)) {
         return Err(EvidenceError::Definition);
     }
@@ -110,7 +110,7 @@ fn check_solution(
         j.dimension != p.variables().len()
             || !j.rcond_indicator.is_some_and(|v| v.is_finite() && v > 0.0)
             || !j.backward_error.is_some_and(|v| v.is_finite() && v >= 0.0)
-    }) || e.final_units.len() != checked.flow.units.len()
+    }) || e.final_units.len() != checked.inputs.flow.units.len()
     {
         return Err(EvidenceError::Equations);
     }
@@ -246,7 +246,7 @@ fn check_product(p: &EquationProblem, result: &EquationResult) -> Result<(), Evi
 fn check_balance(checked: &CheckedDesign, result: &EquationResult) -> Result<(), EvidenceError> {
     let err = EvidenceError::MaterialBalance;
     let balance = result.evidence.global_material.as_ref().ok_or(err)?;
-    let flow = &checked.flow;
+    let flow = &checked.inputs.flow;
     let mut feeds = Vec::new();
     let mut products = Vec::new();
     for c in rf_flowsheet::validate_connections(flow).map_err(|_| err)? {

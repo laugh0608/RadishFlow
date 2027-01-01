@@ -210,6 +210,7 @@ fn strategies_report_distinct_gaps_without_fallback_or_erasing_settings() {
     ] {
         task.edit(|s| s.strategy = strategy);
         let p = task.preflight(host(&app, &b));
+        assert_eq!(p.model(), DesignModel::Qs3Composition);
         assert_eq!(
             p.capability(Strategy::EquationOriented),
             Capability::Available

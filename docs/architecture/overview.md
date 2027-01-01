@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2026-12-31
+更新时间：2027-01-01
 
 ## 用途
 
@@ -52,10 +52,11 @@ flowchart TD
     Doc --> Model[工程对象 rf-model]
     App --> Store[存储 rf-store]
     App --> Solver[流程求解 rf-solver]
-    App -.-> Tasks[规划 · 计算任务与通用反算入口]
-    Tasks -.-> Checks[任务与策略兼容性检查]
-    Methods[求解策略与数值选项] -.-> Checks
-    Checks -.-> Solver
+    App --> Tasks[Studio · QS3 与 PR76 反算任务]
+    Tasks --> Checks[任务与策略兼容性检查]
+    Methods[求解策略与数值选项] --> Checks
+    Checks -->|QS3 物料 EO| Solver
+    Checks -.->|规划 · PR76 隔离试算| PR
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
@@ -71,6 +72,7 @@ flowchart TD
     Input[视图内预编辑与回车保护] -->|确认组字只更新草稿| Web
     Tauri -->|Channel 快照与增量| Web
     Tauri -->|串行调用| Workbench[Studio 2A 共享命令与生命周期]
+    Workbench -->|本机建模资格与加热器出口| Tasks
     Workbench -->|规格与物性包确认| Edit
     Workbench -->|按运行 ID 撤销接收资格、回收与发布| Auto
     Workbench -->|旧样例副本| Store
@@ -210,7 +212,7 @@ Bridge 包含 Interop、Adapter、UnitOp、Registration、ContractTests、SmokeT
 
 ### 计算任务与求解策略
 
-[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。现有 QS3 的限定反算已有执行入口，图中虚线表示待设计的统一入口。
+[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。[共享预检](../topics/modeling/design-specifications.md#ds1-g-多模型任务与能力预检)统一草稿代次、输入快照与策略判断。QS3 已能执行，PR76 仅接入工作台 Rust 侧的加热器任务预检。
 
 [通用反算](../topics/modeling/design-specifications.md)作为独立功能模块随工作台推进。界面负责选目标、可调输入和审阅候选，应用层冻结输入、管理试算、核对资格与采纳，求解器负责实际求值和诊断。先复用既有工程事务与运行路径，后续算法按模型能力逐项接入。此规划不新增 crate 或工程格式。
 
