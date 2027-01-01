@@ -36,7 +36,10 @@ export function primaryAction(snapshot: Snapshot) {
   if (c.runId && (c.phase === 'solving' || c.phase === 'verifying')) return 'cancel'
   if (c.phase !== 'idle') return 'busy'
   if (c.pendingDrafts) return 'draft'
-  if (snapshot.library?.active?.authoring) return 'authoring'
+  if (snapshot.library?.active?.authoring) {
+    if (!c.basis) return 'authoring'
+    return !candidate && bound && c.basis.reviews.length ? 'review' : 'check'
+  }
   if (issue && issue.code !== 'studio.pr76.basis_required') return 'problem'
   if (!bound || candidate || issue) return 'check'
   if (result) return 'result'
@@ -47,6 +50,7 @@ export function phaseLabel(snapshot: Snapshot) {
   const { controls: c, result } = snapshot
   if (c.phase === 'draining' && c.mode === 'paused') return '正在取消'
   if (c.phase !== 'idle') return phases[c.phase]
+  if (c.basis?.reviews.length && snapshot.package.bound) return '待复核'
   if (c.reviewingSaved) return '查阅中'
   if (c.pendingDrafts) return c.pendingDrafts + ' 项草稿'
   if (snapshot.library?.active?.authoring) return '待补全'
@@ -69,9 +73,9 @@ export function suggestions(query: string) {
 
 export type Choice = DiagramObject | typeof shortcuts[number]
 
-export function commandChoices(graph: GraphView | null, query: string, authoring = false) {
+export function commandChoices(graph: GraphView | null, query: string, hidePackage = false) {
   const text = searchText(query)
-  const commands = suggestions(text).filter(item => !authoring || item.action !== 'package')
+  const commands = suggestions(text).filter(item => !hidePackage || item.action !== 'package')
   if (!text) return { items: commands, match: undefined, filter: undefined }
   const objects = findObjects(graph, query)
   // R and B are existing shortcuts, even when English names contain those letters.

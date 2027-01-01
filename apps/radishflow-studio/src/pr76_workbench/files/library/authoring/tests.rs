@@ -170,3 +170,34 @@ fn unfinished_neighbors_do_not_mask_a_disconnected_cycle() {
         .stream_id = Some("b".into());
     assert_allowed(&app, false);
 }
+
+#[test]
+fn model_basis_preserves_incomplete_recipes_but_rejects_corrupt_values_and_unknown_ids() {
+    let mut model = unfinished();
+    let flow = &mut model.workspace.document.flowsheet;
+    flow.set_property_package_id(Some(PACKAGE_ID.to_owned()))
+        .unwrap();
+    for id in ["comp-a", "comp-b", "comp-d"] {
+        flow.insert_component(Component::new(id, id)).unwrap();
+    }
+    let outlet = flow.streams.values_mut().next().unwrap();
+    outlet.total_molar_flow_mol_s = 1.;
+    outlet.overall_mole_fractions = [("comp-a".into(), 1.), ("comp-b".into(), 0.)].into();
+    // comp-d was added later. No entry for it may be invented on reload.
+    assert_allowed(&model, true);
+    let mut invalid = model.clone();
+    let stream = invalid
+        .workspace
+        .document
+        .flowsheet
+        .streams
+        .values_mut()
+        .next()
+        .unwrap();
+    stream.overall_mole_fractions.insert("comp-b".into(), 0.1);
+    assert_allowed(&invalid, false);
+    let flow = &mut model.workspace.document.flowsheet;
+    flow.insert_component(Component::new("other", "other"))
+        .unwrap();
+    assert_allowed(&model, false);
+}

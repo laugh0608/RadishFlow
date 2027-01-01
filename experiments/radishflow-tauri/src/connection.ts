@@ -5,6 +5,7 @@ import type { PasteEdit } from './feedPaste.ts'
 import { startTrace } from './sampling.ts'
 import { protectWork, versionBlock, versionIssue } from './versionHistory.ts'
 import { nameIssue, reviewedCase, reviewedVersionSource } from './caseReview.ts'
+import { allowsBasis, basisLocked } from './basisProtocol.ts'
 import { allowsDelivery } from './caseDelivery.ts'
 import { allowsCanvas, canvasQueue } from './canvasQueue.ts'
 import { allowsTopology } from './topologyProtocol.ts'
@@ -119,7 +120,7 @@ export function requestSave() {
 export function send(action: Command): boolean {
   const { frame } = status
   if (!frame || !allowsDelivery(frame.snapshot, action) ||
-      !allowsTopology(frame.snapshot, action, canvas.busy())) return false
+      !allowsBasis(frame.snapshot, action, canvas.busy()) || !allowsTopology(frame.snapshot, action, canvas.busy())) return false
   if (action.command === 'place_unit' || action.command === 'move_unit' || action.command === 'set_viewport') {
     if (recovery || !allowsCanvas(frame, action)) return false
     if (action.command === 'set_viewport') {
@@ -138,7 +139,6 @@ function sendReady(frame: Frame, action: Command) {
   const { graph, controls, library, close } = frame.snapshot
   if (library?.active?.authoring) {
     switch (action.command) {
-      case 'select_package': case 'confirm_package': case 'confirm_components': case 'discard_package':
       case 'pause_auto': case 'resume_auto': case 'cancel_run':
       case 'open_sample_copy': case 'open_saved_copy': case 'save_version': case 'continue_version': return
       case 'save_copy':
@@ -203,7 +203,8 @@ function sendReady(frame: Frame, action: Command) {
 function editable(frame: Frame, draft: DraftView) {
   const { drafts, controls, close, library } = frame.snapshot
   return drafts.includes(draft) && !!draft.draftId && draft.canEdit && controls.canEdit &&
-    !close && !library?.delivery && !controls.topology?.preview
+    !close && !library?.delivery && !controls.topology?.preview && !basisLocked(frame.snapshot) &&
+    (!controls.basis || draft.field !== 'feedTemperature' || !!frame.snapshot.package.bound)
 }
 
 function owns(typing: Typing, draft: DraftView) {
@@ -228,6 +229,13 @@ function nextReview(before: Frame, frame: Frame, typing: Typing) {
       previous.library?.active?.caseId !== library?.active?.caseId) return
   const draft = drafts.find(d => owns(typing, d))
   if (!draft || !editable(frame, draft)) return
+  if (draft.feed && previous.controls.basis) {
+    const before = previous.drafts.find(d => owns(typing, d))?.feed
+    const after = draft.feed
+    if (!before || before.fractions.length !== after.fractions.length ||
+        before.fractions.some((f, i) => f.componentId !== after.fractions[i].componentId) ||
+        previous.package.bound?.fingerprint !== frame.snapshot.package.bound?.fingerprint) return
+  }
   if (reviewedOutlet(previous.graph, typing.unitId) !== reviewedOutlet(graph, typing.unitId)) return
   return draft
 }

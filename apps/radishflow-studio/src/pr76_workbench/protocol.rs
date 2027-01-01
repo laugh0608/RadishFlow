@@ -77,6 +77,13 @@ pub enum Command {
     OpenSampleCopy,
     OpenSavedCopy,
     SelectPackage,
+    ConfirmFeedReview {
+        review_id: String,
+    },
+    ResolveUpgrade {
+        upgrade_id: String,
+        confirm: bool,
+    },
     ConfirmPackage {
         candidate_id: String,
     },
@@ -419,6 +426,7 @@ pub enum RunMode {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Controls {
+    pub basis: Option<Box<BasisView>>,
     pub topology: Option<TopologyView>,
     pub layout: Option<CanvasLayout>,
     pub mode: RunMode,
@@ -586,4 +594,29 @@ pub struct CanvasLayout {
     pub viewport: Option<CanvasViewport>,
     pub dirty: bool,
     pub warning: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BasisView {
+    pub schema_version: u32,
+    pub components: Vec<BasisComponent>,
+    pub reviews: Vec<FeedReview>,
+    pub upgrade_id: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BasisComponent {
+    pub id: String,
+    pub name: String,
+    pub stream_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeedReview {
+    pub unit_id: String,
+    pub stream_id: String,
+    pub review_id: Option<String>,
 }

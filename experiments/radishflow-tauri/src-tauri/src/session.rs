@@ -71,7 +71,10 @@ impl Session {
     pub fn smoke() -> Result<Self, Box<dyn std::error::Error>> {
         #[cfg(all(feature = "native-smoke", debug_assertions))]
         match std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
-            Ok("blank" | "reopen" | "layout" | "restore" | "connect" | "complete" | "topology") => {
+            Ok(
+                "blank" | "reopen" | "layout" | "restore" | "connect" | "complete" | "topology"
+                | "basis" | "source" | "review",
+            ) => {
                 return Ok(Self::library(crate::smoke::authoring_root()?)?);
             }
             Ok("feed") => {

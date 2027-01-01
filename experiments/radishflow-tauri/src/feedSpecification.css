@@ -60,3 +60,6 @@
   .feed-mixture { margin-top: 8px; padding-top: 7px }
   .feed-spec input, .feed-spec select { height: 27px }
 }
+.feed-spec h3 span { min-width: 0; overflow-wrap: anywhere; text-align: right }
+.review-feed { margin-top: 8px; padding: 8px; color: #8e490e; border-radius: 7px; background: #fff3df }
+.review-feed button { margin-top: 6px; font-size: 13px; width: 100% }

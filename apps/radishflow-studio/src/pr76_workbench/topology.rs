@@ -59,7 +59,7 @@ impl Project {
         })
     }
 
-    fn check_model(&self, next: &AppState) -> Result<(), Diagnostic> {
+    pub(super) fn check_model(&self, next: &AppState) -> Result<(), Diagnostic> {
         let ProjectFiles::Authoring { document_id, .. } = &self.copy else {
             return Err(stale());
         };

@@ -351,6 +351,19 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
             "cancel_topology",
         ),
         (
+            Command::ConfirmFeedReview {
+                review_id: "private-feed-review".into(),
+            },
+            "confirm_feed_review",
+        ),
+        (
+            Command::ResolveUpgrade {
+                upgrade_id: "private-upgrade".into(),
+                confirm: true,
+            },
+            "resolve_upgrade",
+        ),
+        (
             Command::Redo {
                 redo_id: "private-redo".into(),
             },
@@ -494,6 +507,8 @@ fn library_trace_accepts_action_labels_and_omits_names_and_identifiers() {
         "private-port",
         "private-preview",
         "private-redo",
+        "private-feed-review",
+        "private-upgrade",
         "私人版本",
         "私人说明",
         "private-snapshot",

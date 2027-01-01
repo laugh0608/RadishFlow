@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { createRoot } from 'react-dom/client'
 import { connect, current, observeCommit, requestSave, send, subscribe } from './connection'
 import { ProcessDiagram } from './ProcessDiagram'
-import { feedSource, pressureFeed } from './materialPorts'
+import { feedOutletOwner, feedSource, materialPorts, pressureFeed } from './materialPorts'
 import { sampleDrawing, unitLabel, type ObjectRef } from './diagramObjects'
 import type { CloseChoice, Frame, Snapshot } from './protocol'
 import { phases, unsaved } from './workbenchStatus'
@@ -20,6 +20,7 @@ import { cardOpen, navigate, reading, reconcile, type Action } from './streamNav
 import { ObjectCard } from './ObjectCard'
 import { restorePanelFocus } from './workbenchKeys'
 import { CaseLibrary, RecoveryNotice } from './CaseLibrary'
+import { CaseUpgrade } from './ModelBasis'
 import { Modal } from './Modal'
 import { TopologyPanel, TopologyReview, useTopology } from './ModelTopology'
 
@@ -170,6 +171,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const stream = graph?.streams.find(s => s.id === streamId)
   const object = stream ?? unit
   const source = stream && feedSource(s, stream.id)
+  const readonlyFeed = stream && graph && c.basis && !source && feedOutletOwner(materialPorts(graph, stream.id))
   const kind = stream ? 'stream' : unit?.kind === 'heater' || unit?.kind === 'feed' ? unit.kind : 'device'
   const label = unit ? unit.kind === 'feed' ? '原料进料' : unitLabel(unit.kind) : ' · 流股详情'
   const origin = target?.kind === 'stream' && target.origin
@@ -182,6 +184,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     </>}
   </> : source ? <button id="edit-feed-source" onClick={() => select(source.id)}>
     <Icon name="edit" />编辑进料规格
+  </button> : readonlyFeed ? <button onClick={() => select(readonlyFeed.id)}>
+    <Icon name="box" />查看进料规格
   </button> : unit && <button onClick={() => select(unit.id)}>
     <Icon name={editable ? 'edit' : 'box'} />{editable ? '编辑' : '查看设备'}
   </button>
@@ -204,7 +208,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     document.querySelector<HTMLElement>(next === 'tree' ? '#finder' : '#tray .dismiss')?.focus()
   }
   function open(next: Tray, force = false, query = '') {
-    if (next === 'package' && s.library?.active?.authoring) return
+    if (next === 'package' && s.library?.active?.authoring && !c.basis) return
     wire.close()
     const command = menu === 'commands'
     if (tray === next && !force && !command) {
@@ -225,6 +229,11 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       case 'draft': {
         const draft = s.drafts.find(d => d.dirty && d.unitId === (source?.id ?? unitId)) ?? s.drafts.find(d => d.dirty)
         if (draft) select(draft.unitId)
+        break
+      }
+      case 'review': {
+        const review = c.basis?.reviews[0]
+        if (review) select(review.unitId)
         break
       }
       case 'problem':
@@ -394,6 +403,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     onFocusCapture={e => { if (e.target.id === 'command') commandOwner.current = e.relatedTarget }}
     data-view={frame.viewId} data-session={frame.sessionId} data-phase={c.phase} data-result={result?.resultId}
     data-authoring={!!s.library?.active?.authoring} data-reviewing={c.reviewingSaved}
+    data-case-schema={c.basis?.schemaVersion} data-package-bound={!!s.package.bound} data-reviews={c.basis?.reviews.length}
     data-dirty={String(c.dirty)} data-layout-dirty={String(!!c.layout?.dirty)}
     aria-busy={!!pending || (!!status.queuedView && !s.close)}>
     <main>
@@ -432,21 +442,22 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
       {recovery && <RecoveryNotice message={recovery} />}
       {notice && <div className="nav-notice" role="status">{notice}</div>}
     </div>}
-    {tray && <TrayPanel tray={tray} snapshot={s} pending={pending} close={closeTray}
-      selection={selection} setSelection={setSelection}
+    {tray && <TrayPanel tray={tray} snapshot={s} pending={pending || status.queuedView} close={closeTray}
+      selection={selection} setSelection={setSelection} showFeed={select}
       target={target} locate={locate} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
     {graph && card && object && <ObjectCard key={nav.scope + '-card'}
       kind={kind} objectId={JSON.stringify([stream ? 'stream' : 'unit', object.id])} title={object.tag} label={label} close={closeCard} focus={focus}>
       {(tab, activate) => stream ? <StreamPanel graph={graph} snapshot={s} nav={nav} go={go} tab={tab} />
         : unit && <UnitPanel graph={graph} snapshot={s} unit={unit} go={go} tab={tab}
-          status={status} locate={locate} activate={activate} wire={c.topology ? wire : undefined} />}
+          status={status} locate={locate} showPackage={() => open('package', true)} activate={activate} wire={c.topology ? wire : undefined} />}
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
     {graph && wire.choice && <TopologyPanel graph={graph} wire={wire} />}
     {!s.close && c.topology?.preview && <TopologyReview key={c.topology.preview.previewId}
       review={c.topology.preview} pending={!!pending} error={error} />}
-    {s.close && <Departure snapshot={s} queuedView={status.queuedView} />}
+    {c.basis?.upgradeId ? <CaseUpgrade upgradeId={c.basis.upgradeId} pending={!!pending} closing={!!s.close} /> :
+      s.close && <Departure snapshot={s} queuedView={status.queuedView} />}
   </div>
 }
 

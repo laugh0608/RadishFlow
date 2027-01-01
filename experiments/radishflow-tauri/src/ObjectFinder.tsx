@@ -106,7 +106,7 @@ export function ObjectFinder({ snapshot, target, filter, setFilter, locate, show
     {filter.trim() && items.length > 1 && !exact &&
       <small role="status">有多个匹配，请点击或用 ↑ ↓ 选择后按回车。</small>}
     <div className="finder-links">
-      {!snapshot.library?.active?.authoring && <button onClick={showPackage}><Icon name="lab" />物性与组分</button>}
+      {(!snapshot.library?.active?.authoring || snapshot.controls.basis) && <button onClick={showPackage}><Icon name="lab" />物性与组分</button>}
       <button onClick={showTable}><Icon name="table" />流股表</button>
     </div>
   </div>
@@ -132,7 +132,7 @@ export function Composer({ menu, toggle, open, showTable, tray, frame, locate, f
   const active = menu === 'commands'
   const { graph } = frame.snapshot
   const authoring = frame.snapshot.library?.active?.authoring
-  const { items, match, filter } = commandChoices(graph, query, authoring)
+  const { items, match, filter } = commandChoices(graph, query, authoring && !frame.snapshot.controls.basis)
   const choices = useChoices('choice', active ? query : undefined, active ? items : [], item => {
     if (!graph) return
     const selected = item ?? match

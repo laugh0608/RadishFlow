@@ -139,6 +139,8 @@ fn action(command: &Command) -> &'static str {
         Command::CloseCase => "close_case",
         Command::OpenSampleCopy => "open_sample_copy",
         Command::OpenSavedCopy => "open_saved_copy",
+        Command::ConfirmFeedReview { .. } => "confirm_feed_review",
+        Command::ResolveUpgrade { .. } => "resolve_upgrade",
         Command::SelectPackage => "select_package",
         Command::ConfirmPackage { .. } => "confirm_package",
         Command::ConfirmComponents { .. } => "confirm_components",

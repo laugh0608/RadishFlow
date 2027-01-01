@@ -16,13 +16,19 @@ export function unsaved(c: Snapshot['controls'], queuedView = false) {
 export function workbenchStatus(snapshot: Snapshot) {
   const { controls: c, package: { bound, candidate }, result, issue } = snapshot
   const cancelling = c.phase === 'draining' && c.mode === 'paused'
-  const confirmation = c.reviewingSaved || c.mode === 'paused' ? '确认物性包' : '确认并计算'
+  const confirmation = c.basis ? '确认并应用' : c.reviewingSaved || c.mode === 'paused' ? '确认物性包' : '确认并计算'
   const mode = c.mode === 'auto' ? '自动计算' : c.mode === 'paused' ? '已暂停' : '检查输入'
   function status() {
     if (cancelling) return '正在取消 · 回收结束后可手动恢复'
     if (c.phase !== 'idle') return phases[c.phase]
     if (snapshot.library?.active?.authoring) {
       const prefix = c.reviewingSaved ? '查阅中 · ' : ''
+      if (c.basis && !c.pendingDrafts) {
+        if (candidate) return prefix + '请确认物性包与组分'
+        if (bound && c.basis.reviews.length) return prefix + c.basis.reviews.length + ' 股进料待复核'
+        if (snapshot.graph?.propertyPackageId && !bound) return prefix + '待补全 · 请重新确认内置物性包'
+        if (bound && !snapshot.graph?.components.length) return prefix + '待补全 · 请选择工程组分'
+      }
       return prefix + (c.pendingDrafts ? '请先应用或放弃草稿' : '流程待补全 · 暂不支持计算')
     }
     if (c.reviewingSaved) {

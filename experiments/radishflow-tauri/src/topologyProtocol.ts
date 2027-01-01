@@ -121,7 +121,7 @@ function validPreview(graph: GraphView, preview: TopologyPreview) {
   return !ports.length || sourceChanged !== sinkChanged
 }
 
-export function validTopology({ library, controls, graph, close }: Snapshot) {
+export function validTopology({ library, controls, graph, close, package: pkg }: Snapshot) {
   const { topology: t, layout } = controls
   if (!library?.active?.authoring) return t == null
   if (!graph || !layout || !validBindings(graph) || !t || !shape(t, 'editId', 'redoId', 'preview')) return false
@@ -133,7 +133,8 @@ export function validTopology({ library, controls, graph, close }: Snapshot) {
       t.editId === null && t.redoId === null && layout.editId === null && layout.placeId === null &&
       controls.saveId === null && controls.historyId === null && validPreview(graph, t.preview)
   }
-  if (!controls.canEdit || controls.phase !== 'idle' || close || controls.pendingDrafts !== 0) {
+  if (!controls.canEdit || controls.phase !== 'idle' || close || controls.pendingDrafts !== 0 ||
+      pkg.candidateId || controls.basis?.upgradeId) {
     return t.editId === null && t.redoId === null && controls.historyId == null
   }
   return !!layout.placeId && text(t.editId) && (t.redoId === null || text(t.redoId))

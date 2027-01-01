@@ -202,6 +202,31 @@ pub(super) struct Editing {
 }
 
 impl Editing {
+    pub(super) fn submitted_stream(&self, id: &str) -> Option<String> {
+        self.controls
+            .values()
+            .find(|r| r.view.submission_id.as_deref() == Some(id))?
+            .view
+            .feed
+            .as_ref()
+            .map(|f| f.stream_id.clone())
+    }
+
+    pub(super) fn require_binding(&mut self, drafts: &mut [DraftView]) {
+        for view in drafts.iter_mut().filter(|v| v.feed.is_some() && !v.dirty) {
+            let owner = UnitId::new(view.unit_id.as_str());
+            self.controls.remove(&owner);
+            *view = DraftView::unavailable(
+                &owner,
+                view.field,
+                Diagnostic::new(
+                    "studio.pr76.basis_required",
+                    "请先在物性与组分中重新确认内置包。",
+                ),
+            );
+        }
+    }
+
     pub(super) fn refresh(
         &mut self,
         app: &AppState,

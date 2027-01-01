@@ -46,6 +46,10 @@ impl Workbench {
         self.delivery = None;
         if let Some(p) = &mut self.project {
             p.topology.revoke();
+            p.basis.revoke();
+            if p.authoring() {
+                p.candidate = None;
+            }
         }
         self.editing.dismiss_paste();
         self.session.drafts.remember_departure();
@@ -69,6 +73,30 @@ impl Workbench {
     }
 
     pub(super) fn resolve_close(
+        &mut self,
+        id: &str,
+        choice: CloseChoice,
+        request: &str,
+    ) -> Result<Outcome, Diagnostic> {
+        if choice == CloseChoice::Save
+            && self.session.drafts.pending_count() == 0
+            && self.close.as_ref().is_some_and(|close| {
+                close.id == id && close.choice.is_none() && self.unchanged(close)
+            })
+            && self
+                .worker
+                .as_ref()
+                .is_none_or(|worker| worker.phase != Phase::Saving)
+            && let Some(p) = &mut self.project
+            && p.can_save_authoring()
+            && p.request_upgrade(Some(id.to_string()))
+        {
+            return Ok(Outcome::Accepted);
+        }
+        self.accept_close(id, choice, request)
+    }
+
+    pub(super) fn accept_close(
         &mut self,
         id: &str,
         choice: CloseChoice,

@@ -63,7 +63,7 @@ impl Workbench {
         let p = self.project.as_ref();
         let editable = self.can_edit();
         let idle = editable && self.worker.is_none();
-        let drafts = match p {
+        let mut drafts = match p {
             Some(p) => self.editing.refresh(
                 &p.app,
                 &mut self.session,
@@ -72,12 +72,23 @@ impl Workbench {
             ),
             None => vec![],
         };
+        if p.is_some_and(|p| p.authoring() && p.binding.is_none()) {
+            self.editing.require_binding(&mut drafts);
+        }
         let pending_drafts = self.session.drafts.pending_count();
+        let idle = idle && p.is_none_or(|p| !p.basis.upgrading());
+        let can_select_package =
+            idle && pending_drafts == 0 && p.is_none_or(|p| !p.topology.reviewing());
+        let idle = idle && p.is_none_or(|p| !p.authoring() || p.candidate.is_none());
         let topology = self
             .project
             .as_mut()
             .and_then(|p| p.topology_view(idle && pending_drafts == 0));
         let idle = idle && topology.as_ref().is_none_or(|t| t.preview.is_none());
+        let basis = self
+            .project
+            .as_mut()
+            .and_then(|p| p.basis_view(idle && pending_drafts == 0));
         let layout = self
             .project
             .as_mut()
@@ -108,6 +119,7 @@ impl Workbench {
             .and_then(VersionInputs::from_graph);
         let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
+            basis,
             topology,
             layout,
             mode: match state.mode {
@@ -122,7 +134,7 @@ impl Workbench {
                 .and_then(|w| w.run_token(self.session.pending())),
             can_pause: !authoring && editable && state.mode == Mode::Auto,
             can_resume: self.can_resume(),
-            can_select_package: !authoring && idle && pending_drafts == 0,
+            can_select_package,
             can_open: !self.closed && self.can_open(),
             can_open_saved: !self.closed
                 && self.saved_copies.is_some()
@@ -136,7 +148,9 @@ impl Workbench {
             history_id: p.filter(|_| can_undo).map(|p| p.history_id.clone()),
             save_id: p.filter(|_| idle && can_save).map(|p| p.save_id.clone()),
             saved_sha256: p.and_then(|p| p.app.workspace.last_saved_file_sha256.clone()),
-            dirty: p.is_some_and(|p| p.app.workspace.project_save_state().has_unsaved_changes()),
+            dirty: p.is_some_and(|p| {
+                p.review_dirty() || p.app.workspace.project_save_state().has_unsaved_changes()
+            }),
             pending_drafts,
         };
         let candidate = p.and_then(|p| p.candidate.as_ref());

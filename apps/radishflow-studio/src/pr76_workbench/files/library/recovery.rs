@@ -46,7 +46,10 @@ fn candidates(dir: &Path, pending: bool, authoring: bool) -> Result<Vec<PathBuf>
         } else {
             named(name, ".body-")
                 || named(name, ".next-")
-                || (authoring && (named(name, ".layout-") || layout::candidate(name)))
+                || (authoring
+                    && (named(name, ".layout-")
+                        || named(name, ".backup-")
+                        || layout::candidate(name)))
                 || name
                     .strip_prefix("work-")
                     .and_then(|s| s.strip_suffix(".rfproj.json"))
@@ -123,9 +126,24 @@ impl<'a> Scan<'a> {
             .file_name()
             .and_then(|s| s.to_str())
             .ok_or_else(invalid)?;
-        let source = identity(path, read.is_none()).ok_or_else(invalid)?;
+        let backup = read.is_some() && named(name, ".backup-");
+        let directory = read.is_none() || backup;
+        let source = identity(path, directory).ok_or_else(invalid)?;
         if let Some(read) = read {
-            if identity(dir, true) != Some(read.directory) || !ordinary_file(path) {
+            let known = if backup {
+                writable(path)
+                    && fs::read_dir(path).is_ok_and(|mut children| {
+                        children.all(|item| {
+                            item.is_ok_and(|item| {
+                                upgrade::file_name(&item.path(), dir, &read.record)
+                                    && ordinary_file(&item.path())
+                            })
+                        })
+                    })
+            } else {
+                ordinary_file(path)
+            };
+            if identity(dir, true) != Some(read.directory) || !known {
                 return Err(invalid());
             }
             if name.starts_with("layout-") {
@@ -136,7 +154,13 @@ impl<'a> Scan<'a> {
                 if read.record.body_path(dir, &sha256_hex(&bytes)) != path {
                     return Err(invalid());
                 }
-                read.record.check_inputs(&bytes, &self.library.software)?;
+                if let Some(id) = &read.record.document_id {
+                    // The leftover may belong to either side of an interrupted
+                    // v5 → v6 save, or to an earlier component selection.
+                    authoring::check(&bytes, id, false)?;
+                } else {
+                    read.record.check_inputs(&bytes, &self.library.software)?;
+                }
             }
             if !read.record.writable(dir)
                 || Some(sha256_hex(&checked_read(&dir.join(INDEX))?)) != read.entry.preview_id
@@ -146,7 +170,7 @@ impl<'a> Scan<'a> {
         } else if !pending_contents(path) {
             return Err(invalid());
         }
-        self.move_entry(dir, path, source, read.is_none(), destination)
+        self.move_entry(dir, path, source, directory, destination)
     }
 
     fn move_entry(
@@ -154,7 +178,7 @@ impl<'a> Scan<'a> {
         dir: &Path,
         path: &Path,
         source: FileId,
-        pending: bool,
+        directory: bool,
         destination: &mut Option<PathBuf>,
     ) -> Result<(), Diagnostic> {
         let root = &self.library.root;
@@ -183,7 +207,7 @@ impl<'a> Scan<'a> {
         let target = batch.join(path.file_name().ok_or_else(invalid)?);
         if identity(&archive, true).is_none()
             || identity(batch, true).is_none()
-            || identity(path, pending) != Some(source)
+            || identity(path, directory) != Some(source)
             || !target
                 .symlink_metadata()
                 .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)

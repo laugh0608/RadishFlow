@@ -17,6 +17,7 @@ type Props = {
   unit: UnitView
   tab: number
   wire?: Wiring
+  showPackage: () => void
   activate: (index: number) => void
   go: (action: Action) => void
   locate: (object: ObjectRef) => void
@@ -129,19 +130,36 @@ export function UnitPanel(props: Props) {
     draft={draft} activate={props.activate}>
     <Summary {...props} />
   </Specification>
+  const outlet = reviewedOutlet(graph, unit.id)
+  const applied = unit.kind === 'feed' && graph.streams.find(s => s.id === outlet)?.feed
+  const review = snapshot.controls.basis?.reviews.find(row => row.unitId === unit.id)
+  const incomplete = applied && graph.components.some(c => !Object.hasOwn(applied.overallMoleFractions, c.id))
+  const label = review ? '进料待复核' : incomplete ? '进料待补全' :
+    wire && unit.kind === 'feed' && !applied ? '进料待配置' : '已应用规格'
   return <>
     <div className="card-scroll" tabIndex={0}>
       {tab === 0 ? <>
-        <h3>{wire && unit.kind === 'feed' ? '进料待配置' : '已应用规格'} <span>只读</span></h3>
+        <h3>{label} <span>只读</span></h3>
         {draft?.diagnostic && <p role="status">{draft.diagnostic.message} · {draft.diagnostic.code}</p>}
+        {snapshot.controls.basis && unit.kind === 'feed' && outlet && <>
+          {applied && <dl>
+            <dt>有效温度</dt><dd>{applied.temperatureK} K</dd>
+            <dt>有效绝压</dt><dd>{applied.pressurePa} Pa</dd>
+            <dt>总摩尔流量</dt><dd>{applied.totalMolarFlowMolS} mol/s</dd>
+            {graph.components.map(c => <div key={c.id}>
+              <dt>{c.name}</dt><dd>{valueText(applied.overallMoleFractions[c.id], 6)} mol/mol</dd>
+            </div>)}
+          </dl>}
+          <button onClick={props.showPackage}><Icon name="lab" />核对物性与组分</button>
+        </>}
         {draft?.dirty && draft.draftId && <button id="discard-draft"
           disabled={!!status.pending || !snapshot.controls.canEdit || !!snapshot.close || !!snapshot.library?.delivery}
           onClick={() => send({ command: 'discard_draft', payload: { draftId: draft.draftId } })}>放弃草稿</button>}
         <dl><dt>设备名称</dt><dd>{unit.name}</dd>
           {unit.outletPressurePa != null && <><dt>出口压力 (Pa)</dt><dd>{valueText(unit.outletPressurePa, 0)}</dd></>}
           {unit.outletTemperatureK != null && <><dt>出口温度 (K)</dt><dd>{valueText(unit.outletTemperatureK, 2)}</dd></>}
-          <dt>物性方法</dt><dd>{snapshot.library?.active?.authoring ? 'PR76 · 未绑定物性包' :
-            snapshot.package.bound ? 'PR76' : '物性包待确认'}</dd></dl>
+          <dt>物性方法</dt><dd>{snapshot.package.bound ? 'PR76 · 已绑定' :
+            graph.propertyPackageId ? '物性包待确认' : 'PR76 · 未绑定物性包'}</dd></dl>
       </> : tab === 1 ? <Results {...props} /> : <div className="connections">
         <h3>物料端口 <span>{unit.tag}</span></h3>
         {unit.ports.filter(p => p.kind === 'material').map(port => {

@@ -18,6 +18,7 @@ enum Finished {
     Switched(Result<Box<files::library::Prepared>, Diagnostic>),
     Managed(Result<Box<files::library::Prepared>, Diagnostic>),
     Package(Result<Box<Package>, Diagnostic>),
+    Bundle(Result<(files::Bundle, Box<Package>), Diagnostic>),
     Saved(Result<(Box<AppState>, Option<Box<Managed>>), Diagnostic>),
     Run(Result<Box<Completion>, Diagnostic>),
 }
@@ -232,13 +233,37 @@ impl Workbench {
         Ok(())
     }
 
+    pub(super) fn check_bundle(
+        &mut self,
+        confirming: bool,
+        request: &str,
+    ) -> Result<(), Diagnostic> {
+        let p = self
+            .project
+            .as_ref()
+            .filter(|p| p.authoring())
+            .ok_or_else(stale)?;
+        let bundle = p.basis.bundle.clone();
+        if confirming && bundle.is_none() {
+            return Err(stale());
+        }
+        let phase = if confirming {
+            Phase::Confirming
+        } else {
+            Phase::Checking
+        };
+        self.start(phase, Some(request), move || {
+            Finished::Bundle(files::Bundle::load(bundle))
+        })
+    }
+
     pub(super) fn start_confirmation(
         &mut self,
         id: &str,
         selected: Option<&[String]>,
         request: &str,
     ) -> Result<(), Diagnostic> {
-        let p = self.project.as_ref().ok_or_else(stale)?;
+        let p = self.project.as_mut().ok_or_else(stale)?;
         let candidate = p.candidate.as_ref().ok_or_else(stale)?;
         if candidate.id != id
             || candidate.checkpoint != p.app.workspace.project_departure_checkpoint()
@@ -247,6 +272,10 @@ impl Workbench {
         }
         if self.session.drafts.pending_count() != 0 {
             return Err(busy());
+        }
+        if p.authoring() {
+            p.prepare_selection(selected.ok_or_else(stale)?)?;
+            return self.check_bundle(true, request);
         }
         // This sample already references every component in its feed. The
         // selection must match the exact basis prepared at preview, in any order.
@@ -263,7 +292,8 @@ impl Workbench {
                 ));
             }
         }
-        self.start_check(candidate.package.files().clone(), true, request)
+        let files = candidate.package.files().clone();
+        self.start_check(files, true, request)
     }
 
     fn finish_package(&mut self, confirming: bool, package: Package) -> Result<(), Diagnostic> {
@@ -306,9 +336,25 @@ impl Workbench {
         {
             return Err(stale());
         }
-        old.edit
-            .commit(&mut p.app, FlowEditAccess::Editable, now)
-            .map_err(Diagnostic::input)?;
+        let slot = p.app.workspace.command_history.cursor;
+        if p.authoring() {
+            let mut next = p.app.clone();
+            let changed = old
+                .edit
+                .commit(&mut next, FlowEditAccess::Editable, now)
+                .map_err(Diagnostic::input)?;
+            p.check_model(&next)?;
+            if changed {
+                p.truncate_positions(slot);
+                p.app = next;
+            }
+            self.editing = Editing::default();
+            self.session.drafts = Default::default();
+        } else {
+            old.edit
+                .commit(&mut p.app, FlowEditAccess::Editable, now)
+                .map_err(Diagnostic::input)?;
+        }
         p.binding = Some(package.bind());
         p.package_error = None;
         p.changed();
@@ -491,6 +537,7 @@ impl Workbench {
             save_id: token(),
             canvas: canvas::Grants::default(),
             topology: Default::default(),
+            basis: Default::default(),
         });
     }
 
@@ -535,6 +582,7 @@ impl Workbench {
             Ok(
                 Finished::Open(_)
                 | Finished::Package(_)
+                | Finished::Bundle(_)
                 | Finished::Managed(_)
                 | Finished::ForkPreview(_)
                 | Finished::Listed(_),
@@ -570,6 +618,21 @@ impl Workbench {
                 full = true;
                 Outcome::Accepted
             }),
+            Ok(Finished::Bundle(result)) => match result {
+                Ok((bundle, package)) => {
+                    let p = self.project.as_mut().expect("active modeling case");
+                    p.basis.bundle = Some(bundle);
+                    self.finish_package(phase == Phase::Confirming, *package)
+                        .map(|_| Outcome::Accepted)
+                }
+                Err(error) => {
+                    if let Some(p) = &mut self.project {
+                        p.basis.bundle = None;
+                    }
+                    self.reject_package(&error);
+                    Err(error)
+                }
+            },
             Ok(Finished::Package(package)) => {
                 if let Err(error) = &package {
                     if let Some(p) = &mut self.project {

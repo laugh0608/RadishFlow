@@ -1,5 +1,5 @@
 //! Templates start with schema 1 and freeze into 2. Local forks stay at 3,
-//! independent imports at 4 and local authoring cases at 5.
+//! independent imports at 4 and local authoring cases at 5 or 6.
 //! Paths are derived from checked IDs and digests, never parsed from JSON.
 use super::*;
 mod profile;
@@ -12,7 +12,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Record {
     kind: String,
-    schema_version: u32,
+    pub(super) schema_version: u32,
     pub(super) case_id: String,
     pub(super) name: String,
     created_at_ms: u64,
@@ -42,6 +42,8 @@ struct Snapshot {
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Working {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    review_streams: Option<Vec<String>>,
     base_snapshot_id: String,
     pub(super) generation: u64,
     saved_at_ms: u64,
@@ -117,6 +119,7 @@ impl Record {
                 written_with_version: writer.map(str::to_owned),
             },
             working: Working {
+                review_streams: None,
                 base_snapshot_id: snapshot_id,
                 generation: 0,
                 saved_at_ms: created_at_ms,

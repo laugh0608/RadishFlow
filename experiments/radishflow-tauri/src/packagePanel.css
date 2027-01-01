@@ -27,3 +27,17 @@
   .component-list .component-name small { font-size: 11px }
   .package-panel .review-note { padding: 5px 8px }
 }
+
+.package-panel dl > div { display: contents }
+.basis-affected { margin-top: 3px; max-height: 90px; overflow: auto }
+.basis-affected .link {
+  height: auto;
+  margin: 0;
+  font-size: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: flex-start;
+}
+.basis-feed { height: auto; font-size: 13px; gap: 6px; margin-top: 6px }
+.basis-feed span { text-align: left; flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere }
+.basis-feed small { display: block }

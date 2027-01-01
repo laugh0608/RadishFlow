@@ -36,11 +36,9 @@ pub(super) fn requirements() -> Requirements {
         method_id: project_v4::PR76_METHOD.into(),
         method_version: 1,
         package_id: PACKAGE_ID.into(),
-        package_version: "2026.12.1".into(),
+        package_version: PACKAGE_VERSION.into(),
         payload_fingerprint: PAYLOAD_FINGERPRINT.into(),
-        component_ids: ["comp-a", "comp-b", "comp-c", "comp-d"]
-            .map(String::from)
-            .into(),
+        component_ids: COMPONENT_IDS.map(String::from).into(),
     }
 }
 

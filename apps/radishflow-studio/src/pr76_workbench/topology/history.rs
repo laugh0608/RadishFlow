@@ -16,6 +16,7 @@ impl Project {
     // Called only when a fresh engineering edit really appended an entry.
     // Saving or moving a device must never prune a redo branch.
     pub(in crate::pr76_workbench) fn truncate_positions(&mut self, slot: usize) {
+        self.truncate_reviews(slot);
         self.topology.positions.0.split_off(&slot);
     }
 
@@ -98,6 +99,7 @@ impl Project {
         if let Some(item) = remembered {
             positions.insert(slot, item);
         }
+        self.change_reviews(slot, &next, matches!(step, Step::New));
         self.app = next;
         self.changed();
         Ok(())

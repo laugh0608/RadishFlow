@@ -1,3 +1,4 @@
+import { basisLocked } from './basisProtocol'
 import { Icon } from './Icon'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { draftComposition } from './draftComposition'
@@ -26,7 +27,7 @@ export function Specification({ draft, snapshot, status, children, activate }: P
   const feed = graph?.streams.find(s => s.id === streamId)?.feed
   const watts = owner?.heatDutyW
   const applied = duty ? (watts == null ? '—' : watts / 1000 + ' kW') : (feed ? feed.temperatureK + ' K' : '—')
-  const editable = controls.canEdit && draft.canEdit && !snapshot.close && !snapshot.library?.delivery
+  const editable = controls.canEdit && draft.canEdit && !snapshot.close && !snapshot.library?.delivery && !basisLocked(snapshot)
   const unsent = pendingInput(status, draft)?.text ?? null
   const readOnly = !editable || (!!pending && unsent === null)
   const review = useRef(draft)

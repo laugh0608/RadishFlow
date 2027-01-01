@@ -37,6 +37,11 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("basis" | "source" | "review")) =
+        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    {
+        return include_str!("../../scripts/native-smoke-basis.js").replace("__CASE__", case);
+    }
     if let Ok(case @ ("connect" | "complete" | "topology")) =
         std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
@@ -117,6 +122,10 @@ impl Cancellation {
                     "watts": self.watts, "result": self.result, "bound": self.bound, "outcome": reply.outcome,
                     "kelvin": self.kelvin, "dirty": c.dirty, "sha256": c.saved_sha256,
                     "layoutDirty": c.layout.as_ref().map(|layout| layout.dirty),
+                    "closing": self.closing,
+                    "upgrade": c.basis.as_ref().is_some_and(|b| b.upgrade_id.is_some()),
+                    "reviews": c.basis.as_ref().map(|b| b.reviews.len()),
+                    "topologyReview": c.topology.as_ref().is_some_and(|t| t.preview.is_some()),
                     "diagnostic": reply.diagnostic.as_ref().map(|d| &d.code),
                 })
             );
@@ -139,7 +148,10 @@ impl Cancellation {
                     | "restore"
                     | "connect"
                     | "complete"
-                    | "topology")
+                    | "topology"
+                    | "basis"
+                    | "source"
+                    | "review")
             )
         {
             return false;

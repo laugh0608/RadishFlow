@@ -1,3 +1,4 @@
+mod modeling;
 mod profiles;
 use super::*;
 use crate::pr76_workbench::projection;

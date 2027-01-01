@@ -1,4 +1,5 @@
 mod authoring;
+mod basis;
 mod canvas;
 mod profiles;
 mod topology;

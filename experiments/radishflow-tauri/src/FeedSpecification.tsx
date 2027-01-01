@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react'
+import { basisLocked } from './basisProtocol'
 import { Icon } from './Icon'
 import { CompositionPaste } from './CompositionPaste'
 import { draftComposition } from './draftComposition'
@@ -60,7 +61,7 @@ function FeedInput({ field, draft, status, activate, readOnly, preedit, setPreed
     <input id={id} type="text" spellCheck={false} autoComplete="off" readOnly={readOnly}
       aria-label={field.label + ' (' + cell.unit + ')'}
       aria-invalid={!!error} aria-describedby={error ? id + '-error' : 'draft-help'}
-      value={preview ?? cell.text} title={'已应用 ' + cell.applied + ' ' + cell.unit}
+      value={preview ?? cell.text} title={cell.applied ? '已应用 ' + cell.applied + ' ' + cell.unit : '尚未填写'}
       onPaste={e => paste(e, field)}
       onChange={e => ime.input(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)}
       onCompositionStart={e => ime.start(e.currentTarget.value)}
@@ -106,8 +107,14 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
   const [preedit, setPreedit] = useState<Preedit>(null)
   const [dialog, setDialog] = useState<{ draftId: string, anchor: string, initialText: string }>()
   const [notice, setNotice] = useState('')
+  const basis = snapshot.controls.basis
+  const review = basis?.reviews.find(row => row.unitId === feed.unitId && row.streamId === feed.streamId)
+  const stored = stream.feed?.overallMoleFractions
+  const applied = review ? '待复核' : !stored ? '待配置' :
+    fractions.some(f => !Object.hasOwn(stored, f.target.componentId)) ? '待补全' : '已应用'
   const busy = !!status.pending || !!preedit
-  const editable = snapshot.controls.canEdit && draft.canEdit && !snapshot.close && !snapshot.library?.delivery
+  const editable = snapshot.controls.canEdit && draft.canEdit && !snapshot.close && !snapshot.library?.delivery &&
+    !basisLocked(snapshot) && (!basis || !!snapshot.package.bound)
   const pendingEdit = pendingInput(status, draft)?.feed?.[0]?.edit
   const readOnly = !editable || (!!status.pending && (!pendingEdit || pendingEdit.kind === 'switch'))
   const editor = { draft, status, activate, readOnly, preedit, setPreedit, paste }
@@ -161,13 +168,22 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
       }} />}
     <div className="card-scroll spec feed-spec" tabIndex={0}>
       <h3>进料条件 <span className={changed ? 'changed' : ''}>
-        {stream.tag} · {changed ? '已改 ' + changed + ' 项' : preedit || pendingEdit ? '编辑中' : '已应用'}
+        {stream.tag} · {changed ? '已改 ' + changed + ' 项' : preedit || pendingEdit ? '编辑中' : applied}
       </span></h3>
+      {review && <div className="review-feed" role="status">
+        进料来源已变化。请核对温压、流量与组成，有修改时请整组应用。
+        <button id="confirm-feed-review" disabled={locked || !review.reviewId || !!status.queuedView || draft.dirty}
+          onClick={() => review.reviewId && send({ command: 'confirm_feed_review', payload: { reviewId: review.reviewId } })}>
+          数值不变，确认当前规格
+        </button>
+      </div>}
       {states.map(field => <div key={field.id} className="feed-state">
         <label htmlFor={field.id}>{field.label}</label>
         <FeedInput {...editor} field={field} />
         <Units draft={draft} field={field} disabled={locked} />
-        {field.cell.dirty && <small className="changed">已应用 {field.cell.applied} {field.cell.unit}</small>}
+        {field.cell.dirty && <small className="changed">
+          {field.cell.applied ? '已应用 ' + field.cell.applied + ' ' + field.cell.unit : '原值为空'}
+        </small>}
       </div>)}
       <div className="feed-mixture">
         <h3>摩尔组成</h3><small>已应用</small>

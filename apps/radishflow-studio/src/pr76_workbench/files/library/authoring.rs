@@ -76,6 +76,8 @@ pub(super) fn checked_flow(
     }
     if initial
         && (doc.revision != 0
+            || doc.flowsheet.property_package_id().is_some()
+            || !doc.flowsheet.components.is_empty()
             || metadata.created_at != metadata.updated_at
             || !doc.flowsheet.units.is_empty()
             || !doc.flowsheet.streams.is_empty()
@@ -101,12 +103,24 @@ pub(in crate::pr76_workbench) fn supports(app: &AppState, document_id: &str) -> 
         && supported_graph(document_id, &doc.metadata.title, &doc.flowsheet)
 }
 
+// An applied recipe may cover a proper subset after adding components.
+// Validate every stored value but never fill in the missing keys.
+fn supports_basis(flow: &Flowsheet) -> bool {
+    match flow.property_package_id() {
+        None => flow.components.is_empty(),
+        Some(PACKAGE_ID) => flow
+            .components
+            .iter()
+            .all(|(id, component)| id == &component.id && COMPONENT_IDS.contains(&id.as_str())),
+        _ => false,
+    }
+}
+
 fn supported_graph(document_id: &str, title: &str, flow: &Flowsheet) -> bool {
     if !record::valid_id(document_id)
         || !valid_name(title)
         || title != flow.name
-        || flow.property_package_id().is_some()
-        || !flow.components.is_empty()
+        || !supports_basis(flow)
         || validate_pr76_graph(flow).is_err()
     {
         return false;
@@ -119,6 +133,11 @@ fn supported_graph(document_id: &str, title: &str, flow: &Flowsheet) -> bool {
             || !stream.temperature_k.is_finite()
             || !stream.pressure_pa.is_finite()
             || !stream.total_molar_flow_mol_s.is_finite()
+            || (!stream.overall_mole_fractions.is_empty()
+                && (stream.temperature_k <= 0.
+                    || stream.pressure_pa <= 0.
+                    || stream.total_molar_flow_mol_s <= 0.
+                    || !rf_ui::pr76_feed::normalized(&stream.overall_mole_fractions)))
         {
             return false;
         }

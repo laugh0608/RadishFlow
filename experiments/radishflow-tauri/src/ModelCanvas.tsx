@@ -153,6 +153,7 @@ export function ModelCanvas(props: Props) {
       <h2><Icon name="flow" />空白流程 <small>待补全</small></h2>
       <p>双击画布或选择「添加设备」，放置第一台设备。</p>
       <p>按 Shift+F10 打开设备库，按回车预览和放置。</p>
+      <p>也可先点左下角 PR76，选择内置物性包和工程组分。</p>
     </div>}
     {library && <ModelLibrary choose={choose} cancel={cancel} />}
     {preview && <div className="model-tip float" role="status">

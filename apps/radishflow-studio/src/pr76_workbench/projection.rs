@@ -161,7 +161,7 @@ pub(super) fn graph(w: &WorkspaceState) -> GraphView {
                 .get(&s.id)
                 .copied()
                 .flatten()
-                .filter(|_| !flow.components.is_empty() || !s.overall_mole_fractions.is_empty())
+                .filter(|_| !s.overall_mole_fractions.is_empty())
                 .map(|params| {
                     let value = |field| effective_feed_input(params, s, field).value;
                     FeedView {

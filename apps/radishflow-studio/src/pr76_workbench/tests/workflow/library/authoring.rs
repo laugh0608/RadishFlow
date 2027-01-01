@@ -1,5 +1,5 @@
-//! Authoring uses the same wire client as templates. Until topology commands
-//! land, only graph construction goes through the shared AppState directly.
+//! Exercise the v5 boundary independently of the v6 selection and save flows.
+//! Some fixtures build a graph through the shared editor before sending wire actions.
 use super::*;
 use rf_model::MaterialStreamState;
 use rf_store::sha256_hex;
@@ -40,7 +40,8 @@ impl Client {
         let controls = &self.view.controls;
         assert_eq!(controls.phase, Phase::Idle);
         assert_eq!(controls.mode, RunMode::Paused);
-        assert!(!controls.can_select_package && !controls.can_resume && !controls.can_pause);
+        assert!(controls.can_select_package && !controls.can_resume && !controls.can_pause);
+        assert_eq!(controls.basis.as_ref().unwrap().schema_version, 5);
         assert!(controls.run_id.is_none() && controls.copy_name.is_none());
         assert_eq!(controls.save_id.is_some(), controls.dirty);
     }
@@ -257,7 +258,7 @@ fn creation_is_name_only_revocable_and_shares_the_template_namespace() {
 }
 
 #[test]
-fn working_save_does_not_grant_version_delivery_package_or_run_actions() {
+fn working_save_does_not_grant_version_delivery_package_confirmation_or_run_actions() {
     let mut c = fresh();
     let path = c.create_blank("只建模");
     let original = fs::read(&path).unwrap();
@@ -274,7 +275,13 @@ fn working_save_does_not_grant_version_delivery_package_or_run_actions() {
         .unwrap()
         .to_owned();
     for action in [
-        SelectPackage,
+        ConfirmPackage {
+            candidate_id: save_id.clone(),
+        },
+        ConfirmComponents {
+            candidate_id: save_id.clone(),
+            component_ids: vec![],
+        },
         ResumeAuto,
         SaveVersion {
             save_id: save_id.clone(),

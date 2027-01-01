@@ -1,6 +1,8 @@
 //! Host-only authority for a sample copy or a managed authoring session.
 //! The host owns this directory for the lifetime of all its workers. The
 //! checks below catch changes between operations, not concurrent hostile I/O.
+mod bundled;
+pub(super) use bundled::Bundle;
 pub(super) mod library;
 mod saved;
 pub(super) use saved::{SavedCopies, StagedCopy, copy_name};
@@ -19,6 +21,8 @@ use std::{
 };
 
 const PACKAGE_ID: &str = "synthetic-quaternary-v17";
+const PACKAGE_VERSION: &str = "2026.12.1";
+const COMPONENT_IDS: [&str; 4] = ["comp-a", "comp-b", "comp-c", "comp-d"];
 const PROJECT: &str = "acyclic.rfproj.json";
 const MANIFEST: &str = "full-manifest.json";
 const PAYLOAD: &str = "full-payload.json";
@@ -209,15 +213,19 @@ impl SampleCopy {
             return Err(denied());
         }
         self.check_package_files()?;
+        Self::checked_package(files)
+    }
+
+    fn checked_package(files: Files) -> Result<Package, Diagnostic> {
         let package = files.load().map_err(load_error)?;
         let id = package.identity();
         let components = &package.descriptor().components;
         if id.package_id() != PACKAGE_ID
-            || id.version() != "2026.12.1"
+            || id.version() != PACKAGE_VERSION
             || id.fingerprint() != PAYLOAD_FINGERPRINT
             || id.expires_at().is_some()
-            || components.len() != 4
-            || !["comp-a", "comp-b", "comp-c", "comp-d"]
+            || components.len() != COMPONENT_IDS.len()
+            || !COMPONENT_IDS
                 .iter()
                 .all(|&id| components.iter().any(|c| c.id.as_str() == id))
         {

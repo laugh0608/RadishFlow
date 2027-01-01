@@ -203,7 +203,7 @@ impl Record {
         software: &str,
     ) -> Result<(), Diagnostic> {
         if let Some(id) = &self.document_id {
-            return authoring::check(bytes, id, false);
+            return self.check_authoring(bytes, id);
         }
         if compatibility::check(
             bytes,

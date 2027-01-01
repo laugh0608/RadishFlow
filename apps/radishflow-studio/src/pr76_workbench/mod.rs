@@ -1,6 +1,7 @@
 //! Single-owner host for managed PR76 models and the four-component comparison.
 //! The desktop pumps poll() even when its view is disconnected. Only the host
 //! supplies the isolated copy directory, file picker replies and close requests.
+mod basis;
 mod canvas;
 mod delivery;
 mod editing;
@@ -84,6 +85,7 @@ struct Project {
     save_id: String,
     canvas: canvas::Grants,
     topology: topology::State,
+    basis: basis::State,
 }
 
 struct Candidate {
@@ -103,7 +105,8 @@ impl Project {
             return false;
         };
         self.managed.as_ref().is_some_and(|m| m.entry.authoring)
-            && (self.layout_dirty()
+            && (self.review_dirty()
+                || self.layout_dirty()
                 || self
                     .app
                     .workspace
@@ -127,6 +130,7 @@ impl Project {
     }
 
     fn changed(&mut self) {
+        self.basis.revoke();
         self.topology.revoke();
         self.update_canvas();
         self.save_id = token();
@@ -288,6 +292,13 @@ impl Workbench {
         use Command::*;
         match action {
             AttachWorkbench | GetSnapshot => return Ok(Outcome::Accepted),
+            ResolveUpgrade {
+                upgrade_id,
+                confirm,
+            } => {
+                return self.resolve_upgrade(&upgrade_id, confirm, request);
+            }
+            _ if self.project.as_ref().is_some_and(|p| p.basis.upgrading()) => return Err(busy()),
             ResolveClose { close_id, choice } => {
                 return self.resolve_close(&close_id, choice, request);
             }
@@ -299,6 +310,17 @@ impl Workbench {
                 && !matches!(
                     action,
                     ConfirmTopology { .. } | CancelTopology { .. } | CloseCase
+                ) =>
+            {
+                return Err(busy());
+            }
+            _ if self
+                .project
+                .as_ref()
+                .is_some_and(|p| p.authoring() && p.candidate.is_some())
+                && !matches!(
+                    action,
+                    ConfirmComponents { .. } | DiscardPackage { .. } | CloseCase
                 ) =>
             {
                 return Err(busy());
@@ -351,12 +373,24 @@ impl Workbench {
         let binding = p.binding.as_ref();
         match action {
             SelectPackage => {
-                p.copy.sample()?;
                 if self.worker.is_some() || self.session.drafts.pending_count() != 0 {
                     return Err(busy());
                 }
                 p.candidate = None;
-                self.picker = Some(picker::Picking::package(&self.view_id, request));
+                if p.authoring() {
+                    self.editing.dismiss_paste();
+                    p.changed();
+                    self.check_bundle(false, request)?;
+                } else {
+                    self.picker = Some(picker::Picking::package(&self.view_id, request));
+                }
+            }
+            ConfirmFeedReview { review_id } => {
+                if self.session.drafts.pending_count() != 0 {
+                    return Err(busy());
+                }
+                p.confirm_feed_review(&review_id)?;
+                self.editing.dismiss_paste();
             }
             ConfirmPackage { candidate_id } => {
                 self.start_confirmation(&candidate_id, None, request)?
@@ -428,6 +462,7 @@ impl Workbench {
                 intent,
             } => {
                 let slot = p.app.workspace.command_history.cursor;
+                let feed = self.editing.submitted_stream(&submission_id);
                 self.editing.apply(
                     &mut p.app,
                     &mut self.session,
@@ -437,6 +472,9 @@ impl Workbench {
                 )?;
                 if p.app.workspace.command_history.cursor > slot {
                     p.truncate_positions(slot);
+                    if let Some(stream) = feed {
+                        p.record_feed(slot, stream);
+                    }
                 }
                 p.changed();
                 self.schedule()?;
@@ -552,7 +590,9 @@ impl Workbench {
                     return Err(stale());
                 }
                 p.require_save()?;
-                self.start_save(Some(request))?;
+                if !p.request_upgrade(None) {
+                    self.start_save(Some(request))?;
+                }
             }
             AttachWorkbench
             | ListCases
@@ -573,6 +613,7 @@ impl Workbench {
             | GetSnapshot
             | OpenSampleCopy
             | OpenSavedCopy
+            | ResolveUpgrade { .. }
             | ResolveClose { .. } => unreachable!(),
         }
         Ok(Outcome::Accepted)
@@ -600,7 +641,8 @@ impl Workbench {
             && self.picker.is_none()
             && self.session.drafts.pending_count() == 0
             && self.project.as_ref().is_none_or(|p| {
-                !p.layout_dirty()
+                !p.review_dirty()
+                    && !p.layout_dirty()
                     && !p
                         .app
                         .workspace

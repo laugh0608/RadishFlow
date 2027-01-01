@@ -5,7 +5,7 @@ use PlacementKind::{Feed as Source, FlashDrum, Heater, Valve};
 use TopologyEdit::*;
 use TopologyEnd::{Both, Sink};
 
-fn port(unit: &str, name: &str) -> TopologyPort {
+pub(super) fn port(unit: &str, name: &str) -> TopologyPort {
     TopologyPort {
         unit_id: unit.into(),
         port: name.into(),
@@ -16,14 +16,14 @@ fn inlet(unit: &str) -> Option<TopologyPort> {
     Some(port(unit, "inlet"))
 }
 
-fn wire(from: &str, to: &str) -> TopologyEdit {
+pub(super) fn wire(from: &str, to: &str) -> TopologyEdit {
     Connect {
         source: port(from, "outlet"),
         sink: inlet(to),
     }
 }
 
-fn bind(id: &str, from: &str, to: &str) -> TopologyEdit {
+pub(super) fn bind(id: &str, from: &str, to: &str) -> TopologyEdit {
     Bind {
         stream_id: id.into(),
         source: port(from, "outlet"),
@@ -31,7 +31,7 @@ fn bind(id: &str, from: &str, to: &str) -> TopologyEdit {
     }
 }
 
-fn disconnect(id: &str, end: TopologyEnd) -> TopologyEdit {
+pub(super) fn disconnect(id: &str, end: TopologyEnd) -> TopologyEdit {
     Disconnect {
         stream_id: id.into(),
         end,
@@ -43,7 +43,7 @@ impl Client {
         self.view.controls.topology.as_ref().unwrap()
     }
 
-    fn prepare_edit(&self, edit: TopologyEdit) -> Command {
+    pub(super) fn prepare_edit(&self, edit: TopologyEdit) -> Command {
         PreviewTopology {
             edit_id: self.topology().edit_id.clone().unwrap(),
             edit,
@@ -66,7 +66,7 @@ impl Client {
         preview
     }
 
-    fn commit_edit(&mut self, edit: TopologyEdit) -> TopologyPreview {
+    pub(super) fn commit_edit(&mut self, edit: TopologyEdit) -> TopologyPreview {
         let preview = self.preview_edit(edit);
         let cursor = self
             .w
@@ -100,11 +100,11 @@ impl Client {
         preview
     }
 
-    fn model(&self) -> &GraphView {
+    pub(super) fn model(&self) -> &GraphView {
         self.view.graph.as_ref().unwrap()
     }
 
-    fn bound(&self, unit: &str, name: &str) -> Option<&str> {
+    pub(super) fn bound(&self, unit: &str, name: &str) -> Option<&str> {
         self.model()
             .units
             .iter()
@@ -118,13 +118,13 @@ impl Client {
             .as_deref()
     }
 
-    fn back(&mut self) {
+    pub(super) fn back(&mut self) {
         self.ok(Undo {
             history_id: self.view.controls.history_id.clone().unwrap(),
         });
     }
 
-    fn forward(&mut self) {
+    pub(super) fn forward(&mut self) {
         self.ok(Redo {
             redo_id: self.topology().redo_id.clone().unwrap(),
         });
@@ -134,7 +134,7 @@ impl Client {
         self.ok(self.movement(id, x, 15.));
     }
 
-    fn symbol_x(&self, id: &str) -> f64 {
+    pub(super) fn symbol_x(&self, id: &str) -> f64 {
         self.layout()
             .positions
             .iter()
@@ -194,7 +194,7 @@ fn from_half_graph_to_two_exports_across_cold_opens_preserves_v0_and_coordinates
     assert_eq!(json(&path)["working"]["generation"], 3);
     assert_eq!(json(&path)["schemaVersion"], 5);
     assert_eq!(fs::read(v0).unwrap(), bytes);
-    assert!(!c.view.controls.can_select_package && !c.view.controls.can_resume);
+    assert!(c.view.controls.can_select_package && !c.view.controls.can_resume);
 }
 
 #[test]

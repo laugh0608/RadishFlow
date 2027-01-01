@@ -1,6 +1,41 @@
+import type { BasisView } from './basisProtocol.ts'
 import type { GraphView, PackageSummary } from './protocol'
 
 export type Selection = { candidateId: string, ids: string[] }
+
+// For an existing declaration even the empty selection is meaningful.
+// A new preview never inherits a previous candidate's uncommitted choices.
+export function reviewBasis(graph: GraphView, basis: BasisView, candidateId: string | null, draft?: Selection) {
+  const current = new Map(graph.components.map(c => [c.id, c.name]))
+  const initial = candidateId && !graph.propertyPackageId
+    ? basis.components.map(c => c.id) : [...current.keys()]
+  const checked = new Set(candidateId && candidateId === draft?.candidateId ? draft.ids : initial)
+  const rows = basis.components.map(row => ({
+    ...row, name: current.get(row.id) ?? row.name, selected: checked.has(row.id),
+  }))
+  const ids = rows.filter(row => row.selected).map(row => row.id)
+  const added = ids.filter(id => !current.has(id))
+  const removed = rows.filter(row => !row.selected && current.has(row.id))
+  const affected = [...new Set(removed.flatMap(row => row.streamIds))]
+  const missing = removed.filter(row => row.streamIds.length)
+  return { rows, ids, added, removed, affected, missing }
+}
+
+export function modelFeeds(graph: GraphView, basis: BasisView) {
+  const streams = new Map(graph.streams.map(s => [s.id, s]))
+  const reviews = new Set(basis.reviews.map(row => row.streamId))
+  return graph.units.filter(u => u.kind === 'feed').map(unit => {
+    const id = unit.ports.find(p => p.kind === 'material' && p.direction === 'outlet')?.streamId
+    const stream = id ? streams.get(id) : undefined
+    const fractions = stream?.feed?.overallMoleFractions
+    const missing = fractions ? graph.components.filter(c => !Object.hasOwn(fractions, c.id)) : []
+    const incomplete = missing.length ? '缺 ' + missing.length + ' 项' : ''
+    const needsReview = id && reviews.has(id)
+    const state = !stream ? '未接出口' : !fractions ? '待配置' :
+      needsReview ? '待复核' + (incomplete ? ' · ' + incomplete : '') : incomplete || '已配置'
+    return { unit, stream, state }
+  })
+}
 
 // The bundled sample uses a different manifest order than its feed. Keep
 // labels, selections and mole fractions attached to stable IDs.

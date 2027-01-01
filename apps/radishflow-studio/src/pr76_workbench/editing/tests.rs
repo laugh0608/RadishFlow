@@ -66,6 +66,7 @@ impl Model {
                 save_id: token(),
                 canvas: Default::default(),
                 topology: Default::default(),
+                basis: Default::default(),
             },
             session: EditSession::default(),
             editing: Editing::default(),

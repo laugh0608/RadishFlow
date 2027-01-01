@@ -1,15 +1,15 @@
 # RadishFlow · Tauri 2 macOS 单窗口原型
 
-Tauri 2 是[桌面优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。限 macOS 单窗口。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)管理工作区与任务。[M01–M04](../../docs/architecture/studio-workbench-03-modeling.md) 已验建案、布局与接线。
+Tauri 2 是[桌面优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)管理工作区与任务。[M01–M05](../../docs/architecture/studio-workbench-03-modeling.md) 已验建案、布局、接线与选包。
 
-[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)已覆盖 macOS 合成工程和五对保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。正式迁移与发布另审。
+[同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)含五对 macOS 合成保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。正式迁移与发布另审。
 
 ## 构建边界
 
-- 本目录管理 npm 清单和锁文件。`src-tauri/` 使用独立 Cargo 工作区、锁文件与目标目录。根目录的 `cargo test --workspace` 不包含此原型。
+- npm 清单与锁在本目录。`src-tauri/` 有独立 Cargo 工作区、锁和构建目录。根仓测试不含原型。
 - 路径依赖关闭默认特性的 Studio 库。根工作区不引入 Tauri、前端构建或桌面特性。普通验证不启动 WebView 或 Vite 服务。
-- 编译产物、依赖目录、生成的权限 schema 及本地环境文件均不入库。仓库根 `Cargo.lock` 保持不变。
-- 本机基线为 Apple Silicon、Rust 1.96.0、Node 24.16.0、npm 11.13.0。原型不参与 Studio 打包、签名或发布。
+- 产物、依赖、生成的权限 schema 和本地环境文件不入库。根 `Cargo.lock` 不变。
+- 本机用 Apple Silicon、Rust 1.96.0、Node 24.16.0、npm 11.13.0。原型不随 Studio 打包、签名或发布。
 
 ## 固定版本和许可记录
 
@@ -45,11 +45,11 @@ cargo build --offline --locked
 
 ### 普通窗口
 
-获准后运行 `src-tauri/target/debug/radishflow-tauri`。[新建](../../docs/topics/case-library.md)默认四组分示例，左下选包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存。支持建版、比较、分支、复刻和单版交付。重开后确认包并手动恢复。空白案用 PR76 v4。双击空白处或按 Shift+F10 选设备，回车预览并放置，Esc 取消。拖动与取景另存布局。按 L 选端口，预览后确认接线或删除。暂不运行。
+获准后运行 `src-tauri/target/debug/radishflow-tauri`。[新建](../../docs/topics/case-library.md)默认四组分示例，左下选包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存。支持建版、比较、分支、复刻和单版交付。重开后确认包并手动恢复。空白案用 PR76 v4。双击或 Shift+F10 选设备，回车放置，Esc 取消。布局另存。按 L 预览接线。可先选包再搭图，按进料编辑、粘贴或复核。带包保存须确认升级清单至 v6。重开须重绑，暂不计算。
 
 ### 工作台 03 悬浮布局
 
-按[03 精细稿](../../docs/architecture/designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html)实现全幅画布与上下浮条。[离屏对照](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局)，和 [macOS 普通 release 实窗](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局实窗验收)已验宽窄窗、画布、回焦、拼音与重开。
+据[03 精细稿](../../docs/architecture/designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html)实现全幅画布与上下浮条。[离屏对照](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局)，和 [macOS 普通 release 实窗](../../docs/devlogs/2026-12/2026-W53.md#2026-12-29-工作台-03-悬浮布局实窗验收)已验宽窄窗、画布、回焦、拼音与重开。
 
 - 工程菜单显示工作基线和上次保存差异。旧副本另列目录、修订。左下 PR76 和「检查」可选包、确认、查指纹、组分及进料。
 - V 选择，H 平移，R 打开流股表。⌘Z 撤销。仅建模案例可放置、接线和用 ⌘Shift+Z 重做。
@@ -150,14 +150,15 @@ node scripts/native-smoke.mjs
 cargo build --manifest-path src-tauri/Cargo.toml --locked --offline
 ```
 
-[脚本](scripts/native-smoke.mjs)运行十二个调试窗口。每轮取焦，45 秒超时仅停本轮，强停可能残留临时副本。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
+[脚本](scripts/native-smoke.mjs)运行十五个调试窗口。每轮取焦，45 秒超时停本轮，强停可能残留副本。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
 
 - [首轮](scripts/native-smoke-feed.js)用临时案例库验跨格输入、合计、还原、64 行粘贴与撤回、S-01 返回、整组应用、撤销与保存重开。
-- [第二、三轮](scripts/native-smoke-workflow.js)验选包、取消与回焦。第二轮在 980 × 650 验面板、草稿、35 → 40 kW、暂停撤销与恢复、保存及自动改参。两股出口从图或详情返回底表和展开页，限宽高验末行纠偏和立即滚动，复制仅写内存。第三轮验 299 K 失败、保存定位、330 K 修复与显式恢复。
+- [第二、三轮](scripts/native-smoke-workflow.js)验选包、取消与回焦。在 980 × 650 验面板、草稿、35 → 40 kW、暂停撤销与恢复、保存及自动改参。双出口回表、展开、末行纠偏及立即滚动，复制只写内存。第三轮验 299 K 失败、保存定位、330 K 修复与显式恢复。
 - [第四、五轮](scripts/native-smoke.js)验拒绝越权、保存重连、E-101 键盘开卡和关窗返回。求解、复核时分别取消 39 kW，依次应用 30、40 kW。无旧值，绑定保留，回收后显式恢复只算一次 40 kW。[宿主](src-tauri/src/smoke.rs)只推迟回收，不据此测耗时。
 - [第六、七轮](scripts/native-smoke-blank.js)验混库与跨进程重开，无计算，原件不变。
 - [第八、九轮](scripts/native-smoke-model.js)验放置、撤销、拖动、视口和重开。
 - [第十至十二轮](scripts/native-smoke-topology.js)验半图续接、改接、删除与回放。
+- [第十三至十五轮](scripts/native-smoke-basis.js)验子集粘贴、升级重开、换源复核。
 
 ### 双端保存件复算
 

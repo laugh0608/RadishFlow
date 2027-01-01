@@ -16,6 +16,7 @@ mod recovery;
 mod storage;
 #[cfg(all(test, unix))]
 mod tests;
+mod upgrade;
 
 use super::*;
 use crate::{
@@ -27,13 +28,14 @@ use crate::{
 };
 use record::Record;
 use rf_store::sha256_hex;
+use std::collections::BTreeSet;
 use storage::{Pending, Root, checked_read, write_new};
 
 const INDEX: &str = "case.json";
 const V0: &str = "v0.rfproj.json";
-const PACKAGE_MANIFEST: &[u8] =
+pub(super) const PACKAGE_MANIFEST: &[u8] =
     include_bytes!("../../../../../examples/automation/pr76-v17-synthetic/full-manifest.json");
-const PACKAGE_PAYLOAD: &[u8] =
+pub(super) const PACKAGE_PAYLOAD: &[u8] =
     include_bytes!("../../../../../examples/automation/pr76-v17-synthetic/full-payload.json");
 
 fn failure() -> Diagnostic {
@@ -70,10 +72,13 @@ pub(in crate::pr76_workbench) struct Library {
     pub(in crate::pr76_workbench) software: String,
 }
 
-// Template sessions keep their own package files across saves. An authoring
-// session stages only its project, without package files or package authority.
+// Authoring stages only the project. A persisted dependency grants no
+// authority to use the package, which must be checked again by the host.
 #[derive(Clone)]
 pub(in crate::pr76_workbench) struct Managed {
+    pub(in crate::pr76_workbench) schema_version: u32,
+    pub(in crate::pr76_workbench) review_streams: BTreeSet<String>,
+    pub(in crate::pr76_workbench) saved_review_streams: BTreeSet<String>,
     pub(in crate::pr76_workbench) warning: Option<&'static str>,
     pub(in crate::pr76_workbench) entry: CaseEntry,
     pub(in crate::pr76_workbench) history: Option<HistoryView>,
@@ -339,11 +344,15 @@ impl Library {
         } else {
             None
         };
+        let review_streams = read.record.reviews();
         Ok(Prepared {
             copy,
             app: Box::new(app),
             pending,
             managed: Managed {
+                schema_version: read.record.schema_version,
+                saved_review_streams: review_streams.clone(),
+                review_streams,
                 warning: None,
                 entry: read.entry,
                 history: read.history,

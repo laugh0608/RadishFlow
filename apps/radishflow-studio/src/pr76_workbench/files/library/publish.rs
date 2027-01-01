@@ -69,13 +69,16 @@ impl Managed {
             let layout = self.layout.as_mut().ok_or_else(invalid)?;
             crate::pr76_workbench::canvas::align_layout(&mut layout.positions, app);
             layout.refresh_dirty();
-            if !dirty(app) {
+            if !dirty(app) && self.review_streams == self.saved_review_streams {
                 return self.save_layout(&record);
             }
+            record.update_basis(&app.workspace.document.flowsheet, &self.review_streams)?;
         }
         let software = &self.library.software;
         // Sealing an unchanged on-disk file does not make this build its writer.
-        let reuse = freeze.is_some() && !dirty(app);
+        // A same-value review only changes the working record. Keep the exact
+        // project bytes, revision, and history even when the writer changed.
+        let reuse = (freeze.is_some() || record.document_id.is_some()) && !dirty(app);
         let bytes = if reuse { saved } else { render(app)? };
         let digest = sha256_hex(&bytes);
         let writer = if reuse {
@@ -197,6 +200,9 @@ impl Managed {
         let _lock = root.lock()?;
         let original = self.current()?.record;
         let old = original.target(&dir);
+        if original.schema_version == 5 && record.schema_version == 6 {
+            self.preserve_v5(&dir, &original)?;
+        }
         if let Some(body) = new_body {
             storage::store_body(&record.body_path(&dir, &sha256_hex(body)), body)?;
         }
@@ -230,6 +236,8 @@ impl Managed {
         fs::rename(next, dir.join(INDEX)).map_err(|_| failure())?;
         self.warning = storage::published(&dir, "after_manifest");
         self.entry = entry;
+        self.schema_version = record.schema_version;
+        self.saved_review_streams.clone_from(&self.review_streams);
         self.history = history;
         if self.warning.is_none()
             && let Some(previous) = &self.layout

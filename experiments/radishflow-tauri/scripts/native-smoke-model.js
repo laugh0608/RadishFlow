@@ -134,7 +134,7 @@
   await click('.case-preview[data-authoring=true] #open-case')
   await wait('open saved model', () => clean() && idle().dataset.reviewing === 'true' && svg())
   await frame()
-  assert(find('#undo:disabled') && find('#package:disabled'), 'unexpected binding or history')
+  assert(find('#undo:disabled') && find('#package:enabled') && idle().dataset.packageBound === 'false', 'unexpected binding or history')
   if (restoring) {
     capture()
     await drag(true)

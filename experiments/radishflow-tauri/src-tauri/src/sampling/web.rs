@@ -61,6 +61,8 @@ const ACTIONS: &[&str] = &[
     "set_viewport",
     "preview_topology",
     "confirm_topology",
+    "confirm_feed_review",
+    "resolve_upgrade",
     "cancel_topology",
     "undo",
     "redo",

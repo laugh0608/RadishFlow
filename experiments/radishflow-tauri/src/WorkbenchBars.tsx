@@ -46,7 +46,7 @@ function Calculation({ frame, pending, primary, menu, toggle }: Props) {
     }}><Icon name="play" />恢复自动计算</button>
   const actions = {
     result: ['table', '查看结果'], check: ['check', '检查'], draft: ['edit', '查看草稿'],
-    problem: ['warn', '查看问题'], busy: ['stop', cancelling ? '取消中…' : '处理中…'],
+    review: ['warn', '复核进料'], problem: ['warn', '查看问题'], busy: ['stop', cancelling ? '取消中…' : '处理中…'],
     wait: ['play', '等待计算…'],
   } as const
   function button() {
@@ -196,8 +196,8 @@ export function WorkbenchBars(props: Props) {
     </header>
     <div className="rail bottom-bar">
       <div className="float bar base">
-        <button id="package" disabled={!graph || authoring} aria-expanded={tray === 'package'}
-          title={authoring ? '已声明 PR76 方法，暂不支持选择物性包' : '物性包与合成组分'}
+        <button id="package" disabled={!graph || (authoring && !controls.basis)} aria-expanded={tray === 'package'}
+          title="物性包与合成组分"
           onClick={() => open('package')}><Icon name="lab" />PR76</button>
         <i className="sep" />
         <button id="layers" aria-expanded={menu === 'layers'} onClick={() => toggle('layers')} title="图层与标注">

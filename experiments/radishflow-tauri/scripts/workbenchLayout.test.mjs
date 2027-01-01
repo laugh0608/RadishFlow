@@ -92,7 +92,7 @@ test('review does not offer resume before the imported copy is bound and ready',
   assert.equal(primaryAction(s), 'busy')
 })
 
-test('blank sessions show incomplete work, retain draft access and never offer the package command', () => {
+test('blank sessions without package authority retain draft access and hide the package command', () => {
   const frame = sample()
   const s = frame.snapshot
   s.library = { active: { authoring: true }, history: null }

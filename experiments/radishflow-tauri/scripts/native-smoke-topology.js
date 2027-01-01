@@ -97,7 +97,7 @@
   await click('.case-item[data-authoring=true]')
   await click('.case-preview[data-authoring=true] #open-case')
   await wait('saved drawing', () => clean() && idle().dataset.reviewing === 'true' && units().length === 5)
-  assert(find('#undo:disabled') && find('#redo:disabled') && find('#package:disabled'), 'unexpected capabilities')
+  assert(find('#undo:disabled') && find('#redo:disabled') && find('#package:enabled') && idle().dataset.packageBound === 'false', 'unexpected capabilities')
   const [feed, second] = byKind('feed').sort((a, b) => +a.dataset.y - +b.dataset.y).map(u => u.dataset.pfdUnit)
   const heater = byKind('heater')[0].dataset.pfdUnit
   const valve = byKind('valve')[0].dataset.pfdUnit

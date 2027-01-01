@@ -166,16 +166,17 @@ for (const stage of ['blank', 'reopen']) {
   saved = records
   const blank = rows.filter(r => r.sha256 === records.get(5).sha256 && r.phase === 'idle')
   assert.ok(blank.some(r => r.reviewingSaved && r.mode === 'paused'))
-  assert.ok(blank.every(r => !r.canSelectPackage && r.watts === null && r.kelvin === null))
+  assert.ok(blank.some(r => r.canSelectPackage))
+  assert.ok(blank.every(r => r.canSelectPackage === !r.closing && r.watts === null && r.kelvin === null))
   console.log(stage, 'blank v4 and example preserved, no package selection or solver launch')
 }
 
 // Two fresh hosts exercise a combined save and a layout-only save. The
 // v5 case inherited from the previous two launches still has its original V0.
-async function readModel({ directory, body: initial }, generation = 1) {
+async function readModel({ directory, body: initial }, generation = 1, schema = 5) {
   const index = await readFile(join(directory, 'case.json'), 'utf8')
   const { schemaVersion, caseId, documentId, working, v0 } = JSON.parse(index)
-  assert.equal(schemaVersion, 5)
+  assert.equal(schemaVersion, schema)
   assert.equal(working.generation, generation)
   assert.equal(working.baseSnapshotId, v0.snapshotId)
   assert.equal(await readFile(join(directory, 'v0.rfproj.json'), 'utf8'), initial)
@@ -190,7 +191,7 @@ async function readModel({ directory, body: initial }, generation = 1) {
   const { units, streams, components, thermo } = project.document.flowsheet
   assert.deepEqual(Object.values(units).map(u => u.kind).sort(), ['feed', 'feed', 'flash_drum', 'heater', 'valve'])
   if (generation === 1) assert.deepEqual(streams, {})
-  assert.deepEqual([components, thermo], [{}, undefined])
+  if (schema === 5) assert.deepEqual([components, thermo], [{}, undefined])
   const layoutBytes = await readFile(join(directory, 'layout-' + generation + '-' + digest + '.json'), 'utf8')
   const layout = JSON.parse(layoutBytes)
   assert.equal(layout.kind, 'radishflow.local-case-layout')
@@ -222,13 +223,22 @@ function checkDrawing({ items, viewport }, { units, layout }) {
   for (const key of ['zoom', 'x', 'y']) closeEnough(viewport[key], layout.viewport[key])
 }
 
+function checkUnconfigured(rows) {
+  const model = rows.filter(r => r.layoutDirty != null)
+  assert.ok(model.some(r => r.canSelectPackage))
+  for (const r of model) {
+    assert.equal(r.canSelectPackage, r.phase === 'idle' && !r.closing && !r.topologyReview)
+  }
+}
+
 let first
 for (const stage of ['layout', 'restore']) {
   const { rows, steps, drawings } = await run(stage)
   assert.deepEqual(steps, ['close', 'drained'])
   assert.equal(drawings.length, 1)
   assert.ok(rows.every(r => ['opening', 'idle', 'saving', 'closed'].includes(r.phase) &&
-    !r.run && !r.canResume && !r.result && !r.bound && !r.canSelectPackage && r.outcome !== 'rejected'))
+    !r.run && !r.canResume && !r.result && !r.bound && r.outcome !== 'rejected'))
+  checkUnconfigured(rows)
   const model = await readModel(saved.get(5))
   const writes = rows.filter(r => r.phase === 'saving')
   assert.equal(writes.length, 1)
@@ -312,7 +322,8 @@ for (const stage of ['connect', 'complete', 'topology']) {
   assert.deepEqual(steps, ['close', 'drained'])
   assert.equal(drawings.length, 1)
   assert.ok(rows.every(r => ['opening', 'idle', 'saving', 'closed'].includes(r.phase) &&
-    !r.run && !r.canResume && !r.result && !r.bound && !r.canSelectPackage && r.outcome !== 'rejected'))
+    !r.run && !r.canResume && !r.result && !r.bound && r.outcome !== 'rejected'))
+  checkUnconfigured(rows)
   assert.ok(rows.every(r => r.kelvin === null), 'unconfigured feed exposed constructor values')
   assert.ok(rows.some(r => r.phase === 'idle' && r.sha256 === previous.digest && !r.dirty &&
     r.reviewingSaved && !r.layoutDirty && r.mode === 'paused'))
@@ -337,4 +348,79 @@ for (const stage of ['connect', 'complete', 'topology']) {
   else assert.deepEqual(ids, partialIds, 'completing the disconnected stream changed its identity')
   previous = model
   console.log(stage, 'verified', Object.keys(model.streams).length, 'streams and all bindings, no run or layout drift')
+}
+
+// Read the old v5 archive and the declared v6 dependency without relying on
+// the workbench's file loader. Validate the actual stream and both endpoints.
+const builtIn = JSON.parse(await readFile(
+  new URL('../../../examples/automation/pr76-v17-synthetic/full-manifest.json', import.meta.url), 'utf8'))
+const v5 = previous
+const [original, replacement] = Object.keys(v5.units).filter(id => v5.units[id].kind === 'feed')
+  .sort((a, b) => v5.layout.positions[a].y - v5.layout.positions[b].y)
+const inlet = v5.units[original].ports[0].stream_id
+
+async function verifyBasis(model, stage) {
+  const archives = (await readdir(blank.directory, { withFileTypes: true }))
+    .filter(item => item.isDirectory() && /^v5-[0-9a-f]{64}$/.test(item.name))
+  assert.equal(archives.length, 1)
+  const archive = { ...blank, directory: join(blank.directory, archives[0].name) }
+  assert.deepEqual(await readModel(archive, 3), v5, 'upgrade lost the v5 manifest, project or layout')
+  assert.equal(await readFile(join(example.directory, 'case.json'), 'utf8'), example.index)
+  assert.equal(await readFile(join(example.directory, 'v0.rfproj.json'), 'utf8'), example.body)
+
+  const record = JSON.parse(model.index)
+  const before = JSON.parse(v5.index)
+  assert.deepEqual(record.v0, before.v0)
+  assert.equal(record.caseId, before.caseId)
+  assert.equal(record.documentId, before.documentId)
+  assert.deepEqual(record.requirements.package, {
+    packageId: builtIn.packageId, packageVersion: builtIn.version,
+    payloadFingerprint: builtIn.hash, componentIds: ['comp-a', 'comp-b'],
+  })
+  assert.deepEqual(record.working.reviewStreams, stage === 'source' ? [inlet] : [])
+  const { components, thermo, units, streams } = JSON.parse(model.body).document.flowsheet
+  assert.equal(thermo.property_package_id, builtIn.packageId)
+  assert.deepEqual(Object.keys(components).sort(), ['comp-a', 'comp-b'])
+  assert.deepEqual(model.layout.positions, v5.layout.positions)
+  assert.deepEqual(model.layout.viewport, v5.layout.viewport)
+  const expected = structuredClone(v5.units)
+  if (stage !== 'basis') {
+    expected[original].ports[0].stream_id = null
+    expected[replacement].ports[0].stream_id = inlet
+  }
+  for (const [id, unit] of Object.entries(units)) assert.deepEqual(unit.ports, expected[id].ports)
+  const inputs = structuredClone(v5.streams)
+  Object.assign(inputs[inlet], {
+    temperature_k: 330, pressure_pa: 4800000, total_molar_flow_mol_s: 11,
+    overall_mole_fractions: { 'comp-a': 1, 'comp-b': 0 },
+  })
+  assert.deepEqual(streams, inputs)
+}
+
+for (const [stage, generation] of [['basis', 4], ['source', 5], ['review', 6]]) {
+  const { rows, steps } = await run(stage)
+  assert.deepEqual(steps, ['close', 'drained'])
+  assert.ok(rows.every(r => ['opening', 'idle', 'picking', 'checking', 'confirming', 'saving', 'closed'].includes(r.phase) &&
+    !r.run && !r.canResume && !r.result && !r.layoutDirty && r.outcome !== 'rejected'))
+  const opened = rows.find(r => r.phase === 'idle' && r.sha256 === previous.digest)
+  assert.ok(opened && !opened.bound && !opened.dirty && opened.reviewingSaved && opened.canSelectPackage)
+  assert.equal(opened.reviews, stage === 'review' ? 1 : 0)
+  const confirmed = rows.filter(r => r.phase === 'confirming')
+  assert.equal(confirmed.length, 1)
+  assert.equal(confirmed[0].kelvin, stage === 'basis' ? null : 330)
+  const bound = rows.find(r => r.phase === 'idle' && r.bound)
+  assert.ok(bound && bound.dirty === (stage === 'basis'))
+  assert.equal(bound.kelvin, stage === 'basis' ? null : 330, 'constructor defaults leaked as feed inputs')
+  assert.equal(rows.filter((r, i) => r.upgrade && !rows[i - 1]?.upgrade).length, stage === 'basis' ? 2 : 0)
+  const writes = rows.filter(r => r.phase === 'saving')
+  assert.equal(writes.length, 1, 'each stage must publish once, even after cancelled upgrade')
+  assert.ok(writes[0].bound && writes[0].dirty && writes[0].kelvin === 330)
+  const model = await readModel(blank, generation, 6)
+  await verifyBasis(model, stage)
+  if (stage === 'review') assert.equal(model.body, previous.body, 'same-value review rewrote the project')
+  else assert.notEqual(model.digest, previous.digest)
+  assert.ok(rows.some(r => r.phase === 'idle' && !r.dirty && r.sha256 === model.digest &&
+    r.bound && r.reviews === (stage === 'source' ? 1 : 0)))
+  previous = model
+  console.log(stage, 'v6 generation', generation, 'verified composition, owner, v5 backup and layout, no run')
 }

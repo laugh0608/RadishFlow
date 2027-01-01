@@ -1,6 +1,7 @@
 // Wire format of Studio's pr76_workbench. IDs are opaque strings even when numeric.
 import { connectionsByStream, feedOutletOwner } from './materialPorts.ts'
 import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
+import { validBasis, type BasisAction, type BasisView } from './basisProtocol.ts'
 import { validTopology, type TopologyAction, type TopologyView } from './topologyProtocol.ts'
 export type {
   TopologyAction, TopologyView, TopologyPreview, TopologyEdit, TopologyPort, TopologyEnd,
@@ -34,6 +35,7 @@ export type CanvasAction =
 
 export type Action =
   | CanvasAction
+  | BasisAction
   | TopologyAction
   | { command: 'attach_workbench' }
   | { command: 'get_snapshot' }
@@ -194,6 +196,7 @@ export type Phase =
 export type RunMode = 'review' | 'auto' | 'paused'
 
 export type Controls = {
+  basis?: BasisView | null
   layout: CanvasLayout | null
   topology: TopologyView | null
   mode: RunMode
@@ -572,10 +575,9 @@ function assertSections(snapshot: Snapshot) {
       library?.entries?.some(entry => typeof entry?.authoring !== 'boolean')) {
     throw new Error('案例类型不明确，请重新获取快照。')
   }
-  if (library?.active?.authoring && (library.history != null || library.delivery != null || library.fork != null ||
-      snapshot.result != null || snapshot.package.bound != null || snapshot.package.candidate != null ||
-      snapshot.package.candidateId != null || snapshot.controls.runId != null || snapshot.controls.canPause ||
-      snapshot.controls.canSelectPackage !== false || snapshot.controls.canResume !== false)) {
+  if (!validBasis(snapshot) || (library?.active?.authoring && (library.history != null ||
+      library.delivery != null || library.fork != null || snapshot.result != null || snapshot.controls.runId != null ||
+      snapshot.controls.canPause || snapshot.controls.canResume !== false))) {
     throw new Error('建模案例能力不匹配，请重新获取快照。')
   }
   if (!validLayout(snapshot)) throw new Error('画布布局与当前工程不匹配，请重新获取快照。')

@@ -5,6 +5,7 @@ import { Icon } from './Icon'
 import { PackagePanel, type PackageDraft } from './PackagePanel'
 
 type Props = FinderProps & PackageDraft & {
+  showFeed: (unitId: string) => void
   tray: Tray
   pending?: boolean
   close: () => void
@@ -19,7 +20,8 @@ export function TrayPanel(props: Props) {
     { package: '物性方法', tree: '工程浏览器', assist: '建模助手', help: '使用帮助' }[tray]}>
     <button className="bare dismiss" onClick={close} aria-label="关闭面板"><Icon name="x" /></button>
     <div className="tray-body">
-      {tray === 'package' && <PackagePanel snapshot={snapshot} pending={pending} selection={props.selection} setSelection={props.setSelection} />}
+      {tray === 'package' && <PackagePanel snapshot={snapshot} pending={pending} selection={props.selection} setSelection={props.setSelection}
+        locate={props.locate} showFeed={props.showFeed} />}
       {tray === 'tree' && <ObjectFinder {...props} />}
       {tray === 'assist' && <>
         <h2><Icon name="spark" />建模助手 <span className="badge ready">本地提示</span></h2>
@@ -28,7 +30,7 @@ export function TrayPanel(props: Props) {
           <p>{status}</p>
           {snapshot.issue && <p>{snapshot.issue.message}</p>}
           {c.pendingDrafts > 0 && <p>有 {c.pendingDrafts} 项草稿。保存副本只写入已应用的规格。</p>}
-          {!authoring && <button onClick={showPackage}>核对物性包</button>}
+          {(!authoring || c.basis) && <button onClick={showPackage}>核对物性包</button>}
           {snapshot.result && <button onClick={showTable}>查看已应用规格的结果</button>}
         </section>
       </>}
@@ -40,7 +42,9 @@ export function TrayPanel(props: Props) {
             <p>点击「添加设备」，也可以右击或双击画布空白处。选择类型后单击或按回车放置，Esc 取消。</p>
             <p>单击选中设备，双击或按回车打开属性卡。拖动或用方向键调整位置。⌘ S 保存工程、位置和手动视口。移动不进入工程撤销历史，也不触发计算。</p>
             <p>点击出口或按 L 连接物流，选择目标入口或外送。单击流股可编辑连接。先预览影响，再确认修改。</p>
-            <p>断开和删除设备都保留流股。要移除流股，请单独删除。重开后可续建，物性包选择与计算将在后续开放。</p>
+            <p>断开和删除设备都保留流股。要移除流股，请单独删除。</p>
+            <p>点击 PR76 预览内置合成包，选择组分。双击已连接的进料设备，填写温压、流量与组成。可从表格粘贴，换源后请复核。</p>
+            <p>首次保存物性包时需确认升级案例清单。重开请重新确认包，建模案例暂不计算。</p>
           </> : <>
             <h3>四组分闪蒸</h3>
             <p>在左下角 PR76 选择内置合成包，核对进料引用的四个组分后确认。单击选择，双击或按回车开卡。点 E-101 负荷标记可直接编辑。</p>

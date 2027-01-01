@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
+import { ModelBasis } from './ModelBasis'
+import type { ObjectRef } from './diagramObjects'
 import { send } from './connection'
 import { reviewComponents, type Selection } from './componentSelection'
 import type { Snapshot } from './protocol'
@@ -7,8 +9,8 @@ import './packagePanel.css'
 
 export type PackageDraft = { selection?: Selection, setSelection: (next?: Selection) => void }
 
-export function PackagePanel({ snapshot, pending, selection, setSelection }: PackageDraft & {
-  snapshot: Snapshot, pending?: boolean
+export function PackagePanel({ snapshot, pending, selection, setSelection, locate, showFeed }: PackageDraft & {
+  snapshot: Snapshot, pending?: boolean, locate: (object: ObjectRef) => void, showFeed: (unitId: string) => void
 }) {
   const { graph, controls: c, package: { bound, candidate, candidateId } } = snapshot
   const info = candidate ?? bound
@@ -27,13 +29,11 @@ export function PackagePanel({ snapshot, pending, selection, setSelection }: Pac
     }
   }, [candidateId])
   if (!graph) return null
-  const { rows, ids, warning, matching, feed } = reviewComponents(graph, info, candidateId, selection)
   const ready = !pending && c.canSelectPackage
   const reviewing = candidate && candidateId
-  const feedName = feed?.tag ?? '进料'
   return <div className="package-panel" ref={panel}>
     <h2>物性与组分 <span className={candidate || !bound ? 'badge' : 'badge ready'}>
-      {candidate ? '待确认' : bound ? '已绑定' : '待选择'}
+      {candidate ? '待确认' : bound ? '已绑定' : c.basis && graph.propertyPackageId ? '待重验' : '待选择'}
     </span></h2>
     <section>
       <h3>PR76 · 四组分合成包 <span>内置</span></h3>
@@ -45,19 +45,40 @@ export function PackagePanel({ snapshot, pending, selection, setSelection }: Pac
           <code>{info.fingerprint}</code>
         </details>
       </> : <p>Peng–Robinson 1976。随应用提供，仅供流程演示。先核对组分，确认后才会绑定。</p>}
-      {c.reviewingSaved && <p className="review-note">
+      {c.basis ? <p className="review-note">
+        {!bound && graph.propertyPackageId ? '工程已声明内置物性包，请重新确认。' : info ? '仅供流程演示。' : ''}建模案例暂不计算。
+      </p> : c.reviewingSaved && <p className="review-note">
         查阅副本 · {bound && !candidate ? '已确认' : '请重新确认'}，需手动恢复计算。
       </p>}
       {!reviewing && <button id="select" className={bound ? '' : 'primary'} disabled={!ready}
         onClick={() => send({ command: 'select_package' })}>
-        {c.phase === 'checking' ? '检查内置包…' : bound ? '重新选择物性包' : '选择内置物性包'}
+        {c.phase === 'checking' ? '检查内置包…' : c.basis && bound ? '调整工程组分' :
+          c.basis && graph.propertyPackageId ? '重新确认内置物性包' : bound ? '重新选择物性包' : '选择内置物性包'}
       </button>}
       {c.pendingDrafts > 0 && <p className="package-warning">请先应用或放弃规格草稿。</p>}
     </section>
+    {c.basis ? <ModelBasis graph={graph} basis={c.basis} selection={selection} ready={ready}
+      setSelection={setSelection} candidateId={candidateId} locate={locate} showFeed={showFeed} /> :
+      <SampleComponents snapshot={snapshot} pending={pending} selection={selection} setSelection={setSelection} />}
+  </div>
+}
+
+function SampleComponents({ snapshot, pending, selection, setSelection }: PackageDraft & {
+  snapshot: Snapshot, pending?: boolean
+}) {
+  const { graph, controls: c, package: { bound, candidate, candidateId } } = snapshot
+  const panel = useRef<HTMLDivElement>(null)
+  if (!graph) return null
+  const info = candidate ?? bound
+  const { rows, ids, warning, matching, feed } = reviewComponents(graph, info, candidateId, selection)
+  const reviewing = candidate && candidateId
+  const feedName = feed?.tag ?? '进料'
+  const ready = !pending && c.canSelectPackage
+  return <>
     <section>
       <h3>工程组分 <span>{reviewing ? '已选 ' + ids.length + ' / ' + rows.length :
         feedName + ' · 进料组成'}</span></h3>
-      <div className="component-list" role="group" aria-label="工程组分">
+      <div ref={panel} className="component-list" role="group" aria-label="工程组分">
         {rows.map(row => <label key={row.id} data-component={row.id}>
           {reviewing && <input type="checkbox" checked={row.selected && row.available}
             disabled={!ready || !row.available} onChange={e => setSelection({
@@ -97,5 +118,5 @@ export function PackagePanel({ snapshot, pending, selection, setSelection }: Pac
         </button>
       </div>}
     </section>}
-  </div>
+  </>
 }

@@ -27,7 +27,13 @@ pub(super) fn write_new(path: &Path, bytes: &[u8]) -> Result<(), Diagnostic> {
         let (start, rest) = bytes.split_at(bytes.len() / 2);
         file.write_all(start).map_err(|_| failure())?;
         let name = path.file_name().unwrap().to_str().unwrap();
+        let backup = path
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.starts_with(".backup-"));
         fault(match name {
+            _ if backup => "backup_partial",
             V0 => "v0_partial",
             INDEX => "index_partial",
             n if n.starts_with(".body-") => "body_partial",
