@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-31
+更新时间：2027-01-01
 
 ## 文档目的
 
@@ -198,6 +198,13 @@ Zheng 等的 [Agent-Native Simulator Interfaces and Stateful Multi-Agent Coordin
   - 只吸收架构和行为经验
   - 不直接复制实现代码
   - 不把其大而全的范围提前压入当前 MVP
+
+#### DWSIM AI Assistant
+
+将 DWSIM AI Assistant 列为工程顾问与 RadishFlowCopilot 的重点产品参考。2027-01-01 对照 AI4ChemE 的[《DWSIM AI Assistant：DWSIM 的智能化尝试》](https://mp.weixin.qq.com/s/HUW22YoVZxr23AEt9psVHQ)和文末两篇官方手册核对功能说明。文中精馏调参仅作示例，未实测助手或验证跨工艺自动建模的可靠性。
+
+- [AI-Powered Flowsheet Analysis](https://dwsim.org/help/main/16-ai-powered-flowsheet-analysis.html) 介绍从工具栏发起全流程分析或排错，以及右键单元调用 Get Insights 或 Troubleshoot。流股可单独请求分析。借鉴[从设备或流股提问](../topics/engineering-advisor.md#从设备或流股提问)的交互，调查范围与允许共享的字段分别确认。
+- [AI Assistant](https://dwsim.org/help/main/17-ai-assistant.html) 说明助手可读写当前流程并调用求解器。设计模式需要 Premium Supporter 授权，提供搭图、连接、迭代求解和费用估算工具。手册另列本机模型、云端服务与仅限本机模式。参考其[工具分工](../topics/engineering/radishflow-copilot.md#从自然语言建模到方案比较)与[模型部署选择](../topics/engineering/radishflow-copilot.md#模型部署与共享范围)，我方保留副本试算、人工采纳及独立的工程适用性复核。
 
 ### `ChemE-as-Code`
 
