@@ -118,17 +118,22 @@ fn candidate(
         .ok_or_else(|| RfError::invalid_input("execution identity is missing"))?;
     Ok((solved, o, guard))
 }
-fn request(app: &AppState, preview: &EquationAdoptionPreview) -> FlowActionRequest {
+/// Both formal EO results and isolated trials use the same one-field write.
+/// Their candidate sources and authorization checks remain independent.
+pub(crate) fn split_write(
+    input: &FlowEditContext,
+    candidate: &SolvedSplitFraction,
+) -> FlowActionRequest {
     FlowActionRequest {
-        expected: preview.input.clone(),
+        expected: input.clone(),
         action: FlowAction::Write {
             variable: VariableId {
-                document: app.workspace.document.metadata.document_id.clone(),
-                object: ObjectId::Unit(preview.candidate.binding.unit.clone()),
+                document: input.document_id().clone(),
+                object: ObjectId::Unit(candidate.binding.unit.clone()),
                 section: VariableSection::Inputs,
                 field: VariableField::OutletASplitFraction,
             },
-            value: VariableValue::Number(preview.candidate.value),
+            value: VariableValue::Number(candidate.value),
         },
     }
 }
@@ -145,8 +150,12 @@ pub fn preview_equation_adoption(
         result,
         candidate: solved.clone(),
     };
-    preflight_flow_action(app, access, &request(app, &preview))
-        .map_err(|e| RfError::invalid_input(e.to_string()))?;
+    preflight_flow_action(
+        app,
+        access,
+        &split_write(&preview.input, &preview.candidate),
+    )
+    .map_err(|e| RfError::invalid_input(e.to_string()))?;
     Ok(preview)
 }
 pub fn adopt_equation_candidate(
@@ -169,8 +178,13 @@ pub fn adopt_equation_candidate(
     if solved != &preview.candidate || guard != preview.result {
         return Err(RfError::invalid_input("adoption execution changed"));
     }
-    let receipt = execute_flow_action(app, access, &request(app, preview), changed_at)
-        .map_err(|e| RfError::invalid_input(e.to_string()))?;
+    let receipt = execute_flow_action(
+        app,
+        access,
+        &split_write(&preview.input, solved),
+        changed_at,
+    )
+    .map_err(|e| RfError::invalid_input(e.to_string()))?;
     if receipt.invalidates_flow_results() {
         app.workspace.solve_session.mark_candidate_adopted();
         app.refresh_run_panel_state();

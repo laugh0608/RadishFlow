@@ -241,5 +241,6 @@ fn explicit_scales_survive_the_trial_and_an_inner_linear_failure_is_diagnostic_o
     assert!(e.evidence.verified_target.is_none());
 }
 
+mod adoption;
 mod lifecycle;
 mod qualification;

@@ -2,6 +2,13 @@ use super::*;
 use rf_property_package::{InMemoryPropertyPackageProvider, PropertyPackageProvider};
 use std::time::UNIX_EPOCH;
 
+pub(super) fn replacement_package() -> InMemoryPropertyPackageProvider {
+    let original = provider(ID).load_package(ID, UNIX_EPOCH).unwrap();
+    let mut system = original.system().clone();
+    system.components[0].antoine.as_mut().unwrap().a += 0.001;
+    InMemoryPropertyPackageProvider::try_new(vec![(original.manifest().clone(), system)]).unwrap()
+}
+
 #[test]
 fn both_loads_reject_missing_or_changed_bytes_with_the_same_id_and_version() {
     let app = case(false);
@@ -10,11 +17,7 @@ fn both_loads_reject_missing_or_changed_bytes_with_the_same_id_and_version() {
     let t = configured(&app);
     let mut s = TrialSession::default();
     let original = provider(ID).load_package(ID, UNIX_EPOCH).unwrap();
-    let mut system = original.system().clone();
-    system.components[0].antoine.as_mut().unwrap().a += 0.001;
-    let replacement =
-        InMemoryPropertyPackageProvider::try_new(vec![(original.manifest().clone(), system)])
-            .unwrap();
+    let replacement = replacement_package();
     let changed = replacement.load_package(ID, UNIX_EPOCH).unwrap();
     assert_eq!(original.manifest().version, changed.manifest().version);
     assert_ne!(

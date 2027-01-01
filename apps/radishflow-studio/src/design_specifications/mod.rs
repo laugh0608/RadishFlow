@@ -1,5 +1,5 @@
-//! Session-local QS3 task, read-only preflight and isolated trials. No trial can
-//! publish a workspace result, change the applied plan or adopt an input.
+//! Session-local QS3 task and isolated trials. Only explicit adoption can write
+//! a single input. No trial publishes a workspace result or changes the plan.
 mod basis;
 mod model;
 mod task;
@@ -204,8 +204,8 @@ impl CheckedDesign {
 /// Live facts supplied by the owning client on every check, including cancelling
 /// workers and completions that are still waiting to be handled.
 #[derive(Clone, Copy)]
-pub struct Host<'a> {
-    pub app: &'a AppState,
+pub struct Host<'a, App = &'a AppState> {
+    pub app: App,
     pub access: FlowEditAccess,
     /// Other activity sharing the host's numerical slot. The trial session
     /// tracks its own pending worker, including uncollected completions.

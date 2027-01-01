@@ -24,6 +24,8 @@ pub enum TrialPhase {
     Load,
     Solve,
     VerifyPackage,
+    Preview,
+    Confirm,
 }
 
 /// Identifies both the attempt and its exact worker. A late load failure must

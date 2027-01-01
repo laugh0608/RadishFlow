@@ -1,6 +1,7 @@
-//! DS1-B. One owner per calculation slot. Start explicitly, execute each job
+//! DS1-B/C. One owner per calculation slot. Start explicitly, execute each job
 //! once and return its completion only after that worker has ended. Reconcile
 //! live edits with sync(), including while a completion is queued.
+mod adoption;
 mod evidence;
 mod job;
 
@@ -14,13 +15,19 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+pub use adoption::{
+    AdoptionCompletion, AdoptionDiff, AdoptionError, AdoptionOutcome, AdoptionPreview,
+    AdoptionReceipt, AdoptionWorker,
+};
 pub use evidence::{EvidenceError, TrialCandidate};
 pub use job::{TrialCompletion, TrialJob, TrialPhase, TrialStep, TrialWorker};
 
 impl TrialStep {
     fn authorization(&self) -> AuthorizationStage {
         match self.phase {
-            TrialPhase::Load => AuthorizationStage::BeforeStart,
+            TrialPhase::Load | TrialPhase::Preview | TrialPhase::Confirm => {
+                AuthorizationStage::BeforeStart
+            }
             TrialPhase::Solve | TrialPhase::VerifyPackage => AuthorizationStage::Started,
         }
     }
@@ -44,6 +51,7 @@ pub struct TrialReport {
     step: TrialStep,
     checked: CheckedDesign,
     outcome: Result<TrialCandidate, TrialFailure>,
+    open_preview: Option<FlowRunId>,
 }
 
 impl TrialReport {
@@ -91,6 +99,7 @@ pub enum Collection {
 pub struct TrialSession {
     acceptance: FlowRunAcceptance,
     active: Option<Active>,
+    adoption: Option<adoption::Pending>,
     report: Option<TrialReport>,
 }
 
@@ -99,6 +108,7 @@ impl Default for TrialSession {
         Self {
             acceptance: FlowRunAcceptance::new_session(),
             active: None,
+            adoption: None,
             report: None,
         }
     }
@@ -112,11 +122,14 @@ impl Drop for TrialSession {
 
 impl TrialSession {
     pub fn pending(&self) -> Option<&TrialStep> {
-        self.active.as_ref().map(|a| &a.step)
+        self.active
+            .as_ref()
+            .map(|a| &a.step)
+            .or_else(|| self.adoption.as_ref().map(|a| &a.step))
     }
 
     pub fn cancelling(&self) -> bool {
-        self.active.is_some() && self.acceptance.pending().is_none()
+        self.pending().is_some() && self.acceptance.pending().is_none()
     }
 
     pub fn start(
@@ -125,7 +138,7 @@ impl TrialSession {
         host: Host<'_>,
         checked: CheckedDesign,
     ) -> Result<TrialJob, Issue> {
-        if self.active.is_some() {
+        if self.pending().is_some() {
             return Err(Issue::new(Field::Workspace, Reason::Busy));
         }
         self.report = None;
@@ -155,6 +168,9 @@ impl TrialSession {
         if let Some(active) = &self.active {
             active.stop.store(true, Ordering::Release);
         }
+        if let Some(check) = &self.adoption {
+            check.stop.store(true, Ordering::Release);
+        }
         true
     }
 
@@ -162,9 +178,8 @@ impl TrialSession {
     /// the worker and collects its completion, even after cancellation.
     pub fn invalidate(&mut self) {
         self.report = None;
-        if let Some(active) = &self.active {
-            self.acceptance.revoke_run(active.step.run_id());
-            active.stop.store(true, Ordering::Release);
+        if let Some(id) = self.acceptance.pending().cloned() {
+            self.cancel(&id);
         }
     }
 
@@ -199,7 +214,7 @@ impl TrialSession {
         host: Host<'_>,
         completion: TrialCompletion,
     ) -> Result<Collection, Issue> {
-        if self.pending() != Some(&completion.step) {
+        if self.active.as_ref().map(|active| &active.step) != Some(&completion.step) {
             return Ok(Collection::Discarded);
         }
         let mut active = self.active.take().expect("matching pending step");
@@ -272,6 +287,7 @@ impl TrialSession {
             step: active.step,
             checked: active.checked,
             outcome,
+            open_preview: None,
         });
         Ok(Collection::Settled)
     }
