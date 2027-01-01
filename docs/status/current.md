@@ -48,11 +48,11 @@ maintenance: living
 - 12 月 23 日，egui [编辑区前三阶段](../topics/studio-main-workflow.md#可编辑工程实施与验收)已验离屏操作和保存重开。
 - 12 月 24 日，egui 已验[自动计算与诊断](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)。[空白建图](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)三件与 [macOS 实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)四件复算一致。限合成工程。
 - 12 月 26–27 日，egui 已验[建图续建和取消](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)。[2C 双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件复算一致，取消用受控测试核对。
-- 工作台 03 已验 macOS 交互、选包、案例库、分支、复刻与恢复。[单版交接](../devlogs/2026-12/workbench-03-import.md)已验双目录与复算。[只读长表](../devlogs/2026-12/workbench-03-grid.md)已验原格返回。M01–M05 已验建案、布局、接线、组分与多进料粘贴。
+- 工作台 03 已验 macOS 交互、选包、案例库、分支、复刻与恢复。[单版交接](../devlogs/2026-12/workbench-03-import.md)已验双目录与复算。[长表](../devlogs/2026-12/workbench-03-grid.md)已验原格返回。M01–M06 已验建案、布局、接线、选包、进料粘贴与规格。
 
 ### 下一步
 
-- [ ] **工作台 03。** [M06](../architecture/studio-workbench-03-modeling.md) 单元规格评审。整案、迁移、回流另审。保留采样，暂停详比。
+- [ ] **工作台 03。** [M07](../architecture/studio-workbench-03-modeling.md) 自动计算预检与恢复评审。整案、迁移、回流另审。保留采样，暂停详比。
 - [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
 - [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
@@ -106,7 +106,7 @@ maintenance: living
 - 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
 - 沙盒、还原、项目引用或原生装载影响验证时，先告知并申请最小宿主复验。
 
-- [1 月 1 日 M05](../devlogs/2026-12/workbench-03-m05.md)根仓通过 3,372 项，计时忽略 1 项。Tauri 独立构建。
+- [1 月 1 日 M06](../devlogs/2026-12/workbench-03-m06.md)根仓通过 3,384 项，忽略计时 1 项。Tauri 独立构建。
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。
 - 共享运行、选包、四组分样例和回流的无窗口对照及门禁见[12 月 23 日复核](../devlogs/2026-12/2026-W52.md#2026-12-23-日终复核)，早期 PR76 与纯 CLI 验证见 [W51](../devlogs/2026-12/2026-W51.md)。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。

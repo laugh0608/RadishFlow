@@ -1,15 +1,17 @@
 // Wire format of Studio's pr76_workbench. IDs are opaque strings even when numeric.
 import { connectionsByStream, feedOutletOwner } from './materialPorts.ts'
 import { validPaste, type PasteEdit, type PastePreview } from './feedPaste.ts'
+import { validEquipment, type EquipmentDraftView, type EquipmentEdit } from './equipmentProtocol.ts'
 import { validBasis, type BasisAction, type BasisView } from './basisProtocol.ts'
 import { validTopology, type TopologyAction, type TopologyView } from './topologyProtocol.ts'
 export type {
   TopologyAction, TopologyView, TopologyPreview, TopologyEdit, TopologyPort, TopologyEnd,
 } from './topologyProtocol.ts'
 export type { PastePreview } from './feedPaste.ts'
+export type { EquipmentDraftView, EquipmentEdit, EquipmentMode, EquipmentTarget } from './equipmentProtocol.ts'
 export const PROTOCOL_VERSION = 1
 
-export type FieldKey = 'heaterDuty' | 'feedTemperature'
+export type FieldKey = 'heaterDuty' | 'feedTemperature' | 'equipment'
 export type ApplyIntent = 'apply' | 'dutyEnter'
 export type PowerUnit = 'W' | 'kW'
 export type FeedTarget = { kind: 'temperature' | 'pressure' | 'flow' } | { kind: 'fraction', componentId: string }
@@ -60,7 +62,8 @@ export type Action =
   | { command: 'confirm_package', payload: { candidateId: string } }
   | { command: 'confirm_components', payload: { candidateId: string, componentIds: string[] } }
   | { command: 'discard_package', payload: { candidateId: string } }
-  | { command: 'update_draft', payload: { draftId: string, field: FieldKey, text: string } }
+  | { command: 'update_draft', payload: { draftId: string, field: Exclude<FieldKey, 'equipment'>, text: string } }
+  | { command: 'edit_equipment', payload: { draftId: string, unitId: string, edit: EquipmentEdit } }
   | { command: 'edit_feed', payload: { draftId: string, unitId: string, target: FeedTarget, edit: FeedEdit } }
   | { command: 'paste_feed', payload: { draftId: string, unitId: string, streamId: string, edit: PasteEdit } }
   | { command: 'switch_unit', payload: { draftId: string, unit: PowerUnit } }
@@ -163,6 +166,7 @@ export type FeedDraftView = {
 export type DraftView = {
   unitId: string
   feed?: FeedDraftView
+  equipment?: EquipmentDraftView
   field: FieldKey
   draftId: string
   submissionId: string | null
@@ -510,8 +514,14 @@ function validDrafts(snapshot: Snapshot) {
       if (!text(id) || tokens.has(id)) return false
       tokens.add(id)
     }
-    const kind = d.field === 'feedTemperature' ? 'feed' : d.field === 'heaterDuty' ? 'heater' : undefined
-    if (!kind || units.get(d.unitId)?.kind !== kind || !validFeed(d, graph)) return false
+    const unit = units.get(d.unitId)
+    const authoring = snapshot.library?.active?.authoring
+    if (d.field === 'equipment') {
+      if (!authoring || !unit || !validEquipment(d, unit)) return false
+      continue
+    }
+    const kind = d.field === 'feedTemperature' ? 'feed' : d.field === 'heaterDuty' && !authoring ? 'heater' : undefined
+    if (!kind || d.equipment !== undefined || unit?.kind !== kind || !validFeed(d, graph)) return false
     if (d.feed && (d.feed.unitId !== d.unitId || feedOutletOwner(ports?.get(d.feed.streamId) ?? [])?.id !== d.unitId)) {
       return false
     }
@@ -561,8 +571,8 @@ function assertSections(snapshot: Snapshot) {
     throw new Error('工作台缺少视图区段，请重新获取快照。')
   }
   const { library } = snapshot
-  if (!validDrafts(snapshot) ||
-      (library?.history && !validHistory(library.history)) || (library?.fork && !validHistory(library.fork.history))) {
+  if (!validDrafts(snapshot)) throw new Error('设备或进料规格不完整，请重新获取快照。')
+  if ((library?.history && !validHistory(library.history)) || (library?.fork && !validHistory(library.fork.history))) {
     throw new Error('进料或版本数据不完整，请重新获取快照。')
   }
   if (library && library.recovery !== null && typeof library.recovery !== 'string') {

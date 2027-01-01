@@ -73,7 +73,7 @@ impl Session {
         match std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref() {
             Ok(
                 "blank" | "reopen" | "layout" | "restore" | "connect" | "complete" | "topology"
-                | "basis" | "source" | "review",
+                | "basis" | "source" | "review" | "equipment" | "equipment_reopen",
             ) => {
                 return Ok(Self::library(crate::smoke::authoring_root()?)?);
             }

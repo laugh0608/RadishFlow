@@ -64,12 +64,7 @@ impl Workbench {
         let editable = self.can_edit();
         let idle = editable && self.worker.is_none();
         let mut drafts = match p {
-            Some(p) => self.editing.refresh(
-                &p.app,
-                &mut self.session,
-                p.binding.as_ref(),
-                p.managed.is_some(),
-            ),
+            Some(p) => self.editing.refresh(p, &mut self.session),
             None => vec![],
         };
         if p.is_some_and(|p| p.authoring() && p.binding.is_none()) {

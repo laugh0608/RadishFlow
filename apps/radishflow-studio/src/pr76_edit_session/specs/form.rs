@@ -1,4 +1,4 @@
-//! Transient input values for a Feed (including its outlet) or Heater.
+//! Transient input values for an acyclic PR76 unit and its active specifications.
 //! The active mode alone determines what is applied in the joint transaction.
 use super::Field;
 use rf_types::{
@@ -18,6 +18,13 @@ pub enum Mode {
     Unspecified,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlashMode {
+    Unspecified,
+    Adiabatic,
+    Temperature,
+}
+
 pub enum Change<'a> {
     Mode(Mode, Mode),
     Duty(&'a Field),
@@ -35,6 +42,11 @@ pub enum Fields {
         mode: Mode,
         original: Mode,
         duty: Field,
+    },
+    Valve,
+    Flash {
+        mode: FlashMode,
+        original: FlashMode,
     },
 }
 
@@ -111,7 +123,29 @@ impl Form {
                     },
                 })
             }
-            _ => Err(RfError::invalid_input("Expected Feed or Heater")),
+            "valve" | "flash_drum" => {
+                let fields = if node.kind == "valve" {
+                    Fields::Valve
+                } else {
+                    let mode = match (p.outlet_temperature_k, p.outlet_pressure_pa) {
+                        (Some(_), _) => FlashMode::Temperature,
+                        (None, Some(_)) => FlashMode::Adiabatic,
+                        (None, None) => FlashMode::Unspecified,
+                    };
+                    Fields::Flash {
+                        mode,
+                        original: mode,
+                    }
+                };
+                Ok(Self {
+                    temperature: field(AbsoluteTemperature, p.outlet_temperature_k)?,
+                    pressure: field(AbsolutePressure, p.outlet_pressure_pa)?,
+                    fields,
+                })
+            }
+            _ => Err(RfError::invalid_input(
+                "Unsupported PR76 specification editor",
+            )),
         }
     }
 
@@ -165,6 +199,7 @@ impl Form {
                 }
             }
             Fields::Heater { duty, .. } => refresh(duty)?,
+            Fields::Valve | Fields::Flash { .. } => {}
         }
         Ok(changed)
     }
@@ -192,7 +227,7 @@ impl Form {
                     _ => None,
                 },
             ),
-            Fields::Feed { .. } => return [None, None, None].into_iter().flatten(),
+            _ => return [None, None, None].into_iter().flatten(),
         };
         [
             mode_change,
@@ -214,6 +249,15 @@ impl Form {
                     || fractions.values().any(Field::dirty)
             }
             Fields::Heater { .. } => self.heater_changes().next().is_some(),
+            Fields::Valve => self.pressure.dirty(),
+            Fields::Flash { mode, original } => {
+                mode != original
+                    || match mode {
+                        FlashMode::Unspecified => false,
+                        FlashMode::Adiabatic => self.pressure.dirty(),
+                        FlashMode::Temperature => self.pressure.dirty() || self.temperature.dirty(),
+                    }
+            }
         }
     }
 
@@ -221,6 +265,7 @@ impl Form {
         use QuantityKind::*;
         let matching = match &self.fields {
             Fields::Heater { duty, .. } => duty.quantity() == Power,
+            Fields::Valve | Fields::Flash { .. } => true,
             Fields::Feed { flow, fractions } => {
                 flow.quantity() == MolarFlow
                     && fractions
@@ -261,6 +306,24 @@ impl Form {
                     outlet_temperature_k,
                     heat_duty_w,
                     outlet_pressure_pa: self.pressure.optional()?,
+                })
+            }
+            Fields::Valve => Ok(Specification::Valve {
+                outlet_pressure_pa: self.pressure.optional()?,
+            }),
+            Fields::Flash { mode, .. } => {
+                // Never interpret a half-entered TP pair as adiabatic.
+                let (outlet_temperature_k, outlet_pressure_pa) = match mode {
+                    FlashMode::Unspecified => (None, None),
+                    FlashMode::Adiabatic => (None, Some(self.pressure.required()?)),
+                    FlashMode::Temperature => (
+                        Some(self.temperature.required()?),
+                        Some(self.pressure.required()?),
+                    ),
+                };
+                Ok(Specification::Flash {
+                    outlet_temperature_k,
+                    outlet_pressure_pa,
                 })
             }
         }

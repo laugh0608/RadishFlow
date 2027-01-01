@@ -413,7 +413,8 @@ pub(super) fn reopened_heater() -> Client {
 #[test]
 fn reopened_half_graph_edits_and_saves_a_heater_spec_without_starting_a_run() {
     let mut c = reopened_heater();
-    c.heat("23");
+    let heater = c.model().units[0].id.clone();
+    c.enter_kw(&heater, "23");
     c.check_authoring();
     assert_eq!(
         c.view.graph.as_ref().unwrap().units[0].heat_duty_w,

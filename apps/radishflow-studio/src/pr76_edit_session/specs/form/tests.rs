@@ -172,3 +172,111 @@ fn original_zero_duty_is_configured_and_is_distinct_from_an_absent_duty() {
         }
     ));
 }
+
+fn flash_mode(form: &mut Form, selected: FlashMode) {
+    let Fields::Flash { mode, .. } = &mut form.fields else {
+        panic!("expected Flash")
+    };
+    *mode = selected;
+}
+
+#[test]
+fn flash_modes_keep_inactive_text_out_of_the_applied_pair() {
+    let mut flow = Flowsheet::new("Flash");
+    let id = UnitId::new("D");
+    flow.insert_unit(UnitNode::new(id.clone(), "Flash", "flash_drum", vec![]))
+        .unwrap();
+    let mut form = Form::read(&flow, &id, None, engineering).unwrap();
+    assert!(!form.dirty());
+    let blank = Specification::Flash {
+        outlet_temperature_k: None,
+        outlet_pressure_pa: None,
+    };
+    assert_eq!(form.input().unwrap(), blank);
+    flash_mode(&mut form, FlashMode::Adiabatic);
+    assert!(form.dirty());
+    assert!(form.input().is_err());
+    form.pressure.replace("2 MPa");
+    let adiabatic = Specification::Flash {
+        outlet_temperature_k: None,
+        outlet_pressure_pa: Some(2_000_000.0),
+    };
+    assert_eq!(form.input().unwrap(), adiabatic);
+    flash_mode(&mut form, FlashMode::Temperature);
+    assert!(form.input().is_err());
+    form.temperature.replace("1e-");
+    assert!(form.input().is_err());
+    flash_mode(&mut form, FlashMode::Adiabatic);
+    assert_eq!(form.input().unwrap(), adiabatic);
+    flash_mode(&mut form, FlashMode::Temperature);
+    assert_eq!(form.temperature.text(), "1e-");
+    form.temperature.replace("315 K");
+    let tp = Specification::Flash {
+        outlet_temperature_k: Some(315.0),
+        outlet_pressure_pa: Some(2_000_000.0),
+    };
+    assert_eq!(form.input().unwrap(), tp);
+    assert!(!form.duty_enter_allowed());
+    flash_mode(&mut form, FlashMode::Unspecified);
+    assert_eq!(form.input().unwrap(), blank);
+    assert!(!form.dirty());
+    flash_mode(&mut form, FlashMode::Temperature);
+    assert_eq!(form.input().unwrap(), tp);
+
+    let p = &mut flow.units.get_mut(&id).unwrap().parameters;
+    p.outlet_pressure_pa = Some(2_000_000.0);
+    p.outlet_temperature_k = Some(315.0);
+    let mut form = Form::read(&flow, &id, None, engineering).unwrap();
+    assert!(!form.dirty());
+    assert_eq!(form.input().unwrap(), tp);
+    form.pressure.replace("");
+    assert!(form.pressure.select(MeasurementUnit::Megapascal).is_err());
+    assert!(form.dirty());
+    assert!(form.input().is_err());
+    flash_mode(&mut form, FlashMode::Unspecified);
+    assert!(form.dirty());
+    assert_eq!(form.input().unwrap(), blank);
+}
+
+#[test]
+fn clearing_a_valve_keeps_inheritance_across_unit_changes() {
+    let mut flow = Flowsheet::new("Valve");
+    let id = UnitId::new("V");
+    let mut valve = UnitNode::new(id.clone(), "Valve", "valve", vec![]);
+    let pa = 1_234_567.890_123_456;
+    valve.parameters.outlet_pressure_pa = Some(pa);
+    flow.insert_unit(valve).unwrap();
+    let mut form = Form::read(&flow, &id, None, engineering).unwrap();
+    assert!(matches!(form.fields, Fields::Valve));
+    let specified = Specification::Valve {
+        outlet_pressure_pa: Some(pa),
+    };
+    for _ in 0..4 {
+        form.pressure.select(MeasurementUnit::Megapascal).unwrap();
+        form.pressure.select(MeasurementUnit::Pascal).unwrap();
+        assert!(!form.dirty());
+        assert_eq!(form.input().unwrap(), specified);
+    }
+    form.pressure.replace("");
+    form.pressure.select_optional(MeasurementUnit::Bar).unwrap();
+    assert!(form.dirty());
+    assert!(!form.duty_enter_allowed());
+    assert_eq!(
+        form.input().unwrap(),
+        Specification::Valve {
+            outlet_pressure_pa: None
+        }
+    );
+    form.pressure.replace("1e-");
+    assert!(form.pressure.select(MeasurementUnit::Pascal).is_err());
+    assert!(
+        form.pressure
+            .select_optional(MeasurementUnit::Pascal)
+            .is_err()
+    );
+    assert_eq!(form.pressure.text(), "1e-");
+    assert!(form.input().is_err());
+    form.pressure.restore().unwrap();
+    assert_eq!(form.input().unwrap(), specified);
+    assert!(!form.dirty());
+}

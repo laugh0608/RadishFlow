@@ -75,8 +75,7 @@ impl Model {
     }
 
     fn views(&mut self) -> Vec<DraftView> {
-        self.editing
-            .refresh(&self.project.app, &mut self.session, None, true)
+        self.editing.refresh(&self.project, &mut self.session)
     }
 
     fn view(&mut self, id: &str) -> DraftView {

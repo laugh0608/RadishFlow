@@ -259,7 +259,7 @@ fn deleting_heater_replays_plan_and_endpoints_without_rewinding_other_layout_cha
     let output = c.commit_edit(wire(&heat, &valve)).stream_id.unwrap();
     c.move_symbol(&heat, -35.);
     c.save_managed();
-    let draft = c.draft(Heat).draft_id.clone();
+    let draft = c.device_draft(&heat).draft_id.clone();
     let preview = c.commit_edit(DeleteUnit {
         unit_id: heat.clone(),
     });
@@ -284,11 +284,18 @@ fn deleting_heater_replays_plan_and_endpoints_without_rewinding_other_layout_cha
     assert_eq!(c.layout().viewport, camera);
     assert_eq!(c.bound(&heat, "inlet"), Some(input.as_str()));
     assert_eq!(c.bound(&heat, "outlet"), Some(output.as_str()));
-    assert_ne!(c.draft(Heat).draft_id, draft);
+    assert_ne!(c.device_draft(&heat).draft_id, draft);
     c.reject(UpdateDraft {
         field: Heat,
-        draft_id: draft,
+        draft_id: draft.clone(),
         text: "99".into(),
+    });
+    c.reject(EditEquipment {
+        unit_id: heat.clone(),
+        draft_id: draft,
+        edit: EquipmentEdit::Mode {
+            mode: EquipmentMode::Temperature,
+        },
     });
     c.move_symbol(&heat, -52.);
     c.forward();
@@ -300,7 +307,7 @@ fn deleting_heater_replays_plan_and_endpoints_without_rewinding_other_layout_cha
     assert_eq!(heater.heat_duty_w, Some(19_000.));
     assert_eq!(c.layout().viewport, camera);
     let retry = c.topology().redo_id.clone().unwrap();
-    c.heat("32");
+    c.enter_kw(&heat, "32");
     assert!(c.topology().redo_id.is_none());
     c.reject(Redo { redo_id: retry });
     c.back();
@@ -559,12 +566,12 @@ fn pending_specification_and_sample_never_accept_topology_intent() {
     let old = c.prepare_edit(DeleteUnit {
         unit_id: id.clone(),
     });
-    c.update(Heat, "1e-");
-    let draft = c.draft(Heat).clone();
+    c.replace_equipment(&id, EquipmentTarget::Duty, "1e-");
+    let draft = c.device_draft(&id).clone();
     assert!(c.topology().edit_id.is_none() && c.topology().redo_id.is_none());
     assert_eq!(c.reject(old.clone()), busy().code);
     c.move_symbol(&id, 23.);
-    assert_eq!(c.draft(Heat), &draft);
+    assert_eq!(c.device_draft(&id), &draft);
     c.ok(DiscardDraft {
         draft_id: draft.draft_id,
     });

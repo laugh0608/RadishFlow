@@ -99,6 +99,11 @@ pub enum Command {
         field: FieldKey,
         text: String,
     },
+    EditEquipment {
+        draft_id: String,
+        unit_id: String,
+        edit: EquipmentEdit,
+    },
     EditFeed {
         draft_id: String,
         unit_id: String,

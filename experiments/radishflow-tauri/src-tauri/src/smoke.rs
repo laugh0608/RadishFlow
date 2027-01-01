@@ -37,6 +37,11 @@ fn stage() -> Phase {
 }
 
 pub fn script() -> String {
+    if let Ok(case @ ("equipment" | "equipment_reopen")) =
+        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    {
+        return include_str!("../../scripts/native-smoke-equipment.js").replace("__CASE__", case);
+    }
     if let Ok(case @ ("basis" | "source" | "review")) =
         std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
@@ -151,7 +156,9 @@ impl Cancellation {
                     | "topology"
                     | "basis"
                     | "source"
-                    | "review")
+                    | "review"
+                    | "equipment"
+                    | "equipment_reopen")
             )
         {
             return false;

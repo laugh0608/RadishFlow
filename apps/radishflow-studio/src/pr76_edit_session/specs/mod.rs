@@ -5,7 +5,7 @@ mod form;
 mod submit;
 
 pub use field::Field;
-pub use form::{Change, Fields, Form, Mode, composition};
+pub use form::{Change, Fields, FlashMode, Form, Mode, composition};
 pub use submit::{Intent, Submission};
 
 use super::{EditSession, Inputs, binding::Binding, preflight};
@@ -25,6 +25,7 @@ use std::{
 
 #[derive(PartialEq)]
 struct Source {
+    kind: String,
     parameters: rf_model::UnitOperationParameters,
     ports: Vec<rf_model::UnitPort>,
     duty_w: Option<f64>,
@@ -42,6 +43,7 @@ impl Source {
             .then(|| FeedInput::read(flow, id))
             .transpose()?;
         Ok(Self {
+            kind: unit.kind.clone(),
             parameters: unit.parameters.clone(),
             ports: unit.ports.clone(),
             duty_w: heat_duties_w.get(id).copied(),

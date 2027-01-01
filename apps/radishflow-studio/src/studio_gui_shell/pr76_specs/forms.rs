@@ -90,6 +90,9 @@ pub(super) fn render(draft: &mut Draft, ui: &mut egui::Ui, view: FormView<'_>) -
     };
     draft.interact(|form| {
         match &mut form.fields {
+            Fields::Valve | Fields::Flash { .. } => {
+                unreachable!("egui edits Valve and Flash in the unit inspector")
+            }
             Fields::Feed { flow, fractions } => {
                 ui.push_id("temperature", |ui| {
                     form.temperature

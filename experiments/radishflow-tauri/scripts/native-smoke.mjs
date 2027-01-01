@@ -424,3 +424,60 @@ for (const [stage, generation] of [['basis', 4], ['source', 5], ['review', 6]]) 
   previous = model
   console.log(stage, 'v6 generation', generation, 'verified composition, owner, v5 backup and layout, no run')
 }
+
+// M06 uses a new blank case without selecting a property package. Read the
+// formal SI parameters and the plan independently of the rendered inspector.
+async function readEquipment() {
+  const root = join(home.path, 'm02', 'cases')
+  const dirs = (await readdir(root, { withFileTypes: true }))
+    .filter(item => item.isDirectory() && /^case-[0-9a-f]{32}$/.test(item.name))
+    .map(item => join(root, item.name))
+    .filter(dir => dir !== blank.directory && dir !== example.directory)
+  assert.equal(dirs.length, 1)
+  const index = await readFile(join(dirs[0], 'case.json'), 'utf8')
+  const { schemaVersion, v0, working, documentId } = JSON.parse(index)
+  assert.equal(schemaVersion, 5)
+  assert.equal(working.generation, 1)
+  assert.equal(working.baseSnapshotId, v0.snapshotId)
+  assert.match(working.sha256, /^[a-f0-9]{64}$/)
+  const initial = await readFile(join(dirs[0], 'v0.rfproj.json'), 'utf8')
+  assert.equal(createHash('sha256').update(initial).digest('hex'), v0.sha256)
+  assert.deepEqual(JSON.parse(initial).document.flowsheet.units, {})
+  const body = await readFile(join(dirs[0], 'work-' + working.sha256 + '.rfproj.json'), 'utf8')
+  assert.equal(createHash('sha256').update(body).digest('hex'), working.sha256)
+  const project = JSON.parse(body)
+  assert.equal(project.schemaVersion, 4)
+  assert.equal(project.document.metadata.documentId, documentId)
+  const { components, thermo, streams, units } = project.document.flowsheet
+  assert.deepEqual([components, thermo, streams], [{}, undefined, {}])
+  const devices = Object.values(units)
+  assert.deepEqual(devices.map(u => u.kind).sort(), ['flash_drum', 'heater', 'valve'])
+  const device = kind => devices.find(u => u.kind === kind)
+  assert.deepEqual(project.simulation.steadyStatePlan.pr76.heatDutiesW, { [device('heater').id]: -2500 })
+  assert.deepEqual(device('heater').parameters, { outlet_pressure_pa: 3250000 })
+  assert.deepEqual(device('valve').parameters, { outlet_pressure_pa: 2000000 })
+  assert.deepEqual(device('flash_drum').parameters, { outlet_pressure_pa: 1500000, outlet_temperature_k: 298.15 })
+  return { index, initial, body, digest: working.sha256 }
+}
+
+let equipment
+for (const stage of ['equipment', 'equipment_reopen']) {
+  const { rows, steps } = await run(stage)
+  assert.deepEqual(steps, ['close', 'drained'])
+  assert.ok(rows.every(r => ['opening', 'idle', 'saving', 'closed'].includes(r.phase) &&
+    !r.run && !r.canResume && !r.result && !r.bound && r.outcome !== 'rejected'))
+  const model = await readEquipment()
+  assert.ok(rows.some(r => r.phase === 'idle' && r.sha256 === model.digest && !r.dirty && !r.layoutDirty))
+  const writes = rows.filter(r => r.phase === 'saving')
+  if (stage === 'equipment') {
+    assert.equal(writes.length, 1)
+    assert.ok(writes[0].dirty && writes[0].layoutDirty)
+    equipment = model
+  } else {
+    assert.equal(writes.length, 0)
+    assert.ok(rows.every(r => !r.dirty && !r.layoutDirty))
+    assert.deepEqual(model, equipment, 'cold reopen or display change rewrote input')
+  }
+  assert.deepEqual(await readModel(blank, 6, 6), previous, 'editing a new case changed M05')
+  console.log(stage, 'verified heater duty, valve pressure and TP flash in SI without a package or run')
+}

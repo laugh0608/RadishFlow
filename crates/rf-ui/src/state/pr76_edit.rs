@@ -3,8 +3,17 @@
 //! transition and whether the document must also be replayed.
 use super::*;
 use crate::{CommandHistoryEntry, flow_plan::FlowPlanConfiguration, pr76_feed::FeedInput};
-use rf_app::UnitInputField;
+use rf_app::{UnitInputField, UnitInputRules};
+use rf_flowsheet::pressure_context::{
+    DocumentPressureSource, PressureContextGapReason, document_pressure_context,
+};
+use rf_unitops::specifications::{
+    InletPressureLimit, ParameterViolation, UnitParameter, check_parameter_value,
+};
 use unit_inputs::{BuiltinInputRules, unit_input_error};
+
+#[cfg(test)]
+mod tests;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Specification {
@@ -12,6 +21,13 @@ pub enum Specification {
     Heater {
         outlet_temperature_k: Option<f64>,
         heat_duty_w: Option<f64>,
+        outlet_pressure_pa: Option<f64>,
+    },
+    Valve {
+        outlet_pressure_pa: Option<f64>,
+    },
+    Flash {
+        outlet_temperature_k: Option<f64>,
         outlet_pressure_pa: Option<f64>,
     },
 }
@@ -58,15 +74,93 @@ impl HeatChange {
     }
 }
 
-fn heater(
+/// Follow only the pressure-inheriting PR76 units. The ordinary explicit
+/// parameter checker stops at the first missing specification. A newly
+/// created Feed stream has template numbers but no applied composition.
+pub fn pr76_inlet_pressure_limit(flow: &Flowsheet, unit: &UnitId) -> Option<InletPressureLimit> {
+    let mut current = flow.units.get(unit)?;
+    let mut visited = BTreeSet::new();
+    while visited.insert(&current.id) {
+        let kind = BuiltinUnitKind::parse(&current.kind)?;
+        if !matches!(kind, BuiltinUnitKind::Heater | BuiltinUnitKind::Valve) {
+            return None;
+        }
+        let context = document_pressure_context(flow, current, kind);
+        if let Some(limit) = context.limit() {
+            if let DocumentPressureSource::FeedStream { stream_id, .. } =
+                &context.inputs.first()?.source
+                && flow
+                    .streams
+                    .get(stream_id)?
+                    .overall_mole_fractions
+                    .is_empty()
+            {
+                return None;
+            }
+            return Some(limit);
+        }
+        let PressureContextGapReason::MissingExplicitPressure(id) = &context.gaps.first()?.reason
+        else {
+            return None;
+        };
+        current = flow.units.get(id)?;
+    }
+    None
+}
+
+pub fn pr76_inlet_pressure(flow: &Flowsheet, unit: &UnitId) -> Option<f64> {
+    pr76_inlet_pressure_limit(flow, unit).map(|limit| limit.pressure_pa)
+}
+
+struct Pr76InputRules;
+
+impl UnitInputRules for Pr76InputRules {
+    type Violation = ParameterViolation;
+
+    fn default_value(&self, _: &UnitNode, _: UnitInputField) -> Option<f64> {
+        None
+    }
+
+    fn check(
+        &self,
+        flow: &Flowsheet,
+        unit: &UnitNode,
+        field: UnitInputField,
+        value: f64,
+    ) -> Result<(), ParameterViolation> {
+        if field != UnitInputField::OutletPressurePa {
+            return BuiltinInputRules.check(flow, unit, field, value);
+        }
+        let kind = BuiltinUnitKind::parse(&unit.kind).ok_or(ParameterViolation::Unsupported)?;
+        check_parameter_value(
+            kind,
+            UnitParameter::OutletPressure,
+            value,
+            pr76_inlet_pressure_limit(flow, &unit.id).as_ref(),
+        )
+    }
+}
+
+fn equipment(
     flow: &Flowsheet,
     id: &UnitId,
+    kind: BuiltinUnitKind,
     temperature: Option<f64>,
     pressure: Option<f64>,
 ) -> RfResult<Flowsheet> {
     let unit = flow.unit(id)?;
-    if unit.kind != BuiltinUnitKind::Heater.as_str() {
-        return Err(RfError::invalid_input("expected Heater").with_related_unit_id(id.clone()));
+    if unit.id != *id || unit.kind != kind.as_str() {
+        return Err(
+            RfError::invalid_input(format!("expected {}", kind.as_str()))
+                .with_related_unit_id(id.clone()),
+        );
+    }
+    if kind == BuiltinUnitKind::FlashDrum && temperature.is_some() && pressure.is_none() {
+        return Err(
+            RfError::invalid_input("A fixed-temperature Flash requires pressure")
+                .with_diagnostic_code("studio.pr76.missing_flash_pressure")
+                .with_related_unit_id(id.clone()),
+        );
     }
     let mut next = flow.clone();
     for (field, parameter, existing, requested) in [
@@ -83,20 +177,40 @@ fn heater(
             pressure,
         ),
     ] {
-        if existing == requested {
+        if kind == BuiltinUnitKind::Valve && field == UnitInputField::OutletTemperatureK {
             continue;
         }
         if let Some(value) = requested {
-            field
-                .apply(&mut next, id, value, &BuiltinInputRules)
-                .map_err(|e| unit_input_error(flow, id, parameter, e))?;
-        } else {
-            let parameters = &mut next.units.get_mut(id).expect("validated Heater").parameters;
+            // Recheck even an unchanged pressure after upstream edits, but
+            // never rewrite outlet templates on a no-op or duty-only change.
+            if existing == requested {
+                field.validate(&next, id, value, &Pr76InputRules)
+            } else {
+                field.apply(&mut next, id, value, &Pr76InputRules)
+            }
+            .map_err(|e| {
+                unit_input_error(flow, id, parameter, e).with_related_unit_id(id.clone())
+            })?;
+        } else if existing.is_some() {
+            let parameters = &mut next.units.get_mut(id).expect("validated unit").parameters;
             match field {
                 UnitInputField::OutletTemperatureK => parameters.outlet_temperature_k = None,
                 UnitInputField::OutletPressurePa => parameters.outlet_pressure_pa = None,
-                UnitInputField::OutletASplitFraction => unreachable!("Heater fields only"),
+                UnitInputField::OutletASplitFraction => {
+                    unreachable!("temperature or pressure only")
+                }
             }
+        }
+    }
+    // UnitInputField mirrors explicit values to outlet templates. A stream
+    // reconnected from a Feed may still carry its recipe for source review.
+    // Preserve those inputs even while the stream has a different source.
+    for stream_id in unit.material_outlets().filter_map(|p| p.stream_id.as_ref()) {
+        let original = flow.stream(stream_id)?;
+        if !original.overall_mole_fractions.is_empty() {
+            let outlet = next.streams.get_mut(stream_id).expect("cloned outlet");
+            outlet.temperature_k = original.temperature_k;
+            outlet.pressure_pa = original.pressure_pa;
         }
     }
     Ok(next)
@@ -230,10 +344,33 @@ impl AppState {
                     .with_related_unit_id(unit.clone()));
                 }
                 (
-                    heater(flow, unit, outlet_temperature_k, outlet_pressure_pa)?,
+                    equipment(
+                        flow,
+                        unit,
+                        BuiltinUnitKind::Heater,
+                        outlet_temperature_k,
+                        outlet_pressure_pa,
+                    )?,
                     heat_duty_w,
                 )
             }
+            Specification::Valve { outlet_pressure_pa } => (
+                equipment(flow, unit, BuiltinUnitKind::Valve, None, outlet_pressure_pa)?,
+                None,
+            ),
+            Specification::Flash {
+                outlet_temperature_k,
+                outlet_pressure_pa,
+            } => (
+                equipment(
+                    flow,
+                    unit,
+                    BuiltinUnitKind::FlashDrum,
+                    outlet_temperature_k,
+                    outlet_pressure_pa,
+                )?,
+                None,
+            ),
         };
         let with_document = &next != flow;
         if before_w == after_w {

@@ -1,0 +1,33 @@
+.equipment-spec { font-size: 13px }
+.equipment-modes {
+  display: grid;
+  grid-template-columns: .8fr 1fr 1fr;
+  gap: 3px;
+  margin: 8px 0;
+  padding: 3px;
+  background: #f0f5f4;
+  border-radius: 9px;
+}
+.equipment-modes button { border: none; padding: 5px 0; background: transparent; color: var(--muted); border-radius: 6px }
+.equipment-modes [aria-pressed=true] { color: var(--green); background: white; box-shadow: var(--shadow); font-weight: 650 }
+.equipment-note { display: block; margin-top: 5px }
+.equipment-field {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 72px;
+  gap: 3px 7px;
+  align-items: center;
+  margin-top: 10px;
+}
+.equipment-field small { grid-column: 1 / -1; text-align: right }
+.equipment-field input::placeholder { font-weight: 400; font-size: 12px }
+#inherit-pressure { margin: 4px 0 0 auto; font-size: 12px; padding-block: 3px }
+.equipment-pressure {
+  margin: 6px 0 10px;
+  background: #f3f7f7;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+.equipment-pressure dl { grid-template-columns: auto minmax(0, 1fr); margin: 0 0 5px; gap: 4px 7px }
+.equipment-pressure dd { font-weight: 570 }
+.equipment-spec #draft-help { margin: 10px 0 0 }
+.equipment-spec #draft-help:empty { display: none }

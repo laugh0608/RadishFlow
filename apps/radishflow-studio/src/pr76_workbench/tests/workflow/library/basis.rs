@@ -25,7 +25,7 @@ impl Client {
         self.view.controls.basis.as_deref().unwrap()
     }
 
-    fn quiet_model(&self) {
+    pub(super) fn quiet_model(&self) {
         let controls = &self.view.controls;
         assert_eq!(controls.phase, Phase::Idle);
         assert!(!controls.can_resume && !controls.can_pause);

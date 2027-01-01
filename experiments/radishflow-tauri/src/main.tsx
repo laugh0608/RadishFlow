@@ -264,13 +264,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
     else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
     else if (focus?.at === 'editor') {
-      const invalid = root.current?.querySelector<HTMLInputElement>('.feed-spec input[aria-invalid=true]')
+      const invalid = root.current?.querySelector<HTMLInputElement>('.spec-fields input[aria-invalid=true]')
       const balance = root.current?.querySelector('#feed-total .feed-error')
       const selector = balance ? '.feed-fraction input' : valveCheck?.id === unitId ? '#feed-pressure' : '#spec-value'
       const editor = root.current?.querySelector<HTMLInputElement>(selector)
-      const fallback = root.current?.querySelector<HTMLInputElement>('#spec-value')
+      const fallback = root.current?.querySelector<HTMLInputElement>('#spec-value, .equipment-spec:not([data-mode=unspecified]) input')
       const input = invalid ?? editor ?? fallback
-      input?.select()
+      if (input) input.select()
+      else root.current?.querySelector<HTMLButtonElement>('[data-equipment-mode][aria-pressed=true]')?.focus()
     }
   }, [focus])
   useLayoutEffect(() => {
@@ -437,6 +438,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
           <button onClick={() => select(problemUnit.id)}>
             {s.drafts.some(d => d.unitId === problemUnit.id && d.feed) ? '定位进料规格' : '定位进料温度'}
           </button>}
+        {!error && !valveCheck && problemUnit && s.drafts.some(d => d.unitId === problemUnit.id && d.equipment) &&
+          <button onClick={() => select(problemUnit.id)}>定位单元规格</button>}
       </div>}
       {c.layout?.warning && <div role="status">{c.layout.warning}</div>}
       {recovery && <RecoveryNotice message={recovery} />}

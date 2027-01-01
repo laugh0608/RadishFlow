@@ -9,6 +9,7 @@ import { valueText } from './streamValues'
 import { Specification } from './Specification'
 import type { Wiring } from './ModelTopology'
 import { FeedSpecification } from './FeedSpecification'
+import { EquipmentSpecification } from './EquipmentSpecification'
 
 type Props = {
   graph: GraphView
@@ -125,7 +126,9 @@ export function UnitPanel(props: Props) {
     if (stream) return <FeedSpecification key={JSON.stringify([unit.id, feed.streamId])} feed={feed} stream={stream}
       draft={draft} snapshot={snapshot} status={status} activate={props.activate} />
   }
-  if (tab === 0 && draft?.canEdit && !draft.feed) return <Specification
+  if (tab === 0 && draft?.equipment) return <EquipmentSpecification key={unit.id}
+    draft={draft} equipment={draft.equipment} snapshot={snapshot} status={status} activate={props.activate} wire={wire} />
+  if (tab === 0 && draft?.canEdit && !draft.feed && draft.field !== 'equipment') return <Specification
     key={JSON.stringify([unit.id, reviewedOutlet(graph, unit.id)])} snapshot={snapshot} status={status}
     draft={draft} activate={props.activate}>
     <Summary {...props} />

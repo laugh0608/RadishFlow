@@ -1,6 +1,6 @@
 # RadishFlow · Tauri 2 macOS 单窗口原型
 
-Tauri 2 是[桌面优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)管理工作区与任务。[M01–M05](../../docs/architecture/studio-workbench-03-modeling.md) 已验建案、布局、接线与选包。
+Tauri 2 是[桌面优先候选](../../docs/architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。[共享会话](../../apps/radishflow-studio/src/pr76_workbench/mod.rs)管理工作区与任务。[M01–M06](../../docs/architecture/studio-workbench-03-modeling.md) 已验建案、布局、接线、选包与单元规格。
 
 [同工程七步对照](../../docs/architecture/studio-workbench-03-comparison.md#2c-双端七步对照)含五对 macOS 合成保存件的 CLI v17 复算。[首轮实窗校准](../../docs/devlogs/2026-12/2026-W53.md#2026-12-28-tauri-2-实窗校准)后暂停详细对比，保留[可选采样](#可选性能采样)。正式迁移与发布另审。
 
@@ -46,6 +46,8 @@ cargo build --offline --locked
 ### 普通窗口
 
 获准后运行 `src-tauri/target/debug/radishflow-tauri`。[新建](../../docs/topics/case-library.md)默认四组分示例，左下选包、[核对组分](../../docs/topics/property/component-catalog-and-selection.md#工作台-03-内置合成包)并计算。⌘S 保存。支持建版、比较、分支、复刻和单版交付。重开后确认包并手动恢复。空白案用 PR76 v4。双击或 Shift+F10 选设备，回车放置，Esc 取消。布局另存。按 L 预览接线。可先选包再搭图，按进料编辑、粘贴或复核。带包保存须确认升级清单至 v6。重开须重绑，暂不计算。
+
+[建模规格](../../docs/architecture/studio-workbench-03-modeling.md#m06-单元规格)可先填后接线。加热器定温或定负荷，阀与加热器可沿用入口压力。闪蒸选绝热定压或定温定压。
 
 ### 工作台 03 悬浮布局
 
@@ -108,11 +110,11 @@ cargo build --offline --locked
 
 ### 规格编辑
 
-确认物性包后双击流程图的 E-101，切到 kW，输入 40，再切回 W。输入框应为 40000，流程图仍显示已应用的 35 kW。只改热负荷时按回车即可应用。收敛后 S-04 和 S-05 应为 5.0713 和 4.9287 mol/s。暂停后撤销，五股读数清空。恢复计算后回到原值。
+示例确认包后双击 E-101，输入 40 kW 再切 W，框内 40000，图上仍为 35 kW。仅改负荷时回车应用。收敛后 S-04 和 S-05 为 5.0713 和 4.9287 mol/s。暂停撤销清空五股读数，恢复后回到原值。
 
-本机案例从 F-101 或 S-01 详情打开[完整进料](../../docs/devlogs/2026-12/workbench-03-feed.md)。Enter 移焦，Esc 还原单格，合计不符禁用应用。显式应用后可整组撤销。旧件只改进料温度与热负荷。299 K 触发 Cp 越界，定位后改回 330 K，应用并恢复计算。切页、关卡保留草稿，保存只写正式值。
+从 F-101 或 S-01 打开[完整进料](../../docs/devlogs/2026-12/workbench-03-feed.md)。Enter 移焦，Esc 还原单格。合计不符禁用应用。整组应用可撤销。旧件只改进料温度与负荷。299 K 触发 Cp 越界，改回 330 K，应用并恢复。切页、关卡保留草稿，保存只写正式值。
 
-在组成格按 ⌘V，或用「粘贴组成」从首格开始。[预览](../../docs/devlogs/2026-12/workbench-03-paste.md)接受无表头 TSV，整批通过才可选一行。核对来源单位和合计后填入，可撤回本次粘贴，再按「应用规格」提交。
+组成格按 ⌘V，或用「粘贴组成」从首格开始。[预览](../../docs/devlogs/2026-12/workbench-03-paste.md)无表头 TSV，整批通过才可选行。核对单位和合计后填入，可撤回，再按「应用规格」。
 
 ### 系统拼音与回车
 
@@ -150,15 +152,16 @@ node scripts/native-smoke.mjs
 cargo build --manifest-path src-tauri/Cargo.toml --locked --offline
 ```
 
-[脚本](scripts/native-smoke.mjs)运行十五个调试窗口。每轮取焦，45 秒超时停本轮，强停可能残留副本。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
+[脚本](scripts/native-smoke.mjs)运行十七个调试窗口。每轮取焦，45 秒超时停本轮，强停可能残留副本。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
 
-- [首轮](scripts/native-smoke-feed.js)用临时案例库验跨格输入、合计、还原、64 行粘贴与撤回、S-01 返回、整组应用、撤销与保存重开。
-- [第二、三轮](scripts/native-smoke-workflow.js)验选包、取消与回焦。在 980 × 650 验面板、草稿、35 → 40 kW、暂停撤销与恢复、保存及自动改参。双出口回表、展开、末行纠偏及立即滚动，复制只写内存。第三轮验 299 K 失败、保存定位、330 K 修复与显式恢复。
-- [第四、五轮](scripts/native-smoke.js)验拒绝越权、保存重连、E-101 键盘开卡和关窗返回。求解、复核时分别取消 39 kW，依次应用 30、40 kW。无旧值，绑定保留，回收后显式恢复只算一次 40 kW。[宿主](src-tauri/src/smoke.rs)只推迟回收，不据此测耗时。
+- [首轮](scripts/native-smoke-feed.js)验跨格输入、合计、单格还原、64 行粘贴与撤回、S-01 返回、应用及重开。
+- [第二、三轮](scripts/native-smoke-workflow.js)在 980 × 650 验选包回焦、35 → 40 kW、暂停撤销与恢复、保存、双出口回表、末行纠偏及 299 K 失败修复。复制仅写内存。
+- [第四、五轮](scripts/native-smoke.js)验权限、重连、键盘开卡与关窗保护。分别在求解和复核时取消 39 kW，恢复仅算最新 40 kW。[宿主](src-tauri/src/smoke.rs)推迟回收，不测耗时。
 - [第六、七轮](scripts/native-smoke-blank.js)验混库与跨进程重开，无计算，原件不变。
 - [第八、九轮](scripts/native-smoke-model.js)验放置、撤销、拖动、视口和重开。
 - [第十至十二轮](scripts/native-smoke-topology.js)验半图续接、改接、删除与回放。
 - [第十三至十五轮](scripts/native-smoke-basis.js)验子集粘贴、升级重开、换源复核。
+- [第十六、十七轮](scripts/native-smoke-equipment.js)验无包建模、热规格切换、继承压力、闪蒸模式、联合回放与冷重开。
 
 ### 双端保存件复算
 

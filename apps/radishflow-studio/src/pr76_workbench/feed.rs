@@ -79,7 +79,7 @@ fn switch_error(error: NumericEditError) -> Diagnostic {
     Diagnostic::new("studio.pr76.unit_switch", error.to_string())
 }
 
-fn select(field: &mut Field, symbol: &str) -> Result<(), Diagnostic> {
+fn select(field: &mut Field, symbol: &str, optional: bool) -> Result<(), Diagnostic> {
     let unit = field
         .quantity()
         .definition()
@@ -87,11 +87,16 @@ fn select(field: &mut Field, symbol: &str) -> Result<(), Diagnostic> {
         .iter()
         .find(|u| u.definition().symbol == symbol)
         .ok_or_else(|| Diagnostic::new("studio.pr76.unit_switch", "单位与当前物理量不匹配。"))?;
-    field.select(*unit).map_err(switch_error)
+    if optional {
+        field.select_optional(*unit)
+    } else {
+        field.select(*unit)
+    }
+    .map_err(switch_error)
 }
 
 impl FeedCell {
-    fn read(field: &Field) -> Result<Self, Diagnostic> {
+    pub(super) fn read(field: &Field) -> Result<Self, Diagnostic> {
         let unit = field.input_unit();
         let quantity = field.quantity();
         let error = field.candidate().err().map(|e| {
@@ -235,7 +240,7 @@ pub(super) fn edit(form: &mut Form, target: FeedTarget, edit: FeedEdit) -> Resul
                 // An incomplete cell blocks conversion of the entire column.
                 let mut next = fractions.clone();
                 for input in next.values_mut() {
-                    select(input, &unit)?;
+                    select(input, &unit, false)?;
                 }
                 *fractions = next;
                 return Ok(());
@@ -243,6 +248,14 @@ pub(super) fn edit(form: &mut Form, target: FeedTarget, edit: FeedEdit) -> Resul
             row
         }
     };
+    edit_cell(field, edit, false)
+}
+
+pub(super) fn edit_cell(
+    field: &mut Field,
+    edit: FeedEdit,
+    optional: bool,
+) -> Result<(), Diagnostic> {
     match edit {
         FeedEdit::Replace { text } => {
             if field.text() != text {
@@ -250,7 +263,7 @@ pub(super) fn edit(form: &mut Form, target: FeedTarget, edit: FeedEdit) -> Resul
             }
             Ok(())
         }
-        FeedEdit::Switch { unit } => select(field, &unit),
+        FeedEdit::Switch { unit } => select(field, &unit, optional),
         FeedEdit::Restore => {
             let unit = field.input_unit();
             let explicit = field.explicit_unit().is_some();

@@ -44,7 +44,7 @@ statusNote: 无回路编辑已有离屏与磁盘回归。macOS 实窗已验建�
 | 新建、打开、保存 | [Studio 装载器](../../apps/radishflow-studio/src/document_lifecycle_driver.rs)和[保存准备](../../apps/radishflow-studio/src/document_lifecycle_driver/plan_save.rs)按实际方法分派。新增无回路编辑入口，保留原只读入口。解析成功且可以完整回写才换入工作区 |
 | 放置、连线、应用、撤销 | 复用 [rf-app 文档提交与回放](app-session-ownership.md#文档提交边界)及 [rf-ui 计划状态](../../crates/rf-ui/src/flow_plan.rs)。检查器只发命令，单一可写工作区持有正式值 |
 | 物性与组分 | [Pr76BasisEdit](../../apps/radishflow-studio/src/flow_actions/pr76_basis.rs)按稳定 ID 准备候选，复查工作区、草稿和时效，以 `SetPr76Basis` 一次提交包 ID 与组分。已有组分保留名称、分子式及配方，取消仍被任一流股或相组成引用的 ID 会报告受影响流股，零分率也算引用。未引用组分可明确取消，允许先选包、暂不选组分 |
-| 进料与加热器 | [规格草稿](../../apps/radishflow-studio/src/pr76_edit_session/specs/mod.rs)按设备 ID 共享原文。Feed 出口也指向同一份[进料规格](../../crates/rf-ui/src/pr76_feed.rs)。变量浏览器可以定位，单值写入、单独改组成和批量流量不能绕过整组校验。重命名仍可单独操作 |
+| 四类设备 | [规格草稿](../../apps/radishflow-studio/src/pr76_edit_session/specs/mod.rs)按设备 ID 共享原文。Feed 出口也指向同一份[进料规格](../../crates/rf-ui/src/pr76_feed.rs)。变量浏览器可以定位，单值写入、单独改组成和批量流量不能绕过整组校验。重命名仍可单独操作 |
 | 方法与计划 | [FlowPlanConfiguration](../../crates/rf-solver/src/flow_plan.rs) 的 `Pr76` 分支保存热负荷映射。[编辑装载器](../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)从 `StoredFlowPlan::Pr76` 还原，[保存转换](../../apps/radishflow-studio/src/flow_plan_actions.rs)按能力写回。包路径、已加载模型和界面状态均不进计划 |
 | 检查、调度、接收 | [桌面宿主](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto.rs)协调各类任务的忙闲和线程。[共享编辑会话](#共享编辑会话)持有[运行凭据](../../crates/rf-app/src/flow_run.rs)。经[共享 PR76 入口](../../apps/radishflow-studio/src/solver_bridge/pr76.rs)执行，隔离演示物性调度 |
 | 表格与诊断 | 复用[只读结果表](../../apps/radishflow-studio/src/studio_gui_shell/project_read_only/pr76/results.rs)展示当前输入的流股、分相和能量衡算。诊断按设备或端口 ID 定位，只有包级信息就回物性页。编辑区没有接入旧结果导出入口 |
@@ -52,6 +52,8 @@ statusNote: 无回路编辑已有离屏与磁盘回归。macOS 实窗已验建�
 一次「应用」先核对会话、文档输入身份、计划代次和草稿版本，在候选副本上完成校验后一次发布。拒绝时保留草稿、运行资格和全部历史。相同值不增加修订或历史。35 → 40 kW 只换计划代次，进料变化推进文档修订，在定温与定负荷间切换或删除带负荷设备时同时改两处。清空热规格只移除已有的温度或负荷，保持出口压力不变时只改一侧。
 
 [联合撤销](../../crates/rf-ui/src/state/pr76_edit.rs)按文档命令游标确定先后顺序。进料只记文档快照。热负荷变更在命令中记录设备 ID、前后功率和是否同时改文档，计划栈保留对应计划。仅改负荷时不复制文档快照。回放先核对历史深度、负荷和目标计划，涉及两边时在副本上一起回放，任一失败都不发布。新提交截断两边的重做分支。回放生成新输入身份或计划代次，不能恢复旧任务资格。换包涉及工程内的物性包 ID 和组分时一起提交，文档 ID 保持不变。仅更换同 ID 包的内容时更新会话绑定代次，文档修订不变。撤销后仍需验证本地包。保存保留历史，成功重开清空历史。
+
+工作台 03 [建模单元规格](studio-workbench-03-modeling.md#m06-单元规格)将阀与闪蒸纳入整组事务，egui 保留原检查器。
 
 ## 本机选包与重新确认
 

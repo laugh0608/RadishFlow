@@ -76,7 +76,7 @@ impl Client {
         self.quiet_model();
     }
 
-    pub(super) fn specify(&mut self, unit: &str, recipe: &str) {
+    pub(in super::super) fn specify(&mut self, unit: &str, recipe: &str) {
         self.set_cell(unit, Temperature, "330");
         self.set_cell(unit, Pressure, "5");
         self.set_cell(unit, Flow, "10");

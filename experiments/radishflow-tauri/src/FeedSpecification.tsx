@@ -1,11 +1,9 @@
-import { useLayoutEffect, useRef, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react'
+import { useLayoutEffect, useState, type ClipboardEvent } from 'react'
 import { basisLocked } from './basisProtocol'
 import { Icon } from './Icon'
 import { CompositionPaste } from './CompositionPaste'
-import { draftComposition } from './draftComposition'
-import {
-  cancelPendingEnter, editFeed, pasteFeed, pendingFeedText, pendingInput, restoreFeed, send, switchFeed, type current,
-} from './connection'
+import { SpecificationInput, Units, focusField, type Preedit } from './SpecificationInput'
+import { pasteFeed, pendingFeedText, pendingInput, send, type current } from './connection'
 import { isTablePaste, pasteTooLarge, type PasteEdit } from './feedPaste'
 import { feedFields, feedTotal, type FeedField } from './feedReview'
 import type { DraftView, FeedDraftView, Snapshot, StreamView } from './protocol'
@@ -18,87 +16,6 @@ type Props = {
   snapshot: Snapshot
   status: ReturnType<typeof current>
   activate: (index: number) => void
-}
-
-type Preedit = { id: string, text: string } | null
-type Editor = {
-  draft: DraftView
-  field: FeedField
-  status: Props['status']
-  activate: Props['activate']
-  readOnly: boolean
-  preedit: Preedit
-  setPreedit: Dispatch<SetStateAction<Preedit>>
-  paste: (e: ClipboardEvent<HTMLInputElement>, field: FeedField) => void
-}
-
-function focusField(id: string) {
-  const input = document.getElementById(id) as HTMLInputElement | null
-  input?.focus()
-  input?.select()
-}
-
-function FeedInput({ field, draft, status, activate, readOnly, preedit, setPreedit, paste }: Editor) {
-  const { id, target, cell } = field
-  const review = useRef(draft)
-  useLayoutEffect(() => { review.current = draft }, [draft])
-  const [ime] = useState(() => draftComposition(
-    text => setPreedit(old => text !== null ? { id, text } : old?.id === id ? null : old),
-    text => editFeed(review.current, target, text),
-    () => cancelPendingEnter(review.current),
-  ))
-  useLayoutEffect(() => () => ime.dispose(), [ime])
-  useLayoutEffect(() => {
-    if (readOnly) {
-      ime.dispose()
-      setPreedit(old => old?.id === id ? null : old)
-    }
-  }, [id, readOnly, setPreedit, ime])
-
-  const preview = preedit?.id === id ? preedit.text : pendingFeedText(status, draft, target)
-  const error = preview === undefined && cell.error
-  return <>
-    <input id={id} type="text" spellCheck={false} autoComplete="off" readOnly={readOnly}
-      aria-label={field.label + ' (' + cell.unit + ')'}
-      aria-invalid={!!error} aria-describedby={error ? id + '-error' : 'draft-help'}
-      value={preview ?? cell.text} title={cell.applied ? '已应用 ' + cell.applied + ' ' + cell.unit : '尚未填写'}
-      onPaste={e => paste(e, field)}
-      onChange={e => ime.input(e.currentTarget.value, (e.nativeEvent as InputEvent).isComposing)}
-      onCompositionStart={e => ime.start(e.currentTarget.value)}
-      onCompositionEnd={e => ime.end(e.currentTarget.value, e.data)}
-      onBlur={ime.blur}
-      onKeyUp={ime.keyUp}
-      onKeyDown={e => {
-        if (preedit || e.repeat || e.nativeEvent.isComposing || e.keyCode === 229) return
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          if (!readOnly && (cell.dirty || preview !== undefined)) restoreFeed(draft, target)
-          activate(0)
-        } else if (!readOnly && ime.enter(e.nativeEvent)) {
-          e.preventDefault()
-          const inputs = Array.from(e.currentTarget.closest('.feed-spec')!.querySelectorAll('input'))
-          focusField(inputs[(inputs.indexOf(e.currentTarget) + 1) % inputs.length].id)
-        }
-      }} />
-    {error && <button className="feed-error" id={id + '-error'} onClick={() => focusField(id)}>
-      <Icon name="warn" />{error}
-    </button>}
-  </>
-}
-
-function Units({ draft, field, disabled }: { draft: DraftView, field: FeedField, disabled: boolean }) {
-  const { id, target, label, cell } = field
-  const fraction = target.kind === 'fraction'
-  return <select id={fraction ? 'feed-composition-unit' : id + '-unit'}
-    aria-label={fraction ? '整列摩尔组成单位' : label + '单位'} value={cell.unit} disabled={disabled}
-    onKeyDown={e => e.stopPropagation()}
-    onChange={e => {
-      const next = e.currentTarget.value
-      focusField(id)
-      if (next !== cell.unit) switchFeed(draft, target, next)
-    }}>
-    {cell.units.map(u => <option key={u} value={u}>{u}</option>)}
-  </select>
 }
 
 export function FeedSpecification({ draft, feed, stream, snapshot, status, activate }: Props) {
@@ -117,7 +34,7 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
     !basisLocked(snapshot) && (!basis || !!snapshot.package.bound)
   const pendingEdit = pendingInput(status, draft)?.feed?.[0]?.edit
   const readOnly = !editable || (!!status.pending && (!pendingEdit || pendingEdit.kind === 'switch'))
-  const editor = { draft, status, activate, readOnly, preedit, setPreedit, paste }
+  const editor = { draft, status, activate, readOnly, preedit, setPreedit }
   const invalid = [...states, ...fractions].some(f => f.cell.error)
   const compositionPending = fractions.some(f =>
     f.id === preedit?.id || pendingFeedText(status, draft, f.target) !== undefined)
@@ -166,7 +83,7 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
         if (feed.paste) request({ kind: 'cancel', previewId: feed.paste.previewId })
         setDialog(undefined)
       }} />}
-    <div className="card-scroll spec feed-spec" tabIndex={0}>
+    <div className="card-scroll spec spec-fields feed-spec" tabIndex={0}>
       <h3>进料条件 <span className={changed ? 'changed' : ''}>
         {stream.tag} · {changed ? '已改 ' + changed + ' 项' : preedit || pendingEdit ? '编辑中' : applied}
       </span></h3>
@@ -179,7 +96,7 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
       </div>}
       {states.map(field => <div key={field.id} className="feed-state">
         <label htmlFor={field.id}>{field.label}</label>
-        <FeedInput {...editor} field={field} />
+        <SpecificationInput {...editor} field={field} onPaste={e => paste(e, field)} />
         <Units draft={draft} field={field} disabled={locked} />
         {field.cell.dirty && <small className="changed">
           {field.cell.applied ? '已应用 ' + field.cell.applied + ' ' + field.cell.unit : '原值为空'}
@@ -203,7 +120,7 @@ export function FeedSpecification({ draft, feed, stream, snapshot, status, activ
         return <div className="feed-fraction" key={id} data-component-id={target.componentId}>
           <label htmlFor={id} title={target.componentId}>{label}</label>
           <small className={cell.dirty ? 'changed' : ''}>{cell.applied}</small>
-          <FeedInput {...editor} field={field} />
+          <SpecificationInput {...editor} field={field} onPaste={e => paste(e, field)} />
         </div>
       })}
       <div id="feed-total" aria-live="polite">

@@ -6,27 +6,7 @@
   margin-top: 6px;
 }
 .feed-state { grid-template-columns: 70px minmax(0, 1fr) 78px }
-.feed-spec input, .feed-spec select {
-  grid-row: 1;
-  width: 100%;
-  min-width: 0;
-  height: 30px;
-  border: 1px solid #bccfcc;
-  border-radius: 7px;
-  padding: 0 7px;
-  background: white;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  color: var(--ink);
-}
-.feed-spec input { text-align: right; font-size: 14px; font-weight: 560 }
-.feed-spec select { background: #f5f9f8; padding-inline: 4px }
-.feed-spec label, .feed-mixture > *, .feed-fraction small { grid-row: 1 }
-.feed-spec :is(input, select):focus {
-  border-color: var(--green);
-  outline: 3px solid #0799791f;
-}
-.feed-spec input[aria-invalid=true] { border-color: #cc6440; outline-color: #cc64402e }
+.feed-mixture > *, .feed-fraction small { grid-row: 1 }
 .feed-state small { grid-column: 1 / -1; text-align: right }
 .feed-mixture, .feed-fraction {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 39%;
@@ -38,27 +18,12 @@
 .feed-paste-actions button { height: 26px; padding: 0 8px; font-size: 12px }
 .feed-paste-actions .ic { width: 14px; height: 14px }
 .feed-fraction label { text-align: left; font-weight: 520 }
-.feed-spec .feed-error {
-  grid-column: 1 / -1;
-  justify-content: flex-start;
-  gap: 5px;
-  height: auto;
-  padding: 2px 0;
-  font-size: 12px;
-  white-space: normal;
-  text-align: left;
-  color: #973715;
-  border: none;
-  background: transparent;
-}
-.feed-error .ic { width: 14px; height: 14px; flex: none }
 #feed-total { margin-top: 9px; color: var(--green); font-weight: 600; text-align: right }
 #feed-total .feed-error { margin-left: auto }
 .feed-spec #draft-help { margin: 5px 0 0 }
 @media (max-height: 715px) {
   .feed-state, .feed-fraction { margin-top: 4px }
   .feed-mixture { margin-top: 8px; padding-top: 7px }
-  .feed-spec input, .feed-spec select { height: 27px }
 }
 .feed-spec h3 span { min-width: 0; overflow-wrap: anywhere; text-align: right }
 .review-feed { margin-top: 8px; padding: 8px; color: #8e490e; border-radius: 7px; background: #fff3df }

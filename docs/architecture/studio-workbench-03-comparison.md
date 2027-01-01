@@ -102,7 +102,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-内部协议 v1 共 46 项。以 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回传视图。禁传路径、权限或任意调用。
+内部协议 v1 共 47 项。以 [invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回传视图。禁传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
@@ -122,7 +122,8 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `select_package`、`confirm_package` | 预览内置包。仅样例可直接确认全组分 |
 | `confirm_components`、`discard_package` | 按候选与组分 ID 确认。建模可选子集，引用不可移除。仅取消当前候选 |
 | `confirm_feed_review`、`resolve_upgrade` | 凭 `controls.basis` 同值复核或确认、取消清单升级 |
-| `update_draft`、`switch_unit` | 凭草稿改加热器负荷或旧件进料温度，负荷可切 W／kW |
+| `update_draft`、`switch_unit` | 示例负荷或旧件进料温度，负荷可切 W／kW |
+| `edit_equipment` | 建模按草稿和设备 ID 改模式或活动字段，沿用整组应用 |
 | `edit_feed` | 本机案例凭草稿、设备和字段身份改原文、换单位或还原单格。组成按组分 ID 定位，换单位作用于整列 |
 | `paste_feed` | 按草稿、设备、出口和有序组分 ID 预览 TSV。凭预览 ID 取消或填入一行。当前草稿可撤回末次填入 |
 | `apply_draft`、`discard_draft` | 凭提交 ID 和意图应用，凭草稿 ID 放弃。凭检查点拒绝迟到动作 |

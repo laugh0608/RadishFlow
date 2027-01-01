@@ -338,7 +338,7 @@ Studio 包已支持[纯 CLI 构建](#cli-独立构建与共享会话)。现有�
 
 [内置适配](../../crates/rf-ui/src/state/unit_inputs.rs)通过 `UnitInputRules` 提供编辑默认值并调用[规格规则](../../crates/rf-unitops/src/specifications.rs)。入口压力上限采用[文档压力来源](../../crates/rf-flowsheet/src/pressure_context.rs)。[Studio](../../apps/radishflow-studio/src/studio_gui_host/core/unit_properties.rs)、变量表与参数动作共用字段清单。上游指定压力优先于模板。入口依据不全时无上限读数，局部有效不代表可求解。
 
-预览只借用流程，提交前重新校验候选。温压写入同步所有已绑定且存在的物料出口模板。分流比例只更新参数。指定值和模板均未变化时保留历史与待接收运行。继承值或默认值转指定值时记录一次正式变更。[对象模型](../../crates/rf-model/src/lib.rs)复用既有单元和流股 ID，按声明顺序枚举物料出口。应用层仍只直接依赖 `rf-model`。
+预览借用流程，提交再校验。温压同步已绑定且存在的物料出口模板。PR76 设备规格保留改接流股原配方的温压。分流比例只改参数。同值同来源保留历史与在途资格。继承或默认转指定记一次变更。[对象模型](../../crates/rf-model/src/lib.rs)沿用单元和流股 ID，按声明顺序枚举物料出口。应用层仅依赖 `rf-model`。
 
 回归覆盖[无界面校验与采用](../../crates/rf-app/tests/unit_input.rs)、[同值换源与分流比例](../../crates/rf-ui/src/state/numeric_edit/tests.rs)、[出口模板及历史回放](../../crates/rf-ui/src/tests/unit_pressure_drafts.rs)和[七类内置单元写入](../../crates/rf-ui/src/tests/variable_commands.rs)。
 

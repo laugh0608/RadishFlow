@@ -5,6 +5,7 @@ mod basis;
 mod canvas;
 mod delivery;
 mod editing;
+mod equipment;
 mod feed;
 mod files;
 mod lifecycle;
@@ -19,6 +20,7 @@ mod view;
 mod worker;
 
 pub use editing::{ApplyIntent, DraftView, FieldKey, PasteEdit, PastePreview, PowerUnit};
+pub use equipment::{EquipmentDraftView, EquipmentEdit, EquipmentMode, EquipmentTarget};
 pub use feed::{FeedCell, FeedDraftView, FeedEdit, FeedFraction, FeedTarget};
 pub use files::library::{DeliveryReport, DeliverySource, ExternalOrigin};
 pub use picker::Picker;
@@ -420,6 +422,17 @@ impl Workbench {
                 self.editing
                     .update(&mut self.session, field, &draft_id, &text)?;
                 self.schedule()?;
+            }
+            EditEquipment {
+                draft_id,
+                unit_id,
+                edit,
+            } => {
+                if !p.authoring() {
+                    return Err(stale());
+                }
+                self.editing
+                    .edit_equipment(&mut self.session, &draft_id, &unit_id, edit)?;
             }
             EditFeed {
                 draft_id,

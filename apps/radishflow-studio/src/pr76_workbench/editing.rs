@@ -1,6 +1,9 @@
 //! Each review belongs to one flowsheet unit. A field selects the editor,
 //! never its owner. Tokens retain the exact text and checkpoint for Apply.
-use super::{Diagnostic, FeedDraftView, FeedEdit, FeedTarget, feed, token};
+use super::{
+    Diagnostic, EquipmentDraftView, EquipmentEdit, FeedDraftView, FeedEdit, FeedTarget, Project,
+    feed, token,
+};
 use crate::{
     flow_actions::FlowEditAccess,
     pr76_edit_session::{
@@ -24,6 +27,7 @@ pub use composition::{PasteEdit, PastePreview};
 pub enum FieldKey {
     HeaterDuty,
     FeedTemperature,
+    Equipment,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -54,6 +58,8 @@ pub struct DraftView {
     pub can_duty_enter: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub feed: Option<Box<FeedDraftView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub equipment: Option<Box<EquipmentDraftView>>,
     pub diagnostic: Option<Diagnostic>,
 }
 
@@ -87,6 +93,7 @@ impl DraftView {
             can_edit: false,
             can_duty_enter: false,
             feed: None,
+            equipment: None,
             diagnostic: Some(error),
         }
     }
@@ -104,6 +111,7 @@ impl Reviewed {
     }
 
     fn capture(
+        app: &AppState,
         owner: &UnitId,
         field: FieldKey,
         draft: &Draft,
@@ -118,16 +126,20 @@ impl Reviewed {
                     duty,
                     ..
                 },
-            ) => duty,
+            ) => Some(duty),
             (FieldKey::HeaterDuty, Fields::Heater { .. }) => {
                 return Err(Diagnostic::new(
                     "studio.pr76.heater_mode",
                     "此加热器未采用热负荷规格，暂不可编辑。",
                 ));
             }
-            (FieldKey::FeedTemperature, Fields::Feed { .. }) => &form.temperature,
+            (FieldKey::FeedTemperature, Fields::Feed { .. }) => Some(&form.temperature),
+            (FieldKey::Equipment, _) => None,
             _ => return Err(stale()),
         };
+        let equipment = (field == FieldKey::Equipment)
+            .then(|| EquipmentDraftView::capture(&app.workspace.document.flowsheet, owner, form))
+            .transpose()?;
         let dirty = form.dirty();
         let enter = form.duty_enter_allowed();
         let intent = if enter {
@@ -135,14 +147,17 @@ impl Reviewed {
         } else {
             Intent::Apply
         };
-        let (submission, diagnostic) = if dirty {
-            match draft.prepare(intent) {
-                Ok(request) => (Some(request), None),
-                Err(error) => (None, Some(Diagnostic::input(error))),
-            }
-        } else {
-            (None, None)
-        };
+        let (submission, diagnostic) =
+            if let Some(issue) = equipment.as_ref().and_then(|v| v.diagnostic()) {
+                (None, Some(issue))
+            } else if dirty {
+                match draft.prepare(intent) {
+                    Ok(request) => (Some(request), None),
+                    Err(error) => (None, Some(Diagnostic::input(error))),
+                }
+            } else {
+                (None, None)
+            };
         Ok(Self {
             id: draft.id(),
             view: DraftView {
@@ -150,12 +165,15 @@ impl Reviewed {
                 field,
                 draft_id: token(),
                 submission_id: submission.as_ref().map(|_| token()),
-                text: input.text().to_owned(),
-                unit: input.input_unit().definition().symbol.into(),
+                text: input.map_or("", |entry| entry.text()).into(),
+                unit: input
+                    .map_or("", |entry| entry.input_unit().definition().symbol)
+                    .into(),
                 dirty,
                 can_edit: true,
                 can_duty_enter: enter && submission.is_some(),
                 feed,
+                equipment,
                 diagnostic,
             },
             submission,
@@ -176,7 +194,7 @@ impl Reviewed {
             complete_feed
                 .then(|| FeedDraftView::capture(app, owner, draft))
                 .transpose()
-                .and_then(|feed| Self::capture(owner, field, draft, feed))
+                .and_then(|feed| Self::capture(app, owner, field, draft, feed))
         };
         review.unwrap_or_else(|error| {
             // An invalidated draft may still be discarded. Never publish its
@@ -229,21 +247,22 @@ impl Editing {
 
     pub(super) fn refresh(
         &mut self,
-        app: &AppState,
+        project: &Project,
         session: &mut EditSession,
-        binding: Option<&Binding>,
-        managed: bool,
     ) -> Vec<DraftView> {
+        let app = &project.app;
+        let binding = project.binding.as_ref();
         let mut previous = std::mem::take(&mut self.controls);
         let mut drafts = Vec::new();
         let flow = &app.workspace.document.flowsheet;
         for (owner, node) in &flow.units {
             let field = match node.kind.as_str() {
+                "heater" | "valve" | "flash_drum" if project.authoring() => FieldKey::Equipment,
                 "heater" => FieldKey::HeaterDuty,
                 "feed" => FieldKey::FeedTemperature,
                 _ => continue,
             };
-            let complete_feed = managed && field == FieldKey::FeedTemperature;
+            let complete_feed = project.managed.is_some() && field == FieldKey::FeedTemperature;
             let old = previous.remove(owner).filter(|old| old.view.field == field);
             let undo_current = old
                 .as_ref()
@@ -329,6 +348,20 @@ impl Editing {
         })?;
         control.preserve_composition(draft.id());
         Ok(())
+    }
+
+    pub(super) fn edit_equipment(
+        &mut self,
+        session: &mut EditSession,
+        draft_id: &str,
+        unit_id: &str,
+        edit: EquipmentEdit,
+    ) -> Result<(), Diagnostic> {
+        let (control, draft) = self.editable(session, FieldKey::Equipment, draft_id)?;
+        if control.view.unit_id != unit_id || control.view.equipment.is_none() {
+            return Err(stale());
+        }
+        draft.edit(|form| edit.apply(form))
     }
 
     pub(super) fn edit_feed(

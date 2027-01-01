@@ -105,7 +105,21 @@ impl Field {
     }
 
     pub fn select(&mut self, unit: MeasurementUnit) -> Result<(), NumericEditError> {
-        let candidate = if self.text.is_empty() && self.original.is_none() {
+        self.select_unit(unit, self.original.is_none())
+    }
+
+    /// A cleared optional pressure can still change units while inheriting
+    /// its inlet value. Do not restore the old explicit pressure.
+    pub fn select_optional(&mut self, unit: MeasurementUnit) -> Result<(), NumericEditError> {
+        self.select_unit(unit, true)
+    }
+
+    fn select_unit(
+        &mut self,
+        unit: MeasurementUnit,
+        allow_empty: bool,
+    ) -> Result<(), NumericEditError> {
+        let candidate = if self.text.is_empty() && allow_empty {
             None
         } else {
             Some(self.candidate()?)

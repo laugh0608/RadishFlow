@@ -363,14 +363,14 @@ fn pending_heater_draft_survives_geometry_but_revokes_placement() {
     let mut c = authoring::reopened_heater();
     let unit = c.layout().positions[0].unit_id.clone();
     let old = c.placement(Valve, 240., 0.);
-    c.update(FieldKey::HeaterDuty, "21");
-    let draft = c.draft(FieldKey::HeaterDuty).clone();
+    c.replace_equipment(&unit, EquipmentTarget::Duty, "21");
+    let draft = c.device_draft(&unit).clone();
     let before = c.view.graph.clone();
     assert!(c.layout().place_id.is_none());
     assert_eq!(c.reject(old.clone()), busy().code);
     c.ok(c.movement(&unit, -45., 33.));
     c.ok(c.camera(manual()));
-    assert_eq!(c.draft(FieldKey::HeaterDuty), &draft);
+    assert_eq!(c.device_draft(&unit), &draft);
     assert_eq!(c.view.graph, before);
     assert!(c.layout().place_id.is_none());
     c.ok(DiscardDraft {
