@@ -67,7 +67,7 @@ impl RunAuthorization {
     }
 
     // Once start is granted, elapsed wall time alone never revokes its results.
-    pub(super) fn check_revocation(&self, app: &AppState) -> Result<(), RunAuthorizationRefusal> {
+    pub(crate) fn check_revocation(&self, app: &AppState) -> Result<(), RunAuthorizationRefusal> {
         let same_subject = match (&self.subject, &app.auth_session.current_user) {
             (None, None) => true,
             (Some(old), Some(new)) => {

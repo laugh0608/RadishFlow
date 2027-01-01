@@ -1,10 +1,11 @@
-//! DS1-A. Session-local task and read-only capability checks for the QS3 example.
-//! A checked task describes a possible trial. It cannot run, publish or adopt anything.
+//! Session-local QS3 task, read-only preflight and isolated trials. No trial can
+//! publish a workspace result, change the applied plan or adopt an input.
 mod basis;
 mod model;
 mod task;
 #[cfg(test)]
 mod tests;
+pub mod trial;
 
 pub use basis::DesignBasis;
 pub use task::{
@@ -131,6 +132,11 @@ pub struct CheckedDesign {
     trial: model::Trial,
 }
 
+enum AuthorizationStage {
+    BeforeStart,
+    Started,
+}
+
 impl CheckedDesign {
     pub fn original(&self) -> &FlowPlanConfiguration {
         &self.original
@@ -162,6 +168,16 @@ impl CheckedDesign {
 
     /// Recheck against live host facts, including rebinds with identical content.
     pub fn recheck(&self, task: &DesignTask, host: Host<'_>) -> Result<(), Issue> {
+        self.checked_basis(task, host, AuthorizationStage::BeforeStart)
+            .map(|_| ())
+    }
+
+    fn checked_basis<'a>(
+        &self,
+        task: &DesignTask,
+        host: Host<'a>,
+        stage: AuthorizationStage,
+    ) -> Result<&'a DesignBasis, Issue> {
         let w = &host.app.workspace;
         let basis = host.eligible(task)?;
         if !Arc::ptr_eq(&self.task, &task.generation)
@@ -176,9 +192,12 @@ impl CheckedDesign {
         if !Arc::ptr_eq(&self.package, &basis.generation) {
             return Err(Issue::new(Field::Package, Reason::Changed));
         }
-        self.authorization
-            .allow_start(host.app, host.now)
-            .map_err(basis::authorization_issue)
+        match stage {
+            AuthorizationStage::BeforeStart => self.authorization.allow_start(host.app, host.now),
+            AuthorizationStage::Started => self.authorization.check_revocation(host.app),
+        }
+        .map_err(basis::authorization_issue)?;
+        Ok(basis)
     }
 }
 
@@ -188,6 +207,8 @@ impl CheckedDesign {
 pub struct Host<'a> {
     pub app: &'a AppState,
     pub access: FlowEditAccess,
+    /// Other activity sharing the host's numerical slot. The trial session
+    /// tracks its own pending worker, including uncollected completions.
     pub worker_busy: bool,
     pub basis: Option<&'a DesignBasis>,
     pub now: SystemTime,

@@ -23,13 +23,13 @@ use std::{
     time::{Duration, UNIX_EPOCH},
 };
 
-fn basis() -> DesignBasis {
+pub(super) fn basis() -> DesignBasis {
     let context =
         prepare_local_context(provider(ID).load_package(ID, UNIX_EPOCH).unwrap()).unwrap();
     DesignBasis::from_context(&context)
 }
 
-fn host<'a>(app: &'a AppState, basis: &'a DesignBasis) -> Host<'a> {
+pub(super) fn host<'a>(app: &'a AppState, basis: &'a DesignBasis) -> Host<'a> {
     Host {
         app,
         access: FlowEditAccess::Editable,
@@ -39,7 +39,7 @@ fn host<'a>(app: &'a AppState, basis: &'a DesignBasis) -> Host<'a> {
     }
 }
 
-fn example(name: &str) -> AppState {
+pub(super) fn example(name: &str) -> AppState {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../examples/flowsheets")
         .join(format!("fixed-tp-{name}-binary-hydrocarbon.rfproj.json"));
@@ -51,13 +51,13 @@ fn example(name: &str) -> AppState {
     *app
 }
 
-fn run(app: &mut AppState) {
+pub(super) fn run(app: &mut AppState) {
     WorkspaceSolveService::new()
         .run_with_property_package(app, &provider(ID), ID)
         .unwrap();
 }
 
-fn configured(app: &AppState) -> DesignTask {
+pub(super) fn configured(app: &AppState) -> DesignTask {
     let mut task = DesignTask::new(app);
     task.edit(|s| s.target = CompositionInput::parse("35", MolePercent));
     task
@@ -129,7 +129,7 @@ fn forward_uses_the_live_producer_only_and_keeps_the_target_empty() {
     }
 }
 
-fn change_alpha(app: &mut AppState) {
+pub(super) fn change_alpha(app: &mut AppState) {
     write(
         app,
         ObjectId::Unit("splitter-1".into()),
