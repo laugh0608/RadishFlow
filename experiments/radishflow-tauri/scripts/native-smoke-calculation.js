@@ -4,7 +4,8 @@
   const stage = '__CASE__'
   const history = ['heater_history', 'heater_reopen', 'vapor_history', 'vapor_reopen'].includes(stage)
   const vapor = stage === 'vapor' || stage === 'vapor_history' || stage === 'vapor_reopen'
-  const name = history ? (vapor ? 'DS1-P 气量分支' : 'DS1-L 负荷分支') :
+  const blankLayout = stage === 'blank_layout'
+  const name = blankLayout ? '空白布局对照' : history ? (vapor ? 'DS1-P 气量分支' : 'DS1-L 负荷分支') :
     vapor ? 'DS1-O 气量反算' : stage === 'heater' ? 'DS1-K 加热器反算' : 'M07 自动计算'
   const entry = '.case-item[data-authoring=true][aria-label="' + name + '"]'
   const find = selector => document.querySelector(selector)
@@ -83,7 +84,23 @@
     await wait('closed selection', () => !find('#tray'))
   }
 
-  async function build() {
+  // Only classify interactions on the empty drawing. No deltas, pointer
+  // coordinates, key values or editable fields are included in diagnostics.
+  function watchBlank() {
+    const events = new AbortController()
+    let sequence = 0
+    const report = event => {
+      if (!event.target.closest?.('svg.process-diagram, .pfd-zoom') || find('[data-pfd-unit]')) return
+      const origin = event.isTrusted ? 'trusted' : 'script'
+      document.title = 'rf-smoke:canvas ' + (++sequence) + ' ' + origin + ' ' + event.type
+    }
+    for (const type of ['wheel', 'pointerdown', 'keydown', 'click']) {
+      document.addEventListener(type, report, { capture: true, passive: true, signal: events.signal })
+    }
+    return () => events.abort()
+  }
+
+  async function createBlank() {
     await click('#new-case')
     fill(await wait('#case-name'), name)
     await click('#start-blank')
@@ -96,6 +113,45 @@
       }
       return clean() && idle().mode === 'auto' && idle().preflight === 'missing'
     })
+  }
+
+  async function checkBlankLayout() {
+    const stop = watchBlank()
+    await createBlank()
+    const svg = await wait('svg.process-diagram')
+    const zoom = () => Number(svg.dataset.zoom)
+    const untouched = () => clean() && zoom() === 1 && !idle().result && find('#undo:disabled') &&
+      !find('[data-pfd-unit], [data-pfd-stream]') && idle().baseVersion === '0'
+    await wait('initial fit', untouched)
+    await new Promise(resolve => setTimeout(resolve, 1000))
+    assert(untouched(), 'idle startup changed the empty canvas')
+    const box = svg.getBoundingClientRect()
+    function wheel(deltaY) {
+      const event = new WheelEvent('wheel', {
+        bubbles: true, cancelable: true, deltaMode: 0, deltaY,
+        clientX: box.left + box.width / 2, clientY: box.top + box.height / 2,
+      })
+      assert(!svg.dispatchEvent(event), 'canvas did not handle wheel')
+    }
+    wheel(0)
+    await new Promise(resolve => setTimeout(resolve, 250))
+    assert(untouched(), 'zero wheel changed layout')
+    wheel(-550)
+    await wait('manual 300% only', () => idle()?.layoutDirty === 'true' && idle().dirty === 'false' && zoom() === 3)
+    await click('.pfd-zoom [aria-label="适配全图"]')
+    await wait('fit restored the original layout', untouched)
+    stop()
+    await click('#project')
+    assert(find('#save:disabled'), 'fit left a pending save')
+    await click('#close-case')
+    await wait(entry)
+    document.title = 'rf-smoke:close'
+    await click('#discard')
+  }
+
+  async function build() {
+    const stop = stage === 'vapor_history' ? watchBlank() : undefined
+    await createBlank()
     for (const [i, kind] of ['feed', 'heater', 'valve', 'flash_drum'].entries()) {
       await click('#add-unit')
       await click('[data-add-kind="' + kind + '"]')
@@ -107,6 +163,7 @@
         clientX: box.left + (i + 1) * box.width / 5, clientY: box.top + box.height / 2,
       }))
       await wait('placed ' + kind, () => idle() && device(kind))
+      if (i === 0) stop?.()
     }
     await connect('feed', 'outlet', 'heater')
     await connect('heater', 'outlet', 'valve')
@@ -477,6 +534,7 @@
     await click('#discard')
   }
 
+  if (blankLayout) return checkBlankLayout()
   if (history) return heaterHistory()
   if (stage === 'heater' || vapor) return heaterTask()
   if (stage === 'calculation') {

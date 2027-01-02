@@ -75,7 +75,7 @@ impl Session {
                 "blank" | "reopen" | "layout" | "restore" | "connect" | "complete" | "topology"
                 | "basis" | "source" | "review" | "equipment" | "equipment_reopen" | "calculation"
                 | "calculation_reopen" | "heater" | "vapor" | "heater_history" | "heater_reopen"
-                | "vapor_history" | "vapor_reopen" | "history" | "history_reopen",
+                | "vapor_history" | "vapor_reopen" | "history" | "history_reopen" | "blank_layout",
             ) => {
                 return Ok(Self::library(crate::smoke::authoring_root()?)?);
             }
@@ -132,6 +132,11 @@ pub fn run(
         if let (Some(trace), Ok(message)) = (&mut trace, &message) {
             trace.received(message);
         }
+        #[cfg(all(feature = "native-smoke", debug_assertions))]
+        let layout_action = match &message {
+            Ok(Message::Request(request, _)) => crate::smoke::layout_action(&request.action),
+            _ => None,
+        };
         let reply = match message {
             Ok(Message::Loading) => {
                 detach(&mut workbench, &mut view);
@@ -182,7 +187,7 @@ pub fn run(
         if let Some(reply) = reply {
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             if let Some(probe) = &mut probe {
-                probe.observe(&reply);
+                probe.observe(&reply, layout_action);
             }
             if host.smoke {
                 eprintln!(
@@ -214,7 +219,7 @@ pub fn run(
         if let Some(reply) = workbench.poll().or_else(|| workbench.poll_vapor_progress()) {
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             if let Some(probe) = &mut probe {
-                probe.observe(&reply);
+                probe.observe(&reply, None);
             }
             publish(&mut workbench, &mut view, reply, &mut trace, Source::Poll);
         }

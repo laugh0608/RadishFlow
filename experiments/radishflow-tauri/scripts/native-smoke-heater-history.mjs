@@ -65,6 +65,12 @@ function verifyTrace({ rows, steps, readings }, candidate, reopened, vapor, { fr
     assert.ok(placed > 0 && rows[placed].layoutDirty)
     const blank = rows.slice(0, placed).filter(r => r.layoutDirty != null)
     assert.ok(blank.length && blank.every(r => r.layoutDirty === false), 'layout changed before first placement')
+    if (vapor) {
+      assert.ok(blank.every(r => r.positions === 0 && r.manualZoom === null && !r.canSave))
+      assert.equal(rows[placed].layoutAction, 'place')
+      assert.equal(rows[placed].positions, 1)
+      assert.equal(rows[placed].manualZoom, null)
+    }
     assert.equal(jobs[1].watts, 35000)
     assert.equal(jobs[1].result, results[0].result)
     assert.deepEqual(jobs.map(j => j.mode), ['auto', 'paused', 'paused', 'auto', 'auto'])

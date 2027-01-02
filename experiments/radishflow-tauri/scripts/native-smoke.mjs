@@ -98,6 +98,11 @@ async function run(stage) {
   const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
   const drawings = [...log.matchAll(/^\[native-smoke\] rf-smoke:drawing (.+)$/gm)].map(m => JSON.parse(m[1]))
+  if (stage === 'blank_layout') {
+    const inputs = [...log.matchAll(/^\[native-smoke\] rf-smoke:canvas (.+)$/gm)].map(m => m[1])
+    assert.deepEqual(inputs, ['1 script wheel', '2 script wheel', '3 script click'],
+      'unexpected input during the controlled blank layout check')
+  }
   if (['heater_history', 'heater_reopen', 'vapor_history', 'vapor_reopen'].includes(stage)) {
     const readings = [...log.matchAll(/^\[native-smoke\] rf-smoke:heater (.+)$/gm)].map(m => JSON.parse(m[1]))
     return { rows, steps, readings }
@@ -107,6 +112,26 @@ async function run(stage) {
 
 // This focused run owns a separate temporary HOME and must never fall
 // through into the full suite (in particular, on a misspelled argument).
+if (process.argv[2] === '--blank-layout') {
+  assert.deepEqual(process.argv.slice(2), ['--blank-layout'])
+  await mkdir(join(home.path, 'm02'), { mode: 0o700 })
+  const { rows, steps } = await run('blank_layout')
+  assert.deepEqual(steps, ['close', 'drained'])
+  assert.ok(rows.every(r => r.outcome === 'accepted' && !r.run && !r.result && !r.dirty && !r.canUndo))
+  assert.ok(!rows.some(r => r.phase === 'saving'))
+  assert.deepEqual(rows.map(r => r.layoutAction).filter(Boolean), ['create_blank', 'manual', 'fit'])
+  const active = rows.filter(r => r.positions != null)
+  assert.ok(active.every(r => r.positions === 0 && r.preflight === 'missing'))
+  const initial = active[0]
+  assert.match(initial.sha256, /^[a-f0-9]{64}$/)
+  assert.ok(active.every(r => r.sha256 === initial.sha256))
+  assert.deepEqual(active.map(r => [r.layoutAction, r.manualZoom, r.layoutDirty, r.canSave]), [
+    [null, null, false, false], ['manual', 3, true, true], ['fit', null, false, false],
+  ])
+  console.log('blank layout: clean startup, wheel to 300%, fit restored clean V0 without saving')
+  await home.remove()
+  process.exit()
+}
 if (['--heater-history', '--vapor-history'].includes(process.argv[2])) {
   const vapor = process.argv[2] === '--vapor-history'
   assert.deepEqual(process.argv.slice(2), [vapor ? '--vapor-history' : '--heater-history'])

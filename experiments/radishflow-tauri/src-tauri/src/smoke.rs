@@ -1,7 +1,7 @@
 //! Debug-only comparison. Cancellation checks defer collection, never the worker, UI or IPC.
 //! The regular host has no checkpoints or extra commands.
 use radishflow_studio::pr76_workbench::{
-    Change, Controls, GraphView, Phase, Reply, RunMode, Update,
+    Change, Command, Controls, GraphView, Phase, Reply, RunMode, Update,
 };
 use std::{env, io, path::PathBuf};
 
@@ -49,7 +49,7 @@ pub fn script() -> String {
     }
     if let Ok(
         case @ ("calculation" | "calculation_reopen" | "heater" | "vapor" | "heater_history"
-        | "heater_reopen" | "vapor_history" | "vapor_reopen"),
+        | "heater_reopen" | "vapor_history" | "vapor_reopen" | "blank_layout"),
     ) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
         return include_str!("../../scripts/native-smoke-calculation.js").replace("__CASE__", case);
@@ -110,8 +110,23 @@ fn inputs(graph: &GraphView) -> (Option<f64>, Option<f64>) {
     (duty, feed.map(|f| f.temperature_k))
 }
 
+// Attach the category only to the immediate response. A later poll must
+// never inherit the last input, even if its snapshot has the same layout.
+pub fn layout_action(action: &Command) -> Option<&'static str> {
+    match action {
+        Command::CreateBlankCase { .. } => Some("create_blank"),
+        Command::PlaceUnit { .. } => Some("place"),
+        Command::MoveUnit { .. } => Some("move"),
+        Command::SetViewport {
+            viewport: Some(_), ..
+        } => Some("manual"),
+        Command::SetViewport { viewport: None, .. } => Some("fit"),
+        _ => None,
+    }
+}
+
 impl Cancellation {
-    pub fn observe(&mut self, reply: &Reply) {
+    pub fn observe(&mut self, reply: &Reply, layout_action: Option<&str>) {
         match &reply.data {
             Some(Update::Snapshot(s)) => {
                 self.controls = Some(s.controls.clone());
@@ -148,6 +163,10 @@ impl Cancellation {
                     "watts": self.watts, "result": self.result, "bound": self.bound, "outcome": reply.outcome,
                     "kelvin": self.kelvin, "dirty": c.dirty, "sha256": c.saved_sha256,
                     "layoutDirty": c.layout.as_ref().map(|layout| layout.dirty),
+                    "layoutAction": layout_action,
+                    "manualZoom": c.layout.as_ref().and_then(|l| l.viewport.map(|v| v.zoom)),
+                    "positions": c.layout.as_ref().map(|l| l.positions.len()),
+                    "canSave": c.save_id.is_some(), "canUndo": c.history_id.is_some(),
                     "closing": self.closing,
                     "upgrade": c.basis.as_ref().is_some_and(|b| b.upgrade_id.is_some()),
                     "reviews": c.basis.as_ref().map(|b| b.reviews.len()),
