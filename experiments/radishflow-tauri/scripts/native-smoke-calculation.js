@@ -2,9 +2,10 @@
 // The driver checks the worker sequence and the saved inputs independently.
 ;(async () => {
   const stage = '__CASE__'
-  const history = stage === 'heater_history' || stage === 'heater_reopen'
-  const vapor = stage === 'vapor'
-  const name = vapor ? 'DS1-O 气量反算' : history ? 'DS1-L 负荷分支' : stage === 'heater' ? 'DS1-K 加热器反算' : 'M07 自动计算'
+  const history = ['heater_history', 'heater_reopen', 'vapor_history', 'vapor_reopen'].includes(stage)
+  const vapor = stage === 'vapor' || stage === 'vapor_history' || stage === 'vapor_reopen'
+  const name = history ? (vapor ? 'DS1-P 气量分支' : 'DS1-L 负荷分支') :
+    vapor ? 'DS1-O 气量反算' : stage === 'heater' ? 'DS1-K 加热器反算' : 'M07 自动计算'
   const entry = '.case-item[data-authoring=true][aria-label="' + name + '"]'
   const find = selector => document.querySelector(selector)
   const all = selector => [...document.querySelectorAll(selector)]
@@ -88,7 +89,13 @@
     await click('#start-blank')
     await wait('#start-blank:checked')
     await click('#create-case')
-    await wait('blank case', () => clean() && idle().mode === 'auto' && idle().preflight === 'missing')
+    await wait('blank case', () => {
+      if (idle()?.layoutDirty === 'true') {
+        const svg = find('svg.process-diagram')
+        throw Error('layout changed before first placement · ' + JSON.stringify({ ...idle(), zoom: svg?.dataset.zoom }))
+      }
+      return clean() && idle().mode === 'auto' && idle().preflight === 'missing'
+    })
     for (const [i, kind] of ['feed', 'heater', 'valve', 'flash_drum'].entries()) {
       await click('#add-unit')
       await click('[data-add-kind="' + kind + '"]')
@@ -226,6 +233,18 @@
     return resume(previous, true)
   }
 
+  async function checkTarget() {
+    const inputs = vapor ? [['target', '18 kmol/h'], ['lower', '35 kW'], ['upper', '40000 W']] :
+      [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]
+    for (const [field, value] of inputs) {
+      const input = await wait('#heater-' + field + ':read-write')
+      fill(input, value)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      assert(input.value === value, 'lost ' + field)
+    }
+    await click('#heater-check')
+  }
+
   async function heaterTask() {
     const deviceKind = vapor ? 'flash_drum' : 'heater'
     const entryId = vapor ? '#vapor' : '#heater'
@@ -262,15 +281,7 @@
     assert(!key(fields[0], 'Tab', true) && document.activeElement === fields[fields.length - 1],
       'Shift+Tab escaped the dialog')
     assert(!key(document.activeElement, 'Tab') && document.activeElement === fields[0], 'Tab escaped the dialog')
-    const inputs = vapor ? [['target', '18 kmol/h'], ['lower', '35 kW'], ['upper', '40000 W']] :
-      [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]
-    for (const [field, value] of inputs) {
-      const input = await wait('#heater-' + field + ':read-write')
-      fill(input, value)
-      await new Promise(resolve => requestAnimationFrame(resolve))
-      assert(input.value === value, 'lost ' + field)
-    }
-    await click('#heater-check')
+    await checkTarget()
     await click('#heater-trial')
     await wait('trial in progress', () => state()?.phase === 'solving' && find('#heater-cancel:enabled'))
     assert(state().result === first && state().mode === 'paused', 'trial replaced formal result or did not pause')
@@ -337,7 +348,7 @@
       assert(result && idle().result === result && idle().session === session, 'freeze replaced current result')
     }
 
-    async function readings(label, target, candidate = null) {
+    async function readings(label, candidate = null) {
       const accepted = idle().result
       assert(accepted && !find('#heater-task'), label + ' missing formal readings')
       await click('#primary-action')
@@ -351,10 +362,15 @@
       const byId = new Map(rows)
       assert(byId.size === 5 && rows.length === 5, 'wrong number of formal streams')
       const [actual, pressure, flow] = byId.get(stream('heater'))
-      const vapor = byId.get(stream('flash_drum', 'vapor'))[2]
+      const gas = byId.get(stream('flash_drum', 'vapor'))[2]
       const liquid = byId.get(stream('flash_drum', 'liquid'))[2]
-      assert(Math.abs(actual - target) <= 1e-4 && pressure === 5000000 && flow === 10 &&
-        Math.abs(vapor + liquid - flow) < 1e-8, 'wrong formal state ' + label)
+      const manual = ['manual', 'undone', 'baseline'].includes(label)
+      const sibling = label === 'sibling'
+      const kelvin = manual ? 354.382482 : sibling ? 357.577817 : 357
+      const atTarget = vapor && !manual && !sibling ? Math.abs(gas - 5) <= 1e-8 :
+        Math.abs(actual - kelvin) <= 1e-4
+      assert(atTarget && pressure === 5000000 && flow === 10 && Math.abs(gas + liquid - flow) < 1e-8,
+        'wrong formal state ' + label)
       document.title = 'rf-smoke:heater ' + JSON.stringify({ label, candidate, result: accepted, rows })
       await click('.stream-table button[aria-label=关闭流股表]')
       await wait('table closed', () => !find('.stream-table') && idle()?.result === accepted)
@@ -398,21 +414,16 @@
       await restart(result, true)
     }
 
-    if (stage === 'heater_history') {
+    if (stage === 'heater_history' || stage === 'vapor_history') {
       await build()
       const original = await result()
       await freeze(1, '手动 35 kW')
-      await readings('manual', 354.382482)
-      await select('heater')
-      await click('#heater-design')
-      for (const [field, value] of [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]) {
-        const input = await wait('#heater-' + field + ':read-write')
-        fill(input, value)
-        await new Promise(resolve => requestAnimationFrame(resolve))
-        assert(input.value === value, 'lost ' + field)
-      }
-      await click('#heater-check')
+      await readings('manual')
+      await select(vapor ? 'flash_drum' : 'heater')
+      await click(vapor ? '#vapor-design' : '#heater-design')
+      await checkTarget()
       await click('#heater-trial')
+      await wait('trial ready', () => idle()?.result === original && find('#heater-preview:enabled'))
       await click('#heater-preview')
       await wait('#heater-dismiss:focus')
       const candidate = Number(find('.heater-watts').textContent.replace(/ W$/, ''))
@@ -425,38 +436,38 @@
         find('#heater-verdict[data-met=true]'))
       await click('#heater-close')
       await wait('closed task', () => idle() && !find('#heater-task'))
-      const adopted = await readings('adopted', 357, candidate)
+      const adopted = await readings('adopted', candidate)
       await click('#project')
       await click('#save')
       await wait('ordinary save leaves base and result', () => at(1, 2) && idle().result === adopted)
       await click('#undo')
       await wait('one undo', () => idle()?.dirty === 'true' && find('#redo:enabled'))
       await restart(adopted)
-      const undone = await readings('undone', 354.382482)
+      const undone = await readings('undone')
       await click('#status')
       await click('#pause-auto')
       await wait('pause before redo', () => idle()?.mode === 'paused' && idle().result === undone)
       await click('#redo')
       await restart(undone)
-      await readings('redone', 357)
-      await freeze(2, '反算 357 K')
+      await readings('redone')
+      await freeze(2, vapor ? '气量反算' : '反算 357 K')
     } else {
       await click(entry)
       await wait('selected saved case', () => find('#case-title')?.textContent === name)
       await click('.case-preview[data-authoring=true] #open-case')
       await wait('cold V2', () => at(2, 3) && device('heater'))
       await restart(undefined, true)
-      await readings('cold', 357)
+      await readings('cold')
       await branch(1, 3, null)
-      const baseline = await readings('baseline', 354.382482)
+      const baseline = await readings('baseline')
       await select('heater')
       await edit('#equipment-duty', '40 kW')
       await click('#apply')
       await wait('manual branch', () => idle()?.result && idle().result !== baseline && idle().dirty === 'true')
-      await readings('sibling', 357.577817)
+      await readings('sibling')
       await freeze(3, '手动 40 kW')
       await branch(2, 4, 40000)
-      await readings('returned', 357)
+      await readings('returned')
     }
     assert(clean(), 'unsaved case on exit')
     await click('#project')

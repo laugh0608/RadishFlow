@@ -1,9 +1,11 @@
-//! DS1-L. Only the adopted plan crosses the case and CLI boundaries.
+//! DS1-L and DS1-P. Only the adopted plan crosses the case and CLI boundaries.
 use super::*;
 use radishflow_studio::pr76_workbench::{
     Command, HeaterDesignView, HeaterFields, HeaterOperation, HeaterReading, HeaterStage,
     HeaterStep, Outcome,
 };
+
+mod vapor;
 
 const TARGET_K: f64 = 357.0;
 
@@ -115,7 +117,8 @@ fn undo_and_save(c: &mut Client, heater: &str, baseline: &ModelVersion, watts: f
         history_id: c.view.controls.history_id.clone().unwrap(),
     });
     assert_eq!(duty(c, heater), 35_000.);
-    assert!(c.view.result.is_none() && c.view.controls.heater_design.is_none());
+    assert!(c.view.result.is_none());
+    no_task(c);
     let history = c.library().model_history.as_ref().unwrap();
     assert_eq!(history.current_match, Some(baseline.number));
     assert!(history.current_equals_saved);
@@ -147,6 +150,22 @@ fn undo_and_save(c: &mut Client, heater: &str, baseline: &ModelVersion, watts: f
 
 #[test]
 fn adopted_heater_survives_save_version_undo_cold_reopen_and_cli_branch_replay() {
+    verify_branch(adopt, |adopted, cli, watts| {
+        if watts == adopted.watts {
+            let actual = cli["streams"][&adopted.stream]["temperature_k"]
+                .as_f64()
+                .unwrap();
+            assert!((actual - TARGET_K).abs() <= 1e-4);
+        }
+    });
+}
+
+fn no_task(c: &Client) {
+    assert!(c.view.controls.heater_design.is_none());
+    assert!(c.view.controls.vapor_design.is_none());
+}
+
+fn verify_branch(adopt: fn(&mut Client, &str) -> Adoption, check: fn(&Adoption, &Value, f64)) {
     let f = Fixture::empty();
     write_pr76_package(&f.root, "full", &payload());
     let (
@@ -161,11 +180,20 @@ fn adopted_heater_survives_save_version_undo_cold_reopen_and_cli_branch_replay()
     ) = train(&f);
     let [_, _, _, baseline, high, _] = &versions;
     c.restore(baseline);
-    let (_, mut expected_body) = checked_body(&f, &c, baseline);
+    let (base_path, mut expected_body) = checked_body(&f, &c, baseline);
     c.send(ResumeAuto);
     assert_eq!(c.view.result.as_ref().unwrap().readings, original);
     let adopted = adopt(&mut c, &heater);
     let sha = undo_and_save(&mut c, &heater, baseline, adopted.watts);
+
+    let path = base_path.with_file_name(format!("work-{sha}.rfproj.json"));
+    let bytes = fs::read(f.root.join(&path)).unwrap();
+    assert_eq!(rf_store::sha256_hex(&bytes), sha);
+    let q = &mut expected_body["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"];
+    assert_eq!(q[&heater], 35_000.);
+    q[&heater] = json!(adopted.watts);
+    let saved_body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(saved_body, expected_body, "only one plan value may change");
 
     // A regular save must stand on its own, before a new version exists.
     let mut c = c.reopen(&f);
@@ -174,7 +202,8 @@ fn adopted_heater_survives_save_version_undo_cold_reopen_and_cli_branch_replay()
     assert!(saved.current_equals_saved && saved.saved_match.is_none());
     assert_eq!(saved.versions[1..], versions);
     assert_eq!(duty(&c, &heater), adopted.watts);
-    assert!(c.view.controls.heater_design.is_none() && !c.view.controls.can_resume);
+    no_task(&c);
+    assert!(!c.view.controls.can_resume);
     assert_eq!(c.dispatch(adopted.stale.clone()).outcome, Outcome::Rejected);
     c.bind(baseline.inputs.component_ids.clone());
     assert!(c.view.controls.can_resume && c.view.result.is_none());
@@ -189,30 +218,27 @@ fn adopted_heater_survives_save_version_undo_cold_reopen_and_cli_branch_replay()
     );
     assert_eq!(branch.parent_snapshot_id, high.parent_snapshot_id);
     assert_ne!(branch.sha256, high.sha256);
-    let (path, body) = checked_body(&f, &c, &branch);
-    let q = &mut expected_body["simulation"]["steadyStatePlan"]["pr76"]["heatDutiesW"];
-    assert_eq!(q[&heater], 35_000.);
-    q[&heater] = json!(adopted.watts);
-    assert_eq!(body, expected_body, "only one plan value may change");
-    let bytes = fs::read(f.root.join(&path)).unwrap();
+    let (frozen_path, body) = checked_body(&f, &c, &branch);
+    assert_eq!(frozen_path, path);
+    assert_eq!(body, expected_body);
+    assert_eq!(fs::read(f.root.join(&path)).unwrap(), bytes);
 
     let mut c = c.reopen(&f);
     assert_eq!(
         c.library().model_history.as_ref().unwrap().versions[1..=6],
         versions
     );
-    assert!(c.view.controls.heater_design.is_none() && !c.view.controls.can_resume);
+    no_task(&c);
+    assert!(!c.view.controls.can_resume);
     assert_eq!(c.dispatch(ResumeAuto).outcome, Outcome::Rejected);
     c.bind(branch.inputs.component_ids.clone());
     assert_eq!(c.dispatch(adopted.stale.clone()).outcome, Outcome::Rejected);
     c.send(GetSnapshot);
-    assert!(c.view.result.is_none() && c.view.controls.heater_design.is_none());
+    assert!(c.view.result.is_none());
+    no_task(&c);
     assert_eq!(duty(&c, &heater), adopted.watts);
     let cli = run_saved(&f, &mut c, &branch, Some(baseline), None);
-    let actual = cli["streams"][&adopted.stream]["temperature_k"]
-        .as_f64()
-        .unwrap();
-    assert!((actual - TARGET_K).abs() <= 1e-4);
+    check(&adopted, &cli, adopted.watts);
     assert_eq!(c.view.result.as_ref().unwrap().readings, adopted.readings);
 
     c.send(CompareModelVersions {
@@ -226,15 +252,22 @@ fn adopted_heater_survives_save_version_undo_cold_reopen_and_cli_branch_replay()
     assert_eq!(change.group, "计算计划");
     assert_eq!(change.unit_id.as_ref(), Some(&heater));
     assert_ne!(change.before, change.after);
-    replay(&f, &mut c, high, Some(&branch));
-    assert_eq!(c.view.result.as_ref().unwrap().readings, increased);
-    replay(&f, &mut c, baseline, Some(high));
-    assert_eq!(c.view.result.as_ref().unwrap().readings, original);
-    replay(&f, &mut c, &branch, Some(baseline));
-    assert_eq!(c.view.result.as_ref().unwrap().readings, adopted.readings);
+    for (version, previous, watts, expected) in [
+        (high, &branch, 40_000., &increased),
+        (baseline, high, 35_000., &original),
+        (&branch, baseline, adopted.watts, &adopted.readings),
+    ] {
+        c.restore(version);
+        no_task(&c);
+        assert_eq!(duty(&c, &heater), watts);
+        let cli = run_saved(&f, &mut c, version, Some(previous), None);
+        check(&adopted, &cli, watts);
+        assert_eq!(&c.view.result.as_ref().unwrap().readings, expected);
+    }
     assert_eq!(c.dispatch(adopted.stale).outcome, Outcome::Rejected);
     c.send(GetSnapshot);
     assert_eq!(c.view.result.as_ref().unwrap().readings, adopted.readings);
-    assert!(c.view.controls.heater_design.is_none() && !c.view.controls.dirty);
+    no_task(&c);
+    assert!(!c.view.controls.dirty);
     assert_eq!(fs::read(f.root.join(path)).unwrap(), bytes);
 }

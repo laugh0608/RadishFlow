@@ -98,7 +98,7 @@ async function run(stage) {
   const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
   const drawings = [...log.matchAll(/^\[native-smoke\] rf-smoke:drawing (.+)$/gm)].map(m => JSON.parse(m[1]))
-  if (stage === 'heater_history' || stage === 'heater_reopen') {
+  if (['heater_history', 'heater_reopen', 'vapor_history', 'vapor_reopen'].includes(stage)) {
     const readings = [...log.matchAll(/^\[native-smoke\] rf-smoke:heater (.+)$/gm)].map(m => JSON.parse(m[1]))
     return { rows, steps, readings }
   }
@@ -107,12 +107,13 @@ async function run(stage) {
 
 // This focused run owns a separate temporary HOME and must never fall
 // through into the full suite (in particular, on a misspelled argument).
-if (process.argv[2] === '--heater-history') {
-  assert.deepEqual(process.argv.slice(2), ['--heater-history'])
+if (['--heater-history', '--vapor-history'].includes(process.argv[2])) {
+  const vapor = process.argv[2] === '--vapor-history'
+  assert.deepEqual(process.argv.slice(2), [vapor ? '--vapor-history' : '--heater-history'])
   const { verifyHeaterHistory } = await import('./native-smoke-heater-history.mjs')
   const root = join(home.path, 'm02')
   await mkdir(root, { mode: 0o700 })
-  await verifyHeaterHistory(run, root)
+  await verifyHeaterHistory(run, root, vapor)
   await home.remove()
   process.exit()
 }
