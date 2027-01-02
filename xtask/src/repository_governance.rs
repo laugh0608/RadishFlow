@@ -419,6 +419,33 @@ fn validate_doc_frontmatter(
         None | Some("reference") => {}
         Some(value) => errors.push(format!("invalid authority in {path}: {value:?}")),
     }
+
+    let lifecycle = fields.get("projectLifecycle").map(String::as_str);
+    match lifecycle {
+        None | Some("active" | "maintenance" | "paused" | "frozen") => {}
+        Some(value) => errors.push(format!("invalid projectLifecycle in {path}: {value:?}")),
+    }
+
+    let needs_lifecycle_note = matches!(lifecycle, Some("paused" | "frozen"));
+    if needs_lifecycle_note && fields.get("lifecycleNote").is_none_or(String::is_empty) {
+        let value = lifecycle.unwrap_or_default();
+        errors.push(format!(
+            "projectLifecycle {value} in {path} requires non-empty lifecycleNote"
+        ));
+    }
+
+    if let Some(lifecycle_note) = fields.get("lifecycleNote") {
+        if lifecycle.is_none() {
+            errors.push(format!(
+                "frontmatter lifecycleNote in {path} requires projectLifecycle"
+            ));
+        }
+        if lifecycle_note.is_empty() && !needs_lifecycle_note {
+            errors.push(format!(
+                "frontmatter lifecycleNote in {path} must be non-empty"
+            ));
+        }
+    }
 }
 
 fn parse_doc_frontmatter(content: &str) -> Option<HashMap<String, String>> {

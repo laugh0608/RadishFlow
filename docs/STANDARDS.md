@@ -28,10 +28,12 @@ statusNote: 等待上游契约确认（仅 partial / blocked 时必填）
 | `status` | 这项方案或任务做完了没有？ | `open` / `partial` / `done` / `blocked` / `closed` | 计划与方案类文档使用；**只写受控词本身**，严禁混入表情、日期或叙述 |
 | `statusNote` | 对当前状态的简短补充说明 | 非空单行文本 | `status` 为 `partial` 或 `blocked` 时必填；无补充则省略整行，不可留空字符串 |
 | `authority` | 这份文档能否作为本仓开发依据？ | 缺省或 `reference` | 缺省即本仓权威；仅外来材料、个人笔记或外部调研标 `reference`（仅参考，不据此排期或改代码） |
+| `projectLifecycle` | 整个项目当前处于什么推进状态？ | `active` / `maintenance` / `paused` / `frozen` | **仅项目状态主文档（`current.md`）使用**，与文档级 `maintenance` 正交：`active`=持续主线迭代（发正式版 ≠ 转维护）；`maintenance`=发布后观察维护（**非只读，不代表停止迭代**）；`paused`=外部阻塞暂缓（**非只读**）；`frozen`=整仓只读归档（**唯一**只读锁定态）。**AI 不得因发版或收口自行切换，须由萝卜SAMA当次明确决定** |
+| `lifecycleNote` | 对项目生命周期状态的简短补充 | 非空单行文本 | `projectLifecycle` 为 `paused` 或 `frozen` 时必填；存在时须同时声明 `projectLifecycle`，不可为空字符串 |
 
 - **权威范围**：本仓 [docs/reference/](README.md#契约与互操作) 保存第一方协议、格式和单位契约。外来材料用 `authority: reference` 或专门的第三方分区。`third-party/`、`third_party/`、`archive/`、`deprecated/` 的隔离用途优先于文件字段。外部材料不能仅删除标记即转为正式规范。
 - **豁免文件**：`AGENTS.md`、`CLAUDE.md`、`README.md`、`CHANGELOG.md`、`SKILL.md`、第三方原件与自动生成产物不加上述 frontmatter。
-- **机械校验**：对 `docs/` 下已有头部校验枚举和 `statusNote`。新增非豁免 Markdown 须有 `maintenance`，默认相对 HEAD，指定 `--base-ref` 时按合并基点识别，包含非忽略的未跟踪文件。`docs/third-party/`、`docs/third_party/`、`docs/generated/` 的原件与生成物豁免新增必填检查。实质改写由评审判定，不批量迁移未触碰的旧文。
+- **机械校验**：对 `docs/` 下已有头部校验 `maintenance`、`status`、`statusNote`、`authority`、`projectLifecycle` 与 `lifecycleNote` 受控值及约束。新增非豁免 Markdown 须有 `maintenance`，默认相对 HEAD，指定 `--base-ref` 时按合并基点识别，包含非忽略的未跟踪文件。`docs/third-party/`、`docs/third_party/`、`docs/generated/` 的原件与生成物豁免新增必填检查。实质改写由评审判定，不批量迁移未触碰的旧文。
 
 ## 2. 三类文档入口与职责分离
 

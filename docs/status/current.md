@@ -1,5 +1,6 @@
 ---
 maintenance: living
+projectLifecycle: active
 ---
 
 # 当前状态
