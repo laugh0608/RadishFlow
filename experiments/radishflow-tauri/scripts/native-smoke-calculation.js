@@ -150,7 +150,7 @@
   }
 
   async function build() {
-    const stop = stage === 'vapor_history' ? watchBlank() : undefined
+    const stop = stage === 'vapor_history' || stage === 'compare' ? watchBlank() : undefined
     await createBlank()
     for (const [i, kind] of ['feed', 'heater', 'valve', 'flash_drum'].entries()) {
       await click('#add-unit')
@@ -628,6 +628,85 @@
     await click('#discard')
   }
 
+  async function compare() {
+    await build()
+    const first = await result()
+    const gas = stream('flash_drum', 'vapor')
+    const liquid = stream('flash_drum', 'liquid')
+    const feed = stream('feed')
+    const current = (a, b) => find('#compare-reference')?.value === a && find('#compare-other')?.value === b
+    const cells = key => all('[data-property="' + key + '"] td')
+    const flows = () => cells('totalMolarFlowMolS').map(td => Number(td.title))
+    const closeTable = async () => {
+      await click('.stream-table button[aria-label=关闭流股表]')
+      await wait('closed', () => !find('.stream-table'))
+    }
+    await click('#show-streams')
+    await click('#compare-streams')
+    const picker = await wait('#compare-reference:focus')
+    assert(current(gas, liquid) && picker.options.length === 5 &&
+      [...picker.options].find(o => o.value === liquid)?.disabled, 'physical outlets or duplicate selection')
+    const [x, y, delta] = flows()
+    assert(x.toFixed(4) === '4.8785' && y.toFixed(4) === '5.1215' && delta === y - x, 'outlet delta')
+    await click('#swap-streams')
+    await wait('swapped', () => current(liquid, gas) && flows()[2] === -delta)
+    picker.value = feed
+    picker.dispatchEvent(new Event('change', { bubbles: true }))
+    await wait('compare feed', () => current(feed, gas) && flows()[0] === 10 && flows()[2] === x - 10)
+    await click('.stream-table button[title=收起]')
+    const box = await wait('.stream-table.bottom .pair-table .grid-scroll')
+    assert(box.clientHeight > 45 && box.scrollHeight > box.clientHeight, 'no room for comparison')
+    box.scrollTop = 112
+    const top = box.scrollTop
+    assert(top > 0, 'no scrolling')
+    for (const [side, id] of [['reference', feed], ['other', gas]]) {
+      await click('#locate-' + side)
+      const selected = await wait('[data-pfd-stream="' + id + '"][aria-pressed=true]')
+      assert(!find('.stream-table'), 'table still covers diagram')
+      if (side === 'reference') await click('#back-to-table')
+      else selected.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', bubbles: true, cancelable: true }))
+      await wait('#locate-' + side + ':focus')
+      assert(current(feed, gas) && find('.stream-table.bottom .pair-table .grid-scroll')?.scrollTop === top,
+        'lost the pair or scroll position')
+    }
+    await closeTable()
+    assert(idle().result === first, 'comparison changed the accepted result')
+    await click('#status')
+    await click('#pause-auto')
+    await wait('paused', () => idle()?.mode === 'paused')
+    await select('heater')
+    await edit('#equipment-duty', '180 kW')
+    await click('#apply')
+    await wait('withdrawn', () => idle()?.mode === 'paused' && !idle().result && !find('#discard-draft:enabled'))
+    await click('#show-streams')
+    await wait('#compare-streams:disabled')
+    assert(find('.pair-blocked')?.textContent.includes('当前结果') && !find('.pair-table'), 'old comparison available')
+    await closeTable()
+    await click('#status')
+    await click('#resume-auto')
+    await wait('single phase', () => idle()?.result && idle().result !== first)
+    await click('#show-streams')
+    await click('#compare-streams')
+    await wait('new pair', () => current(gas, liquid))
+    const [v, l, d] = flows()
+    assert(Math.abs(v - 10) < 1e-8 && l === 0 && d === -v, 'lost zero flow')
+    assert(find('.pair-controls').textContent.includes('零流量，组成无定义'), 'missing empty stream explanation')
+    for (const key of ['component:comp-a', 'overallMolarEnthalpyJPerMol', 'liquid:fraction']) {
+      const row = cells(key)
+      assert(row.length === 3 && row[1].textContent === '—' && row[2].textContent === '—', 'placeholder in ' + key)
+    }
+    await click('#status')
+    await click('#pause-auto')
+    await wait('paused in comparison', () => idle()?.mode === 'paused' && current(gas, liquid))
+    await click('#undo')
+    await wait('live comparison withdrawn', () => idle()?.mode === 'paused' && !idle().result &&
+      find('#redo:enabled') && find('#compare-streams:disabled') && !find('.pair-table'))
+    assert(find('.nav-notice')?.textContent.includes('已清除双股对照') && !find('#back-to-table'), 'stale comparison')
+    document.title = 'rf-smoke:close'
+    await click('#discard')
+  }
+
+  if (stage === 'compare') return compare()
   if (stage === 'variables') return variables()
   if (blankLayout) return checkBlankLayout()
   if (history) return heaterHistory()

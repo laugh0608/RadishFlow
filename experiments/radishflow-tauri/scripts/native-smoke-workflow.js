@@ -335,7 +335,7 @@
     await click('.readings .show-flows')
     await wait('table[aria-label="流股工况"]')
     assert(find('[data-row=s-heated]').textContent.includes('E-101 → VLV-101'), 'flow endpoints')
-    await click('.table-tabs button:last-child')
+    await click('#composition-tab')
     await wait('table[aria-label="流股摩尔组成"]')
     const position = () => {
       const box = find('.sheet-body > .grid-scroll')
@@ -428,7 +428,7 @@
       await wait('.stream-table.' + mode + ' ' + row + '[aria-selected=true] button:focus')
       await nextFrame()
       assert(!edge || shifted, 'missing simulated late reveal')
-      assert(find('.table-tabs button:last-child[aria-pressed=true]') &&
+      assert(find('#composition-tab[aria-pressed=true]') &&
         position().every((v, i) => v === expected[i]), mode + ' ' + id + ' return ' + expected + ' -> ' + position())
       if (edge) {
         assert(before[0] === 73, 'missing horizontal scroll fixture')

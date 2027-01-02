@@ -154,7 +154,7 @@ cargo build --manifest-path src-tauri/Cargo.toml --locked --offline
 
 [脚本](scripts/native-smoke.mjs)默认开 21 窗。每窗取焦，45 秒超时，强停可能残留副本。旧版选包与退出见[普通窗口记录](../../docs/devlogs/2026-12/2026-W52.md#2026-12-27-工作台-2b-普通窗口)。
 
-`--variables` 验变量和空出口。`--blank-layout` 验空白布局。`--heater` / `--vapor` 验反算与重连。`--heater-history` / [`--vapor-history`](../../docs/devlogs/2026-12/ds1-p.md#macos-定向复跑)各用两窗验保存与分支。后者先构建 CLI。
+`--compare` 验同次双股、交换、回图、缺值与撤销。`--variables` 验变量和空出口。`--blank-layout` 验空白布局。`--heater` / `--vapor` 验反算与重连。`--heater-history` / [`--vapor-history`](../../docs/devlogs/2026-12/ds1-p.md#macos-定向复跑)各用两窗验保存与分支。后者先构建 CLI。
 
 - [首轮](scripts/native-smoke-feed.js)验跨格输入、合计、单格还原、64 行粘贴与撤回、S-01 返回、应用及重开。
 - [第二、三轮](scripts/native-smoke-workflow.js)在 980 × 650 验选包回焦、35 → 40 kW、暂停撤销与恢复、保存、双出口回表、末行纠偏及 299 K 失败修复。复制仅写内存。

@@ -49,7 +49,8 @@ pub fn script() -> String {
     }
     if let Ok(
         case @ ("calculation" | "calculation_reopen" | "heater" | "vapor" | "heater_history"
-        | "heater_reopen" | "vapor_history" | "vapor_reopen" | "blank_layout" | "variables"),
+        | "heater_reopen" | "vapor_history" | "vapor_reopen" | "blank_layout" | "variables"
+        | "compare"),
     ) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
         return include_str!("../../scripts/native-smoke-calculation.js").replace("__CASE__", case);

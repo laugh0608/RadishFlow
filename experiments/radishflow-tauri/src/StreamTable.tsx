@@ -5,6 +5,8 @@ import type { GraphView, Snapshot, StepView } from './protocol'
 import type { Action, Navigation } from './streamNavigation'
 import { moveCell, streamColumns, type Cell } from './streamGrid'
 import { findCell, followGridResize, gridCell, restoreTable, revealCell } from './streamGridFocus'
+import { comparisonOptions } from './streamComparison'
+import { PairTable } from './PairTable'
 import { StreamRow } from './StreamRows'
 import { streamRows, valueText } from './streamValues'
 import { plainActivation } from './workbenchKeys'
@@ -58,10 +60,12 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
   const ids = useMemo(() => rows.filter(row => row.result).map(row => row.id), [rows])
   const entry = selected ?? ids[0]
   const column = nav.target?.kind === 'stream' ? nav.target.column ?? 'tag' : 'tag'
-  const { focus } = nav
+  const { focus, pair } = nav
+  const options = useMemo(() => comparisonOptions(snapshot, nav.scope, selected), [snapshot, nav.scope, selected])
+  const comparing = !!pair
   useLayoutEffect(() => {
     if (grid.current) return followGridResize(grid.current)
-  }, [])
+  }, [comparing])
   useLayoutEffect(() => {
     if (grid.current && page.current) {
       grid.current.scrollTop = grid.current.scrollLeft = page.current.scrollTop = 0
@@ -140,12 +144,17 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
           (duty == null ? '' : ' · ' + duty / 1000 + ' kW') : '暂无当前结果'}
       </small>
       <div className="table-tabs" role="group" aria-label="表格内容">
-        <button aria-pressed={!mix} onClick={() => go({ type: 'tab', tab: 'values' })}>流股表</button>
-        <button aria-pressed={mix} onClick={() => go({ type: 'tab', tab: 'composition' })}>摩尔组成</button>
+        <button aria-pressed={!comparing && !mix} onClick={() => go({ type: 'tab', tab: 'values' })}>流股表</button>
+        <button id="composition-tab" aria-pressed={!comparing && mix} onClick={() => go({ type: 'tab', tab: 'composition' })}>摩尔组成</button>
+        <button id="compare-streams" aria-pressed={comparing} disabled={!options.initial} title={options.reason}
+          onClick={() => !comparing && options.initial && go({ type: 'compare', pair: options.initial })}>
+          双股对照
+        </button>
       </div>
-      <small className="table-help" title="方向键移格，Home / End 到行首末，Page Up / Down 翻页，Enter 回图，R 返回原格">
-        方向键移格 · ⌘C 复制 · Enter 回图
-      </small>
+      {options.reason ? <small className="pair-blocked">{options.reason}</small> :
+        !comparing && <small className="table-help" title="方向键移格，Home / End 到行首末，Page Up / Down 翻页，Enter 回图，R 返回原格">
+          方向键移格 · ⌘C 复制 · Enter 回图
+        </small>}
       <button title={expanded ? '收起' : '展开'} className="bare"
         onClick={() => go({ type: 'table', mode: expanded ? 'bottom' : 'expanded' })}>
         <Icon name={expanded ? 'exit' : 'focus'} />
@@ -154,24 +163,25 @@ export function StreamTable({ graph, snapshot, nav, go }: Props) {
         <Icon name="x" />
       </button>
     </div>
-    <div className="sheet-body" ref={page}>
-      <div className="grid-scroll" ref={grid} tabIndex={-1}>
-        <table role="grid" aria-readonly="true" aria-label={mix ? '流股摩尔组成' : '流股工况'}
-          onKeyDown={keyDown} onCopy={copyCell} onClick={click} onDoubleClick={e => {
-            const cell = gridCell(e.target)
-            if (cell && cell.column !== 'tag') locate(cell)
-          }}>
-          <thead><tr>
-            {columns.map(c => <th scope="col" key={c.key}>{c.label}</th>)}
-          </tr></thead>
-          <tbody key={JSON.stringify([nav.scope, nav.resultId, nav.tab])}>
-            {rows.map(row => <StreamRow key={row.id} row={row} components={graph.components}
-              columns={columns} route={mix ? undefined : routes.get(row.id) ?? '未连接'}
-              selected={row.id === selected} stop={row.id === entry ? column : undefined} />)}
-          </tbody>
-        </table>
-      </div>
-      {expanded && <Balances graph={graph} steps={snapshot.result?.readings.steps ?? []} />}
-    </div>
+    {pair ? <PairTable components={graph.components} pair={pair} focus={focus} options={options} go={go} /> :
+      <div className="sheet-body" ref={page}>
+        <div className="grid-scroll" ref={grid} tabIndex={-1}>
+          <table role="grid" aria-readonly="true" aria-label={mix ? '流股摩尔组成' : '流股工况'}
+            onKeyDown={keyDown} onCopy={copyCell} onClick={click} onDoubleClick={e => {
+              const cell = gridCell(e.target)
+              if (cell && cell.column !== 'tag') locate(cell)
+            }}>
+            <thead><tr>
+              {columns.map(c => <th scope="col" key={c.key}>{c.label}</th>)}
+            </tr></thead>
+            <tbody key={JSON.stringify([nav.scope, nav.resultId, nav.tab])}>
+              {rows.map(row => <StreamRow key={row.id} row={row} components={graph.components}
+                columns={columns} route={mix ? undefined : routes.get(row.id) ?? '未连接'}
+                selected={row.id === selected} stop={row.id === entry ? column : undefined} />)}
+            </tbody>
+          </table>
+        </div>
+        {expanded && <Balances graph={graph} steps={snapshot.result?.readings.steps ?? []} />}
+      </div>}
   </div>
 }

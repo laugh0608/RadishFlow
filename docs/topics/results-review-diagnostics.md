@@ -96,11 +96,11 @@ maintenance: living
 ### UI 与交互
 
 - 通用快照的右栏审阅所选单元，底表列单元和流股，共享选择。顶栏只列入口与状态。
-- [PR76 实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验撤下旧值、样例关注结果及回图返回。
+- [PR76 实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验撤值、样例关注及回图。[Tauri 同次双股](../devlogs/2026-12/workbench-03-compare.md)用 SI 与 mol%。
 
 ### 双流股端口对照与缺值回归
 
-**2026-11-24 已通过 macOS Studio 验收。** 在「流程结果」中央展开「流股对比」，依次选择基准流股和对比流股。表头并排显示名称、稳定 ID、源设备及出口、目标设备及入口。下方按项目单位显示温度、压力、摩尔流量、摩尔焓、组成和相态，差值按对比股减基准股计算。「检查」可定位对应流股，原有检查器共用这对选择。[比较契约](../reference/solve-snapshot-results.md#comparison)
+**2026-11-24 macOS Studio 已验。** 通用「流程结果 → 流股对比」选择基准股与对比股。表头列名称、稳定 ID 和两端设备与端口。按项目单位显示温度、压力、摩尔流量、摩尔焓、组成与相态。差值为对比股减基准股。「检查」定位流股，与检查器共用选择。[比较契约](../reference/solve-snapshot-results.md#comparison)
 
 端口使用同次工作区读取的物料连接，只有与当前求解结果的来源、快照身份和文档修订相符时才显示。两份双进料 Mixer 工程分别求解后，混合出口均为 5 mol/s。表头能区分 Feed A 接入 `mixer-1:inlet_a` 或 `mixer-1:inlet_b`。断开目标端后显示过期及重跑提示。
 

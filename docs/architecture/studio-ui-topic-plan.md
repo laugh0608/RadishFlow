@@ -148,7 +148,7 @@ flowchart TD
 #### 接下来的事项
 
 - [x] **工作台 03。** [单版导出与预检](../devlogs/2026-12/workbench-03-export.md)、[导入独立 V0](../devlogs/2026-12/workbench-03-import.md)，整案另审。
-- [x] [步骤 4](studio-workbench-03-modeling.md#步骤-4-功能缺口与验收安排)已验只读变量浏览与空出口。
+- [x] [步骤 4](studio-workbench-03-modeling.md#步骤-4-功能缺口与验收安排)已验只读变量浏览、空出口和[同次双股对照](../devlogs/2026-12/workbench-03-compare.md)。
 - [x] [DS1](../topics/modeling/design-specifications.md#ds1-q-补充验收与收口审查)已验组成、温度、气量及保存件复算。
 - [x] 已验[长表](../devlogs/2026-12/workbench-03-grid.md)、[进料](../devlogs/2026-12/workbench-03-feed.md)与[组成粘贴](../devlogs/2026-12/workbench-03-paste.md)。[建模 M01–M08](studio-workbench-03-modeling.md) 已验计算恢复、历史分支与复算。
 - [x] [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。

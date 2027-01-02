@@ -112,6 +112,20 @@ async function run(stage) {
 
 // This focused run owns a separate temporary HOME and must never fall
 // through into the full suite (in particular, on a misspelled argument).
+if (process.argv[2] === '--compare') {
+  assert.deepEqual(process.argv.slice(2), ['--compare'])
+  await mkdir(join(home.path, 'm02'), { mode: 0o700 })
+  const { rows, steps } = await run('compare')
+  assert.deepEqual(steps, ['close', 'drained'])
+  const runs = rows.filter(r => r.phase === 'solving')
+  assert.deepEqual(runs.map(r => r.watts), [35000, 180000])
+  assert.equal(new Set(runs.map(r => r.run)).size, 2)
+  assert.equal(new Set(rows.filter(r => r.result).map(r => r.result)).size, 2)
+  assert.ok(!rows.some(r => r.phase === 'saving' || r.outcome === 'rejected'))
+  console.log('compare: physical outlets, switch, swap, return, withdrawal and absent liquid verified')
+  await home.remove()
+  process.exit()
+}
 if (process.argv[2] === '--variables') {
   assert.deepEqual(process.argv.slice(2), ['--variables'])
   await mkdir(join(home.path, 'm02'), { mode: 0o700 })
