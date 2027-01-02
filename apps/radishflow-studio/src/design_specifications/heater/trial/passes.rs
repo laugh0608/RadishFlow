@@ -39,12 +39,17 @@ pub(super) fn temperature(
     duties.remove(id);
     heater.parameters.outlet_temperature_k = Some(checked.target_k());
     let (_, evidence, snapshot) = solve(
-        checked,
+        &checked.product,
         TrialPhase::Temperature,
         &flow,
         duties,
         package.clone(),
         progress,
+    )?;
+    check_temperature(
+        TrialPhase::Temperature,
+        checked.target_k(),
+        evidence.temperature_k,
     )?;
     let invalid = || TrialError::Evidence {
         phase: TrialPhase::Temperature,
@@ -87,18 +92,19 @@ pub(super) fn duty(
     let mut duties = original(checked)?;
     duties.insert(checked.product.unit.clone(), duty_w);
     let (method, evidence, _) = solve(
-        checked,
+        &checked.product,
         TrialPhase::Duty,
         &checked.inputs.flow,
         duties,
         package,
         progress,
     )?;
+    check_temperature(TrialPhase::Duty, checked.target_k(), evidence.temperature_k)?;
     Ok((method, evidence))
 }
 
-fn solve(
-    checked: &CheckedHeater,
+pub(in crate::design_specifications::heater) fn solve(
+    product: &crate::design_specifications::heater::HeaterOutlet,
     phase: TrialPhase,
     flow: &Flowsheet,
     duties: Duties,
@@ -137,9 +143,8 @@ fn solve(
             reason: EvidenceError::Snapshot,
         });
     };
-    let evidence = balance::verify(flow, heat_duties_w, &checked.product, &snapshot)
+    let evidence = balance::verify(flow, heat_duties_w, product, &snapshot)
         .map_err(|reason| TrialError::Evidence { phase, reason })?;
-    check_temperature(phase, checked.target_k(), evidence.temperature_k)?;
     Ok((plan.method_version_label(), evidence, snapshot))
 }
 

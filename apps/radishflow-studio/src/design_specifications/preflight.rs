@@ -12,13 +12,14 @@ use std::sync::Arc;
 pub enum DesignModel {
     Qs3Composition,
     Pr76Heater,
+    Pr76FlashVapor,
 }
 
 impl DesignModel {
     pub fn strategy(self) -> Strategy {
         match self {
             Self::Qs3Composition => Strategy::EquationOriented,
-            Self::Pr76Heater => Strategy::SequentialModular,
+            Self::Pr76Heater | Self::Pr76FlashVapor => Strategy::SequentialModular,
         }
     }
 }

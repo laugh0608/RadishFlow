@@ -29,7 +29,27 @@ pub struct HeaterDifference {
     pub outlet_pressure_pa: Option<f64>,
 }
 
+pub(super) struct DutyEdit<'a> {
+    pub trial: &'a FlowRunId,
+    pub product: &'a HeaterOutlet,
+    pub before_w: f64,
+    pub after_w: f64,
+    pub outlet_pressure_pa: Option<f64>,
+    pub goal: forward::Goal,
+}
+
 impl HeaterDifference {
+    fn edit(&self) -> DutyEdit<'_> {
+        DutyEdit {
+            trial: &self.trial,
+            product: &self.product,
+            before_w: self.before_w,
+            after_w: self.after_w,
+            outlet_pressure_pa: self.outlet_pressure_pa,
+            goal: forward::Goal::Temperature(self.target_k),
+        }
+    }
+
     pub fn delta_w(&self) -> f64 {
         self.after_w - self.before_w
     }
@@ -60,9 +80,9 @@ impl HeaterPreview {
 }
 
 impl Project {
-    fn stage_duty(
+    pub(super) fn stage_duty(
         &self,
-        diff: &HeaterDifference,
+        diff: &DutyEdit<'_>,
         checkpoint: &ProjectDepartureCheckpoint,
     ) -> Result<AppState, HeaterActionError> {
         let mut next = self.app.clone();
@@ -85,7 +105,7 @@ impl Project {
             return Err(Stale);
         };
         if heat_duties_w.insert(unit.clone(), diff.after_w) != Some(diff.before_w)
-            || changed != diff.changes_plan()
+            || changed != (diff.before_w != diff.after_w)
             || next.workspace.document.flowsheet != w.document.flowsheet
             || next.workspace.document.revision != w.document.revision
             || next.workspace.flow_plan.current() != &expected
@@ -159,7 +179,7 @@ impl Workbench {
         })?;
         let p = self.project.as_mut().ok_or(Stale)?;
         let checkpoint = p.app.workspace.project_departure_checkpoint();
-        p.stage_duty(&difference, &checkpoint)?;
+        p.stage_duty(&difference.edit(), &checkpoint)?;
         let id = token();
         p.heater.preview = Some(id.clone());
         Ok(HeaterPreview {
@@ -203,9 +223,18 @@ impl Workbench {
         if difference != preview.difference {
             return Err(Stale);
         }
+        self.apply_duty(difference.edit(), &preview.checkpoint)?;
+        Ok(difference)
+    }
+
+    pub(super) fn apply_duty(
+        &mut self,
+        edit: DutyEdit<'_>,
+        checkpoint: &ProjectDepartureCheckpoint,
+    ) -> Result<(), HeaterActionError> {
         let p = self.project.as_mut().ok_or(Stale)?;
-        let next = p.stage_duty(&difference, &preview.checkpoint)?;
-        if difference.changes_plan() {
+        let next = p.stage_duty(&edit, checkpoint)?;
+        if edit.before_w != edit.after_w {
             p.truncate_positions(p.app.workspace.command_history.cursor);
             p.app = next;
             p.changed();
@@ -217,7 +246,7 @@ impl Workbench {
         self.session.pause();
         self.sync();
         let p = self.project.as_mut().expect("applied project");
-        p.heater.forward = Some(forward::Forward::adopted(p, &difference));
-        Ok(difference)
+        p.heater.forward = Some(forward::Forward::adopted(p, edit));
+        Ok(())
     }
 }

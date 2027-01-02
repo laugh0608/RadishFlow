@@ -2,6 +2,7 @@
 //! result or history is writable from the numerical path.
 mod balance;
 mod passes;
+pub(super) use passes::solve;
 
 use super::{CheckedHeater, HeaterIssue};
 use crate::{WorkspaceSolveProgress, pr76_review::Pr76RunFailure, pr76_workbench::Diagnostic};

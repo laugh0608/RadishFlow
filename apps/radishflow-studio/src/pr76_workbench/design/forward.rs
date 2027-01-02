@@ -5,6 +5,7 @@ use crate::{
     design_specifications::heater::{
         HeaterOutlet,
         trial::{EvidenceError, PassEvidence, TEMPERATURE_TOLERANCE_K, verify_forward},
+        vapor::{FLOW_TOLERANCE_MOL_S, VaporGoal, VaporProbeError},
     },
     pr76_edit_session::Inputs,
 };
@@ -12,25 +13,30 @@ use rf_app::FlowRunId;
 use rf_solver::pr76_execution::Pr76FlowExecutionOutcome;
 use rf_ui::flow_plan::FlowPlanConfiguration;
 
+pub(super) enum Goal {
+    Temperature(f64),
+    Vapor(VaporGoal),
+}
+
 pub(super) struct Forward {
     inputs: Inputs,
     history: String,
     trial: FlowRunId,
     product: HeaterOutlet,
-    target_k: f64,
+    goal: Goal,
     duty_w: f64,
     run: Option<FlowRunId>,
     result: Option<ResultId>,
 }
 
 impl Forward {
-    pub(super) fn adopted(p: &Project, change: &HeaterDifference) -> Self {
+    pub(super) fn adopted(p: &Project, change: adoption::DutyEdit<'_>) -> Self {
         Self {
             inputs: Inputs::capture(&p.app.workspace, p.binding.clone()),
             history: p.history_id.clone(),
             trial: change.trial.clone(),
             product: change.product.clone(),
-            target_k: change.target_k,
+            goal: change.goal,
             duty_w: change.after_w,
             run: None,
             result: None,
@@ -76,6 +82,27 @@ impl HeaterForwardReview {
     }
 }
 
+#[derive(Debug)]
+pub struct VaporForwardReview {
+    pub trial: FlowRunId,
+    pub run: FlowRunId,
+    pub result: ResultId,
+    pub product: HeaterOutlet,
+    pub goal: VaporGoal,
+    pub duty_w: f64,
+    pub fingerprint: String,
+    pub evidence: Result<(PassEvidence, f64), VaporProbeError>,
+}
+
+impl VaporForwardReview {
+    pub fn residual_mol_s(&self) -> Option<f64> {
+        Some(self.evidence.as_ref().ok()?.1 - self.goal.target_mol_s)
+    }
+    pub fn met(&self) -> Option<bool> {
+        Some(self.residual_mol_s()?.abs() <= FLOW_TOLERANCE_MOL_S)
+    }
+}
+
 impl Workbench {
     pub fn start_heater_forward(
         &mut self,
@@ -109,7 +136,7 @@ impl Workbench {
         }
     }
 
-    pub fn heater_forward_review(&self, run: &FlowRunId) -> Option<HeaterForwardReview> {
+    fn forward_evidence(&self, run: &FlowRunId) -> Option<ForwardEvidence<'_>> {
         let host = self.heater_context().ok()?;
         let p = self.project.as_ref()?;
         let forward = p.heater.forward.as_ref()?;
@@ -127,13 +154,10 @@ impl Workbench {
         else {
             return None;
         };
-        Some(HeaterForwardReview {
-            trial: forward.trial.clone(),
-            run: run.clone(),
+        Some(ForwardEvidence {
+            forward,
+            snapshot,
             result,
-            product: forward.product.clone(),
-            target_k: forward.target_k,
-            duty_w: forward.duty_w,
             fingerprint: host.binding.fingerprint().to_owned(),
             evidence: verify_forward(
                 &host.workspace.document.flowsheet,
@@ -143,4 +167,60 @@ impl Workbench {
             ),
         })
     }
+
+    pub fn heater_forward_review(&self, run: &FlowRunId) -> Option<HeaterForwardReview> {
+        let ForwardEvidence {
+            forward,
+            result,
+            fingerprint,
+            evidence,
+            ..
+        } = self.forward_evidence(run)?;
+        let Goal::Temperature(target_k) = forward.goal else {
+            return None;
+        };
+        Some(HeaterForwardReview {
+            trial: forward.trial.clone(),
+            run: run.clone(),
+            result,
+            product: forward.product.clone(),
+            target_k,
+            duty_w: forward.duty_w,
+            fingerprint,
+            evidence,
+        })
+    }
+
+    pub fn vapor_forward_review(&self, run: &FlowRunId) -> Option<VaporForwardReview> {
+        let ForwardEvidence {
+            forward,
+            snapshot,
+            result,
+            fingerprint,
+            evidence,
+        } = self.forward_evidence(run)?;
+        let Goal::Vapor(goal) = &forward.goal else {
+            return None;
+        };
+        Some(VaporForwardReview {
+            trial: forward.trial.clone(),
+            run: run.clone(),
+            result,
+            product: forward.product.clone(),
+            duty_w: forward.duty_w,
+            goal: goal.clone(),
+            fingerprint,
+            evidence: evidence
+                .map_err(VaporProbeError::Balance)
+                .and_then(|pass| Ok((pass, goal.observe(snapshot)?))),
+        })
+    }
+}
+
+struct ForwardEvidence<'a> {
+    forward: &'a Forward,
+    snapshot: &'a rf_solver::SolveSnapshot,
+    result: ResultId,
+    fingerprint: String,
+    evidence: Result<PassEvidence, EvidenceError>,
 }

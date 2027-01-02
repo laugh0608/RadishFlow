@@ -2,7 +2,10 @@
 mod adoption;
 mod forward;
 mod trial;
+mod vapor;
 pub use forward::HeaterForwardReview;
+pub use forward::VaporForwardReview;
+pub use vapor::{VaporDifference, VaporPreview};
 mod scheduling;
 use super::*;
 use crate::pr76_edit_session::binding::LoadFailure;
@@ -18,6 +21,7 @@ pub(super) use scheduling::{RunningTrial, TrialReply};
 #[derive(Default)]
 pub(super) struct HeaterReview {
     pub(super) candidate: Option<Box<crate::design_specifications::heater::trial::HeaterCandidate>>,
+    vapor: Option<Box<crate::design_specifications::heater::vapor::VaporCandidate>>,
     preview: Option<String>,
     failure: Option<scheduling::TrialFailure>,
     forward: Option<forward::Forward>,

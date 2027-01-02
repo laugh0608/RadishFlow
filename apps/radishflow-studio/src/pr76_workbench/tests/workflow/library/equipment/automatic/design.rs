@@ -5,6 +5,7 @@ mod desktop;
 mod guards;
 mod scheduling;
 mod trials;
+mod vapor;
 
 use super::*;
 use crate::design_specifications::{

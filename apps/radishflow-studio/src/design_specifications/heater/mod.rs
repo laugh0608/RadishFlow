@@ -1,7 +1,8 @@
-//! Only a duty-controlled Heater may release its own plan entry to target its
-//! material outlet temperature. The two numerical passes belong to execution.
+//! One released heater duty. Temperature exchange and downstream vapor
+//! search have different targets, checks and numerical evidence.
 mod settings;
 pub mod trial;
+pub mod vapor;
 pub use settings::{HeaterField, HeaterSettings};
 
 use super::{CheckedInputs, DesignModel, Preflight, Strategy, StrategyIssue, TaskDraft};

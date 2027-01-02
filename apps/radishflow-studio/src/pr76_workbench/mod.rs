@@ -25,7 +25,10 @@ mod topology;
 mod view;
 mod worker;
 
-pub use design::{HeaterActionError, HeaterDifference, HeaterForwardReview, HeaterPreview};
+pub use design::{
+    HeaterActionError, HeaterDifference, HeaterForwardReview, HeaterPreview, VaporDifference,
+    VaporForwardReview, VaporPreview,
+};
 pub use editing::{ApplyIntent, DraftView, FieldKey, PasteEdit, PastePreview, PowerUnit};
 pub use equipment::{EquipmentDraftView, EquipmentEdit, EquipmentMode, EquipmentTarget};
 pub use feed::{FeedCell, FeedDraftView, FeedEdit, FeedFraction, FeedTarget};

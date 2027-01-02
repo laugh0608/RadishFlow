@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 已核四组分候选、上游版本与六对观测。尚未冻结参数、适用域或分发条件。
+statusNote: 已核四种偏心因子版本，另登记两对实验汇编 113 行。尚未冻结参数、适用域或分发条件。
 ---
 
 # D3 轻烃参数来源与使用范围核查
@@ -37,6 +37,17 @@ statusNote: 已核四组分候选、上游版本与六对观测。尚未冻结�
 
 按指南在此温段列出的约 1.5 mK 双向扰动，重算范围约 0.099455–0.099506，跨过就近取三位小数的分界 0.0995。这只检验温标敏感性，未合并测量与拟合误差。[1998 年表 6](https://ogst.ifpenergiesnouvelles.fr/articles/ogst/pdf/1998/03/ruffier-meray_v53n3.pdf#page=5)已列出相同候选值，但临界量不同。未核实 [2006 年参考方程](https://doi.org/10.1063/1.1859286)对原始观测的取舍与换算，维持候选状态。
 
+### 偏心因子的早期记录
+
+按 `ω = −log10(Psat / Pc) − 1`，在 `0.7 Tc` 用同单位压力复算。软件历史能定位采用的数值，关联式复算能检查舍入是否相容，二者都不能独自确定字段的原始选值依据。
+
+| 物种 | 候选 ω 与版本 | 交叉核对 |
+| --- | --- | --- |
+| 甲烷 | [0.01142](https://github.com/ibell/coolprop/blob/4e54ab663b343910a050aecc30994a470ba15307/CoolProp/purefluids/Alkanes.cpp#L38) | [式 3.2](https://www.nist.gov/system/files/documents/srd/jpcrd425.pdf#page=22)及[表 26](https://www.nist.gov/system/files/documents/srd/jpcrd425.pdf#page=26)得 0.01140628，舍入至候选末位仍有差异 |
+| 乙烷 | [0.099](https://github.com/ibell/coolprop/blob/4e54ab663b343910a050aecc30994a470ba15307/CoolProp/purefluids/Alkanes.cpp#L357) | 见[温标与舍入](#乙烷的温标与舍入)，三位小数的出处待核 |
+| 丙烷 | [0.1521](https://github.com/ibell/coolprop/blob/60cc9a3bc5f6932bf83c6ba357f7ee3099905372/CoolProp/purefluids/R290.cpp#L246) | [式 5](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=832438#page=4)得 0.15213712，舍入到四位小数相符 |
+| 正丁烷 | [2014 年从 0.099 改为 0.200810094644](https://github.com/ibell/coolprop/commit/1dacd0a6aff7edc7b8ceed1818d50cd6d94b7ddc) | [同版检查](https://github.com/ibell/coolprop/blob/1dacd0a6aff7edc7b8ceed1818d50cd6d94b7ddc/CoolProp/AllFluids.cpp#L360-L375)采用 1% 相对差，不能用作实验精度或首包放行条件 |
+
 ## 六个二元对
 
 复核既有 [ThermoML 来源与配对](pr76-evidence.md#二元参数与汽液平衡)。按文章内组分 ID、样品编号和数据组核对，分别检查测量属性、组成基准和不确定度来源。以下点数仅计原筛选下的联合泡点。所有二元对仍用显式零假设作本地对照，没有核准交互系数。
@@ -52,6 +63,19 @@ statusNote: 已核四组分候选、上游版本与六对观测。尚未冻结�
 
 对丙烷 / 正丁烷，两来源均限定在公共低温段后，按温度与液相组成可找到落在对方测点凸包内的点。加入实测压力后，两个方向都没有测点落入对方的三维凸包。该事实不能推出两个凸包互不相交。泡点压力是待预测的输出，不能据此挑选留出点、剔除失败或设定参数温压域。仍需[独立 TP、焓差和 PH 证据](pr76-evidence.md#温区交集与独立验证矩阵)。
 
+### 两对实验汇编
+
+[IUPAC SDS 9 第 111 页](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=130)对相关资料给出暂定评价。按实验值栏统计下列两组，组成均为乙烷在液、汽相的摩尔分数。印刷页码与 PDF 页码有偏移。
+
+| 物系 | 汇编与原刊 | 候选及复查重点 |
+| --- | --- | --- |
+| 乙烷 / 丙烷 | [第 114–115 页](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=133)，[1975 年原刊](https://doi.org/10.1135/cccc19750365) | 303.15–369.15 K，六条等温线 70 行。五行显示 x = y，须查临界量和精度，不能直接作两相内点 |
+| 乙烷 / 正丁烷 | [第 116 页](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=135)，[1981 年原刊](https://doi.org/10.1016/0378-3812(81)85006-6) | 303.15–363.40 K，四条等温线 43 行。须核压力末位和组成绝对误差，区分邻页异丁烷 |
+
+两表的误差估计不能直接用于逐行 95% 扩展不确定度判定。[GERG TM15 表 A2.1](https://www.gerg.eu/wp-content/uploads/2019/10/TM15.pdf#page=407)按原作者与年份列出的总数和开发采用数分别为 102 / 78、43 / 36。与汇编的覆盖及组成基准不同，无法从差额指定独立留出。
+
+113 行只登记来源与计数，待核原刊、平滑处理、拟合重用与[汇编使用条件](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=4)。保留原七组 221 点和另三点待评的口径。以上温区不能外推为 EOS 适用域。
+
 ## 使用条件
 
 沿用[逐件复核要求](pr76-evidence.md#真实包逐项复核)与[已有来源记录](pr76-evidence.md#首包候选边界)。补查公开原文、上游修订、数据集登记与引用要求。
@@ -59,7 +83,7 @@ statusNote: 已核四组分候选、上游版本与六对观测。尚未冻结�
 - **软件。** [CoolProp MIT 条款](https://github.com/CoolProp/CoolProp/blob/ae81610e7d23efc57f9d051c8e70a4d66e87537f/LICENSE)要求软件副本或实质部分保留版权与许可声明。逐字段核查原始数据依据，不能用软件署名代替。
 - **热力学库。** 气相表与 [NASA CEA v3.3.4](https://github.com/nasa/cea/releases/tag/v3.3.4) 对应文件逐字节相同。[同版 NOTICE](https://github.com/nasa/cea/blob/v3.3.4/NOTICE.txt) 指向 [NASA TP-2002-211556](https://ntrs.nasa.gov/api/citations/20020085330/downloads/20020085330.pdf?attachment=true#page=10)，气相标准态为 100000 Pa 的理想气体。该压力只描述标准态，不能用作 EOS 工况边界。按[同版许可](https://github.com/nasa/cea/blob/v3.3.4/LICENSE.txt)核对选段、改动和归属，物种引文另审。
 - **观测。** [ThermoML 归档登记](https://data.nist.gov/rmm/records/mds2-2422)的版本 1.2.6 与归档日期 2020-09-30 分开记录。[TRC](https://www.nist.gov/mml/acmd/trc/thermoml)检查转录完整性和准确性，未作数据质量评定。引用期刊归档、格式论文和原实验，分开审查[编目与第三方内容](https://www.nist.gov/open/license)。
-- **常数与身份。** 保留 SI 定义推导的 R。身份快照限交叉核对，随包字段另核来源与归属。
+- **常数与身份。** 保留 SI 定义推导的 R。按 [CAS 官方说明](https://www.cas.org/training/documentation/chemical-substances/cas-rn-verified-partner-program)区分研究核对与平台功能。研究侧仅用登记号交叉核对身份。首版公开包使用自有稳定 ID，不携带 CAS 登记号，不提供 CAS 搜索。其他标识逐项审查。
 - **纯物质与热容。** 分开核对软件许可、具体数据版本、引用原表及提取范围。数据库头部日期、物种计算日期和上游版本分别记录。未确定的字段不导出。
 - **用途。** 原实验与编制者给出的不确定度分开审阅。归档可访问不代表已取得实验表、派生参数的再分发或商用依据。
 
