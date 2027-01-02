@@ -192,7 +192,7 @@ impl<'a> Scan<'a> {
             return Err(failure());
         }
         if destination.is_none() {
-            if let Err(err) = storage::mkdir(&archive)
+            if let Err(err) = create_workbench_dir(&archive)
                 && err.kind() != std::io::ErrorKind::AlreadyExists
             {
                 return Err(failure());
@@ -205,7 +205,7 @@ impl<'a> Scan<'a> {
                 .and_then(|s| s.to_str())
                 .ok_or_else(invalid)?;
             let batch = archive.join(format!("{label}-{}", record::new_id()?));
-            storage::mkdir(&batch).map_err(|_| failure())?;
+            create_workbench_dir(&batch).map_err(|_| failure())?;
             *destination = Some(batch);
         }
         let batch = destination.as_ref().ok_or_else(failure)?;

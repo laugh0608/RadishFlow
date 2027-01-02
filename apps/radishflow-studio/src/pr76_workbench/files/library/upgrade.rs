@@ -51,7 +51,7 @@ impl Managed {
             .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
         {
             let staging = dir.join(format!(".backup-{}", record::new_id()?));
-            storage::mkdir(&staging).map_err(|_| failure())?;
+            create_workbench_dir(&staging).map_err(|_| failure())?;
             for (name, bytes) in &files {
                 write_new(&staging.join(name), bytes)?;
             }

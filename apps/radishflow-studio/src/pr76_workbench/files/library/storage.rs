@@ -3,13 +3,6 @@
 use super::*;
 use std::io::Write;
 
-pub(super) fn mkdir(path: &Path) -> std::io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(path)
-}
-
 pub(super) fn checked_read(path: &Path) -> Result<Vec<u8>, Diagnostic> {
     let id = identity(path, false).ok_or_else(invalid)?;
     let data = saved::read(path).map_err(|_| invalid())?;
@@ -143,7 +136,7 @@ pub(super) struct Root {
 impl Root {
     pub(super) fn grant(base: &Path) -> Result<Self, Diagnostic> {
         let path = base.join("cases");
-        if let Err(error) = mkdir(&path)
+        if let Err(error) = create_workbench_dir(&path)
             && error.kind() != std::io::ErrorKind::AlreadyExists
         {
             return Err(failure());
@@ -203,7 +196,7 @@ pub(super) struct Pending {
 impl Pending {
     pub(super) fn new(root: &Root, id: &str, lock: DirectoryLock) -> Result<Self, Diagnostic> {
         let path = root.path.join(format!(".pending-{id}"));
-        mkdir(&path).map_err(|_| failure())?;
+        create_workbench_dir(&path).map_err(|_| failure())?;
         let directory = identity(&path, true).ok_or_else(failure)?;
         Ok(Self {
             path,

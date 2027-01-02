@@ -209,10 +209,7 @@ impl StagedCopy {
             .map_err(|_| staging_error())?
             .as_nanos();
         let path = grant.base.join(format!("sample-{stamp}"));
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(&path).map_err(|_| staging_error())?;
+        create_workbench_dir(&path).map_err(|_| staging_error())?;
         let directory = identity(&path, true).ok_or_else(staging_error)?;
         Ok(Self {
             path,

@@ -34,6 +34,16 @@ pub(super) const PAYLOAD_FINGERPRINT: &str =
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct FileId(u64, u64);
 
+fn create_workbench_dir(path: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        fs::DirBuilder::new().mode(0o700).create(path)
+    }
+    #[cfg(not(unix))]
+    fs::create_dir(path)
+}
+
 fn identity(path: &Path, directory: bool) -> Option<FileId> {
     metadata_id(&fs::symlink_metadata(path).ok()?, directory)
 }
