@@ -4,7 +4,7 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2027-01-01
+更新时间：2027-01-02
 
 ## 文档目的
 
@@ -256,6 +256,14 @@ Zheng 等的 [Agent-Native Simulator Interfaces and Stateful Multi-Agent Coordin
 按中文解读，原方法在搜索后期删除一批期望改进量（EI）最低的候选。把启动阈值提高到 25% 时，案例 1、4 的参考最优达成率降到 80%。低 EI 无法证明该候选一定更差。RadishFlow 的 [P7 搜索对照](../topics/engineering/flowsheet-studies.md#搜索方法的对照试验)拟保留这些点供后续补算，另以[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)研究塔板与换热设备的相互影响。
 
 上述结果限论文算例。未复现原研究，未引入程序、数据或依赖。论文的参数、命中率和耗时比例不作为本仓默认值、验收线或 PR76 精度依据。后续如需复用材料，按来源逐项审查。
+
+### 生成式流程合成与技术经济分析
+
+2027-01-02 对照吕红的[《AI设计化工流程，为什么还要算清经济账？》](https://mp.weixin.qq.com/s/wPkP2w6CIVDiQPtkV41x9g)、Son 等的 [AIChE Journal 论文摘要](https://doi.org/10.1002/aic.70758)与[作者团队说明](https://epel.snu.ac.kr/bbs/board.php?bo_table=sub3_1&wr_id=414)。未取得论文全文，未复现实验。
+
+生成模型提出流程拓扑，内层结合 Aspen Plus 方程导向初始化与信赖域贝叶斯优化（TuRBO），按模拟结果、设备选型和公用工程选择核算经济指标。外层粒子群优化（PSO）据此继续搜索。相对随机采样中的最佳设计，作者报告环己烷年化利润提高 12.2%，乙二醇年化亏损减少 30.6%。后者仍亏损，两项均不能推算本项目的收益。
+
+微信解读第 4 节提到，部分蒸汽费用经修正后未重跑搜索，公开摘要未说明这一细节。由此设计[重计费用与重新搜索的对照](../topics/engineering/flowsheet-studies.md#改价后怎样比较设计)。借鉴经济反馈和证据核对方法，保留固定拓扑的起点，不引入生成模型、模拟器依赖或论文参数。
 
 ### 元求解器、并行搜索与异构计算
 
