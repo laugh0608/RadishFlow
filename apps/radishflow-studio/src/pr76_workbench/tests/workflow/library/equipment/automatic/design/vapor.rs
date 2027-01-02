@@ -1,3 +1,5 @@
+mod background;
+
 use super::*;
 use crate::design_specifications::heater::{
     trial::{TrialError, TrialPhase},

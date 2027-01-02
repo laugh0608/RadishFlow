@@ -1,4 +1,4 @@
-//! Blocking Rust entry point. Only the owning project can turn a replayed
+//! Blocking trial and shared reviews. Only the owning project can turn a replayed
 //! solution into a one-shot plan edit. No trial results enter the session.
 use super::*;
 use crate::{
@@ -52,6 +52,14 @@ impl VaporPreview {
 }
 
 impl Workbench {
+    /// A temperature dialog owns its existing draft, candidate and preview.
+    pub(crate) fn vapor_context(&self) -> Result<HeaterContext<'_>, HeaterIssue> {
+        if self.heater_dialog.is_some() {
+            return Err(HeaterIssue::PendingReview);
+        }
+        self.heater_context()
+    }
+
     /// Each probe starts with a Duty checkpoint, including the fresh replay.
     pub fn run_vapor_trial(
         &mut self,
@@ -63,16 +71,21 @@ impl Workbench {
         if self.worker.is_some() {
             return Err(invalid(HeaterIssue::Busy));
         }
+        checked.recheck(task, self).map_err(invalid)?;
         if let Some(p) = &mut self.project {
             p.clear_heater_review();
         }
-        checked.recheck(task, self).map_err(invalid)?;
         let source = Source::capture(self).map_err(invalid)?;
         let w = self.design_workspace().map_err(invalid)?;
         let mut acceptance = FlowRunAcceptance::new_session();
         let mut ticket = acceptance.prepare(&w.document, w.flow_plan.generation());
         let run = ticket.run_id().clone();
-        let candidate = checked.compute(run.clone(), || source.load(), progress)?;
+        let candidate = std::sync::Arc::new(checked).compute(
+            run.clone(),
+            || source.load(),
+            progress,
+            |_| {},
+        )?;
         candidate.checked().recheck(task, self).map_err(invalid)?;
         let stale = || invalid(HeaterIssue::Changed);
         let p = self.project.as_mut().ok_or_else(stale)?;

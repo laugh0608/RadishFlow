@@ -322,7 +322,7 @@ impl Diagnostic {
         Self::model(&error)
     }
 
-    fn model(error: &RfError) -> Self {
+    pub(super) fn model(error: &RfError) -> Self {
         let ctx = error.context();
         Self {
             code: ctx

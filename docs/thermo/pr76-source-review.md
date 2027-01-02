@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 已核四种偏心因子版本，另登记两对实验汇编 113 行。尚未冻结参数、适用域或分发条件。
+statusNote: 已核偏心因子版本及两组原刊温度。113 行仍待核原表。尚未冻结参数、适用域或分发条件。
 ---
 
 # D3 轻烃参数来源与使用范围核查
@@ -75,6 +75,16 @@ statusNote: 已核四种偏心因子版本，另登记两对实验汇编 113 行
 两表的误差估计不能直接用于逐行 95% 扩展不确定度判定。[GERG TM15 表 A2.1](https://www.gerg.eu/wp-content/uploads/2019/10/TM15.pdf#page=407)按原作者与年份列出的总数和开发采用数分别为 102 / 78、43 / 36。与汇编的覆盖及组成基准不同，无法从差额指定独立留出。
 
 113 行只登记来源与计数，待核原刊、平滑处理、拟合重用与[汇编使用条件](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=4)。保留原七组 221 点和另三点待评的口径。以上温区不能外推为 EOS 适用域。
+
+### 原刊与汇编的温度核对
+
+[1975 年原刊](https://doi.org/10.1135/cccc19750365)的[第 365 页预览](http://cccc.uochb.cas.cz/first_pages/19750365.jpg)列出 11 条等温线。按首页摄氏读数加 273.15，与 [SDS 9 第 114 页](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=133)及[续表](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=134)核对，未作温标修正。
+
+- 全组成范围四条温度一致，对应汇编 60 行。近乙烷临界温度的五条未收入该表，不能由其他数据库的总数推算各条行数。
+- 近丙烷临界区按温度排序，首页换算为 367.22、369.18 K，汇编标为 367.66、369.15 K，分别涉及 6 和 4 行。汇编减首页为 +0.44 和 −0.03 K。尚未证明逐点对应，不自行校正或合并。优先查原表、脚注与勘误。五个显示 x = y 的候选中有两个也在这 10 行内。
+- 同卷[前篇仪器论文](https://doi.org/10.1135/cccc19750360)的[首页](http://cccc.uochb.cas.cz/first_pages/19750360.jpg)用纯物质饱和蒸气压检查装置，不能作为另一组二元观测。
+
+[1981 年原刊摘要](https://www.sciencedirect.com/science/article/abs/pii/0378381281850066)与[汇编第 116 页](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=135)的四条温度一致。摘要中纯正丁烷的装置检验须与二元测量分开。两篇均未取得可逐行核对的完整原表，温度标签相符不能确认压力、组成、误差和拟合独立性。113 行保持未评分。
 
 ## 使用条件
 

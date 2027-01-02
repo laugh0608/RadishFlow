@@ -1,7 +1,7 @@
 //! Select a duty and the downstream adiabatic separator by identity.
 //! No state or computed stream is borrowed from the temperature task.
 mod solve;
-pub use solve::{VaporCandidate, VaporError, VaporProbeError};
+pub use solve::{VaporCandidate, VaporError, VaporProbeError, VaporProgress, VaporStage};
 
 use super::*;
 use rf_model::{Flowsheet, UnitNode};
@@ -79,7 +79,7 @@ impl Workbench {
         heater: UnitId,
         flash: UnitId,
     ) -> Result<(VaporTask, f64), VaporIssue> {
-        let host = self.heater_context()?;
+        let host = self.vapor_context()?;
         let missing = HeaterIssue::NoCurrentForwardResult;
         let (Some(result), Some(Pr76FlowExecutionOutcome::Acyclic(snapshot))) =
             (host.state.result_id, host.state.result.as_ref())
@@ -188,7 +188,7 @@ impl VaporTask {
     }
 
     fn check(&self, owner: &Workbench) -> Result<CheckedVapor, VaporIssue> {
-        let host = owner.heater_context()?;
+        let host = owner.vapor_context()?;
         let w = host.workspace;
         if !self.start.same_input(&w.flow_execution_qualification()) {
             return Err(HeaterIssue::Changed.into());
@@ -264,8 +264,23 @@ impl CheckedVapor {
     }
 
     pub fn recheck(&self, task: &VaporTask, owner: &Workbench) -> Result<(), HeaterIssue> {
-        let host = owner.heater_context()?;
-        if !self.inputs.matches(host.workspace, task)
+        if !self.same_task(task) {
+            return Err(HeaterIssue::Changed);
+        }
+        self.recheck_live(owner)
+    }
+
+    pub(crate) fn same_task(&self, task: &VaporTask) -> bool {
+        self.inputs.same_task(task)
+    }
+
+    pub(crate) fn task_current(&self) -> bool {
+        self.inputs.task.upgrade().is_some()
+    }
+
+    pub(crate) fn recheck_live(&self, owner: &Workbench) -> Result<(), HeaterIssue> {
+        let host = owner.vapor_context()?;
+        if !self.inputs.matches_workspace(host.workspace)
             || &self.binding != host.binding
             || self.result != host.state.result_id
             || self.history != host.history

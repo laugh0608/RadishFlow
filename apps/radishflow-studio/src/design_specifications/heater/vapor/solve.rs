@@ -3,10 +3,37 @@ use crate::{WorkspaceSolveProgress, pr76_workbench::Diagnostic};
 use rf_app::FlowRunId;
 use rf_property_package::{LoadedPr76PropertyPackage, PackageProvenance};
 use rf_solver::{SolveSnapshot, bounded};
-use std::ops::ControlFlow;
+use std::{ops::ControlFlow, sync::Arc};
 use trial::{PassEvidence, TrialError, TrialPhase};
 
 const MAX_BISECTIONS: usize = 64;
+
+/// Only the latest search checkpoint is published. Replaying the candidate
+/// does not count as another bounded search sample.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VaporProgress {
+    pub stage: VaporStage,
+    pub completed: usize,
+    pub last: Option<bounded::Sample>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum VaporStage {
+    #[default]
+    Load,
+    Probe {
+        duty_w: f64,
+    },
+    Search,
+    VerifySearch,
+    Replay {
+        duty_w: f64,
+    },
+    VerifyReplay {
+        duty_w: f64,
+    },
+    Receive,
+}
 
 #[derive(Debug)]
 pub enum VaporProbeError {
@@ -30,7 +57,7 @@ pub enum VaporError {
 #[derive(Debug)]
 pub struct VaporCandidate {
     pub(crate) run: FlowRunId,
-    pub(crate) checked: CheckedVapor,
+    pub(crate) checked: Arc<CheckedVapor>,
     pub(crate) provenance: PackageProvenance,
     pub search: bounded::Solution,
     pub method: &'static str,
@@ -155,10 +182,11 @@ impl CheckedVapor {
     }
 
     pub(crate) fn compute(
-        self,
+        self: Arc<Self>,
         run: FlowRunId,
         load: impl Fn() -> Result<LoadedPr76PropertyPackage, Diagnostic>,
         mut progress: impl FnMut(TrialPhase, Option<WorkspaceSolveProgress>) -> ControlFlow<()>,
+        mut publish: impl FnMut(VaporProgress),
     ) -> Result<VaporCandidate, VaporError> {
         use VaporError::*;
         let check = || {
@@ -184,9 +212,19 @@ impl CheckedVapor {
             }
             Ok(fresh)
         };
+        let mut status = VaporProgress::default();
         let result = bounded::bisect(self.bounds_w, FLOW_TOLERANCE_MOL_S, MAX_BISECTIONS, |q| {
+            status.stage = VaporStage::Probe { duty_w: q };
+            publish(status);
             let (_, _, actual) = self.evaluate(q, package.clone(), &mut progress)?;
-            Ok(actual - self.goal.target_mol_s)
+            let residual = actual - self.goal.target_mol_s;
+            status.completed += 1;
+            status.last = Some(bounded::Sample { input: q, residual });
+            Ok(residual)
+        });
+        publish(VaporProgress {
+            stage: VaporStage::VerifySearch,
+            ..status
         });
         if matches!(&result, Err(bounded::Failure { reason: bounded::Stop::Evaluation {
             error: VaporProbeError::Inner(e), .. }, .. }) if matches!(**e, TrialError::Cancelled(_)))
@@ -198,7 +236,15 @@ impl CheckedVapor {
         let fresh = verify()?;
         let search = result.map_err(Search)?;
         let duty_w = search.root.input;
+        publish(VaporProgress {
+            stage: VaporStage::Replay { duty_w },
+            ..status
+        });
         let replay = self.evaluate(duty_w, fresh, &mut progress);
+        publish(VaporProgress {
+            stage: VaporStage::VerifyReplay { duty_w },
+            ..status
+        });
         if matches!(&replay, Err(VaporProbeError::Inner(e)) if matches!(**e, TrialError::Cancelled(_)))
             || progress(TrialPhase::Verify, None).is_break()
         {
