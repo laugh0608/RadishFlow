@@ -59,3 +59,48 @@
 }
 #suggestions button { height: 37px; gap: 10px; padding: 0 9px }
 #suggestions button small { font-size: 11.5px }
+
+.finder-mode, .variable-filter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0 15px 10px;
+}
+.finder-mode { padding: 3px; background: #eef4f3; border-radius: 9px }
+.finder-mode button { flex: 1; height: 29px; background: transparent; border: 0; font-size: 13px }
+.finder-mode button[aria-pressed=true] { background: white; color: var(--green); box-shadow: 0 1px 3px #1635321c }
+.variable-filter, .variable-origin { color: #526763; font-size: 12px }
+.variable-filter span { margin-left: auto; white-space: nowrap }
+.variable-filter button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+}
+.variable-filter button[aria-pressed=true] { color: var(--green); background: var(--mint) }
+.variable-origin { margin: 0 16px 8px; overflow-wrap: anywhere }
+#variables { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 10px }
+#variables p { padding: 4px; font-size: 13px }
+#variables button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  padding: 9px 7px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 13px;
+  height: auto;
+}
+#variables button > :first-child, #variables small { grid-column: 1 / -1; font-size: 12px; color: #526763 }
+#variables strong { font-weight: 550 }
+#variables .variable-value { font-variant-numeric: tabular-nums; text-align: right; max-width: 135px }
+#variables button[aria-current=true] { border-left: 3px solid var(--green) }
+#variables button[aria-selected=true] { background: var(--mint); box-shadow: inset 0 0 0 1px var(--green) }

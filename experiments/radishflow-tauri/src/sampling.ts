@@ -1,5 +1,6 @@
 // Per-document observations only. Never keep the payload, a draft, a diagnostic
 // or any reference to the Workbench state after taking a sample.
+import { valueText } from './streamValues.ts'
 import type { Channel } from '@tauri-apps/api/core'
 import type { Action, Frame, Phase, Reply, Request } from './protocol.ts'
 
@@ -47,7 +48,7 @@ function outlets(frame: Frame, root: HTMLElement | null): Commit {
     const node = root.querySelector(`[data-pfd-flow="${key}"]`)
     const value = result?.readings?.streams?.find(s => s.id === key)?.totalMolarFlowMolS
     if (!node || (result && !Number.isFinite(value))) return 'commit_unobserved'
-    if (node.textContent !== (value?.toFixed(4) ?? '—') + ' mol/s') return 'commit_unobserved'
+    if (node.textContent !== valueText(value, 4) + ' mol/s') return 'commit_unobserved'
   }
   return result ? 'commit_readings' : 'commit_placeholders'
 }

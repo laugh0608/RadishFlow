@@ -4,7 +4,7 @@ maintenance: living
 
 # 模型目录、发现与运行实例
 
-更新时间：2027-01-01
+更新时间：2027-01-02
 
 ## 用途与状态
 
@@ -36,6 +36,19 @@ maintenance: living
 | CAPE-OPEN | 自有单元 PMC 可由外部 PME 发现和调用 | RadishFlow 作为宿主发现、激活第三方单元或物性包 |
 
 实现定位：[单元契约](../../../crates/rf-unitops/src/lib.rs)、[内建目录与工厂](../../../crates/rf-unitops/src/catalog.rs)、[调度](../../../crates/rf-solver/src/lib.rs)、[物性装配](../../../apps/radishflow-studio/src/solver_bridge.rs)。当前固定枚举和温压参数是 MVP 范围，不应被包装成已稳定的第三方模型协议。
+
+### 工作台模型扩展兼容性审查
+
+2027-01-02，软件主线步骤 4 的只读审查。以下是待验项目，尚未开放新包或新设备。交互安排见[工作台验收表](../../architecture/studio-workbench-03-modeling.md#步骤-4-功能缺口与验收安排)。
+
+| 边界 | 已核对的事实 | 扩展前的验收 |
+| --- | --- | --- |
+| 二元与四组分 | [二元 CLI](../../../apps/radishflow-studio/tests/headless_cli/v17.rs)与[四组分 CLI](../../../apps/radishflow-studio/tests/headless_cli/v17/quaternary.rs)分别有合成工程。[本机选包](../../../apps/radishflow-studio/src/pr76_workbench/files/bundled.rs)绑定固定资源。[预检](../../../apps/radishflow-studio/src/pr76_workbench/preflight/qualification.rs)要求完整四组分 | 用两份独立包核对二元到四组分及反向换包。四组分包勾选两项只能保存编辑。不得把它当成二元包或补零启动计算 |
+| 输入与资格 | [清单检查](../../../apps/radishflow-studio/src/pr76_workbench/files/library/authoring.rs)限定包 ID、组分和可回放图。实际引用含显式零分率。绑定与工程声明分别管理 | 按组分 ID 验换序、增删、同 ID 换内容、纯组分和二元对缺项、Cp 缺项、域外、撤销和重绑。复核方法能力、参数与文件身份。失败保留原输入，拒绝旧任务、旧候选与旧结果 |
+| 设备与端口 | [内建工厂](../../../crates/rf-unitops/src/catalog.rs)已有加热与冷却、混合及分流。桌面[放置](../../../apps/radishflow-studio/src/pr76_workbench/canvas.rs)和[可编辑图](../../../apps/radishflow-studio/src/document_lifecycle_driver/pr76_edit.rs)仅有四类 | 建议先核对同类热设备的热负荷符号、定温互斥和压力。再验 Mixer 双入口及 Splitter 双出口、配比端点、零股和真实消费关系。核对图符、端口预览、规格表、预检、结果与历史的改动成本 |
+| 兼容与交付 | 工程 v4、本机建模清单 v5–v7、示例单版交付 v1 和 CLI v17 分别有自己的支持范围 | 旧保存件由新入口读取、重绑、显式复算。新件交旧入口时，支持的内容须复算一致，超出能力时明确拒绝且不改原件。换包、分支、撤销与冷重开不能借用旧资格 |
+
+建议第一步用各自的合成载荷验证同一无回路任务，记录新增数据、校验和各消费者改动。接入前另审包选择、项目兼容与接口范围。保持 D3 证据条件和实际运行资格独立。
 
 ## 模型定义、工程实例与运行实例
 

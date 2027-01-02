@@ -4,13 +4,13 @@ maintenance: living
 
 # 结果审阅、诊断与恢复
 
-更新时间：2026-12-31
+更新时间：2027-01-02
 
 迭代顺序见[当前状态](../status/current.md)。
 
 ## 用途
 
-统一求解结果、表格、状态与诊断的审阅依据。
+统一结果、表格与诊断的审阅依据。
 供结果与诊断功能维护者和使用者核对。
 完整报表与后处理平台另议。
 
@@ -19,7 +19,7 @@ maintenance: living
 - 通用快照只从 `FlowResultView::Current` 读取 `FlowResultRecord`。`rf-app` 核对会话、文档、修订、输入和计划。过期仅留状态与来源。
 - 流股与单元定位、模块结果、底表和汇总共用快照与命令。
 - 诊断指向可修复对象，不掩盖失败。
-- [无回路 PR76 编辑区](../architecture/studio-pr76-editing.md#自动计算与失效)单独接收 `Outcome`。输入、计划或物性绑定变化时撤下旧结果，通用快照不代填。
+- [PR76 编辑区](../architecture/studio-pr76-editing.md#自动计算与失效)输入、计划或绑定变化即撤回结果。[空出口与微量](../devlogs/2026-12/workbench-03-variables.md)已验。
 
 ## 子专题关系
 

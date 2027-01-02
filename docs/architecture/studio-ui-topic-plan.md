@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 优先 Tauri 2，保留 egui。M08 已验历史分支与复算，迁移另审。
+statusNote: 优先 Tauri 2，保留 egui。已验只读变量浏览。
 ---
 
 # Studio UI 专题计划
@@ -148,8 +148,8 @@ flowchart TD
 #### 接下来的事项
 
 - [x] **工作台 03。** [单版导出与预检](../devlogs/2026-12/workbench-03-export.md)、[导入独立 V0](../devlogs/2026-12/workbench-03-import.md)，整案另审。
-- [x] **DS1-K 至 Q。** [温度与气量](../topics/modeling/design-specifications.md#ds1-q-补充验收与收口审查)已验双入口、采纳、重连与保存件复算。
-- [x] **反算 DS1-F。** [已验双进料样例](../topics/modeling/design-specifications.md#ds1-f-对照验收)撤销、保存重开和 CLI 复算。
+- [x] [步骤 4](studio-workbench-03-modeling.md#步骤-4-功能缺口与验收安排)已验只读变量浏览与空出口。
+- [x] [DS1](../topics/modeling/design-specifications.md#ds1-q-补充验收与收口审查)已验组成、温度、气量及保存件复算。
 - [x] 已验[长表](../devlogs/2026-12/workbench-03-grid.md)、[进料](../devlogs/2026-12/workbench-03-feed.md)与[组成粘贴](../devlogs/2026-12/workbench-03-paste.md)。[建模 M01–M08](studio-workbench-03-modeling.md) 已验计算恢复、历史分支与复算。
 - [x] [基础交互阶段收口](studio-workbench-03-audit.md#基础交互阶段结论)。macOS 已验[属性卡与底表](../../experiments/radishflow-tauri/README.md#工作台-03-属性卡与底表)、[跨面板键盘与焦点](../devlogs/2026-12/workbench-03-keys.md)。
 - [x] [本机案例](../topics/case-library.md#实施顺序与验收)已验分支、复刻与恢复。[旧样例](studio-workbench-03-comparison.md#保存副本重开)独立查阅。[macOS 实窗](../devlogs/2026-12/2026-W53.md#2026-12-29-tauri-2-保存副本实窗验收)已验[重开](../../experiments/radishflow-tauri/README.md#打开已保存副本)、取消、重绑与显式恢复。原件未改。

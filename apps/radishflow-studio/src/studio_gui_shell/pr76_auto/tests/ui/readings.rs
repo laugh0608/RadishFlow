@@ -182,3 +182,42 @@ fn zero_duty_is_a_result_and_reopening_shows_only_current_topology() {
     assert!(s.app.pr76_auto.selected.is_none());
     assert_eq!(s.app.pr76_auto.starts, 0);
 }
+
+#[test]
+fn single_phase_outlet_keeps_zero_flow_but_hides_fallback_composition() {
+    let mut s = Session::new(true);
+    s.heat(180_000.0);
+    s.settle();
+    let ids = ["s-vap", "s-liq"];
+    let [vapor, liquid] = ids.map(|id| s.app.pr76_auto.stream(&id.into()).unwrap());
+    let (empty, product) = if liquid.total_molar_flow_mol_s == 0.0 {
+        (liquid, vapor)
+    } else {
+        (vapor, liquid)
+    };
+    let id = empty.id.clone();
+    assert!(empty.phases.is_empty() && !empty.overall_mole_fractions.is_empty());
+    assert_eq!(s.app.pr76_flow_text(&id), "0 mol/s");
+    assert!(product.total_molar_flow_mol_s > 0.0);
+    table(&mut s);
+    s.click(id.as_str());
+    let details = labels(&table(&mut s));
+    assert!(details.contains("零流量，组成无定义"), "{details}");
+    s.click("摩尔组成");
+    let rows = table(&mut s);
+    let count = |text: &str| {
+        rows.nodes
+            .iter()
+            .filter(|(_, node)| {
+                node.role() == egui::accesskit::Role::Label && node.value() == Some(text)
+            })
+            .count()
+    };
+    // One warning in the composition total and another in phase details.
+    assert_eq!(count("零流量，组成无定义"), 2);
+    // The other four streams retain their composition totals.
+    assert_eq!(count("100"), 4);
+    s.heat(35_000.0);
+    s.settle();
+    assert!(!labels(&table(&mut s)).contains("零流量，组成无定义"));
+}

@@ -81,6 +81,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const [previous, setNav] = useState(() => initialNavigation(frame, innerWidth, innerHeight))
   const [menu, setMenu] = useState<Menu>()
   const [tray, setTray] = useState<Tray>()
+  const [variables, setVariables] = useState(false)
   const [filter, setFilter] = useState('')
   const [selection, setSelection] = useState<Selection>()
   const trayOwner = useRef('')
@@ -224,7 +225,10 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     else trayOwner.current = command ? 'command' : next === 'assist' ? 'assistant' : next
     setMenu(undefined)
     if (table) go({ type: 'table' })
-    if (next === 'tree') setFilter(query)
+    if (next === 'tree') {
+      setVariables(false)
+      setFilter(query)
+    }
     setTray(next)
     if (next === tray) focusTray(next)
   }
@@ -280,6 +284,14 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   useLayoutEffect(() => {
     if (focus?.at === 'diagram' || focus?.at === 'unit' || focus?.at === 'pick') {
       root.current?.querySelector<SVGElement | HTMLElement>('.process-diagram [aria-pressed=true]')?.focus({ preventScroll: true })
+    } else if (focus?.at === 'variable') {
+      const id = focus.balance ? 'balance-' + focus.field : focus.field
+      const compact = focus.field === 'equipment-duty' && !s.drafts.find(d => d.unitId === unitId)?.equipment
+      const el = document.getElementById(compact ? 'spec-value' : id)
+      const tab = document.getElementById(focus.balance ? 'card-tab-1' : 'card-tab-0')
+      const target = el && !el.matches(':disabled') ? el : tab
+      target?.focus()
+      target?.scrollIntoView({ block: 'nearest' })
     } else if (focus?.at === 'card') document.getElementById('stream-card')?.focus()
     else if (focus?.at === 'opener') document.getElementById('show-streams')?.focus()
     else if (focus?.at === 'editor') {
@@ -474,7 +486,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     </div>}
     {tray && <TrayPanel tray={tray} snapshot={s} pending={pending || status.queuedView} close={closeTray}
       selection={selection} setSelection={setSelection} showFeed={select} locateIssue={locateIssue}
-      target={target} locate={locate} filter={filter} setFilter={setFilter}
+      target={target} locate={locate} browse={key => go({ type: 'variable', key, scope: nav.scope })}
+      variables={variables} setVariables={setVariables} filter={filter} setFilter={setFilter}
       showTable={showTable} showPackage={() => open('package')} />}
     {graph && card && object && <ObjectCard key={nav.scope + '-card'}
       kind={kind} objectId={JSON.stringify([stream ? 'stream' : 'unit', object.id])} title={object.tag} label={label} close={closeCard} focus={focus}>

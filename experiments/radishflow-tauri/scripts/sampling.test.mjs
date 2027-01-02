@@ -230,3 +230,15 @@ test('missing nodes and mismatching readings stay unobserved, and overflow prese
   assert.equal(trace.dropped, start.rows.length)
   assert.deepEqual(trace.rows.slice(0, start.rows.length), start.rows)
 })
+
+test('a tiny positive product must not be observed as a committed zero', async t => {
+  const { app, emit, read } = await page(t, 'small-flow')
+  const reply = snapshot(1, '1', { resultId: '31' })
+  reply.data.value.result.readings.streams[1].totalMolarFlowMolS = 1e-5
+  emit(reply)
+  const frame = app.current().frame
+  app.observeCommit(frame, diagram('0.0000', '4.9287'))
+  app.observeCommit(frame, diagram('1.000e-5', '4.9287'))
+  assert.deepEqual(read().rows.map(row => row.event).filter(e => e.startsWith('commit_')),
+    ['commit_unobserved', 'commit_readings'])
+})

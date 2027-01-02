@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { Icon } from './Icon'
 import type { ComponentView } from './protocol'
 import type { streamColumns } from './streamGrid'
-import { composition, properties, type streamRows, valueText } from './streamValues'
+import { composition, emptyComposition, emptyOutlet, properties, type streamRows, valueText } from './streamValues'
 
 type Props = {
   row: ReturnType<typeof streamRows>[number]
@@ -17,6 +17,7 @@ type Props = {
 // is handled by the table so rows don't receive new callbacks on every key.
 export const StreamRow = memo(function StreamRow({ row, columns, components, route, selected, stop }: Props) {
   const { tag, id, name, result } = row
+  const empty = route === undefined && emptyOutlet(result)
   const numbers = route === undefined ? composition(components, result) : properties(result)
   const offset = columns.length - numbers.length
   function index(key: string) {
@@ -32,11 +33,12 @@ export const StreamRow = memo(function StreamRow({ row, columns, components, rou
     {columns.slice(1).map(({ key, label }, i) => {
       const numeric = i + 1 >= offset
       const number = numbers[i + 1 - offset]
-      const text = numeric ? valueText(number) : key === 'name' ? name : route
+      const text = empty && key === 'total' ? emptyComposition :
+        numeric ? valueText(number) : key === 'name' ? name : route
       return <td key={key} tabIndex={index(key)} data-column={key} data-number={numeric || undefined}
         className={key === 'totalMolarFlowMolS' ? 'flow-value' : undefined}
-        aria-label={tag + ' · ' + label + ' · ' + (text === '—' ? '暂无数据' : text)}
-        title={numeric ? number?.toString() : text}>{text}</td>
+        aria-label={tag + ' · ' + label + ' · ' + (empty && numeric ? emptyComposition : text === '—' ? '暂无数据' : text)}
+        title={empty && numeric ? emptyComposition : numeric ? number?.toString() : text}>{text}</td>
     })}
   </tr>
 })

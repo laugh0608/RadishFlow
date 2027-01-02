@@ -23,15 +23,25 @@ export function molarPercent(value?: number) {
   return value == null ? undefined : value * 100
 }
 
+// PR76 keeps a fallback composition on an absent outlet for bookkeeping.
+export function emptyOutlet(result?: StreamResult) {
+  return result?.totalMolarFlowMolS === 0 && result.phases?.length === 0
+}
+
+export const emptyComposition = '零流量，组成无定义'
+
 export function composition(components: ComponentView[], result?: StreamResult) {
-  const fractions = components.map(c => result?.overallMoleFractions[c.id])
+  const values = emptyOutlet(result) ? undefined : result?.overallMoleFractions
+  const fractions = components.map(c => values?.[c.id])
   const total = fractions.length && fractions.every(x => x != null)
     ? fractions.reduce((sum, x) => sum + x, 0) : undefined
   return [...fractions, total].map(molarPercent)
 }
 
 export const propertyKeys = ['temperatureK', 'pressurePa', 'totalMolarFlowMolS', 'overallMolarEnthalpyJPerMol'] as const
-export const propertiesLabels = ['温度 (K)', '压力 (Pa)', '流量 (mol/s)', '摩尔焓 (J/mol)']
+export const propertyNames = ['温度', '压力', '流量', '摩尔焓']
+export const propertyUnits = ['K', 'Pa', 'mol/s', 'J/mol']
+export const propertiesLabels = propertyNames.map((label, i) => label + ' (' + propertyUnits[i] + ')')
 
 export function properties(s?: StreamResult) {
   return propertyKeys.map(key => s?.[key])

@@ -162,6 +162,15 @@ fn energy_table<'a>(
     });
 }
 
+// An absent outlet has placeholder fractions, even when they add up to one.
+pub(in crate::studio_gui_shell) fn empty_outlet(stream: &MaterialStreamState) -> bool {
+    stream.total_molar_flow_mol_s == 0.0 && stream.phases.is_empty()
+}
+
+pub(in crate::studio_gui_shell) fn empty_composition(l: StudioShellLocale) -> &'static str {
+    tr(l, "零流量，组成无定义", "Zero flow, composition undefined")
+}
+
 pub(in crate::studio_gui_shell) fn phase_details<'a>(
     ui: &mut egui::Ui,
     l: StudioShellLocale,
@@ -177,7 +186,10 @@ pub(in crate::studio_gui_shell) fn phase_details<'a>(
     let phase = |label| stream?.phases.iter().find(|p| p.label == label);
     let overall = phase(PhaseLabel::Overall);
     let phases = [phase(PhaseLabel::Liquid), phase(PhaseLabel::Vapor)];
-    if stream.is_some_and(|s| s.phases.is_empty()) {
+    let empty = stream.is_some_and(empty_outlet);
+    if empty {
+        ui.weak(empty_composition(l));
+    } else if stream.is_some_and(|s| s.phases.is_empty()) {
         ui.weak(tr(
             l,
             "该流股没有分相数据。",
@@ -219,7 +231,9 @@ pub(in crate::studio_gui_shell) fn phase_details<'a>(
             ui.label(format!("{} · {}", tr(l, "摩尔分数", "Mole fraction"), id));
             optional_number(
                 ui,
-                stream.and_then(|s| s.overall_mole_fractions.get(id).copied()),
+                stream
+                    .filter(|_| !empty)
+                    .and_then(|s| s.overall_mole_fractions.get(id).copied()),
             );
             for p in phases {
                 optional_number(ui, p.and_then(|p| p.mole_fractions.get(id).copied()));
@@ -302,6 +316,13 @@ mod tests {
         StudioProjectOpen, pr76_review::Pr76ReviewSession, read_studio_project_for_review,
     };
     use std::path::Path;
+
+    #[test]
+    fn small_nonzero_readings_remain_distinct_from_zero() {
+        assert_eq!(number_text(0.0), "0");
+        assert_eq!(number_text(1e-5), "1.00000e-5");
+        assert_eq!(number_text(1e-12), "1.00000e-12");
+    }
 
     #[test]
     fn narrow_results_keep_the_selected_stream_across_keyboard_and_locale_changes() {

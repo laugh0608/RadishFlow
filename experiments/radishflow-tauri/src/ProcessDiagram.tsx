@@ -4,6 +4,7 @@ import type { FieldKey, GraphView, Snapshot, StreamResult, StreamView, UnitView 
 import { DiagramViewport, useDrawingArea } from './DiagramViewport'
 import { sampleDrawing, type ObjectRef } from './diagramObjects'
 import { overviewRows } from './diagramOverview'
+import { valueText } from './streamValues.ts'
 import { Icon } from './Icon'
 import { gestures, Materials, UnitSymbol } from './ModelSymbols'
 import { ModelCanvas } from './ModelCanvas'
@@ -85,7 +86,7 @@ function pressure(s: Stream) {
 
 function readingText(s: Stream) {
   return s.reading
-    ? `${temperature(s)}，${pressure(s)}，${s.reading.totalMolarFlowMolS.toFixed(4)} mol/s`
+    ? `${temperature(s)}，${pressure(s)}，${valueText(s.reading.totalMolarFlowMolS, 4)} mol/s`
     : '暂无当前结果'
 }
 
@@ -162,7 +163,7 @@ function Product({ stream, vapor, scale, zoom }: {
         <circle cx="-66" cy="-10" r="4" fill={color} />
         <text x="-56" y="-5" fill={color} fontSize="13" fontWeight="640">{stream.tag} · {label}</text>
         <text data-pfd-flow={stream.id} x="-70" y="20" fill={ink} fontSize="17" fontWeight="650">
-          {stream.reading?.totalMolarFlowMolS.toFixed(4) ?? '—'}
+          {valueText(stream.reading?.totalMolarFlowMolS, 4)}
           <tspan fontSize="12" fontWeight="450" fill="#516c76"> mol/s</tspan>
         </text>
         <text x="-70" y="40" fill="#516c76" fontSize="12">{temperature(stream)} · {pressure(stream)}</text>

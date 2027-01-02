@@ -164,7 +164,7 @@ impl ReadyAppState {
                                 number(ui, value);
                             }
                         }
-                        Tab::Composition => composition(ui, flow, stream),
+                        Tab::Composition => composition(ui, l, flow, stream),
                     }
                     ui.add(egui::Label::new(&input.name).selectable(true));
                     let end = ui
@@ -223,7 +223,19 @@ fn headers(ui: &mut egui::Ui, l: StudioShellLocale, tab: Tab, flow: &Flowsheet) 
     ui.end_row();
 }
 
-fn composition(ui: &mut egui::Ui, flow: &Flowsheet, stream: Option<&MaterialStreamState>) {
+fn composition(
+    ui: &mut egui::Ui,
+    l: StudioShellLocale,
+    flow: &Flowsheet,
+    stream: Option<&MaterialStreamState>,
+) {
+    if stream.is_some_and(results::empty_outlet) {
+        for _ in flow.components.keys() {
+            number(ui, None);
+        }
+        ui.weak(results::empty_composition(l));
+        return;
+    }
     let mut total = (!flow.components.is_empty()).then_some(0.0);
     for id in flow.components.keys() {
         let fraction = stream

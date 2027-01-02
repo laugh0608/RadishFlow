@@ -5,6 +5,7 @@ import { sampleConnections, type ObjectRef } from './diagramObjects'
 import { connections, watchedProducts } from './cardModel'
 import { feedSource } from './materialPorts'
 import { reading, type Action } from './streamNavigation'
+import { balanceFields } from './variableBrowser'
 import { valueText } from './streamValues'
 import { Specification } from './Specification'
 import type { Wiring } from './ModelTopology'
@@ -111,11 +112,10 @@ function Results(props: Readings) {
     })}
     <h3>单元能量收支 <span>W</span></h3>
     {b ? <dl>
-      <dt>入口焓流</dt><dd>{valueText(b.inletEnthalpyFlowW)}</dd>
-      <dt>出口焓流</dt><dd>{valueText(b.outletEnthalpyFlowW)}</dd>
-      <dt>实际热负荷</dt><dd>{valueText(b.heatDutyW)}</dd>
-      <dt>残差</dt><dd>{valueText(b.residualW)}</dd>
-      <dt>归一化残差 (1)</dt><dd>{valueText(b.scaledResidual)}</dd>
+      {balanceFields.map(([key, label, symbol]) => <div key={key} className="balance-field">
+        <dt>{label}{symbol === '1' && ' (1)'}</dt>
+        <dd tabIndex={-1} id={'balance-' + key}>{valueText(b[key])}</dd>
+      </div>)}
     </dl> : <small>该步骤未提供能量收支。</small>}
     <Products {...props} />
   </div>

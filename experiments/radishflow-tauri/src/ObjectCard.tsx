@@ -72,12 +72,13 @@ export function ObjectCard({ kind, objectId, title, label, focus, close, childre
   const { ref, handle } = useCardPosition()
   const stream = kind === 'stream'
   const tabs = stream ? streamTabs : deviceTabs
-  const [tab, setTab] = useState(0)
+  const initialTab = focus?.at === 'variable' && focus.balance ? 1 : 0
+  const [tab, setTab] = useState(initialTab)
   const [previous, setPrevious] = useState({ objectId, focus })
   const height = useRef<number | null>(null)
   if (previous.focus !== focus || previous.objectId !== objectId) {
     setPrevious({ objectId, focus })
-    if (previous.objectId !== objectId || focus?.at !== 'pick') setTab(0)
+    if (previous.objectId !== objectId || focus?.at !== 'pick') setTab(initialTab)
   }
 
   function activate(index: number) {

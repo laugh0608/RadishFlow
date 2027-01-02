@@ -2,7 +2,7 @@ import type { GraphView, Snapshot, StreamResult } from './protocol'
 import { reading, type Action, type Navigation } from './streamNavigation'
 import { Icon } from './Icon'
 import { feedSource, materialPorts } from './materialPorts'
-import { molarPercent, properties, propertiesLabels, valueText } from './streamValues'
+import { emptyComposition, emptyOutlet, molarPercent, properties, propertiesLabels, valueText } from './streamValues'
 
 type Props = {
   graph: GraphView
@@ -13,6 +13,7 @@ type Props = {
 }
 
 function PhaseTable({ graph, stream }: { graph: GraphView, stream: StreamResult }) {
+  const empty = emptyOutlet(stream)
   const phases = ['overall', 'liquid', 'vapor'].map(label => stream.phases.find(p => p.label === label))
   const [overall, ...split] = phases
   const rows = [
@@ -21,12 +22,13 @@ function PhaseTable({ graph, stream }: { graph: GraphView, stream: StreamResult 
     ['焓 J/mol', [overall?.molarEnthalpyJPerMol ?? stream.overallMolarEnthalpyJPerMol,
       ...split.map(p => p?.molarEnthalpyJPerMol)]],
     ...graph.components.map(c => [c.id, [
-      molarPercent(stream.overallMoleFractions[c.id]),
+      empty ? undefined : molarPercent(stream.overallMoleFractions[c.id]),
       ...split.map(p => molarPercent(p?.moleFractions[c.id])),
     ]] as const),
   ] as const
   return <section className="phase-table">
     <h3>分相与组成 <span>组成 mol%</span></h3>
+    {empty && <small>{emptyComposition}</small>}
     <div className="grid-scroll">
       <table aria-label="分相与组成">
         <thead><tr><th>属性</th><th>总体</th><th>液相</th><th>气相</th></tr></thead>

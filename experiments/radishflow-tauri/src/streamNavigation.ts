@@ -1,5 +1,6 @@
 import type { Frame, Snapshot } from './protocol'
 import { sampleDrawing, diagramObjects, sameObject, type ObjectRef } from './diagramObjects.ts'
+import { variableRows } from './variableBrowser.ts'
 import { streamColumns } from './streamGrid.ts'
 import type { CheckIssue } from './preflightProtocol.ts'
 
@@ -19,10 +20,12 @@ export type Navigation = {
   tab: TableTab
   notice?: string
   focus?: { at: 'diagram' | 'pick' | 'card' | 'unit' | 'opener' | 'editor', check?: CheckIssue }
+    | { at: 'variable', field: string, balance: boolean }
     | { at: 'table', restore?: Position }
 }
 
 export type Action =
+  | { type: 'variable', scope: string, key: string }
   | { type: 'pick', object: ObjectRef, hidden?: boolean }
   | { type: 'find', object: ObjectRef, scope: string }
   | { type: 'device', device: string | null, check?: CheckIssue }
@@ -84,6 +87,21 @@ export function navigate(previous: Navigation, frame: Frame, action: Action): Na
   const { target, mode } = nav
   const base = { ...nav, notice: undefined, focus: undefined }
   switch (action.type) {
+    case 'variable': {
+      if (action.scope !== nav.scope) return nav
+      const row = variableRows(frame.snapshot).find(item => item.key === action.key)
+      if (!row) return nav
+      const { object, field, source } = row
+      if (object.kind === 'stream') {
+        if (!reading(frame.snapshot, object.id)) return nav
+        return { ...base, mode: 'bottom', tab: field.startsWith('component:') ? 'composition' : 'values',
+          target: { kind: 'stream', id: object.id, details: false, column: field }, focus: { at: 'table' } }
+      }
+      const balance = source === '能量收支'
+      if (balance && row.value == null) return nav
+      return { ...base, mode: undefined, target: { kind: 'device', device: object.id },
+        focus: { at: 'variable', field, balance } }
+    }
     case 'pick': {
       // The first click must leave the camera and panel footprint untouched.
       const { kind, id } = action.object

@@ -58,3 +58,18 @@ test('the composition total stays unavailable until every required component has
   result.overallMoleFractions.water = 0
   assert.deepEqual(display(), ['0.000000', '0.000000', '100.000000', '100.000000'])
 })
+
+test('absent product keeps its zero flow but not placeholder fractions or their total', () => {
+  const components = [{ id: 'a' }, { id: 'b' }]
+  const row = { totalMolarFlowMolS: 0, phases: [], overallMoleFractions: { a: 0, b: 1 } }
+  const before = structuredClone(row)
+  assert.deepEqual(composition(components, row), [undefined, undefined, undefined])
+  assert.equal(properties(row)[2], 0)
+  assert.deepEqual(row, before)
+  assert.deepEqual(composition(components, { ...row, totalMolarFlowMolS: 1e-12 }), [0, 100, 100])
+  assert.deepEqual(composition(components, { ...row, phases: [{ label: 'overall' }] }), [0, 100, 100])
+  assert.equal(valueText(0, 4), '0.0000')
+  assert.equal(valueText(1e-5, 4), '1.000e-5')
+  assert.equal(valueText(1e-7), '1.000e-7')
+  assert.equal(valueText(undefined, 4), '—')
+})

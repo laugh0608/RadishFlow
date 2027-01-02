@@ -112,6 +112,20 @@ async function run(stage) {
 
 // This focused run owns a separate temporary HOME and must never fall
 // through into the full suite (in particular, on a misspelled argument).
+if (process.argv[2] === '--variables') {
+  assert.deepEqual(process.argv.slice(2), ['--variables'])
+  await mkdir(join(home.path, 'm02'), { mode: 0o700 })
+  const { rows, steps } = await run('variables')
+  assert.deepEqual(steps, ['close', 'drained'])
+  const runs = rows.filter(r => r.phase === 'solving')
+  assert.deepEqual(runs.map(r => r.watts), [35000, 180000, 0.035])
+  assert.equal(new Set(runs.map(r => r.run)).size, 3)
+  assert.equal(new Set(rows.filter(r => r.result).map(r => r.result)).size, 3)
+  assert.ok(!rows.some(r => r.phase === 'saving' || r.outcome === 'rejected'))
+  console.log('variables: input, balance, table, draft, withdrawal, absent product, composition and tiny flow verified')
+  await home.remove()
+  process.exit()
+}
 if (process.argv[2] === '--blank-layout') {
   assert.deepEqual(process.argv.slice(2), ['--blank-layout'])
   await mkdir(join(home.path, 'm02'), { mode: 0o700 })

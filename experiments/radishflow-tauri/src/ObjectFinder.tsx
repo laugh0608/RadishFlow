@@ -1,16 +1,19 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { findObjects, sameObject, type DiagramObject, type ObjectRef } from './diagramObjects'
+import { filterVariables, variableRows, type VariableRow } from './variableBrowser'
+import { valueText } from './streamValues.ts'
 import { Icon } from './Icon'
 import type { Frame, Snapshot } from './protocol'
 import { reading, type Navigation } from './streamNavigation'
 import { commandChoices, type Choice, type Menu, type Tray } from './workbenchLayout'
 import './finder.css'
 
-const keyOf = (item: Choice) => 'action' in item ? item.action : JSON.stringify([item.kind, item.id, item.attachment])
+const keyOf = (item: Choice | VariableRow) => 'action' in item ? item.action :
+  'source' in item ? item.key : JSON.stringify([item.kind, item.id, item.attachment])
 
 // Keep focus on the input for continued typing. Track the highlighted option
 // by object identity, not by the row number of an earlier snapshot.
-function useChoices<T extends Choice>(id: string, query: string | undefined, items: T[], submit: (item?: T) => void) {
+function useChoices<T extends Choice | VariableRow>(id: string, query: string | undefined, items: T[], submit: (item?: T) => void) {
   const [key, highlight] = useState('')
   const index = items.findIndex(item => keyOf(item) === key)
   const active = index >= 0 ? id + '-' + index : undefined
@@ -50,8 +53,7 @@ function useChoices<T extends Choice>(id: string, query: string | undefined, ite
         ending.current = window.setTimeout(() => { composing.current = false }, 0)
       },
     },
-    option(item: T) {
-      const i = items.indexOf(item)
+    option(item: T, i = items.indexOf(item)) {
       return { id: id + '-' + i, role: 'option', tabIndex: -1, 'aria-selected': i === index }
     },
   }
@@ -59,6 +61,9 @@ function useChoices<T extends Choice>(id: string, query: string | undefined, ite
 
 export type FinderProps = {
   snapshot: Snapshot
+  variables: boolean
+  setVariables: (active: boolean) => void
+  browse: (key: string) => void
   target: Navigation['target']
   filter: string
   setFilter: (value: string) => void
@@ -67,7 +72,24 @@ export type FinderProps = {
   showTable: () => void
 }
 
-export function ObjectFinder({ snapshot, target, filter, setFilter, locate, showPackage, showTable }: FinderProps) {
+export function ObjectFinder(props: FinderProps) {
+  const { variables, setVariables, showPackage, showTable, snapshot } = props
+  useLayoutEffect(() => { document.getElementById('finder')?.focus() }, [variables])
+  return <div className="finder">
+    <h2><Icon name="tree" />工程浏览器</h2>
+    <div className="finder-mode" role="group" aria-label="浏览内容">
+      <button aria-pressed={!variables} onClick={() => setVariables(false)}>对象</button>
+      <button id="browse-variables" aria-pressed={variables} onClick={() => setVariables(true)}>变量</button>
+    </div>
+    {variables ? <Variables {...props} /> : <Objects {...props} />}
+    <div className="finder-links">
+      {(!snapshot.library?.active?.authoring || snapshot.controls.basis) && <button onClick={showPackage}><Icon name="lab" />物性与组分</button>}
+      <button onClick={showTable}><Icon name="table" />流股表</button>
+    </div>
+  </div>
+}
+
+function Objects({ snapshot, target, filter, setFilter, locate }: FinderProps) {
   const { items, exact } = findObjects(snapshot.graph, filter)
   const choices = useChoices('found', filter, items, item => {
     if (item) locate(item)
@@ -79,8 +101,7 @@ export function ObjectFinder({ snapshot, target, filter, setFilter, locate, show
     if (target?.kind === 'device') return item.kind === 'unit' && item.id === target.device
     return sameObject(target, item)
   }
-  return <div className="finder">
-    <h2><Icon name="tree" />工程浏览器</h2>
+  return <>
     <input id="finder" aria-label="搜索工程" placeholder="搜索位号或名称" autoComplete="off" spellCheck={false}
       role="combobox" aria-expanded="true" aria-controls="results" value={filter}
       onChange={e => setFilter(e.target.value)} {...choices.input} />
@@ -88,14 +109,14 @@ export function ObjectFinder({ snapshot, target, filter, setFilter, locate, show
       {(['unit', 'stream'] as const).map(kind => {
         const group = items.filter(o => o.kind === kind)
         return group.length > 0 && <div key={kind} role="group" aria-labelledby={'group-' + kind}>
-          <div className="sub" id={'group-' + kind}>{kind === 'unit' ? '单元与标注' : '物流'}<span>{group.length}</span></div>
+          <div className="sub" id={'group-' + kind}>{kind === 'unit' ? '单元' : '物流'}<span>{group.length}</span></div>
           {group.map(item => {
             const stream = kind === 'stream' && reading(snapshot, item.id)
             return <button key={keyOf(item)} {...choices.option(item)} aria-current={current(item)}
               data-object={item.id} title={item.name + ' · ' + item.id} onClick={() => locate(item)}>
               <Icon name={kind === 'unit' ? 'box' : 'flow'} />
               <strong>{item.tag}</strong><span>{item.label}</span>
-              {stream && <small>{stream.totalMolarFlowMolS.toFixed(4)} mol/s</small>}
+              {stream && <small>{valueText(stream.totalMolarFlowMolS, 4)} mol/s</small>}
             </button>
           })}
         </div>
@@ -105,11 +126,58 @@ export function ObjectFinder({ snapshot, target, filter, setFilter, locate, show
     </div>
     {filter.trim() && items.length > 1 && !exact &&
       <small role="status">有多个匹配，请点击或用 ↑ ↓ 选择后按回车。</small>}
-    <div className="finder-links">
-      {(!snapshot.library?.active?.authoring || snapshot.controls.basis) && <button onClick={showPackage}><Icon name="lab" />物性与组分</button>}
-      <button onClick={showTable}><Icon name="table" />流股表</button>
+  </>
+}
+
+function Variables({ snapshot, target, browse, locate }: FinderProps) {
+  const [query, setQuery] = useState('')
+  const [onlySelected, selectOnly] = useState(false)
+  const rows = useMemo(() => variableRows(snapshot), [snapshot])
+  const selected: ObjectRef | undefined = target?.kind === 'found' ? target.object :
+    target?.kind === 'device' ? { kind: 'unit', id: target.device } : target
+  const current = selected && rows.find(row => sameObject(selected, row.object))?.object
+  const items = onlySelected && !current ? [] : filterVariables(rows, query, onlySelected ? current : undefined)
+  const activate = (row: VariableRow) => {
+    if ((row.source === '流股结果' && !snapshot.result) || (row.source === '能量收支' && row.value == null)) {
+      locate(row.object)
+    } else browse(row.key)
+  }
+  const choices = useChoices('variable', query, items, item => {
+    if (item) activate(item)
+    else if (items.length === 1) activate(items[0])
+  })
+  return <>
+    <input id="finder" aria-label="搜索变量" placeholder="位号、变量、来源或单位" autoComplete="off" spellCheck={false}
+      role="combobox" aria-expanded="true" aria-controls="variables" value={query}
+      onChange={e => setQuery(e.target.value)} {...choices.input} />
+    <div className="variable-filter">
+      <button disabled={!current && !onlySelected} aria-pressed={onlySelected}
+        onClick={() => selectOnly(!onlySelected)} title={current?.id}>
+        {onlySelected && !current ? '显示全部' : '仅当前对象' + (current ? ' · ' + current.tag : '')}
+      </button>
+      <span role="status">{items.length} 项</span>
     </div>
-  </div>
+    <div className="variable-origin">
+      {snapshot.result ? '当前结果 · ' + snapshot.result.resultId : '暂无当前结果'}
+      {!!snapshot.controls.pendingDrafts && ' · 不含草稿'}
+    </div>
+    <div id="variables" role="listbox" aria-label="工程变量">
+      {items.map((row, index) => {
+        const { object, label, note, source, unit, value } = row
+        return <button key={row.key} {...choices.option(row, index)} aria-current={sameObject(selected, object)}
+          data-object={object.id} data-source={source} data-field={row.field}
+          title={[object.name, object.id, source, label, value == null ? note : value + ' ' + unit].join(' · ')}
+          onClick={() => activate(row)}>
+          <span>{object.tag} · {source}</span>
+          <strong>{label}</strong>
+          <span className="variable-value">{valueText(value)} {unit}</span>
+          {note && <small>{note}</small>}
+        </button>
+      })}
+      {!items.length && <p>{!rows.length ? '当前工程没有可浏览的变量。' :
+        onlySelected && !current ? '原对象已失效，请显示全部。' : '未找到匹配变量。'}</p>}
+    </div>
+  </>
 }
 
 export type LookupProps = {

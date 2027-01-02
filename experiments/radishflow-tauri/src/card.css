@@ -67,3 +67,5 @@
   .card-tabs button { height: 29px }
   .card-scroll { padding-block: 10px }
 }
+.balance-field { display: contents }
+.balance-field dd:focus { background: var(--mint); outline: 2px solid var(--green) }
