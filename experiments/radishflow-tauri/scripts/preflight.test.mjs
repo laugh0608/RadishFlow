@@ -388,6 +388,28 @@ test('vapor failures retain the issuing task, diagnostic and measured outlets to
   assert.throws(() => capture(s))
 })
 
+test('adopting the current vapor duty keeps the reading but requires a new formal verdict', () => {
+  const s = vaporStage('adopted')
+  const d = s.controls.vaporDesign
+  d.check.lowerW = d.trial.dutyW
+  d.fields.lower = '1250 W'
+  assert.equal(d.observedResultId, s.result.resultId)
+  capture(s)
+  const step = action => ({ kind: 'step', step: action, actionId: d.actionId })
+  assert.ok(!allowsVapor(s, step('adopt')))
+  assert.ok(allowsVapor(s, step('forward')))
+
+  const changed = structuredClone(s)
+  changed.controls.vaporDesign.check.beforeW = 1300
+  assert.throws(() => capture(changed), 'a changed duty cannot keep the previous readings')
+  d.forward = { resultId: s.result.resultId, met: true, evidence: { ...d.trial.evidence } }
+  assert.throws(() => capture(s), 'adoption alone is not a formal check')
+  d.stage = 'reviewed'
+  assert.throws(() => capture(s), 'the original observation cannot certify itself')
+  s.result.resultId = d.forward.resultId = 'recomputed'
+  capture(s)
+})
+
 test('vapor preflight, replay, package and formal result must agree, including missing evidence', () => {
   const reviewed = vaporStage('reviewed')
   capture(reviewed)

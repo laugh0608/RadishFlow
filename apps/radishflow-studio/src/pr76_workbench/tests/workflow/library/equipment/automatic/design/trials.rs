@@ -83,15 +83,28 @@ fn cross_check(c: &mut Client, mut task: HeaterTask, original: f64, target: f64,
 }
 
 pub(super) fn full_train() -> (Client, String) {
+    let (c, heater, _, _) = train_with_valves(&["2 MPa"]);
+    (c, heater)
+}
+
+pub(super) fn train_with_valves(pressures: &[&str]) -> (Client, String, Vec<String>, String) {
     let mut c = fresh();
-    c.create_blank("四单元对照");
+    c.create_blank("加热与闪蒸对照");
     let feed = c.place(PlacementKind::Feed, -200., 0.);
     let heater = c.place(Heater, 0., 0.);
-    let valve = c.place(Valve, 200., 0.);
-    let flash = c.place(FlashDrum, 400., 0.);
+    let mut x = 200.;
+    let mut valves = Vec::new();
+    for _ in pressures {
+        valves.push(c.place(Valve, x, 0.));
+        x += 200.;
+    }
+    let flash = c.place(FlashDrum, x, 0.);
     c.commit_edit(wire(&feed, &heater));
-    c.commit_edit(wire(&heater, &valve));
-    c.commit_edit(wire(&valve, &flash));
+    let mut upstream = &heater;
+    for next in valves.iter().chain([&flash]) {
+        c.commit_edit(wire(upstream, next));
+        upstream = next;
+    }
     for end in ["liquid", "vapor"] {
         c.commit_edit(TopologyEdit::Connect {
             source: port(&flash, end),
@@ -100,15 +113,17 @@ pub(super) fn full_train() -> (Client, String) {
     }
     c.select_basis(&ALL);
     c.specify(&feed, RECIPE);
-    c.replace_equipment(&valve, Pressure, "2 MPa");
-    c.submit_unit(&valve);
+    for (valve, pressure) in valves.iter().zip(pressures) {
+        c.replace_equipment(valve, Pressure, pressure);
+        c.submit_unit(valve);
+    }
     c.choose(&flash, Mode::Adiabatic);
     c.replace_equipment(&flash, Pressure, "2 MPa");
     c.submit_unit(&flash);
     c.choose(&heater, Mode::Duty);
     change_duty(&mut c, &heater, "35 kW");
     c.settle();
-    (c, heater)
+    (c, heater, valves, flash)
 }
 
 #[test]

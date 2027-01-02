@@ -6,7 +6,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 
 # RadishFlow 开发路线图
 
-更新时间：2027-01-01
+更新时间：2027-01-02
 
 ## 用途
 
@@ -51,7 +51,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 2026-12-23 将[通用反算](topics/modeling/design-specifications.md)单列为软件功能模块。用户先选正向模拟或目标反算，再按能力选[求解策略](topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)。序贯模块、联立模块、联立方程和混合分区分别演进。参数扫描、灵敏度与优化仍按 [P7 工况研究](#流程工况研究与优化)安排。
 
 - **随步骤 2 做 DS0。** 用 [QS3 评审稿](architecture/designs/reviews/2026-12-24-ds0/README.md)核对任务配置、策略、失败定位、候选采纳和正向复算。
-- **随步骤 3、4 核对入口并完善 DS1。** [多模型接入](topics/modeling/design-specifications.md#ds1-多模型接入安排)已验 PR76 温度反算与 Rust 气量有界求解。D3 并行。
+- **步骤 3、4 的 [DS1](topics/modeling/design-specifications.md#ds1-q-补充验收与收口审查) 已收口。** 限组成、温度、气量三个合成场景。
 - **按需求深化算法。** DS2 的多变量与约束、复杂耦合及数值后端各自验收。通用反算无需等完整 EO、多变量优化或新增物性方法。
 
 每轮先检查用户还在哪一步受阻。已有模型能覆盖这一步时，优先补软件功能。影响计算正确性、数据完整性或结果归属的问题及时处理。新增物系、求解策略与大规模精度研究需有独立使用场景和验收依据，不扩大为所有界面的前置条件。资料审阅与跨语言契约设计可以并行。`.NET 10` 专职 CAPE-OPEN / COM 适配。

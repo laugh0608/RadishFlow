@@ -1,4 +1,6 @@
 //! Serialized v1 requests, real workers and reconstructed desktop deltas.
+mod acceptance;
+
 use super::*;
 use HeaterStage as Stage;
 use HeaterStep::*;
