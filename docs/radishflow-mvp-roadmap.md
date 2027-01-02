@@ -44,7 +44,7 @@ statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程�
 | 1　共享运行与 UI 设计 | 从无回路工程开始，核对[选包、计划、运行与结果归属](architecture/app-session-ownership.md#同一工程的运行职责)。同步细化[单屏工作台](architecture/studio-ui-topic-plan.md#接下来的事项) | CLI v17 行为不变。无界面路径可对照成功与缺参回执，明确桌面复用入口、错误定位和待定交互 |
 | 2　贯通现有桌面 | egui 先打开样例选包运行，再从空白工程搭建同一流程。改参、纠错、撤销、保存重开后复算。用回流工程补验 Mixer、冷却、分流及失败恢复 | 按[桌面对照表](topics/studio-main-workflow.md#同一工程的桌面验收)核对 CLI 与桌面的输入、包、计划、流股和收支。无回路路径可重放后即可开始原型对照，回流缺口独立跟踪 |
 | 3　评估桌面候选 | 同工程核对 PFD、表格、键盘、诊断与恢复 | [Tauri 2 为优先候选](architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。保留 egui 和采样工具，详细性能对比暂停，迁移另审 |
-| 4　补齐功能与验证扩展成本 | [案例库](topics/case-library.md#实施顺序与验收)从本机分支到单版离线交付，整案另审。补齐对象、变量、设备、结果表与导出 | 用二元与四组分验换包、缺项及双向兼容。同类组分扩展以数据和验证为主。新方法列明模型、规格、接口与消费者改动，保留旧工程和协议。按[模型装配](topics/modeling/model-catalog-and-runtime.md#分阶段切片)逐项收敛 |
+| 4　补齐功能与验证扩展成本 | [工作台](architecture/studio-workbench-03-modeling.md#接下来的事项)已验变量浏览和同次双股对照。续做边界物料衡算，设备与结果导出另验 | [换包](topics/modeling/model-catalog-and-runtime.md#二元与四组分换包方案)先验独立二元与四组分包，再验无损迁移、缺项和旧工程兼容。新方法另审接口与消费者 |
 
 #### 通用反算的横向建设
 
@@ -209,7 +209,7 @@ V0 已接通首批数值字段。Studio 已接入 V1 和 V2 的摩尔流量、�
 | --- | --- | --- |
 | 工程设计基础与来源 | [G0—G1](topics/engineering-basis-and-cases.md) | 随单位 / 规格设计细化；公共条件引用、局部覆盖与来源可追溯，旧工程兼容 |
 | 多工况矩阵 | [G2](topics/engineering-basis-and-cases.md) / 设备 E2—E3 | 随可信稳态与设备任务；同几何逐工况校核，各约束控制工况及失败行完整；不阻塞首个单工况模型 |
-| 通用反算 | [DS0—DS2](topics/modeling/design-specifications.md#开发顺序与验收) | 先复用 QS3 设计独立任务和采纳流程。P3 按模型扩展有界单目标，优化另验 |
+| 通用反算 | [DS0—DS2](topics/modeling/design-specifications.md#开发顺序与验收) | DS1 已验组成、温度和气量。多变量、约束与优化另验 |
 | 分层工程检查 | [Q1](topics/results-review-diagnostics.md#分层检查面板) / 辅助 A | 先呈现已有检查和未支持范围；守恒、物性适用域及设备约束随模型建立，不用总绿灯代替 |
 | 压力、公用工程与候选权衡 | [设备 E3](topics/equipment-design-and-rating.md) / S / H | 按压降、能量、供给及设备模型依赖推进；候选同条件可比、边界清楚，无数据不造成本或供需结论 |
 | 工程交付与复现 | [Q2 首表](topics/results-review-diagnostics.md#单次显热回流工程表) / [Q3](topics/results-review-diagnostics.md#工程差异摘要规划) / G3 | 已支持单次显热回流工程表。按[变更与交付](architecture/change-evidence-delivery.md)分别验收历史比较、完整报告、专业复核与复现 |

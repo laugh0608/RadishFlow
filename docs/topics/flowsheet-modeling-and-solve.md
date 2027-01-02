@@ -63,7 +63,7 @@ maintenance: living
 | 用户问题 | 计算任务 | 交付范围 |
 | --- | --- | --- |
 | 已知操作条件，产品状态如何 | 正向模拟 | 按模型和计划执行，显示结果、收支、来源或失败位置 |
-| 要达到指定产品指标，应调哪个输入、调到多少 | [通用反算](modeling/design-specifications.md) | 已验 QS3 单比例试算、采纳与正向对照。PR76 加热器已验工作台试算、采纳、[保存重开与 CLI 复算](modeling/design-specifications.md#ds1-l-保存与跨入口验收) |
+| 要达到指定产品指标，应调哪个输入、调到多少 | [通用反算](modeling/design-specifications.md) | [DS1 三个合成场景](modeling/design-specifications.md#ds1-q-补充验收与收口审查)已验 QS3 组成反求分流比、PR76 出口温度和闪蒸气量反求加热负荷。采纳后由正式正向复算核对 |
 | 输入变化时结果如何变化 | [参数扫描与灵敏度分析](engineering/flowsheet-studies.md#参数扫描与逐点诊断) | 分别比较多点结果和局部响应，归 P7 工况研究 |
 | 满足约束时哪些方案更优 | [约束优化](engineering/flowsheet-studies.md#候选复算与人工采纳) | 明确目标方向、约束与可行性证据，归 P7，暂未排期 |
 

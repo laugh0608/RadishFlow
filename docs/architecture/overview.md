@@ -25,7 +25,7 @@ maintenance: living
 | 部分 | 已有实现 | 能力边界 |
 | --- | --- | --- |
 | Rust Core | 对象模型、演示物性、单气相显热、PR76 EOS 与 TP / PH / 泡露点、图校验、顺序模块及有限回流 / 联立模块 / 物料 EO、混合 DAG、单撕裂跨块回流与两区串联回流 | QS1—QS3 限定固定温压 Feed / Mixer / Splitter；QS4 组合 Local 与正向物料 EO，数值验证限于专题定义的案例和适用域 |
-| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。[Tauri 2 优先候选](studio-ui-topic-plan.md#桌面设计与原型顺序)以独立原型接入共享会话 |
+| Rust Studio | `eframe/egui` 桌面壳、草稿与命令、运行控制、结果审阅、项目生命周期 | 已接入 [rf-app 文档提交、撤销重做和流程回执](app-session-ownership.md#文档历史回放)。[纯 CLI 构建](../reference/headless-cli.md#构建与启动)可关闭桌面依赖。egui 支持[无回路 PR76 建图、选包、组分配置、进料与加热器改参、联合撤销、保存与自动计算](../topics/studio-main-workflow.md#可编辑工程实施与验收)，已保存的 PR76 计划也可从只读页执行。[Tauri 2 优先候选](studio-ui-topic-plan.md#桌面设计与原型顺序)独立构建，复用共享会话。已验合成工程建模、版本复算与[结果审阅](studio-workbench-03-modeling.md#步骤-4-功能缺口与验收安排) |
 | .NET 10 CAPE-OPEN Bridge | C ABI 调用、PMC、注册工具、contract / smoke 与 SampleHost | 自有 Unit Operation PMC；PME 兼容结论限于已记录的宿主和场景；`.NET 10` 专职保留给 CAPE-OPEN / COM 适配 |
 | 外部 Control Plane | 本仓库已有客户端 DTO、HTTP transport、缓存与租约编排 | 2026-12-14 确认服务端改用 Go 开发并落位于 `../Private/RadishFlowCommercial/`，参考 `Radish` 的仓储、服务、API 分层（尚未开工）；客户端测试不代表 OIDC、部署和真实授权闭环已完成 |
 
@@ -57,6 +57,7 @@ flowchart TD
     Methods[求解策略与数值选项] --> Checks
     Checks -->|QS3 物料 EO| Solver
     Checks -->|PR76 隔离试算| PR
+    Tasks -->|气量残差与负荷区间| Bounded[rf-solver · 有界标量搜索]
     Model --> Solver
     Solver --> Graph[连接校验 rf-flowsheet]
     Solver --> Unit[单元计算 rf-unitops]
@@ -68,11 +69,12 @@ flowchart TD
     Joint -->|无回路正式输入| Auto[Studio 共享编辑会话 · 预检、调度与接收]
     User --> Web[独立原型 · React + TypeScript 工作台]
     Web -->|invoke| Tauri[优先候选 · Tauri 2 单窗口与文件授权]
-    Web <-->|按当前结果和流股 ID 定位| StreamNav[视图内流股表、流程图视口与详情]
+    Web <-->|按对象与端口定位| StreamNav[视图内变量浏览、流股表与流程图]
+    StreamNav -->|同次结果与真实物料端口| Compare[双股对照与回图返回]
     Input[视图内预编辑与回车保护] -->|确认组字只更新草稿| Web
     Tauri -->|Channel 快照与增量| Web
     Tauri -->|串行调用| Workbench[Studio 2A 共享命令与生命周期]
-    Workbench -->|本机建模资格与加热器出口| Tasks
+    Workbench -->|本机建模资格、出口温度或下游气量| Tasks
     Workbench -->|规格与物性包确认| Edit
     Workbench -->|确认采纳后仅写加热器计划负荷| Joint
     Workbench -->|按采纳后的正式计划显式复算| Auto
@@ -116,12 +118,12 @@ flowchart TD
 | --- | --- | --- |
 | `rf-types` | ID、相标签、错误与诊断上下文、相区容差及量 / 单位目录与转换 | 单位基础无 UI、IO 或 COM 语义；规范 SI 不变 |
 | `rf-model` | 组分、流股、单元、端口、flowsheet 及工程基础 / 来源、独立设备任务、有限工况矩阵与固定几何采纳证据 | 不负责求解调度；工程结构解析不证明方法有效性 |
-| `rf-thermo` | Antoine、理想 K 值、常热容相焓、泡露点估算、物性 provider，以及 `pr76` 参数契约、立方 EOS、残余焓与分段多项式/NASA9 理想气体 Cp 模型 | 只接收已解析数值数据，不依赖 store |
+| `rf-thermo` | Antoine、理想 K 值、常热容相焓、泡露点估算、物性 provider，以及 `pr76` 参数契约、[EOS 温压声明检查](../thermo/pr76-domain-review.md)、立方 EOS、残余焓与分段多项式/NASA9 理想气体 Cp 模型 | 只接收已解析数值数据，不依赖 store |
 | `rf-property-package` | 包发现、资源资格、stored 转换、冻结数据、本地服务装配（v1 演示包与 PR76 v2 本地上下文）和来源描述 | Studio / CLI / FFI 共享；不拥有应用选包 / 授权与结果发布 |
 | `rf-flash` | TP Flash、固定 K 的 Rachford–Rice 可信括区、相分率与相组成，以及 `pr76` 组成相关 TP / PH / 泡露点与 Michelsen TPD 稳定性分析 | 分别保留汽、液分率并报告退化与数值不确定。[数值边界](../thermo/mvp-model.md#固定-k-tp-求解与返回约定) |
 | `rf-unitops` | 七类内建单元 / 工厂（含演示路径、单相显热路径与 PR76 守恒单元路径）、规格规则、组分衡算 / 响应 / 方程能力，以及独立设备计算 | 各模型分别声明支持的能力；演示路径的 Mixer、Valve 和焓模型仍保留简化假设 |
 | `rf-flowsheet` | 端口、流股引用、一源一汇校验及文档侧有来源的入口压力上下文 | 终端产品流可没有 sink；不借用未运行模板伪造压力依据 |
-| `rf-solver` | 稳态计划与共享执行分派。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压单撕裂与两区串联回流，单气相显热无回路/回流，以及 PR76 无回路、单撕裂回流与 `pr76_execution` 共享入口 | 按显式计划执行并验收各方法的适用域 |
+| `rf-solver` | 稳态计划、共享执行分派与[有界标量搜索](../../crates/rf-solver/src/bounded.rs)。QS0 独立物料任务，QS1 分块回流，QS2 仿射联立，QS3 物料 EO，QS4 混合 DAG 及固定温压单撕裂与两区串联回流，单气相显热无回路/回流，以及 PR76 无回路、单撕裂回流与 `pr76_execution` 共享入口 | 按显式计划执行并验收各方法的适用域 |
 | `rf-store` | 项目 v1—v4（含 `radishflow.pr76-steady-state` 能力）、sidecar、偏好、授权缓存、v1 与 PR76 v2 物性包载荷及设备 / 正式流程计划编解码 | 按消费者声明识别能力，可读外层的未知必需能力触发整份只读，外层超出范围可直接拒绝。工程与 CLI 独立版本化，见 [存储专题](../topics/project-lifecycle-storage.md) |
 | `rf-ffi` | engine 句柄、JSON 输入输出、错误映射与字符串释放 | 对外只暴露窄 C ABI，不向内核引入 COM |
 | [`rf-app`](../../crates/rf-app/src/lib.rs) | 工程文档、提交与修订、[文档命令历史、游标与回放](../../crates/rf-app/src/command_history.rs)、[流程运行身份、计划代次和一次性接收](../../crates/rf-app/src/flow_run.rs)、[流股校验与求解会话](app-session-ownership.md#流股校验与求解会话)、[单元规格与继承值校验](app-session-ownership.md#单元规格与继承值校验)、[结果查询及动作守卫](../reference/solve-snapshot-results.md#无界面资格判定)、[对象与变量查询、规格检查会话](#变量与规格查询迁移评审) | 只直接依赖 `rf-model`。文件解码留在 `rf-store`，冻结计划、任务调度与结果发布留在调用层 |
@@ -214,9 +216,9 @@ Bridge 包含 Interop、Adapter、UnitOp、Registration、ContractTests、SmokeT
 
 ### 计算任务与求解策略
 
-[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。[共享预检](../topics/modeling/design-specifications.md#ds1-g-多模型任务与能力预检)统一草稿代次、输入快照与策略判断。QS3 已验采纳和复算。macOS 工作台已验 PR76 加热器[试算、单次采纳与显式复算](../topics/modeling/design-specifications.md#ds1-k-工作台加热器反算)。两类计算共用一个后台名额，只有正式运行能发布工程结果。[跨入口回归](../topics/modeling/design-specifications.md#ds1-l-保存与跨入口验收)核对采纳后的保存件与独立进程结果。
+[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。[共享预检](../topics/modeling/design-specifications.md#ds1-g-多模型任务与能力预检)统一草稿代次、输入快照与策略判断。[DS1](../topics/modeling/design-specifications.md#ds1-q-补充验收与收口审查)收口限三个合成场景。egui 用 QS3 按目标组成反求分流比。Tauri 2 本机建模按加热器出口温度或下游闪蒸气量反求加热负荷。
 
-[通用反算](../topics/modeling/design-specifications.md)作为独立功能模块随工作台推进。界面负责选目标、可调输入和审阅候选，应用层冻结输入、管理试算、核对资格与采纳，求解器负责实际求值和诊断。先复用既有工程事务与运行路径，后续算法按模型能力逐项接入。此规划不新增 crate 或工程格式。
+[气量任务](../../apps/radishflow-studio/src/design_specifications/heater/vapor/solve.rs)用隔离的 PR76 正向计算求残差。`rf-solver` 只接收有界标量问题，不持有工程或界面状态。有限取样不能证明全区间唯一性。[工作台调度](../../apps/radishflow-studio/src/pr76_workbench/design/scheduling.rs)让两类试算与正式运行共用一个后台名额。采纳只应用经确认的计划负荷，达标须由新的正式复算核对。保存件不携带候选和结论。宿主外按 [CLI v17](../reference/headless-cli-v17.md)独立复算。
 
 ### 外部控制面
 

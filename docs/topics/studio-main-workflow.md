@@ -15,12 +15,12 @@ maintenance: living
 ## 专题目标
 
 - 普通空白项目以用户可复现的完整建模路径为验收对象。
-- 用户可以从 Home 新建项目，进入 `物性`，选择内置 package 和项目组分，再进入 `流程图` 放置单元、补齐输入、运行、审阅结果、保存、重开和 rerun。
+- 从 Home 新建项目，在「物性」选内置包和组分，到「流程图」放置单元、补齐输入、运行、审阅结果、保存、重开与复算。
 - 按主路径划分能力。未来[多专业视图](../architecture/studio-workspace.md)共用工程会话，浏览不提交草稿。
 
 ## 规划衔接与实施边界
 
-2026-09-28 确认 [统一变量与对象浏览器](variable-and-object-browser.md)：工程分类与变量树共用身份、查询和正式命令，后续支持停靠浏览、字段级双向定位、路径、关注与受控表格编辑。现有 B3-1—B3-5 实现边界仍由下文维护，新增 VB0—VB3 由该专题管理；VB0 衔接 R0 / R1，VB1 随 U3，VB2 依赖 U2 编辑闭环，不改变当前切片顺序。
+2026-09-28 确认[统一变量与对象浏览器](variable-and-object-browser.md)。工程分类和变量树共用身份、查询及正式命令。停靠、字段双向定位、路径、关注与受控表格编辑归 VB0—VB3。VB0 衔接 R0 / R1，VB1 随 U3，VB2 依赖 U2。下文保留 B3-1—B3-5 实现边界。
 
 2026-09-16 已确认 [单位系统](units-and-quantity-system.md)、[规格与辅助](modeling-assistance-and-specifications.md)、[设备工程](equipment-design-and-rating.md)；旧 `.pen` 分区进入 [重新评审](../architecture/studio-ui-topic-plan.md)。B3-5 无界面建模与 U1 已接通；U2-I1—I4 已覆盖保存 / 默认、数值会话、首批控件 / 视图覆盖和统一离开保护，I5 已补 macOS 字段、历史及可访问性抽样，完整矩阵待续。U3 首批、A1 当前问题与 A2 推荐闭环已完成自动和 macOS 代表验收；独立设备尺寸、校核及有限矩阵已接通，后续采纳 UI 复用正式事务。
 
@@ -217,7 +217,7 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 
 #### 接下来的事项
 
-**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/pr76_edit_session/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)验恢复最新值、拒收旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、回车应用、单次计算与失效，另验[取消与只读隔离](../architecture/studio-pr76-editing.md#工作台-03-运行中取消与只读隔离)。[修复后须显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
+**第四阶段合成回归通过。** [预检](../../apps/radishflow-studio/src/pr76_edit_session/preflight/tests.rs)区分缺项与错误。[后台](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests.rs)恢复最新值并拒绝旧回执。[离屏](../../apps/radishflow-studio/src/studio_gui_shell/pr76_auto/tests/ui.rs)验定位、应用与失效。另验[取消与隔离](../architecture/studio-pr76-editing.md#工作台-03-运行中取消与只读隔离)和[显式恢复](../architecture/studio-pr76-editing.md#工作台-03-失败修复与显式恢复)。
 
 **第五阶段已验离屏、实窗和 CLI。**
 
@@ -227,7 +227,8 @@ RADISHFLOW_PR76_CLI="$PWD/target/cli/debug/radishflow-studio" cargo test --locke
 - [x] [复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)结果流股、阻断问题与草稿定位。
 - [x] [macOS 实窗](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)已验建图续建、运行中取消和恢复。
 - [x] [首批实窗](../architecture/studio-pr76-editing.md#工作台-03-首批实窗串验)已验 E-101 改参、失效与恢复、S-04 回图及返回原表。
-- [x] [Tauri 2 原型](../architecture/studio-ui-topic-plan.md#接下来的事项)已验旧副本重开、四组分案例库和[单版交接](../devlogs/2026-12/workbench-03-import.md)。
+- [x] [Tauri 2](../architecture/studio-ui-topic-plan.md#接下来的事项)已验旧件重开、案例库、单版交接、建模分支、变量及双股对照。
+- [ ] [步骤 4](../architecture/studio-workbench-03-modeling.md#接下来的事项)先验边界物料衡算，并行验独立合成包。
 
 #### 完整工作流验收范围
 
