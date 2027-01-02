@@ -66,7 +66,7 @@ impl Client {
         c
     }
 
-    fn dispatch(&mut self, action: Command) -> Reply {
+    pub(super) fn dispatch(&mut self, action: Command) -> Reply {
         self.serial += 1;
         self.host.dispatch(Request {
             protocol_version: PROTOCOL_VERSION,

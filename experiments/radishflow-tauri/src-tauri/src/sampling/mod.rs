@@ -171,6 +171,7 @@ fn action(command: &Command) -> &'static str {
         Command::ContinueVersion { .. } => "continue_version",
         Command::SaveCopy { .. } => "save_copy",
         Command::ResolveClose { .. } => "resolve_close",
+        Command::HeaterDesign(_) => "heater_design",
     }
 }
 

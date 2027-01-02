@@ -2,7 +2,9 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+mod heater;
 mod model;
+pub use heater::*;
 pub use model::*;
 mod topology;
 pub use topology::*;
@@ -32,6 +34,7 @@ pub struct Request {
 pub enum Command {
     AttachWorkbench,
     GetSnapshot,
+    HeaterDesign(HeaterOperation),
     ListCases,
     CreateBlankCase {
         name: String,
@@ -450,6 +453,11 @@ pub enum RunMode {
 #[derive(Clone, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Controls {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub heater_design: Option<Box<HeaterDesignView>>,
+    /// An old trial can still own the worker after its page has detached.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub draining_trial: bool,
     pub preflight: Option<Box<Preflight>>,
     pub basis: Option<Box<BasisView>>,
     pub topology: Option<TopologyView>,

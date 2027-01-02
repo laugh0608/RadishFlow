@@ -6,7 +6,7 @@ statusNote: 四组分样例基础交互阶段收口。31 项已复核，Tauri �
 
 # 工作台 03 功能映射与能力缺口审计
 
-2027-01-01 · [Studio UI 专题](studio-ui-topic-plan.md#工作台粗稿-03) · [精细稿](designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html) · [第一批交互决策](#第一批交互决策) · [实施顺序](#实施顺序)
+2027-01-02 · [Studio UI 专题](studio-ui-topic-plan.md#工作台粗稿-03) · [精细稿](designs/reviews/2026-12-26-studio-workbench-03-detail/workbench.html) · [第一批交互决策](#第一批交互决策) · [实施顺序](#实施顺序)
 
 评审 R0 路径与 R1 交互。初审对照 `f971db39`，两端进展见[阶段结论](#基础交互阶段结论)。全仓优先级以[当前状态](../status/current.md#下一步)为准。[多专业工作区](studio-workspace.md)沿用首批决策。多级返回、固定面板共存与跨任务操作不在这 31 项验收内。
 
@@ -292,7 +292,7 @@ egui 可先搭图后选包。预检后根据输入情况进入待补全、暂停
 
 ### 同期专题
 
-- 随现有桌面推进 [DS0](../topics/modeling/design-specifications.md#试算到正向复算)。沿用 02 与 QS3 独立稿，核对 35 mol% 候选、45 mol% 的 `TargetNotBracketed`、取消和旧候选拒绝。原正向计划只结束草稿，原组成计划另行移除目标与释放。采纳只改 α，另作正向复算核对目标。DS1 和 PR76 反算另审。
+- [设计规格](../topics/modeling/design-specifications.md)沿用 02 与 QS3 稿。DS0 核对 35 mol% 候选、45 mol% 的 `TargetNotBracketed`、取消与旧候选拒绝。正向计划只结束草稿，组成计划另移除目标与释放。采纳只改 α，另作正向复算。DS1-K 已验本机建模 PR76 加热器反算。
 - [D3](../thermo/pr76-evidence.md#eos-温压声明复核) 独立核对许可、参数、EOS 适用域和实测精度。合成收敛不能证明物理适用性。AF1 与回流编辑继续按[主路径](../topics/studio-main-workflow.md)跟踪，均不改变无回路对照顺序。
 
 ## 代码与验证依据

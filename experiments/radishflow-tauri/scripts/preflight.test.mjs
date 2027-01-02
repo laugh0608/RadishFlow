@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { receive } from '../src/protocol.ts'
+import { allowsHeater } from '../src/heaterDesign.ts'
 import { primaryAction, phaseLabel } from '../src/workbenchLayout.ts'
 import { workbenchStatus } from '../src/workbenchStatus.ts'
 import { navigate, reconcile } from '../src/streamNavigation.ts'
@@ -71,6 +72,77 @@ function solved() {
   }
   return s
 }
+
+function heaterStage(stage, phase = 'idle') {
+  const s = model(phase, true)
+  const unit = s.graph.units[0]
+  unit.outletTemperatureK = null
+  unit.outletPressurePa = null
+  s.result = solved().result
+  const evidence = { actualK: 335, residualK: 0, componentMolS: 0, energyW: 1e-8, scaled: 1e-12 }
+  s.controls.heaterDesign = {
+    stage, taskId: 'task', actionId: 'fresh', unitId: 'h', streamId: 't',
+    observedK: 335, fields: { target: '335 K', lower: '0 W', upper: '2 kW' }, message: null,
+    check: { targetK: 335, lowerW: 0, upperW: 2000, beforeW: 1250, outletPressurePa: null },
+    trial: stage === 'trial' ? null : {
+      dutyW: 1250, method: 'radishflow.acyclic-pr76/1', fingerprint: 'test', temperaturePassK: 335, evidence,
+    },
+    forward: stage === 'reviewed' ? { resultId: 'verified', met: true, evidence: { ...evidence } } : null,
+  }
+  return s
+}
+
+test('heater grants bind the current outlet, result, stage and single-use action', () => {
+  const s = solved()
+  const reading = { resultId: 'verified', streamId: 't' }
+  const open = { kind: 'open', unitId: 'h', reading }
+  assert.ok(allowsHeater(s, open))
+  for (const invalid of [{ resultId: 'old' }, { streamId: 's' }, { dutyW: 10 }]) {
+    assert.equal(allowsHeater(s, { ...open, reading: { ...reading, ...invalid } }), false)
+  }
+  s.result.readings.streams[0].totalMolarFlowMolS = 0
+  assert.equal(allowsHeater(s, open), false)
+  const preview = heaterStage('preview')
+  const adopt = { kind: 'step', actionId: 'fresh', step: 'adopt' }
+  assert.ok(allowsHeater(preview, adopt))
+  assert.equal(allowsHeater(preview, { ...adopt, dutyW: 5000 }), false)
+  assert.equal(allowsHeater(preview, { ...adopt, actionId: 'old' }), false)
+  assert.equal(allowsHeater(heaterStage('candidate'), adopt), false)
+})
+
+test('only an isolated trial may retain a previous result during solve and drain', () => {
+  const s = heaterStage('trial', 'solving')
+  capture(s)
+  s.controls.heaterDesign.stage = 'forward'
+  assert.throws(() => capture(s))
+  const draining = heaterStage('trial', 'draining')
+  assert.throws(() => capture(draining))
+  draining.controls.drainingTrial = true
+  capture(draining)
+  delete draining.controls.heaterDesign
+  capture(draining)
+  delete draining.controls.drainingTrial
+  assert.throws(() => capture(draining))
+})
+
+test('a trial cannot borrow another plan, package, evidence or formal verdict', () => {
+  const mutations = [
+    d => { d.streamId = 's' },
+    d => { d.trial.dutyW = 9999 },
+    d => { d.trial.fingerprint = 'other' },
+    d => { d.trial.evidence.energyW = 1 },
+    d => { d.forward.resultId = 'other' },
+    d => { d.forward.met = false },
+    d => { d.forward.evidence.actualK += 0.001 },
+    d => { d.forward.evidence.componentMolS = -1 },
+  ]
+  capture(heaterStage('reviewed'))
+  for (const mutate of mutations) {
+    const s = heaterStage('reviewed')
+    mutate(s.controls.heaterDesign)
+    assert.throws(() => capture(s))
+  }
+})
 
 test('a verified model resolves arbitrary steps, phases and material port IDs after the complete delta', () => {
   const s = solved()

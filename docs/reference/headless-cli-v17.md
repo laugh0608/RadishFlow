@@ -4,7 +4,7 @@ maintenance: normative
 
 # Headless CLI v17：PR76 稳态流程
 
-更新时间：2026-12-24
+更新时间：2027-01-02
 
 本文供本地脚本和集成测试作者查询 v17 请求、回执与兼容边界，不定义 Studio 能力或工程精度。通过 `schema_version: 17` 只读装载含 `radishflow.pr76-steady-state`（v1）能力的 v4 工程与本地 PR76 v2 物性包文件（manifest + payload），调用 `rf-solver::pr76_execution` 执行无回路（`radishflow.acyclic-pr76/1`）或单撕裂回流（`radishflow.pr76-single-tear-recycle/1`）稳态计算。通用退出码、严格 JSON 校验与项目指纹约定见 [CLI 总参考](headless-cli.md)。
 
@@ -58,7 +58,7 @@ target/cli/debug/radishflow-studio --headless execute examples/automation/pr76-v
 - `property_package_manifest` 与 `property_package_payload` 在 `query` 中须成对提供或同时省略；仅在提供时可回答 `property_package` 查询。
 - `plan` 返回工程保存的方法 ID/版本、`required_capabilities`、组分/单元/流股 ID 及计划明细（热负荷覆盖、撕裂流股、加速策略与迭代预算）。
 - `property_package` 返回方程变体（`PR76`）、混合规则（`classic_van_der_waals`）、逐组分 Cp 覆盖与温区、`implemented_capabilities`、`applicability_notices` 及规范 SHA-256 `payload_fingerprint` 与实现版本。
-- `ideal_gas_temperature_domain_k` 只表示 Cp 温区。请单独核对载荷中纯组分和二元对的 `validityDomain`。[合成样例复核](../thermo/pr76-evidence.md#eos-温压声明复核)中，进料超出声明温压时仍可得到 `converged`，不能据此认定工况在 EOS 适用范围内。
+- `ideal_gas_temperature_domain_k` 只表示 Cp 温区。请单独核对载荷中纯组分和二元对的 `validityDomain`。[执行时](../thermo/pr76-domain-review.md)对装配模型全部声明按轴取交集，含端点。查询成功不保证工况可用。未声明的轴不额外限制计算。
 - 独立 `query` 中 `results`（`scope: "flow"`）始终返回 `{"status":"not_run"}`，不缓存历史运行结果。
 
 ## `execute` 请求与结果
@@ -94,7 +94,9 @@ target/cli/debug/radishflow-studio --headless execute examples/automation/pr76-v
 
 [Studio 新建工程复算](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)还覆盖只改加热器热负荷的情形。热负荷写在计划中，文档 ID 和 `flow_revision` 可以相同。每次保存或另存后均应查询实际要执行的文件。35 kW 改为 40 kW 后提交旧摘要、撤销后提交 40 kW 的摘要，均返回 `project_conflict`，退出码为 2。
 
-### 四组分包的核对与失败阶段
+#[反算分支回归](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/model_history/heater.rs)先在工作台核对版本、待复核流股及物性依赖，再对实际保存件执行。CLI 只读定负荷计划，不读取本机案例清单或恢复反算任务。核对原目标时，以设备 ID 找到该次运行的出口流股，比对温度、完整精度负荷和收支。包指纹须另核对。
+
+## 四组分包的核对与失败阶段
 
 `expected_project` 只绑定工程。需要确认执行使用了查询时的物性包时，另比对包查询中的 `provenance.payload_fingerprint` 与流程结果中的 `property_package.payload_fingerprint`。四组分测试打乱载荷中的组分顺序，按 ID 复算各组分流量，用各流股的摩尔流量乘总摩尔焓，核对加热器、阀、绝热闪蒸罐和全流程的能量收支。
 
@@ -105,6 +107,8 @@ target/cli/debug/radishflow-studio --headless execute examples/automation/pr76-v
 | 纯组分或二元对的温度或压力下限大于或等于上限 | 查询包退出 `2`，执行退出 `4`，均报 `run_start_failed` | 查询无结果，执行回执中为 `not_run` |
 | [一个组分缺理想气体焓模型](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/examples.rs)，包通过完整性校验 | 查询退出 `0`，能力不含 `pr76_enthalpy_and_ph`。执行退出 `4`，`run_start_failed`，`property_package.pr76.missing_enthalpy_model` | `failed`，保留包指纹和诊断，无流股结果 |
 | 仅组分 D 的 Cp 下限为 300 K，进料 299 K | `4`，`run_failed`，`thermo.pr76.temperature_outside_cp_domain` | `failed`，保留包指纹和诊断，无流股结果 |
+| 生效进料、指定 TP 或出口压力超出 EOS 声明 | `4`，`run_failed`，`thermo.pr76.invalid_state` | `failed`，保留包指纹和诊断，无部分结果 |
+| PH 温区交集无正宽度，或域内未包围目标焓 | `4`，`run_failed`，分别为 `flash.pr76.ph_search_domain_empty`、`flash.pr76.ph_target_outside_domain` | `failed`，不推测出口温度 |
 | 非零回流工况从零初值直接代入，仅给一次迭代预算 | `4`，`run_failed`，`solver.pr76_recycle.iteration_limit` | `failed`，无流股、单元结果或回流复验摘要 |
 
 这些测试与[内存装配回归](../../crates/rf-property-package/tests/pr76_package.rs)均使用合成参数。真实样例的交付条件见 [D3 清单](../thermo/pr76-evidence.md#d3-公开轻烃包准备)。

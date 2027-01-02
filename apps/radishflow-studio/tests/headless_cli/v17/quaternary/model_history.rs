@@ -14,6 +14,7 @@ use std::{collections::BTreeMap, path::PathBuf};
 use workbench::{Client, endpoint};
 
 mod compare;
+mod heater;
 mod workbench;
 
 struct History {
@@ -246,6 +247,16 @@ fn plan_matches(plan: &Value, graph: &GraphView, body: &Value, v: &ModelVersion)
 // issuing any request, even for a file shared by V3 and V4.
 fn replay(f: &Fixture, c: &mut Client, v: &ModelVersion, previous: Option<&ModelVersion>) {
     c.restore(v);
+    run_saved(f, c, v, previous, None);
+}
+
+fn run_saved(
+    f: &Fixture,
+    c: &mut Client,
+    v: &ModelVersion,
+    previous: Option<&ModelVersion>,
+    expected_failure: Option<&str>,
+) -> Value {
     let (path, body) = checked_body(f, c, v);
     let controls = &c.view.controls;
     assert!(controls.can_resume && !controls.dirty && controls.reviewing_saved);
@@ -323,13 +334,13 @@ fn replay(f: &Fixture, c: &mut Client, v: &ModelVersion, previous: Option<&Model
         assert!(source[key].is_string());
         assert_eq!(used[key], source[key]);
     }
-    if v.number == 6 {
+    if let Some(expected_code) = expected_failure {
         assert_eq!(code, 4, "{reply}");
         assert_eq!(reply["error"]["stage"], "step");
         assert_eq!(reply["error"]["code"], "run_failed");
         assert_eq!(flow["status"], "failed");
         let issue = c.view.issue.as_ref().unwrap();
-        assert_eq!(issue.code, "thermo.pr76.temperature_outside_cp_domain");
+        assert_eq!(issue.code, expected_code);
         assert_eq!(flow["diagnostic"]["code"], issue.code);
         assert!(flow.get("streams").is_none() && c.view.result.is_none());
         assert_eq!(c.view.controls.mode, RunMode::Paused);
@@ -338,6 +349,7 @@ fn replay(f: &Fixture, c: &mut Client, v: &ModelVersion, previous: Option<&Model
         assert!(c.view.issue.is_none());
         compare::converged(c.graph(), &c.view.result.as_ref().unwrap().readings, flow);
     }
+    flow.clone()
 }
 
 #[test]
@@ -393,6 +405,13 @@ fn authoring_snapshots_replay_with_per_version_eligibility_and_actual_ids() {
         Some(40_000.)
     );
     assert_eq!(c.graph().revision, revision);
-    replay(&f, &mut c, failure, Some(high));
+    c.restore(failure);
+    run_saved(
+        &f,
+        &mut c,
+        failure,
+        Some(high),
+        Some("thermo.pr76.temperature_outside_cp_domain"),
+    );
     assert_eq!(c.view.issue.as_ref().unwrap().unit_ids, [feed]);
 }

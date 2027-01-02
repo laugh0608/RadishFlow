@@ -21,6 +21,7 @@ enum Finished {
     Bundle(Result<(files::Bundle, Box<Package>), Diagnostic>),
     Saved(Result<(Box<AppState>, Option<Box<Managed>>), Diagnostic>),
     Run(Result<Box<Completion>, Diagnostic>),
+    HeaterTrial(design::TrialReply),
 }
 
 pub(super) struct Worker {
@@ -28,6 +29,7 @@ pub(super) struct Worker {
     request: Option<String>,
     view: String,
     run: Option<(String, FlowRunId)>,
+    pub(super) trial: Option<design::RunningTrial>,
     current_files: bool,
     pub(super) switching: bool,
     pub(super) close_after_switch: bool,
@@ -56,6 +58,10 @@ impl Worker {
             .map(|(_, id)| id)
     }
     pub(super) fn run_token(&self, pending: Option<&FlowRunId>) -> Option<String> {
+        let pending = match &self.trial {
+            Some(trial) => trial.pending(),
+            None => pending,
+        };
         self.run
             .as_ref()
             .filter(|(_, id)| Some(id) == pending)
@@ -86,6 +92,7 @@ impl Workbench {
             request: request.map(str::to_owned),
             view: self.view_id.clone(),
             run: None,
+            trial: None,
             current_files: false,
             switching: false,
             close_after_switch: false,
@@ -446,7 +453,20 @@ impl Workbench {
         Ok(())
     }
 
-    fn start_run(&mut self, job: Job, run: String) -> Result<(), Diagnostic> {
+    pub(super) fn spawn_heater_trial(
+        &mut self,
+        trial: design::RunningTrial,
+        id: FlowRunId,
+        job: impl FnOnce() -> design::TrialReply + Send + 'static,
+    ) -> Result<(), Diagnostic> {
+        self.start(Phase::Solving, None, move || Finished::HeaterTrial(job()))?;
+        let worker = self.worker.as_mut().expect("started");
+        worker.run = Some((token(), id));
+        worker.trial = Some(trial);
+        Ok(())
+    }
+
+    pub(super) fn start_run(&mut self, job: Job, run: String) -> Result<(), Diagnostic> {
         let phase = if job.verifying() {
             Phase::Verifying
         } else {
@@ -494,6 +514,24 @@ impl Workbench {
     ) -> Result<Outcome, Diagnostic> {
         let (token, id) = run;
         let revoked = self.session.pending() != Some(&id);
+        let explicit = !revoked
+            && self
+                .project
+                .as_ref()
+                .is_some_and(|p| p.heater.owns_forward(&id));
+        let result = if explicit {
+            result.and_then(|reply| {
+                let bundle = self
+                    .project
+                    .as_ref()
+                    .and_then(|p| p.basis.bundle.as_ref())
+                    .ok_or_else(stale)?;
+                bundle.check_package_files()?;
+                Ok(reply)
+            })
+        } else {
+            result
+        };
         let completion = match result {
             Ok(c) => *c,
             Err(error) => {
@@ -512,6 +550,7 @@ impl Workbench {
         {
             Ok(Some(job)) => self.start_run(job, token)?,
             Ok(None) if revoked => return Ok(Outcome::Cancelled),
+            Ok(None) if explicit => self.finish_heater_forward(&id),
             Ok(None) => {}
             Err(reason) => {
                 let e = files::load_error(reason);
@@ -564,7 +603,7 @@ impl Workbench {
             reviewing_saved,
             binding: None,
             candidate: None,
-            heater_candidate: None,
+            heater: Default::default(),
             package_error: None,
             history_id: token(),
             save_id: token(),
@@ -586,6 +625,7 @@ impl Workbench {
             view,
             phase,
             run,
+            trial,
             current_files,
             close_after_switch,
             switching: _,
@@ -595,6 +635,14 @@ impl Workbench {
         let consent = current && self.close.is_none();
         let mut full = false;
         let result = match handle.join() {
+            Err(_) if let Some(state) = trial => {
+                if !consent || state.pending().is_none() || state.expired() {
+                    eprintln!("[radishflow-studio] revoked heater trial panicked");
+                    Ok(Outcome::Cancelled)
+                } else {
+                    Err(worker_error())
+                }
+            }
             Err(_) if let Some((_, id)) = run => {
                 let e = worker_error();
                 // Check authority before worker_failed releases the slot. An
@@ -692,8 +740,14 @@ impl Workbench {
                 Outcome::Accepted
             }),
             Ok(Finished::Run(result)) => self.finish_run(run.expect("running"), result),
+            Ok(Finished::HeaterTrial(result)) => {
+                self.finish_heater_trial(trial.expect("trial ticket"), result, consent)
+            }
         };
         self.sync();
+        if self.worker.is_none() && self.heater_dialog.is_some() {
+            self.heater_completed(&result);
+        }
         let result = self.advance_close(result);
         let result =
             if phase == Phase::Solving || phase == Phase::Verifying || phase == Phase::Confirming {
@@ -709,7 +763,10 @@ impl Workbench {
 }
 
 impl Worker {
-    pub(super) fn drain_on_drop(self) {
+    pub(super) fn drain_on_drop(mut self) {
+        if let Some(trial) = &mut self.trial {
+            trial.revoke();
+        }
         if self.handle.join().is_err() {
             eprintln!("[radishflow-studio] PR76 worker panicked during shutdown");
         }

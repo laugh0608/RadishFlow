@@ -4,6 +4,7 @@ import {
   editEquipment, modeEquipment, pendingEquipmentText, pendingInput, send, type current,
 } from './connection'
 import { Icon } from './Icon'
+import { HeaterEntry } from './HeaterTask'
 import type { Wiring } from './ModelTopology'
 import type { DraftView, EquipmentDraftView, EquipmentMode, EquipmentTarget, Snapshot } from './protocol'
 import { SpecificationInput, Units, type NumericField, type Preedit } from './SpecificationInput'
@@ -102,6 +103,7 @@ export function EquipmentSpecification({ draft, equipment, snapshot, status, act
         </button>)}
       </div>}
       {mode !== appliedMode && <small className="changed">原规格 · {appliedModeText(equipment)}</small>}
+      {kind === 'heater' && <HeaterEntry snapshot={snapshot} unitId={unitId} />}
       {mode === 'unspecified' && <small className="equipment-note">
         {flash ? appliedMode === mode ? '请选择闪蒸方式并填写压力。' : '应用后将清空闪蒸温度和压力。' :
           appliedMode === mode ? '请选择热负荷或出口温度。' : '应用后将清空热规格，出口压力单独保留。'}

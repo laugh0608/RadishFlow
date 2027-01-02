@@ -4,7 +4,7 @@ maintenance: living
 
 # Architecture Overview
 
-更新时间：2027-01-01
+更新时间：2027-01-02
 
 ## 用途
 
@@ -74,6 +74,8 @@ flowchart TD
     Tauri -->|串行调用| Workbench[Studio 2A 共享命令与生命周期]
     Workbench -->|本机建模资格与加热器出口| Tasks
     Workbench -->|规格与物性包确认| Edit
+    Workbench -->|确认采纳后仅写加热器计划负荷| Joint
+    Workbench -->|按采纳后的正式计划显式复算| Auto
     Workbench -->|按运行 ID 撤销接收资格、回收与发布| Auto
     Workbench -->|旧样例副本| Store
     Workbench -->|保存、建版、分支和本机复刻| Library[本机案例库 · 工作副本和冻结快照]
@@ -212,7 +214,7 @@ Bridge 包含 Interop、Adapter、UnitOp、Registration、ContractTests、SmokeT
 
 ### 计算任务与求解策略
 
-[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。[共享预检](../topics/modeling/design-specifications.md#ds1-g-多模型任务与能力预检)统一草稿代次、输入快照与策略判断。QS3 已验采纳和复算。工作台 Rust 侧可对 PR76 加热器执行[隔离试算](../topics/modeling/design-specifications.md#ds1-h-隔离试算与候选证据)，候选只读。
+[计算任务](../topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)表达用户要得到的结果。[求解策略](../topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)决定怎样组织模块和方程。两者共用工程、物性和结果服务。[共享预检](../topics/modeling/design-specifications.md#ds1-g-多模型任务与能力预检)统一草稿代次、输入快照与策略判断。QS3 已验采纳和复算。macOS 工作台已验 PR76 加热器[试算、单次采纳与显式复算](../topics/modeling/design-specifications.md#ds1-k-工作台加热器反算)。两类计算共用一个后台名额，只有正式运行能发布工程结果。[跨入口回归](../topics/modeling/design-specifications.md#ds1-l-保存与跨入口验收)核对采纳后的保存件与独立进程结果。
 
 [通用反算](../topics/modeling/design-specifications.md)作为独立功能模块随工作台推进。界面负责选目标、可调输入和审阅候选，应用层冻结输入、管理试算、核对资格与采纳，求解器负责实际求值和诊断。先复用既有工程事务与运行路径，后续算法按模型能力逐项接入。此规划不新增 crate 或工程格式。
 

@@ -59,7 +59,8 @@ impl<S: Clone, F> TaskDraft<S, F> {
 pub(super) struct CheckedInputs {
     qualification: FlowExecutionQualification,
     draft_generation: FlowPlanGeneration,
-    pub task: Arc<()>,
+    // A queued result must not extend the lifetime of the draft that issued it.
+    pub task: std::sync::Weak<()>,
     pub flow: Flowsheet,
     pub original: FlowPlanConfiguration,
 }
@@ -69,14 +70,22 @@ impl CheckedInputs {
         Self {
             qualification: w.flow_execution_qualification(),
             draft_generation: w.flow_plan.draft_generation().clone(),
-            task: task.generation.clone(),
+            task: Arc::downgrade(&task.generation),
             flow: w.document.flowsheet.clone(),
             original: w.flow_plan.current().clone(),
         }
     }
 
     pub fn matches<S, F>(&self, w: &WorkspaceState, task: &TaskDraft<S, F>) -> bool {
-        Arc::ptr_eq(&self.task, &task.generation)
+        self.same_task(task) && self.matches_workspace(w)
+    }
+
+    pub fn same_task<S, F>(&self, task: &TaskDraft<S, F>) -> bool {
+        self.task.ptr_eq(&Arc::downgrade(&task.generation))
+    }
+
+    pub fn matches_workspace(&self, w: &WorkspaceState) -> bool {
+        self.task.upgrade().is_some()
             && self.qualification == w.flow_execution_qualification()
             && &self.draft_generation == w.flow_plan.draft_generation()
             && &self.original == w.flow_plan.current()

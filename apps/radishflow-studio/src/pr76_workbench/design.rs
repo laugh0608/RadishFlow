@@ -1,14 +1,81 @@
-//! Supply authoritative facts to the PR76 design task without granting access
-//! to worker dispatch, writable state, package paths or the IPC protocol.
+//! Keep trial tickets, plan edits and formal result authority on the host.
+mod adoption;
+mod forward;
 mod trial;
+pub use forward::HeaterForwardReview;
+mod scheduling;
 use super::*;
+use crate::pr76_edit_session::binding::LoadFailure;
 use crate::{
     design_specifications::heater::{HeaterContext, HeaterIssue},
     pr76_edit_session::Failure,
 };
+pub use adoption::{HeaterActionError, HeaterDifference, HeaterPreview};
+use rf_property_package::LoadedPr76PropertyPackage;
 use rf_ui::WorkspaceState;
+pub(super) use scheduling::{RunningTrial, TrialReply};
+
+#[derive(Default)]
+pub(super) struct HeaterReview {
+    pub(super) candidate: Option<Box<crate::design_specifications::heater::trial::HeaterCandidate>>,
+    preview: Option<String>,
+    failure: Option<scheduling::TrialFailure>,
+    forward: Option<forward::Forward>,
+}
+
+impl Project {
+    pub(super) fn clear_heater_review(&mut self) {
+        self.heater = HeaterReview::default();
+    }
+}
+
+struct Source {
+    bundle: files::Bundle,
+    binding: Binding,
+}
+
+impl Source {
+    fn capture(owner: &Workbench) -> Result<Self, HeaterIssue> {
+        let host = owner.heater_context()?;
+        let bundle = owner
+            .project
+            .as_ref()
+            .and_then(|p| p.basis.bundle.clone())
+            .ok_or(HeaterIssue::Changed)?;
+        Ok(Self {
+            bundle,
+            binding: host.binding.clone(),
+        })
+    }
+
+    fn check_files(&self) -> Result<(), Diagnostic> {
+        if self.bundle.check_package_files()? != *self.binding.package().files() {
+            return Err(files::load_error(LoadFailure::Changed));
+        }
+        Ok(())
+    }
+
+    fn load(&self) -> Result<LoadedPr76PropertyPackage, Diagnostic> {
+        self.check_files()?;
+        self.binding.load().map_err(files::load_error)
+    }
+}
 
 impl Workbench {
+    pub(super) fn revoke_heater_work(&mut self) {
+        if let Some(p) = &self.project
+            && self
+                .session
+                .pending()
+                .is_some_and(|id| p.heater.owns_forward(id))
+        {
+            self.session.pause();
+        }
+        if let Some(trial) = self.worker.as_mut().and_then(|w| w.trial.as_mut()) {
+            trial.revoke();
+        }
+    }
+
     fn design_project(&self) -> Result<&Project, HeaterIssue> {
         let p = self
             .project

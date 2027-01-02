@@ -1,6 +1,9 @@
 //! Drive the authoring host through real model edits. Preflight itself never
 //! borrows the workbench mutably or starts a calculation.
+mod adoption;
+mod desktop;
 mod guards;
+mod scheduling;
 mod trials;
 
 use super::*;

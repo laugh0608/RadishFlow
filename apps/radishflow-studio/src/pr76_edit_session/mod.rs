@@ -326,9 +326,32 @@ impl EditSession {
     /// drafts block scheduling, but never enter the committed model or plan.
     pub fn prepare(&mut self, w: &WorkspaceState, binding: Option<&Binding>) -> Option<Job> {
         self.sync(w, binding);
+        if self.state.mode != Mode::Auto || self.state.result.is_some() {
+            return None;
+        }
+        self.prepare_run(w, binding)
+    }
+
+    /// Run the committed plan once without enabling automatic scheduling.
+    /// An unchanged adopted input may still have an older formal result.
+    pub(crate) fn prepare_explicit(
+        &mut self,
+        w: &WorkspaceState,
+        binding: &Binding,
+    ) -> Option<Job> {
+        self.sync(w, Some(binding));
+        if self.state.mode != Mode::Paused || !self.can_resume() {
+            return None;
+        }
+        let job = self.prepare_run(w, Some(binding))?;
+        self.state.result = None;
+        self.state.result_id = None;
+        self.state.failure = None;
+        Some(job)
+    }
+
+    fn prepare_run(&mut self, w: &WorkspaceState, binding: Option<&Binding>) -> Option<Job> {
         if self.busy()
-            || self.state.mode != Mode::Auto
-            || self.state.result.is_some()
             || self.state.issue.is_some()
             || self.rejected.is_some()
             || self.drafts.pending_count() != 0

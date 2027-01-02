@@ -43,8 +43,11 @@ impl Workbench {
     }
 
     pub(super) fn begin_departure(&mut self, return_to_library: bool) {
+        self.revoke_heater_work();
+        self.heater_dialog = None;
         self.delivery = None;
         if let Some(p) = &mut self.project {
+            p.clear_heater_review();
             p.topology.revoke();
             p.basis.revoke();
             if p.authoring() {

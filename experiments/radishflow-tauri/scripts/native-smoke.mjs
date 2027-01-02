@@ -98,7 +98,55 @@ async function run(stage) {
   const rows = [...log.matchAll(/^\[native-run\] (.+)$/gm)].map(m => JSON.parse(m[1]))
   const steps = [...log.matchAll(/^\[native-smoke\] (?:rf-smoke:)?(\w+)$/gm)].map(m => m[1])
   const drawings = [...log.matchAll(/^\[native-smoke\] rf-smoke:drawing (.+)$/gm)].map(m => JSON.parse(m[1]))
+  if (stage === 'heater_history' || stage === 'heater_reopen') {
+    const readings = [...log.matchAll(/^\[native-smoke\] rf-smoke:heater (.+)$/gm)].map(m => JSON.parse(m[1]))
+    return { rows, steps, readings }
+  }
   return { rows, steps, drawings }
+}
+
+// This focused run owns a separate temporary HOME and must never fall
+// through into the full suite (in particular, on a misspelled argument).
+if (process.argv[2] === '--heater-history') {
+  assert.deepEqual(process.argv.slice(2), ['--heater-history'])
+  const { verifyHeaterHistory } = await import('./native-smoke-heater-history.mjs')
+  const root = join(home.path, 'm02')
+  await mkdir(root, { mode: 0o700 })
+  await verifyHeaterHistory(run, root)
+  await home.remove()
+  process.exit()
+}
+if (process.argv.length > 2) {
+  assert.deepEqual(process.argv.slice(2), ['--heater'])
+  await mkdir(join(home.path, 'm02'), { mode: 0o700 })
+  const { rows, steps } = await run('heater')
+  assert.deepEqual(steps, ['reconnected', 'close', 'drained'])
+  const jobs = rows.filter(r => r.phase === 'solving')
+  assert.equal(jobs.length, 4, 'initial, cancelled trial, retried trial, explicit forward')
+  const [initial, cancelled, trial, forward] = jobs
+  assert.equal(new Set(jobs.map(j => j.run)).size, 4)
+  assert.ok(jobs.every(j => j.run && !j.canResume && j.bound && j.kelvin === 330))
+  assert.ok(!initial.result && initial.mode === 'auto' && initial.watts === 35000)
+  assert.ok(cancelled.result && [cancelled, trial].every(j =>
+    j.mode === 'paused' && j.watts === initial.watts && j.result === cancelled.result))
+  assert.ok(!forward.result && forward.mode === 'paused' && forward.watts > 35000 && forward.watts < 40000)
+  assert.deepEqual(rows.filter(r => r.phase === 'verifying').map(r => r.run), [initial.run, forward.run])
+  const draining = rows.filter(r => r.phase === 'draining')
+  assert.ok(draining.length && draining.every(r => !r.run && !r.canResume &&
+    r.mode === 'paused' && r.result === cancelled.result))
+  assert.ok(rows.slice(rows.indexOf(cancelled), rows.indexOf(trial)).some(r => r.outcome === 'cancelled'))
+  const adoption = rows.slice(rows.indexOf(trial), rows.indexOf(forward))
+  assert.ok(adoption.some(r => r.phase === 'idle' && !r.result && r.watts === forward.watts && r.mode === 'paused'))
+  const results = [...new Set(rows.map(r => r.result).filter(Boolean))]
+  assert.equal(results.length, 2, 'trial or resume published extra results')
+  assert.equal(results[0], cancelled.result)
+  const after = rows.slice(rows.indexOf(forward))
+  assert.ok(after.some(r => r.mode === 'paused' && r.result === results[1] && r.watts === forward.watts))
+  assert.ok(after.some(r => r.mode === 'auto' && r.result === results[1] && r.watts === forward.watts))
+  assert.ok(!rows.some(r => r.phase === 'saving'), 'implicit save')
+  await home.remove()
+  console.log('heater: cancellation, preview, adoption, explicit forward, resume and reconnect verified')
+  process.exit()
 }
 
 for (const stage of ['feed', 'workflow', 'failure', 'solving', 'verifying']) {

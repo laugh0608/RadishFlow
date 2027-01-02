@@ -34,7 +34,7 @@ impl ForwardCheck {
         let Stage::Adopted(generation) = &self.stage else {
             return Err(ForwardError::WrongStage);
         };
-        if !Arc::ptr_eq(generation, &task.generation) {
+        if !generation.ptr_eq(&Arc::downgrade(&task.generation)) {
             return Err(ForwardError::Ineligible(Issue::new(
                 Field::Workspace,
                 Reason::Changed,

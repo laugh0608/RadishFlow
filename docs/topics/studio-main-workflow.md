@@ -4,7 +4,7 @@ maintenance: living
 
 # Studio 主工作台与空白项目建模主路径
 
-更新时间：2026-12-31
+更新时间：2027-01-02
 
 > 现行桌面为 egui。开发顺序见[当前状态](../status/current.md)。
 
@@ -122,9 +122,9 @@ Studio 已接通 N1 的当前问题、定位和推荐。流程、设备和 QS0 �
 
 ### 通用反算的工作台路径
 
-[通用反算](modeling/design-specifications.md)作为独立计算任务纳入横向建设。先从现有 [QS3 组成反算](modeling/equation-oriented-block.md#产品组成反算-studio)提取操作路径，按[交互规划](../architecture/studio-ui-topic-plan.md#计算任务与反算交互)分别选择任务与策略，预检后显式试算，查看目标偏差和候选差异，确认采纳并正向复算。切换工程、编辑输入或计划后复查旧候选不可采纳。
+通用反算是独立计算任务。从 [QS3 组成反算](modeling/equation-oriented-block.md#产品组成反算-studio)提取操作路径，按[交互规划](../architecture/studio-ui-topic-plan.md#计算任务与反算交互)分别选择任务与策略，预检后显式试算，查看目标偏差和候选差异，确认采纳并正向复算。切换工程、编辑输入或计划后复查旧候选不可采纳。
 
-通用入口仍在规划。现有 PR76 无回路编辑区继续独立推进，补齐规格后的自动计算不能隐式触发通用反算或采纳。
+[工作台加热器](modeling/design-specifications.md#ds1-l-保存与跨入口验收)已验单次采纳、保存重开与复算。自动计算不触发反算或采纳。
 
 ## 基础功能完善切片
 

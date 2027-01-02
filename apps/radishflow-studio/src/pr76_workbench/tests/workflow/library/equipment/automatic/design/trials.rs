@@ -82,8 +82,7 @@ fn cross_check(c: &mut Client, mut task: HeaterTask, original: f64, target: f64,
     assert!(c.w.worker.is_none());
 }
 
-#[test]
-fn cross_recover_both_duties_through_the_complete_v17_train() {
+pub(super) fn full_train() -> (Client, String) {
     let mut c = fresh();
     c.create_blank("四单元对照");
     let feed = c.place(PlacementKind::Feed, -200., 0.);
@@ -109,6 +108,12 @@ fn cross_recover_both_duties_through_the_complete_v17_train() {
     c.choose(&heater, Mode::Duty);
     change_duty(&mut c, &heater, "35 kW");
     c.settle();
+    (c, heater)
+}
+
+#[test]
+fn cross_recover_both_duties_through_the_complete_v17_train() {
+    let (mut c, heater) = full_train();
     let (_, at_35) = observation(&c, &heater, 35_000.);
     assert_eq!(format!("{at_35:.6}"), "354.382482");
     change_duty(&mut c, &heater, "40 kW");
@@ -160,7 +165,7 @@ fn zero_and_negative_duties_are_valid_and_a_bound_never_clamps_the_solution() {
         ]
     );
     assert!(c.w.heater_candidate(&task, &prior).is_none());
-    assert!(c.w.project.as_ref().unwrap().heater_candidate.is_none());
+    assert!(c.w.project.as_ref().unwrap().heater.candidate.is_none());
     c.ok(GetSnapshot);
     assert_eq!(c.view, before);
 }
@@ -202,7 +207,7 @@ fn another_heater_keeps_its_own_plan_and_can_block_a_trial() {
         if matches!(**failure, crate::pr76_review::Pr76RunFailure::Solve(_))),
         "{failure:?}"
     );
-    assert!(c.w.project.as_ref().unwrap().heater_candidate.is_none());
+    assert!(c.w.project.as_ref().unwrap().heater.candidate.is_none());
     c.ok(GetSnapshot);
     assert_eq!(c.view, before);
     change_duty(&mut c, &second, "25 kW");

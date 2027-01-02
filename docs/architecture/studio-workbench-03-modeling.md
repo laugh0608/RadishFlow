@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: M01–M08 已验从空白建案、自动计算与恢复到历史分支和 CLI v17 独立复算，限合成工程。
+statusNote: M01–M08 已验从空白建案、自动计算与恢复到历史分支和 CLI v17 独立复算。DS1-K、L 已验加热器反算和保存件复算。均限合成工程。
 ---
 
 # 工作台 03 · 完整建模
@@ -201,3 +201,13 @@ M07 检查正式配方、当前来源和绑定。子集计算须另验包内向�
 ### D 独立进程验收
 
 [复算测试](../../apps/radishflow-studio/tests/headless_cli/v17/quaternary/model_history.rs)从空白建案，通过共享会话冻结、冷重开与切换版本。先在案例库核对清单、来源复核与 M07 资格。合格正文再交给 [CLI v17](../reference/headless-cli-v17.md) 先查询后执行。按文档 ID、摘要、方法、计划与包指纹验明输入，按对象及组分 ID 对照读数、相态和收支，失败则对照阶段与诊断。CLI 不读取本机清单，桌面运行不启动 CLI。详见[验收记录](../devlogs/2026-12/workbench-03-m08.md)。单版交付 v1 不扩围，整案、迁移与回流另审。
+
+## 加热器反算任务
+
+[内部协议 v1](../../apps/radishflow-studio/src/pr76_workbench/protocol/heater.rs)在原有派发通道增加 `heater_design`。页面从 `controls.heaterDesign` 读取阶段、预检、候选和正式对照。宿主调用权限不变。工程、案例清单与 CLI 均不保存任务。
+
+- `open` 提交建模设备 ID，可附当前结果和出口流股 ID。[Rust 会话](../../apps/radishflow-studio/src/pr76_workbench/heater_dialog.rs)核对对象并持有任务、预检、试算、预览与正式运行凭据。
+- `check` 只收目标和上下限文本。`step` 选择修改、试算、预览、取消确认、采纳、显式复算或关闭。两者须带当前 `actionId`，阶段变化后旧值失效。页面不能提交采纳值、路径或代替宿主判定结果。
+- 后台取消沿用 `cancel_run` 和本次运行 ID。断开页面使试算失效。若后台尚在回收，`controls.drainingTrial` 区分可保留旧正式读数的试算与普通运行。回收完成前不发新任务。
+
+[操作与目标判据](../topics/modeling/design-specifications.md#ds1-k-工作台加热器反算) · [反算实窗](../devlogs/2026-12/ds1-k.md) · [采纳后的版本与 CLI 对照](../devlogs/2026-12/ds1-l.md)

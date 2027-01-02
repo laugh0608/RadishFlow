@@ -9,6 +9,7 @@ mod editing;
 mod equipment;
 mod feed;
 mod files;
+mod heater_dialog;
 mod lifecycle;
 mod model_inputs;
 pub use model_inputs::ModelDifference;
@@ -24,6 +25,7 @@ mod topology;
 mod view;
 mod worker;
 
+pub use design::{HeaterActionError, HeaterDifference, HeaterForwardReview, HeaterPreview};
 pub use editing::{ApplyIntent, DraftView, FieldKey, PasteEdit, PastePreview, PowerUnit};
 pub use equipment::{EquipmentDraftView, EquipmentEdit, EquipmentMode, EquipmentTarget};
 pub use feed::{FeedCell, FeedDraftView, FeedEdit, FeedFraction, FeedTarget};
@@ -88,7 +90,7 @@ struct Project {
     reviewing_saved: bool,
     binding: Option<Binding>,
     candidate: Option<Candidate>,
-    heater_candidate: Option<Box<crate::design_specifications::heater::trial::HeaterCandidate>>,
+    heater: design::HeaterReview,
     package_error: Option<Diagnostic>,
     history_id: String,
     save_id: String,
@@ -140,7 +142,7 @@ impl Project {
     }
 
     fn changed(&mut self) {
-        self.heater_candidate = None;
+        self.clear_heater_review();
         self.preflight = None;
         if let Some(m) = &mut self.managed {
             m.version_id = token();
@@ -180,6 +182,7 @@ pub struct Workbench {
     fork: Option<files::library::ForkGrant>,
     session: EditSession,
     editing: Editing,
+    heater_dialog: Option<Box<heater_dialog::Dialog>>,
     session_id: String,
     view_id: String,
     sequence: u64,
@@ -207,6 +210,7 @@ impl Workbench {
             fork: None,
             session: EditSession::default(),
             editing: Editing::default(),
+            heater_dialog: None,
             session_id: token(),
             view_id: String::new(),
             sequence: 0,
@@ -251,6 +255,8 @@ impl Workbench {
             return false;
         }
         self.view_id.clear();
+        self.revoke_heater_work();
+        self.heater_dialog = None;
         self.delivery = None;
         self.fork = None;
         self.published = None;
@@ -333,6 +339,11 @@ impl Workbench {
                 return self.resolve_close(&close_id, choice, request);
             }
             _ if self.close.is_some() => return Err(busy()),
+            _ if self.heater_dialog.is_some()
+                && !matches!(action, HeaterDesign(_) | CancelRun { .. }) =>
+            {
+                return Err(busy());
+            }
             _ if self
                 .project
                 .as_ref()
@@ -398,6 +409,9 @@ impl Workbench {
         }
         if !self.can_edit() {
             return Err(busy());
+        }
+        if let HeaterDesign(operation) = action {
+            return self.heater_action(operation);
         }
         let p = self.project.as_mut().ok_or_else(stale)?;
         let binding = p.binding.as_ref();
@@ -610,12 +624,13 @@ impl Workbench {
                 self.schedule()?;
             }
             CancelRun { run_id } => {
-                let id = self
-                    .worker
-                    .as_ref()
-                    .and_then(|w| w.attempt(&run_id))
-                    .ok_or_else(stale)?;
-                if !self.session.cancel(id) {
+                let worker = self.worker.as_mut().ok_or_else(stale)?;
+                let id = worker.attempt(&run_id).ok_or_else(stale)?.clone();
+                let revoked = match &mut worker.trial {
+                    Some(trial) => trial.revoke(),
+                    None => self.session.cancel(&id),
+                };
+                if !revoked {
                     return Err(stale());
                 }
             }
@@ -667,6 +682,7 @@ impl Workbench {
                 }
             }
             AttachWorkbench
+            | HeaterDesign(_)
             | ListCases
             | CreateCase { .. }
             | CreateBlankCase { .. }
@@ -705,13 +721,25 @@ impl Workbench {
             self.session.pause();
         }
         let changed = self.session.sync(&p.app.workspace, p.binding.as_ref());
-        if p.heater_candidate.is_some()
-            && (changed
-                || self.session.drafts.pending_count() != 0
-                || p.model_review_open()
-                || self.editing.reviewing_paste())
+        let invalid = changed
+            || self.session.drafts.pending_count() != 0
+            || EditSession::workspace_pending(&p.app.workspace)
+            || p.model_review_open()
+            || self.editing.reviewing_paste();
+        if let Some(trial) = self.worker.as_mut().and_then(|w| w.trial.as_mut())
+            && (invalid || trial.expired())
         {
-            p.heater_candidate = None;
+            trial.revoke();
+        }
+        if invalid {
+            if self
+                .session
+                .pending()
+                .is_some_and(|id| p.heater.owns_forward(id))
+            {
+                self.session.pause();
+            }
+            p.clear_heater_review();
         }
         // A same-value Feed source review changes eligibility without
         // advancing the document revision or the plan generation.
@@ -747,6 +775,7 @@ impl Workbench {
     }
     fn can_resume(&self) -> bool {
         self.can_edit()
+            && self.worker.is_none()
             && self.session.can_resume()
             && self.project.as_ref().is_some_and(|p| {
                 p.model_ready()

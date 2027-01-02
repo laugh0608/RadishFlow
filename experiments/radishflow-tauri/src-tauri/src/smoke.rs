@@ -1,6 +1,8 @@
 //! Debug-only comparison. Cancellation checks defer collection, never the worker, UI or IPC.
 //! The regular host has no checkpoints or extra commands.
-use radishflow_studio::pr76_workbench::{Change, Controls, GraphView, Phase, Reply, Update};
+use radishflow_studio::pr76_workbench::{
+    Change, Controls, GraphView, Phase, Reply, RunMode, Update,
+};
 use std::{env, io, path::PathBuf};
 
 // Only the driver owns this temporary HOME. Keep the library between
@@ -45,8 +47,10 @@ pub fn script() -> String {
     {
         return include_str!("../../scripts/native-smoke-history.js").replace("__CASE__", case);
     }
-    if let Ok(case @ ("calculation" | "calculation_reopen")) =
-        std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
+    if let Ok(
+        case @ ("calculation" | "calculation_reopen" | "heater" | "heater_history"
+        | "heater_reopen"),
+    ) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
         return include_str!("../../scripts/native-smoke-calculation.js").replace("__CASE__", case);
     }
@@ -93,6 +97,7 @@ pub struct Cancellation {
     result: Option<String>,
     bound: bool,
     closing: bool,
+    observed_drain: bool,
 }
 
 fn inputs(graph: &GraphView) -> (Option<f64>, Option<f64>) {
@@ -132,6 +137,7 @@ impl Cancellation {
             None => return,
         }
         if let Some(c) = &self.controls {
+            self.observed_drain |= c.phase == Phase::Draining;
             eprintln!(
                 "[native-run] {}",
                 serde_json::json!({
@@ -156,6 +162,15 @@ impl Cancellation {
         let Some(c) = &self.controls else {
             return false;
         };
+        if env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("heater") {
+            // Only the first trial holds the original formal reading while
+            // paused. Release the slot to poll immediately after cancellation.
+            return !self.closing
+                && !self.observed_drain
+                && c.mode == RunMode::Paused
+                && c.phase == Phase::Solving
+                && self.result.is_some();
+        }
         if self.closing
             || !matches!(
                 std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),

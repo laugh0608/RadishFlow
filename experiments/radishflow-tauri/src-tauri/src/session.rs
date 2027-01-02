@@ -74,7 +74,8 @@ impl Session {
             Ok(
                 "blank" | "reopen" | "layout" | "restore" | "connect" | "complete" | "topology"
                 | "basis" | "source" | "review" | "equipment" | "equipment_reopen" | "calculation"
-                | "calculation_reopen" | "history" | "history_reopen",
+                | "calculation_reopen" | "heater" | "heater_history" | "heater_reopen" | "history"
+                | "history_reopen",
             ) => {
                 return Ok(Self::library(crate::smoke::authoring_root()?)?);
             }

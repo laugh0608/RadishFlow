@@ -24,6 +24,7 @@ import { restorePanelFocus } from './workbenchKeys'
 import { CaseLibrary, RecoveryNotice } from './CaseLibrary'
 import { CaseUpgrade } from './ModelBasis'
 import { Modal } from './Modal'
+import { HeaterTask } from './HeaterTask'
 import { TopologyPanel, TopologyReview, useTopology } from './ModelTopology'
 
 function Departure({ snapshot, queuedView }: { snapshot: Snapshot, queuedView?: boolean }) {
@@ -482,6 +483,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
     {graph && wire.choice && <TopologyPanel graph={graph} wire={wire} />}
+    {c.heaterDesign && !s.close && <HeaterTask key={c.heaterDesign.taskId} snapshot={s}
+      task={c.heaterDesign} pending={!!pending} error={error} />}
     {!s.close && c.topology?.preview && <TopologyReview key={c.topology.preview.previewId}
       review={c.topology.preview} pending={!!pending} error={error} />}
     {c.basis?.upgradeId ? <CaseUpgrade upgradeId={c.basis.upgradeId} pending={!!pending} closing={!!s.close} /> :

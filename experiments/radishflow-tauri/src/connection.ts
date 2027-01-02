@@ -13,6 +13,7 @@ import { allowsBasis, basisLocked } from './basisProtocol.ts'
 import { allowsDelivery } from './caseDelivery.ts'
 import { allowsCanvas, canvasQueue } from './canvasQueue.ts'
 import { allowsTopology } from './topologyProtocol.ts'
+import { allowsHeater } from './heaterDesign.ts'
 
 type Command = Exclude<Action, { command: 'attach_workbench' }>
 type Edits<T> = { target: T, edit: FeedEdit }[]
@@ -143,6 +144,8 @@ export function send(action: Command): boolean {
 
 function sendReady(frame: Frame, action: Command) {
   const { graph, controls, library, close } = frame.snapshot
+  if (controls.heaterDesign && !['heater_design', 'cancel_run', 'get_snapshot'].includes(action.command)) return
+  if (action.command === 'heater_design' && (canvas.busy() || !allowsHeater(frame.snapshot, action.payload))) return
   if (library?.active?.authoring) {
     switch (action.command) {
       case 'pause_auto':

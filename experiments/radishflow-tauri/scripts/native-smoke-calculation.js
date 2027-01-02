@@ -2,7 +2,8 @@
 // The driver checks the worker sequence and the saved inputs independently.
 ;(async () => {
   const stage = '__CASE__'
-  const name = 'M07 自动计算'
+  const history = stage === 'heater_history' || stage === 'heater_reopen'
+  const name = history ? 'DS1-L 负荷分支' : stage === 'heater' ? 'DS1-K 加热器反算' : 'M07 自动计算'
   const entry = '.case-item[data-authoring=true][aria-label="' + name + '"]'
   const find = selector => document.querySelector(selector)
   const all = selector => [...document.querySelectorAll(selector)]
@@ -224,6 +225,238 @@
     return resume(previous, true)
   }
 
+  async function heaterTask() {
+    const saved = JSON.parse(sessionStorage.getItem('rf-heater'))
+    if (saved) {
+      const now = await wait('reattached authoring case', () => idle() && idle().view !== saved.view && idle())
+      assert(now.session === saved.session && now.result === saved.result && now.mode === 'auto' &&
+        now.dirty === 'true' && now.packageBound === 'true', 'reconnect replaced the formal working case')
+      assert(!find('#heater-task, #heater-adopt, dialog[open]'), 'stale design task after reconnect')
+      document.title = 'rf-smoke:reconnected'
+      await select('heater')
+      await click('#heater-design')
+      await wait('#heater-task')
+      assert(find('#heater-target')?.value === '' && !find('#heater-observed, #heater-adopt:enabled'),
+        'reopened task reused prior observation or preview')
+      await click('#heater-close')
+      await wait('closed fresh task', () => idle() && !find('#heater-task'))
+      document.title = 'rf-smoke:close'
+      await click('#discard')
+      return
+    }
+
+    await build()
+    const first = await result()
+    await select('heater')
+    await click('#heater-design')
+    const dialog = await wait('dialog#heater-task[open]')
+    const key = (node, key, shiftKey = false) => node.dispatchEvent(
+      new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
+    const fields = dialog.querySelectorAll(
+      'input:enabled, textarea:enabled, select:enabled, summary, button:enabled:not([tabindex="-1"]), [tabindex="0"]:not(:disabled)')
+    assert(fields.length >= 3, 'missing keyboard controls')
+    fields[0].focus()
+    assert(!key(fields[0], 'Tab', true) && document.activeElement === fields[fields.length - 1],
+      'Shift+Tab escaped the dialog')
+    assert(!key(document.activeElement, 'Tab') && document.activeElement === fields[0], 'Tab escaped the dialog')
+    for (const [field, value] of [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]) {
+      const input = await wait('#heater-' + field + ':read-write')
+      fill(input, value)
+      await new Promise(resolve => requestAnimationFrame(resolve))
+      assert(input.value === value, 'lost ' + field)
+    }
+    await click('#heater-check')
+    await click('#heater-trial')
+    await wait('trial in progress', () => state()?.phase === 'solving' && find('#heater-cancel:enabled'))
+    assert(state().result === first && state().mode === 'paused', 'trial replaced formal result or did not pause')
+    await click('#heater-cancel')
+    await wait('first trial collected', () => idle()?.mode === 'paused' && idle().result === first)
+    assert(!find('#heater-preview:enabled, #heater-adopt:enabled'), 'cancelled trial produced a candidate')
+    await click('#heater-trial')
+    await click('#heater-preview')
+    const dismiss = await wait('#heater-dismiss:focus')
+    assert(idle()?.result === first, 'preview changed the formal result')
+    // A synthetic keydown cannot trigger WebKit's built-in Escape default.
+    // Deliver the same native cancel event that the modal receives on Escape.
+    dismiss.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true }))
+    await wait('dismissed preview', () => idle()?.result === first && !find('#heater-dismiss'))
+    await click('#heater-preview')
+    await wait('#heater-dismiss:focus')
+    await click('#heater-adopt')
+    await wait('adopted without solving', () => idle()?.mode === 'paused' && !idle().result &&
+      find('#heater-forward:enabled'))
+    assert(!find('#heater-adopt:enabled'), 'candidate available twice')
+    await click('#heater-forward')
+    const fresh = await wait('fresh formal result at target', () => idle()?.mode === 'paused' &&
+      idle().result && idle().result !== first && find('#heater-verdict[data-met=true]') && idle().result)
+    await click('#heater-close')
+    await wait('closed task', () => idle() && !find('#heater-task'))
+    await click('#status')
+    await click('#resume-auto')
+    await wait('explicit resume', () => idle()?.mode === 'auto' && idle().result === fresh)
+    await select('heater')
+    const tab = await wait('#card-tab-0')
+    tab.focus()
+    key(tab, 'ArrowRight')
+    await wait('#card-tab-1[aria-selected=true]:focus')
+    await click('#heater-from-result')
+    const observed = await wait('#heater-observed')
+    assert(Math.abs(Number(observed.dataset.temperatureK) - 357) <= 1e-4 && find('#heater-target')?.value === '',
+      'observation lost or silently used as a target')
+    const { view, session } = await wait('result draft', idle)
+    sessionStorage.setItem('rf-heater', JSON.stringify({ view, session, result: fresh }))
+    location.reload()
+  }
+
+  async function heaterHistory() {
+    const at = (number, count) => clean() && !find('dialog[open]') && idle().caseSchema === '7' &&
+      Number(idle().baseVersion) === number && Number(idle().versionCount) === count
+    async function freeze(number, label) {
+      const { result, session } = idle()
+      await click('#project')
+      await click('#save-version')
+      fill(await wait('#version-name:read-write'), label)
+      await wait('version name', () => idle() && find('#version-name')?.value === label)
+      if (number === 1) {
+        assert(idle().caseSchema === '5' && find('#confirm-version:disabled'), 'upgrade consent not required')
+        await click('#upgrade-model-version')
+      } else assert(!find('#upgrade-model-version'), 'unexpected second upgrade')
+      await click('#confirm-version')
+      await wait('frozen V' + number, () => at(number, number + 1))
+      assert(result && idle().result === result && idle().session === session, 'freeze replaced current result')
+    }
+
+    async function readings(label, target, candidate = null) {
+      const accepted = idle().result
+      assert(accepted && !find('#heater-task'), label + ' missing formal readings')
+      await click('#primary-action')
+      await wait('.stream-table [data-row] [data-column=totalMolarFlowMolS]')
+      const rows = all('.stream-table [data-row]').map(row => {
+        const values = ['temperatureK', 'pressurePa', 'totalMolarFlowMolS', 'overallMolarEnthalpyJPerMol']
+          .map(key => Number(row.querySelector('[data-column=' + key + ']').getAttribute('title') ?? NaN))
+        assert(values.every(Number.isFinite), 'missing stream property')
+        return [row.dataset.row, values]
+      })
+      const byId = new Map(rows)
+      assert(byId.size === 5 && rows.length === 5, 'wrong number of formal streams')
+      const [actual, pressure, flow] = byId.get(stream('heater'))
+      const vapor = byId.get(stream('flash_drum', 'vapor'))[2]
+      const liquid = byId.get(stream('flash_drum', 'liquid'))[2]
+      assert(Math.abs(actual - target) <= 1e-4 && pressure === 5000000 && flow === 10 &&
+        Math.abs(vapor + liquid - flow) < 1e-8, 'wrong formal state ' + label)
+      document.title = 'rf-smoke:heater ' + JSON.stringify({ label, candidate, result: accepted, rows })
+      await click('.stream-table button[aria-label=关闭流股表]')
+      await wait('table closed', () => !find('.stream-table') && idle()?.result === accepted)
+      return accepted
+    }
+
+    async function restart(prior, rebind = false) {
+      if (rebind) {
+        assert(idle().reviewing === 'true' && idle().packageBound === 'false' && !idle().result &&
+          idle().mode === 'paused' && find('#undo:disabled') && !find('#resume-auto:enabled, #heater-task'),
+        'reused binding, task, history or result')
+        await bind()
+      }
+      await wait('explicit resume available', () => idle()?.mode === 'paused' && idle().packageBound === 'true' &&
+        !idle().result && idle().preflight === 'ready' && find('#resume-auto:enabled'))
+      await click('#resume-auto')
+      await wait('fresh formal result', () => idle()?.mode === 'auto' && idle().result && idle().result !== prior)
+      if (rebind) assert(clean(), 'rebind changed saved inputs')
+    }
+
+    async function branch(number, count, currentWatts) {
+      const { session, result } = idle()
+      await click('#project')
+      await click('#version-history')
+      const button = '.version-tree button[data-version="' + number + '"]'
+      await wait('history ready', () => idle() && find(button))
+      await click(button)
+      const row = await wait('one changed heater', () => {
+        const changed = all('.version-diff tbody tr.changed')
+        return idle() && find(button + '[aria-pressed=true]') && changed.length === 1 && changed[0]
+      })
+      const before = Number(row.cells[1].textContent.replace(/ W$/, ''))
+      const after = Number(row.cells[2].textContent.replace(/ W$/, ''))
+      const adopted = w => w > 35000 && w < 40000 && !Number.isInteger(w)
+      assert(row.dataset.unitId === id('heater') && (number === 1 ? before === 35000 : adopted(before)) &&
+        (currentWatts === null ? adopted(after) : after === currentWatts) && idle().result === result,
+      'version difference not limited to the selected duty')
+      await click('#continue-version')
+      await click('#confirm-continue')
+      await wait('continue V' + number, () => at(number, count) && idle().session !== session)
+      await restart(result, true)
+    }
+
+    if (stage === 'heater_history') {
+      await build()
+      const original = await result()
+      await freeze(1, '手动 35 kW')
+      await readings('manual', 354.382482)
+      await select('heater')
+      await click('#heater-design')
+      for (const [field, value] of [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]) {
+        const input = await wait('#heater-' + field + ':read-write')
+        fill(input, value)
+        await new Promise(resolve => requestAnimationFrame(resolve))
+        assert(input.value === value, 'lost ' + field)
+      }
+      await click('#heater-check')
+      await click('#heater-trial')
+      await click('#heater-preview')
+      await wait('#heater-dismiss:focus')
+      const candidate = Number(find('.heater-watts').textContent.replace(/ W$/, ''))
+      assert(idle().result === original && candidate > 35000 && candidate < 40000 && !Number.isInteger(candidate),
+        'trial changed formal result or rounded its duty')
+      await click('#heater-adopt')
+      await wait('held adopted plan', () => idle()?.mode === 'paused' && !idle().result && find('#heater-forward:enabled'))
+      await click('#heater-forward')
+      await wait('verified forward', () => idle()?.mode === 'paused' && idle().result && idle().result !== original &&
+        find('#heater-verdict[data-met=true]'))
+      await click('#heater-close')
+      await wait('closed task', () => idle() && !find('#heater-task'))
+      const adopted = await readings('adopted', 357, candidate)
+      await click('#project')
+      await click('#save')
+      await wait('ordinary save leaves base and result', () => at(1, 2) && idle().result === adopted)
+      await click('#undo')
+      await wait('one undo', () => idle()?.dirty === 'true' && find('#redo:enabled'))
+      await restart(adopted)
+      const undone = await readings('undone', 354.382482)
+      await click('#status')
+      await click('#pause-auto')
+      await wait('pause before redo', () => idle()?.mode === 'paused' && idle().result === undone)
+      await click('#redo')
+      await restart(undone)
+      await readings('redone', 357)
+      await freeze(2, '反算 357 K')
+    } else {
+      await click(entry)
+      await wait('selected saved case', () => find('#case-title')?.textContent === name)
+      await click('.case-preview[data-authoring=true] #open-case')
+      await wait('cold V2', () => at(2, 3) && device('heater'))
+      await restart(undefined, true)
+      await readings('cold', 357)
+      await branch(1, 3, null)
+      const baseline = await readings('baseline', 354.382482)
+      await select('heater')
+      await edit('#equipment-duty', '40 kW')
+      await click('#apply')
+      await wait('manual branch', () => idle()?.result && idle().result !== baseline && idle().dirty === 'true')
+      await readings('sibling', 357.577817)
+      await freeze(3, '手动 40 kW')
+      await branch(2, 4, 40000)
+      await readings('returned', 357)
+    }
+    assert(clean(), 'unsaved case on exit')
+    await click('#project')
+    await click('#close-case')
+    await wait(entry)
+    document.title = 'rf-smoke:close'
+    await click('#discard')
+  }
+
+  if (history) return heaterHistory()
+  if (stage === 'heater') return heaterTask()
   if (stage === 'calculation') {
     await build()
     const first = await result()

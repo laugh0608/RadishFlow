@@ -5,6 +5,7 @@ mod passes;
 
 use super::{CheckedHeater, HeaterIssue};
 use crate::{WorkspaceSolveProgress, pr76_review::Pr76RunFailure, pr76_workbench::Diagnostic};
+pub(crate) use balance::verify as verify_forward;
 pub use balance::{EvidenceError, PassEvidence};
 use rf_app::FlowRunId;
 use rf_property_package::{LoadedPr76PropertyPackage, PackageProvenance};
@@ -56,7 +57,7 @@ pub enum TrialError {
 #[derive(Debug)]
 pub struct HeaterCandidate {
     run: FlowRunId,
-    checked: CheckedHeater,
+    checked: std::sync::Arc<CheckedHeater>,
     method: &'static str,
     provenance: PackageProvenance,
     temperature: PassEvidence,
@@ -117,7 +118,7 @@ impl CheckedHeater {
     /// A failed pass still has to pass source verification before its
     /// numerical diagnostic can be attributed to the current package.
     pub(crate) fn compute(
-        self,
+        self: std::sync::Arc<Self>,
         run: FlowRunId,
         load: impl Fn() -> Result<LoadedPr76PropertyPackage, Diagnostic>,
         mut progress: impl FnMut(TrialPhase, Option<WorkspaceSolveProgress>) -> ControlFlow<()>,

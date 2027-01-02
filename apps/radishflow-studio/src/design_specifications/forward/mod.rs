@@ -35,7 +35,7 @@ pub enum ForwardError {
 
 #[derive(Debug)]
 enum Stage {
-    Adopted(Arc<()>),
+    Adopted(std::sync::Weak<()>),
     Ready,
     Running(FlowRunId),
     Settled(Box<WorkspaceRunSummary>),

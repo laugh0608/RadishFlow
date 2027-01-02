@@ -1,0 +1,74 @@
+.heater-entry {
+  margin: 10px 0;
+  width: 100%;
+  justify-content: space-between;
+  color: var(--green);
+  background: #f1faf7;
+  border-color: #cae7dc;
+  font-size: 13px;
+}
+#heater-task {
+  width: min(560px, calc(100vw - 40px));
+  max-width: none;
+  max-height: calc(100dvh - 44px);
+  padding: 0;
+  border: 0;
+  box-shadow: 0 16px 60px #0e2d3652;
+  overflow: hidden;
+}
+#heater-task[open] { display: flex; flex-direction: column }
+.heater-head, .heater-actions, #heater-verdict {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+.heater-head {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #f6faf9;
+}
+.heater-head small { color: var(--green); font-weight: 550 }
+.heater-head h2 { margin-top: 4px; font-size: 19px }
+.heater-head span { color: var(--muted); max-width: 54%; overflow-wrap: anywhere }
+.heater-body { overflow: auto; padding: 18px 24px; display: grid; gap: 14px }
+.heater-body p { font-size: 13px; line-height: 1.65 }
+.heater-body p, .heater-metrics, .heater-values, .heater-balance { overflow-wrap: anywhere }
+#heater-form { display: grid; gap: 14px; grid-template-columns: 1fr 1fr }
+#heater-form label { min-width: 0; font-size: 13px; font-weight: 560 }
+#heater-form label:first-child { grid-column: 1 / -1 }
+.heater-input { display: flex; align-items: center; margin-top: 5px; position: relative }
+.heater-input small { position: absolute; right: 12px; pointer-events: none }
+.heater-input input {
+  padding: 9px 35px 9px 12px;
+  font: inherit;
+  font-size: 15px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #bdcece;
+  border-radius: 7px;
+  color: var(--ink);
+}
+#heater-observed, #heater-verdict, .heater-confirm { border-radius: 8px; padding: 10px 12px }
+#heater-observed, #heater-verdict[data-met=true] { background: var(--mint); color: #00624e }
+#heater-verdict, .heater-confirm { color: #864217; background: #fff5e4 }
+#heater-verdict { font-weight: 620 }
+#heater-verdict span { font-size: 12px; font-weight: 450 }
+.heater-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px }
+.heater-metrics strong { display: block; margin-top: 4px; font-size: 15px }
+.heater-body dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; font-size: 13px }
+.heater-values { padding: 12px 15px; background: #f4f8f8; border-radius: 8px }
+.heater-body dt { color: var(--muted) }
+.heater-body dd { text-align: right }
+.heater-watts { color: var(--green); font-weight: 650 }
+.heater-balance { font-size: 13px; cursor: pointer; color: var(--green) }
+.heater-balance dl { margin-top: 8px; color: var(--ink) }
+.heater-source { overflow-wrap: anywhere }
+.heater-actions { justify-content: flex-end; padding: 14px 24px; border-top: 1px solid var(--line) }
+.heater-actions button { min-height: 36px }
+#heater-close { margin-right: auto }
+@media (max-width: 510px) {
+  .heater-actions, .heater-head, #heater-verdict { flex-wrap: wrap }
+  .heater-metrics, #heater-form { grid-template-columns: 1fr }
+}

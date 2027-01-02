@@ -253,8 +253,19 @@ impl CheckedHeater {
     /// This checks current in-memory eligibility only. A worker must still
     /// verify both original files before computing and before accepting.
     pub fn recheck(&self, task: &HeaterTask, owner: &Workbench) -> Result<(), HeaterIssue> {
+        if !self.inputs.same_task(task) {
+            return Err(HeaterIssue::Changed);
+        }
+        self.recheck_live(owner)
+    }
+
+    pub(crate) fn task_current(&self) -> bool {
+        self.inputs.task.upgrade().is_some()
+    }
+
+    pub(crate) fn recheck_live(&self, owner: &Workbench) -> Result<(), HeaterIssue> {
         let host = owner.heater_context()?;
-        if !self.inputs.matches(host.workspace, task)
+        if !self.inputs.matches_workspace(host.workspace)
             || &self.binding != host.binding
             || self.result != host.state.result_id
             || self.history != host.history

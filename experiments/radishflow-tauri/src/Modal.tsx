@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 
-type Props = { className?: string, titleId: string, cancel: () => void, children: ReactNode }
+type Props = { id?: string, className?: string, titleId: string, cancel: () => void, children: ReactNode }
 
-export function Modal({ className, titleId, cancel, children }: Props) {
+export function Modal({ id, className, titleId, cancel, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
     dialog.showModal()
     return () => dialog.close()
   }, [])
-  return <dialog ref={ref} className={className} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); cancel() }}
+  return <dialog id={id} ref={ref} className={className} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); cancel() }}
     onKeyDown={e => {
       // Commands inside a dialog must not reach the canvas or its save handler.
       e.stopPropagation()

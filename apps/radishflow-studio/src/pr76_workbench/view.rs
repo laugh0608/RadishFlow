@@ -21,6 +21,17 @@ impl PackageSummary {
 }
 
 impl Workbench {
+    pub(super) fn result_key(&mut self, id: ResultId) -> String {
+        if self
+            .result
+            .as_ref()
+            .is_none_or(|(current, _)| *current != id)
+        {
+            self.result = Some((id, token()));
+        }
+        self.result.as_ref().expect("assigned result").1.clone()
+    }
+
     pub(super) fn reply(
         &mut self,
         request_id: Option<String>,
@@ -104,12 +115,16 @@ impl Workbench {
         }
         let p = self.project.as_ref();
         let state = self.session.state();
+        let run_id = self
+            .worker
+            .as_ref()
+            .and_then(|w| w.run_token(self.session.pending()));
         let phase = if self.closed {
             Phase::Closed
         } else if self.picker.is_some() {
             Phase::Picking
         } else if let Some(worker) = &self.worker {
-            if worker.computing() && self.session.pending().is_none() {
+            if worker.computing() && run_id.is_none() {
                 Phase::Draining
             } else {
                 worker.phase
@@ -128,6 +143,12 @@ impl Workbench {
             .and_then(VersionInputs::from_graph);
         let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
+            heater_design: self
+                .heater_dialog
+                .as_ref()
+                .map(|d| Box::new(d.view.clone())),
+            draining_trial: phase == Phase::Draining
+                && self.worker.as_ref().is_some_and(|w| w.trial.is_some()),
             preflight: p.and_then(|p| {
                 p.preflight
                     .as_ref()
@@ -142,10 +163,7 @@ impl Workbench {
                 Mode::Paused => RunMode::Paused,
             },
             phase,
-            run_id: self
-                .worker
-                .as_ref()
-                .and_then(|w| w.run_token(self.session.pending())),
+            run_id,
             can_pause: editable
                 && state.mode == Mode::Auto
                 && !p.is_some_and(Project::model_review_open),

@@ -106,9 +106,13 @@ export function validPreflight({ graph, library, controls: c, result, package: p
     !report.issues.some(i => i.category === report.status))) return false
   const locked = !!close || !c.canEdit || !!pkg.candidate || !!c.basis?.upgradeId || !!c.topology?.preview
   const active = c.phase === 'solving' || c.phase === 'verifying'
-  if (active ? !text(c.runId) || c.mode !== 'auto' || !!result : c.runId !== null) return false
+  const trial = c.heaterDesign?.stage === 'trial'
+  const explicit = trial || c.heaterDesign?.stage === 'forward'
+  if (active ? !text(c.runId) || c.mode !== (explicit ? 'paused' : 'auto') || (!trial && !!result) : c.runId !== null) return false
   if (active && (pkg.candidate || c.topology?.preview || c.saveId || c.historyId)) return false
-  if (result && c.phase === 'draining') return false
+  if (c.drainingTrial !== undefined && (c.drainingTrial !== true || c.phase !== 'draining' ||
+      c.mode !== 'paused' || (c.heaterDesign && !trial))) return false
+  if (c.phase === 'draining' && (result || trial) && !c.drainingTrial) return false
   if (c.reviewingSaved && (c.mode !== 'paused' || result)) return false
   if (c.canPause && (locked || c.mode !== 'auto')) return false
   if (c.canResume && (locked || c.mode !== 'paused' || c.phase !== 'idle' || report.status !== 'ready')) return false

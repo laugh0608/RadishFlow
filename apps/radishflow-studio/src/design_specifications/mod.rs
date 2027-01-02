@@ -1,5 +1,5 @@
-//! Session-local design tasks with isolated trials. Only the QS3 path can
-//! explicitly adopt a value. PR76 heater candidates remain read-only.
+//! Session-local design tasks with isolated trials. Each host validates its
+//! own single-use preview before applying a change to the formal inputs.
 mod basis;
 pub mod desktop;
 pub mod forward;

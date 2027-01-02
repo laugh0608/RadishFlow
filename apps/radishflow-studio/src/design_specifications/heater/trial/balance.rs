@@ -277,7 +277,7 @@ fn duty(
     }
 }
 
-pub(super) fn verify(
+pub(crate) fn verify(
     flow: &Flowsheet,
     duties: &BTreeMap<UnitId, f64>,
     product: &HeaterOutlet,
