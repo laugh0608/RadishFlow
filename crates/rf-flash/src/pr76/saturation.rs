@@ -11,7 +11,10 @@
 use rf_thermo::pr76::{Pr76Eos, Pr76PhaseEvaluation, PrPhaseRootPreference};
 use rf_types::{RfError, RfResult};
 
+mod search;
+use self::search::{pressure_window, pure_temperature_at_fixed_pressure, temperature_window};
 use super::stability::wilson_k_values;
+pub(super) use search::pure_saturation_delta_g;
 
 const MIN_EXP_ARG: f64 = -700.0;
 const MAX_EXP_ARG: f64 = 700.0;
@@ -90,6 +93,7 @@ pub fn solve_pr76_bubble_pressure(
 ) -> RfResult<Pr76SaturationResult> {
     validate_options(options)?;
     validate_positive_scalar("temperature_k", temperature_k)?;
+    eos.validate_temperature_k(temperature_k)?;
     let active_indices = validate_composition(eos, liquid_mole_fractions)?;
 
     if active_indices.len() == 1 {
@@ -123,6 +127,7 @@ pub fn solve_pr76_dew_pressure(
 ) -> RfResult<Pr76SaturationResult> {
     validate_options(options)?;
     validate_positive_scalar("temperature_k", temperature_k)?;
+    eos.validate_temperature_k(temperature_k)?;
     let active_indices = validate_composition(eos, vapor_mole_fractions)?;
 
     if active_indices.len() == 1 {
@@ -156,6 +161,7 @@ pub fn solve_pr76_bubble_temperature(
 ) -> RfResult<Pr76SaturationResult> {
     validate_options(options)?;
     validate_positive_scalar("pressure_pa", pressure_pa)?;
+    eos.validate_pressure_pa(pressure_pa)?;
     let active_indices = validate_composition(eos, liquid_mole_fractions)?;
 
     if active_indices.len() == 1 {
@@ -189,6 +195,7 @@ pub fn solve_pr76_dew_temperature(
 ) -> RfResult<Pr76SaturationResult> {
     validate_options(options)?;
     validate_positive_scalar("pressure_pa", pressure_pa)?;
+    eos.validate_pressure_pa(pressure_pa)?;
     let active_indices = validate_composition(eos, vapor_mole_fractions)?;
 
     if active_indices.len() == 1 {
@@ -254,17 +261,7 @@ fn validate_positive_scalar(name: &str, value: f64) -> RfResult<()> {
 }
 
 fn validate_composition(eos: &Pr76Eos, composition: &[f64]) -> RfResult<Vec<usize>> {
-    // Delegate full length, finiteness, non-negativity and normalization checks to PR76 EOS.
-    let components = eos.parameters().components();
-    let probe_t = components[0].critical_temperature_k;
-    let probe_p = components[0].critical_pressure_pa;
-    eos.evaluate_phase(
-        probe_t,
-        probe_p,
-        composition,
-        PrPhaseRootPreference::MinimumGibbs,
-    )?;
-
+    eos.validate_composition(composition)?;
     let active: Vec<usize> = composition
         .iter()
         .enumerate()
@@ -312,7 +309,12 @@ fn solve_pure_saturation_pressure(
         )
     });
     // Subcritical pure saturation pressure is strictly bounded above by Pc.
-    pressure_pa = pressure_pa.min(comp.critical_pressure_pa * 0.999_999);
+    let (p_min, p_max) = pressure_window(eos, comp.critical_pressure_pa * 0.999_999)?;
+    pressure_pa = if eos.common_validity_domain().pressure_range_pa.is_some() {
+        pressure_pa.clamp(p_min, p_max)
+    } else {
+        pressure_pa.min(p_max)
+    };
 
     let mut p_low: Option<f64> = None;
     let mut p_high: Option<f64> = Some(comp.critical_pressure_pa);
@@ -351,6 +353,9 @@ fn solve_pure_saturation_pressure(
                     Some(hi) => (pressure_pa * hi).sqrt(),
                     None => (pressure_pa * 2.0).min(comp.critical_pressure_pa * 0.999_999),
                 };
+            }
+            if eos.common_validity_domain().pressure_range_pa.is_some() {
+                pressure_pa = pressure_pa.clamp(p_min, p_max);
             }
             continue;
         }
@@ -395,10 +400,7 @@ fn solve_pure_saturation_pressure(
         {
             next_p = (lo * hi).sqrt();
         }
-        pressure_pa = next_p.clamp(
-            MIN_SEARCH_PRESSURE_PA,
-            comp.critical_pressure_pa * 0.999_999,
-        );
+        pressure_pa = next_p.clamp(p_min, p_max);
     }
 
     Err(RfError::flash(format!(
@@ -444,6 +446,19 @@ fn solve_pure_saturation_temperature(
         comp.critical_temperature_k * 0.9999,
     );
 
+    let (t_min, t_max) = temperature_window(eos, comp.critical_temperature_k * 0.999_999)?;
+    t_cur = t_cur.clamp(t_min, t_max);
+    if eos.common_validity_domain().pressure_range_pa.is_some() {
+        return pure_temperature_at_fixed_pressure(
+            eos,
+            pressure_pa,
+            composition,
+            active_index,
+            kind,
+            options,
+            t_cur,
+        );
+    }
     let inner_opts = Pr76SaturationOptions {
         max_iterations: options.max_iterations,
         equilibrium_tolerance: options.equilibrium_tolerance.min(1e-12),
@@ -542,10 +557,7 @@ fn solve_pure_saturation_temperature(
             (Some(lo), _) if clamped_next_t <= lo => 0.5 * (lo + t_cur),
             _ => clamped_next_t,
         }
-        .clamp(
-            MIN_SEARCH_TEMPERATURE_K,
-            comp.critical_temperature_k * 0.999_999,
-        );
+        .clamp(t_min, t_max);
     }
 
     Err(RfError::flash(format!(
@@ -652,7 +664,8 @@ fn solve_multicomponent_saturation_pressure_from_seed(
     initial_pressure_pa: f64,
 ) -> RfResult<Pr76SaturationResult> {
     let is_bubble = matches!(kind, Pr76SaturationKind::BubblePressure);
-    let mut pressure_pa = initial_pressure_pa.clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA);
+    let (p_min, p_max) = pressure_window(eos, MAX_SEARCH_PRESSURE_PA)?;
+    let mut pressure_pa = initial_pressure_pa.clamp(p_min, p_max);
 
     // Seed incipient composition from Wilson K-values at initial pressure estimate.
     let wilson_k = wilson_k_values(eos, temperature_k, pressure_pa)?;
@@ -725,6 +738,7 @@ fn solve_multicomponent_saturation_pressure_from_seed(
                     _ => (pressure_pa * 1.25).min(MAX_SEARCH_PRESSURE_PA),
                 };
             }
+            pressure_pa = pressure_pa.clamp(p_min, p_max);
             incipient = if let Some((_, ref good_incipient)) = last_nontrivial {
                 good_incipient.clone()
             } else {
@@ -818,7 +832,7 @@ fn solve_multicomponent_saturation_pressure_from_seed(
         }
 
         incipient = next_incipient;
-        pressure_pa = next_p.clamp(MIN_SEARCH_PRESSURE_PA, MAX_SEARCH_PRESSURE_PA);
+        pressure_pa = next_p.clamp(p_min, p_max);
     }
 
     Err(RfError::flash(format!(
@@ -849,6 +863,8 @@ fn solve_multicomponent_saturation_temperature(
         )
     });
 
+    let (t_min, t_max) = temperature_window(eos, f64::MAX)?;
+    temperature_k = temperature_k.clamp(t_min, t_max);
     let wilson_k = wilson_k_values(eos, temperature_k, pressure_pa)?;
     let mut incipient =
         normalize_incipient_from_k(known_composition, active_indices, &wilson_k, is_bubble)?;
@@ -995,7 +1011,7 @@ fn solve_multicomponent_saturation_temperature(
         }
 
         incipient = next_incipient;
-        temperature_k = next_t.max(MIN_SEARCH_TEMPERATURE_K);
+        temperature_k = next_t.clamp(t_min, t_max);
     }
 
     Err(RfError::flash(format!(

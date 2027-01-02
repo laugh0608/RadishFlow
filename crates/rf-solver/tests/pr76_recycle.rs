@@ -17,6 +17,7 @@ use rf_thermo::pr76::{
     ComponentIdealGasEnthalpyModel, EnthalpyReferenceState, GasConstantSpec, IdealGasCpSegment,
     ParameterBasisKind, ParameterProvenance, Pr76EnthalpyModel, Pr76Eos, Pr76ParameterSet,
     PrBinaryInteractionRecord, PrEquationVariant, PrMixingRule, PrPureComponentParameters,
+    ValidityDomain,
 };
 use rf_types::{ComponentId, DiagnosticPortTarget, StreamId, UnitId};
 use rf_unitops::pr76::pr76_enthalpy_flow_w;
@@ -55,6 +56,10 @@ fn synthetic_provenance(source: &str) -> ParameterProvenance {
 }
 
 fn synthetic_ternary_model() -> Pr76EnthalpyModel {
+    model_with_limits(ValidityDomain::undeclared())
+}
+
+fn model_with_limits(domain: ValidityDomain) -> Pr76EnthalpyModel {
     let eos = Pr76Eos::new(
         Pr76ParameterSet::new(
             PrEquationVariant::Pr1976,
@@ -107,7 +112,8 @@ fn synthetic_ternary_model() -> Pr76EnthalpyModel {
                     "comp-3",
                     "synthetic baseline",
                     "synthetic-v1",
-                ),
+                )
+                .with_validity_domain(domain),
             ],
         )
         .expect("valid ternary set"),
@@ -386,10 +392,7 @@ fn pr76_two_phase_flash_vapor_recycle_closes_mass_energy_and_matches_direct_subs
     let _ = (FLASH_DRUM_LIQUID_PORT, FLASH_DRUM_VAPOR_PORT);
 }
 
-#[test]
-fn pr76_isobaric_duty_recycle_matches_analytical_multiplier_from_zero_and_nonzero_initial_guesses()
-{
-    let model = synthetic_ternary_model();
+fn isobaric_duty_recycle() -> (Flowsheet, Pr76TearBinding) {
     let mut fs = Flowsheet::new("PR76 Isobaric Duty Recycle");
     register_ternary_components(&mut fs);
 
@@ -445,6 +448,16 @@ fn pr76_isobaric_duty_recycle_matches_analytical_multiplier_from_zero_and_nonzer
         },
     };
 
+    (fs, tear)
+}
+
+#[test]
+fn pr76_isobaric_duty_recycle_matches_analytical_multiplier_from_zero_and_nonzero_initial_guesses()
+{
+    let model = synthetic_ternary_model();
+    let (fs, tear) = isobaric_duty_recycle();
+    let s_tear = tear.stream_id.clone();
+    let s_prod = StreamId::from("s-prod");
     let duty_w = 24_000.0;
     let mut opts_zero = Pr76RecycleOptions::new(tear);
     opts_zero
@@ -483,6 +496,166 @@ fn pr76_isobaric_duty_recycle_matches_analytical_multiplier_from_zero_and_nonzer
     let h_prod = pr76_enthalpy_flow_w(prod_z).unwrap();
     assert!(((h_prod - h_feed) - duty_w).abs() <= 1e-6);
     assert!(from_zero.overall_energy_balance.residual_w.abs() <= 1e-6);
+}
+
+#[test]
+fn pr76_recycle_rejects_an_out_of_domain_initial_tear_even_at_zero_flow() {
+    let model = model_with_limits(ValidityDomain::undeclared().with_pressure_range_pa(1e6..=3e6));
+    let (fs, tear) = isobaric_duty_recycle();
+    let mut opts = Pr76RecycleOptions::new(tear.clone());
+    opts.heat_duties_w.insert("u-heater".into(), 24_000.);
+    for total in [0., 4.] {
+        opts.initial_state = Some(Pr76TearState {
+            component_flows_mol_s: comp_map(total, 0., 0.),
+            enthalpy_flow_w: 0.,
+            pressure_pa: 900_000.,
+        });
+        let err = Pr76RecycleSolver
+            .solve_controlled(&model, &fs, &opts, &mut NoCancelControl)
+            .expect_err("the required initial pressure cannot fall back");
+        assert_eq!(err.stage.stage, PartitionedStage::Initializing);
+        assert!(err.trace.is_empty() && err.last_evaluation.is_none());
+        assert_eq!(
+            err.error.context().diagnostic_code(),
+            Some("thermo.pr76.invalid_state")
+        );
+        assert_eq!(
+            err.error.context().related_stream_ids(),
+            std::slice::from_ref(&tear.stream_id)
+        );
+        assert_eq!(
+            err.error.context().related_component_ids(),
+            &[ComponentId::from("comp-2"), ComponentId::from("comp-3")]
+        );
+        assert!(err.error.message().contains("initial tear `s-tear`"));
+        assert!(!err.error.message().contains("Wegstein"));
+    }
+}
+
+#[test]
+fn pr76_downstream_pressure_failure_in_verification_rejects_the_entire_recycle() {
+    use rf_solver::partitioned::EvaluationPhase;
+    let model = model_with_limits(ValidityDomain::undeclared().with_pressure_range_pa(1e6..=3e6));
+    let (fs, tear) = build_flash_vapor_recycle_flowsheet(0.65, 10.);
+    let mut opts = Pr76RecycleOptions::new(tear);
+    opts.heat_duties_w.insert("u-cooler".into(), -25_000.);
+    let err = Pr76RecycleSolver
+        .solve_controlled(&model, &fs, &opts, &mut NoCancelControl)
+        .expect_err("600 kPa final product cannot be published");
+    assert_eq!(err.stage.phase, Some(EvaluationPhase::Verification));
+    assert_eq!(err.stage.unit, Some(UnitId::from("u-valve")));
+    assert_eq!(
+        err.error.context().diagnostic_code(),
+        Some("thermo.pr76.invalid_state")
+    );
+    assert_eq!(
+        err.error.context().related_stream_ids(),
+        &[StreamId::from("s-liq-throttled")]
+    );
+    assert_eq!(
+        err.error.context().related_unit_ids(),
+        &[UnitId::from("u-valve")]
+    );
+    for part in ["verification", "s-liq-throttled", "600000 Pa", "u-valve"] {
+        assert!(err.error.message().contains(part), "{err:?}");
+    }
+}
+
+#[test]
+fn pr76_wegstein_candidate_may_overshoot_an_eos_limit_but_the_final_state_may_not() {
+    let model =
+        model_with_limits(ValidityDomain::undeclared().with_temperature_range_k(280.0..=320.1));
+    let (mut fs, tear) = isobaric_duty_recycle();
+    fs.streams
+        .get_mut(&StreamId::from("s-feed"))
+        .unwrap()
+        .temperature_k = 320.;
+    fs.units
+        .get_mut(&UnitId::from("u-split"))
+        .unwrap()
+        .parameters
+        .outlet_a_split_fraction = Some(0.5);
+    let mut opts = Pr76RecycleOptions::new(tear);
+    opts.heat_duties_w.insert("u-heater".into(), 0.);
+    // With equal feed and recycle flows, each direct substitution halves
+    // the enthalpy deficit. q=-1.5 extrapolates beyond the 320 K fixed point.
+    let mut start = fs.streams[&StreamId::from("s-feed")].clone();
+    start.temperature_k = 300.;
+    let start = rf_unitops::pr76::materialize_pr76_stream(&model, start, &opts.ph_options.tp_flash)
+        .unwrap();
+    opts.initial_state = Some(Pr76TearState {
+        component_flows_mol_s: comp_map(1.2, 2.7, 2.1),
+        pressure_pa: 1_800_000.,
+        enthalpy_flow_w: pr76_enthalpy_flow_w(&start).unwrap(),
+    });
+    opts.acceleration = Pr76RecycleAcceleration::BoundedWegstein {
+        q_min: -1.5,
+        q_max: -1.5,
+    };
+    let result = Pr76RecycleSolver
+        .solve_controlled(&model, &fs, &opts, &mut NoCancelControl)
+        .expect("rejected optional extrapolation must fall back");
+    let step = result
+        .final_units
+        .iter()
+        .find(|s| s.unit_id.as_str() == "u-split")
+        .unwrap();
+    for text in [
+        "Wegstein",
+        "direct substitution",
+        "s-tear",
+        "iteration 2",
+        "flash.pr76.ph_target_outside_domain",
+        "comp-2",
+        "comp-3",
+    ] {
+        assert!(step.summary.contains(text), "{}", step.summary);
+    }
+    assert!(result.acceleration_steps_applied > 0);
+    assert!(
+        result
+            .streams
+            .values()
+            .all(|s| (s.temperature_k - 320.).abs() <= 1e-6)
+    );
+    assert!(result.overall_energy_balance.residual_w.abs() <= 1e-6);
+
+    let mut direct = opts.clone();
+    direct.acceleration = Pr76RecycleAcceleration::DirectSubstitution;
+    let reference = Pr76RecycleSolver
+        .solve_controlled(&model, &fs, &direct, &mut NoCancelControl)
+        .unwrap();
+    assert!(
+        reference
+            .final_units
+            .iter()
+            .all(|step| !step.summary.contains("Wegstein"))
+    );
+    for (id, stream) in &result.streams {
+        let other = &reference.streams[id];
+        assert_eq!(stream.pressure_pa, other.pressure_pa);
+        assert!((stream.temperature_k - other.temperature_k).abs() <= 1e-6);
+        assert!((stream.total_molar_flow_mol_s - other.total_molar_flow_mol_s).abs() <= 1e-10);
+        assert!(
+            (pr76_enthalpy_flow_w(stream).unwrap() - pr76_enthalpy_flow_w(other).unwrap()).abs()
+                <= 1e-6
+        );
+    }
+
+    opts.max_iteration_evaluations = 3;
+    let failure = Pr76RecycleSolver
+        .solve_controlled(&model, &fs, &opts, &mut NoCancelControl)
+        .expect_err("a later failure must preserve the primary diagnostic and fallback evidence");
+    assert_eq!(
+        failure.error.context().diagnostic_code(),
+        Some("solver.pr76_recycle.iteration_limit")
+    );
+    assert!(
+        failure
+            .error
+            .message()
+            .contains("flash.pr76.ph_target_outside_domain")
+    );
 }
 
 #[test]

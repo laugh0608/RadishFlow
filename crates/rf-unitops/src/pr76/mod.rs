@@ -29,6 +29,22 @@ pub(crate) use units::{
     Pr76HeaterCooler, Pr76Splitter, Pr76Valve,
 };
 
+/// A materialized stream can be supplied independently of the unit that
+/// produced it. Do not trust a previous run's ranges when consuming it.
+/// Zero-flow PH placeholders carry an actual pressure, but no solved T.
+fn check_stream_domain(model: &Pr76EnthalpyModel, stream: &MaterialStreamState) -> RfResult<()> {
+    if stream.total_molar_flow_mol_s > 0.0 {
+        model
+            .eos()
+            .validate_temperature_k(stream.temperature_k)
+            .map_err(|error| error.with_related_stream_id(stream.id.clone()))?;
+    }
+    model
+        .eos()
+        .validate_pressure_pa(stream.pressure_pa)
+        .map_err(|error| error.with_related_stream_id(stream.id.clone()))
+}
+
 /// Map a normalized `Composition` map onto the ordered component vector of `model`.
 /// Rejects unknown components; declared model components absent from the stream map
 /// are treated as zero mole fraction.
@@ -84,7 +100,9 @@ pub fn materialize_pr76_stream(
         stream.pressure_pa,
         &z_vec,
         tp_options,
-    )?;
+    )
+    .map_err(|error| error.with_related_stream_id(stream.id.clone()))?;
+    check_stream_domain(model, &stream)?;
     if !(flow * eval.computed_molar_enthalpy_j_per_mol).is_finite() {
         return Err(RfError::thermo("PR76 stream enthalpy flow is not finite")
             .with_diagnostic_code("thermo.pr76.non_finite_evaluation")
@@ -118,6 +136,10 @@ pub fn materialize_pr76_stream_at_ph(
         .with_related_stream_id(stream_id));
     }
     if total_flow_mol_s == 0.0 {
+        model
+            .eos()
+            .validate_pressure_pa(pressure_pa)
+            .map_err(|error| error.with_related_stream_id(stream_id.clone()))?;
         let mut stream = MaterialStreamState::from_tpzf(
             stream_id.clone(),
             stream_name,
@@ -191,6 +213,7 @@ pub(crate) fn materialize_pr76_from_result(
         total_flow_mol_s,
         normalized_overall,
     );
+    check_stream_domain(model, &stream)?;
     populate_stream_phases_from_ph_result(model, &mut stream, total_flow_mol_s, result);
     Ok(stream)
 }

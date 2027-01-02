@@ -1,6 +1,7 @@
 //! Synthetic four-component disk-to-process regression. No product parameters.
 use super::*;
 
+mod eos_domain;
 mod examples;
 #[cfg(unix)]
 mod model_history;

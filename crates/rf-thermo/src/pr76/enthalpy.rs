@@ -9,7 +9,6 @@ use std::ops::RangeInclusive;
 use rf_types::{ComponentId, RfError, RfResult};
 
 use super::{ParameterProvenance, Pr76Eos, Pr76PhaseEvaluation, PrPhaseRootPreference};
-use crate::MOLE_FRACTION_SUM_TOLERANCE;
 
 const DEFAULT_SEAM_CONTINUITY_TOLERANCE_J_PER_MOL_K: f64 = 1e-3;
 
@@ -506,7 +505,7 @@ impl Pr76EnthalpyModel {
         temperature_k: f64,
         mole_fractions: &[f64],
     ) -> RfResult<f64> {
-        validate_composition(mole_fractions, self.ideal_gas_models.len())?;
+        self.eos.validate_composition(mole_fractions)?;
         let mut total = 0.0;
         for (model, &x_i) in self.ideal_gas_models.iter().zip(mole_fractions.iter()) {
             if x_i == 0.0 {
@@ -559,28 +558,4 @@ impl Pr76EnthalpyModel {
                 .evaluate_phase(temperature_k, pressure_pa, mole_fractions, root_preference)?;
         self.total_molar_enthalpy_from_eos_evaluation(&eval, mole_fractions)
     }
-}
-
-fn validate_composition(mole_fractions: &[f64], expected_count: usize) -> RfResult<()> {
-    if mole_fractions.len() != expected_count {
-        return Err(RfError::invalid_input(format!(
-            "expected {expected_count} mole fractions, received {}",
-            mole_fractions.len()
-        ))
-        .with_diagnostic_code("thermo.pr76.invalid_composition"));
-    }
-    if mole_fractions.iter().any(|v| !v.is_finite() || *v < 0.0) {
-        return Err(
-            RfError::invalid_input("mole fractions must be finite non-negative values")
-                .with_diagnostic_code("thermo.pr76.invalid_composition"),
-        );
-    }
-    let sum: f64 = mole_fractions.iter().sum();
-    if !sum.is_finite() || (sum - 1.0).abs() > MOLE_FRACTION_SUM_TOLERANCE {
-        return Err(RfError::invalid_input(format!(
-            "mole fractions must sum to one within tolerance {MOLE_FRACTION_SUM_TOLERANCE}, received {sum}"
-        ))
-        .with_diagnostic_code("thermo.pr76.invalid_composition"));
-    }
-    Ok(())
 }

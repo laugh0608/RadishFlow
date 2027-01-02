@@ -587,10 +587,7 @@ fn evaluate_unit_step(
         consumed_streams.push(stream.clone());
         inputs.insert_material_stream(port.name, stream.clone());
     }
-    let consumed_stream_ids = consumed_streams
-        .iter()
-        .map(|stream| stream.id.clone())
-        .collect::<Vec<_>>();
+    let consumed_stream_ids = stream_ids(&consumed_streams);
 
     validate_step_stream_inputs(step_number, unit, &consumed_streams)?;
     validate_step_parameters(step_number, unit, &inputs, &consumed_stream_ids)?;
@@ -601,9 +598,8 @@ fn evaluate_unit_step(
             SequentialProperties::Legacy(_) => {
                 solver_step_execution_error(step_number, unit, &consumed_stream_ids, error)
             }
-            SequentialProperties::SinglePhase { .. } | SequentialProperties::Pr76 { .. } => {
-                error.with_related_unit_id(unit.id.clone())
-            }
+            SequentialProperties::SinglePhase { .. } => error.with_related_unit_id(unit.id.clone()),
+            SequentialProperties::Pr76 { .. } => pr76_execution::step_error(unit, error),
         })?;
     let mut produced_streams = Vec::new();
 

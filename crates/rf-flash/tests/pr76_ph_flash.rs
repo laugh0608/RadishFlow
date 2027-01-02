@@ -13,7 +13,7 @@ use rf_thermo::pr76::{
     ComponentIdealGasEnthalpyModel, EnthalpyReferenceState, GasConstantSpec, IdealGasCpSegment,
     ParameterBasisKind, ParameterProvenance, Pr76EnthalpyModel, Pr76Eos, Pr76ParameterSet,
     PrBinaryInteractionRecord, PrEquationVariant, PrMixingRule, PrPhaseRootPreference,
-    PrPureComponentParameters,
+    PrPureComponentParameters, ValidityDomain,
 };
 
 fn synthetic_provenance(source: &str) -> ParameterProvenance {
@@ -48,6 +48,18 @@ fn binary_enthalpy_model() -> Pr76EnthalpyModel {
 }
 
 fn binary_enthalpy_model_at(reference_temperature_k: f64) -> Pr76EnthalpyModel {
+    binary_with_domains(
+        reference_temperature_k,
+        ValidityDomain::undeclared(),
+        ValidityDomain::undeclared(),
+    )
+}
+
+fn binary_with_domains(
+    reference_temperature_k: f64,
+    pure: ValidityDomain,
+    pair: ValidityDomain,
+) -> Pr76EnthalpyModel {
     let eos = Pr76Eos::new(
         Pr76ParameterSet::new(
             PrEquationVariant::Pr1976,
@@ -61,7 +73,8 @@ fn binary_enthalpy_model_at(reference_temperature_k: f64) -> Pr76EnthalpyModel {
                     4_550_000.0,
                     0.015,
                     0.016,
-                ),
+                )
+                .with_validity_domain(pure),
                 synthetic_component(
                     "comp-heavy",
                     "Synthetic Heavy",
@@ -71,12 +84,15 @@ fn binary_enthalpy_model_at(reference_temperature_k: f64) -> Pr76EnthalpyModel {
                     0.044,
                 ),
             ],
-            vec![PrBinaryInteractionRecord::cited(
-                "comp-light",
-                "comp-heavy",
-                0.014,
-                synthetic_provenance("synthetic-kij"),
-            )],
+            vec![
+                PrBinaryInteractionRecord::cited(
+                    "comp-light",
+                    "comp-heavy",
+                    0.014,
+                    synthetic_provenance("synthetic-kij"),
+                )
+                .with_validity_domain(pair),
+            ],
         )
         .expect("valid binary set"),
     )
@@ -346,6 +362,10 @@ fn heater_duty_sweep_increases_temperature_monotonically_through_phase_change() 
 }
 
 fn pure_enthalpy_model(reference_temperature_k: f64) -> Pr76EnthalpyModel {
+    pure_with_domain(reference_temperature_k, ValidityDomain::undeclared())
+}
+
+fn pure_with_domain(reference_temperature_k: f64, domain: ValidityDomain) -> Pr76EnthalpyModel {
     let tc = 370.0;
     let pc = 4_250_000.0;
     let omega = 0.155;
@@ -354,9 +374,10 @@ fn pure_enthalpy_model(reference_temperature_k: f64) -> Pr76EnthalpyModel {
             PrEquationVariant::Pr1976,
             PrMixingRule::ClassicVanDerWaals,
             synthetic_gas_constant(),
-            vec![synthetic_component(
-                "pure-c", "Pure C", tc, pc, omega, 0.044,
-            )],
+            vec![
+                synthetic_component("pure-c", "Pure C", tc, pc, omega, 0.044)
+                    .with_validity_domain(domain),
+            ],
             vec![],
         )
         .expect("pure set"),
@@ -566,4 +587,172 @@ fn rejects_out_of_domain_target_enthalpy_without_extrapolation() {
         too_high.context().diagnostic_code(),
         Some("flash.pr76.ph_target_outside_domain")
     );
+}
+
+#[test]
+fn ph_intersects_declared_eos_cp_and_request_before_tp_evaluations() {
+    let model = binary_with_domains(
+        298.15,
+        ValidityDomain::undeclared().with_temperature_range_k(275.0..=480.0),
+        ValidityDomain::undeclared()
+            .with_temperature_range_k(260.0..=300.0)
+            .with_pressure_range_pa(1e6..=2e6),
+    );
+    let p = 2e6;
+    let z = [0.45, 0.55];
+    let options = Pr76PhFlashOptions {
+        temperature_bounds_k: Some(270.0..=310.0),
+        ..Default::default()
+    };
+    let tp = |t| evaluate_pr76_mixture_enthalpy_at_tp(&model, t, p, &z, &options.tp_flash);
+    let solve = |h| solve_pr76_ph_flash(&model, p, h, &z, &options);
+    let low = tp(275.0).unwrap().computed_molar_enthalpy_j_per_mol;
+    let high = tp(300.0).unwrap().computed_molar_enthalpy_j_per_mol;
+    // Both endpoint probes must match the exact TP enthalpies on the
+    // intersection, even though the Cp window extends from 150 to 600 K.
+    for (h, t, n) in [(low, 275.0, 1), (high, 300.0, 2)] {
+        let result = solve(h).unwrap();
+        assert_eq!(result.temperature_k, t);
+        assert_eq!(result.outer_iterations, n);
+    }
+    let target = tp(280.0).unwrap().computed_molar_enthalpy_j_per_mol;
+    let result = solve(target).unwrap();
+    assert!((result.temperature_k - 280.0).abs() < 1e-5);
+    assert!(result.enthalpy_residual_j_per_mol.abs() <= options.enthalpy_tolerance_j_per_mol);
+    assert!(result.outer_iterations > 2);
+    for (h, ids) in [
+        (low - 1.0, vec!["comp-light"]),
+        (high + 1.0, vec!["comp-heavy", "comp-light"]),
+    ] {
+        let err = solve(h).unwrap_err();
+        assert_eq!(err.code(), rf_types::ErrorCode::Flash);
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("flash.pr76.ph_target_outside_domain")
+        );
+        assert!(err.message().contains("EOS"));
+        assert!(err.message().contains("[275, 300] K"));
+        assert_eq!(
+            err.context()
+                .related_component_ids()
+                .iter()
+                .map(|id| id.as_str())
+                .collect::<Vec<_>>(),
+            ids
+        );
+    }
+    let only_request = Pr76PhFlashOptions {
+        temperature_bounds_k: Some(276.0..=299.0),
+        ..Default::default()
+    };
+    let err = solve_pr76_ph_flash(&model, p, high, &z, &only_request).unwrap_err();
+    assert_eq!(
+        err.context().diagnostic_code(),
+        Some("flash.pr76.ph_target_outside_domain")
+    );
+    assert!(err.context().related_component_ids().is_empty());
+    let err = solve_pr76_ph_flash(&model, p.next_up(), low, &z, &options).unwrap_err();
+    assert_eq!(
+        err.context().diagnostic_code(),
+        Some("thermo.pr76.invalid_state")
+    );
+    assert!(err.message().contains("[1000000, 2000000] Pa"));
+    let err = tp(300.0_f64.next_up()).unwrap_err();
+    assert_eq!(
+        err.context().diagnostic_code(),
+        Some("thermo.pr76.invalid_state")
+    );
+}
+
+#[test]
+fn ph_requires_positive_width_but_tp_allows_a_shared_endpoint() {
+    for pair_low in [300.0, 301.0] {
+        let model = binary_with_domains(
+            298.15,
+            ValidityDomain::undeclared().with_temperature_range_k(270.0..=300.0),
+            ValidityDomain::undeclared().with_temperature_range_k(pair_low..=350.0),
+        );
+        let opts = Pr76PhFlashOptions {
+            temperature_bounds_k: Some(260.0..=360.0),
+            ..Default::default()
+        };
+        let z = [0.45, 0.55];
+        let tp = evaluate_pr76_mixture_enthalpy_at_tp(&model, 300.0, 2e6, &z, &opts.tp_flash);
+        assert_eq!(tp.is_ok(), pair_low == 300.0);
+        let err = solve_pr76_ph_flash(&model, 2e6, 0.0, &z, &opts).unwrap_err();
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("flash.pr76.ph_search_domain_empty")
+        );
+        for expected in [
+            "Cp [150, 600] K",
+            "requested [260, 360] K",
+            "EOS",
+            "comp-light",
+            "comp-heavy",
+        ] {
+            assert!(err.message().contains(expected), "{err}");
+        }
+    }
+}
+
+#[test]
+fn pure_ph_and_saturation_use_only_the_declared_search_interval() {
+    use rf_flash::pr76::{
+        solve_pr76_bubble_temperature, solve_pr76_dew_pressure, solve_pr76_dew_temperature,
+    };
+    let reference = pure_enthalpy_model(298.15);
+    let opts = Pr76SaturationOptions::default();
+    let z = [1.0];
+    let t = 320.0;
+    let baseline = solve_pr76_bubble_pressure(reference.eos(), t, &z, &opts).unwrap();
+    let p = baseline.pressure_pa;
+    // At the Wilson seed the nested Psat search needs a state outside the
+    // pressure interval, even though the requested P admits a valid solution.
+    let component = &reference.eos().parameters().components()[0];
+    let seed_k = component.critical_temperature_k
+        / (1.0
+            - (p / component.critical_pressure_pa).ln()
+                / (5.373 * (1.0 + component.acentric_factor)));
+    assert!((316.0..=325.0).contains(&seed_k));
+    let nested = solve_pr76_bubble_pressure(reference.eos(), seed_k, &z, &opts).unwrap();
+    assert!((nested.pressure_pa - p).abs() > 1.0);
+    let model = pure_with_domain(
+        298.15,
+        ValidityDomain::undeclared()
+            .with_temperature_range_k(316.0..=325.0)
+            .with_pressure_range_pa(p - 1.0..=p + 1.0),
+    );
+    let eos = model.eos();
+    let h = |pref| {
+        model
+            .evaluate_phase_enthalpy(t, p, &z, pref)
+            .unwrap()
+            .molar_enthalpy_j_per_mol
+    };
+    let target = 0.5 * (h(PrPhaseRootPreference::LiquidLike) + h(PrPhaseRootPreference::VaporLike));
+    let result =
+        solve_pr76_ph_flash(&model, p, target, &z, &Pr76PhFlashOptions::default()).unwrap();
+    assert_eq!(result.phase_region, FlashPhaseRegion::TwoPhase);
+    assert!((result.temperature_k - t).abs() < 1e-7);
+    assert!(result.enthalpy_residual_j_per_mol.abs() < 1e-7);
+    for solve in [solve_pr76_bubble_pressure, solve_pr76_dew_pressure] {
+        let found = solve(eos, t, &z, &opts).unwrap();
+        assert!((found.pressure_pa - p).abs() < 1e-3);
+        let err = solve(eos, 315.0, &z, &opts).unwrap_err();
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("thermo.pr76.invalid_state")
+        );
+    }
+    for solve in [solve_pr76_bubble_temperature, solve_pr76_dew_temperature] {
+        let found = solve(eos, p, &z, &opts).unwrap();
+        assert!((found.temperature_k - t).abs() < 1e-7);
+        assert!(found.max_fugacity_residual <= opts.equilibrium_tolerance);
+        let err = solve(eos, p + 2.0, &z, &opts).unwrap_err();
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("thermo.pr76.invalid_state")
+        );
+    }
 }

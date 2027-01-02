@@ -5,6 +5,7 @@
 //! tracking. It does not bundle unreviewed physical datasets or modify existing
 //! placeholder thermo providers.
 
+mod domain;
 mod enthalpy;
 mod eos;
 mod parameters;

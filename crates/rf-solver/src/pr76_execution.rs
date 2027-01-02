@@ -19,6 +19,53 @@ use crate::{
     ControlledSolveOutcome, SequentialModularSolver, SolveProgress, SolveSnapshot, SolverControl,
 };
 
+/// Some consumers only expose the diagnostic code and message. Keep both
+/// object identity there and the original structured targets for editors.
+pub(super) fn step_error(unit: &rf_model::UnitNode, error: RfError) -> RfError {
+    let error = error.with_related_unit_id(unit.id.clone());
+    if !matches!(
+        error.context().diagnostic_code(),
+        Some(
+            "thermo.pr76.invalid_state"
+                | "flash.pr76.ph_target_outside_domain"
+                | "flash.pr76.ph_search_domain_empty"
+        )
+    ) {
+        return error;
+    }
+    let streams = crate::format_stream_ids(error.context().related_stream_ids());
+    contextualize(
+        &error,
+        format!(
+            "PR76 {} unit `{}` [streams: {streams}]: {}",
+            unit.kind,
+            unit.id,
+            error.message()
+        ),
+    )
+}
+
+pub(super) fn contextualize(error: &RfError, message: String) -> RfError {
+    let context = error.context();
+    let mut result = RfError::new(error.code(), message)
+        .with_related_unit_ids(context.related_unit_ids().to_vec())
+        .with_related_stream_ids(context.related_stream_ids().to_vec())
+        .with_related_port_targets(context.related_port_targets().to_vec());
+    if let Some(code) = context.diagnostic_code() {
+        result = result.with_diagnostic_code(code);
+    }
+    for id in context.related_component_ids() {
+        result = result.with_related_component_id(id.clone());
+    }
+    for id in context.related_composition_stream_ids() {
+        result = result.with_related_composition_stream_id(id.clone());
+    }
+    if let Some(recovery) = context.file_recovery() {
+        result = result.with_file_recovery(recovery.clone());
+    }
+    result
+}
+
 /// Shell-agnostic steady-state execution plan for PR76 flowsheets.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pr76FlowPlan {

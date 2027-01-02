@@ -30,12 +30,15 @@ use crate::partitioned::{
     ABSOLUTE_FLOW_TOLERANCE, EvaluationPhase, MAX_ITERATION_EVALUATIONS, PartitionedProgress,
     PartitionedSolverControl, PartitionedStage, ResidualSample,
 };
+use crate::pr76_execution::contextualize;
 use crate::{
     SequentialProperties, UnitEnergyBalance, UnitSolveStep, evaluate_unit_step,
     validate_heat_duty_targets,
 };
 
 const DEFAULT_PRESSURE_RELATIVE_TOLERANCE: f64 = 1e-9;
+
+mod acceleration;
 
 /// Directed tear stream binding breaking a single material recycle cycle.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,6 +238,7 @@ impl Pr76RecycleSolver {
             trace: Vec::new(),
             last_evaluation: None,
             acceleration_steps_applied: 0,
+            fallbacks: acceleration::DomainFallbacks::default(),
         };
 
         match run.solve() {
@@ -250,7 +254,7 @@ impl Pr76RecycleSolver {
                 acceleration_steps_applied: run.acceleration_steps_applied,
             }),
             Err(error) => Err(Box::new(Pr76RecycleFailure {
-                error,
+                error: run.failure_diagnostic(error),
                 stage: run.stage,
                 trace: run.trace,
                 last_evaluation: run.last_evaluation,
@@ -291,9 +295,29 @@ struct Pr76RecycleRun<'a, 'c, C> {
     trace: Vec<Pr76RecycleResidual>,
     last_evaluation: Option<Pr76TearEvaluation>,
     acceleration_steps_applied: usize,
+    fallbacks: acceleration::DomainFallbacks,
 }
 
 impl<C: PartitionedSolverControl> Pr76RecycleRun<'_, '_, C> {
+    fn failure_diagnostic(&self, error: RfError) -> RfError {
+        let tear = &self.options.tear.stream_id;
+        let mut message = match (&self.stage.stage, self.stage.phase) {
+            (PartitionedStage::Initializing, _) => {
+                format!("PR76 initial tear `{tear}`: {}", error.message())
+            }
+            (_, Some(EvaluationPhase::Verification)) => {
+                format!("PR76 verification of tear `{tear}`: {}", error.message())
+            }
+            _ => error.message().to_owned(),
+        };
+        self.fallbacks.append_to(&mut message, tear);
+        if message == error.message() {
+            error
+        } else {
+            contextualize(&error, message)
+        }
+    }
+
     fn solve(&mut self) -> RfResult<(Vec<UnitSolveStep>, UnitEnergyBalance, RecycleScales)> {
         self.checkpoint(PartitionedStage::AssemblyStarted, None)?;
         let plan = assemble_plan(self.flowsheet, self.options)?;
@@ -379,7 +403,7 @@ impl<C: PartitionedSolverControl> Pr76RecycleRun<'_, '_, C> {
                 self.stage.residual = None;
                 self.checkpoint(PartitionedStage::VerificationStarted, None)?;
 
-                let cycle_steps = self.evaluate_cycle(&plan, &scales, verified_guess)?;
+                let mut cycle_steps = self.evaluate_cycle(&plan, &scales, verified_guess)?;
                 let verification_residual = &self
                     .last_evaluation
                     .as_ref()
@@ -395,6 +419,12 @@ impl<C: PartitionedSolverControl> Pr76RecycleRun<'_, '_, C> {
                     ));
                 }
 
+                let source = cycle_steps
+                    .iter_mut()
+                    .find(|step| step.unit_id == self.options.tear.source.unit_id)
+                    .expect("the validated tear source belongs to the cycle");
+                self.fallbacks
+                    .append_to(&mut source.summary, &self.options.tear.stream_id);
                 let mut final_units = upstream_steps;
                 final_units.extend(cycle_steps);
                 for id in &plan.downstream {
@@ -422,7 +452,7 @@ impl<C: PartitionedSolverControl> Pr76RecycleRun<'_, '_, C> {
                     &returned_vec,
                     &returned_stream,
                     prev_pair.as_ref(),
-                );
+                )?;
                 prev_pair = Some((assumed_vec, returned_vec));
                 next_stream
             };
@@ -432,78 +462,6 @@ impl<C: PartitionedSolverControl> Pr76RecycleRun<'_, '_, C> {
             "iteration_limit",
             "PR76 single-tear recycle exhausted its evaluation budget",
         ))
-    }
-
-    fn propose_next_tear(
-        &mut self,
-        plan: &Plan,
-        fallback_ref: &MaterialStreamState,
-        u_cur: &TearVector,
-        g_cur: &TearVector,
-        returned_stream: &MaterialStreamState,
-        prev_pair: Option<&(TearVector, TearVector)>,
-    ) -> MaterialStreamState {
-        let Pr76RecycleAcceleration::BoundedWegstein { q_min, q_max } = self.options.acceleration
-        else {
-            return returned_stream.clone();
-        };
-        let Some((u_prev, g_prev)) = prev_pair else {
-            return returned_stream.clone();
-        };
-
-        let mut next_flows = BTreeMap::new();
-        let mut total_flow = 0.0;
-        let mut any_accelerated = false;
-
-        for (idx, comp_id) in plan.components.iter().enumerate() {
-            let (val, accelerated) = wegstein_scalar(
-                u_prev.component_flows_mol_s[idx],
-                g_prev.component_flows_mol_s[idx],
-                u_cur.component_flows_mol_s[idx],
-                g_cur.component_flows_mol_s[idx],
-                q_min,
-                q_max,
-            );
-            if !val.is_finite() || val < 0.0 {
-                return returned_stream.clone();
-            }
-            any_accelerated |= accelerated;
-            total_flow += val;
-            next_flows.insert(comp_id.clone(), val);
-        }
-
-        if !total_flow.is_finite() || total_flow <= 0.0 {
-            return returned_stream.clone();
-        }
-
-        let (next_h_w, h_accelerated) = wegstein_scalar(
-            u_prev.enthalpy_flow_w,
-            g_prev.enthalpy_flow_w,
-            u_cur.enthalpy_flow_w,
-            g_cur.enthalpy_flow_w,
-            q_min,
-            q_max,
-        );
-        if !next_h_w.is_finite() {
-            return returned_stream.clone();
-        }
-        any_accelerated |= h_accelerated;
-        if !any_accelerated {
-            return returned_stream.clone();
-        }
-
-        let candidate = Pr76TearState {
-            component_flows_mol_s: next_flows,
-            enthalpy_flow_w: next_h_w,
-            pressure_pa: returned_stream.pressure_pa,
-        };
-        match self.materialize_tear(fallback_ref, &candidate) {
-            Ok(materialized) => {
-                self.acceleration_steps_applied += 1;
-                materialized
-            }
-            Err(_) => returned_stream.clone(),
-        }
     }
 
     fn determine_fresh_scales(
@@ -974,28 +932,6 @@ fn bfs_reachable(
         }
     }
     visited
-}
-
-fn wegstein_scalar(
-    u_prev: f64,
-    g_prev: f64,
-    u_cur: f64,
-    g_cur: f64,
-    q_min: f64,
-    q_max: f64,
-) -> (f64, bool) {
-    let dx = u_cur - u_prev;
-    if dx.abs() <= 1e-14 {
-        return (g_cur, false);
-    }
-    let dg = g_cur - g_prev;
-    let slope = dg / dx;
-    if !slope.is_finite() || (slope - 1.0).abs() <= 1e-12 {
-        return (g_cur, false);
-    }
-    let q = (slope / (slope - 1.0)).clamp(q_min, q_max);
-    let next = q * u_cur + (1.0 - q) * g_cur;
-    (next, q != 0.0)
 }
 
 fn stream_to_tear_vector(
