@@ -2,6 +2,33 @@ use super::*;
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
+#[cfg(not(unix))]
+mod portable;
+#[cfg(unix)]
+use super::{
+    encode as fixture_encode, import_record as fixture_import, inspect as fixture_inspect,
+};
+#[cfg(not(unix))]
+use portable::{fixture_encode, fixture_history, fixture_import, fixture_inspect};
+
+#[cfg(unix)]
+fn fixture_history(
+    record: &Record,
+    initial: &[u8],
+    head: &[u8],
+) -> Result<HistoryView, Diagnostic> {
+    let lease = PropertyPackageCacheRoot::temporary("pr76-history").unwrap();
+    let dir = lease.path();
+    write_new(&dir.join(V0), initial).unwrap();
+    if record.target(dir) == dir.join(V0) {
+        assert_eq!(head, initial);
+    } else {
+        write_new(&record.target(dir), head).unwrap();
+    }
+    let initial = record.initial(dir).unwrap();
+    record.history(dir, head, &initial, RECEIVER)
+}
+
 const EXPORT: &str = "26.12.4";
 const INITIAL: &str = "26.12.2";
 
@@ -25,7 +52,7 @@ fn sample() -> (CaseEntry, CaseVersion) {
 }
 
 fn export(entry: &CaseEntry, version: &CaseVersion, disclose: bool) -> Vec<u8> {
-    let (raw, report) = encode(
+    let (raw, report) = fixture_encode(
         entry,
         version,
         &compatibility::requirements(),
@@ -34,7 +61,7 @@ fn export(entry: &CaseEntry, version: &CaseVersion, disclose: bool) -> Vec<u8> {
         disclose,
     )
     .unwrap();
-    assert_eq!(report, inspect(&raw, EXPORT).unwrap());
+    assert_eq!(report, fixture_inspect(&raw, EXPORT).unwrap());
     raw
 }
 
@@ -80,7 +107,7 @@ fn project(edit: impl FnOnce(&mut Value)) -> Vec<u8> {
 }
 
 fn reject(bytes: &[u8], suffix: &str) {
-    let err = inspect(bytes, EXPORT).unwrap_err();
+    let err = fixture_inspect(bytes, EXPORT).unwrap_err();
     assert_eq!(err.code, format!("studio.delivery.{suffix}"));
     assert!(!err.message.contains("sensitive"));
 }
@@ -88,7 +115,7 @@ fn reject(bytes: &[u8], suffix: &str) {
 #[test]
 fn interoperability_vector_preserves_original_text_and_hashes_at_every_layer() {
     let file: Envelope = serde_json::from_slice(vector()).unwrap();
-    let report = inspect(vector(), EXPORT).unwrap();
+    let report = fixture_inspect(vector(), EXPORT).unwrap();
     assert_eq!(file.project_utf8.as_bytes(), saved::INITIAL);
     assert_eq!(file.project_utf8.len(), 6234);
     assert_eq!(
@@ -164,7 +191,7 @@ fn direct_disclosure_is_scoped_and_history_versions_are_independent() {
             assert!(!text.contains(private));
         }
         for receiver in ["26.11.1", "26.12.6-dev"] {
-            let report = inspect(&raw, receiver).unwrap();
+            let report = fixture_inspect(&raw, receiver).unwrap();
             assert!(report.compatible);
             assert_eq!(json!(report.source), source);
             assert_eq!(report.case_software_version.as_deref(), Some(INITIAL));
@@ -178,7 +205,7 @@ fn direct_disclosure_is_scoped_and_history_versions_are_independent() {
             );
         }
     }
-    let unknown = inspect(
+    let unknown = fixture_inspect(
         &manifest(|m| {
             m["caseSoftwareVersion"] = Value::Null;
             m["snapshotSoftwareVersion"] = Value::Null;
@@ -334,7 +361,7 @@ fn missing_nullable_keys_and_extra_or_invalid_records_never_default() {
         m["source"]["caseName"] = json!("案".repeat(60));
         m["writtenWithVersion"] = json!("a".repeat(80));
     });
-    assert!(inspect(&at_limits, EXPORT).unwrap().compatible);
+    assert!(fixture_inspect(&at_limits, EXPORT).unwrap().compatible);
 }
 
 #[test]
@@ -354,7 +381,7 @@ fn decoded_and_raw_byte_limits_are_inclusive_and_bound_to_original_bytes() {
     let mut raw = padded(0, 0);
     let digest = sha256_hex(&raw);
     raw.resize(MAX_FILE_BYTES, b' ');
-    let report = inspect(&raw, EXPORT).unwrap();
+    let report = fixture_inspect(&raw, EXPORT).unwrap();
     assert!(report.compatible, "{:?}", report.checks);
     assert_ne!(report.file_sha256, digest);
     assert_eq!(report.file_sha256, sha256_hex(&raw));
@@ -459,7 +486,7 @@ fn sender_refuses_snapshot_or_requirement_drift() {
     let (entry, mut version) = sample();
     let mut requirements = compatibility::requirements();
     let send = |v: &CaseVersion, r: &compatibility::Requirements| {
-        encode(&entry, v, r, saved::INITIAL, EXPORT, false)
+        fixture_encode(&entry, v, r, saved::INITIAL, EXPORT, false)
     };
     let mut other = version.clone();
     other.sha256 = "0".repeat(64);
@@ -486,7 +513,7 @@ fn managed_feed_cannot_be_disguised_as_a_v1_snapshot_with_fresh_digests() {
     // A stale preview must not override actual inspection of the body.
     assert!(version.can_export_v1);
     assert_eq!(
-        encode(&entry, &version, &requirements, &bytes, EXPORT, false)
+        fixture_encode(&entry, &version, &requirements, &bytes, EXPORT, false)
             .unwrap_err()
             .code,
         "studio.delivery.incompatible"
@@ -495,7 +522,7 @@ fn managed_feed_cannot_be_disguised_as_a_v1_snapshot_with_fresh_digests() {
         .unwrap()
         .report;
     assert!(!report.compatible && report.inputs.is_none());
-    let Err(error) = import_record(&raw, RECEIVER, "不兼容") else {
+    let Err(error) = fixture_import(&raw, RECEIVER, "不兼容") else {
         panic!("extended feed was imported as v1");
     };
     assert_eq!(error.code, "studio.delivery.incompatible");
@@ -504,7 +531,7 @@ fn managed_feed_cannot_be_disguised_as_a_v1_snapshot_with_fresh_digests() {
 const RECEIVER: &str = "26.11.1";
 
 fn imported(raw: &[u8]) -> (Record, Value) {
-    let (record, body) = import_record(raw, RECEIVER, "本机副本").unwrap();
+    let (record, body) = fixture_import(raw, RECEIVER, "本机副本").unwrap();
     let envelope: Envelope = serde_json::from_slice(raw).unwrap();
     assert_eq!(body, envelope.project_utf8.as_bytes());
     let encoded = record.encode().unwrap();
@@ -516,22 +543,17 @@ fn imported(raw: &[u8]) -> (Record, Value) {
 #[test]
 fn imported_initial_body_stays_strict_while_its_local_descendants_can_edit_the_feed() {
     let (mut record, mut initial) = imported(vector());
-    let root = PropertyPackageCacheRoot::temporary("pr76-import-feed").unwrap();
-    let dir = root.path();
     let mut edited: Value = serde_json::from_slice(saved::INITIAL).unwrap();
     edited["document"]["flowsheet"]["streams"]["s-feed"]["total_molar_flow_mol_s"] = json!(9.0);
     let bytes = serde_json::to_vec(&edited).unwrap();
     let digest = sha256_hex(&bytes);
     record.check_inputs(&bytes, RECEIVER).unwrap();
-    write_new(&record.body_path(dir, &digest), &bytes).unwrap();
     let writer = Some(RECEIVER.to_owned());
     record
         .freeze(digest.clone(), writer.clone(), RECEIVER, "", "")
         .unwrap();
     record.advance(digest.clone(), writer).unwrap();
-    let history = record
-        .history(dir, &bytes, saved::INITIAL, RECEIVER)
-        .unwrap();
+    let history = fixture_history(&record, saved::INITIAL, &bytes).unwrap();
     assert!(history.versions[0].can_export_v1);
     assert!(!history.versions[1].can_export_v1);
     assert_eq!(history.saved.total_molar_flow_mol_s, 9.0);
@@ -546,7 +568,7 @@ fn imported_initial_body_stays_strict_while_its_local_descendants_can_edit_the_f
         *initial.pointer_mut(path).unwrap() = json!(digest);
     }
     let replaced = Record::decode(&serde_json::to_vec(&initial).unwrap(), &record.case_id).unwrap();
-    assert!(replaced.history(dir, &bytes, &bytes, RECEIVER).is_err());
+    assert!(fixture_history(&replaced, &bytes, &bytes).is_err());
 }
 
 fn reject_record(value: &Value) {
@@ -569,13 +591,8 @@ fn freeze_edited_body(record: &mut Record, v0: &[u8]) -> Value {
         .unwrap();
     record.advance(digest, writer).unwrap();
     let saved = record.encode().unwrap();
-    let lease = PropertyPackageCacheRoot::temporary("pr76-history").unwrap();
-    let dir = lease.path();
-    write_new(&dir.join(V0), v0).unwrap();
-    write_new(&record.target(dir), &bytes).unwrap();
     let reopened = Record::decode(&saved, &record.case_id).unwrap();
-    let initial = reopened.initial(dir).unwrap();
-    let history = reopened.history(dir, &bytes, &initial, RECEIVER).unwrap();
+    let history = fixture_history(&reopened, v0, &bytes).unwrap();
     assert_eq!(history.versions.len(), 2);
     assert_eq!(history.versions[0].inputs.heater_duty_w, 35000.0);
     assert_eq!(history.versions[1].inputs.heater_duty_w, 40000.0);
@@ -656,7 +673,7 @@ fn import_rechecks_manifest_requirements_and_project_before_issuing_a_record() {
         ),
         (project(|p| p["schemaVersion"] = json!(3)), "incompatible"),
     ] {
-        let Err(error) = import_record(&raw, RECEIVER, "本机副本") else {
+        let Err(error) = fixture_import(&raw, RECEIVER, "本机副本") else {
             panic!("unexpected import for {code}");
         };
         assert_eq!(error.code, format!("studio.delivery.{code}"));

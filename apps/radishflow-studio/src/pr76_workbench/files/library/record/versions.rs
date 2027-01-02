@@ -146,6 +146,18 @@ impl Record {
         initial: &[u8],
         software: &str,
     ) -> Result<HistoryView, Diagnostic> {
+        self.history_with(head, initial, software, |digest| {
+            checked_read(&self.body_path(dir, digest))
+        })
+    }
+
+    pub(in super::super) fn history_with(
+        &self,
+        head: &[u8],
+        initial: &[u8],
+        software: &str,
+        read_body: impl Fn(&str) -> Result<Vec<u8>, Diagnostic>,
+    ) -> Result<HistoryView, Diagnostic> {
         let req = self.template_requirements()?;
         let initial_v1 = saved::check_project(initial).is_ok();
         // Imported V0 is the exact delivery, even after local edits. A local
@@ -170,7 +182,7 @@ impl Record {
             can_export_v1: initial_v1,
         }];
         for v in &self.versions {
-            let bytes = checked_read(&self.body_path(dir, &v.sha256))?;
+            let bytes = read_body(&v.sha256)?;
             if sha256_hex(&bytes) != v.sha256 {
                 return Err(invalid());
             }

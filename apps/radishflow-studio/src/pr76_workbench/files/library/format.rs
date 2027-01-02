@@ -234,6 +234,26 @@ pub(super) fn encode(
     software: &str,
     disclose: bool,
 ) -> Result<(Vec<u8>, DeliveryReport), Diagnostic> {
+    encode_with(
+        entry,
+        version,
+        requirements,
+        body,
+        software,
+        disclose,
+        |body| stage(body).map(drop),
+    )
+}
+
+fn encode_with(
+    entry: &CaseEntry,
+    version: &CaseVersion,
+    requirements: &compatibility::Requirements,
+    body: &[u8],
+    software: &str,
+    disclose: bool,
+    load: impl FnOnce(&[u8]) -> Result<(), Diagnostic>,
+) -> Result<(Vec<u8>, DeliveryReport), Diagnostic> {
     if body.len() as u64 > saved::MAX_BYTES || sha256_hex(body) != version.sha256 {
         return Err(mismatch());
     }
@@ -272,7 +292,7 @@ pub(super) fn encode(
             .into(),
     };
     let bytes = serde_json::to_vec(&envelope).map_err(|_| invalid_envelope())?;
-    let report = inspect(&bytes, software)?;
+    let report = inspect_with(&bytes, software, load)?.report;
     if !report.compatible || report.inputs.as_ref() != Some(&version.inputs) {
         return Err(Diagnostic::new(
             "studio.delivery.incompatible",
@@ -421,13 +441,22 @@ pub(super) fn import_record(
     software: &str,
     name: &str,
 ) -> Result<(Record, Vec<u8>), Diagnostic> {
+    import_record_with(raw, software, name, |body| stage(body).map(drop))
+}
+
+fn import_record_with(
+    raw: &[u8],
+    software: &str,
+    name: &str,
+    load: impl FnOnce(&[u8]) -> Result<(), Diagnostic>,
+) -> Result<(Record, Vec<u8>), Diagnostic> {
     // Never trust the preview as proof of the current bytes or capabilities.
     let Inspection {
         report,
         manifest_sha256,
         requirements,
         project,
-    } = inspect_with(raw, software, |body| stage(body).map(drop))?;
+    } = inspect_with(raw, software, load)?;
     if !report.compatible {
         return Err(Diagnostic::new(
             "studio.delivery.incompatible",

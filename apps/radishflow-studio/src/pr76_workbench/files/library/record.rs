@@ -328,7 +328,10 @@ impl Record {
     }
 
     pub(super) fn initial(&self, dir: &Path) -> Result<Vec<u8>, Diagnostic> {
-        let bytes = checked_read(&dir.join(V0))?;
+        self.verify_initial(checked_read(&dir.join(V0))?)
+    }
+
+    pub(super) fn verify_initial(&self, bytes: Vec<u8>) -> Result<Vec<u8>, Diagnostic> {
         if sha256_hex(&bytes) != self.v0.sha256 {
             return Err(invalid());
         }

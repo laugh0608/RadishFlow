@@ -153,7 +153,10 @@ mod tests {
 
     #[test]
     fn method_capability_and_component_data_are_not_interchangeable() {
+        #[cfg(unix)]
         let (_lease, package) = files::Bundle::load(None).unwrap();
+        #[cfg(not(unix))]
+        let package = files::fixture_package().unwrap();
         let mut descriptor = package.descriptor().clone();
         descriptor.components.reverse();
         assert!(supports_method(&descriptor) && covers_parameters(&descriptor));

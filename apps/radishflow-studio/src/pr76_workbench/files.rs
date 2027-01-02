@@ -282,6 +282,24 @@ impl SampleCopy {
 #[cfg(all(test, unix))]
 mod tests;
 
+// A read-only fixture for descriptor and delivery tests. This never creates
+// a Bundle, a SampleCopy or any other grant to the prototype's file store.
+#[cfg(all(test, not(unix)))]
+pub(super) fn fixture_package() -> Result<Package, Diagnostic> {
+    let dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/automation/pr76-v17-synthetic");
+    let files = Files {
+        manifest: dir.join(MANIFEST),
+        payload: dir.join(PAYLOAD),
+    };
+    assert_eq!(
+        fs::read(&files.manifest).unwrap(),
+        library::PACKAGE_MANIFEST
+    );
+    assert_eq!(fs::read(&files.payload).unwrap(), library::PACKAGE_PAYLOAD);
+    SampleCopy::checked_package(files)
+}
+
 pub(super) fn load_error(failure: LoadFailure) -> Diagnostic {
     let code = match failure {
         LoadFailure::Package(error) => error.kind.diagnostic_code(),
