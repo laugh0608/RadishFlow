@@ -940,10 +940,15 @@ fn complete_with_publication(
 fn executed_package_evidence(
     package: &ExecutedPackage,
 ) -> rf_ui::result_query::ExecutedPropertyPackage {
+    package_evidence(&package.descriptor, &package.provenance)
+}
+
+pub(crate) fn package_evidence(
+    descriptor: &PropertyPackageDescriptor,
+    source: &PackageProvenance,
+) -> rf_ui::result_query::ExecutedPropertyPackage {
     use rf_property_package::PackageDataOrigin;
     use rf_ui::result_query::{ExecutedPropertyPackage, ResultDataOrigin};
-    let descriptor = &package.descriptor;
-    let source = &package.provenance;
     ExecutedPropertyPackage {
         package_id: descriptor.manifest.package_id.clone(),
         version: descriptor.manifest.version.clone(),

@@ -1,22 +1,20 @@
 ---
 maintenance: living
 status: partial
-statusNote: 优先贯通桌面操作，通用反算作为独立计算任务进入横向建设。D3 并行准备公开基础真实物性库，尚未交付。
+statusNote: 后续桌面优先考虑 Tauri 2，保留 egui。主线补齐工程操作，通用反算独立推进，D3 并行准备公开基础库。
 ---
 
 # RadishFlow 开发路线图
 
-更新时间：2026-12-25
+更新时间：2027-01-02
 
 ## 用途
 
-用途：记录第一阶段成果、基础功能优先的近期顺序与长期模拟平台的阶段退出标准。
-读者：需要理解现有成果、历史目标和可能的投资顺序的项目所有者与维护者。
-不包含：当前任务清单、逐日验证流水、完整 UI 设计和新的产品交付承诺。
+供项目所有者和维护者查阅阶段成果、历史目标、投入顺序与退出标准。具体任务、验证流水和 UI 设计另见专题。规划不承诺交付。
 
 ## 维护状态
 
-[当前状态](status/current.md)决定今天的优先级与暂缓项。[模拟平台](architecture/simulation-platform.md)定义长期目标。2026-09-13 确认的基础使用闭环、正确性和可靠性要求贯穿各阶段。
+[当前状态](status/current.md)决定优先级与暂缓项。[平台总纲](architecture/simulation-platform.md#平台总体架构)统筹离线计算、工程资产与 Agent-Native。基础工作流、正确性和可靠性贯穿各阶段。
 
 ### 宽底座实施顺序
 
@@ -30,30 +28,30 @@ statusNote: 优先贯通桌面操作，通用反算作为独立计算任务进�
 | --- | --- | --- |
 | 0 | [研究资料治理](development/private-research-resources.md) | 固定逐件来源、原始字节与校验值，隔离未取得和受限项。使用前按字段、版本与用途审阅许可，缺口只阻止受影响的数据进入产品 |
 | 1 · 已有基础 | [无界面应用层](architecture/app-session-ownership.md#接下来的事项) | 纯 CLI 可独立构建，文档事务、输入、运行接收、结果资格与查询已阶段性收口。完整会话与调度仍有宿主职责，随下列用户路径继续归并 |
-| 3 · 软件主线 | [本地流程与桌面体验](topics/studio-main-workflow.md#同一工程的桌面验收) | 用合成工程核对 CLI 与 egui，再以同一工程评估 Tauri 2。补齐交互、功能与扩展验证，保留现行入口 |
+| 3 · 软件主线 | [本地流程与桌面体验](topics/studio-main-workflow.md#同一工程的桌面验收) | 以 CLI 与 egui 为基线，优先在 Tauri 2 验证后续桌面工作流，补齐功能与扩展验证 |
 | 2 · 并行交付目标 | [D3 公开基础真实物性库](thermo/pr76-evidence.md#d3-公开轻烃包准备) | 甲烷、乙烷、丙烷、正丁烷与 PR76。按[首包证据要求](thermo/mvp-model.md#首个真实物性包的证据要求)核准用途、参数和适用域。先跑通 Feed → 定温定压 Flash Drum，验证焓和 PH 后再加热、节流、绝热闪蒸。公开包、工程、请求、使用条款与误差说明能支持[无账号离线复算](thermo/pr76-evidence.md#首版交付物与离线复算) |
-| 4 · 后置 | [私有 Go 控制面](topics/platform/control-plane-service.md#分阶段切片) | 公开本地流程离线跑通、原型评估完成后，才在 `RadishFlowCommercial/` 开始 M1。合成原型演示不能单独放行。四个接口与 Rust 客户端通过契约对照，授权、下载、离线、过期拒绝和公共路径互不干扰 |
+| 4 · 后置 | [私有 Go 控制面](topics/platform/control-plane-service.md#分阶段切片) | 公开流程离线跑通并完成原型评估后，再在 `../Private/RadishFlowCommercial/` 启动 M1。合成演示不单独放行。四接口与 Rust 客户端完成契约对照，授权、下载、离线、过期拒绝与公共路径互不干扰 |
 | 5 | 扩展模型与独立验收 | 公共底座完善通用接口、回流与设备等功能。按场景评估 SRK、PVF、水蒸气等扩展。后续高级物性方法、大规模组分库、商业参数及专有算法统一归[私有商业仓与后端加密库](architecture/commercial-boundary.md#基础真实物性库与私有扩展)。分开记录合成演示、公开基准与商业留出验证 |
 
 #### 软件主线的开发顺序
 
-近期投入可按架构约 30%、UI 约 30%、功能完整性约 25%、物性与必要数值验证约 15% 做迭代估算。按阻塞和缺陷调整，比例不作为工时配额、完成率或验收条件。
+迭代估算为架构 30%、UI 30%、功能 25%、物性与数值验证 15%。按阻塞和缺陷调整，不作配额或验收条件。
 
-先用[四组分合成包和两份工程](reference/headless-cli-v17.md#复跑四组分合成样例)验证软件行为。第一步同时开展架构和交互设计。每步都交付可复查的用户任务或设计依据，下一步沿用上一步的工程、失败样例和操作记录。
+先用[四组分合成包和两份工程](reference/headless-cli-v17.md#复跑四组分合成样例)验证软件。首步并行设计架构与交互。各步交付可复查的任务或设计，沿用工程、失败样例与记录。
 
 | 步骤 | 要完成的工作 | 进入下一步的依据 |
 | --- | --- | --- |
 | 1　共享运行与 UI 设计 | 从无回路工程开始，核对[选包、计划、运行与结果归属](architecture/app-session-ownership.md#同一工程的运行职责)。同步细化[单屏工作台](architecture/studio-ui-topic-plan.md#接下来的事项) | CLI v17 行为不变。无界面路径可对照成功与缺参回执，明确桌面复用入口、错误定位和待定交互 |
 | 2　贯通现有桌面 | egui 先打开样例选包运行，再从空白工程搭建同一流程。改参、纠错、撤销、保存重开后复算。用回流工程补验 Mixer、冷却、分流及失败恢复 | 按[桌面对照表](topics/studio-main-workflow.md#同一工程的桌面验收)核对 CLI 与桌面的输入、包、计划、流股和收支。无回路路径可重放后即可开始原型对照，回流缺口独立跟踪 |
-| 3　评估 Tauri 2 | 用同一工程比较单屏 PFD、表格、键盘、诊断和恢复 | 按[新旧客户端对照](architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)记录操作差异、IPC、响应性与内存。保留 egui，根据证据决定迁移范围 |
-| 4　补齐功能与验证扩展成本 | 按实际缺口完善对象和变量操作、设备配置、结果表与导出。用二元与四组分包及各自配套工程检查换包、缺能力和兼容性 | 同类组分扩展主要改数据与验证。增加方法时列明哪些模型、规格、接口和消费者必须改动，验证旧工程和旧协议仍可用。按[模型装配](topics/modeling/model-catalog-and-runtime.md#分阶段切片)逐项收敛 |
+| 3　评估桌面候选 | 同工程核对 PFD、表格、键盘、诊断与恢复 | [Tauri 2 为优先候选](architecture/studio-ui-topic-plan.md#桌面设计与原型顺序)。保留 egui 和采样工具，详细性能对比暂停，迁移另审 |
+| 4　补齐功能与验证扩展成本 | [工作台](architecture/studio-workbench-03-modeling.md#接下来的事项)已验变量浏览和同次双股对照。续做边界物料衡算，设备与结果导出另验 | [换包](topics/modeling/model-catalog-and-runtime.md#二元与四组分换包方案)先验独立二元与四组分包，再验无损迁移、缺项和旧工程兼容。新方法另审接口与消费者 |
 
 #### 通用反算的横向建设
 
 2026-12-23 将[通用反算](topics/modeling/design-specifications.md)单列为软件功能模块。用户先选正向模拟或目标反算，再按能力选[求解策略](topics/modeling/solver-strategies-and-assembly.md#工程任务与问题装配)。序贯模块、联立模块、联立方程和混合分区分别演进。参数扫描、灵敏度与优化仍按 [P7 工况研究](#流程工况研究与优化)安排。
 
-- **随步骤 2 做 DS0。** 用 [QS3 评审稿](architecture/designs/reviews/2026-12-24-ds0/README.md)核对任务配置、策略、失败定位、候选采纳和正向复算。PR76 反算另审。
-- **随步骤 3、4 核对入口并完善 DS1。** 以同一任务比较客户端操作，先复用已有能力，再按模型和独立基准补足有界单目标求解。该设计可独立推进，不给桌面原型或 D3 新增前提。
+- **随步骤 2 做 DS0。** 用 [QS3 评审稿](architecture/designs/reviews/2026-12-24-ds0/README.md)核对任务配置、策略、失败定位、候选采纳和正向复算。
+- **步骤 3、4 的 [DS1](topics/modeling/design-specifications.md#ds1-q-补充验收与收口审查) 已收口。** 限组成、温度、气量三个合成场景。
 - **按需求深化算法。** DS2 的多变量与约束、复杂耦合及数值后端各自验收。通用反算无需等完整 EO、多变量优化或新增物性方法。
 
 每轮先检查用户还在哪一步受阻。已有模型能覆盖这一步时，优先补软件功能。影响计算正确性、数据完整性或结果归属的问题及时处理。新增物系、求解策略与大规模精度研究需有独立使用场景和验收依据，不扩大为所有界面的前置条件。资料审阅与跨语言契约设计可以并行。`.NET 10` 专职 CAPE-OPEN / COM 适配。
@@ -98,7 +96,7 @@ P5 可独立核对周期平均、库存与占用。动态验证仍需相应物�
 
 递归分块与文献中的 Simultaneous Modular 分别处理：前者在 P3 演进执行计划，后者在 P4 按需要联立模块间耦合变量。模型树、变量浏览树与求解树不要求同构；不能把画布分组或重复运行循环块当作已经实现收敛算法。
 
-P2 从只读发现到统一写入、创建、连接、运行与取消，再到参数化录制回放。Windows COM 仍是适配目标。[命令行、可编程自动化与 AI Agent 集成](topics/command-line-and-automation.md#分期与验收)按旧接口对照、独立 rf-cli、脚本试算、MCP 工具与 ACP 会话分期，未排期。
+P2 从只读发现到统一写入、创建、连接、运行与取消，再到参数化录制回放。保留 Windows COM 目标。[自动化分期](topics/command-line-and-automation.md#分期与验收)涵盖[CLI 版本治理](topics/automation/rf-cli.md#cli-版本治理)、独立 rf-cli、脚本试算、MCP 与 ACP，未排期。
 
 ### 基础架构优先的实施切片
 
@@ -138,9 +136,7 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 ### 单位、辅助、设备与 UI 的实施顺序
 
-以下表格保留当时的依赖与验收出口。跨专题顺序见[宽底座实施顺序](#宽底座实施顺序)，已完成的 U2 / U3 等首批能力无需再次排期。
-
-下表细化 P1—P3 的近期与工程切片，不另建替代总路线。U / A / E / S / H 编号的完整验收由各专题拥有；R 编号由 UI 专题拥有。
+下表保留 P1—P3 原有依赖与验收出口。跨专题见[实施顺序](#宽底座实施顺序)，U2 / U3 等已完成项不重排。U / A / E / S / H 由各专题验收，R 归 UI。
 
 | 顺序 | 能力切片 | 依赖与退出标准 |
 | --- | --- | --- |
@@ -153,9 +149,9 @@ AF4b [正式动作契约](topics/variable-and-object-browser.md#af4b-正式动�
 
 2026 年 10 月已完成 [A1 / A2 首批](topics/modeling-assistance-and-specifications.md#a2-i2--i3-实现与验收状态2026-10-11)、[G0 与首个设备任务](topics/equipment-design-and-rating.md#首批方案审定入口2026-10-11)、[计算表导出](topics/equipment/separator-sizing-and-rating.md#当前计算表导出契约2026-10-20)、[S2 / G2](topics/equipment/separator-sizing-and-rating.md#s2--g2-实施方案2026-10-20已确认)和 C1 的限定范围。N1 仅涵盖相关子集，I5 仍待补验；C2-A 独立跟踪，C2-B / C3 另审。
 
-[R0—R2 UI 重设计](architecture/studio-ui-topic-plan.md) 与上述顺序衔接：先整理任务与信息架构，优先评审单位输入 / 显示、规格检查、设备任务三类代表路径，再按 [当前设计工具安排](architecture/studio-ui-topic-plan.md#设计工具与文档规则)更新对应画板。影响用户入口、布局或字段交互的切片需先评审其相关设计；B3-5 和纯单位转换逻辑不等待整套 UI 完成。旧 `.pen` 的既有定稿仅保留历史范围，新功能分区尚未定稿，不据此直接进行全界面代码重写。
+[R0—R2 UI 重设计](architecture/studio-ui-topic-plan.md)先整理任务与信息架构，优先评审单位输入与显示、规格检查和设备任务，再按[设计工具安排](architecture/studio-ui-topic-plan.md#设计工具与文档规则)更新画板。入口、布局或字段交互先评审再实现。B3-5 和纯单位转换不等待整套 UI。旧 `.pen` 仅保留历史范围，新分区未定，不据此重写全界面。[多专业工作区](architecture/studio-workspace.md)沿用 03 布局，未排期。
 
-设备能力是独立稳态工程主线，不排在 P5 / P6 之后；数值依赖按所用方法补齐。单位定义、规格规则与工程结果由领域拥有，UI、脚本和未来 Agent 均作消费者。当前不接入大模型，不为未来预建空模块、聊天占位页或通用框架。
+设备工程独立于 P5 / P6，按方法补齐数值依赖。领域拥有单位、规格和结果。UI、脚本和未来 Agent 共用命令。当前不接入大模型，不预建框架、空模块或聊天页。
 
 单位细化按 [需求追踪](topics/units/requirements-traceability.md) 与 [U2 事件表](topics/units/input-drafts-and-interactions.md#u2-事件表) 推进；U1、U2-I1—I4 与 U3 首批范围已接通。2026-09-23 草稿路由与存储兼容方向已接受，[局部画板](architecture/designs/studio-client-main-brief.md#本轮画板与静态复核) 已获认可；[U2 内部切片与接口提案](topics/units-and-quantity-system.md#u2-实施切片与状态) 按切片审定；I1 / I2 项目层、I3 会话及 I4 首批数值控件已接通，视图覆盖 / 历史也已接通，2026-10-02 统一离开确认和设置 / 保存 V0 已接通，2026-10-07 确认 I5 有限延期并完成 U3 首批，macOS 代表路径已通过，未验项按 [确认节点](topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 补验；其他 V0 消费者按所属阶段推进。
 
@@ -207,68 +203,72 @@ V0 已接通首批数值字段。Studio 已接入 V1 和 V2 的摩尔流量、�
 
 ### 工程工作流的配套切片
 
-2026-09-16 项目所有者进一步确认七项工程建议。它们补充既有 P1—P7；B3-5→单位→规格 / 推荐→首个可信设备任务的顺序保持。优先做 G0 设计基础、工况矩阵和数据来源的概念 / UI 设计，随后按依赖交付，避免一次增加整套工程平台。
+以下七项补充 P1—P7。保持 B3-5 → 单位 → 规格 / 推荐 → 首个可信设备任务的顺序。G0 先设计共同条件、工况矩阵、来源与界面。
 
 | 主题 | 真相源与切片 | 进入时机与退出依据 |
 | --- | --- | --- |
 | 工程设计基础与来源 | [G0—G1](topics/engineering-basis-and-cases.md) | 随单位 / 规格设计细化；公共条件引用、局部覆盖与来源可追溯，旧工程兼容 |
 | 多工况矩阵 | [G2](topics/engineering-basis-and-cases.md) / 设备 E2—E3 | 随可信稳态与设备任务；同几何逐工况校核，各约束控制工况及失败行完整；不阻塞首个单工况模型 |
-| 通用反算 | [DS0—DS2](topics/modeling/design-specifications.md#开发顺序与验收) | 先复用 QS3 设计独立任务和采纳流程。P3 按模型扩展有界单目标，优化另验 |
+| 通用反算 | [DS0—DS2](topics/modeling/design-specifications.md#开发顺序与验收) | DS1 已验组成、温度和气量。多变量、约束与优化另验 |
 | 分层工程检查 | [Q1](topics/results-review-diagnostics.md#分层检查面板) / 辅助 A | 先呈现已有检查和未支持范围；守恒、物性适用域及设备约束随模型建立，不用总绿灯代替 |
 | 压力、公用工程与候选权衡 | [设备 E3](topics/equipment-design-and-rating.md) / S / H | 按压降、能量、供给及设备模型依赖推进；候选同条件可比、边界清楚，无数据不造成本或供需结论 |
-| 工程交付与复现 | [Q2 首表](topics/results-review-diagnostics.md#单次显热回流工程表) / [Q3](topics/results-review-diagnostics.md#工程差异摘要规划) / G3 | 已能导出单次显热回流工程表。完整报告、资产保存与历史比较逐项验收 |
+| 工程交付与复现 | [Q2 首表](topics/results-review-diagnostics.md#单次显热回流工程表) / [Q3](topics/results-review-diagnostics.md#工程差异摘要规划) / G3 | 已支持单次显热回流工程表。按[变更与交付](architecture/change-evidence-delivery.md)分别验收历史比较、完整报告、专业复核与复现 |
 | 最小可分发验证案例 | [物性验证](thermo/mvp-model.md#工程基准与数据可信度规划) / 各设备专题 | 首个可信模型同步建立；区分算法、实验、供应商和现场依据，记录许可、误差与复现条件 |
 
 G0 纳入 UI R0 的项目→设计基础→工况→设备→结果关系；Q1 和目标反算须有正常 / 失败 / 未支持状态。近期做来源和适用范围提示，后续再评估不确定度传播、数据协调与现场标定，不把这些高级能力变成基础编辑的前置门禁。
 
-2026-11-14 将工程变更影响和工程差异摘要并入既有切片。Q1 补规则覆盖与独立错误样本，分离器 C3 在 C2 物理资格通过并获准实施后验证关联失效，G3／Q3 承接持久记录和交付资料复核。换热器 H3 已在 Studio 验证关联失效、解除后独立复算和混合工程重开，CLI v13／v14 各按其支持的工况复核。全局优先级仍由当前状态维护。 [工程变更影响](topics/engineering-basis-and-cases.md#工程变更影响与证据复核) · [工程差异摘要](topics/results-review-diagnostics.md#工程差异摘要规划) · [H3 接下来事项](topics/equipment/heat-exchanger-design-and-rating.md#接下来事项)
+2026-11-14 纳入[工程变更影响](topics/engineering-basis-and-cases.md#工程变更影响与证据复核)与[差异摘要](topics/results-review-diagnostics.md#工程差异摘要规划)。分离器 C3 须在 C2 物理资格通过且获准实施后验证关联失效。[换热器 H3](topics/equipment/heat-exchanger-design-and-rating.md#接下来事项) 已在 Studio 验证关联失效、解除后独立复算和混合工程重开，CLI v13／v14 分别复核所支持工况。
 
-[ChemE-as-Code 的工程工作流](architecture/simulation-platform.md#cheme-as-code-工程工作流参考)补充以下验收场景，沿用既有实施顺序。近期工作不依赖持久化记录或 Agent。
+[ChemE-as-Code 参考](architecture/simulation-platform.md#cheme-as-code-工程工作流参考)补充验收场景，顺序不变。近期不依赖持久记录或 Agent。
 
 | 对应阶段 | 可复核的目标 |
 | --- | --- |
 | 无界面应用层 | 以[双进料求解会话](architecture/app-session-ownership.md#求解会话迁移的对照场景)区分任务完成、回执接收与结果可用性。Studio 和 CLI 对同一输入能解释结果的来源或失败位置 |
 | 公开物性包与本地流程 | 用[对称交互参数](thermo/mvp-model.md#pr76-参数校验样例规划)和[撕裂绑定](topics/modeling/recycle-project-and-consumers.md#撕裂初值与绑定的对照样例规划)验证错误阶段和对象定位。单列输入合法性、数值收敛与独立物理验证 |
-| 分层检查与工程比较 | Q1 展示[实际检查范围](topics/results-review-diagnostics.md#分层检查面板)。G3／Q3 用一次上游变更核对依赖、未检查项和[局部复核](topics/engineering-basis-and-cases.md#按范围复核g3-规划)，旧交付记录保持可追溯 |
+| 分层检查与工程比较 | Q1 用独立错误样本核对[规则覆盖](topics/results-review-diagnostics.md#分层检查面板)。[计算成熟度与工程复现](topics/engineering/calculation-evidence.md)未排期。按用途查物性与假设，G3 追踪进料变化、未查项与[局部复核](topics/engineering-basis-and-cases.md#按范围复核g3-规划)，Q3 保留交付依据并由非原作者跨机复现 |
 | 固定工作流与未来自动化 | [A3／A5](topics/modeling-assistance-and-specifications.md#ui-与未来-agent-边界)复用同一动作与回执。先对照手工执行和中途失败，A5 仍未排期 |
 
 2026-12-03 将 [MetCal 的工程工作流参考](architecture/simulation-platform.md#metcal-工程工作流参考) 纳入既有切片。DS0—DS2 明确给定关系、反算目标、校核限值与优化目标。QS 继续从现有回流计划和诊断提供衡算依据。Q2 已交付首张[单次显热回流工程表](guides/review-solve-results.md#导出显热回流工程表)，持久基准记录与差异留待 Q3／G3 评审。专业模型按真实需求、数据和独立验证进入各自切片，现场联动沿下文 DT0—DT4 演进。具体实现与排期以各专题评审和当前状态为准。
 
 #### 流程工况研究与优化
 
-P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再做关联变量、单因素、嵌套与离散工况、约束优化和多目标权衡。代理筛选需成本基线与合格数据。暂缓点待补算，采纳须复算与人工确认。[分期与验收](topics/engineering/flowsheet-studies.md#分期与验收条件)
+P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再研究关联变量、单因素、嵌套与离散工况、[约束与瓶颈](topics/engineering/flowsheet-studies.md#约束与瓶颈识别)、优化及多目标权衡。[并行搜索](topics/engineering/flowsheet-studies.md#并行搜索与进度调整)对照枚举，代理筛选需成本基线与合格数据。暂缓点须补算，采纳须复算和人工确认。[分期与验收](topics/engineering/flowsheet-studies.md#分期与验收条件)
 
 从合成闪蒸的最低热负荷扩至[单塔联合设计与年度费用](topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。混合流程产能比较另需 P5。SE-BO 仅作对照。不依赖 A5，不阻塞桌面、本地流程或 D3。
 
+#### 工程顾问与决策支持
+
+[工程顾问](topics/engineering-advisor.md)未排期，A5 可选。本地诊断、反算或 P7 试算，人工采纳。[RadishFlowCopilot](topics/engineering/radishflow-copilot.md)（Go）可独立建仓。[跨视图调查](architecture/copilot-context.md)后置。
+
 ### 装置工程与数字孪生的演进切片
 
-2026-09-26 项目所有者确认[装置工程与数字孪生愿景](architecture/simulation-platform.md#装置工程与数字孪生愿景)。同一工厂或装置工程贯穿设计与运行，多种模型及任务共用工程基础。DT0—DT4 均为长期规划，尚未实现。近期顺序见[当前优先级](status/current.md#当前优先级)。
+长期重点研究 Plexus 的装置交付和 [KG4DT](architecture/open-source-references.md#kg4dt) 的工况选模。按[装置关系](architecture/plant-relationships.md)与 [V-101 场景](topics/engineering/plant-lifecycle-delivery.md#分期与验收场景)分段验证跨视图、交付与运行。DT0—DT4 未实现、未排期，不增加近期门禁。
 
 | 切片 | 进入条件与范围 | 退出依据 |
 | --- | --- | --- |
-| DT0 工程关系与资产组织 | 关系设计随 G0 / R0，存量装置可选[工程图纸与辅助建模](#工程图纸与辅助建模)。首个真实多资产消费者出现后设计目录 / 交付包 | 工程、装置、设备、模型、工况、方案及运行身份清楚；多模型映射和状态所有权可解释。容器实施另验旧工程迁移、引用、冻结、移动重开和失败恢复 |
+| DT0 工程关系与资产组织 | 关系设计随 G0 / R0，[图纸建模](#工程图纸与辅助建模)可选。按真实多资产需求细化 `.rfsln` 与 `.rfpack` 契约 | 核对工程、装置、设备、模型、工况、方案及运行身份与映射。另验旧版迁移、按需载入、冻结、目录移动、解包和中断恢复 |
 | DT1 历史数据与单设备验证 | 所选设备具备可信物性 / 校核模型，且有可用历史数据和来源授权；先文件导入与离线分析 | 数据质量、单位 / 时间对齐及稳态窗口可追溯；参数可辨识性、衡算与独立留出工况误差分别检验；模型适用范围和复现条件明确 |
 | DT2 在线只读跟踪 | DT1 在目标范围内通过；具备连接器、任务、数据时效与结果隔离能力 | 周期性观测 / 状态更新不改写设计基线；缺测、异常、迟到、失联和过期结果可识别；持续对照预测误差，先提供人工决策依据 |
 | DT3 动态运行场景 | 按任务依赖 P5 / P6 的积存、控制、事件或空间输运能力；与离线 / 在线数据能力按需组合 | 同一设备配置下能定义开停车 / 扰动方案、初始化和独立试算；时间 / 状态映射、轨迹、检查点与独立动态基准通过，试算不影响现场状态 |
 | DT4 运行优化与反馈 | 目标范围内的模型验证、状态 / 参数更新、目标 / 约束及优化算法就绪 | 建议有收益与约束依据、有效期及失效处理，执行后可对照验证。自动下发作为另行审定的控制集成切片，独立验收权限、时效、拒绝和失效行为 |
 
-这些切片不是单一串行链：DT1 可基于已有文件工作流起步，不等待完整目录工程；DT3 的离线开停车研究不等待 DT2；周期性稳态跟踪及相应优化不要求先完成全部动态 / 瞬态。DT4 需要与具体优化任务相匹配的可信模型，不能把任何一个模型通过验收外推成整厂在线能力。
+各切片按需推进。DT1 可先用已有文件，DT3 离线开停车研究不等待 DT2。周期性稳态跟踪及优化无需全部动态或瞬态能力。DT4 按任务验证模型，单个模型通过不代表整厂在线可用。
 
 首个试点候选为换热器性能分析：固定实际几何与物料基础→导入历史数据并筛选工况→检查衡算和标定有限参数→在未参与标定的时段验证出口温度 / 热负荷→比较能力变化。具体设备、数据、误差目标、更新频率和模型边界在试点前审定；能力下降不直接归因为结垢，需检查测量偏差等其他解释。该候选不替换既有分离器 / 换热器工程切片顺序。
 
-工程容器由 [生命周期专题](topics/project-lifecycle-storage.md#装置工程容器规划) 承接，配置 / 场景由 [工程基础专题](topics/engineering-basis-and-cases.md#装置配置与运行场景规划) 承接，计算与现场适配分层由平台总纲维护。进入 DT1—DT4 实现前按实际设备补充具体任务专题和验收数据，不提前建立通用孪生服务或部署栈。
+[工程容器](architecture/project-container.md)定义资产与基线，[存储](topics/project-lifecycle-storage.md#装置工程容器规划)验证发布和恢复，[工程基础](topics/engineering-basis-and-cases.md#装置配置与运行场景规划)维护配置。DT1—DT4 实施前按设备补齐任务和验收数据，现场适配归平台总纲，不预建孪生服务。
 
 #### 工程图纸与辅助建模
 
-2026-12-19 确认 DT0 可选扩展，未排期。目标是让工程师从存量装置的 P&ID 选取局部流程建模，并能在图纸换版时找出需要复核的计算和交付资料。以下仅为该方向的评审顺序，沿用[换热器试点及 DT1—DT4 条件](#装置工程与数字孪生的演进切片)，不改变近期开发顺序。
+2026-12-19 确认 DT0 可选扩展，未排期。工程师从存量 P&ID 选取局部流程建模，换版时追查受影响的计算与交付资料。评审沿用[换热器试点及 DT1—DT4 条件](#装置工程与数字孪生的演进切片)。
 
 1. 先用局部算例核对[图纸、装置与模型身份](architecture/simulation-platform.md#工程图纸与模拟模型的关系)，明确合并、省略和工况限制。
-2. 有可用样本后，先评估结构化数据与 SVG 双向定位，再依已支持的物性、单元和规格检查生成可审阅的流程草稿。
-3. 普通 DWG / DXF 识别另立专项评审。图纸换版影响依赖 G3 / Q3 的证据追踪，现场测点映射依赖对应的运行数据验证。具体出口见[分期与验收条件](topics/engineering/drawing-to-model.md#分期与验收条件)。
+2. 有样本后先验结构化数据与 SVG 双向定位和只读交接，再按已支持的物性、单元与规格检查生成流程草稿供审阅。
+3. 普通 DWG / DXF 识别另审本图纠错与项目规则复用。换版依赖 G3 / Q3 证据追踪，测点映射依赖运行数据验证。见[分期与验收条件](topics/engineering/drawing-to-model.md#分期与验收条件)。
 
 ### 多策略求解的配套切片
 
-2026-09-29 确认 [多策略求解与问题装配](topics/modeling/solver-strategies-and-assembly.md)，在同一工程、物性和结果体系中区分 SM、联立模块、EO 及混合分区。策略描述问题装配与执行，[计算任务](topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)描述要得到的结果。以下细化 P3 / P4，保留当时 U2 / U3 的依赖关系；不预先选定数值库、Rust 接口、项目格式或自动策略选择算法。
+2026-09-29 确认[多策略求解与问题装配](topics/modeling/solver-strategies-and-assembly.md)。同一工程、物性与结果体系下，[计算任务](topics/flowsheet-modeling-and-solve.md#计算任务与求解策略)定义目标，SM、联立模块、EO 及混合分区决定如何装配和执行。P3 / P4 沿用 U2 / U3 依赖。数值库、Rust 接口、工程格式及自动选择算法另审。
 
 | 切片 | 依赖与阶段 | 退出依据 |
 | --- | --- | --- |
@@ -278,13 +278,13 @@ P7 未排期。先用 A3 做固定拓扑稳态扫描与逐点诊断，再做关�
 | [QS3 多单元 EO](topics/modeling/equation-oriented-block.md) | P4，正向物料方程与单比例反算；D01—D08 核心及工程 / GUI / CLI v6 已实现 | 模型 / 结构、独立复核、采纳 / 资格及兼容验证通过；2,031 项正式基线与 macOS 代表实窗通过 |
 | [QS4 混合分区](topics/modeling/mixed-partition-execution.md) | P4，M1 的 DAG、v4 与 GUI / CLI v7 已接通。M2 单撕裂跨块回流已验证核心执行、独立 v4 保存、[CLI v9](topics/modeling/mixed-partition-execution.md#m2-cli-首片评审)与 [Studio 首片](topics/modeling/mixed-partition-execution.md#m2-studio-界面接入评审)。[M3](topics/modeling/mixed-serial-recycle.md) 两区串联回流已接通 v4、CLI v15 与 Studio | M1—M3 已完成各自的数值对照与本机接入验证。通用混合回路与黑箱另审 |
 
-QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也不要求所有问题先取得完整 SM 收敛解。MC1 / MC2 提供所需模型工厂和物性上下文，第三方加载只在实际案例需要时依赖 MC3；完整插件系统、动态和 SDK 不作为前置。DS 反算可先基于局部或 SM 路径实施。
+QS2、QS3 可并行。首个 EO 块无需全部设备支持 EO 或先取得完整 SM 解。MC1 / MC2 提供模型工厂与物性上下文，第三方加载按需依赖 MC3。完整插件系统、动态与 SDK 均非前置。DS 反算可先用局部或 SM 路径。
 
-验收比较同一物理模型、版本、规格及解分支下的结果、残差和衡算，同时记录初始化、局部 / 物性调用、总耗时与成功率。迭代更少不自动证明更快；多根不要求不同初值找到同一解。详细矩阵由专题维护，工程精度仍由物性和单元独立证据支持。
+固定模型、版本与规格，按解分支核对结果、残差与衡算。精度另需物性与单元证据。[性能评估](topics/modeling/solver-evaluation.md)与[闪蒸加速](topics/property/flash-acceleration.md)未排期。先测 CPU 基准，按瓶颈评估复用、并行或 GPU。AI 辅助研发限离线对照。
 
 ### 模型装配与物性上下文的配套切片
 
-2026-09-29 确认保留现有职责分层，补强模型定义 / 工程实例 / 运行实例、目录工厂和物性上下文。详细范围与验收归 [模型装配专题](topics/modeling/model-catalog-and-runtime.md)，沿用当时 U2 / U3 的依赖关系；以下是既有扩展计划的细化，不增加 P1 的统一前置门禁。
+沿用 2026-09-29 确认的分层与 U2 / U3 依赖。[模型装配专题](topics/modeling/model-catalog-and-runtime.md)维护模型定义、工程与运行实例、目录工厂和物性上下文，不增加 P1 门禁。
 
 | 切片 | 衔接位置 | 退出依据 |
 | --- | --- | --- |
@@ -293,11 +293,13 @@ QS2 与 QS3 不强制串行；首个 EO 块不等待全部设备支持 EO，也�
 | MC2 物性装配与上下文 | P2 / P3 按物性需求，与 MC1 无强制串行依赖 | 包解析 / 缓存与数值求值分离；单包复现、任务隔离、缺包拒绝；多包按实际工段另验 |
 | MC3 首个外部模型 | 并入下表“首个可安装插件” | 实际加载、版本恢复、故障和资源释放闭环；CAPE-OPEN 宿主方向另定接口与平台范围 |
 
-工程可信度继续归 P3：按选定工况补焓参考态 / 潜热、PH 等所需 Flash 和单元能量衡算，以独立基准验证。现有 Mixer、Valve、Heater / Cooler 的简化行为见 [热力学模型](thermo/mvp-model.md#单元近似与能量解释)；这些改进不等待完整插件系统，目录 / COM 成功也不替代物理证据。循环块、EO 与动态仍按各自模型能力和退出标准推进。
+P3 按工况补焓参考态、潜热、PH 闪蒸与单元能量衡算，须独立验证。[Mixer、Valve、Heater / Cooler 的简化模型](thermo/mvp-model.md#单元近似与能量解释)可独立于插件系统改进。目录或 COM 接通不能证明精度。循环块、EO 与动态分别验收。
+
+[物性工作区](topics/property/methods-and-evidence.md)后续支持从结果查方法、公式、参数来源和实验覆盖。未排期，不增加软件主线或 D3 前置条件。
 
 #### 组分创建与物性估算
 
-[自定义组分、虚拟组分与物性估算](topics/property/component-authoring.md#分期与验收条件)属于远期扩展，未排期。沿用 P1 的工程选用路径，先扩展用户库，再评估分子编辑。按 P3 的物性证据要求分别核对基团贡献估算与馏分表征，分子计算留作 P7 研究方向。[ReShiki](architecture/open-source-references.md#reshiki)列为长期跟踪项目。以上工作均不构成[软件主线](#软件主线的开发顺序)或 D3 首包的前置条件。
+[自定义组分、虚拟组分与物性估算](topics/property/component-authoring.md#分期与验收条件)未排期，不阻塞[软件主线](#软件主线的开发顺序)或 D3。沿用 P1 工程选用路径，先扩展用户库，再评估分子编辑。按 P3 证据要求核对基团贡献估算与馏分表征，分子计算留作 P7 研究方向。长期跟踪 [ReShiki](architecture/open-source-references.md#reshiki)。
 
 ### 插件与公共 API 的实施切片
 

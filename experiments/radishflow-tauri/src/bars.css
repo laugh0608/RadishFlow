@@ -1,0 +1,119 @@
+.rail, .bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rail {
+  position: absolute;
+  left: var(--pad);
+  right: var(--pad);
+  justify-content: space-between;
+  z-index: 10;
+  pointer-events: none;
+}
+.rail:has(.popover) { z-index: 12 }
+.rail > :is(.bar, .popover) { pointer-events: auto }
+.top { top: var(--top); height: var(--h) }
+.bottom-bar { bottom: var(--floor); height: 40px }
+.bar { position: relative; padding: 4px; height: var(--h); font-size: 13px }
+.bar > button, .rail .popover button { height: 32px; border: 1px solid transparent; gap: 5px; border-radius: 7px; padding: 0 8px }
+.ic {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sep { height: 17px; width: 1px; background: var(--line); margin-inline: 3px; flex: none }
+.bar.brand { padding: 0 8px; gap: 7px }
+.brand > button { font-weight: 600; padding-inline: 5px; gap: 6px }
+.brand .logo { width: 26px; height: 28px; padding: 0 }
+.logo img { width: 28px }
+.brand .sep { margin-inline: 1px }
+.project-name { max-width: clamp(98px, 50vw - 412px, 200px); overflow: hidden; text-overflow: ellipsis }
+.word { font-weight: 730; font-size: 16px; letter-spacing: -.5px }
+.ministatus {
+  position: absolute;
+  left: 3px;
+  top: calc(100% + 8px);
+  display: flex;
+  gap: 7px;
+  color: #637b81;
+  background: #f7faf9da;
+  font-size: 11.5px;
+  padding: 2px 5px;
+  border-radius: 5px;
+}
+.ministatus span { opacity: .55 }
+.bar.tools, .bar.composer { position: absolute; left: 50%; transform: translateX(-50%) }
+.tools button.bare { width: 33px }
+.tools button:disabled { opacity: .38 }
+.bar button[aria-pressed=true], .tools button[aria-expanded=true], .base button[aria-expanded=true] {
+  background: #daf4ec;
+  color: #006d59;
+}
+.tools [aria-pressed=true] .ic { stroke-width: 2 }
+.good { color: var(--green) }
+.warn { color: var(--amber) }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor }
+#status { font-weight: 600 }
+#status .dot { box-shadow: 0 0 0 4px #e0f5ec; margin: 0 3px 0 2px }
+#status.warn .dot { box-shadow: 0 0 0 4px #fff1e4 }
+.runzone button.primary { padding: 0 12px; letter-spacing: .2px }
+.runzone button.halt { background: #a53c23; border-color: #a53c23 }
+.runzone button.halt:hover:enabled { background: #8d301c }
+.runzone button.bare { width: 29px }
+.bar.base { height: 40px; padding: 3px; gap: 0 }
+.base > button { height: 30px; padding: 0 6px; font-size: 12px }
+.base #package { font-weight: 650 }
+.bar.composer { gap: 5px; border-radius: 12px; width: clamp(368px,32vw,496px) }
+.composer .ask { padding-inline: 10px; background: #e7f6f0; color: #087961; font-size: 12px; font-weight: 600 }
+.composer .ask[aria-expanded=true] { background: var(--green); color: white }
+.composer:focus-within { border-color: #159881; box-shadow: var(--shadow), 0 0 0 3px #1ca58817 }
+.composer input { min-width: 0; flex: 1; outline: none; border: none; font: inherit; color: #28414b; padding: 5px }
+.composer input::placeholder { color: #81918f }
+kbd {
+  color: #778987;
+  border: 1px solid #dce4e2;
+  border-radius: 5px;
+  font: 12px/18px -apple-system, sans-serif;
+  padding: 1px 6px;
+  white-space: nowrap;
+  background: #f9fbfa;
+  margin-right: 6px;
+}
+.rail .popover {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  width: 258px;
+  font-size: 13px;
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+}
+.top .popover { top: calc(100% + 9px); right: 0 }
+.brand .popover { left: 0 }
+.bottom-bar .popover { bottom: calc(100% + 9px); left: 0 }
+.composer .popover { width: 100% }
+.rail .popover button { justify-content: flex-start; gap: 8px }
+.rail .popover :is(kbd, .ic:last-child:not(:first-child)) { margin-left: auto }
+.popover strong, .popover small { padding: 4px 8px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text }
+@media (min-width: 1200px) and (max-width: 1260px) { .brand .word { font-size: 15px } .bar.brand { gap: 6px } }
+@media (max-width: 1199px) {
+  .project-name { max-width: clamp(98px, 50vw - 330px, 200px) }
+  .brand .word, .brand .sep { display: none }
+  .bar.brand { gap: 4px }
+}
+@media (max-width: 1110px) {
+  .model-display { display: none }
+  .tools .ic { width: 18px; height: 18px }
+  .bar.tools { gap: 1px }
+  #status span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .bar.composer { width: 370px }
+}
+@media (max-width: 1230px) { .tools button.bare { width: 34px } }

@@ -1,4 +1,4 @@
-//! Desktop application lifetime, one numeric worker across flowsheet and equipment.
+//! Desktop application lifetime, one numeric worker shared by all calculations.
 //! Rc/RefCell is confined to the UI thread. Workers receive frozen values only.
 mod equipment;
 mod material;
@@ -30,7 +30,12 @@ pub enum StudioRunSubmission {
     Accepted(StudioRunId),
     AlreadyRunning(StudioRunId),
     Busy(StudioRunId),
+    DesignBusy,
     Closing,
+}
+pub(crate) fn design_busy_error() -> RfError {
+    RfError::invalid_input("a design specification trial occupies the calculation slot")
+        .with_diagnostic_code("studio.design_specifications.trial_busy")
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StudioRunOutcome {
@@ -73,6 +78,9 @@ pub struct StudioRunOwner {
     flow: WorkspaceRunOwner,
     equipment: Option<EquipmentRun>,
     material: Option<material::MaterialRun>,
+    // The desktop session holds the strong reference until the trial worker
+    // has joined. A trial never receives a formal run ID or history entry.
+    design: std::rc::Weak<()>,
     activity: Option<StudioRunActivity>,
     history: VecDeque<StudioRunSummary>,
     next_number: u64,
@@ -93,6 +101,7 @@ impl Default for StudioRunOwner {
             flow: WorkspaceRunOwner::new(),
             equipment: None,
             material: None,
+            design: std::rc::Weak::new(),
             activity: None,
             history: VecDeque::new(),
             next_number: 0,
@@ -104,7 +113,39 @@ impl Default for StudioRunOwner {
 }
 impl StudioRunOwner {
     pub fn is_idle(&self) -> bool {
-        self.flow.is_idle() && self.equipment.is_none() && self.material.is_none()
+        self.flow.is_idle()
+            && self.equipment.is_none()
+            && self.material.is_none()
+            && self.design.strong_count() == 0
+    }
+    pub(crate) fn reserve_design(&mut self) -> RfResult<Rc<()>> {
+        if !self.accepting {
+            return Err(RfError::invalid_input("Studio is closing")
+                .with_diagnostic_code("studio.design_specifications.closing"));
+        }
+        if self.design.strong_count() != 0 {
+            return Err(design_busy_error());
+        }
+        if !self.is_idle() {
+            return Err(RfError::invalid_input(
+                "a formal calculation occupies the calculation slot",
+            )
+            .with_diagnostic_code("studio.design_specifications.busy"));
+        }
+        let token = Rc::new(());
+        self.design = Rc::downgrade(&token);
+        Ok(token)
+    }
+    pub(crate) fn owns_design(&self, token: &Rc<()>) -> bool {
+        self.design
+            .upgrade()
+            .is_some_and(|owner| Rc::ptr_eq(&owner, token))
+    }
+    fn submission_block(&self) -> Option<StudioRunSubmission> {
+        if !self.accepting {
+            return Some(StudioRunSubmission::Closing);
+        }
+        (self.design.strong_count() != 0).then_some(StudioRunSubmission::DesignBusy)
     }
     pub fn activity(&self) -> Option<StudioRunActivity> {
         let mut activity = self.activity.clone()?;
@@ -195,8 +236,8 @@ impl StudioRunOwner {
         command: &WorkspaceRunCommand,
         now: SystemTime,
     ) -> Result<StudioRunSubmission, FlowSubmissionError> {
-        if !self.accepting {
-            return Ok(StudioRunSubmission::Closing);
+        if let Some(blocked) = self.submission_block() {
+            return Ok(blocked);
         }
         if self.equipment.is_some() || self.material.is_some() {
             match crate::app_facade::preflight_workspace_run(app, Some(index), command) {
@@ -226,6 +267,26 @@ impl StudioRunOwner {
         submission
     }
 
+    /// A manual local solve shares the same slot, history and cancellation
+    /// machinery as a cached flow solve. The caller validates the selected source.
+    pub(crate) fn submit_local_flow(
+        &mut self,
+        app: &mut AppState,
+        request: crate::StudioSolveRequest,
+        provider: impl rf_property_package::PropertyPackageProvider + Send + 'static,
+        now: SystemTime,
+    ) -> Result<StudioRunSubmission, FlowSubmissionError> {
+        if let Some(blocked) = self.submission_block() {
+            return Ok(blocked);
+        }
+        if let Some(activity) = &self.activity {
+            return Ok(StudioRunSubmission::Busy(activity.id.clone()));
+        }
+        self.track_flow_submission(app, now, |flow, app| {
+            flow.submit_local_typed(app, request, provider, now)
+        })
+    }
+
     pub(crate) fn resume_flow(
         &mut self,
         app: &mut AppState,
@@ -234,8 +295,8 @@ impl StudioRunOwner {
         package_id: &str,
         now: SystemTime,
     ) -> Result<StudioRunSubmission, FlowSubmissionError> {
-        if !self.accepting {
-            return Ok(StudioRunSubmission::Closing);
+        if let Some(blocked) = self.submission_block() {
+            return Ok(blocked);
         }
         if let Some(activity) = &self.activity {
             return Ok(StudioRunSubmission::Busy(activity.id.clone()));
@@ -329,8 +390,8 @@ impl StudioRunOwner {
     ) -> Result<StudioRunSubmission, crate::run_actions::EquipmentRunError> {
         use crate::run_actions::EquipmentRunError;
         use rf_ui::engineering::editor::EquipmentEditError;
-        if !self.accepting {
-            return Ok(StudioRunSubmission::Closing);
+        if let Some(blocked) = self.submission_block() {
+            return Ok(blocked);
         }
         let workspace = &app.workspace;
         let pending_drafts = match command {
@@ -719,6 +780,7 @@ pub(crate) struct BackgroundRunSession {
 
 #[derive(Debug, Clone)]
 pub enum StudioBackgroundRunAction {
+    Design(crate::design_specifications::desktop::Request),
     AdoptEquationCandidate {
         access: crate::flow_actions::FlowEditAccess,
         preview: crate::equation_actions::EquationAdoptionPreview,
@@ -776,6 +838,19 @@ pub enum StudioBackgroundRunAction {
     Detach,
     BeginShutdown,
     ResumeSubmissions,
+}
+
+#[cfg(test)]
+impl StudioRunOwner {
+    pub(crate) fn with_failing_flow_spawner() -> Self {
+        Self {
+            flow: WorkspaceRunOwner::with_failing_spawner(),
+            ..Self::default()
+        }
+    }
+    pub(crate) fn queue_flow_result(&mut self, now: SystemTime) {
+        self.flow.wait_for_unaccepted_worker_result(now);
+    }
 }
 
 #[cfg(test)]

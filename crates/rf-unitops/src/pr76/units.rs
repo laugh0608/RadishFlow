@@ -7,9 +7,9 @@ use rf_thermo::pr76::Pr76EnthalpyModel;
 use rf_types::{PhaseLabel, RfError, RfResult};
 
 use super::{
-    composition_map_from_pr76, composition_vector_for_pr76, materialize_pr76_from_result,
-    materialize_pr76_stream, pr76_enthalpy_flow_w, verify_pr76_component_balance,
-    verify_pr76_energy_balance,
+    check_stream_domain, composition_map_from_pr76, composition_vector_for_pr76,
+    materialize_pr76_from_result, materialize_pr76_stream, pr76_enthalpy_flow_w,
+    verify_pr76_component_balance, verify_pr76_energy_balance,
 };
 use crate::component_balance::{mixed_composition, normalized_composition, validated_total_flow};
 use crate::single_phase::{ENERGY_ABSOLUTE_TOLERANCE_W, ENERGY_SCALED_TOLERANCE};
@@ -24,6 +24,16 @@ use crate::{
 
 const VALVE_INLET_PORT: &str = "inlet";
 const VALVE_OUTLET_PORT: &str = "outlet";
+
+fn checked_inlet<'a>(
+    model: &Pr76EnthalpyModel,
+    inputs: &'a UnitOperationInputs,
+    port: &str,
+) -> RfResult<&'a MaterialStreamState> {
+    let stream = inputs.require_stream(port)?;
+    check_stream_domain(model, stream)?;
+    Ok(stream)
+}
 
 /// Tighten PH flash enthalpy tolerance so `flow * delta_h` stays well inside the
 /// unit energy balance thresholds (`ENERGY_ABSOLUTE_TOLERANCE_W` and `ENERGY_SCALED_TOLERANCE`).
@@ -90,8 +100,8 @@ impl UnitOperation for Pr76AdiabaticMixer<'_> {
         inputs: &UnitOperationInputs,
     ) -> RfResult<UnitOperationOutputs> {
         inputs.validate_against_spec(self.spec())?;
-        let inlet_a = inputs.require_stream(MIXER_INLET_A_PORT)?;
-        let inlet_b = inputs.require_stream(MIXER_INLET_B_PORT)?;
+        let inlet_a = checked_inlet(self.model, inputs, MIXER_INLET_A_PORT)?;
+        let inlet_b = checked_inlet(self.model, inputs, MIXER_INLET_B_PORT)?;
         let composition = mixed_composition([inlet_a, inlet_b]).map_err(|error| {
             error
                 .with_related_stream_id(inlet_a.id.clone())
@@ -177,7 +187,7 @@ impl UnitOperation for Pr76HeaterCooler<'_> {
         inputs: &UnitOperationInputs,
     ) -> RfResult<UnitOperationOutputs> {
         inputs.validate_against_spec(self.spec())?;
-        let inlet = inputs.require_stream(HEATER_COOLER_INLET_PORT)?;
+        let inlet = checked_inlet(self.model, inputs, HEATER_COOLER_INLET_PORT)?;
         let flow = validated_total_flow(inlet)?;
         let inlet_pressure = validated_pressure(inlet)?;
         let pressure_pa = self.outlet_pressure_pa.unwrap_or(inlet_pressure);
@@ -265,7 +275,7 @@ impl UnitOperation for Pr76Valve<'_> {
         inputs: &UnitOperationInputs,
     ) -> RfResult<UnitOperationOutputs> {
         inputs.validate_against_spec(self.spec())?;
-        let inlet = inputs.require_stream(VALVE_INLET_PORT)?;
+        let inlet = checked_inlet(self.model, inputs, VALVE_INLET_PORT)?;
         let flow = validated_total_flow(inlet)?;
         let inlet_pressure = validated_pressure(inlet)?;
         let pressure_pa = self.outlet_pressure_pa.unwrap_or(inlet_pressure);
@@ -282,6 +292,10 @@ impl UnitOperation for Pr76Valve<'_> {
         let inlet_h_w = pr76_enthalpy_flow_w(inlet)?;
 
         let outlet = if flow == 0.0 {
+            self.model
+                .eos()
+                .validate_pressure_pa(pressure_pa)
+                .map_err(|error| error.with_related_stream_id(self.outlet.id.clone()))?;
             let mut stream = MaterialStreamState::from_tpzf(
                 self.outlet.id.clone(),
                 self.outlet.name.clone(),
@@ -340,12 +354,18 @@ impl UnitOperation for Pr76FlashDrum<'_> {
         inputs: &UnitOperationInputs,
     ) -> RfResult<UnitOperationOutputs> {
         inputs.validate_against_spec(self.spec())?;
-        let inlet = inputs.require_stream(FLASH_DRUM_INLET_PORT)?;
+        let inlet = checked_inlet(self.model, inputs, FLASH_DRUM_INLET_PORT)?;
         let flow = validated_total_flow(inlet)?;
         let normalized = normalized_composition(inlet)?;
         let z_vec = composition_vector_for_pr76(self.model, &normalized)?;
         let inlet_h_w = pr76_enthalpy_flow_w(inlet)?;
 
+        let at_outlets = |error: RfError| {
+            error
+                .with_related_stream_id(self.liquid_outlet.id.clone())
+                .with_related_stream_id(self.vapor_outlet.id.clone())
+                .with_related_stream_id(inlet.id.clone())
+        };
         let (eval, is_adiabatic) = match self.specification {
             Pr76FlashSpecification::FixedTemperaturePressure {
                 temperature_k,
@@ -358,7 +378,7 @@ impl UnitOperation for Pr76FlashDrum<'_> {
                     &z_vec,
                     &self.ph_options.tp_flash,
                 )
-                .map_err(|error| error.with_related_stream_id(inlet.id.clone()))?,
+                .map_err(at_outlets)?,
                 false,
             ),
             Pr76FlashSpecification::AdiabaticPressure { pressure_pa } => {
@@ -371,7 +391,7 @@ impl UnitOperation for Pr76FlashDrum<'_> {
                             &z_vec,
                             &self.ph_options.tp_flash,
                         )
-                        .map_err(|error| error.with_related_stream_id(inlet.id.clone()))?,
+                        .map_err(at_outlets)?,
                         true,
                     )
                 } else {
@@ -380,7 +400,7 @@ impl UnitOperation for Pr76FlashDrum<'_> {
                         effective_ph_options(self.ph_options, flow, 2.0 * inlet_h_w.abs());
                     (
                         solve_pr76_ph_flash(self.model, pressure_pa, target_h, &z_vec, &ph_opts)
-                            .map_err(|error| error.with_related_stream_id(inlet.id.clone()))?,
+                            .map_err(at_outlets)?,
                         true,
                     )
                 }
@@ -396,6 +416,8 @@ impl UnitOperation for Pr76FlashDrum<'_> {
             &eval,
         );
 
+        check_stream_domain(self.model, &liquid_stream)?;
+        check_stream_domain(self.model, &vapor_stream)?;
         verify_pr76_component_balance(&[inlet], &[&liquid_stream, &vapor_stream], "flash drum")?;
         let heat_duty_w = if is_adiabatic {
             0.0
@@ -551,7 +573,7 @@ impl UnitOperation for Pr76Splitter<'_> {
         services: &UnitOperationServices<'_>,
         inputs: &UnitOperationInputs,
     ) -> RfResult<UnitOperationOutputs> {
-        let inlet = inputs.require_stream(SPLITTER_INLET_PORT)?;
+        let inlet = checked_inlet(self.model, inputs, SPLITTER_INLET_PORT)?;
         let domain = self.model.common_temperature_domain_k();
         if !domain.contains(&inlet.temperature_k) {
             return Err(RfError::thermo(format!(

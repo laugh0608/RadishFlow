@@ -39,7 +39,7 @@
 
 - 方案：2026-11-13 已确认，严格单入口、单出口，取消隐式合并和失败兜底。
 - 执行：实现及本机定向验证完成，**待 Windows / 真实 PME 验收**；这不是完整标准符合性或工业物理精度声明。
-- 范围：`.NET UnitOp.Mvp` 物料访问及 Interop 标准相目录消费声明、组分映射、输入副本、出口回读、成功 / 失败及失效语义；ContractTests、SmokeTests、SampleHost 和样例随之更新。Rust Core、COM GUID / 接口、项目 schema、依赖不变。
+- 范围：`.NET UnitOp` 物料访问及 Interop 标准相目录消费声明、组分映射、输入副本、出口回读、成功 / 失败及失效语义；ContractTests、SmokeTests、SampleHost 和样例随之更新。Rust Core、COM GUID / 接口、项目 schema、依赖不变。
 - 稳定契约见 [物料边界](../capeopen/boundary.md#pmc-单入口单出口物料契约)，操作步骤见 [本轮 PME 矩阵](../capeopen/pme-validation.md#单入口单出口复验矩阵)。
 
 | 验收面 | 通过标准 | 当前证据 / 缺口 |

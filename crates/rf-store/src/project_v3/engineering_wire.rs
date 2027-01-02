@@ -1,11 +1,11 @@
 use super::{EquipmentSupport, concentric_tube_wire, rating_wire, task_wire};
+use crate::project_presentation::PROJECT_V3_V4_QUANTITIES;
 use rf_model::engineering::*;
 use rf_model::equipment::{
     CONCENTRIC_TUBE_RATING_METHOD_ID, CONCENTRIC_TUBE_RATING_METHOD_VERSION,
 };
 use rf_types::{
-    BasisEntryId, RfError, RfResult, SourceId, SourceObservationId,
-    units::{ALL_QUANTITIES, QuantityKind},
+    BasisEntryId, RfError, RfResult, SourceId, SourceObservationId, units::QuantityKind,
 };
 use serde::{
     Deserialize, Deserializer, Serialize, Serializer,
@@ -295,13 +295,19 @@ pub(super) mod quantity_id {
         quantity: &QuantityKind,
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(quantity.definition().id)
+        let id = quantity.definition().id;
+        if !PROJECT_V3_V4_QUANTITIES.contains(quantity) {
+            return Err(serde::ser::Error::custom(format!(
+                "quantityId: unknown quantity {id} for project v3/v4"
+            )));
+        }
+        serializer.serialize_str(id)
     }
     pub(in crate::project_v3) fn deserialize<'de, D: Deserializer<'de>>(
         de: D,
     ) -> Result<QuantityKind, D::Error> {
         let id = String::deserialize(de)?;
-        ALL_QUANTITIES
+        PROJECT_V3_V4_QUANTITIES
             .iter()
             .copied()
             .find(|q| q.definition().id == id)

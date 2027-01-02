@@ -1,0 +1,59 @@
+.spec .row { justify-content: space-between }
+.spec label { font-weight: 630 }
+.spec .changed { color: #975313 }
+.input-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 9px 0 8px;
+  border: 1px solid #bccfcc;
+  border-radius: 10px;
+  padding: 0 8px 0 13px;
+}
+.input-row input {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  color: var(--ink);
+  font: 640 22px/1.5 -apple-system, BlinkMacSystemFont, sans-serif;
+  padding: 0;
+  height: 46px;
+  letter-spacing: -.5px;
+  font-variant-numeric: tabular-nums;
+  border: none;
+  outline: none;
+}
+.input-row .ic { width: 19px; height: 19px; color: var(--amber) }
+.input-row:focus-within { border-color: var(--green); outline: 3px solid #07997916 }
+.input-row:has(input[aria-invalid=true]) { border-color: #cc6440; outline-color: #cc64402e }
+.input-row b { width: 38px; font-weight: 550 }
+.unit-switch { display: flex; padding: 2px; border-radius: 7px; background: #f2f6f6 }
+.unit-switch button { width: 36px; height: 26px; padding: 0; border: 0; font-size: 13px; background: transparent }
+.unit-switch [aria-pressed=true] { background: white; color: var(--green); font-weight: 700; box-shadow: var(--shadow) }
+#draft-help { margin-bottom: 15px; font-size: 12px; color: var(--muted); overflow-wrap: anywhere }
+#draft-help.invalid { color: #973715 }
+.spec .readings, .split { padding-top: 14px; border-top: 1px solid var(--line) }
+.readings .link { height: 24px; font-size: 12px; padding-block: 0 }
+.end-temps { display: grid; grid-template-columns: 1fr auto 1fr; gap: 5px; align-items: center; margin-top: 10px }
+.end-temps > .ic { grid-column: 2; grid-row: 1; color: #7f9495 }
+.end-temps div:last-of-type { text-align: right; grid-column: 3 }
+.end-temps div:last-of-type button { margin-left: auto }
+.end-temps b { display: block; font-size: 20px; line-height: 1.4; letter-spacing: -.35px }
+.split { margin-top: 16px }
+.split h3 { justify-content: flex-start; gap: 4px }
+.split-bar { margin: 9px 0 5px; height: 7px; background: #08a587; border-radius: 2px; overflow: hidden }
+.split-bar i { display: block; background: #328dd6; height: 100%; border-right: 2px solid white }
+.split .outflow { color: #34515b; padding: 0 2px; border: none; width: 100%; height: 29px; font-size: 13px }
+.outflow.vapor { color: #096aad }
+.outflow b { color: var(--ink); font-size: 14px; font-weight: 600 }
+.outflow i { width: 7px; height: 7px; border-radius: 50%; background: #08a587 }
+.outflow.vapor i { background: #187dbe }
+.split > small, .spec .readings > small { display: block; margin-top: 10px }
+@media (max-height: 715px) {
+  .spec .readings, .split { padding-top: 9px }
+  .split { margin-top: 9px }
+  .end-temps { margin-top: 6px }
+  #draft-help { margin-bottom: 10px }
+}
+.process-diagram [data-field]:focus { outline: none }
+[role=alert] button { display: inline-flex; margin-left: 10px; padding: 2px 8px; font-size: 13px }

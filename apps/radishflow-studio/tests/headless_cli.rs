@@ -521,3 +521,6 @@ mod shared_flow_execution;
 
 #[path = "headless_cli/unit_queries.rs"]
 mod unit_queries;
+
+#[path = "headless_cli/design_spec.rs"]
+mod design_spec;

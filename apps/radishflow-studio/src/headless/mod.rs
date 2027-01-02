@@ -1,24 +1,14 @@
 //! One-shot, local, read-only-on-disk automation. No GUI bootstrap or cache seeding.
 mod engine;
+mod equipment;
+mod flowsheet;
+mod legacy;
 mod planned;
-mod project_file;
+mod project;
 mod protocol;
+mod recycle;
 mod request;
-mod v10;
-mod v11;
-mod v12;
-mod v13;
-mod v14;
-mod v15;
-mod v16;
-mod v17;
-mod v3;
-mod v4;
-mod v5;
-mod v6;
-mod v7;
-mod v8;
-mod v9;
+mod results;
 mod workflow;
 use crate::modeling_actions::{
     ModelingAction, ModelingActionEffect, ModelingActionRequest, dispatch_modeling_action,
@@ -27,13 +17,33 @@ use crate::{
     StudioAppAuthCacheContext, StudioAppFacade, StudioAppResultDispatch, StudioWorkspaceRunOutcome,
     WorkspaceRunPackageSelection, document_lifecycle_driver::load_legacy_project_app_state,
 };
-use protocol::*;
+use legacy::*;
 use rf_ui::variable_browser::{BrowseError, VariableBrowser, VariableValue};
 use rf_ui::variable_commands::{VariableWriteError, VariableWriteRequest};
 use rf_ui::{AppState, RunStatus};
 use std::{ffi::OsString, io::Write as IoWrite, path::Path, time::SystemTime};
 
-pub const HELP: &str = "Usage: radishflow-studio --headless inspect <project.rfproj.json>\n       radishflow-studio --headless run <request.json>\n       radishflow-studio --headless query <v3-through-v17-request.json>\n       radishflow-studio --headless execute <v3-through-v7-or-v9-through-v17-request.json>\n       radishflow-studio --headless --help\n\ninspect returns document identity, revision and variables as JSON.\nrun applies v1 SI writes or v2 create/connect/write steps in memory, solves and reads variables.\nquery reads versioned protocol records; v8 queries saved stable variable references.\nexecute applies explicit in-memory actions and checks.\nv9 queries and runs saved mixed-recycle plans. v10 supports EO product composition specifications. v11 runs project-owned single-vapor energy balances. v12 runs saved single-vapor recycle plans. v13 rates a standalone concentric-tube case. v14 rates one saved concentric-tube case from linked flow streams. v15 queries and runs saved two-region serial recycle plans. v16 extends v12 flow results with partitioned material balance failure readings. v17 queries and runs saved PR76 steady-state (acyclic and single-tear recycle) plans against local PR76 v2 property package files.\nPaths in a run request are relative to that request file. No input files are modified.\nExit codes: 0 success, 2 request/load/step/write/read error, 3 blocked, 4 run failed, 5 output error, 6 confirmation required.\n";
+pub const HELP: &str = concat!(
+    "Usage: radishflow-studio --headless inspect <project.rfproj.json>\n",
+    "       radishflow-studio --headless run <request.json>\n",
+    "       radishflow-studio --headless query <v3-through-v17-request.json>\n",
+    "       radishflow-studio --headless execute <v3-through-v7-or-v9-through-v17-request.json>\n",
+    "       radishflow-studio --headless --help\n",
+    "\n",
+    "inspect returns document identity, revision and variables as JSON.\n",
+    "run applies v1 SI writes or v2 create/connect/write steps in memory, solves and reads variables.\n",
+    "query reads versioned protocol records; v8 queries saved stable variable references.\n",
+    "execute applies explicit in-memory actions and checks.\n",
+    "v9 queries and runs saved mixed-recycle plans. v10 supports EO product composition specifications. v11 runs ",
+    "project-owned single-vapor energy balances. v12 runs saved single-vapor recycle plans. v13 rates a standalone ",
+    "concentric-tube case. v14 rates one saved concentric-tube case from linked flow streams. v15 queries and runs ",
+    "saved two-region serial recycle plans. v16 extends v12 flow results with partitioned material balance failure ",
+    "readings. v17 queries and runs saved PR76 steady-state (acyclic and single-tear recycle) plans against local PR76 ",
+    "v2 property package files.\n",
+    "Paths in a run request are relative to that request file. No input files are modified.\n",
+    "Exit codes: 0 success, 2 request/load/step/write/read error, 3 blocked, 4 run failed, 5 output error, 6 ",
+    "confirmation required.\n",
+);
 
 /// Called before the GUI runtime is initialized. stdout contains exactly one JSON response
 /// (or help); diagnostics go to stderr only if writing stdout itself fails.
@@ -41,12 +51,12 @@ pub fn run_cli(args: &[OsString], stdout: &mut impl IoWrite, stderr: &mut impl I
     if let [command, rest @ ..] = args
         && command == "execute"
     {
-        return v3::execute_args(rest, stdout, stderr);
+        return protocol::execute_args(rest, stdout, stderr);
     }
     if let [command, rest @ ..] = args
         && command == "query"
     {
-        return v3::query_args(rest, stdout, stderr);
+        return protocol::query_args(rest, stdout, stderr);
     }
     if args.len() == 1 && args[0] == "--help" {
         return match stdout

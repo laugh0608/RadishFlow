@@ -94,7 +94,7 @@ Accepted
 - 仓库治理检查
   - Rust `xtask` 统一检查必需治理文件、[文档元数据](../STANDARDS.md)、仓库自有 Markdown 相对链接与章节、架构图节点及关系和依据链接、JSON、`AGENTS.md` / `CLAUDE.md` 同步、Issue / ruleset / workflow / PR 模板契约和 `git diff --check`
   - 本地 `check-repo` 检查工作区与暂存区差异；PR 的 `Repo Hygiene` 使用 base ref 检查完整 PR 差异
-  - `adapters/reference/` 下的外部参考资料保留上游状态，不纳入 Markdown 链接与 JSON 治理检查
+  - 原 `adapters/reference/` 下的外部参考资料已迁出至仓外 `../ThirdParty/RadishFlow/capeopen-reference/`，不纳入本仓源码或治理检查
 - Rust workspace 基础校验入口
 - Windows `.NET 10` CAPE-OPEN baseline 入口：`scripts/check-dotnet-capeopen.ps1` 负责 native build、`.NET` solution build、contract tests 和 smoke tests；不执行 COM 注册、反注册或注册表写入
 - Windows portable staging package 入口：`scripts/package.ps1` 只产出 workflow artifact，不创建 GitHub Release，也不发布安装包

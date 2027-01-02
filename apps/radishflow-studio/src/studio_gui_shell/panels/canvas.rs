@@ -1,8 +1,10 @@
 use super::super::*;
 
 mod navigation;
+mod outlets;
 mod reconnect;
 mod streams;
+mod unit;
 use streams::{
     OpenPathEnd, STREAM_FOCUS_RADIUS, canvas_stream_label_rect, paint_canvas_stream_label,
     paint_canvas_stream_line, paint_canvas_stream_status_badges,
@@ -243,11 +245,10 @@ impl ReadyAppState {
                                             if ui
                                                 .add_enabled(
                                                     suggestion.explicit_accept_enabled,
-                                                    egui::Button::new(
-                                                        self.locale
-                                                            .runtime_label(suggestion.action_label)
-                                                            .as_ref(),
-                                                    ),
+                                                    egui::Button::new(self.canvas_preview_label(
+                                                        &suggestion.id,
+                                                        suggestion.action_label,
+                                                    )),
                                                 )
                                                 .clicked()
                                             {
@@ -265,23 +266,6 @@ impl ReadyAppState {
                         }
                     });
             });
-    }
-
-    fn dispatch_canvas_suggestion(
-        &mut self,
-        widget: &radishflow_studio::StudioGuiCanvasWidgetModel,
-        suggestion_id: &str,
-    ) {
-        match widget.activate_suggestion(suggestion_id) {
-            radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionRequested {
-                event, ..
-            } => self.dispatch_event(event),
-            radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionDisabled { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionMissing { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::Requested { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::Disabled { .. }
-            | radishflow_studio::StudioGuiCanvasWidgetEvent::Missing { .. } => {}
-        }
     }
 
     fn render_canvas_object_action_strip(
@@ -399,7 +383,7 @@ impl ReadyAppState {
                     .add_enabled(
                         suggestion.explicit_accept_enabled,
                         egui::Button::new(
-                            self.locale.runtime_label(suggestion.action_label).as_ref(),
+                            self.canvas_preview_label(&suggestion.id, suggestion.action_label),
                         ),
                     )
                     .on_hover_text(
@@ -449,10 +433,10 @@ impl ReadyAppState {
         ui: &mut egui::Ui,
         canvas_width: f32,
     ) {
-        // Earlier controls can change selection or topology in this same egui frame.
-        // Resolve navigation and paint geometry from the same current presentation.
+        // Read topology and values after any changes from earlier controls.
         let mut window = self.platform_host.snapshot().window_model();
         self.project_canvas_recommendations(&mut window);
+        self.render_pr76_canvas_status(ui);
         let view = window.canvas.widget.view();
         let pending_edit = view.pending_edit.as_ref();
         let focus_callout = view.focus_callout.as_ref();
@@ -466,18 +450,7 @@ impl ReadyAppState {
                     .iter()
                     .find(|stream| stream.stream_id == id.as_str())
             });
-        let unqualified_path_end = flow_path.and_then(|path| {
-            if path.source.is_some() == path.sink.is_some()
-                || self.flow_path_has_current_amount(&path.stream_id)
-            {
-                return None;
-            }
-            Some(if path.source.is_none() {
-                OpenPathEnd::Source
-            } else {
-                OpenPathEnd::Sink
-            })
-        });
+        let unqualified_path_end = flow_path.and_then(|path| self.canvas_open_end(path));
         self.reconcile_canvas_viewport_navigation(view);
         let stream_coloring = self
             .canvas_stream_layer
@@ -499,6 +472,15 @@ impl ReadyAppState {
         });
         let desired_size = egui::vec2(canvas_width.max(320.0), 280.0);
         let (rect, response) = ui.allocate_exact_size(desired_size, egui::Sense::click_and_drag());
+        if self.is_pr76_authoring() {
+            response.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Other,
+                    response.enabled(),
+                    locale::tr(self.locale, "流程图画布", "Flowsheet canvas"),
+                )
+            });
+        }
         let fit_to_content = self.canvas_viewport_fit_to_content_requested;
         let mut viewport_transform = if fit_to_content {
             canvas_viewport_transform(rect, unit_blocks, stream_lines)
@@ -537,7 +519,11 @@ impl ReadyAppState {
             viewport_transform.offset += delta;
             self.canvas_initial_viewport_fit
                 .set_offset(viewport_transform.offset);
-            scroll_to_canvas_target(ui, target.translate(delta).expand(24.0), layer_legend);
+            navigation::scroll_to_canvas_target(
+                ui,
+                target.translate(delta).expand(24.0),
+                layer_legend,
+            );
         }
         let current_viewport_offset = viewport_transform.offset;
         let painter = ui.painter_at(rect);
@@ -566,6 +552,7 @@ impl ReadyAppState {
         });
 
         let mut clicked_stream_command = None;
+        let mut stream_labels = Vec::new();
         let mut hovered_stream = false;
         let press_origin = navigation::primary_press_origin(&response);
         let mut press_on_object = false;
@@ -600,10 +587,10 @@ impl ReadyAppState {
             let layer_stroke = stream_coloring
                 .as_ref()
                 .map(|layer| layer.stroke(&stream.stream_id));
-            let readout = stream_coloring
-                .as_ref()
-                .filter(|_| ui.is_rect_visible(line_bounds.expand(28.0)))
-                .and_then(|layer| layer.stream_readout(&stream.stream_id, self.locale));
+            let readout = ui
+                .is_rect_visible(line_bounds.expand(28.0))
+                .then(|| self.canvas_readout(&stream.stream_id, stream_coloring.as_ref()))
+                .flatten();
             paint_canvas_stream_line(&painter, geometry, selected, open_end, layer_stroke);
             if path_selected
                 && geometry.start != geometry.end
@@ -614,18 +601,22 @@ impl ReadyAppState {
                 paint_flow_path_motion(&painter, geometry, phase);
                 ui.ctx().request_repaint_after(Duration::from_millis(33));
             }
-            let label_rect = if open_end.is_none() && visible_segment.is_some() {
-                paint_canvas_stream_label(
-                    &painter,
-                    rect,
-                    geometry,
-                    stream,
-                    selected,
-                    readout.as_deref(),
-                )
-            } else {
-                None
-            };
+            let label_rect =
+                if visible_segment.is_some() && (open_end.is_none() || self.is_pr76_authoring()) {
+                    paint_canvas_stream_label(
+                        &painter,
+                        rect,
+                        geometry,
+                        stream,
+                        selected,
+                        readout.as_deref(),
+                    )
+                } else {
+                    None
+                };
+            if self.is_pr76_authoring() {
+                stream_labels.extend(label_rect);
+            }
             paint_canvas_stream_status_badges(&painter, geometry, &stream.status_badges);
             // Keep one stable accessible button per stream. The canvas resolves
             // pointer hits along the remaining visible line by distance.
@@ -633,24 +624,28 @@ impl ReadyAppState {
             let focus_rect = label_rect.unwrap_or_else(|| {
                 egui::Rect::from_center_size(a.lerp(b, 0.5), egui::Vec2::splat(8.0))
             });
-            let stream_response = streams::stream_button(
+            let stream_response = self.stream_button(
                 ui,
                 focus_rect.intersect(rect),
                 stream,
                 selected,
                 readout.as_deref(),
             );
+            self.pr76_specs
+                .focus_canvas_object(&stream_response, &stream.command_id);
+            self.pr76_auto
+                .focus_table_stream(&stream_response, &stream.stream_id);
             if stream_response.has_focus() {
                 paint_canvas_viewport_stream_focus(&painter, geometry);
                 if stream_response.gained_focus() {
-                    scroll_to_canvas_target(ui, focus_rect, layer_legend);
+                    navigation::scroll_to_canvas_target(ui, focus_rect, layer_legend);
                 }
             }
             hovered_stream |= stream_response.hovered();
             press_on_object |=
                 press_origin.is_some_and(|p| stream_response.interact_rect.contains(p));
             if stream_response.clicked() {
-                clicked_stream_command = Some(stream.command_id.clone());
+                clicked_stream_command = Some((stream.command_id.clone(), stream_response.id));
             }
             if let (Some(point), Some(segment)) = (pointer, visible_segment) {
                 let distance_sq = streams::distance_sq_to_segment(point, segment);
@@ -663,23 +658,30 @@ impl ReadyAppState {
         if let Some((stream, readout, id)) = line_at_pointer {
             if response.hovered() && !hovered_stream {
                 hovered_stream = true;
-                let hint = streams::hover_text(&stream.hover_text, readout.as_deref());
                 response
                     .clone()
-                    .on_hover_text_at_pointer(hint)
+                    .on_hover_ui_at_pointer(|ui| {
+                        self.canvas_hover(
+                            ui,
+                            &stream.hover_text,
+                            Some(&stream.stream_id),
+                            readout.as_deref(),
+                        )
+                    })
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
             }
             press_on_object |= press_origin.is_some();
             if response.clicked_by(egui::PointerButton::Primary) && clicked_stream_command.is_none()
             {
                 ui.memory_mut(|memory| memory.request_focus(id));
-                clicked_stream_command = Some(stream.command_id.clone());
+                clicked_stream_command = Some((stream.command_id.clone(), id));
             }
         }
         if fit_to_content {
             self.apply_canvas_viewport_fit(current_viewport_offset);
         }
 
+        let outlet = self.pr76_outlet_buttons(ui, rect, &viewport_transform, view, &stream_labels);
         let mut clicked_unit = false;
         let mut hovered_unit = false;
         let mut clicked_port_command = None;
@@ -700,7 +702,12 @@ impl ReadyAppState {
             if is_viewport_focus {
                 paint_canvas_viewport_unit_focus(&painter, unit_rect);
             }
-            paint_canvas_unit_block(&painter, unit_rect, unit);
+            let marker = unit::paint_canvas_unit_block(
+                &painter,
+                unit_rect,
+                unit,
+                self.pr76_heater_caption(unit),
+            );
             if flow_path.is_some_and(|path| {
                 [path.source.as_ref(), path.sink.as_ref()]
                     .into_iter()
@@ -752,7 +759,9 @@ impl ReadyAppState {
                             egui::Sense::hover()
                         },
                     )
-                    .on_hover_text(&port.hover_text)
+                    .on_hover_ui(|ui| {
+                        self.canvas_hover(ui, &port.hover_text, port.stream_id.as_deref(), None)
+                    })
                     .on_hover_cursor(if port.stream_command_id.is_some() {
                         egui::CursorIcon::PointingHand
                     } else {
@@ -767,14 +776,7 @@ impl ReadyAppState {
                     clicked_port_command = port.stream_command_id.clone();
                 }
             }
-            let unit_response = ui
-                .interact(
-                    unit_rect,
-                    ui.make_persistent_id(format!("canvas-unit:{}", unit.unit_id)),
-                    egui::Sense::click_and_drag(),
-                )
-                .on_hover_text(&unit.hover_text)
-                .on_hover_cursor(egui::CursorIcon::Grab);
+            let (unit_response, duty) = self.canvas_unit_controls(ui, unit, unit_rect, marker);
             hovered_unit |= unit_response.hovered();
             press_on_object |=
                 press_origin.is_some_and(|p| unit_response.interact_rect.contains(p));
@@ -843,9 +845,9 @@ impl ReadyAppState {
                 }
                 completed_unit_drag = self.canvas_unit_drag.take();
             }
-            if unit_response.clicked() && clicked_port_command.is_none() {
+            if (unit_response.clicked() || duty) && clicked_port_command.is_none() {
                 clicked_unit = true;
-                self.dispatch_ui_command(&unit.command_id);
+                self.activate_canvas_object(ui, &unit.command_id, unit_response.id, duty);
             }
         }
 
@@ -883,12 +885,13 @@ impl ReadyAppState {
             self.select_canvas_stream(&command_id);
         }
 
-        let clicked_stream = clicked_stream_command.is_some();
+        let direct = outlet.is_some();
+        let clicked_stream = direct || clicked_stream_command.is_some();
         if !clicked_unit
             && !clicked_port
-            && let Some(command_id) = clicked_stream_command
+            && let Some((command, widget)) = outlet.or(clicked_stream_command)
         {
-            self.select_canvas_stream(&command_id);
+            self.activate_canvas_object(ui, &command, widget, direct);
         }
 
         let hovered_port = hovered_port_callout.is_some();
@@ -929,24 +932,10 @@ impl ReadyAppState {
                 ));
             }
         } else if response.clicked() && !clicked_unit && !clicked_stream && !clicked_port {
+            self.pr76_specs.close_detail();
             self.clear_canvas_selection();
         }
     }
-}
-
-fn scroll_to_canvas_target(
-    ui: &mut egui::Ui,
-    target: egui::Rect,
-    layer_legend: Option<egui::Rect>,
-) {
-    if let Some(legend) = layer_legend {
-        let with_legend = target.union(legend);
-        if with_legend.height() <= ui.clip_rect().height() {
-            ui.scroll_to_rect(with_legend, Some(egui::Align::Center));
-            return;
-        }
-    }
-    ui.scroll_to_rect(target, Some(egui::Align::Center));
 }
 
 fn canvas_can_pan_viewport(
@@ -1311,79 +1300,6 @@ fn canvas_unit_port_anchor_in_rect(
     } else {
         egui::pos2(unit_rect.left(), y)
     }
-}
-
-fn paint_canvas_unit_block(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    unit: &radishflow_studio::StudioGuiCanvasUnitBlockViewModel,
-) {
-    let fill = if unit.is_active_inspector_target {
-        egui::Color32::from_rgb(230, 243, 255)
-    } else {
-        egui::Color32::from_rgb(255, 255, 255)
-    };
-    let stroke = if unit.is_active_inspector_target {
-        egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(48, 112, 188))
-    } else {
-        egui::Stroke::new(1.2_f32, egui::Color32::from_rgb(98, 113, 126))
-    };
-    if unit.is_active_inspector_target {
-        paint_canvas_rect_border(
-            painter,
-            rect.expand(4.0),
-            egui::Stroke::new(
-                3.0_f32,
-                egui::Color32::from_rgba_unmultiplied(48, 112, 188, 50),
-            ),
-        );
-    }
-    painter.rect_filled(rect, 6.0, fill);
-    paint_canvas_rect_border(painter, rect, stroke);
-
-    let accent = match unit.kind.as_str() {
-        "feed" | "Feed" => egui::Color32::from_rgb(48, 132, 98),
-        "heater" | "Heater" => egui::Color32::from_rgb(190, 112, 42),
-        "valve" | "Valve" => egui::Color32::from_rgb(96, 96, 150),
-        "flash_drum" | "Flash Drum" => egui::Color32::from_rgb(48, 112, 188),
-        "mixer" | "Mixer" => egui::Color32::from_rgb(132, 86, 150),
-        _ => egui::Color32::from_rgb(86, 96, 108),
-    };
-    painter.rect_filled(
-        egui::Rect::from_min_size(rect.min, egui::vec2(6.0, rect.height())),
-        0.0,
-        accent,
-    );
-    for port in &unit.ports {
-        paint_canvas_unit_port_marker(painter, rect, port);
-    }
-
-    let text_left = rect.left() + 22.0;
-    let text_top = rect.top() + 10.0;
-    painter.text(
-        egui::pos2(text_left, text_top),
-        egui::Align2::LEFT_TOP,
-        truncate_canvas_label(&unit.name, 18),
-        egui::FontId::proportional(14.0),
-        egui::Color32::from_rgb(35, 49, 63),
-    );
-    painter.text(
-        egui::pos2(text_left, text_top + 21.0),
-        egui::Align2::LEFT_TOP,
-        truncate_canvas_label(&unit.kind, 20),
-        egui::FontId::proportional(12.0),
-        egui::Color32::from_rgb(86, 96, 108),
-    );
-    painter.text(
-        egui::pos2(text_left, text_top + 43.0),
-        egui::Align2::LEFT_TOP,
-        format!(
-            "{} · {}/{}",
-            unit.unit_id, unit.connected_port_count, unit.port_count
-        ),
-        egui::FontId::proportional(11.0),
-        egui::Color32::from_rgb(86, 96, 108),
-    );
 }
 
 const UNIT_FOCUS_MARGIN: f32 = 8.0;

@@ -4,7 +4,7 @@ maintenance: normative
 
 # Canvas Interaction Contract
 
-更新时间：2026-12-24
+更新时间：2027-01-01
 
 ## 文档目的
 
@@ -39,7 +39,7 @@ maintenance: normative
 ### 单一真相源
 
 - `FlowsheetDocument` 继续是流程图语义和端口连接的唯一真相源
-- layout sidecar 只保存 Studio shell 的单元坐标和 viewport offset，不参与求解输入、不进入文档历史
+- egui 的 layout sidecar 只保存单元坐标和 viewport offset，不参与求解输入、不进入文档历史
 - 平面视图与立体投影视图只是同一份文档语义的不同渲染投影，不引入第二套 flowsheet 模型
 - ghost suggestion 在被接受前不是正式文档内容
 
@@ -167,7 +167,11 @@ pub enum CanvasViewMode {
 
 ### Viewport 初始呈现与记忆
 
-当前 Canvas viewport 的初始呈现和 sidecar 级 offset 记忆属于 UI 状态，不属于流程语义。
+画布视口属于 UI 状态。以下 offset 规则适用于 egui 的 `<project>.rfstudio-layout.json`。
+
+[Tauri 建模案例](studio-workbench-03-modeling.md#m03-流程图放置与布局)使用[独立布局 v1](../topics/case-library.md#建模案例的独立布局-v1)。设备中心与手动视口中心使用世界坐标，手动视口另存倍率。适配全图时清除手动视口。移动、平移与缩放纳入布局保存和关闭保护，查找与回图只临时定位。布局不进入工程输入、求解或文档历史。
+
+[Tauri 拓扑工具](studio-workbench-03-modeling.md#m04-拓扑事务)限建模案例。放置不自动接线。按 L 进入连接，点选端口或用列表选定流股及端点。先看方向与影响，再确认写入。已占端口可打开原流股，不能被新连接抢占。来源未接、两端未接与外送分别显示。断开保留流股，删除另行确认。撤销删除恢复设备离图时的位置，保留其他设备和视口的最新调整。
 
 冻结约束：
 
@@ -190,7 +194,7 @@ pub enum CanvasViewMode {
 
 ### 当前物料流股图层
 
-[PR76 无回路编辑区](studio-pr76-editing.md#状态与草稿显示复验)仅显示静态连接方向，流股数值从「查看流程结果」审阅。以下着色与图例适用于通用结果快照。
+[PR76 无回路编辑区](studio-workbench-03-audit.md#05-结果失效与恢复)保留静态连接方向。空间允许时，流股标签显示摩尔流量。悬停连线、标签或已连接端口查看温度、绝压和摩尔流量。草稿阶段标明已应用工况，结果失效后以「—」占位。加热器题注是已应用规格。以下着色与图例适用于通用结果快照。
 
 - 默认显示连接方向。摩尔流量、流股温度和流股绝对压力各自从工作区 `FlowResultView::Current` 读取同一份求解结果。图层选择属于工作区会话，换工程或重开时重置。图层切换保留流股选择，独立于工程事务和运行资格。 [结果呈现规则](../topics/results-review-diagnostics.md#流程可视化与回放规划)
 - 图例按当前结果的执行身份查找运行号，并与工程修订一同显示。运行记录不可用时，图例明确标注快照序号和修订。`Stale`、`Missing`、`Failed` 撤下快照身份、色带和读数。

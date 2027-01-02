@@ -8,6 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod authoring;
 mod cli;
 #[path = "../../../../tests/support/pr76_snapshot.rs"]
 mod pr76_snapshot;
@@ -63,7 +64,8 @@ impl Session {
         s.select("heater-1");
         s.click("定负荷");
         s.replace("热负荷", "35000");
-        s.click("应用");
+        assert!(labels(&s.frame(vec![])).contains("应用后仍有待检查的输入，暂不复算。"));
+        s.click("应用 2 项修改");
         for unit in ["valve-1", "flash-1"] {
             assert_eq!(s.app.pr76_auto.accepted_run().0, 0);
             commit_unit_parameter(
@@ -78,7 +80,7 @@ impl Session {
         s
     }
 
-    fn settle_editor(&mut self) -> String {
+    pub(super) fn settle_editor(&mut self) -> String {
         let until = Instant::now() + Duration::from_secs(10);
         loop {
             let tree = self.frame(vec![]);
@@ -90,7 +92,7 @@ impl Session {
         }
     }
 
-    fn wait_for_run(&mut self, count: usize) {
+    pub(super) fn wait_for_run(&mut self, count: usize) {
         self.settle_editor();
         let (starts, result) = self.app.pr76_auto.accepted_run();
         assert!(
@@ -99,6 +101,15 @@ impl Session {
             labels(&self.frame(vec![]))
         );
         assert_eq!(starts, count);
+    }
+
+    fn save_new_project(&mut self) {
+        assert!(!self.app.save_project());
+        assert!(self.app.pending_format_upgrade.is_some());
+        self.frame(vec![]);
+        self.click("继续保存");
+        assert_eq!(self.app.current_project_path(), Some(self.path.as_path()));
+        self.wait_for_run(1);
     }
 
     fn save_copy(&mut self, path: &Path) {
@@ -150,7 +161,13 @@ impl Session {
         );
         let (starts, result) = self.app.pr76_auto.accepted_run();
         assert!(result.is_none() && starts == 0);
-        let layout = read_studio_layout_file(studio_layout_path_for_project(path)).unwrap();
+        self.assert_saved_layout();
+        self.click("恢复自动");
+        self.wait_for_run(1);
+    }
+
+    fn assert_saved_layout(&self) {
+        let layout = read_studio_layout_file(studio_layout_path_for_project(&self.path)).unwrap();
         assert_eq!(layout.canvas_unit_positions.len(), 4);
         let window = self.app.platform_host.snapshot().window_model();
         for pos in &layout.canvas_unit_positions {
@@ -167,11 +184,9 @@ impl Session {
                 Some(rf_ui::CanvasPoint::new(pos.x, pos.y))
             );
         }
-        self.click("恢复自动");
-        self.wait_for_run(1);
     }
 
-    fn compare_saved(&self, duty: f64, stale: Option<&Value>) -> Value {
+    fn assert_saved_inputs(&self, temperature_k: f64, duty: f64) {
         let w = &self.app.platform_host.modeling_inputs().workspace;
         let ProjectV4Read::Editable(saved) =
             project_v4::read_with_support(&self.path, FlowPlanSupport::Pr76).unwrap()
@@ -192,7 +207,7 @@ impl Session {
         let feed = FeedInput::read(sheet, &"feed-1".into()).unwrap();
         assert_eq!(
             (feed.temperature_k, feed.pressure_pa, feed.molar_flow_mol_s),
-            (330.0, 5_000_000.0, 10.0)
+            (temperature_k, 5_000_000.0, 10.0)
         );
         assert_eq!(
             json!(feed.fractions),
@@ -206,7 +221,12 @@ impl Session {
                 Some(2_000_000.0)
             );
         }
-        let reply = cli::replay(self, stale);
+    }
+
+    fn compare_saved(&self, duty: f64, stale: Option<&Value>) -> Value {
+        self.assert_saved_inputs(330.0, duty);
+        let sheet = &self.app.platform_host.document().flowsheet;
+        let reply = cli::replay(self, stale, cli::Expected::Completed);
         let flow = &reply["queries"][0]["value"];
         let (_, outcome) = self.app.pr76_auto.accepted_run();
         pr76_snapshot::assert_snapshot(flow, outcome.unwrap());
@@ -216,25 +236,103 @@ impl Session {
 }
 
 #[test]
+fn saved_feed_cp_failure_and_explicit_recovery_match_cli_v17() {
+    let mut s = Session::build_quaternary();
+    s.save_new_project();
+    let base = s.compare_saved(35_000.0, None);
+
+    s.select("feed-1");
+    s.replace("温度", "299 K");
+    s.click("应用并复算");
+    s.settle_editor();
+    assert_eq!(s.app.pr76_auto.accepted_run(), (2, None));
+    let error = s.app.pr76_auto.solve_failure().unwrap().clone();
+    let context = error.context();
+    assert_eq!(
+        context.diagnostic_code(),
+        Some("thermo.pr76.temperature_outside_cp_domain")
+    );
+    assert_eq!(
+        context.related_component_ids(),
+        &[ComponentId::from("comp-d")]
+    );
+    assert_eq!(context.related_unit_ids(), &[UnitId::from("feed-1")]);
+    let sheet = &s.app.platform_host.document().flowsheet;
+    assert_eq!(
+        context.related_stream_ids(),
+        std::slice::from_ref(stream_at(sheet, "feed-1", "outlet"))
+    );
+
+    // Replace the previous success at the same path, then reject its digest.
+    assert!(s.app.save_project());
+    s.settle_editor();
+    s.assert_saved_inputs(299.0, 35_000.0);
+    assert_eq!(s.app.pr76_auto.accepted_run(), (2, None));
+    assert_eq!(s.app.pr76_auto.solve_failure(), Some(&error));
+    let failed = cli::replay(
+        &s,
+        Some(&base["project"]),
+        cli::Expected::SolveFailure(&error),
+    );
+
+    s.click("查看问题");
+    let tree = s.frame(vec![]);
+    let (id, temperature) = input(&tree, "温度");
+    assert_eq!(tree.focus, *id);
+    assert_eq!(temperature.value(), Some("299"));
+    s.replace("温度", "330 K");
+    s.click("仅应用");
+    s.settle_editor();
+    assert_eq!(s.app.pr76_auto.accepted_run(), (2, None));
+    assert!(s.app.pr76_auto.solve_failure().is_none());
+    s.click("恢复自动");
+    s.wait_for_run(3);
+    assert!(s.app.save_project());
+    s.wait_for_run(3);
+    let restored = s.compare_saved(35_000.0, Some(&failed["project"]));
+    assert_eq!(restored["queries"], base["queries"]);
+}
+
+#[test]
 fn blank_save_as_reopen_and_undo_match_cli_v17() {
     let mut s = Session::build_quaternary();
     let initial = s.path.clone();
     let raised = initial.with_file_name("另存 40 kW.rfproj.json");
     let restored = initial.with_file_name("撤销后.rfproj.json");
-    assert!(!s.app.save_project());
-    s.frame(vec![]);
-    s.click("继续保存");
-    assert_eq!(s.app.current_project_path(), Some(initial.as_path()));
-    s.wait_for_run(1);
+    s.save_new_project();
     let base = s.compare_saved(35_000.0, None);
     let initial_bytes = fs::read(&initial).unwrap();
     s.reopen_and_resume(&initial);
     assert_eq!(s.compare_saved(35_000.0, None), base);
 
     s.select("heater-1");
-    s.replace("热负荷", "40000");
-    s.click("应用");
+    let plan = s
+        .app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_plan
+        .clone();
+    s.replace("热负荷", "35 kW");
+    assert!(button(&s.frame(vec![]), "应用").1.is_disabled());
+    s.choose_unit("热负荷 输入单位", egui::Key::Home);
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("35000"));
+    s.choose_unit("热负荷 输入单位", egui::Key::End);
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("35"));
+    s.wait_for_run(1);
+    assert_eq!(
+        s.app.platform_host.modeling_inputs().workspace.flow_plan,
+        plan
+    );
+    s.replace("热负荷", "40 kW");
+    assert!(!button(&s.frame(vec![]), "应用并复算").1.is_disabled());
+    s.press(egui::Key::Enter);
     s.wait_for_run(2);
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40000"));
+    s.click("本视图显示单位…");
+    s.choose_unit("检查器显示单位：功率", egui::Key::End);
+    s.click("应用本视图");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40"));
     s.save_copy(&raised);
     s.wait_for_run(2);
     let changed = s.compare_saved(40_000.0, Some(&base["project"]));
@@ -276,6 +374,11 @@ fn blank_save_as_reopen_and_undo_match_cli_v17() {
     ] {
         s.reopen_and_resume(path);
         assert_eq!(s.compare_saved(duty, None), expected);
+        s.select("heater-1");
+        assert_eq!(
+            input(&s.frame(vec![]), "热负荷").1.value(),
+            Some(duty.to_string().as_str())
+        );
         s.click("查看流程结果");
         let result = labels(&s.frame(vec![]));
         let [temperature, gas, liquid] = displayed;

@@ -1,23 +1,24 @@
 ---
 maintenance: living
+projectLifecycle: active
 ---
 
 # 当前状态
 
-更新时间：2026-12-25
+更新时间：2027-01-02
 
 ## 用途
 
-供维护者确认近期目标、暂停项和验证边界。设计与逐项验收见[专题索引](../topics/README.md)，历史结果见[周志](../devlogs/README.md)。
+设计和验收见[专题索引](../topics/README.md)，历史结果见[周志](../devlogs/README.md)。
 
 ## 当前结论
 
 - **软件横向建设优先，D3 并行交付。** 公开仓近期目标为免费、开放、离线可用的基础真实物性库。后续高级物性方法、大规模组分库、商业参数和专有算法归[私有商业仓与项目后端加密库](../architecture/commercial-boundary.md#基础真实物性库与私有扩展)。私有 Go 控制面后置，`.NET 10` 专职 CAPE-OPEN / COM。
-- [长期平台规划](../architecture/simulation-platform.md)涵盖稳态、动态、瞬态、间歇、多策略求解、变量与动作树、COM 自动化及录制回放。
+- [平台总体架构](../architecture/simulation-platform.md)涵盖稳态、动态、瞬态、间歇、多策略求解、变量与动作树、COM 自动化、录制回放及 Agent-Native。
 - [模块化交付、插件与公共 API](../radishflow-mvp-roadmap.md#插件与公共-api-的实施切片)未排期。先验证本地按需交付，远程计算与企业部署另审。运行时、分层许可与配额待定。
-- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md)首批已实现。设备工程不等完整动态。[独立 rf-cli、MCP 与 ACP](../topics/command-line-and-automation.md)未排期，当前不接入 AI。
+- [单位系统](../topics/units-and-quantity-system.md)、[规格与辅助](../topics/modeling-assistance-and-specifications.md)、[设备设计与校核](../topics/equipment-design-and-rating.md)首批已实现。设备工程不等完整动态。[独立 rf-cli、版本治理、MCP 与 ACP](../topics/command-line-and-automation.md)未排期，当前不接入 AI。
 - [工程基础与来源](../topics/engineering-basis-and-cases.md)已支撑独立设备；变更影响、差异与证据复核纳入[后续切片](../radishflow-mvp-roadmap.md#工程工作流的配套切片)，分离器关联待实施。
-- 交互评审可选本机 Penpot；旧稿保留，Pencil 停用。见 [UI 计划](../architecture/studio-ui-topic-plan.md)。
+- [UI](../architecture/studio-ui-topic-plan.md) 可选本机 Penpot，Pencil 停用，旧稿保留。多专业工作区未排期。
 - 尚未进入 tag / release 节点；`v26.5.1-dev` 仅作历史 staging 记录。
 
 ## 当前开发范围与优先级
@@ -31,45 +32,47 @@ maintenance: living
 
 ### 当前优先级
 
-1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。先细化单屏工作台交互，保留 egui 同工程基线供 Tauri 2 对照。D3 待审不阻塞桌面。影响正确性和结果归属的缺陷及时处理。
+1. **软件主线**按[四步顺序](../radishflow-mvp-roadmap.md#软件主线的开发顺序)推进。Tauri 2 是后续桌面客户端的优先候选，保留 egui 入口与回退能力。D3 参数审查不阻塞桌面。影响正确性和结果归属的缺陷及时处理。
 2. 沿用 [AF](../radishflow-mvp-roadmap.md#基础架构优先的实施切片) 与 [QS0—QS4](../topics/flowsheet-modeling-and-solve.md) 本机阶段验证，AF1 未定因并独立跟踪。后续算法另审，发布门禁不变。
 3. C2-A 广义 Pcm 候选已技术审阅，Parrish 留出及物理资格仍待核对。保留原失败与门槛，不阻塞其他物系的独立验证。C2-B / C3 另审。
 4. 用固定工具链在 macOS 验证核心与 Studio；CAPE-OPEN 按需用真实 PME。
 
 ### 最近进展
 
-- 12 月 20 日完成 PR76 参数、EOS、TP / PH、泡露点、六类单元及单撕裂回流的内核接入。物性包 v2、工程 v4 能力与只读磁盘 [CLI v17](../reference/headless-cli-v17.md) 已有合成回归。[W51 日终复核](../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)
-- 同模型 134 点核对实现，另有四个二元对共 221 点显式零假设的离线泡点初评。二者均不代表独立物理精度通过，公开包未冻结。[证据与缺口](../thermo/pr76-evidence.md#接下来的事项)
-- 12 月 21 日初审 [D3 公开条款与候选参数](../thermo/pr76-evidence.md#首包候选边界)，确定[本地复核基准](../thermo/pr76-evidence.md#本地复核基准)。已分开验证[四组分内存装配与二元包 v17 进程回归](../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份)。
+- PR76 已接参数、EOS、TP / PH、泡露点、六类单元及单撕裂回流。物性包 v2、工程 v4 与只读 [CLI v17](../reference/headless-cli-v17.md) 已有合成回归。[W51 日终复核](../devlogs/2026-12/2026-W51.md#2026-12-20-日终复核)
+- 同模型 134 点核对实现，四对 221 个泡点按显式零假设初评。独立精度未验，公开包未冻结。[证据与缺口](../thermo/pr76-evidence.md#接下来的事项)
+- 已初审 [D3 条款与参数](../thermo/pr76-evidence.md#首包候选边界)，确定[本地复核基准](../thermo/pr76-evidence.md#本地复核基准)。分别验证[四组分内存装配与二元包 v17 进程](../devlogs/2026-12/2026-W52.md#2026-12-21-d3-候选与工程身份)。
 - [固定温度组](../thermo/pr76-evidence.md#固定温度组的身份与独立性)已核对配料、露点和同源文献的 3 对压力与液相组成，未评分。纯组分两相 PH、二元气体等压加热与等焓节流已做合成交叉回归，独立实测验收仍待补。
-- 12 月 22 日提供[四组分 CLI v17 合成样例](../reference/headless-cli-v17.md#复跑四组分合成样例)，可直接复跑无回路两相分离与单撕裂回流。已验逐组分和能量收支、缺参、篡改、Cp 越界、初值复用与预算耗尽。
-- [逐点核对](../thermo/pr76-evidence.md#泡点压力与汽相组成的逐点对照)发现，221 个泡点仅 41 点落在拟议的 300–1000 K 内，均为丙烷 / 正丁烷。仅 10 点的压力与汽相组成同时落入各自扩展不确定度。其余 31 点的汽相丙烷摩尔分数均偏高且超出该范围。
-- [EOS 温压声明复核](../thermo/pr76-evidence.md#eos-温压声明复核)发现，两套样例能拒绝上下限倒置或相等，但进料超出合法声明范围的 40 次执行仍收敛。Cp 温区、EOS 适用域和实验覆盖范围须分开核对。
-- 12 月 23 日通过 [egui 只读复算实窗对照](../topics/studio-main-workflow.md#用随附工程只读复算)。[可编辑工程前三阶段](../topics/studio-main-workflow.md#可编辑工程实施与验收)已验离屏操作和保存重开。
-- 12 月 24 日[编辑区第四阶段](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)已验缺项可保存、补齐只算一次、暂停恢复、错误定位和迟到回执失效。[第五阶段](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)已用空白建图的三份保存件对照独立 CLI v17，改负荷与撤销后均一致。另以 `5d9001df` 验证 [macOS 编辑区实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)，四份保存件复算一致。证据限合成工程。
+- [四组分 CLI v17 合成样例](../reference/headless-cli-v17.md#复跑四组分合成样例)，可直接复跑无回路两相分离与单撕裂回流。已验逐组分和能量收支、缺参、篡改、Cp 越界、初值复用与预算耗尽。
+- [逐点核对](../thermo/pr76-evidence.md#泡点压力与汽相组成的逐点对照)中仅 41 点在拟议的 300–1000 K 内，均为丙烷 / 正丁烷。10 点压力与汽相组成同时落入扩展不确定度，其余 31 点汽相丙烷摩尔分数均偏高且超限。
+- [EOS 温压检查](../thermo/pr76-domain-review.md)已生效。CLI 合成回归 30 组拒绝、10 组域内通过。
+- 12 月 23 日，egui [编辑区前三阶段](../topics/studio-main-workflow.md#可编辑工程实施与验收)已验离屏操作和保存重开。
+- 12 月 24 日，egui 已验[自动计算与诊断](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)。[空白建图](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)三件与 [macOS 实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)四件复算一致。限合成工程。
+- 12 月 26–27 日，egui 已验[建图续建和取消](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)。[2C 双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件复算一致，取消用受控测试核对。
+- 工作台 03 已验 macOS 交互、选包、案例库、分支、复刻与恢复。[单版交接](../devlogs/2026-12/workbench-03-import.md)已验双目录与复算。[长表](../devlogs/2026-12/workbench-03-grid.md)已验原格返回。[M01–M08](../architecture/studio-workbench-03-modeling.md) 已验建模、计算恢复、历史分支与独立复算。
+- [DS1](../devlogs/2026-12/ds1-q.md)限组成、温度和气量三例，已收口。已验只读变量与同次双股对照。
 
 ### 下一步
 
-- [ ] **贯通桌面工作流。** [状态与草稿复验](../architecture/studio-pr76-editing.md#状态与草稿显示复验)已覆盖收敛、暂停改参、草稿定位和 Cp 错误恢复。空白建图和运行中取消仍待实窗验证。回流编辑单独跟踪。
-- [ ] **细化单屏工作台。** [粗稿 03](../architecture/studio-ui-topic-plan.md#工作台粗稿-03)的方向和布局已认可，后续据此细化，02 作对照。整窗不滚动。按[计划](../architecture/studio-ui-topic-plan.md#接下来的事项)先走查 E-101 改参、复算与 S-04 回图，再评审视觉、焦点与命令映射。
-- [ ] **通用反算 DS0。** 已用 QS3 离线稿与 CLI v10 对照。待评审[副本候选资格与两种原计划的恢复](../topics/modeling/design-specifications.md#试算到正向复算)，再定 DS1 范围。通用入口未接线。
-- [ ] **并行做 D3。** 复核甲烷、乙烷、丙烷、正丁烷和六对参数的来源、用途及适用域。分开评审进料、出口和试探点的 EOS 越界诊断，确认后再改运行时。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
+- [步骤 4](../architecture/studio-workbench-03-modeling.md#接下来的事项)先做边界物料衡算，并行验独立二元与四组分包。DS2 暂缓。空白布局复发时[核对回执](../devlogs/2026-12/ds1-review.md#复发时核对)。
+- 保留采样，暂停详比。整案、迁移和回流另审。
+- [ ] **并行做 D3。** [温度冲突](../thermo/pr76-source-review.md#原刊与汇编的温度核对)待原表或勘误，暂停重复检索，113 行不评分。[离线验收](../thermo/pr76-evidence.md#首版交付物与离线复算)先验 PR76 进料与 TP 闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。
 - [ ] [AF1](../topics/project-lifecycle-storage.md#af1-接下来事项2026-10-23) 11 月 V-202 两版各三轮未复现面板不可见。12 月另有一次取消后回到 Home，待现场证据。
 - [ ] [V2 气相摩尔分率](../topics/results-review-diagnostics.md#可视化接下来事项)已用六个工况核对流股快照，R0 待评审，当前建议暂缓图层。
 
-前期代表验证及平台缺口按[专题索引](../topics/README.md)查阅。已接通的能力不自动取得跨平台、工程精度或发布资格。
+前期验证与平台缺口见[专题索引](../topics/README.md)。已接通的能力不自动取得跨平台、工程精度或发布资格。
 
 ### 相关规划
 
-- [自定义组分、虚拟组分与物性估算](../topics/property/component-authoring.md)列入远期规划，未排期。[ReShiki](../architecture/open-source-references.md#reshiki)作为开源项目长期重点跟踪，软件主线和并行 D3 均不依赖它。
+- [物性公式与来源](../topics/property/methods-and-evidence.md)、[自定义组分、虚拟组分与物性估算](../topics/property/component-authoring.md)未排期。[ReShiki](../architecture/open-source-references.md#reshiki) 仅作长期参考。
 - [模型装配](../topics/modeling/model-catalog-and-runtime.md)与[多策略](../topics/modeling/solver-strategies-and-assembly.md)按实际能力分期；第三方宿主未实现。
 - [变量浏览器](../topics/variable-and-object-browser.md#状态记录)在 macOS 已验 v4 清单、VB2 双进料重选与显热工程 CLI v12 复算。[VB3 首片](../topics/variable-browser/stable-references.md#两种双进料工程的回归)仅支持限定的 v8 只读查询，拒绝该显热工程。衔接 AF4，Q1 暂缓。
-- [P5 混合流程](../topics/engineering/batch-continuous.md)与 P7 产能比较未排期，不影响工作台和 D3。
-- [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)和 [P7 流程工况研究](../topics/engineering/flowsheet-studies.md)均为远期规划，未排期。P7 涵盖固定拓扑的灵敏度分析、候选复算、暂缓点补算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
-- [装置工程与数字孪生](../architecture/simulation-platform.md#装置工程与数字孪生愿景)按 DT0—DT4 分期，DT0 可选的图纸辅助建模未排期。
+- [P5 混合流程](../topics/engineering/batch-continuous.md)、P7 产能比较与[工程顾问](../topics/engineering-advisor.md)未排期。RadishFlowCopilot（Go）具备建仓条件但尚未建仓，集成与跨视图调查后置。
+- [VB3 外部绑定与试算](../topics/variable-browser/external-automation.md)与 [P7 工况研究](../topics/engineering/flowsheet-studies.md)未排期。P7 涵盖固定拓扑灵敏度、瓶颈、补算、候选复算与[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)。代理模型按需评估，内置研究不依赖 COM 或 AI。
+- 装置工程与数字孪生（DT0—DT4）、可选图纸建模、[`.rfsln` 与 `.rfpack`](../architecture/project-container.md)、[变更交付](../architecture/change-evidence-delivery.md)未排期。V-101 分段验收。
 
 ### 后续事项
 
@@ -100,12 +103,12 @@ maintenance: living
 ## 当前验证基线
 
 - 文档改动执行 `xtask` 治理、文本、篇幅和 diff 检查。篇幅及分类回归按[验证细则](../development/toolchain-and-validation.md#验证成本与唯一归属)单独执行。工具或编排变化另跑 `cargo test --locked -p xtask`。
-- 阶段收口或跨模块治理在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
-- `check-repo` 检查治理、文本、格式、严格 Clippy 和测试并计时。稳定主线 CI 走 [ADR](../adr/0001-branch-and-pr-governance.md) 的完整门禁。
-- `adapters/reference/` 保留上游编码、BOM 和换行格式。
-- 重要验证若受沙盒权限、restore、project reference 或 native 装载限制，先告知用户，再申请最小范围宿主复验。
+- 阶段收口或跨模块验证在 macOS / Linux / CI 用 `./scripts/check-repo.sh`，Windows 用 `pwsh ./scripts/check-repo.ps1`。
+- `check-repo` 覆盖治理、文本、格式、严格 Clippy 和测试。钩子与 CI 另查资产、体量和目录。主线执行 [ADR](../adr/0001-branch-and-pr-governance.md) 完整门禁。
+- 外部参考源码已外迁至 `../ThirdParty/RadishFlow/capeopen-reference/`。
+- 沙盒、还原、项目引用或原生装载影响验证时，先告知并申请最小宿主复验。
 
-- [12 月 24 日收尾复核](../devlogs/2026-12/2026-W52.md#2026-12-24-日终复核)涵盖仓库清理、治理、编辑区和工作台设计。[显示复验](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区显示复验)记录本机全仓 3,023 项、关闭默认特性 1,108 项通过，各忽略同一开发计时。
+- [1 月 2 日复核](../devlogs/2026-12/2027-01-02-review.md)根仓 3,575 项、前端 213 项、宿主 18 项通过。忽略计时 1 项。macOS 定向实窗通过。
 - [12 月 23 日 macOS 只读复算](../devlogs/2026-12/2026-W52.md#2026-12-23-macos-只读复算实窗验收)已验原生选包、取消重算、诊断和重开，关键流股与 CLI v17 一致。
 - 共享运行、选包、四组分样例和回流的无窗口对照及门禁见[12 月 23 日复核](../devlogs/2026-12/2026-W52.md#2026-12-23-日终复核)，早期 PR76 与纯 CLI 验证见 [W51](../devlogs/2026-12/2026-W51.md)。
 - 大图、首页与 C2-A 工程重放见 [W45](../devlogs/2026-11/2026-W45.md)。
@@ -119,6 +122,6 @@ maintenance: living
 
 ## 更新规则
 
-- 本文只维护现状、优先级、临时基线与暂缓项；稳定文档导航统一见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
-- 协作规则归协作指南，领域细节归专题，过程与命令证据归周志或记录；最新周志见 [W52](../devlogs/2026-12/2026-W52.md)。
-- 先更新专题或治理文档，再同步这里的摘要。
+- 本文仅维护现状、优先级、临时基线与暂缓项。导航见 [AGENTS.md](../../AGENTS.md) 与 [docs/README.md](../README.md)。
+- 协作规则归协作指南，领域细节归专题，证据见记录与 [W53](../devlogs/2026-12/2026-W53.md)。
+- 先更新专题或治理文档，再同步摘要。

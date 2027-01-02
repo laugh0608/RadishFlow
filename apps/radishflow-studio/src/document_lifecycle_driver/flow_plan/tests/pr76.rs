@@ -192,6 +192,45 @@ fn opt_in_save_as_preserves_sample_inputs_heat_duty_identities_and_old_reader() 
 }
 
 #[test]
+fn external_changes_before_preparation_block_save_and_identity_initialization() {
+    let dir = Directory::new();
+    let path = dir.0.join("original.json");
+    fs::write(&path, ACYCLIC).unwrap();
+    let mut app = reopen(&path);
+    let before = app.clone();
+    let external = ACYCLIC.replace("35000.0", "39000.0");
+    assert_ne!(external, ACYCLIC);
+    fs::write(&path, &external).unwrap();
+    let alias_dir = dir.0.join("sub");
+    fs::create_dir(&alias_dir).unwrap();
+    let alias = alias_dir.join("..").join("original.json");
+    for target in [&path, &alias] {
+        for error in [
+            prepare_studio_flow_plan_save(&app, target).unwrap_err(),
+            prepare_object_identity_initialization(&app, target).unwrap_err(),
+        ] {
+            assert_eq!(
+                error.context().diagnostic_code(),
+                Some("store.project.save_target_changed")
+            );
+        }
+    }
+    assert!(dispatch_document_lifecycle(&mut app, StudioDocumentLifecycleCommand::Save).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), external);
+    fs::remove_file(&path).unwrap();
+    assert!(dispatch_document_lifecycle(&mut app, StudioDocumentLifecycleCommand::Save).is_err());
+    assert!(prepare_studio_flow_plan_save(&app, &alias).is_err());
+    assert!(!path.exists());
+    assert_eq!(app, before);
+
+    fs::write(&path, ACYCLIC).unwrap();
+    let init = prepare_object_identity_initialization(&app, &path).unwrap();
+    init.commit(&mut app).unwrap();
+    dispatch_document_lifecycle(&mut app, StudioDocumentLifecycleCommand::Save).unwrap();
+    assert!(reopen(&path).workspace.object_identities_enabled());
+}
+
+#[test]
 fn save_rechecks_source_and_target_without_publishing_on_failure() {
     let dir = Directory::new();
     let path = dir.0.join("target.json");

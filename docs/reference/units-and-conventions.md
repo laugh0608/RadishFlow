@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # Units And Conventions
 
-更新时间：2026-12-13
+更新时间：2026-12-26
 
 ## 目的
 
@@ -47,6 +51,7 @@ let temperature_k = to_canonical(
 | 温度 | `K` | `temperature_k` |
 | 压力 | `Pa` | `pressure_pa` |
 | 总摩尔流量 | `mol/s` | `total_molar_flow_mol_s` |
+| [功率](../topics/units/catalog-and-conversion.md#公共功率单位) | `W` | `heat_duty_w`、`heat_duties_w`，PR76 加热器可按 kW 输入和显示 |
 | 摩尔焓 | `J/mol` | `molar_enthalpy_j_per_mol` |
 | 摩尔热容 | `J/(mol*K)` | `liquid_heat_capacity_j_per_mol_k`、`vapor_heat_capacity_j_per_mol_k` |
 | 泡点压力 | `Pa` | `bubble_pressure_pa` |

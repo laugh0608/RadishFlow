@@ -31,7 +31,7 @@ use crate::{
         load_local_context,
     },
 };
-use authorization::RunAuthorization;
+pub(crate) use authorization::RunAuthorization;
 pub use authorization::RunAuthorizationRefusal;
 use trace::TraceRecorder;
 pub use trace::{
@@ -351,6 +351,17 @@ impl WorkspaceRunOwner {
         provider: impl PropertyPackageProvider + Send + 'static,
         now: SystemTime,
     ) -> RfResult<WorkspaceRunSubmission> {
+        self.submit_local_typed(app, request, provider, now)
+            .map_err(FlowSubmissionError::into_error)
+    }
+
+    pub(crate) fn submit_local_typed(
+        &mut self,
+        app: &mut AppState,
+        request: StudioSolveRequest,
+        provider: impl PropertyPackageProvider + Send + 'static,
+        now: SystemTime,
+    ) -> Result<WorkspaceRunSubmission, FlowSubmissionError> {
         if !self.accepting {
             return Ok(WorkspaceRunSubmission::Blocked(WorkspaceRunBlock::Closing));
         }
@@ -368,7 +379,6 @@ impl WorkspaceRunOwner {
         let load: PackageLoader = Box::new(move |id| load_local_context(&provider, id));
         app.request_manual_run();
         self.spawn(app, request, authorization, load, false, now, self.spawner)
-            .map_err(FlowSubmissionError::into_error)
     }
 
     fn existing_submission(&self, app: &AppState, package: &str) -> Option<WorkspaceRunSubmission> {

@@ -1,7 +1,7 @@
 //! Composition-dependent Peng-Robinson (1976) two-phase PH flash solver.
 //!
 //! Solves for equilibrium temperature `T`, phase state, and phase compositions given
-//! `(P, H_target, z)` strictly within the declared ideal-gas Cp temperature domain
+//! `(P, H_target, z)` strictly within the declared EOS and ideal-gas Cp domains
 //! without extrapolation. Handles both multicomponent vapor-liquid mixtures and
 //! pure-component latent-heat phase transitions uniquely.
 
@@ -17,6 +17,9 @@ use super::tp_flash::{
 };
 use crate::FlashPhaseRegion;
 
+#[cfg(test)]
+mod tests;
+
 const PURE_SATURATION_BISECTION_ITERS: usize = 90;
 const PURE_ROOT_SEPARATION_TOLERANCE: f64 = 1e-6;
 // Unit energy budgets can require 1e-9 J/mol closure even for two-phase streams.
@@ -26,7 +29,7 @@ const PH_INNER_FUGACITY_TOLERANCE: f64 = 1e-14;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pr76PhFlashOptions {
     pub tp_flash: Pr76FlashOptions,
-    /// Optional explicit temperature search window (intersected with the model's valid Cp domain).
+    /// Optional explicit temperature search window (intersected with EOS and Cp domains).
     pub temperature_bounds_k: Option<RangeInclusive<f64>>,
     /// Maximum outer temperature iterations.
     pub max_outer_iterations: usize,
@@ -98,7 +101,7 @@ pub fn evaluate_pr76_mixture_enthalpy_at_tp(
 
 /// Solve composition-dependent PR76 PH flash for `(pressure_pa, target_molar_enthalpy_j_per_mol, z)`.
 ///
-/// Strictly enforces the declared ideal-gas Cp temperature domain without extrapolation.
+/// Strictly enforces the declared EOS and ideal-gas Cp domains without extrapolation.
 /// For single-component feeds inside the latent-heat window at `T_sat(P)`, uniquely determines
 /// `vapor_fraction = (H_target - h_L) / (h_V - h_L)`.
 pub fn solve_pr76_ph_flash(
@@ -109,6 +112,7 @@ pub fn solve_pr76_ph_flash(
     options: &Pr76PhFlashOptions,
 ) -> RfResult<Pr76PhFlashResult> {
     validate_ph_options(pressure_pa, target_molar_enthalpy_j_per_mol, options)?;
+    model.eos().validate_pressure_pa(pressure_pa)?;
     let (t_min, t_max) = resolve_temperature_search_window(model, options)?;
 
     // Validate composition length/normalization up front via ideal-gas enthalpy at t_min.
@@ -179,10 +183,8 @@ fn resolve_temperature_search_window(
     model: &Pr76EnthalpyModel,
     options: &Pr76PhFlashOptions,
 ) -> RfResult<(f64, f64)> {
-    let model_domain = model.common_temperature_domain_k();
-    let model_low = *model_domain.start();
-    let model_high = *model_domain.end();
-
+    let cp = model.common_temperature_domain_k();
+    let (mut low, mut high) = (*cp.start(), *cp.end());
     if let Some(bounds) = &options.temperature_bounds_k {
         let req_low = *bounds.start();
         let req_high = *bounds.end();
@@ -192,18 +194,84 @@ fn resolve_temperature_search_window(
             )
             .with_diagnostic_code("flash.pr76.invalid_options"));
         }
-        let low = req_low.max(model_low);
-        let high = req_high.min(model_high);
-        if low >= high {
-            return Err(RfError::thermo(format!(
-                "PH flash temperature bounds [{req_low}, {req_high}] K do not overlap declared Cp domain [{model_low}, {model_high}] K"
-            ))
-            .with_diagnostic_code("flash.pr76.ph_search_domain_empty"));
-        }
-        Ok((low, high))
-    } else {
-        Ok((model_low, model_high))
+        low = low.max(req_low);
+        high = high.min(req_high);
     }
+    if let Some(eos) = &model.eos().common_validity_domain().temperature_range_k {
+        low = low.max(*eos.start());
+        high = high.min(*eos.end());
+    }
+    if low >= high {
+        return Err(ph_domain_error(
+            model,
+            options,
+            PhLimit::Empty,
+            "PR76 PH search has no positive-width temperature interval".to_owned(),
+        ));
+    }
+    Ok((low, high))
+}
+
+enum PhLimit {
+    Empty,
+    Lower(f64),
+    Upper(f64),
+}
+
+// A target past a caller/Cp endpoint is not evidence of an EOS violation.
+// Attach source IDs only for EOS records that actually narrowed that side.
+fn ph_domain_error(
+    model: &Pr76EnthalpyModel,
+    options: &Pr76PhFlashOptions,
+    limit: PhLimit,
+    mut message: String,
+) -> RfError {
+    let cp = model.common_temperature_domain_k();
+    let (mut low, mut high) = (*cp.start(), *cp.end());
+    message.push_str(&format!(", Cp [{low}, {high}] K"));
+    if let Some(bounds) = &options.temperature_bounds_k {
+        message.push_str(&format!(
+            ", requested [{}, {}] K",
+            bounds.start(),
+            bounds.end()
+        ));
+        low = low.max(*bounds.start());
+        high = high.min(*bounds.end());
+    }
+
+    let mut ids = Vec::new();
+    for (first, second, declaration) in model.eos().parameters().validity_domains() {
+        let Some(range) = &declaration.temperature_range_k else {
+            continue;
+        };
+        let (a, b) = (*range.start(), *range.end());
+        let applies = match limit {
+            PhLimit::Empty => a > low || b < high,
+            PhLimit::Lower(t) => a == t && a > low,
+            PhLimit::Upper(t) => b == t && b < high,
+        };
+        if !applies {
+            continue;
+        }
+        ids.push(first);
+        message.push_str(&format!(", EOS [{a}, {b}] K for "));
+        if let Some(second) = second {
+            ids.push(second);
+            message.push_str(&format!("binary pair ({first}, {second})"));
+        } else {
+            message.push_str(&format!("component {first}"));
+        }
+    }
+    let mut error = match limit {
+        PhLimit::Empty => {
+            RfError::thermo(message).with_diagnostic_code("flash.pr76.ph_search_domain_empty")
+        }
+        _ => RfError::flash(message).with_diagnostic_code("flash.pr76.ph_target_outside_domain"),
+    };
+    for id in ids {
+        error = error.with_related_component_id(id.clone());
+    }
+    error
 }
 
 fn compute_tp_result_enthalpy(
@@ -256,6 +324,8 @@ fn solve_multicomponent_ph(
     options: &Pr76PhFlashOptions,
 ) -> RfResult<Pr76PhFlashResult> {
     let eval_at = |t: f64, tp_options: &Pr76FlashOptions| -> RfResult<_> {
+        #[cfg(test)]
+        tests::record_trial(t, pressure_pa);
         let tp = solve_pr76_tp_flash(model.eos(), t, pressure_pa, z, tp_options)?;
         let (h, h_l, h_v) = compute_tp_result_enthalpy(model, &tp)?;
         Ok((h, h_l, h_v, tp))
@@ -294,10 +364,19 @@ fn solve_multicomponent_ph(
     }
 
     if r_low > 0.0 || r_high < 0.0 {
-        return Err(RfError::flash(format!(
-            "target molar enthalpy {target_h} J/mol lies outside the attainable range [{h_low}, {h_high}] J/mol on [{t_min}, {t_max}] K at {pressure_pa} Pa"
-        ))
-        .with_diagnostic_code("flash.pr76.ph_target_outside_domain"));
+        let limit = if r_low > 0.0 {
+            PhLimit::Lower(t_min)
+        } else {
+            PhLimit::Upper(t_max)
+        };
+        return Err(ph_domain_error(
+            model,
+            options,
+            limit,
+            format!(
+                "target molar enthalpy {target_h} J/mol is not bracketed by [{h_low}, {h_high}] J/mol on [{t_min}, {t_max}] K at {pressure_pa} Pa"
+            ),
+        ));
     }
 
     let mut trial_options = options.tp_flash;
@@ -521,17 +600,7 @@ fn find_pure_saturation_temperature(
     }
     let delta_g = |t: f64| -> RfResult<f64> {
         let eval = eos.evaluate_phase(t, pressure_pa, z, PrPhaseRootPreference::MinimumGibbs)?;
-        if eval.physical_roots.len() >= 2 {
-            let g_l = eval.physical_roots[0].residual_gibbs_over_rt;
-            let g_v = eval.physical_roots[eval.physical_roots.len() - 1].residual_gibbs_over_rt;
-            Ok(g_l - g_v)
-        } else if eval.compressibility_factor < 3.5 * eval.dimensionless_b {
-            // Single liquid-like root -> below boiling temperature.
-            Ok(-1.0)
-        } else {
-            // Single vapor-like root -> above boiling temperature.
-            Ok(1.0)
-        }
+        Ok(super::saturation::pure_saturation_delta_g(&eval))
     };
 
     let mut a = t_low_bound;
@@ -591,10 +660,19 @@ fn solve_single_branch_pure_ph(
     if target_h < h_low - options.enthalpy_tolerance_j_per_mol
         || target_h > h_high + options.enthalpy_tolerance_j_per_mol
     {
-        return Err(RfError::flash(format!(
-            "target molar enthalpy {target_h} J/mol lies outside attainable pure-component range [{h_low}, {h_high}] J/mol on [{t_min}, {t_max}] K"
-        ))
-        .with_diagnostic_code("flash.pr76.ph_target_outside_domain"));
+        let limit = if target_h < h_low - options.enthalpy_tolerance_j_per_mol {
+            PhLimit::Lower(t_min)
+        } else {
+            PhLimit::Upper(t_max)
+        };
+        return Err(ph_domain_error(
+            model,
+            options,
+            limit,
+            format!(
+                "target molar enthalpy {target_h} J/mol is not bracketed by pure-component [{h_low}, {h_high}] J/mol on [{t_min}, {t_max}] K at {pressure_pa} Pa"
+            ),
+        ));
     }
 
     let mut a = t_min;

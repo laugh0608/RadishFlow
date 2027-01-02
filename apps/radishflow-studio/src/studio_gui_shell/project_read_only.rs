@@ -219,6 +219,22 @@ impl ReadyAppState {
             });
         }
         if let StudioReadOnlyProject::H3Flow(project) = view.project.as_mut() {
+            if self.design_spec.busy() {
+                if close_requested || escape {
+                    self.close_read_only_project();
+                    ctx.request_repaint();
+                } else {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        ui.spinner();
+                        ui.label(tr(
+                            self.locale,
+                            "正在结束反算，按 Esc 返回",
+                            "Finishing design task. Esc to return",
+                        ));
+                    });
+                }
+                return true;
+            }
             if self.pr76_run.is_some() && !close_requested && !escape {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     ui.spinner();

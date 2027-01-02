@@ -1,3 +1,4 @@
+pub mod bounded;
 pub mod component_balance;
 mod control;
 mod dense_linear;
@@ -8,6 +9,7 @@ mod fixed_tp_material;
 pub mod flow_plan;
 mod local_services;
 pub mod mixed;
+mod parameter_checks;
 pub mod partitioned;
 pub mod pr76_execution;
 pub mod pr76_recycle;
@@ -17,10 +19,6 @@ pub use control::{
     ControlledSolveOutcome, SequentialExecutionEvent, SolveProgress, SolveStage, SolverControl,
 };
 pub use rf_unitops::UnitEnergyBalance;
-
-mod parameter_checks;
-
-use parameter_checks::validate_step_parameters;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -587,13 +585,10 @@ fn evaluate_unit_step(
         consumed_streams.push(stream.clone());
         inputs.insert_material_stream(port.name, stream.clone());
     }
-    let consumed_stream_ids = consumed_streams
-        .iter()
-        .map(|stream| stream.id.clone())
-        .collect::<Vec<_>>();
+    let consumed_stream_ids = stream_ids(&consumed_streams);
 
     validate_step_stream_inputs(step_number, unit, &consumed_streams)?;
-    validate_step_parameters(step_number, unit, &inputs, &consumed_stream_ids)?;
+    parameter_checks::validate_step_parameters(step_number, unit, &inputs, &consumed_stream_ids)?;
 
     let outputs = operation
         .run(&unit_services, &inputs)
@@ -601,9 +596,8 @@ fn evaluate_unit_step(
             SequentialProperties::Legacy(_) => {
                 solver_step_execution_error(step_number, unit, &consumed_stream_ids, error)
             }
-            SequentialProperties::SinglePhase { .. } | SequentialProperties::Pr76 { .. } => {
-                error.with_related_unit_id(unit.id.clone())
-            }
+            SequentialProperties::SinglePhase { .. } => error.with_related_unit_id(unit.id.clone()),
+            SequentialProperties::Pr76 { .. } => pr76_execution::step_error(unit, error),
         })?;
     let mut produced_streams = Vec::new();
 

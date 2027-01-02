@@ -1,110 +1,102 @@
-//! Object drafts live only in this window. The document and plan are mutated
-//! together through the platform host, and only in response to Apply.
+//! egui owns cards, keyboard focus and localized errors. The Rust edit session
+//! holds the single draft for every inspector, outlet and detail view.
 use super::*;
 use locale::tr;
 use rf_types::UnitId;
 use rf_ui::{InspectorTarget, flow_plan::FlowPlanConfiguration};
 
+mod card;
 mod forms;
-use forms::{Action, Form};
+mod keys;
+use forms::{Action, FormView};
+pub(super) use keys::plain_press;
+use radishflow_studio::{
+    flow_actions::FlowEditAccess,
+    pr76_edit_session::{Mode, specs::Drafts},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Surface {
+    Unit,
+    FeedOutlet,
+    Card,
+    Detail,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Focus {
+    Edited,
+    Pressure,
+    Temperature,
+    Duty,
+    Missing,
+}
 
 #[derive(Default)]
 pub(super) struct Editor {
-    entries: BTreeMap<UnitId, Draft>,
-    detail: Option<UnitId>,
-    departure: BTreeMap<UnitId, Form>,
-}
-
-struct Draft {
-    form: Form,
-    source: Source,
-    error: Option<String>,
-}
-
-// Saving, renaming and editing another object should not invalidate the form.
-#[derive(PartialEq)]
-struct Source {
-    parameters: rf_model::UnitOperationParameters,
-    ports: Vec<rf_model::UnitPort>,
-    duty_w: Option<f64>,
-    feed: Option<rf_ui::pr76_feed::FeedInput>,
-}
-
-impl Source {
-    fn read(app: &ReadyAppState, id: &UnitId) -> RfResult<Self> {
-        let workspace = &app.platform_host.modeling_inputs().workspace;
-        let flow = &workspace.document.flowsheet;
-        let unit = flow.unit(id)?;
-        let FlowPlanConfiguration::Pr76 { heat_duties_w } = workspace.flow_plan.current() else {
-            return Err(rf_types::RfError::invalid_input("Expected a PR76 plan"));
-        };
-        let feed = (unit.kind == "feed")
-            .then(|| rf_ui::pr76_feed::FeedInput::read(flow, id))
-            .transpose()?;
-        Ok(Self {
-            parameters: unit.parameters.clone(),
-            ports: unit.ports.clone(),
-            duty_w: heat_duties_w.get(id).copied(),
-            feed,
-        })
-    }
+    errors: BTreeMap<UnitId, String>,
+    card: Option<card::Card>,
+    canvas_focus: Option<InspectorTarget>,
+    last_click: Option<egui::Id>,
+    focus: Option<(UnitId, Focus)>,
+    return_focus: Option<(UnitId, Surface, u64)>,
 }
 
 impl Editor {
-    fn pending(&self) -> impl Iterator<Item = (&UnitId, &Form)> {
-        self.entries
-            .iter()
-            .filter(|(_, d)| d.form.dirty())
-            .map(|(id, d)| (id, &d.form))
-    }
-    pub(super) fn pending_units(&self) -> impl Iterator<Item = &UnitId> {
-        self.pending().map(|(id, _)| id)
+    pub(super) fn request_focus(&mut self, unit: UnitId, focus: Focus) {
+        self.focus = Some((unit, focus));
     }
     pub(super) fn close_detail(&mut self) {
-        self.detail = None;
-    }
-    pub(super) fn pending_count(&self) -> usize {
-        self.pending().count()
-    }
-    pub(super) fn pending_names(&self) -> String {
-        self.pending_units()
-            .map(UnitId::as_str)
-            .collect::<Vec<_>>()
-            .join(", ")
-    }
-    pub(super) fn remember_departure(&mut self) {
-        self.departure = self
-            .pending()
-            .map(|(id, form)| (id.clone(), form.clone()))
-            .collect();
-    }
-    pub(super) fn departure_matches(&self) -> bool {
-        self.pending().eq(&self.departure)
+        self.focus = None;
+        self.card = None;
+        self.canvas_focus = None;
+        self.last_click = None;
+        self.return_focus = None;
     }
 }
 
 impl ReadyAppState {
+    pub(super) fn pr76_drafts(&self) -> &Drafts {
+        &self.pr76_auto.session.drafts
+    }
+
+    pub(super) fn pr76_pending_names(&self) -> String {
+        self.pr76_drafts()
+            .pending_units()
+            .map(UnitId::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    /// Show the applied specification even while the inspector has a pending draft.
+    pub(super) fn pr76_heater_caption(
+        &self,
+        unit: &radishflow_studio::StudioGuiCanvasUnitBlockViewModel,
+    ) -> Option<String> {
+        use rf_types::units::QuantityKind::Power;
+        if !matches!(unit.kind.as_str(), "heater" | "Heater") {
+            return None;
+        }
+        let workspace = &self.platform_host.modeling_inputs().workspace;
+        let FlowPlanConfiguration::Pr76 { heat_duties_w } = workspace.flow_plan.current() else {
+            return None;
+        };
+        let watts = heat_duties_w.get(&UnitId::from(unit.unit_id.as_str()))?;
+        let label = tr(self.locale, "加热器", "Heater");
+        Some(
+            match rf_ui::format_quantity(*watts, Power, forms::display(self, Power)) {
+                Ok(text) => format!("{label} · {text}"),
+                Err(_) => tr(self.locale, "热负荷无法显示", "Duty unavailable").into(),
+            },
+        )
+    }
+
     pub(super) fn guard_pr76_drafts(&mut self, scope: &rf_ui::InputDiscardScope) -> bool {
-        use rf_ui::InputDiscardScope::{All, Object};
         let affected = self
-            .pr76_specs
-            .pending()
-            .filter(|(id, _)| match scope {
-                All => true,
-                Object(InspectorTarget::Unit(target)) => target == *id,
-                Object(InspectorTarget::Stream(target)) => self
-                    .platform_host
-                    .document()
-                    .flowsheet
-                    .units
-                    .get(*id)
-                    .is_some_and(|unit| {
-                        unit.ports
-                            .iter()
-                            .any(|port| port.stream_id.as_ref() == Some(target))
-                    }),
-            })
-            .map(|(id, _)| id.as_str())
+            .pr76_drafts()
+            .affected(&self.platform_host.modeling_inputs().workspace, scope)
+            .into_iter()
+            .map(UnitId::as_str)
             .collect::<Vec<_>>();
         if affected.is_empty() {
             return false;
@@ -136,34 +128,7 @@ impl ReadyAppState {
             .pr76_spec_owner(target)
     }
 
-    pub(super) fn render_pr76_detail(&mut self, ui: &mut egui::Ui) -> bool {
-        let Some(id) = self.pr76_specs.detail.clone() else {
-            return false;
-        };
-        if self
-            .pr76_spec_owner(&InspectorTarget::Unit(id.clone()))
-            .is_none()
-        {
-            self.pr76_specs.close_detail();
-            return false;
-        }
-        if ui
-            .button(tr(self.locale, "返回流程图", "Back to flowsheet"))
-            .clicked()
-        {
-            self.pr76_specs.close_detail();
-            return false;
-        }
-        ui.separator();
-        egui::ScrollArea::vertical()
-            .id_salt(("pr76-specification", &id))
-            .show(ui, |ui| {
-                self.render_pr76_spec(ui, &id, true);
-            });
-        true
-    }
-
-    pub(super) fn render_pr76_spec(&mut self, ui: &mut egui::Ui, id: &UnitId, detail: bool) {
+    pub(super) fn render_pr76_spec(&mut self, ui: &mut egui::Ui, id: &UnitId, surface: Surface) {
         let locale = self.locale;
         let title = if self.platform_host.document().flowsheet.units[id].kind == "feed" {
             tr(locale, "进料规格", "Feed specification")
@@ -172,49 +137,74 @@ impl ReadyAppState {
         };
         ui.separator();
         ui.strong(format!("{title} · {}", id.as_str()));
-        if !detail
+        if surface == Surface::Unit
             && self.screen == StudioShellScreen::Workbench
-            && self.pr76_specs.detail.as_ref() == Some(id)
+            && self.pr76_specs.has_unit_card(id)
         {
             ui.small(tr(locale, "正在详细编辑", "Editing details"));
+            if !self.pr76_specs.on_results() {
+                self.render_pr76_unit_readings(ui, id);
+            }
             return;
         }
-        let source = Source::read(self, id);
-        let (mut draft, stale) = match self.pr76_specs.entries.remove(id) {
-            Some(old) if source.as_ref().ok() == Some(&old.source) => (old, false),
-            Some(old) if old.form.dirty() => (old, true),
-            _ => {
-                let result = source.and_then(|source| {
-                    Ok(Draft {
-                        form: Form::new(self, id)?,
-                        source,
-                        error: None,
-                    })
+        self.render_pr76_form(ui, id, surface);
+        if surface == Surface::Unit {
+            self.render_pr76_unit_readings(ui, id);
+        }
+    }
+
+    fn render_pr76_form(&mut self, ui: &mut egui::Ui, id: &UnitId, surface: Surface) {
+        let locale = self.locale;
+        let detail = surface == Surface::Detail;
+        // An outlet and its Feed share one draft but have different widget IDs.
+        // The snapshot painted in the navigation frame may still be the outlet.
+        let return_focus =
+            self.pr76_specs
+                .return_focus
+                .as_ref()
+                .is_some_and(|(unit, destination, expiry)| {
+                    surface == *destination
+                        && unit == id
+                        && ui.ctx().cumulative_pass_nr() <= *expiry
                 });
-                match result {
-                    Ok(draft) => (draft, false),
-                    Err(error) => {
-                        ui.label(
-                            if error.context().diagnostic_code() == Some("studio.pr76.feed_outlet")
-                            {
-                                tr(
-                                    locale,
-                                    "请先连接进料的出口流股。",
-                                    "Connect a Feed outlet stream first.",
-                                )
-                                .into()
-                            } else {
-                                error.to_string()
-                            },
-                        );
-                        return;
-                    }
+        if return_focus {
+            self.pr76_specs.return_focus = None;
+        }
+        let focus = self
+            .pr76_specs
+            .focus
+            .take_if(|(unit, _)| {
+                !ui.is_sizing_pass() && surface != Surface::FeedOutlet && unit == id
+            })
+            .map(|(_, focus)| focus);
+        let enabled = !self.has_modal_dialog()
+            && !self.command_palette.open
+            && self.pending_identity_initialization.is_none();
+        let view = self.current_window_id().map(rf_ui::DisplayUnitViewId);
+        let binding = self.pr76_basis.binding();
+        let app = self.platform_host.modeling_inputs();
+        let session = &mut self.pr76_auto.session;
+        let paused = session.state().mode == Mode::Paused;
+        let other_drafts = session.drafts.pending_units().any(|other| other != id);
+        let draft = match session
+            .drafts
+            .review(&app.workspace, id, view, binding.as_ref())
+        {
+            Ok(draft) => draft,
+            Err(error) => {
+                if error.context().diagnostic_code() == Some("studio.pr76.feed_outlet") {
+                    ui.label(tr(
+                        locale,
+                        "请先连接进料的出口流股。",
+                        "Connect a Feed outlet stream first.",
+                    ));
+                } else {
+                    ui.label(error.to_string());
                 }
+                return;
             }
         };
-        let stale = stale || !draft.form.reconcile_components(self);
-        draft.form.refresh_units(self);
-        if stale {
+        if draft.stale() {
             ui.colored_label(
                 ui.visuals().error_fg_color,
                 tr(
@@ -226,25 +216,45 @@ impl ReadyAppState {
         }
         let action = ui
             .push_id(("pr76-spec", id, detail), |ui| {
-                draft.form.render(ui, locale, detail, !stale)
+                if !enabled {
+                    ui.disable();
+                }
+                forms::render(
+                    draft,
+                    ui,
+                    FormView {
+                        app,
+                        locale,
+                        detail,
+                        return_focus,
+                        focus,
+                        other_drafts,
+                        paused,
+                        validating: self.pr76_basis.validating(),
+                    },
+                )
             })
             .inner;
+        if !draft.form().dirty() {
+            self.pr76_specs.errors.remove(id);
+        }
         match action {
-            Some(Action::Apply) if !stale => {
-                let result = draft.form.input().and_then(|spec| {
-                    let expected = Box::new(self.project_departure_checkpoint());
-                    self.platform_host.background_run_action(
-                        radishflow_studio::StudioBackgroundRunAction::EditPr76Specification {
-                            access: radishflow_studio::flow_actions::FlowEditAccess::Editable,
-                            expected,
-                            unit: id.clone(),
-                            spec: Box::new(spec),
-                        },
-                    )
+            Some(Action::Apply(intent)) => {
+                let access = if self.read_only_project.is_some() {
+                    FlowEditAccess::ReadOnly
+                } else {
+                    FlowEditAccess::Editable
+                };
+                let result = draft.prepare(intent).and_then(|request| {
+                    self.platform_host
+                        .apply_pr76_draft(session, access, binding.as_ref(), request)
                 });
                 match result {
-                    Ok(_) => {
-                        self.pr76_auto.applied();
+                    Ok(changed) => {
+                        if changed && let Some(trace) = &mut self.pr76_auto.trace {
+                            trace.applied();
+                        }
+                        self.pr76_specs.errors.remove(id);
                         self.project_open.notice = Some(ProjectOpenNotice {
                             level: ProjectOpenNoticeLevel::Info,
                             title: tr(locale, "规格已应用", "Specification applied").into(),
@@ -253,33 +263,32 @@ impl ReadyAppState {
                         return;
                     }
                     Err(error) => {
-                        draft.error = Some(
-                            if error.context().diagnostic_code()
-                                == Some("studio.pr76.pending_edits")
-                            {
-                                tr(
-                                    locale,
-                                    "请先完成或放弃其他检查器、画布或计划编辑。",
-                                    "Resolve other inspector, canvas or plan edits first.",
-                                )
-                                .into()
-                            } else {
-                                error.to_string()
-                            },
-                        )
+                        let message = if error.context().diagnostic_code()
+                            == Some("studio.pr76.pending_edits")
+                        {
+                            tr(
+                                locale,
+                                "请先完成或放弃其他检查器、画布或计划编辑。",
+                                "Resolve other inspector, canvas or plan edits first.",
+                            )
+                            .into()
+                        } else {
+                            error.to_string()
+                        };
+                        self.pr76_specs.errors.insert(id.clone(), message);
                     }
                 }
             }
-            Some(Action::Discard) => return,
-            Some(Action::Details) => {
-                self.pr76_specs.detail = Some(id.clone());
-                self.screen = StudioShellScreen::Workbench;
+            Some(Action::Discard) => {
+                session.drafts.discard(id);
+                self.pr76_specs.errors.remove(id);
+                return;
             }
-            _ => {}
+            Some(Action::Details) => self.open_pr76_unit_details(ui, id, surface),
+            None => {}
         }
-        if let Some(error) = &draft.error {
+        if let Some(error) = self.pr76_specs.errors.get(id) {
             ui.colored_label(ui.visuals().error_fg_color, error);
         }
-        self.pr76_specs.entries.insert(id.clone(), draft);
     }
 }

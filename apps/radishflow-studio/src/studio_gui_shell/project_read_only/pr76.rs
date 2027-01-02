@@ -120,7 +120,7 @@ impl ReadyAppState {
             }
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.push_id(review.page, |ui| {
-                    action = review.toolbar(ui, l, busy);
+                    action = review.toolbar(ui, l, busy, self.pr76_run.as_ref());
                     ui.separator();
                     egui::ScrollArea::vertical()
                         .id_salt(review.original)
@@ -261,12 +261,19 @@ impl Review {
         }
     }
 
-    fn toolbar(&mut self, ui: &mut egui::Ui, l: Locale, busy: bool) -> Action {
+    fn toolbar(
+        &mut self,
+        ui: &mut egui::Ui,
+        l: Locale,
+        busy: bool,
+        worker: Option<&Worker>,
+    ) -> Action {
         let mut action = Action::None;
         ui.horizontal_wrapped(|ui| {
             ui.heading(tr(l, "PR76 · 只读工程", "PR76 · Read-only project"));
             if h3::button(ui, tr(l, "返回工作区", "Return to workspace")).clicked() {
                 action = Action::Close;
+                return;
             }
             let page = if self.original {
                 tr(l, "返回运行页", "Back to run")
@@ -276,9 +283,12 @@ impl Review {
             if h3::button(ui, page).clicked() {
                 self.original = !self.original;
             }
-            if self.session.pending().is_some() {
+            if let Some(worker) = worker.filter(|w| self.session.pending() == Some(&w.id)) {
                 ui.spinner();
-                if h3::button(ui, tr(l, "取消计算 (Esc)", "Cancel run (Esc)")).clicked() {
+                let cancel = ui.push_id(("pr76-cancel", worker.handle.thread().id()), |ui| {
+                    h3::button(ui, tr(l, "取消计算 (Esc)", "Cancel run (Esc)"))
+                });
+                if cancel.inner.clicked() {
                     action = Action::Cancel;
                 }
             } else if busy {

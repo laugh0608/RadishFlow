@@ -150,5 +150,6 @@ pub(super) fn quantity_name(locale: StudioShellLocale, q: QuantityKind) -> &'sta
         Area => tr(locale, "面积", "Area"),
         Volume => tr(locale, "体积", "Volume"),
         DimensionlessRatio => tr(locale, "无量纲比值", "Dimensionless ratio"),
+        Power => tr(locale, "功率", "Power"),
     }
 }

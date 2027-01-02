@@ -30,6 +30,7 @@ struct SaveSource {
     path: Option<PathBuf>,
     file_version: Option<u32>,
     saved_revision: Option<u64>,
+    saved_file_sha256: Option<String>,
     saved_capabilities: BTreeMap<String, u32>,
 }
 
@@ -42,6 +43,7 @@ impl SaveSource {
             path: workspace.document_path.clone(),
             file_version: workspace.project_presentation.source_file_version(),
             saved_revision: workspace.last_saved_revision,
+            saved_file_sha256: workspace.last_saved_file_sha256.clone(),
             saved_capabilities: workspace.flow_plan.saved_capabilities().clone(),
         }
     }
@@ -169,7 +171,7 @@ fn prepare_plan_save(
         unreachable!("application input is editable");
     };
     let required_capabilities = project_v4::required_capabilities(inputs);
-    let prepared = prepare_project_write(path, &project, support)?;
+    let prepared = prepare_project_write(app, path, &project, support)?;
     let compatibility = flow_plan::prepared_compatibility(app, &prepared, &required_capabilities);
     Ok(PreparedFlowPlanSave {
         support,
@@ -181,6 +183,7 @@ fn prepare_plan_save(
 }
 
 pub(super) fn prepare_project_write(
+    app: &AppState,
     path: &Path,
     project: &ProjectV4Read,
     support: FlowPlanSupport,
@@ -188,7 +191,7 @@ pub(super) fn prepare_project_write(
     let prepared =
         project_v4::prepare_write_with_support(path, project, FileOverwritePolicy::Allow, support)?;
     if support == FlowPlanSupport::Pr76 {
-        pr76_edit::check_target(&prepared)?;
+        pr76_edit::check_target(app, &prepared)?;
     }
     Ok(prepared)
 }
@@ -252,12 +255,14 @@ impl PreparedFlowPlanSave {
             StudioDocumentLifecycleAction::SaveAs
         };
         flow_plan::write_prepared_project(&self.prepared, capability_confirmed)?;
+        let digest = (self.support == FlowPlanSupport::Pr76).then(|| self.contents_sha256());
         Ok(publish_project_save(
             app,
             action,
             path,
             project_v4::VERSION,
             Some(self.required_capabilities),
+            digest,
         ))
     }
 }

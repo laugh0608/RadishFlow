@@ -1,0 +1,38 @@
+.spec-fields input, .spec-fields select {
+  grid-row: 1;
+  width: 100%;
+  min-width: 0;
+  height: 30px;
+  border: 1px solid #bccfcc;
+  border-radius: 7px;
+  padding: 0 7px;
+  background: white;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.spec-fields input { text-align: right; font-size: 14px; font-weight: 560 }
+.spec-fields select { background: #f5f9f8; padding-inline: 4px }
+.spec-fields label { grid-row: 1 }
+.spec-fields :is(input, select):focus {
+  border-color: var(--green);
+  outline: 3px solid #0799791f;
+}
+.spec-fields input[aria-invalid=true] { border-color: #cc6440; outline-color: #cc64402e }
+.spec-fields .spec-error, .feed-spec .feed-error {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  gap: 5px;
+  height: auto;
+  padding: 2px 0;
+  font-size: 12px;
+  white-space: normal;
+  text-align: left;
+  color: #973715;
+  border: none;
+  background: transparent;
+}
+.spec-error .ic, .feed-error .ic { width: 14px; height: 14px; flex: none }
+@media (max-height: 715px) {
+  .spec-fields input, .spec-fields select { height: 27px }
+}

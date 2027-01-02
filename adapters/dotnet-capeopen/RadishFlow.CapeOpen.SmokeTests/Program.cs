@@ -1,7 +1,7 @@
 using RadishFlow.CapeOpen.Adapter;
 using RadishFlow.CapeOpen.Interop.Common;
 using RadishFlow.CapeOpen.Interop.Errors;
-using RadishFlow.CapeOpen.UnitOp.Mvp.Results;
+using RadishFlow.CapeOpen.UnitOp.Results;
 
 Environment.ExitCode = SmokeExecutable.Run(args);
 
@@ -159,7 +159,7 @@ internal sealed class SmokeOptions
         RadishFlow.CapeOpen.SmokeTests
 
         Options:
-          --mode <adapter|unitop> Run direct Adapter smoke or UnitOp.Mvp smoke. Default: adapter
+          --mode <adapter|unitop> Run direct Adapter smoke or UnitOp smoke. Default: adapter
           --unitop-scenario <all|session|recovery|shutdown>
                                Filter unitop smoke to a single host scenario. Default: all
           --project <path>        Project json path. Default: examples/flowsheets/capeopen-feed-heater-binary-hydrocarbon.rfproj.json

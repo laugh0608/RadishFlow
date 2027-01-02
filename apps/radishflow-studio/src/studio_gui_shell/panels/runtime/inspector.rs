@@ -1,5 +1,5 @@
 use super::*;
-use crate::studio_gui_shell::locale::tr;
+use crate::studio_gui_shell::{locale::tr, pr76_specs::Surface};
 use radishflow_studio::modeling_specifications::SpecificationTarget;
 use rf_ui::result_query::ResultStatus;
 
@@ -69,13 +69,15 @@ impl ReadyAppState {
             });
         }
 
-        let group = settings
+        let target = settings
             .selected_unit
             .as_ref()
-            .and_then(|unit| radishflow_studio::inspector_target_from_command_id(&unit.command_id))
-            .and_then(|target| self.pr76_spec_owner(&target));
+            .and_then(|unit| radishflow_studio::inspector_target_from_command_id(&unit.command_id));
+        let group = target
+            .as_ref()
+            .and_then(|target| self.pr76_spec_owner(target));
         if let Some(id) = &group {
-            self.render_pr76_spec(ui, id, false);
+            self.render_pr76_spec(ui, id, Surface::Unit);
         } else if let Some(summary) = settings.parameter_summary.as_ref() {
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
@@ -151,7 +153,9 @@ impl ReadyAppState {
             {
                 self.render_inspector_property_field(ui, field, None);
             }
-        } else if !settings.parameter_fields.is_empty() {
+        } else if !settings.parameter_fields.is_empty()
+            && !self.pr76_specs.editing_unit(target.as_ref())
+        {
             ui.add_space(4.0);
             ui.small(
                 egui::RichText::new(self.locale.text(ShellText::InspectorProperties)).strong(),
@@ -186,6 +190,12 @@ impl ReadyAppState {
             }
         }
 
+        if group.is_none()
+            && !self.pr76_specs.on_results()
+            && let Some(rf_ui::InspectorTarget::Unit(id)) = &target
+        {
+            self.render_pr76_unit_readings(ui, id);
+        }
         if !settings.ports.is_empty() {
             ui.add_space(4.0);
             ui.small(egui::RichText::new(self.locale.text(ShellText::InspectorPorts)).strong());
@@ -320,6 +330,9 @@ impl ReadyAppState {
             self.focus_specification_inspector(&title, target);
         }
         if let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector {
+            if !self.pr76_specs.has_stream_card(id) && self.render_pr76_card_navigation(ui, id) {
+                return;
+            }
             self.render_reconnect_picker(ui, id.as_str());
         }
 
@@ -342,7 +355,12 @@ impl ReadyAppState {
                 });
         }
 
-        if let Some(status) = detail.stream_result_status {
+        if self.is_pr76_authoring()
+            && let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector
+        {
+            self.sync_pr76_inputs();
+            self.render_pr76_stream_readings(ui, id);
+        } else if let Some(status) = detail.stream_result_status {
             ui.add_space(4.0);
             let heading = match status {
                 ResultStatus::Current if detail.latest_stream_result.is_some() => {
@@ -404,10 +422,15 @@ impl ReadyAppState {
             });
         }
 
-        if let Some(target) = &inspector
-            && let Some(id) = self.pr76_spec_owner(target)
-        {
-            self.render_pr76_spec(ui, &id, false);
+        let group = inspector
+            .as_ref()
+            .and_then(|target| self.pr76_spec_owner(target));
+        if let (Some(target), Some(id)) = (&inspector, &group) {
+            let surface = match target {
+                rf_ui::InspectorTarget::Unit(_) => Surface::Unit,
+                rf_ui::InspectorTarget::Stream(_) => Surface::FeedOutlet,
+            };
+            self.render_pr76_spec(ui, id, surface);
             let name = match target {
                 rf_ui::InspectorTarget::Unit(id) => {
                     rf_ui::unit_inspector_draft_key(id, &rf_ui::UnitInspectorDraftField::Name)
@@ -423,7 +446,9 @@ impl ReadyAppState {
             {
                 self.render_inspector_property_field(ui, field, None);
             }
-        } else if !detail.property_fields.is_empty() {
+        } else if !detail.property_fields.is_empty()
+            && !self.pr76_specs.editing_unit(inspector.as_ref())
+        {
             ui.add_space(4.0);
             ui.small(
                 egui::RichText::new(self.locale.text(ShellText::InspectorProperties)).strong(),
@@ -489,8 +514,8 @@ impl ReadyAppState {
                     ),
                 );
             }
-            if let Some(rf_ui::InspectorTarget::Stream(id)) = inspector {
-                self.render_composition_actions(ui, detail, id);
+            if let Some(rf_ui::InspectorTarget::Stream(id)) = &inspector {
+                self.render_composition_actions(ui, detail, id.clone());
             }
             for field in &detail.property_fields {
                 self.render_inspector_property_field(
@@ -501,6 +526,12 @@ impl ReadyAppState {
             }
         }
 
+        if group.is_none()
+            && !self.pr76_specs.on_results()
+            && let Some(rf_ui::InspectorTarget::Unit(id)) = &inspector
+        {
+            self.render_pr76_unit_readings(ui, id);
+        }
         if !detail.unit_ports.is_empty() {
             ui.add_space(4.0);
             ui.small(egui::RichText::new(self.locale.text(ShellText::InspectorPorts)).strong());
@@ -662,7 +693,7 @@ impl ReadyAppState {
         });
     }
 
-    fn render_inspector_property_field(
+    pub(in crate::studio_gui_shell) fn render_inspector_property_field(
         &mut self,
         ui: &mut egui::Ui,
         field: &radishflow_studio::StudioGuiWindowInspectorTargetFieldModel,

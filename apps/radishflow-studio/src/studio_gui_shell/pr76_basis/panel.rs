@@ -4,15 +4,15 @@ fn identity(ui: &mut egui::Ui, l: StudioShellLocale, title: &str, value: &Identi
     ui.group(|ui| {
         ui.horizontal_wrapped(|ui| {
             ui.strong(title);
-            ui.label(format!("{} · {}", value.package_id, value.version));
-            ui.small(format!("{} B", value.bytes));
+            ui.label(format!("{} · {}", value.package_id(), value.version()));
+            ui.small(format!("{} B", value.bytes()));
         });
         ui.add(
-            egui::Label::new(egui::RichText::new(&value.fingerprint).monospace().small())
+            egui::Label::new(egui::RichText::new(value.fingerprint()).monospace().small())
                 .wrap()
                 .selectable(true),
         );
-        if let Some(expiry) = value.expires_at {
+        if let Some(expiry) = value.expires_at() {
             ui.small(format!(
                 "{} {}",
                 tr(l, "到期时间", "Expires"),
@@ -88,24 +88,57 @@ impl ReadyAppState {
                 .as_ref()
                 .map(|p| p.path.as_path())
                 .unwrap_or(Path::new(""));
-            if self.pr76_basis.inputs.render_fields(
+            let fields = self.pr76_basis.inputs.render_fields(
                 ui,
                 l,
                 project,
                 &mut *self.project_file_picker,
                 hint,
-            ) {
+            );
+            if fields.changed {
                 self.pr76_basis.edit_paths();
             }
-            ui.horizontal_wrapped(|ui| self.render_pr76_file_actions(ui));
+            ui.horizontal_wrapped(|ui| {
+                self.render_pr76_file_actions(ui, fields.first_missing.as_ref())
+            });
         });
         if self.pr76_basis.pending.is_some() {
             ui.spinner();
             ui.ctx().request_repaint_after(Duration::from_millis(20));
         }
-        if let Some(text) = &self.pr76_basis.notice {
+        let failure = self.pr76_basis.binding_failure();
+        if let Some(reason) = failure {
+            ui.colored_label(ui.visuals().error_fg_color, reason);
+            if !busy {
+                let guidance = if self.pr76_basis.candidate.is_some() {
+                    tr(
+                        l,
+                        "候选包已通过校验。核对指纹和组分，确认并应用后仍需手动恢复计算。",
+                        "Candidate validated. Check the fingerprint and components, confirm and apply, then resume manually.",
+                    )
+                } else {
+                    tr(
+                        l,
+                        "修复或重新选择本地文件，再点「校验物性包」。确认后需手动恢复计算。",
+                        "Repair or reselect the local files, then validate and confirm the package. Resume runs manually.",
+                    )
+                };
+                ui.label(guidance);
+            }
+        }
+        if self.pr76_awaits_resume() && !busy && self.pr76_basis.candidate.is_none() {
+            ui.label(tr(
+                l,
+                "计算已暂停。点「恢复自动」按最新已应用的输入计算。",
+                "Runs paused. Select Resume automatic runs to calculate with the latest applied inputs.",
+            ));
+        }
+        if let Some(text) = self.pr76_basis.notice.as_deref()
+            && Some(text) != failure
+        {
             ui.add(egui::Label::new(text).wrap());
         }
+        self.render_pr76_property_failure(ui);
         if let Some(error) = &self.pr76_basis.cache_error {
             ui.colored_label(
                 ui.visuals().warn_fg_color,
@@ -123,15 +156,23 @@ impl ReadyAppState {
         }
     }
 
-    fn render_pr76_file_actions(&mut self, ui: &mut egui::Ui) {
+    fn render_pr76_file_actions(
+        &mut self,
+        ui: &mut egui::Ui,
+        first_missing: Option<&egui::Response>,
+    ) {
         let l = self.locale;
-        if ui
-            .add_enabled(
-                self.pr76_basis.inputs.complete(),
-                egui::Button::new(tr(l, "校验物性包", "Validate package")),
-            )
-            .clicked()
-        {
+        let validate = ui.add_enabled(
+            first_missing.is_none(),
+            egui::Button::new(tr(l, "校验物性包", "Validate package")),
+        );
+        if self.pr76_basis.pending.is_none() {
+            self.focus_specification_section(
+                first_missing.unwrap_or(&validate),
+                radishflow_studio::modeling_specifications::SpecificationTarget::ProjectComponents,
+            );
+        }
+        if validate.clicked() {
             self.preview_pr76();
         }
         if self.pr76_basis.active.is_some()
@@ -144,7 +185,7 @@ impl ReadyAppState {
             && ui.button(tr(l, "编辑组分", "Edit components")).clicked()
             && let Some(active) = &self.pr76_basis.active
         {
-            let files = active.files.clone();
+            let files = active.package().files().clone();
             self.pr76_basis
                 .inputs
                 .set_paths(&files.manifest, &files.payload);
@@ -163,12 +204,17 @@ impl ReadyAppState {
         let l = self.locale;
         ui.add_space(5.0);
         if let Some(active) = &self.pr76_basis.active {
-            identity(ui, l, tr(l, "已确认", "Confirmed"), &active.identity);
+            identity(
+                ui,
+                l,
+                tr(l, "已确认", "Confirmed"),
+                active.package().identity(),
+            );
             ui.collapsing(
                 tr(l, "已确认的文件路径", "Confirmed file paths"),
                 |ui| {
-                    ui.label(active.files.manifest.display().to_string());
-                    ui.label(active.files.payload.display().to_string());
+                    ui.label(active.package().files().manifest.display().to_string());
+                    ui.label(active.package().files().payload.display().to_string());
                 },
             );
         } else if let Some(old) = &self.pr76_basis.previous {
@@ -205,11 +251,11 @@ impl ReadyAppState {
         let Some(package) = &basis.candidate else {
             return;
         };
-        identity(ui, l, tr(l, "候选包", "Candidate"), &package.identity);
+        identity(ui, l, tr(l, "候选包", "Candidate"), package.identity());
         let flow = &self.platform_host.document().flowsheet;
         if flow
             .property_package_id()
-            .is_some_and(|id| id != package.identity.package_id)
+            .is_some_and(|id| id != package.identity().package_id())
         {
             ui.colored_label(ui.visuals().warn_fg_color,tr(l,"换包将修改工程声明。请检查组分和流股。","Applying a different package changes the project. Check components and streams."));
         }
@@ -218,10 +264,10 @@ impl ReadyAppState {
             if ui.button(tr(l, "全选组分", "Select all")).clicked() {
                 basis
                     .selected
-                    .extend(package.descriptor.components.iter().map(|c| c.id.clone()));
+                    .extend(package.descriptor().components.iter().map(|c| c.id.clone()));
             }
         });
-        let available = &package.descriptor.components;
+        let available = &package.descriptor().components;
         let mut row = |id: &ComponentId, name: &str| {
             let mut selected = basis.selected.contains(id);
             if ui
@@ -250,7 +296,7 @@ impl ReadyAppState {
             .candidate
             .as_ref()
             .expect("selection is open");
-        let check = components::check(self, &candidate.descriptor, &self.pr76_basis.selected);
+        let check = components::check(self, candidate.descriptor(), &self.pr76_basis.selected);
         if let Err(e) = &check {
             ui.colored_label(ui.visuals().error_fg_color, e.to_string());
         }
@@ -268,9 +314,10 @@ impl ReadyAppState {
             if ui.button(tr(l, "取消选择", "Cancel selection")).clicked() {
                 self.pr76_basis.edit_paths();
                 if let Some(active) = &self.pr76_basis.active {
-                    self.pr76_basis
-                        .inputs
-                        .set_paths(&active.files.manifest, &active.files.payload);
+                    self.pr76_basis.inputs.set_paths(
+                        &active.package().files().manifest,
+                        &active.package().files().payload,
+                    );
                     self.check_active_pr76();
                 }
             }

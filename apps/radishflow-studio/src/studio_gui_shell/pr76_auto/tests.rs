@@ -43,7 +43,7 @@ impl Session {
         app.locale = StudioShellLocale::ZhCn;
         app.open_project(path.clone(), "test");
         assert!(app.is_pr76_authoring());
-        assert_eq!(app.pr76_auto.mode, Mode::Review);
+        assert_eq!(app.pr76_auto.session.state().mode, Mode::Review);
         app.bind_auto_test_package(&dir);
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
@@ -121,10 +121,12 @@ impl Session {
 
     fn verify(&self, duty: f64) {
         let auto = &self.app.pr76_auto;
-        let Some(Outcome::Acyclic(snapshot)) = &auto.result else {
+        let Some(Outcome::Acyclic(snapshot)) = &auto.session.state().result else {
             panic!(
                 "missing accepted result: {:?}, {:?}, {:?}",
-                auto.mode, auto.issue, auto.failure
+                auto.session.state().mode,
+                auto.session.state().issue,
+                auto.session.state().failure
             )
         };
         let stream = |id: &str| &snapshot.streams[&StreamId::from(id)];
@@ -165,7 +167,7 @@ impl Session {
             let b = step.energy_balance.as_ref().unwrap();
             assert!(b.residual_w.abs() <= 1e-6 && b.scaled_residual.abs() <= 1e-10);
         }
-        assert!(auto.failure.is_none() && auto.acceptance.pending().is_none());
+        assert!(auto.session.state().failure.is_none() && auto.session.pending().is_none());
     }
 }
 
@@ -173,13 +175,13 @@ impl Session {
 fn incomplete_is_saveable_then_only_one_attempt_and_reopen_requires_intent() {
     let mut s = Session::new(false);
     s.tick();
-    let issue = s.app.pr76_auto.issue.as_ref().unwrap();
+    let issue = s.app.pr76_auto.session.state().issue.as_ref().unwrap();
     assert!(!issue.blocking && issue.pressure);
     assert_eq!(issue.unit, Some("u-flash".into()));
     assert!(s.app.save_project());
     s.settle();
     assert_eq!(s.app.pr76_auto.starts, 0);
-    assert!(s.app.pr76_auto.failure.is_none());
+    assert!(s.app.pr76_auto.session.state().failure.is_none());
     assert!(
         s.app
             .background_runs
@@ -209,10 +211,10 @@ fn incomplete_is_saveable_then_only_one_attempt_and_reopen_requires_intent() {
     assert_eq!(s.app.pr76_auto.starts, 1);
     s.app.open_recent_project(s.path.clone());
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
     assert!(s.app.pr76_basis.binding().is_some());
     assert_eq!(s.app.pr76_auto.starts, 0);
-    assert!(s.app.pr76_auto.result.is_none());
+    assert!(s.app.pr76_auto.session.state().result.is_none());
     s.app.pr76_auto.resume();
     s.settle();
     s.verify(35_000.0);
@@ -227,14 +229,14 @@ fn pause_beats_a_queued_success_and_resume_uses_only_the_last_applied_plan() {
     let revision = s.app.platform_host.document().revision;
     s.heat(40_000.0);
     s.tick();
-    assert!(s.app.pr76_auto.result.is_none());
+    assert!(s.app.pr76_auto.session.state().result.is_none());
     s.queued();
     s.tick();
     assert!(s.app.pr76_auto.task.as_ref().unwrap().verifying);
     s.queued();
     s.app.pr76_auto.pause();
     s.settle();
-    assert!(s.app.pr76_auto.result.is_none());
+    assert!(s.app.pr76_auto.session.state().result.is_none());
     for duty in [36_000.0, 39_000.0, 40_000.0] {
         s.heat(duty);
         s.tick();
@@ -258,7 +260,7 @@ fn old_input_and_plan_cannot_publish_even_when_undo_restores_the_value() {
     s.heat(40_000.0);
     s.app.dispatch_ui_command("edit.undo");
     s.tick();
-    assert!(s.app.pr76_auto.result.is_none());
+    assert!(s.app.pr76_auto.session.state().result.is_none());
     assert_eq!(s.app.pr76_auto.starts, 2);
     s.settle();
     s.verify(35_000.0);
@@ -267,7 +269,7 @@ fn old_input_and_plan_cannot_publish_even_when_undo_restores_the_value() {
     s.queued();
     s.feed(330.0);
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
     assert_eq!(s.app.pr76_auto.starts, 4);
     s.verify(35_000.0);
 }
@@ -277,17 +279,21 @@ fn solver_error_pauses_and_correction_needs_resume() {
     let mut s = Session::new(true);
     s.feed(299.0);
     s.settle();
-    let Some(Failure::Run(Pr76RunFailure::Solve(error))) = &s.app.pr76_auto.failure else {
+    let Some(Failure::Run(Pr76RunFailure::Solve(error))) = &s.app.pr76_auto.session.state().failure
+    else {
         panic!("missing solver failure")
     };
     assert_eq!(
         error.error().context().diagnostic_code(),
         Some("thermo.pr76.temperature_outside_cp_domain")
     );
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     s.feed(330.0);
     s.settle();
-    assert!(s.app.pr76_auto.failure.is_none() && s.app.pr76_auto.result.is_none());
+    assert!(
+        s.app.pr76_auto.session.state().failure.is_none()
+            && s.app.pr76_auto.session.state().result.is_none()
+    );
     assert_eq!(s.app.pr76_auto.starts, 1);
     s.app.pr76_auto.resume();
     s.settle();
@@ -304,8 +310,8 @@ fn replacement_before_receipt_revokes_binding_until_reconfirmed_and_resumed() {
     fs::write(&path, b"{}").unwrap();
     s.settle();
     assert!(s.app.pr76_basis.binding_failure().is_some());
-    assert!(s.app.pr76_auto.result.is_none());
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert!(s.app.pr76_auto.session.state().result.is_none());
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     fs::write(&path, saved).unwrap();
     s.app
         .bind_auto_test_package(&s.root.path().canonicalize().unwrap());
@@ -328,8 +334,11 @@ fn detached_success_and_failure_cannot_reach_reopened_session() {
         s.queued();
         s.app.open_recent_project(s.path.clone());
         s.settle();
-        assert_eq!(s.app.pr76_auto.mode, Mode::Review);
-        assert!(s.app.pr76_auto.result.is_none() && s.app.pr76_auto.failure.is_none());
+        assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
+        assert!(
+            s.app.pr76_auto.session.state().result.is_none()
+                && s.app.pr76_auto.session.state().failure.is_none()
+        );
         assert_eq!(s.app.pr76_auto.starts, 0);
     }
 }
@@ -349,7 +358,14 @@ fn pending_canvas_edit_defers_start_until_cancelled() {
 
 impl Controller {
     pub(in crate::studio_gui_shell) fn accepted_run(&self) -> (usize, Option<&Outcome>) {
-        (self.starts, self.result.as_ref())
+        (self.starts, self.session.state().result.as_ref())
+    }
+
+    pub(in crate::studio_gui_shell) fn solve_failure(&self) -> Option<&rf_types::RfError> {
+        match &self.session.state().failure {
+            Some(Failure::Run(Pr76RunFailure::Solve(error))) => Some(error.error()),
+            _ => None,
+        }
     }
 }
 

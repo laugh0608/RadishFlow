@@ -238,7 +238,7 @@ pub fn to_pretty_json_with_equipment_support(
         kind: STORED_PROJECT_FILE_KIND.into(),
         schema_version: VERSION,
         document: project.document.clone(),
-        presentation: PresentationWire::from(&project.display_units),
+        presentation: PresentationWire::try_from(&project.display_units)?,
         engineering: project.engineering.as_ref().map(|e| {
             EngineeringWire::with_tasks(
                 &e.basis,

@@ -2,6 +2,35 @@ use super::*;
 use radishflow_studio::{StudioConfirmedInputAction, StudioInputAction};
 use rf_ui::{BuiltinUnitKind, InputDiscardScope, InputEditCheckpoint, UnitInspectorDraftField};
 
+impl ProjectOpenRequest {
+    pub(super) fn confirmation_notice(&self, locale: StudioShellLocale) -> ProjectOpenNotice {
+        let path = self.project_path.display();
+        let detail = match (self.mode, locale) {
+            (ProjectOpenMode::ReviewPr76, _) => format!(
+                "{} {path}",
+                locale::tr(
+                    locale,
+                    "只读复算使用磁盘上的工程。当前工作区的未保存更改和草稿会保留。",
+                    "Read-only review uses the project on disk. Your unsaved changes and drafts stay in the workspace.",
+                )
+            ),
+            (ProjectOpenMode::Edit, StudioShellLocale::En) => format!(
+                "Opening {} will discard unsaved project content, display settings and unsubmitted input: {path}",
+                self.source_label
+            ),
+            (ProjectOpenMode::Edit, StudioShellLocale::ZhCn) => format!(
+                "打开{}会放弃未保存的工程内容、显示设置和未提交输入: {path}",
+                app::localized_project_source_label(&self.source_label)
+            ),
+        };
+        ProjectOpenNotice {
+            level: ProjectOpenNoticeLevel::Warning,
+            title: app::unsaved_changes_notice_title(locale).to_owned(),
+            detail,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct PendingInputAction {
     request: StudioConfirmedInputAction,
@@ -29,13 +58,13 @@ impl ReadyAppState {
             .modeling_inputs()
             .workspace
             .project_save_state();
-        state.pending_input_count += self.pr76_specs.pending_count();
+        state.pending_input_count += self.pr76_drafts().pending_count();
         state
     }
 
     pub(super) fn remember_project_departure(&mut self) {
         self.project_open.departure_checkpoint = Some(self.project_departure_checkpoint());
-        self.pr76_specs.remember_departure();
+        self.pr76_auto.session.drafts.remember_departure();
     }
 
     pub(super) fn validate_project_departure(&mut self) -> bool {
@@ -49,7 +78,7 @@ impl ReadyAppState {
         }
         let current = self.project_departure_checkpoint();
         if self.project_open.departure_checkpoint.as_ref() != Some(&current)
-            || !self.pr76_specs.departure_matches()
+            || !self.pr76_drafts().departure_matches()
         {
             self.remember_project_departure();
             self.report_stale_departure();
@@ -286,8 +315,16 @@ impl ReadyAppState {
     }
 
     pub(super) fn render_project_departure_inputs(&self, ui: &mut egui::Ui) {
+        if self
+            .project_open
+            .pending_confirmation
+            .as_ref()
+            .is_some_and(|request| request.mode == ProjectOpenMode::ReviewPr76)
+        {
+            return;
+        }
         let workspace = &self.platform_host.modeling_inputs().workspace;
-        if self.pr76_specs.pending_count() > 0 {
+        if self.pr76_drafts().pending_count() > 0 {
             ui.label(format!(
                 "{} {}",
                 locale::tr(
@@ -295,7 +332,7 @@ impl ReadyAppState {
                     "离开将放弃以下未应用的规格。",
                     "Leaving discards the pending specifications for"
                 ),
-                self.pr76_specs.pending_names()
+                self.pr76_pending_names()
             ));
         }
         for target in workspace.equipment_editor.pending_targets() {

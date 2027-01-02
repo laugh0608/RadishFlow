@@ -4,9 +4,9 @@ maintenance: living
 
 # App Architecture
 
-更新时间：2026-12-25
+更新时间：2026-12-31
 
-> 现行桌面使用 `egui`。见[应用层状态归属](app-session-ownership.md)、[Tauri 2 规划](studio-ui-topic-plan.md)和[当前状态](../status/current.md)。
+> 现行桌面为 egui。[Tauri 2](studio-ui-topic-plan.md#桌面设计与原型顺序)为优先候选，独立构建。见[状态归属](app-session-ownership.md)与[当前状态](../status/current.md)。
 
 ## 当前目标
 
@@ -35,7 +35,7 @@ AF6 的[代码链路与场景审查](../topics/modeling/solver-strategies-and-as
 
 `rf-app` 只直接依赖 `rf-model`。`DocumentSessionMut` 独占借用文档、历史及运行接收状态。[纯 CLI](../reference/headless-cli.md#构建与启动)仍由 Studio 分派，[独立入口](../topics/command-line-and-automation.md)未排期。
 
-`rf-app` 管理[流股与求解](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照，界面管理面板、画布、选中、焦点和草稿。CLI 与 egui 共用事务和查询，禁止复制可写状态。
+`rf-app` 管理[流股与求解](app-session-ownership.md#流股校验与求解会话)、[单元校验](app-session-ownership.md#单元规格与继承值校验)、对象与变量查询、规格检查状态和[结果守卫](../reference/solve-snapshot-results.md#结果动作重验)。工作区保留离开保护与快照。界面管理面板、画布、选中、焦点和组字。PR76 规格草稿归共享编辑会话。CLI 与 egui 共用事务和查询，禁止复制可写状态。
 
 ## 各层职责
 
@@ -84,10 +84,10 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - 手动流程受理后「计算过程」跟随本次运行。自动重算、设备校核、独立物料和占用回执保留审阅位置。关闭日志前先轮询任务，在途回原按钮，回收后焦点交给可见页面。设备来源页与日志并存时，Esc 按焦点关闭并返回各自入口。[AF3 验收](../topics/runtime-messages/requirements-traceability.md#接下来的事项)
 - 结果表、复制与导出只读消费 Current `FlowResultRecord`。过期时显示提示。「计算过程」保留所选运行的身份，历史移除后提示不可用。仅当前结果所属运行提供「查看结果」。
 - 流程诊断与独立物料失败共用只读画布导航。端口标记和返回各自核对诊断动作或物料运行资格。失效时返回来源页并聚焦提示。
-- 底部 `结果表` 的 stream / unit 行必须派发正式 `inspector.focus_stream:*` / `inspector.focus_unit:*`，分别定位到右侧 `检查器` / `模块结果`，底部仍停留在 `结果表`。底部状态汇总只消费 `StudioGuiWindowStatusSummaryModel`，snapshot 一致性等低高度信息可以放在标题行，不另建 shell 私有摘要。
+- 现有通用底表的 stream / unit 行派发 `inspector.focus_stream:*` / `inspector.focus_unit:*`，定位右侧检查器或模块结果，底部保留结果表。底部汇总只消费 `StudioGuiWindowStatusSummaryModel`，快照一致性可放标题行，不另建私有摘要。
 - 开发态 stderr 与 GUI activity 可继续服务 smoke，但正式 UI 只展示用户能采取行动的摘要，不把平台 timer、`TimerElapsed`、`SystemTime` 或 host internals 混入主路径。
 
-旧 Pencil 稿存档。按[工作台粗稿 03](studio-ui-topic-plan.md#工作台粗稿-03)已认可的方向和布局细化，02 作对照。交互和命令映射另审。实现时必须复用既有 `WorkspaceDocument`、inspector draft、command surface、run panel state 和 Current `FlowResultRecord`。布局变化不得新增私有选择、结果、诊断或参数缓存。
+[03 工作台](studio-workbench-03-audit.md#第一批交互决策)中，egui 直接使用 `EditSession`，Tauri 通过 `Workbench` 协调。PR76 编辑与只读各取本会话接收的结果。回图按有效结果和流股 ID 定位，不另存结果或参数。
 
 ### 独立设备编辑边界
 
@@ -148,9 +148,9 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 ## 文档模型
 
-桌面应用当前建议采用“单文档工作区优先”的模型，而不是一开始就做多文档复杂容器。
+单文档工作区内，[多专业视图](studio-workspace.md)拟共用会话，各自保留位置。应用层核对[定位范围](plant-relationships.md#从选中到返回)。
 
-当前推荐结构：
+当前建议的状态结构如下。
 
 - `AppState`
 - `AuthSessionState`
@@ -163,21 +163,15 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 - `SolveSessionState`
 - `FlowResultRecord`
 
-这样做的原因：
+MVP 只需一张主流程图，编辑态和求解态分开管理。多文档可在外层增加容器。
 
-- MVP 阶段只有一个主流程图文档就足够
-- 更容易把编辑态和求解态分开
-- 后续要扩展多文档，也可以在外层再包一层文档容器
-
-这里需要特别说明：
 
 - 单文档工作区是产品形态决策
 - 单个源码文件原则上不超过 1000 行，这是默认工程实现约束，不是可长期忽略的软建议
 - 文件一旦接近或超过 1000 行，后续新增实现应优先拆分职责、提取子模块或测试 helper，而不是继续把新状态和新流程堆进原文件
 - `src/` 下源码应按职责做浅层目录分组，优先使用 1 层子目录收纳同域模块，避免长期把所有模块平铺在 `src/` 根下，也避免为了“整齐”堆出过深目录树
 
-两者不能混为一谈。  
-即使当前保持单文档模式，源码层面也应拆分 `AppState`、文档状态、命令系统、求解状态和面板状态，而不是堆进一个大文件。
+单文档模式下，`AppState`、文档状态、命令系统、求解状态和面板状态仍按职责拆分。
 
 ## 推荐状态结构
 
@@ -248,8 +242,8 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 建议最小字段：
 
 - `document: FlowsheetDocument`
-- `document_path: Option<PathBuf>`
-- `last_saved_revision: Option<u64>`
+- `document_path: Option<PathBuf>`、`last_saved_revision: Option<u64>`
+- `last_saved_file_sha256: Option<String>`
 - `project_presentation: ProjectPresentationState`
 - `selection: SelectionState`
 - `panels: UiPanelsState`
@@ -263,7 +257,7 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 冻结边界：
 
 - `document` 是当前唯一打开文档
-- `document_path` 和 `last_saved_revision` 属于工作区运行态，不写入 `FlowsheetDocument`
+- 路径、保存修订和正文摘要只在工作区维护
 - `selection`、`panels`、`drafts` 都是瞬时 UI 状态，不能污染文档真相源
 - `command_history`、`solve_session`、`snapshot_history` 并列存在，互不吞并
 - `snapshot_history` 负责持有不可变快照实体，`SolveSessionState` 只保留引用
@@ -332,9 +326,9 @@ Studio 首页、工作台分区、运行后结果视图和项目切换确认流�
 
 这里有几条已经冻结的实现口径：
 
-- `WorkspaceState` 当前只持有一个 `FlowsheetDocument`
+- `WorkspaceState` 只持有一个 `FlowsheetDocument`
 - `AuthSessionState` 和 `EntitlementState` 当前挂在 `AppState` 外层，而不是混入工作区文档态
-- `document_path` / `last_saved_revision` 明确留在 `WorkspaceState`，不混进 `DocumentMetadata`
+- 保存基线归 `WorkspaceState`，不进入 `DocumentMetadata`
 - `FlowsheetDocument` 只表示用户编辑态，不持有求解器内部态或 UI 瞬时态
 - `SolveSessionState` 只引用快照，不直接内嵌完整结果对象
 - `WorkspaceState.snapshot_history` 明确承担快照所有权
@@ -769,7 +763,7 @@ App 经稳定结构与服务入口消费底层：`rf-model` 提供对象模型�
 
 ## 当前阶段不急着做的 UI 能力
 
-复杂多文档标签、复杂主题、高级自定义快捷键与运行时插件化 UI 仍后置；可折叠工作区与工程表格交互随 [UI 计划](studio-ui-topic-plan.md) 新壳切片评估。
+复杂多文档标签、复杂主题、高级自定义快捷键与运行时插件化 UI 仍后置。可折叠工作区与工程表格交互随 [UI 计划](studio-ui-topic-plan.md) 的新壳切片评估。
 
 ## 维护性与执行边界
 

@@ -237,7 +237,7 @@ internal static class CapeOpenRegistryBackupBundleBuilder
     {
         var hive = CapeOpenRegistryHiveAccessor.OpenRoot(descriptor.Scope);
         var hiveName = CapeOpenRegistryHiveAccessor.GetHiveName(descriptor.Scope);
-        var trees = CapeOpenRegistryKeySet.CreateUnitOperationMvp()
+        var trees = CapeOpenRegistryKeySet.CreateUnitOperation()
             .AllTopLevelKeys
             .Select(keyPath => CaptureTree(hive, hiveName, keyPath))
             .ToArray();

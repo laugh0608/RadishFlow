@@ -228,6 +228,17 @@ impl ProjectPresentationState {
 }
 
 impl super::WorkspaceState {
+    pub fn mark_saved(&mut self, path: impl Into<std::path::PathBuf>) {
+        let captured = self.current_object_identities();
+        if let Some(identities) = &mut self.object_identities {
+            identities.saved =
+                captured.expect("enabled object identities have a current projection");
+        }
+        self.document_path = Some(path.into());
+        self.last_saved_revision = Some(self.document.revision);
+        self.last_saved_file_sha256 = None;
+    }
+
     pub fn project_save_state(&self) -> ProjectSaveState {
         ProjectSaveState {
             simulation_dirty: self.flow_plan.is_dirty(),

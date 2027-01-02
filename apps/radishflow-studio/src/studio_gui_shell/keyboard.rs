@@ -84,7 +84,7 @@ impl ReadyAppState {
             return;
         }
 
-        if self.reconnect_picker_shortcut(ctx) {
+        if self.design_shortcut(ctx) || self.reconnect_picker_shortcut(ctx) {
             return;
         }
 
@@ -145,7 +145,10 @@ impl ReadyAppState {
             return;
         }
 
-        if self.recommendation_preview_shortcuts(ctx) {
+        if self.pr76_escape(ctx, focus_context)
+            || self.pr76_table_shortcut(ctx, focus_context)
+            || self.recommendation_preview_shortcuts(ctx)
+        {
             return;
         }
 
@@ -190,13 +193,15 @@ impl ReadyAppState {
             })
     }
 
-    fn has_modal_dialog(&self) -> bool {
-        self.platform_host
-            .modeling_inputs()
-            .workspace
-            .equipment_editor
-            .confirmation()
-            .is_some()
+    pub(super) fn has_modal_dialog(&self) -> bool {
+        self.design_spec.confirming()
+            || self
+                .platform_host
+                .modeling_inputs()
+                .workspace
+                .equipment_editor
+                .confirmation()
+                .is_some()
             || self.unit_settings.is_open()
             || self.pending_format_upgrade.is_some()
             || self.pending_run_exit.is_some()

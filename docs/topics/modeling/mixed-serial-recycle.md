@@ -150,7 +150,7 @@
 
 ## CLI v15 接入评审
 
-**已批准并完成本机验收。** `schema_version: 15` 使用显式 M3 读者加载已保存的 v4 工程，经共享正式运行执行，通过 stdout 返回结果。工程外层、M3 方法／能力及验收契约沿用保存批的定义。已有各版本继续按各自的支持范围打开文件。 [现有协议分派](../../../apps/radishflow-studio/src/headless/v3/mod.rs) · [M2 v9 接入](mixed-partition-execution.md#m2-cli-首片评审)
+**已批准并完成本机验收。** `schema_version: 15` 使用显式 M3 读者加载已保存的 v4 工程，经共享正式运行执行，通过 stdout 返回结果。工程外层、M3 方法／能力及验收契约沿用保存批的定义。已有各版本继续按各自的支持范围打开文件。 [现有协议分派](../../../apps/radishflow-studio/src/headless/protocol/dispatch.rs) · [M2 v9 接入](mixed-partition-execution.md#m2-cli-首片评审)
 
 ### 请求与执行顺序
 
@@ -161,7 +161,7 @@
 
 一个执行请求产生一个明确的运行步骤来源。再次计算使用独立 `execute`。查询与执行沿用 `project`／`steps`／`queries`／`error` 响应外层。请求记录使用命名对象，位置数组、未知键、重复键、空白或重复查询 ID、空步骤 ID、空路径与不支持动作在请求校验时拒绝。各路径相对请求文件目录，`flow_resources` 使用既有 `cache_root`、`auth_cache_index` 和 `package` 语法，支持 `preferred` 或明确指定的已授权本地包。范围限定为已保存工程的发现、显式运行和结果复核，建模、编辑计划、写工程、后台取消和稳定变量读取保留在各自入口。
 
-执行顺序为请求校验、同次读取工程与原字节 SHA-256、核对文档 ID 与指纹、整份只读门禁、M3 方法判定、两个修订、共享图就绪性、加载本地资源、手动运行。执行通过现有 `run_flow` 动作、结果发布与接收资格。就绪性命中真实静态诊断时在资源读取前阻断，并可在当前请求的末尾查询看到 `not_ready` 和 `missing`。保护中的工程只返回安全工程头与错误。已识别为 v15 的响应使用 `schema_version: 15`，版本识别前的错误沿用公共解析入口。 [共享读入与指纹](../../../apps/radishflow-studio/src/headless/v3/mod.rs) · [正式运行回执](../../../apps/radishflow-studio/src/headless/v3/runs.rs)
+执行顺序为请求校验、同次读取工程与原字节 SHA-256、核对文档 ID 与指纹、整份只读门禁、M3 方法判定、两个修订、共享图就绪性、加载本地资源、手动运行。执行通过现有 `run_flow` 动作、结果发布与接收资格。就绪性命中真实静态诊断时在资源读取前阻断，并可在当前请求的末尾查询看到 `not_ready` 和 `missing`。保护中的工程只返回安全工程头与错误。已识别为 v15 的响应使用 `schema_version: 15`，版本识别前的错误沿用公共解析入口。 [共享读入与指纹](../../../apps/radishflow-studio/src/headless/project/file.rs) · [正式运行回执](../../../apps/radishflow-studio/src/headless/protocol/runs.rs)
 
 ### 旧版边界
 
@@ -179,7 +179,7 @@
 - **打开与重复查询。** 每次独立 `query` 都建立新文件会话。已就绪的计划可以伴随 `results(flow)` 的 `{ "status": "missing", "reason": "no_result" }`，此时无 `fields`、`streams`、`origin.execution` 或计算证据。一次 `execute` 成功后，再启动 `query` 仍是 `missing`。
 - **成功。** 只有显式 `run_flow` 获得已接收的成功回执，`steps[0].result` 与本请求末尾的 `results(flow)` 才均返回 `current`。`origin.execution` 带同一请求内 `step`、`scope: request`、实际 solver／物性包来源，以及该次执行方法、必需能力、验收版本和配置摘要。投影使用 `execution_kind: mixed_serial_recycle`，产出真实生产者 `streams`、`blocks`、`boundaries`、`global_material`、`costs` 和按实际依赖排序的 `recycle_regions`。先有 A 区独立复核及衡算，再传递实际产出给 B 区。两区和整图均通过后才可接收整个结果。
 - **区域和边界。** 结果区域带 `equation_block_id`、`stream_id`、`inlet_stream_id`、候选预算、实际 `component_scales_mol_s`、`residual_trace`、`last_sweep` 和 `region_material`。候选和独立复核沿用 `iteration`／`verification` 标识，轨迹包含 `evaluation`、`max_absolute_mol_s` 和 `max_scaled`。最终撕裂汇端 `assumed` 与源端 `returned` 分别保留，逐组分残差为返回减试值。普通边界记录真实生产／消费两端。区域衡算的 `inlet_components_mol_s` 和 `outlet_components_mol_s` 包含本区外部物料，B 区的入口含转供。全局 `fresh_components_mol_s` 仅计两股外部 Feed，`product_components_mol_s` 仅计三股终端流，衡算残差为流出减流入。
-- **失败。** 文档 ID、指纹或修订冲突各返回 `different_document`、`project_conflict` 或 `record_conflict`，退出 2。已知未就绪配置返回 `action_rejected`／退出 3，保持 `missing`。资源或运行准备失败沿用 `run_start_failed`／退出 4，已接收的求解失败使用 `run_failed`／退出 4。预算耗尽等数值失败返回 `failed`，已完成块、真实区域试值、残差及局部调用量只出现在 `diagnostic_evidence`，连同失败阶段和定位身份。只有完成了区域衡算的报告带该证据。成功投影须为有限数，诊断非有限值沿用 `non_finite` 标记。 [混合结果证据](../../../apps/radishflow-studio/src/mixed_result_projection.rs) · [CLI 基础结果资格](../../../apps/radishflow-studio/src/headless/v3/results.rs)
+- **失败。** 文档 ID、指纹或修订冲突各返回 `different_document`、`project_conflict` 或 `record_conflict`，退出 2。已知未就绪配置返回 `action_rejected`／退出 3，保持 `missing`。资源或运行准备失败沿用 `run_start_failed`／退出 4，已接收的求解失败使用 `run_failed`／退出 4。预算耗尽等数值失败返回 `failed`，已完成块、真实区域试值、残差及局部调用量只出现在 `diagnostic_evidence`，连同失败阶段和定位身份。只有完成了区域衡算的报告带该证据。成功投影须为有限数，诊断非有限值沿用 `non_finite` 标记。 [混合结果证据](../../../apps/radishflow-studio/src/mixed_result_projection.rs) · [CLI 基础结果资格](../../../apps/radishflow-studio/src/headless/results/mod.rs)
 
 ### 实际保存产物与验收表
 

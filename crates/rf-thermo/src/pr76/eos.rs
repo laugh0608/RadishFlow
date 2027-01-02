@@ -9,7 +9,7 @@ use std::f64::consts::PI;
 
 use rf_types::{RfError, RfResult};
 
-use super::Pr76ParameterSet;
+use super::{Pr76ParameterSet, ValidityDomain};
 use crate::MOLE_FRACTION_SUM_TOLERANCE;
 
 /// Exact critical-point constant `Omega_a` for Peng-Robinson (1976), derived from
@@ -67,6 +67,7 @@ pub struct Pr76PhaseEvaluation {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pr76Eos {
     parameters: Pr76ParameterSet,
+    common_validity_domain: ValidityDomain,
     k_ij_matrix: Vec<f64>,
 }
 
@@ -91,6 +92,7 @@ impl Pr76Eos {
         }
 
         Ok(Self {
+            common_validity_domain: parameters.common_validity_domain(),
             parameters,
             k_ij_matrix,
         })
@@ -98,6 +100,41 @@ impl Pr76Eos {
 
     pub fn parameters(&self) -> &Pr76ParameterSet {
         &self.parameters
+    }
+
+    /// Common EOS constraints, independent of composition and ideal-gas Cp.
+    /// An absent axis is undeclared. A reversed intersection has no valid states.
+    pub fn common_validity_domain(&self) -> &ValidityDomain {
+        &self.common_validity_domain
+    }
+
+    /// Validate a composition without constructing a fictitious TP state.
+    pub fn validate_composition(&self, mole_fractions: &[f64]) -> RfResult<()> {
+        let expected_count = self.parameters.components().len();
+        if mole_fractions.len() != expected_count {
+            return Err(RfError::invalid_input(format!(
+                "expected {expected_count} mole fractions, received {}",
+                mole_fractions.len()
+            ))
+            .with_diagnostic_code("thermo.pr76.invalid_composition"));
+        }
+        if mole_fractions
+            .iter()
+            .any(|value| !value.is_finite() || *value < 0.0)
+        {
+            return Err(RfError::invalid_input(
+                "mole fractions must be finite non-negative values",
+            )
+            .with_diagnostic_code("thermo.pr76.invalid_composition"));
+        }
+        let sum: f64 = mole_fractions.iter().sum();
+        if !sum.is_finite() || (sum - 1.0).abs() > MOLE_FRACTION_SUM_TOLERANCE {
+            return Err(RfError::invalid_input(format!(
+                "mole fractions must sum to one within tolerance {MOLE_FRACTION_SUM_TOLERANCE}, received {sum}"
+            ))
+            .with_diagnostic_code("thermo.pr76.invalid_composition"));
+        }
+        Ok(())
     }
 
     /// Evaluate the PR76 residual molar enthalpy `h^res(T, P, x; Z)` in `J / mol`
@@ -111,12 +148,9 @@ impl Pr76Eos {
         eval: &Pr76PhaseEvaluation,
         mole_fractions: &[f64],
     ) -> RfResult<f64> {
-        validate_tp_composition(
-            eval.temperature_k,
-            eval.pressure_pa,
-            mole_fractions,
-            self.parameters.components().len(),
-        )?;
+        self.validate_temperature_k(eval.temperature_k)?;
+        self.validate_pressure_pa(eval.pressure_pa)?;
+        self.validate_composition(mole_fractions)?;
 
         let r = self.parameters.gas_constant().value_j_per_mol_k;
         let t = eval.temperature_k;
@@ -195,12 +229,9 @@ impl Pr76Eos {
         mole_fractions: &[f64],
         root_preference: PrPhaseRootPreference,
     ) -> RfResult<Pr76PhaseEvaluation> {
-        validate_tp_composition(
-            temperature_k,
-            pressure_pa,
-            mole_fractions,
-            self.parameters.components().len(),
-        )?;
+        self.validate_temperature_k(temperature_k)?;
+        self.validate_pressure_pa(pressure_pa)?;
+        self.validate_composition(mole_fractions)?;
 
         let r = self.parameters.gas_constant().value_j_per_mol_k;
         let rt = r * temperature_k;
@@ -356,50 +387,6 @@ impl Pr76Eos {
 /// `kappa = 0.37464 + 1.54226 * omega - 0.26992 * omega^2`.
 pub fn pr76_kappa(acentric_factor: f64) -> f64 {
     0.37464 + 1.54226 * acentric_factor - 0.26992 * acentric_factor * acentric_factor
-}
-
-fn validate_tp_composition(
-    temperature_k: f64,
-    pressure_pa: f64,
-    mole_fractions: &[f64],
-    expected_count: usize,
-) -> RfResult<()> {
-    if !temperature_k.is_finite() || temperature_k <= 0.0 {
-        return Err(RfError::invalid_input(
-            "temperature must be a finite value greater than zero kelvin",
-        )
-        .with_diagnostic_code("thermo.pr76.invalid_state"));
-    }
-    if !pressure_pa.is_finite() || pressure_pa <= 0.0 {
-        return Err(RfError::invalid_input(
-            "pressure must be a finite value greater than zero pascal",
-        )
-        .with_diagnostic_code("thermo.pr76.invalid_state"));
-    }
-    if mole_fractions.len() != expected_count {
-        return Err(RfError::invalid_input(format!(
-            "expected {expected_count} mole fractions, received {}",
-            mole_fractions.len()
-        ))
-        .with_diagnostic_code("thermo.pr76.invalid_composition"));
-    }
-    if mole_fractions
-        .iter()
-        .any(|value| !value.is_finite() || *value < 0.0)
-    {
-        return Err(
-            RfError::invalid_input("mole fractions must be finite non-negative values")
-                .with_diagnostic_code("thermo.pr76.invalid_composition"),
-        );
-    }
-    let sum: f64 = mole_fractions.iter().sum();
-    if !sum.is_finite() || (sum - 1.0).abs() > MOLE_FRACTION_SUM_TOLERANCE {
-        return Err(RfError::invalid_input(format!(
-            "mole fractions must sum to one within tolerance {MOLE_FRACTION_SUM_TOLERANCE}, received {sum}"
-        ))
-        .with_diagnostic_code("thermo.pr76.invalid_composition"));
-    }
-    Ok(())
 }
 
 /// Solve `Z^3 + c2 * Z^2 + c1 * Z + c0 = 0` for all distinct real roots (sorted ascending),

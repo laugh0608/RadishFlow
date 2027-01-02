@@ -136,6 +136,11 @@ fn resolve_explicit_package_id(
         );
     }
 
+    validate_package_manifest(app_state, package_id)?;
+    Ok(package_id.to_string())
+}
+
+pub(crate) fn validate_package_manifest(app_state: &AppState, package_id: &str) -> RfResult<()> {
     if !app_state.entitlement.package_manifests.is_empty()
         && !app_state
             .entitlement
@@ -148,7 +153,7 @@ fn resolve_explicit_package_id(
         .with_diagnostic_code(WORKSPACE_RUN_DIAGNOSTIC_ENTITLEMENT_MISMATCH));
     }
 
-    Ok(package_id.to_string())
+    Ok(())
 }
 
 fn resolve_preferred_package_id(

@@ -1,0 +1,24 @@
+{
+  "productName": "RadishFlow",
+  "version": "0.1.0",
+  "identifier": "org.radishflow.workbench",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "capabilities": [
+        "main-workbench"
+      ],
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; base-uri 'none'; frame-src 'none'; object-src 'none'; form-action 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/128x128.png"
+    ]
+  }
+}

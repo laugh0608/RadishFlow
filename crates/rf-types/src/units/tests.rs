@@ -153,6 +153,38 @@ fn catalog_ids_aliases_dimensions_and_canonical_units_are_consistent() {
 }
 
 #[test]
+fn power_has_stable_ids_and_only_converts_watts_and_kilowatts() {
+    let power = Power.definition();
+    assert_eq!(power.id, "power");
+    assert_eq!(power.canonical_unit, Watt);
+    assert_eq!(power.units, &[Watt, Kilowatt]);
+    let d = power.dimension;
+    assert_eq!((d.length, d.mass, d.time), (2, 1, -3));
+    assert_eq!(
+        (d.current, d.temperature, d.amount, d.luminous_intensity),
+        (0, 0, 0, 0)
+    );
+    for (unit, id, symbol) in [(Watt, "watt", "W"), (Kilowatt, "kilowatt", "kW")] {
+        assert_eq!(unit.definition().id, id);
+        assert_eq!(unit.definition().symbol, symbol);
+        assert_eq!(resolve_unit(Power, id), Ok(unit));
+        assert_eq!(resolve_unit(Power, symbol), Ok(unit));
+    }
+    for (kw, w) in [(40.0, 40_000.0), (0.0, 0.0), (-2.5, -2500.0)] {
+        assert_eq!(to_canonical(kw, Power, Kilowatt), Ok(w));
+        assert_eq!(from_canonical(w, Power, Kilowatt), Ok(kw));
+    }
+    for token in ["kw", "KW", "w", "MW", "kWh", "J/mol", "mol/s"] {
+        assert!(resolve_unit(Power, token).is_err(), "{token}");
+    }
+    assert!(resolve_unit(MolarEnthalpy, "kW").is_err());
+    assert_eq!(
+        to_canonical(f64::MAX, Power, Kilowatt),
+        Err(ConversionError::Overflow)
+    );
+}
+
+#[test]
 fn conversion_rejects_invalid_units_non_finite_values_and_overflow() {
     assert!(matches!(
         resolve_unit(MolarFlow, "bogus"),

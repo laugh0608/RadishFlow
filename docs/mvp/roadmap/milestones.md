@@ -240,7 +240,7 @@
 ### 任务
 
 - 建立 `RadishFlow.CapeOpen.Interop`
-- 建立 `RadishFlow.CapeOpen.UnitOp.Mvp`
+- 建立 `RadishFlow.CapeOpen.UnitOp`
 - 设计最小参数与端口映射
 - 冻结最小 host-facing 只读语义：configuration/action plan/port-material/execution/session
 - 实现 `ICapeIdentification`、`ICapeUtilities`、`ICapeUnit` 相关能力

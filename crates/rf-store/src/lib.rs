@@ -15,7 +15,9 @@ pub mod project_v3;
 pub mod project_v4;
 pub mod strict_json;
 pub use json::{read_property_package_manifest_detailed, read_property_package_payload_detailed};
-pub use project_presentation::StoredProjectPresentation;
+pub use project_presentation::{
+    PROJECT_V3_V4_QUANTITIES, StoredProjectPresentation, validate_v3_v4_projection,
+};
 mod staged_file;
 mod studio_layout;
 mod studio_preferences;

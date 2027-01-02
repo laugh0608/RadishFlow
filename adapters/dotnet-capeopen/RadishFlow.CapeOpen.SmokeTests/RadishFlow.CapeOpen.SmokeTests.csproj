@@ -7,7 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RadishFlow.CapeOpen.Adapter\RadishFlow.CapeOpen.Adapter.csproj" />
-    <ProjectReference Include="..\RadishFlow.CapeOpen.UnitOp.Mvp\RadishFlow.CapeOpen.UnitOp.Mvp.csproj" />
+    <ProjectReference Include="..\RadishFlow.CapeOpen.UnitOp\RadishFlow.CapeOpen.UnitOp.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../TestSupport/ContractThermoMaterial.cs" Link="TestSupport/ContractThermoMaterial.cs" />

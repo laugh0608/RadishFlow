@@ -10,6 +10,7 @@ use rf_thermo::pr76::{
     ComponentIdealGasEnthalpyModel, EnthalpyReferenceState, GasConstantSpec, IdealGasCpSegment,
     ParameterBasisKind, ParameterProvenance, Pr76EnthalpyModel, Pr76Eos, Pr76ParameterSet,
     PrBinaryInteractionRecord, PrEquationVariant, PrMixingRule, PrPureComponentParameters,
+    ValidityDomain,
 };
 use rf_types::{ComponentId, PhaseLabel, StreamId};
 use rf_unitops::catalog::{instantiate_pr76, instantiate_pr76_with_heat_duty};
@@ -27,6 +28,10 @@ fn synthetic_provenance(source: &str) -> ParameterProvenance {
 }
 
 fn synthetic_binary_model() -> Pr76EnthalpyModel {
+    binary_model_with_limits(ValidityDomain::undeclared())
+}
+
+fn binary_model_with_limits(domain: ValidityDomain) -> Pr76EnthalpyModel {
     let eos = Pr76Eos::new(
         Pr76ParameterSet::new(
             PrEquationVariant::Pr1976,
@@ -52,12 +57,15 @@ fn synthetic_binary_model() -> Pr76EnthalpyModel {
                     synthetic_provenance("synthetic-pure"),
                 ),
             ],
-            vec![PrBinaryInteractionRecord::cited(
-                "comp-light",
-                "comp-heavy",
-                0.014,
-                synthetic_provenance("synthetic-kij"),
-            )],
+            vec![
+                PrBinaryInteractionRecord::cited(
+                    "comp-light",
+                    "comp-heavy",
+                    0.014,
+                    synthetic_provenance("synthetic-kij"),
+                )
+                .with_validity_domain(domain),
+            ],
         )
         .expect("valid set"),
     )
@@ -92,6 +100,111 @@ fn comp(light: f64, heavy: f64) -> Composition {
         (ComponentId::new("comp-light"), light),
         (ComponentId::new("comp-heavy"), heavy),
     ])
+}
+
+#[test]
+fn pr76_ph_zero_flow_keeps_the_placeholder_temperature_but_checks_the_specified_pressure() {
+    use rf_unitops::pr76::materialize_pr76_stream_at_ph;
+    let model = binary_model_with_limits(
+        ValidityDomain::undeclared()
+            .with_temperature_range_k(300.0..=350.0)
+            .with_pressure_range_pa(1e6..=4e6),
+    );
+    let opts = Pr76PhFlashOptions::default();
+    let zero = |pressure| {
+        materialize_pr76_stream_at_ph(
+            &model,
+            "s-empty".into(),
+            "Empty".into(),
+            pressure,
+            0.,
+            0.,
+            comp(0.25, 0.75),
+            240.,
+            &opts,
+        )
+    };
+    let empty = zero(1e6).unwrap();
+    assert!(empty.phases.is_empty());
+    assert_eq!(empty.temperature_k, 240.);
+    assert_eq!(pr76_enthalpy_flow_w(&empty).unwrap(), 0.);
+    let err = zero(1e6_f64.next_down()).expect_err("pressure still constrains a PH placeholder");
+    assert_eq!(
+        err.context().diagnostic_code(),
+        Some("thermo.pr76.invalid_state")
+    );
+    assert_eq!(
+        err.context().related_stream_ids(),
+        &[StreamId::new("s-empty")]
+    );
+
+    let downstream =
+        MaterialStreamState::from_tpzf("s-out", "Out", 300., 1e6, 0., comp(0.25, 0.75));
+    let streams = BTreeMap::from([
+        (empty.id.clone(), empty.clone()),
+        (downstream.id.clone(), downstream),
+    ]);
+    let inputs = UnitOperationInputs::new().with_material_stream("inlet", empty);
+    let mut valve = build_valve_node("u-valve", "Valve", "s-empty", "s-out");
+    valve.parameters.outlet_pressure_pa = Some(950_000.);
+    let err = instantiate_pr76(&valve, &streams, &model, &opts)
+        .unwrap()
+        .run(&UnitOperationServices::default(), &inputs)
+        .unwrap_err();
+    assert_eq!(
+        err.context().related_stream_ids(),
+        &[StreamId::new("s-out")]
+    );
+    assert!(err.message().contains("950000 Pa"));
+}
+
+#[test]
+fn pr76_splitter_checks_an_independently_materialized_inlet_without_reflashing() {
+    let model = binary_model_with_limits(
+        ValidityDomain::undeclared()
+            .with_temperature_range_k(300.0..=350.0)
+            .with_pressure_range_pa(1e6..=4e6),
+    );
+    let opts = Pr76PhFlashOptions::default();
+    let streams = ["s-feed", "s-a", "s-b"]
+        .into_iter()
+        .map(|id| {
+            (
+                StreamId::new(id),
+                MaterialStreamState::from_tpzf(id, id, 310., 2e6, 1.0, comp(0.5, 0.5)),
+            )
+        })
+        .collect();
+    let mut node = build_splitter_node("split", "Splitter", "s-feed", "s-a", "s-b");
+    node.parameters.outlet_a_split_fraction = Some(0.4);
+    let splitter = instantiate_pr76(&node, &streams, &model, &opts).unwrap();
+    for (temperature, pressure) in [(295., 2e6), (310., 900_000.)] {
+        let input = MaterialStreamState::from_tpzf(
+            "s-feed",
+            "Feed",
+            temperature,
+            pressure,
+            1.0,
+            comp(0.5, 0.5),
+        );
+        let stream =
+            materialize_pr76_stream(&synthetic_binary_model(), input, &opts.tp_flash).unwrap();
+        let err = splitter
+            .run(
+                &UnitOperationServices::default(),
+                &UnitOperationInputs::new().with_material_stream(SPLITTER_INLET_PORT, stream),
+            )
+            .unwrap_err();
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("thermo.pr76.invalid_state")
+        );
+        assert_eq!(
+            err.context().related_stream_ids(),
+            &[StreamId::new("s-feed")]
+        );
+        assert_eq!(err.context().related_component_ids().len(), 2);
+    }
 }
 
 #[test]

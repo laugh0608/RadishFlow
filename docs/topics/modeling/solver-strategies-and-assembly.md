@@ -4,7 +4,7 @@ maintenance: living
 
 # 多策略求解与问题装配
 
-更新时间：2026-12-24
+更新时间：2027-01-02
 
 ## 用途与状态
 
@@ -19,9 +19,9 @@ maintenance: living
 
 ## 目标与用户路径
 
-同一工程使用相同设备、组分、物性和规格事实，根据模型能力形成不同计算问题。用户选择工况与任务，查看策略可用性及缺项，配置必要的初值和求解选项，运行后审阅统一结果和可定位诊断。比较策略时保留各次运行的身份与配置，不另建三套工程对象或设备库。
+同一工程共用设备、组分、物性和规格，按模型能力装配问题。用户选工况与任务，核对可用策略和缺项，设置初值与选项，再审阅结果和诊断。策略对照保留各次运行身份与配置，不复制设备库。
 
-Studio 已能在受支持的工程上选方法并应用计划，见 [QS2 正式消费者](simultaneous-project-and-consumers.md)。可用性受模型、拓扑与规格限制。自动选择和通用可视化分区待设计。
+Studio 可按模型、拓扑与规格选方法并应用计划，见 [QS2 正式消费者](simultaneous-project-and-consumers.md)。[策略对照](solver-evaluation.md)未排期，自动选择和通用可视化分区待设计。
 
 ## 当前实现
 
@@ -86,7 +86,7 @@ flowchart TD
 | 任务 | 当前可核对路径 | 后续边界 |
 | --- | --- | --- |
 | 正向模拟 | 按已有计划选择序贯、QS2 仿射联立、QS3 物料 EO 或 QS4 限定组合。PR76 使用独立稳态执行入口 | 逐项检查设备、物性、拓扑和规格。通过一种策略的案例不能证明其他组合也可用 |
-| 目标反算 | QS3 释放一个分流比例，目标为产品总摩尔流量或组分摩尔分率 | DS0 先设计共用入口和不可用原因。DS1 可复用局部或序贯求值。完整 EO、通用数值后端和 PR76 反算均非入口设计前提 |
+| 目标反算 | QS3 按总摩尔流量或组分摩尔分率反求分流比。[DS1](design-specifications.md) 用 PR76 序贯求值，按出口温度或下游气量反求负荷 | 气量仅验无回路 Rust 会话。多变量另审 |
 | 工况研究 | [P7](../engineering/flowsheet-studies.md)按工况组织多次正式求值 | 参数扫描、灵敏度与约束优化的任务条件另验，单次计划只承诺自身支持的求值 |
 
 ## 共享稳态执行契约
@@ -157,7 +157,7 @@ Studio、通用 CLI 计划和旧工程 FFI 使用 [`rf-solver::execution::execut
 | [模型目录](../../../crates/rf-unitops/src/catalog.rs)、[局部执行](../../../crates/rf-unitops/src/lib.rs) | 六类静态定义 / 工厂；`UnitOperation::run` 读取局部输入并返回出口 | 可复用模型 / 端口身份、输入验证与实际物理关系；目录服务需求不是 EO / 动态能力声明，局部 run 不是任意点的残差函数 |
 | [SM 求解](../../../crates/rf-solver/src/lib.rs)、[控制边界](../../../crates/rf-solver/src/control.rs) | solver 内部拓扑顺序、流股映射、局部计算和步骤记录 | 当前无回路执行；单元前后可取消，不能中断单元或 flash 内部求值；尚无独立分块计划对象、变量—方程关联或时间状态 |
 | [完成接收](../../../apps/radishflow-studio/src/solver_bridge/execution.rs)、[任务 owner](../../../apps/radishflow-studio/src/workspace_run_owner/mod.rs) | worker 退出 / join 后形成真实终态，owner 独占借用 AppState 检查回执再发布 | 执行成功与 `Applied / Discarded` 分开；取消会撤销资格。已成功算完但尚未接收的结果也可能被丢弃，不改写成计算失败或发布成功 |
-| [结果资格](../../../crates/rf-ui/src/result_query.rs)、[GUI 守卫](../../../apps/radishflow-studio/src/result_review.rs)、[CLI 投影](../../../apps/radishflow-studio/src/headless/v3/results.rs) | 已接收结果携带执行时包指纹 / 实现来源；消费时重验 Current / Stale / Missing / Failed | 资格规则可复用；`SolveSnapshot.steps` 是单元顺序，sequence 是结果序号，均不是时间、非线性迭代或收敛轨迹 |
+| [结果资格](../../../crates/rf-ui/src/result_query.rs)、[GUI 守卫](../../../apps/radishflow-studio/src/result_review.rs)、[CLI 投影](../../../apps/radishflow-studio/src/headless/results/mod.rs) | 已接收结果含执行时包指纹与实现来源；消费时重验 Current / Stale / Missing / Failed | 资格规则可复用；`SolveSnapshot.steps` 是单元顺序，sequence 是结果序号，均不是时间、非线性迭代或收敛轨迹 |
 
 物性上下文拥有数据与算法服务，不等于数学可变工作区。后者的试算变量、Jacobian、误差估计与时间积分缓存应由一次执行拥有，不能放进工程模型、授权缓存、Undo 历史或 GUI 控件。墙钟 `SystemTime` 用于授权与运行记录，物理时间以任务自己的 SI 秒表示，两者不可互换。
 

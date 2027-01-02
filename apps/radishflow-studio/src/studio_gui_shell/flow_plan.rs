@@ -70,6 +70,35 @@ impl ReadyAppState {
             }
         }
     }
+    pub(super) fn render_run_plan_page(
+        &mut self,
+        ui: &mut egui::Ui,
+        window: &StudioGuiWindowModel,
+    ) {
+        use flow_diagnostics::RunDiagnosticSurface;
+        if self.render_design_page(ui) {
+            return;
+        }
+        let page = self
+            .pr76_page_scroll("material-balance-page")
+            .show(ui, |ui| {
+                self.render_flow_plan(ui);
+                self.render_sensible_failure_targets(ui, window);
+                self.render_run_diagnostic_return_notice(ui, RunDiagnosticSurface::FlowPlan);
+                ui.separator();
+                ui.collapsing(
+                    locale::tr(
+                        self.locale,
+                        "物料衡算（独立任务）",
+                        "Material balance (independent task)",
+                    ),
+                    |ui| self.render_material_balance(ui),
+                );
+                self.render_run_diagnostic_return_notice(ui, RunDiagnosticSurface::MaterialBalance);
+            });
+        self.record_pr76_page_offset(page.state.offset.y);
+    }
+
     pub(super) fn render_flow_plan(&mut self, ui: &mut egui::Ui) {
         // egui resolves backward tab focus on the next pass, even in an idle window.
         if ui.input(|input| input.key_pressed(egui::Key::Tab)) {

@@ -255,7 +255,7 @@ pub fn execute_flow_action(
     Ok(receipt)
 }
 
-fn stage_flow_edit(
+pub(crate) fn stage_flow_edit(
     app: &AppState,
     access: FlowEditAccess,
     request: &FlowActionRequest,

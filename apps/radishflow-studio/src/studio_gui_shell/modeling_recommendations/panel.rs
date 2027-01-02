@@ -1,6 +1,76 @@
 use super::*;
 
 impl ReadyAppState {
+    pub(in crate::studio_gui_shell) fn canvas_preview_label(
+        &self,
+        id: &str,
+        fallback: &str,
+    ) -> String {
+        if self.is_pr76_authoring()
+            && let Some(r) = self.canvas_recommendation(id)
+        {
+            return format!(
+                "{} · {}",
+                match r.key.rule {
+                    RecommendationRule::CreateOutletStream =>
+                        tr(self.locale, "预览创建", "Preview creation"),
+                    RecommendationRule::ConnectMaterialStream =>
+                        tr(self.locale, "预览连接", "Preview connection"),
+                    _ => tr(self.locale, "预览", "Preview"),
+                },
+                target_description(&r.action, self.platform_host.document())
+            );
+        }
+        self.locale.runtime_label(fallback).into_owned()
+    }
+
+    pub(in crate::studio_gui_shell) fn render_pr76_connections(
+        &mut self,
+        ui: &mut egui::Ui,
+        widget: &radishflow_studio::StudioGuiCanvasWidgetModel,
+    ) {
+        let ignored = self
+            .modeling_problems
+            .recommendations
+            .entries()
+            .iter()
+            .filter(|e| {
+                e.visibility == RecommendationVisibility::Ignored
+                    && matches!(
+                        e.recommendation.action,
+                        RecommendedAction::MaterialConnection(_)
+                    )
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if widget.view().suggestions.is_empty() && ignored.is_empty() {
+            return;
+        }
+        ui.separator();
+        ui.strong(tr(self.locale, "流股与连接", "Streams and connections"));
+        ui.small(tr(
+            self.locale,
+            "在底部核对端口，确认后才会修改流程图。",
+            "Review the ports below. Only acceptance changes the flowsheet.",
+        ));
+        for suggestion in &widget.view().suggestions {
+            let label = self.canvas_preview_label(&suggestion.id, suggestion.action_label);
+            if ui
+                .add_enabled(
+                    suggestion.explicit_accept_enabled,
+                    egui::Button::new(label).wrap(),
+                )
+                .on_hover_text(&suggestion.reason)
+                .clicked()
+            {
+                self.dispatch_canvas_suggestion(widget, &suggestion.id);
+            }
+        }
+        for entry in ignored {
+            self.render_recommendation_entry(ui, &entry);
+        }
+    }
+
     pub(in crate::studio_gui_shell) fn render_problem_recommendations(
         &mut self,
         ui: &mut egui::Ui,
@@ -142,6 +212,7 @@ impl ReadyAppState {
             self.modeling_problems
                 .recommendations
                 .validate_preview(self.platform_host.modeling_inputs(), &preview)
+                .and_then(|()| self.check_specification_drafts())
         };
         let frame = ui.ctx().cumulative_pass_nr();
         let state = self
@@ -286,7 +357,11 @@ impl ReadyAppState {
                 ui.label(format!("{:?}", recommendation.action));
             },
         );
-        ui.small(tr(self.locale, "不自动运行。局部问题清零不改变旧结果 / 输出资格。", "No automatic solve. Clearing local problems does not restore stale results or export eligibility."));
+        if self.is_pr76_authoring() {
+            ui.small(tr(self.locale, "接受后重新检查。自动模式下，正式输入齐全且无待处理草稿时计算。", "Inputs are checked after acceptance. Automatic runs require complete inputs and no pending drafts."));
+        } else {
+            ui.small(tr(self.locale, "不自动运行。局部问题清零不改变旧结果 / 输出资格。", "No automatic solve. Clearing local problems does not restore stale results or export eligibility."));
+        }
         true
     }
 }

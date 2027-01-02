@@ -27,8 +27,8 @@
 
 说明：
 
-- `ICapeIdentification`、`ICapeUtilities`、`ICapeUnit` 的 IID 当前依据 `adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs` 校准
-- `ECapeRoot`、`ECapeUser`、`ECapeBadInvOrder`、`ECapeBadCOParameter` 等异常接口的 IID / DispId / 属性名当前依据 `adapters/reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs` 与 `COGuids1.cs` 校准
+- `ICapeIdentification`、`ICapeUtilities`、`ICapeUnit` 的 IID 当前依据 `../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/COGuids1.cs` 校准
+- `ECapeRoot`、`ECapeUser`、`ECapeBadInvOrder`、`ECapeBadCOParameter` 等异常接口的 IID / DispId / 属性名当前依据 `../ThirdParty/RadishFlow/capeopen-reference/CapeOpenMixerExample_CSharp/CapeOpen/errorIDL.cs` 与 `COGuids1.cs` 校准
 - `ICapeUtilities` 与 `ICapeUnit` 当前已补齐最小 `IDispatch` marshalling 形状，用于后续 PMC/COM 边界继续复用
-- 已确认的 GUID 与 HRESULT 统一放在本项目内，避免后续 `Adapter`、`UnitOp.Mvp`、`Registration` 重复定义
-- 自有 MVP Unit Operation PMC 的 `CLSID / ProgID` 身份已由 `RadishFlow.CapeOpen.UnitOp.Mvp` 的 `UnitOperationComIdentity` 冻结；`Interop` 仍只维护标准接口 / category GUID，不承载具体组件身份
+- 已确认的 GUID 与 HRESULT 统一放在本项目内，避免后续 `Adapter`、`UnitOp`、`Registration` 重复定义
+- 自有 MVP Unit Operation PMC 的 `CLSID / ProgID` 身份已由 `RadishFlow.CapeOpen.UnitOp` 的 `UnitOperationComIdentity` 冻结；`Interop` 仍只维护标准接口 / category GUID，不承载具体组件身份

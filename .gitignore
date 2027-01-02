@@ -26,6 +26,7 @@
 .vs/
 .vscode/
 .idea/
+.run/
 
 # OS
 Thumbs.db
@@ -44,10 +45,10 @@ Thumbs.db
 .dotnet-localappdata/
 .nuget/
 /artifacts/
-adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp/typelib/*.h
-adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp/typelib/*_i.c
-adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp/typelib/*_p.c
-adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp.Mvp/typelib/*_dlldata.c
+adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp/typelib/*.h
+adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp/typelib/*_i.c
+adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp/typelib/*_p.c
+adapters/dotnet-capeopen/RadishFlow.CapeOpen.UnitOp/typelib/*_dlldata.c
 
 # Codex
 .codex/

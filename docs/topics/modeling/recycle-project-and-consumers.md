@@ -23,7 +23,7 @@
 | [结果查询](../../../crates/rf-ui/src/result_query.rs)、[快照](../../../crates/rf-ui/src/run.rs) | Current 只借用旧应用快照；来源写入固定 solver 名；快照含一次性 steps | 新块级载荷及实际算法证据，不能伪造旧 steps 或使用快照序号代表迭代 |
 | [连接动作](../../../apps/radishflow-studio/src/modeling_actions.rs)、[编辑检查](../../../crates/rf-ui/src/state/unit_edit.rs) | connect 先从建议列表匹配；无环辅助 / 重连会过滤闭环 | 明确的人工端口连接动作和按计划检查，不能只开放新单元就声称能建回流 |
 | [规格检查](../../../apps/radishflow-studio/src/modeling_specifications/checks.rs) | 直接调用 sequential_execution_order；Mixer 压力上下文沿无环传播 | 将通用输入规则与计划可执行性分开；循环边界不能被旧无环检查误报或从模板推定压力 |
-| [CLI v3](../../../apps/radishflow-studio/src/headless/v3/mod.rs) | query / execute 固定 schema_version=3，却共用 Studio 项目 parser；六类建模词汇 | 增加新协议分派；Studio 读 v4 后，旧 v3 也须在入口拒绝 v4，防止支持范围被共享 parser 悄然扩大 |
+| [CLI v3](../../../apps/radishflow-studio/src/headless/protocol/dispatch.rs) | query / execute 固定 schema_version=3，却共用 Studio 项目 parser；六类建模词汇 | 增加新协议分派；Studio 读 v4 后，旧 v3 也须在入口拒绝 v4，防止支持范围被共享 parser 悄然扩大 |
 
 上表记录实施前的源码断点；当前实现与验证落点见文末。
 
@@ -276,7 +276,7 @@ C01—C06 已获所有者明确批准，五张局部画板也已认可；按上�
 - **运行与结果：** 正式请求不论 Acyclic / Partitioned 都捕获 Selected 计划期望；旧 StudioSolveRequest::new 保持 LegacyAcyclic。job 冻结实际计划与图，沿既有授权 / Ready / 单 worker 分派；计划变化撤销 Flow，释放仍等待 worker 实退，QS0 不误取消。[FlowResultRecord](../../../crates/rf-ui/src/flow_results.rs)类型区分旧 steps 与真实分块；结果来源包含实际方法、验收契约、规范配置 SHA-256 和加载包证据。缺少构建 / commit 证据时不伪造版本事实。
 - **建模与报告：** Splitter 通过正式创建 / 字段 / 既有数值编辑与历史链路，比例无缺省值且限定 [0,1]。ConnectExact 是独立显式事务，检查规范端口、方向、占用、流股唯一端点与身份保留；旧自动建议仍要求无环。工作区规格报告、检查 ticket 与建议预览绑定计划 generation；循环入口压力不从旧模板推出证明。
 - **GUI：** 五张画板已逐一认可后接线。运行页配置 / tear 绑定、输入单位、逐组分初值 / 尺度、应用 / 恢复 / Undo / Redo、草稿保留、显式连接、Current / Stale / Failed 与块详情已接通。块详情保留最终真实局部 I/O、assumed / returned、残差 / 容差 / 轨迹与实际调用；状态汇总按实际载荷显示块数和算法。结果表 / Inspector / 来源与轻量输出复用资格；写前计划改变拒绝旧捕获。
-- **CLI：** [v4 DTO / 适配](../../../apps/radishflow-studio/src/headless/v4/mod.rs)与旧 DTO 分离，共用有序执行、引用、领域动作、授权与影响确认。查询 / 执行只动本次内存副本，入口原文件版本 / SHA 与内存所需保存版本分列；v3 在资源读取前拒绝 v4。配置与运行均检查 plan_revision，设备提案使用独立 headless-v4-confirm-v1 摘要并纳入前序计划动作。成功输出块和生产者流股；失败的试算值仅在 diagnostic_evidence，非 Current 不给正式 fields。
+- **CLI：** [v4 DTO / 适配](../../../apps/radishflow-studio/src/headless/flowsheet/sequential/mod.rs)与旧 DTO 分离，共用有序执行、引用、领域动作、授权与影响确认。查询 / 执行只动本次内存副本，入口原文件版本 / SHA 与内存所需保存版本分列；v3 在资源读取前拒绝 v4。配置与运行均检查 plan_revision，设备提案使用独立 headless-v4-confirm-v1 摘要并纳入前序计划动作。成功输出块和生产者流股；失败的试算值仅在 diagnostic_evidence，非 Current 不给正式 fields。
 
 [公开回流工程](../../../examples/flowsheets/fixed-tp-recycle-binary-hydrocarbon.rfproj.json)为 300 K / 650000 Pa、两股 2 / 3 mol/s 新鲜进料、Mixer + Splitter 的 0.6 回流与下游 Heater；非进料模板故意偏离解。正式动作构建同一场景的应用测试与 CLI v4 均得到五块、48 次迭代 + 1 次独立复核、102 次局部调用，重复求值一致；0.99 达预算失败与 1 无有限稳态不发布结果。数值边界与串联 SCC 的完整 A/B 矩阵继续由父专题维护，接线不放宽核心范围。
 

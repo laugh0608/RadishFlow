@@ -1,7 +1,7 @@
 using RadishFlow.CapeOpen.Interop.Errors;
-using RadishFlow.CapeOpen.UnitOp.Mvp.Placeholders;
-using RadishFlow.CapeOpen.UnitOp.Mvp.Results;
-using RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation;
+using RadishFlow.CapeOpen.UnitOp.Placeholders;
+using RadishFlow.CapeOpen.UnitOp.Results;
+using RadishFlow.CapeOpen.UnitOp.UnitOperation;
 
 internal sealed class UnitOperationSmokeSession : IDisposable
 {

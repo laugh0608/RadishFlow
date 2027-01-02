@@ -1,5 +1,57 @@
-use rf_types::units::{ALL_UNITS, DisplayUnitSet, LEGACY_QUANTITIES};
+use rf_types::units::{
+    ALL_UNITS, DisplayUnitSet, LEGACY_QUANTITIES, MeasurementUnit, QuantityKind,
+};
 use serde::{Deserialize, Serialize, Serializer};
+
+/// Frozen vocabulary for both display choices and engineering quantity IDs.
+/// Extending the in-memory catalog must not change either project version.
+pub const PROJECT_V3_V4_QUANTITIES: &[QuantityKind] = &[
+    QuantityKind::AbsoluteTemperature,
+    QuantityKind::TemperatureDifference,
+    QuantityKind::AbsolutePressure,
+    QuantityKind::MolarFlow,
+    QuantityKind::MoleFraction,
+    QuantityKind::MolarPhaseFraction,
+    QuantityKind::MolarEnthalpy,
+    QuantityKind::ActualVolumeFlow,
+    QuantityKind::MassDensity,
+    QuantityKind::Velocity,
+    QuantityKind::Duration,
+    QuantityKind::Length,
+    QuantityKind::Area,
+    QuantityKind::Volume,
+    QuantityKind::DimensionlessRatio,
+];
+
+/// Check representability before offering an upgrade or preparing a write.
+pub fn validate_v3_v4_projection(units: &DisplayUnitSet) -> Result<(), String> {
+    for (quantity, unit) in units.entries() {
+        if !PROJECT_V3_V4_QUANTITIES.contains(&quantity)
+            && unit != quantity.definition().canonical_unit
+        {
+            return Err(format!(
+                "presentation.displayUnits: project v1-v4 and personal defaults v1 cannot preserve {} in {} ({})",
+                quantity.definition().id,
+                unit.definition().id,
+                unit.definition().symbol
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Readers resolve each ID against their own projection before calling this.
+/// Fill only quantities outside that projection so missing or duplicate entries
+/// in the file still fail the complete-set constructor.
+pub(crate) fn restore_display_units(
+    entries: Vec<(QuantityKind, MeasurementUnit)>,
+    projection: &[QuantityKind],
+) -> Result<DisplayUnitSet, String> {
+    let si = DisplayUnitSet::si();
+    let newer = si.entries().filter(|(q, _)| !projection.contains(q));
+    DisplayUnitSet::try_from_entries(entries.into_iter().chain(newer))
+        .map_err(|error| format!("presentation.displayUnits: {error}"))
+}
 
 /// Project v2 / personal-default v1 projection. The in-memory set also contains
 /// newer quantities, but this wire format must remain the original seven entries.
@@ -23,8 +75,9 @@ struct DisplayUnitChoice {
 }
 
 impl StoredProjectPresentation {
-    /// Never silently discard a choice that requires project v3.
+    /// Reject unsupported choices before suggesting an upgrade to v3.
     pub fn validate_legacy_projection(&self) -> Result<(), String> {
+        validate_v3_v4_projection(&self.display_units)?;
         for (quantity, unit) in self.display_units.entries() {
             if !LEGACY_QUANTITIES.contains(&quantity)
                 && unit != quantity.definition().canonical_unit
@@ -67,15 +120,7 @@ impl TryFrom<PresentationWire> for StoredProjectPresentation {
                 })?;
             entries.push((quantity, unit));
         }
-        // Only the version migration may fill new quantities. Missing original
-        // entries and duplicates still fail the complete-set constructor below.
-        entries.extend(
-            DisplayUnitSet::si()
-                .entries()
-                .filter(|(q, _)| !LEGACY_QUANTITIES.contains(q)),
-        );
-        let display_units = DisplayUnitSet::try_from_entries(entries)
-            .map_err(|error| format!("presentation.displayUnits: {error}"))?;
+        let display_units = restore_display_units(entries, LEGACY_QUANTITIES)?;
         Ok(Self { display_units })
     }
 }
@@ -105,7 +150,6 @@ impl Serialize for StoredProjectPresentation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rf_types::units::{MeasurementUnit, QuantityKind};
 
     #[test]
     fn legacy_projection_preserves_seven_entries_and_rejects_lossy_writes() {

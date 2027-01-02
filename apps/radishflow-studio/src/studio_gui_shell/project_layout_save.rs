@@ -4,6 +4,8 @@ use super::*;
 pub(super) struct ManualCanvasViewport {
     offset: Option<rf_ui::CanvasPoint>,
     needs_write: bool,
+    // A position-only write can fail even when the viewport is up to date.
+    retry_layout_for: Option<PathBuf>,
 }
 
 impl ManualCanvasViewport {
@@ -14,7 +16,7 @@ impl ManualCanvasViewport {
         };
         Ok(Self {
             offset,
-            needs_write: false,
+            ..Self::default()
         })
     }
 
@@ -32,6 +34,30 @@ pub(super) enum CanvasViewportSave {
 }
 
 impl ReadyAppState {
+    pub(super) fn layout_retry_pending(&self) -> bool {
+        self.current_project_path().is_some_and(|path| {
+            self.manual_canvas_viewport.retry_layout_for.as_deref() == Some(path)
+        })
+    }
+
+    pub(super) fn retry_canvas_layout(&mut self) -> bool {
+        self.persist_saved_canvas_layout(false);
+        if self.layout_retry_pending() {
+            return false;
+        }
+        self.project_open.notice = Some(ProjectOpenNotice {
+            level: ProjectOpenNoticeLevel::Info,
+            title: locale::tr(self.locale, "画布布局已保存", "Canvas layout saved").into(),
+            detail: locale::tr(
+                self.locale,
+                "本次仅保存了画布布局，工程正文未改写。",
+                "Only the canvas layout was saved. The project file was left unchanged.",
+            )
+            .into(),
+        });
+        true
+    }
+
     pub(super) fn update_canvas_viewport_offset(
         &mut self,
         offset: egui::Vec2,
@@ -91,7 +117,12 @@ impl ReadyAppState {
         } else {
             radishflow_studio::save_persisted_canvas_unit_positions(path, &positions)
         };
-        let saved = write.is_ok();
+        let closing = self
+            .project_open
+            .pending_close_window_confirmation
+            .is_some();
+        self.manual_canvas_viewport.retry_layout_for =
+            (write.is_err() && (closing || self.is_pr76_authoring())).then(|| path.to_owned());
         if let Err(error) = write {
             let layout = rf_store::studio_layout_path_for_project(path);
             let detail = locale::tr(
@@ -115,6 +146,9 @@ impl ReadyAppState {
                 ),
             });
         }
-        self.record_close_layout_result(saved);
+        if closing {
+            // A successful project write advanced the baseline even if its layout failed.
+            self.remember_project_departure();
+        }
     }
 }

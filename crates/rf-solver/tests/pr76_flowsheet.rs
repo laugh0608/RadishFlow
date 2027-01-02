@@ -12,6 +12,7 @@ use rf_thermo::pr76::{
     ComponentIdealGasEnthalpyModel, EnthalpyReferenceState, GasConstantSpec, IdealGasCpSegment,
     ParameterBasisKind, ParameterProvenance, Pr76EnthalpyModel, Pr76Eos, Pr76ParameterSet,
     PrBinaryInteractionRecord, PrEquationVariant, PrMixingRule, PrPureComponentParameters,
+    ValidityDomain,
 };
 use rf_types::{ComponentId, StreamId, UnitId};
 use rf_unitops::pr76::pr76_enthalpy_flow_w;
@@ -25,6 +26,10 @@ fn synthetic_provenance(source: &str) -> ParameterProvenance {
 }
 
 fn synthetic_ternary_model() -> Pr76EnthalpyModel {
+    model_with_limits(ValidityDomain::undeclared())
+}
+
+fn model_with_limits(domain: ValidityDomain) -> Pr76EnthalpyModel {
     let eos = Pr76Eos::new(
         Pr76ParameterSet::new(
             PrEquationVariant::Pr1976,
@@ -77,7 +82,8 @@ fn synthetic_ternary_model() -> Pr76EnthalpyModel {
                     "comp-3",
                     "synthetic baseline",
                     "synthetic-v1",
-                ),
+                )
+                .with_validity_domain(domain),
             ],
         )
         .expect("valid ternary set"),
@@ -131,6 +137,81 @@ fn add_ternary_components(flowsheet: &mut Flowsheet) {
         flowsheet
             .components
             .insert(ComponentId::new(id), Component::new(id, name));
+    }
+}
+
+#[test]
+fn pr76_effective_feed_and_required_outlets_honor_both_axes_without_using_templates() {
+    let model = model_with_limits(
+        ValidityDomain::undeclared()
+            .with_temperature_range_k(300.0..=340.0)
+            .with_pressure_range_pa(1e6..=2e6),
+    );
+    let mut fs = Flowsheet::new("Effective PR76 limits");
+    add_ternary_components(&mut fs);
+    for id in ["fresh", "heated", "liquid", "vapor"] {
+        fs.streams.insert(
+            id.into(),
+            MaterialStreamState::from_tpzf(id, id, 280., 3e6, 10., comp3(0.4, 0.6, 0.0)),
+        );
+    }
+    let mut feed = build_feed_node("feed", "Feed", "fresh");
+    feed.parameters.outlet_temperature_k = Some(300.);
+    feed.parameters.outlet_pressure_pa = Some(2e6);
+    let mut heater = build_heater_node("heater", "Heater", "fresh", "heated");
+    heater.parameters.outlet_temperature_k = Some(340.);
+    let mut flash = build_flash_drum_node("flash", "Drum", "heated", "liquid", "vapor");
+    flash.parameters.outlet_temperature_k = Some(320.);
+    flash.parameters.outlet_pressure_pa = Some(1e6);
+    for unit in [feed, heater, flash] {
+        fs.units.insert(unit.id.clone(), unit);
+    }
+
+    let solve = |f: &Flowsheet| {
+        SequentialModularSolver.solve_pr76_controlled(&model, f, &mut UncontrolledSolve)
+    };
+    let ControlledSolveOutcome::Completed(snapshot) = solve(&fs).unwrap() else {
+        panic!("uncancelled endpoint case must converge");
+    };
+    let inlet = snapshot.stream(&"fresh".into()).unwrap();
+    let heated = snapshot.stream(&"heated".into()).unwrap();
+    assert_eq!(inlet.temperature_k, 300.);
+    assert_eq!(heated.temperature_k, 340.);
+    assert_eq!(heated.pressure_pa, inlet.pressure_pa);
+    assert_eq!(heated.pressure_pa, 2e6);
+    for (unit, temperature, pressure, stream) in [
+        ("feed", None, Some(2e6), "fresh"),
+        ("feed", Some(300.), None, "fresh"),
+        ("heater", Some(340.0_f64.next_up()), None, "heated"),
+        ("heater", Some(340.), Some(1e6_f64.next_down()), "heated"),
+        ("flash", Some(300.0_f64.next_down()), Some(1e6), "liquid"),
+        ("flash", Some(320.), Some(1e6_f64.next_down()), "vapor"),
+    ] {
+        let mut broken = fs.clone();
+        let params = &mut broken
+            .units
+            .get_mut(&UnitId::from(unit))
+            .unwrap()
+            .parameters;
+        params.outlet_temperature_k = temperature;
+        params.outlet_pressure_pa = pressure;
+        let err =
+            solve(&broken).expect_err("a required stream is outside a zero-kij pair's declaration");
+        assert_eq!(
+            err.context().diagnostic_code(),
+            Some("thermo.pr76.invalid_state")
+        );
+        assert_eq!(err.context().related_unit_ids(), &[UnitId::from(unit)]);
+        assert!(
+            err.context()
+                .related_stream_ids()
+                .contains(&StreamId::from(stream))
+        );
+        assert_eq!(
+            err.context().related_component_ids(),
+            &[ComponentId::from("comp-2"), ComponentId::from("comp-3")]
+        );
+        assert!(err.message().contains(unit) && err.message().contains(stream));
     }
 }
 

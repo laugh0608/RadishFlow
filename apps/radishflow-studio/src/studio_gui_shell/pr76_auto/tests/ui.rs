@@ -3,14 +3,15 @@ use egui::accesskit::{Action, ActionRequest, TreeUpdate};
 
 impl Session {
     fn frame(&mut self, events: Vec<egui::Event>) -> TreeUpdate {
+        self.frame_at(egui::vec2(1440.0, 1100.0), events)
+    }
+
+    fn frame_at(&mut self, size: egui::Vec2, events: Vec<egui::Event>) -> TreeUpdate {
         self.ctx
             .run(
                 egui::RawInput {
                     focused: true,
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1440.0, 1100.0),
-                    )),
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
                     events,
                     ..Default::default()
                 },
@@ -51,7 +52,7 @@ fn flash_link_to_pressure_then_enter_computes_once_and_renders_balances() {
     assert!(s.app.save_project());
     s.app.open_recent_project(s.path.clone());
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Review);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
     assert!(s.app.pr76_basis.binding().is_some());
     s.frame(vec![]);
     let incomplete = labels(&s.frame(vec![]));
@@ -76,7 +77,7 @@ fn flash_link_to_pressure_then_enter_computes_once_and_renders_balances() {
         modifiers: egui::Modifiers::NONE,
     };
     s.frame(vec![key(true), key(false)]);
-    assert_eq!(s.app.pr76_auto.mode, Mode::Auto);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
     assert_eq!(
         s.app.platform_host.document().flowsheet.units[&UnitId::from("u-flash")]
             .parameters
@@ -112,19 +113,10 @@ fn invalid_binary_pair_at_confirmed_paths_stops_before_solver_publication() {
     let mut s = Session::new(true);
     s.tick();
     s.queued();
-    let payload = s.root.path().join("full-payload.json");
-    let manifest = s.root.path().join("full-manifest.json");
-    let mut p = rf_store::read_pr76_property_package_payload(&payload).unwrap();
-    p.binary_interactions.remove(0);
-    let mut m = rf_store::read_property_package_manifest(&manifest).unwrap();
-    let integrity = rf_store::pr76_property_package_payload_integrity(&p).unwrap();
-    m.hash = integrity.hash;
-    m.size_bytes = integrity.size_bytes;
-    rf_store::write_pr76_property_package_payload(&payload, &p).unwrap();
-    rf_store::write_property_package_manifest(&manifest, &m).unwrap();
+    repair::remove_explicit_zero(&s);
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
-    assert!(s.app.pr76_auto.result.is_none());
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
+    assert!(s.app.pr76_auto.session.state().result.is_none());
     assert!(
         s.app
             .pr76_basis
@@ -137,6 +129,7 @@ fn invalid_binary_pair_at_confirmed_paths_stops_before_solver_publication() {
     assert!(labels(&s.frame(vec![])).contains("阻断问题 · 1"));
     s.click("定位到物性包");
     assert_eq!(s.app.screen, StudioShellScreen::Property);
+    repair::assert_validation_focus(&s.frame(vec![]));
 }
 
 #[test]
@@ -154,7 +147,7 @@ fn cp_failure_locates_the_feed_and_waits_for_explicit_resume() {
     assert_eq!(s.app.screen, StudioShellScreen::Workbench);
     s.feed(330.0);
     s.settle();
-    assert_eq!(s.app.pr76_auto.mode, Mode::Paused);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
     assert_eq!(s.app.pr76_auto.starts, 1);
     s.click("恢复自动");
     s.settle();
@@ -242,3 +235,143 @@ fn toolbar_canvas_and_project_review_follow_the_accepted_editor_run() {
     }
     assert!(!en.contains("Run: Idle") && !en.contains("Snapshot missing"));
 }
+
+impl Session {
+    // Hold a real completed reply while the UI renders a specific worker stage.
+    fn hold_reply(&mut self, verifying: bool) -> (std::sync::mpsc::Sender<()>, Attempt) {
+        self.tick();
+        self.queued();
+        if verifying {
+            self.tick();
+            self.queued();
+        }
+        let mut worker = self.app.pr76_auto.task.take().unwrap();
+        assert_eq!(worker.verifying, verifying);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let finished = worker.handle;
+        worker.handle = thread::spawn(move || {
+            let reply = finished.join().unwrap();
+            rx.recv_timeout(Duration::from_secs(10)).unwrap();
+            reply
+        });
+        let flag = worker.attempt.clone();
+        self.app.pr76_auto.task = Some(worker);
+        (tx, flag)
+    }
+}
+
+#[test]
+fn primary_cancel_revokes_both_stages_and_stays_disabled_until_collection() {
+    for verifying in [false, true] {
+        let mut s = Session::new(true);
+        let (tx, flag) = s.hold_reply(verifying);
+        s.app.dispatch_ui_command("canvas.begin_place_unit.feed");
+        assert!(s.app.pr76_inputs_pending());
+        let running = labels(&s.frame(vec![]));
+        assert!(running.contains(if verifying {
+            "正在核验结果"
+        } else {
+            "正在计算"
+        }));
+        s.click("取消");
+        assert!(flag.is_cancelled());
+        assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
+        assert!(s.app.pr76_auto.session.pending().is_none());
+        let cancelling = s.frame(vec![]);
+        let (target, button) = cancelling
+            .nodes
+            .iter()
+            .find(|(_, n)| n.label() == Some("取消中…"))
+            .unwrap();
+        assert!(button.is_disabled());
+        assert!(
+            !cancelling
+                .nodes
+                .iter()
+                .any(|(_, n)| n.label() == Some("恢复自动"))
+        );
+        s.frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+            target: *target,
+            action: Action::Click,
+            data: None,
+        })]);
+        assert!(s.app.pr76_auto.busy());
+        tx.send(()).unwrap();
+        s.settle();
+        assert!(s.app.pr76_auto.session.state().result.is_none());
+        assert_eq!(s.app.pr76_auto.starts, 1);
+        s.click("查看草稿");
+        assert!(s.app.pr76_inputs_pending());
+        s.app.dispatch_ui_command("canvas.cancel_pending_edit");
+        s.click("恢复自动");
+        s.settle();
+        assert_eq!(s.app.pr76_auto.starts, 2);
+        s.verify(35_000.0);
+    }
+}
+
+#[test]
+fn check_and_draft_actions_focus_the_flash_pressure_without_starting_a_run() {
+    let mut s = Session::new(false);
+    s.settle();
+    s.app.screen = StudioShellScreen::Results;
+    s.frame(vec![]);
+    s.click("检查");
+    let focus = s.frame(vec![]);
+    assert!(
+        focus
+            .nodes
+            .iter()
+            .any(|(id, n)| *id == focus.focus && n.label() == Some("闪蒸压力 Pa"))
+    );
+    s.frame(vec![egui::Event::Text("1e-".into())]);
+    assert!(s.app.pr76_inputs_pending());
+    s.app.screen = StudioShellScreen::Property;
+    s.click("查看草稿");
+    let tree = s.frame(vec![]);
+    assert!(tree.nodes.iter().any(|(id, n)| *id == tree.focus
+        && n.role() == egui::accesskit::Role::TextInput
+        && n.value() == Some("1e-")));
+    assert_eq!(s.app.pr76_auto.starts, 0);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Auto);
+}
+
+#[test]
+fn review_check_routes_to_missing_package_and_stale_controls_cannot_resume() {
+    let mut s = Session::new(true);
+    assert!(s.app.save_project());
+    s.app.open_recent_project(s.path.clone());
+    s.settle();
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Review);
+    s.frame(vec![]);
+    let tree = s.frame(vec![]);
+    let old = tree
+        .nodes
+        .iter()
+        .find(|(_, n)| n.label() == Some("恢复自动"))
+        .unwrap()
+        .0;
+    s.app
+        .pr76_basis
+        .reject_binding("package.test.invalid".into());
+    s.frame(vec![egui::Event::AccessKitActionRequest(ActionRequest {
+        target: old,
+        action: Action::Click,
+        data: None,
+    })]);
+    assert_eq!(s.app.pr76_auto.session.state().mode, Mode::Paused);
+    assert_ne!(s.app.screen, StudioShellScreen::Property);
+    s.click("查看问题");
+    assert_eq!(s.app.screen, StudioShellScreen::Property);
+    assert!(labels(&s.frame(vec![])).contains("package.test.invalid"));
+    s.app.create_pr76_project();
+    s.frame(vec![]);
+    s.click("检查");
+    assert_eq!(s.app.screen, StudioShellScreen::Property);
+    assert_eq!(s.app.pr76_auto.starts, 0);
+}
+
+mod cancellation;
+mod readings;
+mod repair;
+mod sampling;

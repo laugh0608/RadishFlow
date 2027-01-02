@@ -143,6 +143,60 @@ fn same_path_replacement_rejects_queued_work_and_invalidates_published_results()
 }
 
 #[test]
+fn eos_domain_failure_and_repair_require_fresh_results_in_both_hosts() {
+    let f = acyclic_example();
+    let request = read_json(&f.root.join("execute-acyclic.json"));
+    let mut session = open(&f.root.join("acyclic.rfproj.json"));
+    run(&mut session, &f);
+    let initial = session.result().unwrap().run_id.clone();
+    let original = session.package().unwrap().1.payload_fingerprint.clone();
+    let mut limited = payload();
+    limited.binary_interactions[1].validity_domain = rf_store::StoredValidityDomain::undeclared()
+        .with_pressure_range_pa(3_000_000.0, 5_000_000.0);
+    let (_, _, changed) = write_pr76_package(&f.root, "full", &limited);
+    assert_ne!(original, changed);
+    assert_eq!(
+        session.revalidate_package().unwrap_err().kind,
+        PackageFailureKind::MetadataMismatch
+    );
+    assert!(session.result().is_none());
+    let (code, reply) = f.v3("execute", &request);
+    assert_eq!(code, 4);
+    let failed = &reply["queries"][0]["value"];
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(failed["property_package"]["payload_fingerprint"], changed);
+    run(&mut session, &f);
+    let rejected = session.result().unwrap();
+    assert_ne!(initial, rejected.run_id);
+    let Err(Pr76RunFailure::Solve(error)) = &rejected.outcome else {
+        panic!("the intermediate valve cannot publish an out-of-domain stream");
+    };
+    assert_eq!(failed["diagnostic"]["message"], error.error().message());
+    assert_eq!(
+        failed["diagnostic"]["code"].as_str(),
+        error.error().context().diagnostic_code()
+    );
+    let rejected_id = rejected.run_id.clone();
+    let (_, _, repaired) = write_pr76_package(&f.root, "full", &payload());
+    assert_eq!(repaired, original);
+    assert_eq!(
+        session.revalidate_package().unwrap_err().kind,
+        PackageFailureKind::MetadataMismatch
+    );
+    assert!(session.result().is_none());
+    let (code, success) = f.v3("execute", &request);
+    assert_eq!(code, 0, "{success}");
+    let flow = &success["queries"][0]["value"];
+    assert_eq!(flow["property_package"]["payload_fingerprint"], original);
+    assert_acyclic_balances(flow, DUTY_W);
+    run(&mut session, &f);
+    let fresh = session.result().unwrap();
+    assert_ne!(fresh.run_id, initial);
+    assert_ne!(fresh.run_id, rejected_id);
+    pr76_snapshot::assert_snapshot(flow, fresh.outcome.as_ref().unwrap());
+}
+
+#[test]
 fn changing_back_to_the_same_package_and_reopening_never_restore_old_tickets() {
     let f = acyclic_example();
     let path = f.root.join("acyclic.rfproj.json");

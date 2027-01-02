@@ -1,0 +1,30 @@
+.feed-spec { font-size: 13px }
+.feed-state, .feed-mixture, .feed-fraction {
+  display: grid;
+  align-items: center;
+  gap: 3px 7px;
+  margin-top: 6px;
+}
+.feed-state { grid-template-columns: 70px minmax(0, 1fr) 78px }
+.feed-mixture > *, .feed-fraction small { grid-row: 1 }
+.feed-state small { grid-column: 1 / -1; text-align: right }
+.feed-mixture, .feed-fraction {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 39%;
+  text-align: right;
+}
+.feed-mixture { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px }
+.feed-mixture select { justify-self: end; width: 85px }
+.feed-paste-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap }
+.feed-paste-actions button { height: 26px; padding: 0 8px; font-size: 12px }
+.feed-paste-actions .ic { width: 14px; height: 14px }
+.feed-fraction label { text-align: left; font-weight: 520 }
+#feed-total { margin-top: 9px; color: var(--green); font-weight: 600; text-align: right }
+#feed-total .feed-error { margin-left: auto }
+.feed-spec #draft-help { margin: 5px 0 0 }
+@media (max-height: 715px) {
+  .feed-state, .feed-fraction { margin-top: 4px }
+  .feed-mixture { margin-top: 8px; padding-top: 7px }
+}
+.feed-spec h3 span { min-width: 0; overflow-wrap: anywhere; text-align: right }
+.review-feed { margin-top: 8px; padding: 8px; color: #8e490e; border-radius: 7px; background: #fff3df }
+.review-feed button { margin-top: 6px; font-size: 13px; width: 100% }

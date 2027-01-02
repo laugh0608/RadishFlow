@@ -16,7 +16,16 @@ struct FileInput {
     picked: Option<PathBuf>,
 }
 
+pub(in crate::studio_gui_shell) struct FileFields {
+    pub(in crate::studio_gui_shell) changed: bool,
+    pub(in crate::studio_gui_shell) first_missing: Option<egui::Response>,
+}
+
 impl FileInput {
+    fn missing(&self) -> bool {
+        self.entry.trim().is_empty()
+    }
+
     fn resolve(&self, base: &Path) -> PathBuf {
         base.join(
             self.picked
@@ -33,7 +42,7 @@ impl FileInput {
         base: &Path,
         picker: &mut dyn ProjectFilePicker,
         focus: bool,
-    ) -> bool {
+    ) -> FileFields {
         ui.push_id(label, |ui| {
             ui.horizontal(|ui| {
                 let name = ui.label(label);
@@ -58,7 +67,10 @@ impl FileInput {
                     self.picked = None;
                     changed = true;
                 }
-                changed
+                FileFields {
+                    changed,
+                    first_missing: self.missing().then_some(response),
+                }
             })
             .inner
         })
@@ -68,7 +80,7 @@ impl FileInput {
 
 impl Selection {
     pub(in crate::studio_gui_shell) fn complete(&self) -> bool {
-        !self.manifest.entry.trim().is_empty() && !self.payload.entry.trim().is_empty()
+        !self.manifest.missing() && !self.payload.missing()
     }
 
     pub(in crate::studio_gui_shell) fn paths(&self, project: &Path) -> (PathBuf, PathBuf) {
@@ -101,6 +113,7 @@ impl Selection {
                 "Paths are relative to the project folder. Changing files clears results.",
             ),
         )
+        .changed
     }
 
     pub(in crate::studio_gui_shell) fn render_fields(
@@ -110,7 +123,7 @@ impl Selection {
         project: &Path,
         picker: &mut dyn ProjectFilePicker,
         hint: &str,
-    ) -> bool {
+    ) -> FileFields {
         h3::panel(ui)
             .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -134,7 +147,10 @@ impl Selection {
                     picker,
                     false,
                 );
-                manifest || payload
+                FileFields {
+                    changed: manifest.changed || payload.changed,
+                    first_missing: manifest.first_missing.or(payload.first_missing),
+                }
             })
             .inner
     }

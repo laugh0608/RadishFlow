@@ -115,14 +115,14 @@ impl StoredProjectFile {
             )));
         }
 
+        self.presentation
+            .validate_legacy_projection()
+            .map_err(RfError::invalid_input)?;
         if self.schema_version == 1 && self.presentation != StoredProjectPresentation::default() {
             return Err(RfError::invalid_input(
                 "project file version 1 cannot preserve non-SI presentation; upgrade explicitly before saving",
             ));
         }
-        self.presentation
-            .validate_legacy_projection()
-            .map_err(RfError::invalid_input)?;
         self.document.validate()
     }
 }

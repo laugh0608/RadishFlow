@@ -135,8 +135,8 @@ impl StudioRunOwner {
         )
             -> Result<MaterialRun, (Box<MaterialBalanceReceipt>, std::io::Error)>,
     ) -> Result<StudioRunReply, MaterialBalanceActionError> {
-        if !self.accepting {
-            return Ok(StudioRunReply::Closing);
+        if let Some(blocked) = self.submission_block() {
+            return Ok(blocked.into());
         }
         material_preflight(app)?;
         if let Some(activity) = self.activity() {

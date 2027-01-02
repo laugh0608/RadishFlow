@@ -82,7 +82,7 @@ internal static class CapeOpenTypeLibraryPathResolver
 
         var comHostDirectory = Path.GetDirectoryName(comHostPath) ?? Environment.CurrentDirectory;
         var assemblyDirectory = Path.GetDirectoryName(componentType.Assembly.Location) ?? Environment.CurrentDirectory;
-        var fileName = RadishFlow.CapeOpen.UnitOp.Mvp.UnitOperation.UnitOperationComIdentity.TypeLibraryFileName;
+        var fileName = RadishFlow.CapeOpen.UnitOp.UnitOperation.UnitOperationComIdentity.TypeLibraryFileName;
         var candidates = new[]
         {
             Path.Combine(comHostDirectory, fileName),

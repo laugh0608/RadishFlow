@@ -38,6 +38,7 @@ mod chrome;
 mod command_dispatch;
 mod command_palette_rows;
 mod csv;
+mod design_spec;
 mod equipment;
 mod failure_recovery;
 mod file_target;
@@ -186,6 +187,7 @@ struct ReadyAppState {
     screen: StudioShellScreen,
     equipment: equipment::EquipmentPageState,
     material: material_balance::MaterialPanelState,
+    design_spec: design_spec::Panel,
     flow_plan: flow_plan::FlowPlanPanelState,
     temperature_watch: temperature_watch::TemperatureWatchDraft,
     left_sidebar_tab: StudioShellLeftSidebarTab,
@@ -440,6 +442,7 @@ impl RadishFlowStudioApp {
             Ok(mut ready) => {
                 // The desktop application owns workers across replaceable document hosts.
                 ready.enable_background_runs();
+                ready.pr76_auto.enable_trace();
                 AppState::Ready(ready)
             }
             Err(error) => AppState::Failed(format!(
@@ -556,6 +559,7 @@ impl ReadyAppState {
             activity_log_return_focus: None,
             execution_trace: execution_trace::ExecutionTraceView::default(),
             material: material_balance::MaterialPanelState::default(),
+            design_spec: Default::default(),
             flow_plan: flow_plan::FlowPlanPanelState::default(),
             temperature_watch: Default::default(),
             platform_host,
@@ -950,6 +954,21 @@ fn paths_match(left: &std::path::Path, right: &std::path::Path) -> bool {
 }
 
 impl eframe::App for RadishFlowStudioApp {
+    fn raw_input_hook(&mut self, _: &egui::Context, input: &mut egui::RawInput) {
+        if input.viewport_id == egui::ViewportId::ROOT
+            && let AppState::Ready(app) = &mut self.state
+            && let Some(trace) = &mut app.pr76_auto.trace
+        {
+            trace.raw_input();
+        }
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        if let AppState::Ready(app) = &mut self.state {
+            app.pr76_auto.finish_trace();
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let panic_message = match &mut self.state {
             AppState::Failed(message) => {

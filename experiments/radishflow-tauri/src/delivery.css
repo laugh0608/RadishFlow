@@ -1,0 +1,49 @@
+dialog.versions.delivery { width: min(696px, calc(100vw - 50px)); overflow: hidden }
+dialog.versions.delivery.browser { width: min(892px, calc(100vw - 50px)) }
+.delivery .case-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-block: 18px;
+  overscroll-behavior: contain;
+}
+.delivery :is(.case-scroll, .version-preview) dl {
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 15px;
+}
+.delivery dd { text-align: start }
+.delivery label { display: flex; gap: 7px; align-items: center; cursor: pointer; margin: 3px 0 }
+.delivery input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--green) }
+.import-review {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+  overflow: auto;
+  flex: none;
+  max-height: 32vh;
+}
+.import-review :is(input:not([type=checkbox]), select) {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  padding: 7px 10px;
+  background: white;
+  border: 1px solid #b6ccca;
+  border-radius: 7px;
+}
+.import-review input[aria-invalid=true] { border-color: #a44311 }
+.import-review .import-another { grid-column: 1 / -1 }
+.delivery p { margin-top: 8px }
+.delivery details { margin-bottom: 13px }
+.delivery bdi { white-space: pre-wrap; font-weight: 600; user-select: text; -webkit-user-select: text }
+@media (max-width: 700px) {
+  .import-review { grid-template-columns: minmax(0, 1fr); gap: 4px }
+  .versions.browser .version-browser { grid-template-columns: minmax(0, 1fr); grid-template-rows: 30% minmax(0, 1fr) }
+  .versions.browser .version-tree { border-bottom: 1px solid var(--line); border-right: none }
+  .versions.browser .version-footer, .delivery .version-footer { flex-wrap: wrap; gap: 7px }
+  .versions.browser .version-footer small, .delivery .version-footer small { flex-basis: 100% }
+}

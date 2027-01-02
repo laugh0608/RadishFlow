@@ -5,8 +5,10 @@ mod object_identities;
 mod plan_save;
 mod pr76_edit;
 pub(crate) use plan_save::prepare_studio_flow_plan_save;
+pub(crate) use pr76_edit::validate_graph as validate_pr76_graph;
 pub use pr76_edit::{
-    open_for_editing as open_studio_project_for_editing, read_studio_project_for_editing,
+    blank_pr76_app, open_for_editing as open_studio_project_for_editing,
+    read_studio_project_for_editing,
 };
 #[cfg(test)]
 mod watch_list_tests;
@@ -312,13 +314,15 @@ pub fn project_save_version(app: &AppState) -> u32 {
         return 4;
     }
 
+    // Only preferences representable in v3 can justify a v2 -> v3 upgrade.
+    // Writers reject unsupported project choices independently.
+    let display = app.workspace.project_presentation.display_units();
     if app.workspace.project_presentation.source_file_version() == Some(3)
         || !app.workspace.engineering.inputs().is_empty()
-        || (rf_store::StoredProjectPresentation {
-            display_units: app.workspace.project_presentation.display_units().clone(),
+        || rf_store::PROJECT_V3_V4_QUANTITIES.iter().any(|&q| {
+            !rf_types::units::LEGACY_QUANTITIES.contains(&q)
+                && display.unit_for(q) != q.definition().canonical_unit
         })
-        .validate_legacy_projection()
-        .is_err()
     {
         3
     } else {
@@ -358,6 +362,8 @@ pub fn project_save_compatibility(
     app: &AppState,
     path: &Path,
 ) -> RfResult<Option<ProjectSaveCompatibility>> {
+    rf_store::validate_v3_v4_projection(app.workspace.project_presentation.display_units())
+        .map_err(RfError::invalid_input)?;
     let version = project_save_version(app);
     if version == 4 {
         if pr76_edit::is_active(app) {
@@ -529,6 +535,7 @@ pub fn dispatch_document_lifecycle(
         path,
         version,
         flow_capabilities,
+        None,
     ))
 }
 
@@ -538,6 +545,7 @@ fn publish_project_save(
     path: PathBuf,
     version: u32,
     flow_capabilities: Option<Vec<rf_store::project_v4::RequiredCapability>>,
+    saved_file_sha256: Option<String>,
 ) -> DocumentLifecycleOutcome {
     app_state.workspace.engineering.record_current_saved();
     let display_units = app_state
@@ -561,6 +569,7 @@ fn publish_project_save(
         );
     }
     app_state.mark_saved(path.clone());
+    app_state.workspace.last_saved_file_sha256 = saved_file_sha256;
     app_state.log_feed.push(
         AppLogLevel::Info,
         format!(

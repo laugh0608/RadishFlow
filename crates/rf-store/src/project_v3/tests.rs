@@ -75,6 +75,10 @@ fn foundation_round_trip_preserves_document_provenance_and_all_fifteen_units() {
         project.display_units.unit_for(QuantityKind::Duration),
         MeasurementUnit::Minute
     );
+    assert_eq!(
+        project.display_units.unit_for(QuantityKind::Power),
+        MeasurementUnit::Watt
+    );
     let basis = &project.engineering.as_ref().unwrap().basis;
     assert_eq!(basis.basis_entries[0].revision, 7);
     assert_eq!(basis.sources[0].observations[0].original_unit, "min");
@@ -143,6 +147,39 @@ fn malformed_presentation_is_not_repaired_or_downgraded() {
         }
         rejected(value, "presentation.displayUnits");
     }
+}
+
+#[test]
+fn power_is_not_a_v3_display_or_engineering_quantity() {
+    let mut value = fixture();
+    value["presentation"]["displayUnits"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"quantityId":"power", "unitId":"watt"}));
+    rejected(value, "unknown quantity power");
+    for path in [
+        "/engineering/basisEntries/0/quantityId",
+        "/engineering/sources/0/observations/0/quantityId",
+        "/engineering/tasks/0/inputs/gasActualVolumeFlow/quantityId",
+    ] {
+        let mut value = fixture();
+        value["engineering"]["tasks"] = json!([equipment::task()]);
+        *value.pointer_mut(path).unwrap() = json!("power");
+        rejected(value, "quantityId: unknown quantity power");
+    }
+    let mut data = foundation(&fixture());
+    let ProjectV3Read::Editable(project) = &mut data else {
+        unreachable!()
+    };
+    let basis = &mut project.engineering.as_mut().unwrap().basis;
+    basis.basis_entries[0].value.quantity = QuantityKind::Power;
+    let error = to_pretty_json(&data).unwrap_err();
+    assert!(
+        error
+            .message()
+            .contains("quantityId: unknown quantity power"),
+        "{error}"
+    );
 }
 
 #[test]
@@ -406,6 +443,17 @@ fn invalid_writes_and_io_failures_leave_existing_data_and_no_staging_files() {
     let mut data = foundation(&fixture());
     write(&path, &data, FileOverwritePolicy::Forbid).unwrap();
     let before = fs::read(&path).unwrap();
+    let mut kilowatts = data.clone();
+    let ProjectV3Read::Editable(project) = &mut kilowatts else {
+        unreachable!()
+    };
+    project
+        .display_units
+        .set_unit(QuantityKind::Power, MeasurementUnit::Kilowatt)
+        .unwrap();
+    let error = write(&path, &kilowatts, FileOverwritePolicy::Allow).unwrap_err();
+    assert!(error.message().contains("power"), "{error}");
+    assert_eq!(fs::read(&path).unwrap(), before);
     let ProjectV3Read::Editable(project) = &mut data else {
         unreachable!()
     };

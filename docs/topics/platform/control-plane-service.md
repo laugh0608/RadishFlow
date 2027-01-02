@@ -28,7 +28,7 @@ status: open
 ## 专题目标
 
 - Control Plane 只承担身份消费、授权、租约、资产清单、派生包分发和审计，不吞掉本地求解器。
-- 2026-12-14 正式确认后端改用 **Go** 实现，落位于本地私有仓 `RadishFlowCommercial/`（主仓不引入 Go 代码或依赖），复用 `Radish.Auth` 作为 OIDC 身份源；`.NET 10` 专职保留在主仓 CAPE-OPEN / COM 适配层。
+- 2026-12-14 正式确认后端改用 **Go** 实现，落位于 `../Private/RadishFlowCommercial/`（主仓不引入 Go 代码或依赖），复用 `Radish.Auth` 作为 OIDC 身份源；`.NET 10` 专职保留在主仓 CAPE-OPEN / COM 适配层。
 - 服务端架构参考本地 `Radish` 的 **仓储（Repository）→ 服务（Service）→ API（Handler / Router）** 分层模式（进入实现前核对其目录与命名约定），确保数据访问、业务授权规则与 HTTP 协议解耦。
 - 允许提前核对 Rust 客户端和设计跨语言样本。按[路线图](../../radishflow-mvp-roadmap.md#宽底座实施顺序)，[D3 真实流程](../../thermo/pr76-evidence.md#首版交付物与离线复算)离线跑通、Tauri 2 原型完成评估后再开始服务端 M1。合成演示不能代替前者。
 
@@ -38,11 +38,11 @@ status: open
 
 - 已确定 `Radish.Auth` 和 OIDC Authorization Code + PKCE 方向。[Rust 客户端](../../../apps/radishflow-studio/src/control_plane_client.rs)已有四条请求路径、DTO 和状态映射。服务端的兼容范围、错误码和跨语言样本仍待双方对照确认。
 - 客户端侧已有控制面 DTO、HTTP client、下载校验与离线缓存同步编排（后续随 `crates/rf-app` 抽离收口）。
-- `RadishFlowCommercial/` 已具备独立本地 Git 仓、隔离检查与首个合成参数包契约验收基线。
+- `../Private/RadishFlowCommercial/` 已具备独立本地 Git 仓、隔离检查与首个合成参数包契约验收基线。
 
 已知缺口（尚未开工）：
 
-- `RadishFlowCommercial/` 下的 Go Control Plane 服务代码尚未初始化。
+- `../Private/RadishFlowCommercial/` 下的 Go Control Plane 服务代码尚未初始化。
 - 仓储层存储选型（候选为开发态 SQLite / 生产态 PostgreSQL）、下载网关及审计落库仍待评审。管理台另行排期。
 
 ## 安全与交付证据边界

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use rf_thermo::pr76::{
     GasConstantSpec, PR76_OMEGA_A, PR76_OMEGA_B, ParameterBasisKind, ParameterProvenance, Pr76Eos,
     Pr76ParameterSet, Pr76PhaseEvaluation, PrBinaryInteractionRecord, PrEquationVariant,
-    PrMixingRule, PrPhaseRootPreference, PrPureComponentParameters, pr76_kappa,
+    PrMixingRule, PrPhaseRootPreference, PrPureComponentParameters, ValidityDomain, pr76_kappa,
 };
 use rf_types::{ComponentId, ErrorCode};
 
@@ -585,4 +585,72 @@ fn rejects_incomplete_binary_pairs_and_invalid_state_inputs() {
         bad_sum.context().diagnostic_code(),
         Some("thermo.pr76.invalid_composition")
     );
+}
+
+#[test]
+fn declared_axes_apply_to_zero_members_and_canonical_pairs_at_exact_si_endpoints() {
+    let pref = PrPhaseRootPreference::MinimumGibbs;
+    for reversed in [false, true] {
+        let mut components = vec![
+            synthetic_component("a", "A", 195.0, 4.55e6, 0.015, 0.016),
+            synthetic_component("b", "B", 310.0, 4.8e6, 0.105, 0.030).with_validity_domain(
+                ValidityDomain::undeclared().with_temperature_range_k(300.0..=350.0),
+            ),
+        ];
+        let (a, b, z) = if reversed {
+            components.reverse();
+            ("b", "a", [0.0, 1.0])
+        } else {
+            ("a", "b", [1.0, 0.0])
+        };
+        let pair = PrBinaryInteractionRecord::explicit_zero_assumption(a, b, "synthetic", "v1")
+            .with_validity_domain(ValidityDomain::undeclared().with_pressure_range_pa(1e5..=2e5));
+        let eos = Pr76Eos::new(
+            Pr76ParameterSet::new(
+                PrEquationVariant::Pr1976,
+                PrMixingRule::ClassicVanDerWaals,
+                synthetic_gas_constant(),
+                components,
+                vec![pair],
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        for (t, p) in [(300.0, 1e5), (350.0, 2e5)] {
+            let eval = eos.evaluate_phase(t, p, &z, pref).unwrap();
+            assert!(eos.evaluate_residual_enthalpy(&eval, &z).is_ok());
+        }
+        for t in [300.0_f64.next_down(), 350.0_f64.next_up()] {
+            let err = eos.evaluate_phase(t, 1e5, &z, pref).unwrap_err();
+            assert_eq!(err.code(), ErrorCode::Thermo);
+            assert_eq!(
+                err.context().diagnostic_code(),
+                Some("thermo.pr76.invalid_state")
+            );
+            assert_eq!(
+                err.context().related_component_ids(),
+                &[ComponentId::from("b")]
+            );
+            assert!(err.message().contains("[300, 350] K"));
+            assert!(err.message().contains(&t.to_string()));
+        }
+        for p in [1e5_f64.next_down(), 2e5_f64.next_up()] {
+            let err = eos.evaluate_phase(300.0, p, &z, pref).unwrap_err();
+            assert_eq!(err.code(), ErrorCode::Thermo);
+            assert_eq!(
+                err.context().related_component_ids(),
+                &[ComponentId::from("a"), ComponentId::from("b")]
+            );
+            assert!(err.message().contains("[100000, 200000] Pa"));
+            assert!(err.message().contains(&p.to_string()));
+            let mut prior = eos.evaluate_phase(300.0, 1e5, &z, pref).unwrap();
+            prior.pressure_pa = p;
+            assert_eq!(eos.evaluate_residual_enthalpy(&prior, &z).unwrap_err(), err);
+        }
+        for (t, p) in [(f64::NAN, 1e5), (300.0, 0.0)] {
+            let err = eos.evaluate_phase(t, p, &z, pref).unwrap_err();
+            assert_eq!(err.code(), ErrorCode::InvalidInput);
+            assert!(err.context().related_component_ids().is_empty());
+        }
+    }
 }

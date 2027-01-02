@@ -85,7 +85,7 @@
 
 1. 在同一块、同一撕裂流股和同一次求值内，组分残差为 `rᵢ = 返回流量ᵢ − 假设流量ᵢ`（mol/s）。取本次报告的各组分正尺度 `sᵢ`（mol/s），分别计算 `max |rᵢ|`（mol/s）及 `max (|rᵢ| / sᵢ)`（无量纲）。默认尺度取该回流块已求值的新鲜入口总摩尔流量；显式配置时按各组分绑定取值。[尺度与求值](../../../crates/rf-solver/src/partitioned/execution.rs) · [残差定义](../../../crates/rf-solver/src/fixed_tp_material.rs)
 2. 按完整精度同时满足 `max |rᵢ| ≤ component_absolute_flow_mol_s` 和 `max (|rᵢ| / sᵢ) ≤ scaled_flow` 的迭代成为候选。求解器把该次返回量作为新假设，再实际执行一次 Mixer 和 Splitter，独立复核沿用两项判据。总流量衡算和温压边界各有独立容差。[报告结构](../../../crates/rf-solver/src/partitioned/mod.rs)
-3. 复核通过后还须完成块衡算、下游执行与全流程衡算。结果查询为 `current` 时，撕裂流股取生产端复核返回值；Mixer 消耗的假设值归复核输入。预算耗尽时，最后一次已完成求值仍可解释失败，失败诊断保留其输入、输出、残差和位置。[求解与衡算顺序](../../../crates/rf-solver/src/partitioned/execution.rs) · [结果与失败证据投影](../../../apps/radishflow-studio/src/headless/v4/results.rs)
+3. 复核通过后还须完成块衡算、下游执行与全流程衡算。结果查询为 `current` 时，撕裂流股取生产端复核返回值；Mixer 消耗的假设值归复核输入。预算耗尽时，最后一次已完成求值仍可解释失败，失败诊断保留其输入、输出、残差和位置。[求解与衡算顺序](../../../crates/rf-solver/src/partitioned/execution.rs) · [结果与失败证据投影](../../../apps/radishflow-studio/src/headless/flowsheet/sequential/results.rs)
 
 ### Studio 显示字段建议
 

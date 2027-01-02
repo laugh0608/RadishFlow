@@ -237,6 +237,7 @@ impl ReadyAppState {
                 .is_some_and(|owner| !owner.borrow().is_idle())
     }
     pub(super) fn replace_background_host(&mut self, host: StudioGuiPlatformHost) {
+        self.detach_design();
         self.background_action(Action::Detach);
         self.platform_host = host;
         self.pr76_auto.detach();
@@ -269,7 +270,10 @@ impl ReadyAppState {
         {
             ctx.request_repaint();
         }
-        if self.background_runs.is_some() {
+        if self.background_runs.is_some()
+            && !self.design_spec.busy()
+            && !self.design_spec.confirming()
+        {
             self.background_action(Action::Poll {
                 // Reattaching also enables automatic submissions. Wait until a
                 // cancelled review worker has actually exited.
@@ -815,10 +819,11 @@ impl ReadyAppState {
         if self.pending_run_exit.is_some() {
             return;
         }
+        self.detach_design();
         self.close_read_only_project();
         self.pr76_auto.pause();
         self.background_action(Action::BeginShutdown);
-        self.pr76_specs.remember_departure();
+        self.pr76_auto.session.drafts.remember_departure();
         self.pending_run_exit = Some(PendingRunExit {
             window_id,
             requested_at: std::time::Instant::now(),

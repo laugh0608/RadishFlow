@@ -10,6 +10,7 @@ use rf_flash::pr76::{
 use rf_thermo::pr76::{
     GasConstantSpec, ParameterBasisKind, ParameterProvenance, Pr76Eos, Pr76ParameterSet,
     PrBinaryInteractionRecord, PrEquationVariant, PrMixingRule, PrPureComponentParameters,
+    ValidityDomain,
 };
 
 fn synthetic_provenance() -> ParameterProvenance {
@@ -36,7 +37,12 @@ fn synthetic_components() -> Vec<PrPureComponentParameters> {
 }
 
 fn synthetic_five_component_eos() -> Pr76Eos {
-    let comps = synthetic_components();
+    five_component_eos_with_inert_domain(ValidityDomain::undeclared())
+}
+
+fn five_component_eos_with_inert_domain(domain: ValidityDomain) -> Pr76Eos {
+    let mut comps = synthetic_components();
+    comps[4].validity_domain = domain;
     let prov = synthetic_provenance();
     let mut pairs = Vec::new();
     let ids = ["light", "mid_a", "mid_b", "heavy", "inert"];
@@ -362,5 +368,39 @@ fn bubble_pressure_recovers_near_critical_states_with_supercritical_light_compon
         ));
         assert!(slightly_above.stability.is_stable);
         assert_eq!(slightly_below.phase_region, FlashPhaseRegion::TwoPhase);
+    }
+}
+
+#[test]
+fn saturation_probes_respect_the_inactive_component_domain_without_testing_the_first_critical_point()
+ {
+    let base = synthetic_five_component_eos();
+    let z = [0.15, 0.25, 0.35, 0.25, 0.0];
+    let t = 300.0;
+    let options = Pr76SaturationOptions::default();
+    for (pressure, temperature) in [solve_pr76_bubble_pressure, solve_pr76_dew_pressure]
+        .into_iter()
+        .zip([solve_pr76_bubble_temperature, solve_pr76_dew_temperature])
+    {
+        let p = pressure(&base, t, &z, &options).unwrap().pressure_pa;
+        let eos = five_component_eos_with_inert_domain(
+            ValidityDomain::undeclared()
+                .with_temperature_range_k(295.0..=305.0)
+                .with_pressure_range_pa(0.9 * p..=1.1 * p),
+        );
+        let seeds = Pr76SaturationOptions {
+            initial_temperature_k: Some(360.0),
+            initial_pressure_pa: Some(0.5 * p),
+            ..options
+        };
+        let solved_p = pressure(&eos, t, &z, &seeds).unwrap();
+        assert!((solved_p.pressure_pa - p).abs() / p < 1e-8);
+        let solved_t = temperature(&eos, p, &z, &seeds).unwrap();
+        assert!((solved_t.temperature_k - t).abs() < 1e-6);
+        let error = pressure(&eos, t, &[0.5; 5], &options).unwrap_err();
+        assert_eq!(
+            error.context().diagnostic_code(),
+            Some("thermo.pr76.invalid_composition")
+        );
     }
 }

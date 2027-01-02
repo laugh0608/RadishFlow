@@ -303,7 +303,7 @@ impl ReadyAppState {
         let selected = if self.at_run_diagnostic_target() {
             self.current_run_diagnostic_port(unit_id) == Some(port)
         } else {
-            matches!(self.modeling_problems.destination.as_ref(), Some(SpecificationTarget::Port(target))
+            matches!(self.modeling_problems.destination.as_ref().or(self.modeling_problems.pending_focus.as_ref()), Some(SpecificationTarget::Port(target))
                 if target.unit_id.as_str() == unit_id && target.port_name == port)
         };
         let response = ui.add(
@@ -715,7 +715,7 @@ impl ReadyAppState {
 
     fn render_draft_menu(&mut self, ui: &mut egui::Ui, keys: &[String]) {
         let specs = if self.is_pr76_authoring() {
-            self.pr76_specs.pending_count()
+            self.pr76_drafts().pending_count()
         } else {
             0
         };
@@ -732,7 +732,7 @@ impl ReadyAppState {
                     "Drafts are not checked; navigation preserves edits.",
                 ));
                 if specs > 0 {
-                    let units: Vec<_> = self.pr76_specs.pending_units().cloned().collect();
+                    let units: Vec<_> = self.pr76_drafts().pending_units().cloned().collect();
                     for unit in units {
                         let label = format!(
                             "{} · {unit}",
@@ -751,6 +751,16 @@ impl ReadyAppState {
                 }
             },
         );
+    }
+
+    pub(super) fn focus_first_inspector_draft(&mut self) -> bool {
+        let w = &self.platform_host.modeling_inputs().workspace;
+        let target = rf_ui::InputDiscardScope::All
+            .pending_keys(&w.drafts.fields)
+            .iter()
+            .filter_map(|key| draft_target(key))
+            .find(|target| target.exists(&w.document));
+        target.is_some_and(|target| self.focus_input_target(target))
     }
 
     fn render_draft_link(&mut self, ui: &mut egui::Ui, key: &str, label: &str) -> bool {

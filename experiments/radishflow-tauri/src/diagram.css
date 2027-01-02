@@ -1,0 +1,153 @@
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0,1fr);
+  overflow: hidden;
+  background: radial-gradient(#c4d3d4 .85px, transparent 1px) 0 0 / 21px 21px #f6f9f9;
+}
+.process-diagram {
+  display: block;
+  min-height: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+}
+.process-diagram:focus-visible { outline-offset: -3px }
+.pfd-target { cursor: pointer; outline: none }
+.pfd-target[aria-disabled=true] { cursor: default }
+.process-diagram:is([data-pan=true], .grabbing-ready),
+.process-diagram:is([data-pan=true], .grabbing-ready) * { cursor: grab }
+.process-diagram.dragging, .process-diagram.dragging * { cursor: grabbing }
+.pfd-glow { opacity: 0 }
+.pfd-target:where(:not([aria-disabled=true])):hover .pfd-glow { opacity: .5 }
+.pfd-target[aria-pressed=true] .pfd-glow { opacity: 1 }
+.pfd-target[aria-pressed=true] .pfd-line { stroke-width: 3.5 }
+.pfd-target[aria-pressed=true] .pfd-mark {
+  stroke: var(--green);
+  stroke-width: 2;
+  fill: var(--mint);
+}
+.pfd-target:focus { outline: none }
+.pfd-target:focus-visible :is(.pfd-mark, .pfd-glow) {
+  stroke: #007e6a;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  opacity: .8;
+}
+.pfd-target:focus-visible .pfd-glow circle:first-child { stroke: #007e6a; stroke-width: 2 }
+.pfd-target:focus-visible path.pfd-glow { stroke: #68c5b7; stroke-width: 10 }
+.process-diagram text { font-family: inherit; letter-spacing: .08px }
+.pfd-halo { paint-order: stroke; stroke: #f6f9f9; stroke-width: 5 }
+.pfd-caption { font-size: 13.5px }
+.pfd-value { font-size: 14px; font-weight: 480 }
+.pfd-duty { font-size: 14px; font-weight: 620 }
+.process-diagram .pfd-tag { font-size: 14px; font-weight: 670; letter-spacing: .3px }
+.process-diagram .pfd-unit-tag { font-size: 16px; font-weight: 700; letter-spacing: .35px }
+.process-diagram[data-compact=true] :is(.pfd-unit-tag, .pfd-tag) { font-size: 19px }
+.process-diagram[data-compact=true] :is(.pfd-value, .pfd-duty, .pfd-caption) { font-size: 16px }
+.process-diagram[data-compact=true] .pfd-hit { stroke-width: 31 }
+
+.quick {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 12px;
+}
+.quick:has(#back-to-table) { padding: 6px 8px }
+.quick button { height: 31px; gap: 4px; padding: 0 9px; font-size: 13px; border-color: transparent }
+.quick button:first-child { color: var(--green); font-weight: 600 }
+.canvas:has(.dragging, .grabbing-ready) .quick { opacity: 0; pointer-events: none }
+
+.pfd-zoom {
+  position: absolute;
+  z-index: 10;
+  right: var(--pad);
+  bottom: var(--floor);
+  display: flex;
+  align-items: center;
+  background: white;
+  border: 1px solid #d4dfdf;
+  border-radius: 11px;
+  box-shadow: var(--shadow);
+  height: 40px;
+  padding: 3px;
+}
+.pfd-zoom button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+.pfd-zoom button:nth-child(2) { width: auto; padding: 0 6px; font-size: 12px }
+.pfd-zoom .ic { width: 16px; height: 16px }
+.pfd-zoom span { width: 1px; height: 17px; background: var(--line); margin: 0 3px }
+
+.process-diagram.pfd-overview {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-inline: var(--pad);
+  touch-action: auto;
+}
+.overview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+.overview-header h2 { flex-wrap: wrap; gap: 4px 12px }
+.overview-header .quick { position: static; max-width: 75%; overflow-x: auto }
+.overview-header .quick button { flex: none }
+.overview-empty {
+  margin: auto;
+  overflow: auto;
+  padding: 24px;
+  color: var(--muted);
+  background: #f6f9f9;
+  border: 1px dashed #a7bfbe;
+  border-radius: 12px;
+}
+.overview-empty h2 { margin-bottom: 12px; color: var(--ink) }
+.overview-empty h2 .ic { color: var(--green) }
+.overview-empty small { background: var(--mint); color: #105c51; padding: 2px 8px; border-radius: 5px }
+.overview-empty p + p { margin-top: 5px }
+.overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 276px), 1fr));
+  align-content: start;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  gap: 12px;
+}
+.overview-object {
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 4px;
+  padding: 14px 16px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 450;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+}
+.overview-object[aria-pressed=true] { background: var(--mint); border-color: var(--green) }
+.overview-title { display: flex; align-items: center; gap: 8px; font-size: 15px }
+.overview-title small { margin-left: auto }
+.overview-title .ic { color: var(--green) }
+[data-pfd-stream] .overview-title .ic { color: #1978bf }

@@ -1,0 +1,13 @@
+#model-preflight p { margin: 10px 0 0; font-size: 13px; overflow-wrap: anywhere }
+#model-preflight dl > div { display: contents }
+#model-preflight h3 .link { margin: 0; padding: 2px; width: auto; height: auto; color: var(--green); border: none; font-size: 12px }
+#model-preflight [data-check-code] {
+  text-align: left;
+  justify-content: space-between;
+  height: auto;
+  white-space: normal;
+  padding: 9px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#model-preflight [data-check-code] small { display: block; margin-bottom: 4px; color: var(--amber) }

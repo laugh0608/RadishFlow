@@ -37,8 +37,17 @@ pub(super) fn project_numeric_fields(
         };
         match controller.numeric_field_presentation(&id, None) {
             Ok(presentation) => {
-                // Preserve legacy command projections for other consumers; native rendering uses
-                // exclusively the typed presentation and generation-checked numeric commands.
+                // Legacy consumers must not offer to adopt an outlet template
+                // when the active plan leaves this specification blank.
+                if presentation.source == rf_ui::NumericFieldSource::Missing {
+                    field.original_value.clear();
+                    if !presentation.pending {
+                        field.current_value.clear();
+                        field.is_dirty = false;
+                        field.validation = StudioGuiInspectorTargetFieldValidationSnapshot::Unknown;
+                        field.commit_command_id = None;
+                    }
+                }
                 field.numeric = Some(Ok(presentation));
             }
             Err(error) => {

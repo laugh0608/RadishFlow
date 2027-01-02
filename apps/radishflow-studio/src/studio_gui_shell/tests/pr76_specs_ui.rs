@@ -41,6 +41,37 @@ fn button<'a>(tree: &'a TreeUpdate, name: &str) -> &'a (NodeId, Node) {
 }
 
 impl Session {
+    fn focus_unit(&mut self, selector: &str) -> NodeId {
+        let tree = self.frame(vec![]);
+        let target = tree
+            .nodes
+            .iter()
+            .find(|(_, node)| node.role() == Role::ComboBox && node.label() == Some(selector))
+            .unwrap_or_else(|| panic!("missing {selector}\n{}", labels(&tree)))
+            .0;
+        self.action(target, Action::Focus);
+        target
+    }
+
+    fn press(&mut self, key: egui::Key) -> TreeUpdate {
+        let event = |pressed| egui::Event::Key {
+            key,
+            physical_key: Some(key),
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        self.frame(vec![event(true), event(false)])
+    }
+
+    fn choose_unit(&mut self, selector: &str, key: egui::Key) {
+        self.focus_unit(selector);
+        for key in [egui::Key::Enter, key, egui::Key::Enter] {
+            self.press(key);
+            self.frame(vec![]);
+        }
+    }
+
     fn new() -> Self {
         let dir = PropertyPackageCacheRoot::temporary("pr76-specs-ui").unwrap();
         let path = dir.path().join("acyclic.rfproj.json");
@@ -73,26 +104,35 @@ impl Session {
     }
 
     fn frame(&mut self, events: Vec<egui::Event>) -> TreeUpdate {
-        let tree = self
-            .ctx
-            .run(
-                egui::RawInput {
-                    screen_rect: Some(egui::Rect::from_min_size(
-                        egui::Pos2::ZERO,
-                        egui::vec2(1440.0, 1200.0),
-                    )),
-                    focused: true,
-                    events,
-                    ..Default::default()
-                },
-                |ctx| self.app.update(ctx),
-            )
+        self.output(events)
             .platform_output
             .accesskit_update
-            .unwrap();
+            .unwrap()
+    }
+
+    fn output(&mut self, events: Vec<egui::Event>) -> egui::FullOutput {
+        self.output_at(egui::vec2(1440.0, 1200.0), events)
+    }
+
+    fn output_at(&mut self, size: egui::Vec2, events: Vec<egui::Event>) -> egui::FullOutput {
+        let output = self.ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                focused: true,
+                events,
+                ..Default::default()
+            },
+            |ctx| self.app.update(ctx),
+        );
         let runs = self.app.background_runs.as_ref().unwrap().borrow();
         assert!(runs.activity().is_none() && runs.history().is_empty());
-        tree
+        output
+    }
+
+    fn assert_heater_caption(&mut self, duty: &str) {
+        let text = rendered_text_rects(&self.output(vec![]));
+        let caption = format!("加热器 · {duty}");
+        assert!(text.iter().any(|(t, _)| t == &caption), "missing {caption}");
     }
 
     fn select(&mut self, unit: &str) {
@@ -116,7 +156,7 @@ impl Session {
         self.action(*target, Action::Click);
     }
 
-    fn replace(&mut self, name: &str, value: &str) {
+    fn select_all(&mut self, name: &str) {
         let target = input(&self.frame(vec![]), name).0;
         self.action(target, Action::Focus);
         let key = |pressed| egui::Event::Key {
@@ -127,6 +167,10 @@ impl Session {
             modifiers: egui::Modifiers::COMMAND,
         };
         self.frame(vec![key(true), key(false)]);
+    }
+
+    fn replace(&mut self, name: &str, value: &str) {
+        self.select_all(name);
         self.frame(vec![egui::Event::Text(value.to_owned())]);
         assert_eq!(input(&self.frame(vec![]), name).1.value(), Some(value));
     }
@@ -149,7 +193,7 @@ fn feed_inspector_and_details_share_one_draft_and_commit_only_the_complete_group
     let original = session.app.platform_host.document().clone();
     session.select("u-feed");
     session.replace("温度", "335 K");
-    session.click("详细编辑");
+    session.click("详细设置");
     assert_eq!(
         input(&session.frame(vec![]), "温度").1.value(),
         Some("335 K")
@@ -187,6 +231,68 @@ fn feed_inspector_and_details_share_one_draft_and_commit_only_the_complete_group
 }
 
 #[test]
+fn heater_power_input_and_view_units_have_independent_lifetimes() {
+    let mut s = Session::new();
+    s.select("u-heater");
+    let initial = s
+        .app
+        .platform_host
+        .modeling_inputs()
+        .workspace
+        .flow_plan
+        .clone();
+    let original = s.app.platform_host.document().clone();
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("35000"));
+    s.choose_unit("热负荷 输入单位", egui::Key::End);
+    let tree = s.frame(vec![]);
+    assert_eq!(input(&tree, "热负荷").1.value(), Some("35"));
+    assert!(labels(&tree).contains("已应用 35000 W"));
+    assert!(button(&tree, "应用").1.is_disabled());
+    assert_eq!(s.app.pr76_drafts().pending_count(), 0);
+    s.replace("热负荷", "1e-");
+    s.choose_unit("热负荷 输入单位", egui::Key::Home);
+    s.click("详细设置");
+    let tree = s.frame(vec![]);
+    assert_eq!(input(&tree, "热负荷").1.value(), Some("1e-"));
+    assert!(button(&tree, "应用").1.is_disabled());
+    s.replace("热负荷", "40000 W");
+    assert!(button(&s.frame(vec![]), "应用").1.is_disabled());
+    s.replace("热负荷", "-2.5");
+    s.click("返回流程图");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("-2.5"));
+    s.assert_heater_caption("35000 W");
+    assert_eq!(
+        s.app.platform_host.modeling_inputs().workspace.flow_plan,
+        initial
+    );
+    s.click("应用");
+    s.heater(None, Some(-2500.0));
+    s.assert_heater_caption("-2500 W");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("-2500"));
+    s.app.dispatch_ui_command("edit.undo");
+    s.heater(None, Some(35_000.0));
+
+    s.click("本视图显示单位…");
+    s.choose_unit("检查器显示单位：功率", egui::Key::End);
+    s.click("应用本视图");
+    let tree = s.frame(vec![]);
+    assert_eq!(input(&tree, "热负荷").1.value(), Some("35"));
+    assert!(labels(&tree).contains("已应用 35 kW"));
+    s.assert_heater_caption("35 kW");
+    let workspace = &s.app.platform_host.modeling_inputs().workspace;
+    assert!(!workspace.project_presentation.is_dirty());
+    assert!(!workspace.flow_plan.is_dirty());
+    assert_eq!(s.app.platform_host.document(), &original);
+    s.select("u-feed");
+    s.select("u-heater");
+    s.replace("热负荷", "40000 W");
+    s.click("应用");
+    s.heater(None, Some(40_000.0));
+    s.assert_heater_caption("40 kW");
+    assert_eq!(input(&s.frame(vec![]), "热负荷").1.value(), Some("40"));
+}
+
+#[test]
 fn heater_duty_and_temperature_switch_replay_together_in_the_workbench() {
     let mut session = Session::new();
     let original = session.app.platform_host.document().clone();
@@ -197,7 +303,7 @@ fn heater_duty_and_temperature_switch_replay_together_in_the_workbench() {
     assert_eq!(session.app.platform_host.document(), &original);
     session.click("定温");
     session.replace("出口温度", "370 K");
-    session.click("应用");
+    session.click("应用 2 项修改");
     session.heater(Some(370.0), None);
     assert_eq!(
         session.app.platform_host.document().revision,
@@ -218,7 +324,7 @@ fn heater_duty_and_temperature_switch_replay_together_in_the_workbench() {
     session.heater(Some(370.0), None);
     session.click("定负荷");
     session.replace("热负荷", "0");
-    session.click("应用");
+    session.click("应用 2 项修改");
     session.heater(None, Some(0.0));
 }
 
@@ -272,7 +378,7 @@ fn saving_excludes_unapplied_text_and_switching_projects_requires_confirmation()
         input(&session.frame(vec![]), "热负荷").1.value(),
         Some("1e-")
     );
-    session.click("放弃更改");
+    session.click("还原");
     session.heater(None, Some(40_000.0));
     session.app.dispatch_ui_command("edit.undo");
     session.heater(None, Some(35_000.0));
@@ -329,7 +435,9 @@ fn first_feed_on_a_partial_flowsheet_starts_blank_and_round_trips() {
         session.replace(field, value);
         assert_eq!(session.app.platform_host.document(), &original);
     }
-    session.click("应用");
+    assert_eq!(session.app.pr76_auto.accepted_run().0, 0);
+    session.click("应用并复算");
+    session.wait_for_run(1);
     let applied = session.app.platform_host.document().clone();
     assert_eq!(applied.revision, original.revision + 1);
     let feed = FeedInput::read(&applied.flowsheet, &"feed-1".into()).unwrap();
@@ -395,7 +503,7 @@ fn deletion_discloses_the_plan_effect_and_undo_restores_it() {
         input(&session.frame(vec![]), "温度").1.value(),
         Some("345 K")
     );
-    session.click("放弃更改");
+    session.click("还原");
     session.app.dispatch_ui_command("edit.undo");
     session.heater(None, Some(35_000.0));
     assert_eq!(session.app.platform_host.document().flowsheet, old);
@@ -432,7 +540,9 @@ fn selecting_components_later_keeps_unsubmitted_feed_values_and_adds_blank_rows(
         assert_eq!(input(&tree, key).1.value().unwrap_or_default(), "");
         session.replace(key, "0.25");
     }
-    session.click("应用");
+    assert_eq!(session.app.pr76_auto.accepted_run().0, 0);
+    session.click("应用并复算");
+    session.wait_for_run(1);
     let values = FeedInput::read(
         &session.app.platform_host.document().flowsheet,
         &"feed-1".into(),
@@ -461,9 +571,9 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     session.select("u-feed");
     session.replace("温度", "331");
     session.replace("压力", "4990000");
-    session.click("详细编辑");
+    session.click("详细设置");
     let field = "unit:u-flash:outlet_pressure_pa";
-    assert_eq!(session.app.pr76_specs.pending_count(), 2);
+    assert_eq!(session.app.pr76_drafts().pending_count(), 2);
     session.select("u-flash");
     session
         .app
@@ -484,7 +594,7 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     assert!(!labels(&editor).contains("返回流程图"));
     assert_eq!(session.app.platform_host.document(), &original);
     session.heater(None, Some(35_000.0));
-    session.click("放弃更改");
+    session.click("还原");
     session.select("u-flash");
     session
         .app
@@ -503,4 +613,12 @@ fn draft_menu_counts_each_unit_once_and_navigates_without_applying() {
     assert_eq!(session.app.window_save_state().pending_input_count, 0);
 }
 
+mod calculation;
+mod card_workflow;
+mod cards;
+mod interaction;
+mod readings;
 mod replay;
+mod sampling;
+mod table;
+mod unit_results;

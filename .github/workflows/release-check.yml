@@ -24,6 +24,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Check repository layout
+        run: bash .radish-layout/check.sh --audit
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.96.0
         with:

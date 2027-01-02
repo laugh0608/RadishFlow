@@ -1,0 +1,106 @@
+.finder { height: 100%; display: flex; flex-direction: column }
+.finder h2, .finder-links, .finder input { flex: none }
+.tray .finder h2 { height: 57px; padding: 2px 16px 0; gap: 9px; font-size: 16px }
+.tray:has(.finder) .dismiss { top: 15px; right: 15px; color: var(--ink) }
+.finder .ic, #suggestions .ic { width: 18px; height: 18px }
+.finder input {
+  padding: 9px 11px;
+  margin: 0 15px 10px;
+  border: 1px solid #cedcdb;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+}
+.finder input::placeholder { color: #81918f }
+.finder input:focus { outline: none; border-color: #159881; box-shadow: 0 0 0 3px #1ca58817 }
+.finder > small, #results p { font-size: 13px; margin: 8px 12px }
+.finder:not(:focus-within) > small { display: none }
+#results { min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 9px 14px }
+.finder .sub, #suggestions .sub {
+  display: flex;
+  justify-content: space-between;
+  padding: 9px 10px 5px;
+  font-weight: 560;
+  font-size: 12px;
+  color: #6a7d7c;
+}
+.finder .sub { margin-top: 4px }
+#results button {
+  width: 100%;
+  min-height: 39px;
+  justify-content: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  border: 0;
+  padding: 7px 10px;
+}
+#results .ic, #suggestions .ic { color: #59716e }
+#results strong { width: 69px; text-align: left; overflow: hidden; text-overflow: ellipsis }
+#results span { min-width: 0; overflow: hidden; text-overflow: ellipsis }
+#results small, #suggestions button small { margin-left: auto; padding: 0; font-size: 12px; font-weight: 520 }
+#results button[aria-current=true], #results button[aria-selected=true], #suggestions button[aria-selected=true] {
+  background: var(--mint);
+  color: var(--green);
+}
+#results button[aria-selected=true] { box-shadow: inset 0 0 0 1px var(--green) }
+.finder-links { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--line) }
+.finder-links button:first-child { font-size: 13px; border-color: transparent; color: var(--green); padding: 3px 2px }
+.finder-links button:last-child { height: 36px; background: #f4f8f7; border-color: var(--line) }
+.bar .send { background: var(--green); color: white; padding: 0 }
+#suggestions {
+  max-height: 48vh;
+  width: min(525px, 100vw - 26px);
+  left: 50%;
+  bottom: calc(100% + 11px);
+  transform: translateX(-50%);
+  padding: 9px;
+  gap: 0;
+}
+#suggestions button { height: 37px; gap: 10px; padding: 0 9px }
+#suggestions button small { font-size: 11.5px }
+
+.finder-mode, .variable-filter {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0 15px 10px;
+}
+.finder-mode { padding: 3px; background: #eef4f3; border-radius: 9px }
+.finder-mode button { flex: 1; height: 29px; background: transparent; border: 0; font-size: 13px }
+.finder-mode button[aria-pressed=true] { background: white; color: var(--green); box-shadow: 0 1px 3px #1635321c }
+.variable-filter, .variable-origin { color: #526763; font-size: 12px }
+.variable-filter span { margin-left: auto; white-space: nowrap }
+.variable-filter button {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: inherit;
+  padding: 4px 7px;
+  border: 1px solid var(--line);
+}
+.variable-filter button[aria-pressed=true] { color: var(--green); background: var(--mint) }
+.variable-origin { margin: 0 16px 8px; overflow-wrap: anywhere }
+#variables { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 10px }
+#variables p { padding: 4px; font-size: 13px }
+#variables button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  padding: 9px 7px;
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 13px;
+  height: auto;
+}
+#variables button > :first-child, #variables small { grid-column: 1 / -1; font-size: 12px; color: #526763 }
+#variables strong { font-weight: 550 }
+#variables .variable-value { font-variant-numeric: tabular-nums; text-align: right; max-width: 135px }
+#variables button[aria-current=true] { border-left: 3px solid var(--green) }
+#variables button[aria-selected=true] { background: var(--mint); box-shadow: inset 0 0 0 1px var(--green) }

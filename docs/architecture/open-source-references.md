@@ -4,11 +4,11 @@ maintenance: living
 
 # Open-Source References
 
-更新时间：2026-12-25
+更新时间：2027-01-02
 
 ## 文档目的
 
-用途：维护 `RadishFlow` 可参考的开源流程模拟、热力学与工程计算项目及引入边界。本地扩展的公开数据库、工程标准、全厂基准与学术文献采集计划清单另见 `RadishFlowResearch/catalog/open-resources-acquisition-plan.md`（公开构建不依赖该本地目录）。
+用途：维护 `RadishFlow` 可参考的开源流程模拟、热力学与工程计算项目及引入边界。本地扩展的公开数据库、工程标准、全厂基准与学术文献采集计划清单另见 `../Private/RadishFlowResearch/catalog/open-resources-acquisition-plan.md`（公开构建不依赖该本地目录）。
 读者：选择外部参考、设计领域接口或评估第三方实现的维护者。
 不包含：商业产品能力对标、已批准依赖清单和未来功能排期。
 
@@ -64,6 +64,22 @@ maintenance: living
 下列项目条目中的 `M3/M4` 价值判断保留为原 MVP 选型背景，不作为现行优先级。许可证描述也不代替引入具体版本前的重新核验；收录参考项目不代表批准引入第三方依赖或数据，也不改变现有排期。
 
 ## 长期重点跟踪的开源项目
+
+### KG4DT
+
+2027-01-01 将 [KG4DT](https://github.com/sustainable-processes/KG4DT) 列为数字孪生与模型装配的**长期重点研究对象**。从[《面向化工过程数字孪生的知识图谱框架》](https://mp.weixin.qq.com/s/otXJmIV6PLyurNBD4pAshw)追溯到 Shuyuan Zhang、Jiyizhe Zhang 和 Alexei A. Lapkin 的[论文原文](https://doi.org/10.1038/s44286-026-00392-1)及仓库说明。仅静态审阅，未部署或复现实验。
+
+论文用 OntoModel 描述现象、公式、变量与单位，用 OntoProcess 描述过程条件和适用规则。已知机理时，从守恒关系出发逐层组装方程。关联式尚不确定时，先按工况筛选，再用实验数据校准并比较候选。项目说明还展示了添加定律与变量、查看推理规则的路径。
+
+[论文图 3](https://www.nature.com/articles/s44286-026-00392-1#Fig3)比较了同一台带肋 Taylor–Couette 反应器的出口产物浓度。下列平均绝对百分比误差仅限该案例，不作为本项目验收阈值。
+
+| 工况 | 论文结果 | 复核重点 |
+| --- | --- | --- |
+| 乙腈，转子旋转 | Moore 与 Cooney 关联式的误差低至 2.8% | 记录基准工况及校准依据 |
+| 转子停转 | 两条旋转关联式超出适用范围，模型退化为理想活塞流，误差 34.2%。常数分散系数模型为 7.2% | 检查原式依赖的物理条件是否仍成立 |
+| 与旋转基准同转速，乙腈换为甲苯 | 原模型高估浓度，重新校准后仍选中 Moore 与 Cooney 关联式，误差为 3.7% | 公式相同也要重审参数能否沿用 |
+
+后续评审[模型候选与工况](../topics/modeling/model-catalog-and-runtime.md#按工况复核模型候选)时，跟踪上游如何记录关联式出处、解释入选与排除、区分更换公式和重新标定。用[独立工况对照](../topics/engineering/flowsheet-studies.md#不同模型如何比较同一组工况)检验本项目设计。研究不改变开发顺序，不引入图数据库、本体运行时或自动生成代码。复用实现、公式库或数据前分别审阅版本与使用权限。
 
 ### ReShiki
 
@@ -157,6 +173,35 @@ maintenance: living
 
 ## 只借鉴架构与行为的参考项目
 
+### Plexus 装置工程与数字化交付
+
+2026-12-31 将 [Plexus](https://processengineer.io/plexus) 列为**长期重点研究参考**，关注统一工程对象、跨视图关联和装置全生命周期数字化交付。只研究公开可见的工作方式。该项不列入开源实现候选，不引入第三方代码、图纸、模型、界面素材或数据。
+
+- **演示观察。** 在[乙酸乙酯演示装置](https://processengineer.io/plexus/plant/)的同一设备卡上，可找到物流、图纸、布置、三维和未决事项入口。切换到三维后仍能查到该设备及涉及另一设备的问题。未核实其内部数据结构、跨版本行为或交付件的一致性。
+- **官方说明。** Plexus 介绍了从同一份装置记录生成、核对多专业交付件的做法。演示采用假想装置、模拟读数与简化故障。[Luma](https://processengineer.io/luma) 介绍的是只读运行分析。上述资料不足以证明通用动态求解、现场闭环优化或全生命周期能力已经过验证。
+- **持续研究。** 后续按公开版本复查从设备到文档、从变更回到受影响对象、从交付件回到计算依据的路径。用[自主设计的换罐场景](../topics/engineering/plant-lifecycle-delivery.md#分期与验收场景)及 [Copilot 查证](../topics/engineering/radishflow-copilot.md#跨视图查证与交接复核)分别验证我方方案。参考优先级不改变开发顺序。
+
+### 物性与流程模拟案例
+
+2026-12-27 阅读以下四篇文章，提取可复查的设计场景。以下材料仅供参考。未复现外部算例，未引入外部代码、数据或视频素材。
+
+| 参考与核对范围 | 对项目的启发 |
+| --- | --- |
+| [状态方程、活度系数模型和交互参数](https://mp.weixin.qq.com/s/C2g_CnSj_Bl3J87fb-Q4bQ) · [NIST 的 NRTL 参数说明](https://trc.nist.gov/TDE/Help/TDE103b/Model_Fitting_Control_Center/Activity_Coefficient_Model_Fitting/Activity_Coeff_Models_%28Binaries%29/NRTL-AC-Model.htm) | [方法选择页](../topics/property/methods-and-evidence.md#先看本次工程用了什么)按物系、相态、任务和参数依据解释覆盖。文中的压力分界、典型参数范围和缺参经验不作为自动选模或补值规则 |
+| [Aspen Plus 复杂精馏怎么搭（一）](https://mp.weixin.qq.com/s/wG96bti7KUdxg75vCU7miw) | [复杂精馏](../topics/equipment-design-and-rating.md#复杂精馏的连接与规格)用双冷凝器、塔顶分相和塔釜零采出分别检查级号映射、规格冲突与零流语义。级号约定限该例 |
+| [多相反应器的神经算子与颗粒流体耦合](https://mp.weixin.qq.com/s/xulq9XpA_QJoHWYUUdaBLw) · [NeuralDEM 原文](https://arxiv.org/html/2411.09678v1)第 4、5 节 | [反应器模型](../topics/modeling/model-catalog-and-runtime.md#多相反应器的模型层次与局部闭合)分开验证流动、混合、传热和反应。论文的流化床对照限流场和颗粒输运，传热与反应为后续方向 |
+| [分层 Agent 与可溯源热化学查询](https://mp.weixin.qq.com/s/U9JoEjNnUobYF1wC3FeKDg) · [预印本摘要](https://doi.org/10.26434/chemrxiv.15009028/v1) · [正式题录](https://doi.org/10.1039/D6DD00753H) | 文章末尾 DOI 为占位符，按论文题名核对。借鉴[测点查询与数值核对](../topics/engineering-advisor.md#物性问题的数值核对)。未核实期刊全文的基准统计，不采用转述的比例设定验收目标 |
+
+**组分与物性设置演示。** 对项目所有者提供的《国产化工流程模拟软件开发：组分与物性设置》作离线画面抽查。约 02:28 可对照名称、结构和 CAS 号，03:19 与 04:23 可见文献、统计和用户输入记录，06:19 可并看公式、各段系数、曲线及出处，08:38 与 10:46 分别展示等温和等压相平衡表。将这些观察转成[从单元格查依据](../topics/property/methods-and-evidence.md#从单元格追到公式和出处)的交互要求。画面无法证明数据质量或计算实现。
+
+### Agent-Native 模拟器接口
+
+Zheng 等的 [Agent-Native Simulator Interfaces and Stateful Multi-Agent Coordination for Autonomous Construction of Industrial Process Flowsheets](https://doi.org/10.26434/chemrxiv.15015142/v1) 是 2026-12-29 发布的 ChemRxiv 预印本，未经同行评审。SimTech 的模拟器和 Agent 软件未开源。仅参考论文描述的工作流，未复现实验。
+
+第 2.2 节和图 5 展示了流程外闪蒸、隔离扫描和未收敛诊断的用途。第 4.4 节中，交接漏掉同时修改的规格和设备，导致错误归因。另有设备通过求解却偏离原定绝热要求。由此设计[跨入口核对](../topics/command-line-and-automation.md#agent-native-长期设计目标)、[工程意图检查](../topics/engineering/calculation-evidence.md#核对设计意图与实际规格)和 [Copilot 交接评测](../topics/engineering/radishflow-copilot.md#agent-native-评测场景)。
+
+八个无反应器稳态案例均可见参考衡算表，每例只运行一次，缺少单 Agent 对照。论文的复建偏差、筛选容差与角色数量均不作为本项目的验收标准或实现要求。
+
 ### `DWSIM`
 
 - 项目：[`DanWBR/dwsim`](https://github.com/DanWBR/dwsim)
@@ -169,6 +214,13 @@ maintenance: living
   - 只吸收架构和行为经验
   - 不直接复制实现代码
   - 不把其大而全的范围提前压入当前 MVP
+
+#### DWSIM AI Assistant
+
+将 DWSIM AI Assistant 列为工程顾问与 RadishFlowCopilot 的重点产品参考。2027-01-01 对照 AI4ChemE 的[《DWSIM AI Assistant：DWSIM 的智能化尝试》](https://mp.weixin.qq.com/s/HUW22YoVZxr23AEt9psVHQ)和文末两篇官方手册核对功能说明。文中精馏调参仅作示例，未实测助手或验证跨工艺自动建模的可靠性。
+
+- [AI-Powered Flowsheet Analysis](https://dwsim.org/help/main/16-ai-powered-flowsheet-analysis.html) 介绍从工具栏发起全流程分析或排错，以及右键单元调用 Get Insights 或 Troubleshoot。流股可单独请求分析。借鉴[从设备或流股提问](../topics/engineering-advisor.md#从设备或流股提问)的交互，调查范围与允许共享的字段分别确认。
+- [AI Assistant](https://dwsim.org/help/main/17-ai-assistant.html) 说明助手可读写当前流程并调用求解器。设计模式需要 Premium Supporter 授权，提供搭图、连接、迭代求解和费用估算工具。手册另列本机模型、云端服务与仅限本机模式。参考其[工具分工](../topics/engineering/radishflow-copilot.md#从自然语言建模到方案比较)与[模型部署选择](../topics/engineering/radishflow-copilot.md#模型部署与共享范围)，我方保留副本试算、人工采纳及独立的工程适用性复核。
 
 ### `ChemE-as-Code`
 
@@ -184,6 +236,8 @@ maintenance: living
 **许可按内容区分。** [核心工具](https://github.com/ChemE-as-Code/core/blob/0ba1775ebd9c719a157ad099b34537db4995afc2/NOTICE)、[模板附带的技能与脚本](https://github.com/ChemE-as-Code/project-template/blob/fde348a47bcba3f49ce0fb3802588d83fc90028e/.claude/skills/NOTICE.md)以及[案例库代码](https://github.com/ChemE-as-Code/process-library/blob/147b2e556f090af3690f60ad8bde6ba5cdd536af/NOTICE)采用 `AGPL-3.0-or-later`，案例库的 LCI 安装器单列为 MIT。工艺数据与设计默认 CC BY 4.0，逐案例核对例外。[格式仓](https://github.com/ChemE-as-Code/plant-formats/blob/6707d23ab413acd8ba4774f6a320c95d666517a6/NOTICE)的代码、生成的 JSON Schema 和 `overlays/` 采用 Apache-2.0，规范、符合性测试资料与示例采用 CC BY 4.0。第三方资料另核。
 
 本条仅借鉴架构、行为和测试组织，不复制源码、改写移植或导入数据。沿用现有 JSON、稳定身份、正式事务与结果资格，基础功能不依赖 Git、DEXPI、多文件容器或外部 Agent。[论文 v1](https://arxiv.org/html/2611.07947v1) 的工程验证限制见 [W46 初审](../devlogs/2026-11/2026-W46.md#2026-11-14两篇文章复核与工程变更规划吸收)与 [W51 复核](../devlogs/2026-12/2026-W51.md#2026-12-17-cheme-as-code-参考复核)。
+
+刘臻的笔记本在[《让流程模拟走出个人电脑》](https://mp.weixin.qq.com/s/3Cjj2tpgYuew2ttD-wUhYg)（2026-11-25）中用虚构的氨合成回路说明，沿用旧工况的指定转化率和放空比例，可能掩盖工程师想研究的变化。文中另述的扩产与再生成实验来自论文。这里取其审阅问题，用本仓四组分回流设计[计算成熟度、假设复核与跨机复现](../topics/engineering/calculation-evidence.md)场景。未复验论文实验，也不沿用其参数、误差限或装置结论。
 
 ### CAAF
 
@@ -202,6 +256,30 @@ maintenance: living
 按中文解读，原方法在搜索后期删除一批期望改进量（EI）最低的候选。把启动阈值提高到 25% 时，案例 1、4 的参考最优达成率降到 80%。低 EI 无法证明该候选一定更差。RadishFlow 的 [P7 搜索对照](../topics/engineering/flowsheet-studies.md#搜索方法的对照试验)拟保留这些点供后续补算，另以[单塔联合设计](../topics/equipment-design-and-rating.md#单塔联合设计与年度费用)研究塔板与换热设备的相互影响。
 
 上述结果限论文算例。未复现原研究，未引入程序、数据或依赖。论文的参数、命中率和耗时比例不作为本仓默认值、验收线或 PR76 精度依据。后续如需复用材料，按来源逐项审查。
+
+### 生成式流程合成与技术经济分析
+
+2027-01-02 对照吕红的[《AI设计化工流程，为什么还要算清经济账？》](https://mp.weixin.qq.com/s/wPkP2w6CIVDiQPtkV41x9g)、Son 等的 [AIChE Journal 论文摘要](https://doi.org/10.1002/aic.70758)与[作者团队说明](https://epel.snu.ac.kr/bbs/board.php?bo_table=sub3_1&wr_id=414)。未取得论文全文，未复现实验。
+
+生成模型提出流程拓扑，内层结合 Aspen Plus 方程导向初始化与信赖域贝叶斯优化（TuRBO），按模拟结果、设备选型和公用工程选择核算经济指标。外层粒子群优化（PSO）据此继续搜索。相对随机采样中的最佳设计，作者报告环己烷年化利润提高 12.2%，乙二醇年化亏损减少 30.6%。后者仍亏损，两项均不能推算本项目的收益。
+
+微信解读第 4 节提到，部分蒸汽费用经修正后未重跑搜索，公开摘要未说明这一细节。由此设计[重计费用与重新搜索的对照](../topics/engineering/flowsheet-studies.md#改价后怎样比较设计)。借鉴经济反馈和证据核对方法，保留固定拓扑的起点，不引入生成模型、模拟器依赖或论文参数。
+
+### 元求解器、并行搜索与异构计算
+
+2026-12-27 将三篇文章中的方法归入[求解策略协同与性能评估](../topics/modeling/solver-evaluation.md)。下列结果由原团队报告。本仓未复现实验，未引入代码、模型、算例或依赖。公开说明不代表取得复用许可，后续按具体版本和材料另审。
+
+**Yuan-Solver 怎样组织不同方法？** [软件所联合晞德求索研发 AI 元求解器](https://mp.weixin.qq.com/s/zT4CHXwy8HvWGe6Tc2-pug)、[中科院软件所报道](https://is.cas.cn/xwdt/kyjz/202612/t20261225_8330390.html)和[项目说明](https://github.com/shaowei-cai-group/Yuan-Solver)介绍了按问题结构选择和改进算法、复用已有方法与求解记录的做法。以最小化实例 `supportcase22` 为例，混合整数规划（MIP）找到可行解，给出上界，再借助布尔可满足性（SAT）求解排除更低目标值。两步需要不同证据。
+
+流程模拟可借鉴[先核对能力、再比较策略](../topics/modeling/solver-evaluation.md#先解释可用性再比较策略)的思路。测试集上的求解记录不能证明流程模型正确或任意反算可解。
+
+**Local-MIP 怎样分配搜索预算？** [软件所在混合整数规划求解方面取得进展](https://mp.weixin.qq.com/s/mtd7c9YLwZwDkIYXJ9ryqg)与[软件所报道](https://is.cas.cn/xwdt/kyjz/202612/t20261214_8325033.html)区分围绕已有解改进和在其他区域探索的工作，按进展调整方向。报道中 128 线程的 20.77 倍中位加速，比较的是达到单线程 300 秒内最佳解质量所需的时间。
+
+限时内找到较好可行解与证明最优需要分别计量。前者启发 [P7 搜索对照](../topics/engineering/flowsheet-studies.md#并行搜索与进度调整)，AutoLocalMIP 的模块化算法开发另归[离线研发](../topics/modeling/solver-evaluation.md#离线改进求解算法)。
+
+**GPU 适合哪段计算？** [为什么传统求解器很难用好 GPU？](https://mp.weixin.qq.com/s/AXOH6JFqJC6n0gYi--_Esw)涉及两个层次。[NVIDIA AI Planner 案例](https://www.nvidia.com/en-us/case-studies/nvidia-ai-planner-supply-chain/)所述 144 倍改善覆盖从数据到情景分析的整套流程，不能单独归因于 GPU。
+
+[cuOpt 线性规划说明](https://docs.nvidia.com/cuopt/user-guide/latest/lp-features.html)列出以稀疏矩阵向量乘为主的 PDLP、GPU 障碍法与 CPU 对偶单纯形法等路径。应按数学结构和[实测开销](../topics/modeling/solver-evaluation.md#从-cpu-基准判断是否需要-gpu)评估。供应链案例还启发了[如何用工程对象和单位明确试算条件](../topics/engineering-advisor.md#把条件变化写成可审阅的试算)的方式。
 
 ### `Flowstead`
 

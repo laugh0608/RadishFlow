@@ -3,6 +3,21 @@ use super::*;
 use crate::studio_gui_shell::{locale::tr, project_layout_save::CanvasViewportSave};
 use radishflow_studio::{StudioGuiCanvasViewModel, StudioGuiCanvasViewportFocusViewModel};
 
+pub(super) fn scroll_to_canvas_target(
+    ui: &mut egui::Ui,
+    target: egui::Rect,
+    layer_legend: Option<egui::Rect>,
+) {
+    if let Some(legend) = layer_legend {
+        let with_legend = target.union(legend);
+        if with_legend.height() <= ui.clip_rect().height() {
+            ui.scroll_to_rect(with_legend, Some(egui::Align::Center));
+            return;
+        }
+    }
+    ui.scroll_to_rect(target, Some(egui::Align::Center));
+}
+
 pub(super) fn focus_bounds(
     canvas: egui::Rect,
     transform: CanvasViewportTransform,

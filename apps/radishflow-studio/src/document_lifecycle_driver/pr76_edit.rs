@@ -5,10 +5,23 @@ use rf_model::Flowsheet;
 use rf_store::project_v4::{
     self, FlowPlanSupport, PreparedProjectV4Write, ProjectV4Read, StoredFlowPlan,
 };
-use rf_ui::flow_plan::FlowPlanConfiguration;
+use rf_ui::flow_plan::{FlowPlanConfiguration, FlowPlanState};
 use std::collections::HashSet;
+use std::time::SystemTime;
 
 const SUPPORT: FlowPlanSupport = FlowPlanSupport::Pr76;
+
+/// Create the same unconfigured, unsaved PR76 workspace for both Studio shells.
+pub fn blank_pr76_app(document_id: &str, title: &str, created_at: SystemTime) -> AppState {
+    let mut app = AppState::new(FlowsheetDocument::new(
+        Flowsheet::new(title),
+        DocumentMetadata::new(document_id, title, created_at),
+    ));
+    app.workspace.flow_plan = FlowPlanState::from_loaded(FlowPlanConfiguration::Pr76 {
+        heat_duties_w: Default::default(),
+    });
+    app
+}
 
 /// Try editing an acyclic PR76 project using the same bytes as the review
 /// loader. Keep the original read-only object for every unsupported project.
@@ -27,8 +40,9 @@ pub fn open_for_editing(path: &Path) -> RfResult<(StudioProjectOpen, Option<Stri
         return Ok((opened, None));
     };
     let parsed = project_v4::parse_with_support(original.original_json(), SUPPORT)?;
-    if let Some(app) = editable_pr76(&parsed, path)? {
+    if let Some(mut app) = editable_pr76(&parsed, path)? {
         let sha256 = rf_store::sha256_hex(original.original_json().as_bytes());
+        app.workspace.last_saved_file_sha256 = Some(sha256.clone());
         return Ok((StudioProjectOpen::Editable(Box::new(app)), Some(sha256)));
     }
     Ok((opened, None))
@@ -72,7 +86,7 @@ pub(super) fn is_active(app: &AppState) -> bool {
 
 /// Saving incomplete topology must not require an execution order or package.
 /// A missing binding is valid, but an existing binding needs a real endpoint.
-pub(super) fn validate_graph(flow: &Flowsheet) -> RfResult<()> {
+pub(crate) fn validate_graph(flow: &Flowsheet) -> RfResult<()> {
     let mut bindings = HashSet::new();
     for unit in flow.units.values() {
         if !supported_kind(&unit.kind) {
@@ -110,9 +124,44 @@ pub(super) fn prepare_save(app: &AppState, path: &Path) -> RfResult<PreparedFlow
         .ok_or_else(|| RfError::invalid_input("PR76 requires a prepared v4 project save"))
 }
 
-/// Recheck the exact target approved by the store, including Save As and
-/// identity initialization. The store rechecks the fingerprint again at commit.
-pub(super) fn check_target(prepared: &PreparedProjectV4Write) -> RfResult<()> {
+fn same_project_path(current: &Path, target: &Path) -> bool {
+    if current == target {
+        return true;
+    }
+    match (current.canonicalize(), target.canonicalize()) {
+        (Ok(source), Ok(destination)) => source == destination,
+        // The original may have disappeared. Compare the parent directories
+        // so an alternate spelling cannot silently recreate the missing file.
+        _ if current.file_name() == target.file_name() => {
+            let parent = |path: &Path| {
+                path.parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new("."))
+                    .canonicalize()
+                    .ok()
+            };
+            parent(current)
+                .zip(parent(target))
+                .is_some_and(|(a, b)| a == b)
+        }
+        _ => false,
+    }
+}
+
+/// Compare the store's snapshot to the bytes we opened or last wrote. A later
+/// change between preparation and commit is checked separately by the store.
+pub(super) fn check_target(app: &AppState, prepared: &PreparedProjectV4Write) -> RfResult<()> {
+    let workspace = &app.workspace;
+    if let Some(current) = workspace.document_path.as_deref()
+        && same_project_path(current, prepared.path())
+        && (prepared.target_fingerprint().is_none()
+            || prepared.target_fingerprint() != workspace.last_saved_file_sha256.as_deref())
+    {
+        return Err(RfError::invalid_input(
+            "PR76 project changed or was removed since opening or saving",
+        )
+        .with_diagnostic_code("store.project.save_target_changed"));
+    }
     let Some(expected) = prepared.target_fingerprint() else {
         return Ok(());
     };

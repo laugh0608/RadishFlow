@@ -71,7 +71,7 @@ if ([string]::IsNullOrWhiteSpace($NativeLibDir)) {
 
 $NativeLibDir = [System.IO.Path]::GetFullPath($NativeLibDir)
 $solutionPath = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.sln'
-$contractProject = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests\RadishFlow.CapeOpen.UnitOp.Mvp.ContractTests.csproj'
+$contractProject = Join-Path $repoRoot 'adapters\dotnet-capeopen\RadishFlow.CapeOpen.UnitOp.ContractTests\RadishFlow.CapeOpen.UnitOp.ContractTests.csproj'
 
 if (-not $SkipNativeBuild) {
     $cargoArgs = @('build', '--locked', '-p', 'rf-ffi')

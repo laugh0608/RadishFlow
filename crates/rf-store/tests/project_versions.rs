@@ -50,6 +50,28 @@ fn v2_preserves_complete_choices_and_independent_metadata_version() {
 }
 
 #[test]
+fn legacy_projects_restore_power_in_memory_only_and_reject_kilowatt_writes() {
+    for source in [V1, V2] {
+        let mut project = parse_project_file_json(source).unwrap();
+        let units = &mut project.presentation.display_units;
+        assert_eq!(units.unit_for(QuantityKind::Power), MeasurementUnit::Watt);
+        units
+            .set_unit(QuantityKind::Power, MeasurementUnit::Kilowatt)
+            .unwrap();
+        let error = project_file_to_pretty_json(&project).unwrap_err();
+        assert!(error.message().contains("power"), "{error}");
+        assert!(!error.message().contains("requires project v3"));
+        assert!(serde_json::to_string(&project).is_err());
+    }
+    let mut value: Value = serde_json::from_str(V2).unwrap();
+    value["presentation"]["displayUnits"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"quantityId":"power", "unitId":"watt"}));
+    rejected(value, "unknown quantity ID");
+}
+
+#[test]
 fn serialization_uses_catalog_order_and_preserves_custom_complete_choices() {
     let mut value: Value = serde_json::from_str(V2).unwrap();
     value["presentation"]["displayUnits"]
@@ -278,6 +300,29 @@ fn extended_non_si_choices_cannot_be_lost_in_legacy_project_or_personal_defaults
     std::fs::write(&project_path, V2).unwrap();
     rf_store::write_unit_defaults(&defaults_path, &DisplayUnitSet::engineering()).unwrap();
     let defaults_before = std::fs::read(&defaults_path).unwrap();
+    let mut defaults: Value = serde_json::from_slice(&defaults_before).unwrap();
+    let entries = defaults["presentation"]["displayUnits"]
+        .as_array_mut()
+        .unwrap();
+    assert_eq!(entries.len(), 7);
+    entries.push(json!({"quantityId":"power", "unitId":"watt"}));
+    assert!(rf_store::parse_unit_defaults(&defaults.to_string()).is_err());
+    let mut units = rf_store::read_unit_defaults(&defaults_path)
+        .unwrap()
+        .unwrap();
+    assert_eq!(units.unit_for(QuantityKind::Power), MeasurementUnit::Watt);
+    // Even if another choice requires v3, an upgrade cannot preserve power.
+    units
+        .set_unit(QuantityKind::Duration, MeasurementUnit::Minute)
+        .unwrap();
+    units
+        .set_unit(QuantityKind::Power, MeasurementUnit::Kilowatt)
+        .unwrap();
+    let error = rf_store::write_unit_defaults(&defaults_path, &units).unwrap_err();
+    assert!(error.message().contains("power"), "{error}");
+    assert!(error.message().contains("kW"), "{error}");
+    assert!(!error.message().contains("requires project v3"));
+    assert_eq!(std::fs::read(&defaults_path).unwrap(), defaults_before);
     let mut project = parse_project_file_json(V2).unwrap();
     project
         .presentation

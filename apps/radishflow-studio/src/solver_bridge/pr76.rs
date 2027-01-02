@@ -85,3 +85,42 @@ fn recycle_options(stored: &StoredPr76RecyclePlan) -> Pr76RecycleOptions {
     };
     options
 }
+
+/// Resolve the specified heater outlet using the TP tolerances already used
+/// inside a positive-flow PR76 Heater PH calculation (rf-unitops/pr76/units).
+/// Applying these to the whole plan would also change the feed enthalpies.
+pub(crate) fn target_enthalpy_flow(
+    package: &LoadedPr76PropertyPackage,
+    outlet: &rf_model::MaterialStreamState,
+) -> rf_types::RfResult<f64> {
+    use rf_flash::pr76::{Pr76FlashOptions, evaluate_pr76_mixture_enthalpy_at_tp};
+
+    let model = package
+        .enthalpy_model()
+        .ok_or_else(|| RfError::thermo("missing PR76 enthalpy model"))?;
+    let fractions = model
+        .eos()
+        .parameters()
+        .components()
+        .iter()
+        .map(|c| {
+            outlet
+                .overall_mole_fractions
+                .get(&c.id)
+                .copied()
+                .ok_or_else(|| RfError::missing_entity("PR76 component", &c.id))
+        })
+        .collect::<rf_types::RfResult<Vec<_>>>()?;
+    let mut options = Pr76FlashOptions::default();
+    options.fugacity_tolerance = options.fugacity_tolerance.min(1e-12);
+    options.material_balance_tolerance = options.material_balance_tolerance.min(1e-12);
+    let result = evaluate_pr76_mixture_enthalpy_at_tp(
+        model,
+        outlet.temperature_k,
+        outlet.pressure_pa,
+        &fractions,
+        &options,
+    )
+    .map_err(|e| e.with_related_stream_id(outlet.id.clone()))?;
+    Ok(result.computed_molar_enthalpy_j_per_mol * outlet.total_molar_flow_mol_s)
+}

@@ -17,9 +17,8 @@ impl ReadyAppState {
                 ui.heading(window.header.title);
                 ui.separator();
                 render_wrapped_small(ui, &window.runtime.workspace_document.title);
-                if self.is_pr76_authoring() && self.screen != StudioShellScreen::Equipment {
-                    ui.strong(self.pr76_run_status());
-                } else if self.screen != StudioShellScreen::Equipment {
+                let pr76 = self.is_pr76_authoring();
+                if !pr76 && self.screen != StudioShellScreen::Equipment {
                     render_status_chip(
                         ui,
                         self.locale
@@ -42,13 +41,6 @@ impl ReadyAppState {
                         );
                     }
                 }
-                if self.pr76_specs.pending_count() > 0 {
-                    render_status_chip(
-                        ui,
-                        locale::tr(self.locale, "规格待应用", "Pending specifications"),
-                        egui::Color32::from_rgb(160, 120, 40),
-                    );
-                }
                 if window.runtime.workspace_document.has_unsaved_changes {
                     render_status_chip(
                         ui,
@@ -58,6 +50,9 @@ impl ReadyAppState {
                 }
                 if current_window_id.is_none() {
                     ui.small(self.locale.text(ShellText::NoActiveLogicalWindow));
+                }
+                if pr76 && self.screen != StudioShellScreen::Equipment {
+                    self.render_pr76_primary(ui);
                 }
             });
             ui.separator();
@@ -76,6 +71,7 @@ impl ReadyAppState {
                 StudioShellScreen::Run | StudioShellScreen::Results if self.is_pr76_authoring() => {
                     None
                 }
+                StudioShellScreen::Run if self.design_spec.open => None,
                 StudioShellScreen::Run => Some(&window.run_context_toolbar),
                 StudioShellScreen::Results => Some(&window.result_context_toolbar),
                 StudioShellScreen::Home | StudioShellScreen::Equipment => None,
@@ -95,6 +91,7 @@ impl ReadyAppState {
             self.render_run_diagnostic_return(ui);
             self.render_execution_trace_return(ui);
             self.render_flow_path_return(ui);
+            self.render_pr76_table_return(ui);
             self.render_recycle_return(ui);
             self.render_project_operation_strip(ui);
             if self.screen != StudioShellScreen::Equipment
@@ -186,10 +183,7 @@ impl ReadyAppState {
                             StudioGuiWindowContextToolbarItemTarget::ResultsTable
                         )
                     {
-                        self.render_pr76_results_button(
-                            ui,
-                            locale::tr(self.locale, "流程结果表", "Flow results table"),
-                        );
+                        self.render_pr76_table_button(ui);
                     } else {
                         self.render_context_toolbar_item(ui, item, !summary_only);
                     }
@@ -407,11 +401,12 @@ impl ReadyAppState {
             StudioShellScreen::Run,
             self.locale.text(ShellText::FlowsheetRun),
         );
-        ui.selectable_value(
+        let results = ui.selectable_value(
             &mut self.screen,
             StudioShellScreen::Results,
             self.locale.text(ShellText::FlowsheetResults),
         );
+        self.pr76_auto.focus_results_if_unavailable(&results);
         match focus_screen.filter(|screen| *screen == self.screen) {
             Some(StudioShellScreen::Property) => property.request_focus(),
             Some(StudioShellScreen::Equipment) => equipment.request_focus(),
@@ -1098,6 +1093,10 @@ impl ReadyAppState {
             );
         }
 
+        if self.is_pr76_authoring() {
+            self.render_pr76_connections(ui, &window.canvas.widget);
+            return;
+        }
         let suggestions = &window.canvas.widget.view().suggestions;
         if !suggestions.is_empty() {
             ui.separator();
@@ -1127,21 +1126,7 @@ impl ReadyAppState {
                     )
                     .clicked()
                 {
-                    match window.canvas.widget.activate_suggestion(&suggestion.id) {
-                        radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionRequested {
-                            event,
-                            ..
-                        } => self.dispatch_event(event),
-                        radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionDisabled {
-                            ..
-                        }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::SuggestionMissing {
-                            ..
-                        }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::Requested { .. }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::Disabled { .. }
-                        | radishflow_studio::StudioGuiCanvasWidgetEvent::Missing { .. } => {}
-                    }
+                    self.dispatch_canvas_suggestion(&window.canvas.widget, &suggestion.id);
                 }
                 ui.add_space(6.0);
             }
@@ -1325,9 +1310,7 @@ impl ReadyAppState {
 
     fn render_bottom_workbench(&mut self, ui: &mut egui::Ui, window: &StudioGuiWindowModel) {
         if self.is_pr76_authoring() {
-            egui::ScrollArea::vertical()
-                .id_salt("pr76-run-summary")
-                .show(ui, |ui| self.render_pr76_run_summary(ui));
+            self.render_pr76_bottom(ui);
             return;
         }
         let available_width = ui.available_width();
@@ -1698,62 +1681,6 @@ impl ReadyAppState {
         } else {
             ui.small(self.locale.text(ShellText::NoDiagnostics));
         }
-    }
-
-    pub(super) fn render_center_stage(
-        &mut self,
-        ctx: &egui::Context,
-        window: &StudioGuiWindowModel,
-        hovered_drop_target: &mut bool,
-    ) {
-        egui::CentralPanel::default().show(ctx, |ui| {
-            if self.screen == StudioShellScreen::Workbench && self.render_pr76_detail(ui) {
-                return;
-            }
-            if self.screen == StudioShellScreen::Run {
-                egui::ScrollArea::vertical()
-                    .id_salt("material-balance-page")
-                    .show(ui, |ui| {
-                        self.render_flow_plan(ui);
-                        self.render_sensible_failure_targets(ui, window);
-                        self.render_run_diagnostic_return_notice(
-                            ui,
-                            RunDiagnosticSurface::FlowPlan,
-                        );
-                        ui.separator();
-                        ui.collapsing(
-                            if self.locale == StudioShellLocale::ZhCn {
-                                "物料衡算（独立任务）"
-                            } else {
-                                "Material balance (independent task)"
-                            },
-                            |ui| self.render_material_balance(ui),
-                        );
-                        self.render_run_diagnostic_return_notice(
-                            ui,
-                            RunDiagnosticSurface::MaterialBalance,
-                        );
-                    });
-                return;
-            }
-            if self.is_pr76_authoring() && self.screen == StudioShellScreen::Results {
-                egui::ScrollArea::both()
-                    .id_salt("pr76-results")
-                    .show(ui, |ui| self.render_pr76_results(ui));
-                return;
-            }
-            if self.screen == StudioShellScreen::Results
-                && self.render_results_comparison(ui, window)
-            {
-                return;
-            }
-            self.render_region(
-                ui,
-                window,
-                StudioGuiWindowDockRegion::CenterStage,
-                hovered_drop_target,
-            );
-        });
     }
 
     pub(super) fn render_property_page(

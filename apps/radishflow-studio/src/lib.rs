@@ -5,6 +5,7 @@ mod builtin_property_package_data;
 mod confirmed_input_action;
 mod control_plane_client;
 mod control_plane_sync;
+pub mod design_specifications;
 pub mod equation_actions;
 pub mod equation_evidence;
 pub mod equation_result_projection;
@@ -33,7 +34,9 @@ pub mod material_balance_actions;
 pub mod modeling_actions;
 pub mod modeling_recommendations;
 pub mod modeling_specifications;
+pub mod pr76_edit_session;
 pub mod pr76_review;
+pub mod pr76_workbench;
 mod property_package_cache_root;
 mod property_package_download;
 mod property_package_download_client;
@@ -122,7 +125,7 @@ pub use document_lifecycle_driver::{
     H3WaterPropertySource, PreparedFlowPlanSave, PreparedH3FlowAssociationSave,
     PreparedMixedRecycleSave, PreparedObjectIdentityInitialization, ProjectSaveCompatibility,
     StudioDocumentLifecycleAction, StudioDocumentLifecycleCommand, StudioH3AssociationEditor,
-    StudioH3FlowReview, StudioH3Review, StudioProjectOpen, StudioReadOnlyProject,
+    StudioH3FlowReview, StudioH3Review, StudioProjectOpen, StudioReadOnlyProject, blank_pr76_app,
     dispatch_document_lifecycle, load_project_app_state, open_studio_project_for_editing,
     prepare_mixed_recycle_save, prepare_mixed_serial_recycle_save,
     prepare_object_identity_initialization, prepare_product_composition_save,

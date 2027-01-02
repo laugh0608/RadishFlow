@@ -24,6 +24,7 @@ struct InitializationCheckpoint {
     presentation: ProjectPresentationState,
     source_path: Option<PathBuf>,
     saved_revision: Option<u64>,
+    saved_file_sha256: Option<String>,
     saved_capabilities: std::collections::BTreeMap<String, u32>,
 }
 
@@ -36,6 +37,7 @@ impl InitializationCheckpoint {
             presentation: workspace.project_presentation.clone(),
             source_path: workspace.document_path.clone(),
             saved_revision: workspace.last_saved_revision,
+            saved_file_sha256: workspace.last_saved_file_sha256.clone(),
             saved_capabilities: workspace.flow_plan.saved_capabilities().clone(),
         }
     }
@@ -62,7 +64,8 @@ pub fn prepare_object_identity_initialization(
         &project.document.flowsheet,
     ));
     let capabilities = project_v4::required_capabilities(&project);
-    let write = plan_save::prepare_project_write(path, &ProjectV4Read::Editable(project), support)?;
+    let write =
+        plan_save::prepare_project_write(app, path, &ProjectV4Read::Editable(project), support)?;
     if write.target_has_object_identities() {
         return Err(RfError::invalid_input(
             "target already has object identities; choose another path",
@@ -113,6 +116,7 @@ impl PreparedObjectIdentityInitialization {
             })?;
         }
         project_v4::write_prepared(&self.write, true)?;
+        let digest = pr76_edit::is_active(app).then(|| self.contents_sha256());
         app.workspace
             .install_saved_object_identities(self.allocated);
         Ok(publish_project_save(
@@ -121,6 +125,7 @@ impl PreparedObjectIdentityInitialization {
             path,
             project_v4::VERSION,
             Some(self.capabilities),
+            digest,
         ))
     }
 }

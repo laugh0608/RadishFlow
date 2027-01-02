@@ -1,6 +1,9 @@
+use crate::project_presentation::{
+    PROJECT_V3_V4_QUANTITIES, restore_display_units, validate_v3_v4_projection,
+};
 use rf_types::{
     RfError, RfResult,
-    units::{ALL_QUANTITIES, ALL_UNITS, DisplayUnitSet},
+    units::{ALL_UNITS, DisplayUnitSet},
 };
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +25,7 @@ impl PresentationWire {
             .into_iter()
             .enumerate()
             .map(|(i, choice)| {
-                let quantity = ALL_QUANTITIES
+                let quantity = PROJECT_V3_V4_QUANTITIES
                     .iter()
                     .copied()
                     .find(|q| q.definition().id == choice.quantity_id)
@@ -51,20 +54,22 @@ impl PresentationWire {
                 Ok((quantity, unit))
             })
             .collect::<RfResult<Vec<_>>>()?;
-        DisplayUnitSet::try_from_entries(entries)
-            .map_err(|e| RfError::invalid_input(format!("presentation.displayUnits: {e}")))
+        restore_display_units(entries, PROJECT_V3_V4_QUANTITIES).map_err(RfError::invalid_input)
     }
 }
-impl From<&DisplayUnitSet> for PresentationWire {
-    fn from(units: &DisplayUnitSet) -> Self {
-        Self {
-            display_units: units
-                .entries()
-                .map(|(quantity, unit)| DisplayUnitChoice {
+impl TryFrom<&DisplayUnitSet> for PresentationWire {
+    type Error = RfError;
+
+    fn try_from(units: &DisplayUnitSet) -> RfResult<Self> {
+        validate_v3_v4_projection(units).map_err(RfError::invalid_input)?;
+        Ok(Self {
+            display_units: PROJECT_V3_V4_QUANTITIES
+                .iter()
+                .map(|quantity| DisplayUnitChoice {
                     quantity_id: quantity.definition().id.into(),
-                    unit_id: unit.definition().id.into(),
+                    unit_id: units.unit_for(*quantity).definition().id.into(),
                 })
                 .collect(),
-        }
+        })
     }
 }
