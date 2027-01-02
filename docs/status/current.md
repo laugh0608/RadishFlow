@@ -50,13 +50,13 @@ projectLifecycle: active
 - 12 月 24 日，egui 已验[自动计算与诊断](../devlogs/2026-12/2026-W52.md#2026-12-24-pr76-编辑区自动计算与诊断)。[空白建图](../topics/studio-main-workflow.md#新建工程与-cli-v17-对照)三件与 [macOS 实窗](../architecture/studio-pr76-editing.md#macos-编辑区实窗验收)四件复算一致。限合成工程。
 - 12 月 26–27 日，egui 已验[建图续建和取消](../architecture/studio-pr76-editing.md#工作台-03-原生实窗验收)。[2C 双端七步](../architecture/studio-workbench-03-comparison.md#2c-双端七步对照)五对保存件复算一致，取消用受控测试核对。
 - 工作台 03 已验 macOS 交互、选包、案例库、分支、复刻与恢复。[单版交接](../devlogs/2026-12/workbench-03-import.md)已验双目录与复算。[长表](../devlogs/2026-12/workbench-03-grid.md)已验原格返回。[M01–M08](../architecture/studio-workbench-03-modeling.md) 已验建模、计算恢复、历史分支与独立复算。
-- DS1-F 已验双进料反算与 CLI 对照。加热器已验 [K 实窗](../devlogs/2026-12/ds1-k.md)和 [L 共享会话建版、冷重开、分支与 CLI 复算](../devlogs/2026-12/ds1-l.md)。
+- DS1-F 已验双进料与 CLI 对照。加热器已验 [K 实窗](../devlogs/2026-12/ds1-k.md)、[L 保存件与 CLI](../devlogs/2026-12/ds1-l.md)及 [macOS 重启和分支](../devlogs/2026-12/ds1-l-native.md)。
 
 ### 下一步
 
-- [ ] [DS1-L](../topics/modeling/design-specifications.md#ds1-l-保存与跨入口验收) 待补 macOS 两窗重启验证。有界求解先审独立基准、相态和失败处理。
+- [ ] [DS1 有界求解](../topics/modeling/design-specifications.md#ds1-多模型接入安排)先审气量目标的独立基准、相态变化和内层失败。
 - 工作台 03 保留采样，暂停详比。整案、迁移和回流另审。
-- [ ] **并行做 D3。** 按[四组分及六对核查](../thermo/pr76-source-review.md)追溯参数原始出处与使用依据。按[离线验收顺序](../thermo/pr76-evidence.md#首版交付物与离线复算)先跑 PR76 进料与定温定压闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
+- [ ] **并行做 D3。** 按[来源核查](../thermo/pr76-source-review.md)续查偏心因子、二元观测与使用依据。[离线验收](../thermo/pr76-evidence.md#首版交付物与离线复算)先验 PR76 进料与 TP 闪蒸，再验加热、节流和绝热闪蒸。许可、参数与精度待审，真实库未交付。
 - [ ] [原表缺口暂缓](../thermo/pr76-evidence.md#d3-原表核对顺序)。补到可逐行核对的材料后再查 Day 的 13 条与 9 条差额、固定温度组的逐点总组成、实测相量和第三点密度。三点保持未评分。1968 年论文扫描独立跟踪。
 - [ ] [C2-A](../thermo/mvp-model.md#接下来事项) Parrish 留出待原页与复用依据，对外调阅暂缓。
 - [ ] 按已确认的 [I5 延期安排](../topics/units/requirements-traceability.md#i5-受控延期与-u3-开工安排) 保留未验项与补验节点；U / A 首批完成不表示 I5 通过或发布放行。

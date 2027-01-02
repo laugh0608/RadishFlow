@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 已核对四组分候选及六个二元对的本地证据。尚未冻结参数、适用域或分发条件。
+statusNote: 已核四组分候选、上游版本与六对观测。尚未冻结参数、适用域或分发条件。
 ---
 
 # D3 轻烃参数来源与使用范围核查
@@ -14,14 +14,28 @@ statusNote: 已核对四组分候选及六个二元对的本地证据。尚未�
 
 在既有 [CoolProp 8.0.0 环境](../../tests/thermo-validation/c2a-pr76/environment.json)分别读取 PR 运行值、立方型 JSON 和 HEOS 主记录。按 CAS 和单位核对临界温度、临界压力、偏心因子及摩尔质量，四个组分共 16 项分别相符。立方型记录未列逐字段引文或温压声明。HEOS 的文献只能作为追查线索，不能把它的适用域移给 PR76。
 
+按相同修订核对 [CoolProp 立方型表](https://github.com/CoolProp/CoolProp/blob/ae81610e7d23efc57f9d051c8e70a4d66e87537f/dev/cubics/all_cubic_fluids.json)与[装载代码](https://github.com/CoolProp/CoolProp/blob/ae81610e7d23efc57f9d051c8e70a4d66e87537f/src/Backends/Cubics/CubicsLibrary.cpp#L29-L39)，16 项与本机 PR 读数相符。表文件与 [2016 年的版本](https://github.com/CoolProp/CoolProp/commit/59399842316aa1954e9ea166bb6495df502eb7f6)字节一致。[生成脚本](https://github.com/CoolProp/CoolProp/blob/ae81610e7d23efc57f9d051c8e70a4d66e87537f/dev/cubics/generate_cubics_listing.py)曾通过未指定后端的 `PropsSI` 取值。用 8.0.0 重查该调用，四种临界压力均与静态表有差异，其中丙烷低约 34.67 Pa。复现实验应固定表和后端。
+
 | 组分 | 本轮可判断 | 仍需证据 |
 | --- | --- | --- |
-| 甲烷 | 保留 CEA 碳氢基准，仅在最后一步把 g/mol 就近舍入至四位小数，不能得到 PR 的摩尔质量 | 原子量版本、有效位和 PR 字段来源 |
-| 乙烷 | 固定 PR 临界量，同库 HEOS 蒸气压推得的偏心因子就近保留三位小数与 PR 表不符。此前历史关联式按标称温度得到的估算与该舍入相容 | [原始温标、关联式修订及测量不确定度](pr76-evidence.md#乙烷复核)，不能据吻合判定来源 |
-| 丙烷 | 两套摩尔质量相符。热容与生成焓须分别追溯 | 逐字段出处、使用依据与独立量热 |
-| 正丁烷 | 按身份排除异丁烷。两套摩尔质量相符 | 同上。保留既有液体密度验证结论 |
+| 甲烷 | 两代原子量与取位可分别复现两个质量值。原文临界压力有冲突 | 软件选值依据及质量基准 |
+| 乙烷 | 同库 HEOS 蒸气压反推值与 PR 表的三位小数不符。历史关联式对温标敏感 | 原始实验选取、修订及偏心因子依据 |
+| 丙烷 | [Lemmon 等表 1、2 与式 1–3](https://tsapps.nist.gov/publication/get_pdf.cfm?pub_id=832438#page=2)支持质量和临界量。临界压力取自最终方程在临界温度和密度下的计算 | 偏心因子、独立量热。热容与生成焓分查 |
+| 正丁烷 | [转引表 6.18](https://www.sciencedirect.com/topics/earth-and-planetary-sciences/butane)支持质量和临界量。表 6.19 是异丁烷 | [原论文](https://doi.org/10.1063/1.1901687)原表、偏心因子与独立量热。既有液体密度结论不变 |
 
 在 300–1000 K 共同低温段，把气相热容表达式乘以 `T²/R`，按原始十进制精确换算到 Bernstein 基。四个多项式各七个系数均为正，基函数非负且和为一，因此该段上拟合的 Cp 为正。此检查不评价实测精度、压力覆盖或混合物适用性。[本地焓基准](pr76-evidence.md#本地复核基准)不变。
+
+### 甲烷的原子量与临界压力
+
+[Setzmann 与 Wagner 第 1064 页](https://www.nist.gov/system/files/documents/srd/jpcrd425.pdf#page=4)的摩尔质量指向[文献 209](https://www.nist.gov/system/files/documents/srd/jpcrd425.pdf#page=56)。按 [IUPAC 1985 表 2](https://ciaaw.org/pubs/TSAW-1985.pdf#page=10)取 C、H，计算 C + 4H 后按 g/mol 就近取四位小数，可复现 PR 候选。[1995 年修订碳原子量](https://ciaaw.org/pubs/TSAW-1995.pdf#page=2)后，采用[更新的表](https://www.ciaaw.org/pubs/TSAW-1997.pdf#page=6)可复现 CEA 值。单靠最后一步舍入无法解释差异。
+
+同一论文第 1064 页印为 4,592,200 Pa，[第 1092 页](https://www.nist.gov/system/files/documents/srd/jpcrd425.pdf#page=32)说明最终方程约束为 4,599,200 Pa。后者与候选一致。保留两处定位，避免把第一处印值直接录入参数。
+
+### 乙烷的温标与舍入
+
+沿用[标称温度对照](pr76-evidence.md#乙烷复核)。按[九州大学 PROPATH 手册](https://www.cc.kyushu-u.ac.jp/scp/system/library/PROPATH/manuals/p-propath/c2h6_bw.pdf#page=1)的温标，假设 `0.7 Tc` 所得 213.7254 K 按 ITS-90 表示。用 [BIPM 式 6 和表 3](https://www.bipm.org/documents/20126/41773843/Guide_ITS-90_1_Introduction_2018.pdf#page=17)换至 IPTS-68 得约 213.71453 K。代入 [Straty 与 Tsumura 式 1](https://nvlpubs.nist.gov/nistpubs/jres/80A/jresv80An1p35_A1b.pdf#page=4)并保留该式自身的三相点、临界点，估得饱和压力约 387476 Pa。用 PR 候选临界压力计算，偏心因子约 0.099481。
+
+按指南在此温段列出的约 1.5 mK 双向扰动，重算范围约 0.099455–0.099506，跨过就近取三位小数的分界 0.0995。这只检验温标敏感性，未合并测量与拟合误差。[1998 年表 6](https://ogst.ifpenergiesnouvelles.fr/articles/ogst/pdf/1998/03/ruffier-meray_v53n3.pdf#page=5)已列出相同候选值，但临界量不同。未核实 [2006 年参考方程](https://doi.org/10.1063/1.1859286)对原始观测的取舍与换算，维持候选状态。
 
 ## 六个二元对
 
@@ -40,10 +54,13 @@ statusNote: 已核对四组分候选及六个二元对的本地证据。尚未�
 
 ## 使用条件
 
-沿用[逐件复核要求](pr76-evidence.md#真实包逐项复核)与[已有来源记录](pr76-evidence.md#首包候选边界)。本次仅查本地登记、已固定文件和运行环境。
+沿用[逐件复核要求](pr76-evidence.md#真实包逐项复核)与[已有来源记录](pr76-evidence.md#首包候选边界)。补查公开原文、上游修订、数据集登记与引用要求。
 
+- **软件。** [CoolProp MIT 条款](https://github.com/CoolProp/CoolProp/blob/ae81610e7d23efc57f9d051c8e70a4d66e87537f/LICENSE)要求软件副本或实质部分保留版权与许可声明。逐字段核查原始数据依据，不能用软件署名代替。
+- **热力学库。** 气相表与 [NASA CEA v3.3.4](https://github.com/nasa/cea/releases/tag/v3.3.4) 对应文件逐字节相同。[同版 NOTICE](https://github.com/nasa/cea/blob/v3.3.4/NOTICE.txt) 指向 [NASA TP-2002-211556](https://ntrs.nasa.gov/api/citations/20020085330/downloads/20020085330.pdf?attachment=true#page=10)，气相标准态为 100000 Pa 的理想气体。该压力只描述标准态，不能用作 EOS 工况边界。按[同版许可](https://github.com/nasa/cea/blob/v3.3.4/LICENSE.txt)核对选段、改动和归属，物种引文另审。
+- **观测。** [ThermoML 归档登记](https://data.nist.gov/rmm/records/mds2-2422)的版本 1.2.6 与归档日期 2020-09-30 分开记录。[TRC](https://www.nist.gov/mml/acmd/trc/thermoml)检查转录完整性和准确性，未作数据质量评定。引用期刊归档、格式论文和原实验，分开审查[编目与第三方内容](https://www.nist.gov/open/license)。
 - **常数与身份。** 保留 SI 定义推导的 R。身份快照限交叉核对，随包字段另核来源与归属。
 - **纯物质与热容。** 分开核对软件许可、具体数据版本、引用原表及提取范围。数据库头部日期、物种计算日期和上游版本分别记录。未确定的字段不导出。
-- **实验。** 归档编目、原始实验和编制者给出的不确定度分开审阅。能访问归档不代表有权重发实验表、派生参数或用于商业交付。
+- **用途。** 原实验与编制者给出的不确定度分开审阅。归档可访问不代表已取得实验表、派生参数的再分发或商用依据。
 
 未变更真实参数、许可标记、拟合与留出分组或生产工况。既有原表缺口按[原顺序](pr76-evidence.md#d3-原表核对顺序)跟踪。
