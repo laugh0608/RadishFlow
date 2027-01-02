@@ -102,6 +102,38 @@ pub(super) fn published(path: &Path, _point: &str) -> Option<&'static str> {
         .map(|_| "案例已发布，但目录同步失败。请保留备份并检查磁盘，再核对案例版本。")
 }
 
+// A fork may keep a duplicate descriptor alive until exec. Closing our
+// descriptor alone need not release the lock. Keep the guard in the owner
+// through publication and its Drop cleanup, even on an early return.
+#[must_use]
+pub(super) struct DirectoryLock(fs::File);
+
+impl DirectoryLock {
+    pub(super) fn acquire(path: &Path) -> Result<Self, fs::TryLockError> {
+        let file = fs::File::open(path).map_err(fs::TryLockError::Error)?;
+        file.try_lock()?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for DirectoryLock {
+    fn drop(&mut self) {
+        if let Err(error) = self.0.unlock() {
+            // A rename may already be committed. Never invite a repeat write.
+            eprintln!("[radishflow-studio] directory unlock failed: {error}");
+        }
+    }
+}
+
+fn lock_error(error: fs::TryLockError) -> Diagnostic {
+    match error {
+        fs::TryLockError::WouldBlock => {
+            Diagnostic::new("studio.case.locked", "案例库正在写入，请稍后重试。")
+        }
+        fs::TryLockError::Error(_) => failure(),
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct Root {
     pub(super) path: PathBuf,
@@ -133,17 +165,11 @@ impl Root {
         Ok(())
     }
 
-    pub(super) fn lock(&self) -> Result<fs::File, Diagnostic> {
+    pub(super) fn lock(&self) -> Result<DirectoryLock, Diagnostic> {
         self.check()?;
-        let file = fs::File::open(&self.path).map_err(|_| failure())?;
-        file.try_lock().map_err(|_| {
-            Diagnostic::new(
-                "studio.case.locked",
-                "案例库正在写入或无法锁定，请稍后重试。",
-            )
-        })?;
+        let lock = DirectoryLock::acquire(&self.path).map_err(lock_error)?;
         self.check()?;
-        Ok(file)
+        Ok(lock)
     }
 
     pub(super) fn ids(&self) -> Result<Vec<String>, Diagnostic> {
@@ -170,12 +196,12 @@ impl Root {
 pub(super) struct Pending {
     pub(super) path: PathBuf,
     directory: FileId,
-    _lock: fs::File,
+    _lock: DirectoryLock,
     published: bool,
 }
 
 impl Pending {
-    pub(super) fn new(root: &Root, id: &str, lock: fs::File) -> Result<Self, Diagnostic> {
+    pub(super) fn new(root: &Root, id: &str, lock: DirectoryLock) -> Result<Self, Diagnostic> {
         let path = root.path.join(format!(".pending-{id}"));
         mkdir(&path).map_err(|_| failure())?;
         let directory = identity(&path, true).ok_or_else(failure)?;
@@ -232,5 +258,68 @@ impl Drop for Pending {
         if let Err(error) = fs::remove_dir(&self.path) {
             eprintln!("pending case directory cleanup failed: {}", error.kind());
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn release_is_independent_of_a_still_open_duplicate() {
+        let temp = PropertyPackageCacheRoot::temporary("lock-duplicate").unwrap();
+        let root = Root::grant(&temp.path().canonicalize().unwrap()).unwrap();
+        let lock = root.lock().unwrap();
+        // Deterministic equivalent of a descriptor inherited before exec.
+        let inherited = lock.0.try_clone().unwrap();
+        assert_eq!(root.lock().err().unwrap().code, "studio.case.locked");
+        drop(lock);
+        let next = root.lock().unwrap();
+        assert!(matches!(
+            inherited.try_lock(),
+            Err(fs::TryLockError::WouldBlock)
+        ));
+        drop(inherited);
+        assert_eq!(root.lock().err().unwrap().code, "studio.case.locked");
+        drop(next);
+        drop(root.lock().unwrap());
+        let missing = DirectoryLock::acquire(&root.path.join("missing"))
+            .err()
+            .unwrap();
+        assert_eq!(lock_error(missing).code, "studio.case.storage");
+    }
+
+    #[test]
+    fn list_and_create_while_unrelated_children_start() {
+        let temp = PropertyPackageCacheRoot::temporary("lock-spawn").unwrap();
+        let dir = temp.path().canonicalize().unwrap();
+        let library = Library::grant(&dir, "test").unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                barrier.wait();
+                for _ in 0..8 {
+                    let child = std::process::Command::new(std::env::current_exe().unwrap())
+                        .args(["--list", "--exact", "unrelated"])
+                        .current_dir(&dir)
+                        .env("TMPDIR", &dir)
+                        .output()
+                        .unwrap();
+                    assert!(child.status.success());
+                }
+            });
+            barrier.wait();
+            for _ in 0..32 {
+                let list = library.list().unwrap();
+                assert!(list.entries.is_empty() && list.recovery.is_none());
+                let pending = library.clone().create_blank("临时").unwrap();
+                assert_eq!(
+                    library.root.lock().err().unwrap().code,
+                    "studio.case.locked"
+                );
+                drop(pending);
+            }
+            assert_eq!(fs::read_dir(&library.root.path).unwrap().count(), 0);
+        });
     }
 }

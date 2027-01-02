@@ -69,13 +69,13 @@ fn candidates(dir: &Path, pending: bool, authoring: bool) -> Result<Vec<PathBuf>
 
 pub(super) struct Scan<'a> {
     library: &'a Library,
-    _lock: fs::File,
+    _lock: DirectoryLock,
     moved: usize,
     issues: usize,
 }
 
 impl<'a> Scan<'a> {
-    pub(super) fn new(library: &'a Library, lock: fs::File) -> Self {
+    pub(super) fn new(library: &'a Library, lock: DirectoryLock) -> Self {
         let mut scan = Self {
             library,
             _lock: lock,

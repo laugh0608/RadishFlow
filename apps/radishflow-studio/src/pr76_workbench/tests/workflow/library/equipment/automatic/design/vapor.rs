@@ -1,4 +1,5 @@
 mod background;
+mod desktop;
 
 use super::*;
 use crate::design_specifications::heater::{

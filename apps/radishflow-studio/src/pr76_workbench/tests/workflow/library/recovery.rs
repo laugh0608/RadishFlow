@@ -37,6 +37,7 @@ fn second_reader_defers_maintenance_until_writer_releases_the_library() {
     assert!(c.library_view().recovery.as_ref().unwrap().contains("暂缓"));
     assert!(pending.is_dir() && next.is_file());
     assert!(!root.join(".recovery").exists());
+    lock.unlock().unwrap();
     drop(lock);
     c.list();
     assert!(c.library_view().recovery.as_ref().unwrap().contains("2 项"));

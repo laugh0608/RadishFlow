@@ -6,6 +6,7 @@ import { validModelHistory, type ModelHistoryAction, type ModelHistory } from '.
 import { validBasis, type BasisAction, type BasisView } from './basisProtocol.ts'
 import { validTopology, type TopologyAction, type TopologyView } from './topologyProtocol.ts'
 import { validPreflight, type Preflight } from './preflightProtocol.ts'
+import { validVapor, type VaporView, type VaporAction } from './vaporDesign.ts'
 import { validHeater, type HeaterAction, type HeaterView } from './heaterDesign.ts'
 export type {
   TopologyAction, TopologyView, TopologyPreview, TopologyEdit, TopologyPort, TopologyEnd,
@@ -40,6 +41,7 @@ export type CanvasAction =
 
 export type Action =
   | HeaterAction
+  | VaporAction
   | CanvasAction
   | BasisAction
   | ModelHistoryAction
@@ -206,6 +208,7 @@ export type RunMode = 'review' | 'auto' | 'paused'
 
 export type Controls = {
   heaterDesign?: HeaterView
+  vaporDesign?: VaporView
   drainingTrial?: boolean
   preflight: Preflight | null
   basis?: BasisView | null
@@ -601,6 +604,7 @@ function assertSections(snapshot: Snapshot) {
   if (!validLayout(snapshot)) throw new Error('画布布局与当前工程不匹配，请重新获取快照。')
   if (!validTopology(snapshot)) throw new Error('拓扑审阅与当前工程不匹配，请重新获取快照。')
   if (!validPreflight(snapshot)) throw new Error('建模计算能力不匹配，请重新获取快照。')
+  if (!validVapor(snapshot)) throw new Error('气量任务与当前工况不匹配，请重新获取快照。')
   if (!validHeater(snapshot)) throw new Error('加热器任务与当前工况不匹配，请重新获取快照。')
   if ((library?.active && !validOrigin(library.active)) || library?.entries?.some(entry => !validOrigin(entry))) {
     throw new Error('外部案例来源记录异常，请重新获取快照。')

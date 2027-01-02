@@ -14,7 +14,7 @@ fn start(c: &mut Client, task: &VaporTask) -> FlowRunId {
 }
 
 // Keep the unmodified formal result visible while the host defers receipt.
-fn queued(c: &Client) {
+pub(super) fn queued(c: &Client) {
     let until = Instant::now() + Duration::from_secs(10);
     while !c.w.worker.as_ref().unwrap().finished() {
         assert!(Instant::now() < until);

@@ -86,6 +86,8 @@ statusNote: 已核偏心因子版本及两组原刊温度。113 行仍待核原�
 
 [1981 年原刊摘要](https://www.sciencedirect.com/science/article/abs/pii/0378381281850066)与[汇编第 116 页](https://srdata.nist.gov/solubility/IUPAC/SDS-9/SDS-9.pdf#page=135)的四条温度一致。摘要中纯正丁烷的装置检验须与二元测量分开。两篇均未取得可逐行核对的完整原表，温度标签相符不能确认压力、组成、误差和拟合独立性。113 行保持未评分。
 
+2027-01-02 查 [1975 年](https://api.crossref.org/works?filter=updates%3A10.1135%2Fcccc19750365&rows=10)和 [1981 年](https://api.crossref.org/works?filter=updates%3A10.1016%2F0378-3812%2881%2985006-6&rows=10)的 Crossref 反向更新记录，均未见关联。前者的期刊题名与摘要检索未定位对应勘误。后者所在期刊的[同期及后十年勘误检索](https://api.crossref.org/journals/0378-3812/works?filter=from-pub-date:1981-01-01,until-pub-date:1991-12-31&query.title=erratum%20corrigendum%20corrigenda&select=DOI,title,volume,page&rows=20)有 10 条通用题名，公开书目信息不足以判定归属。不能据此排除勘误。暂停重复搜索，待合法原表或勘误正文再按卷页、物系和表号核对。
+
 ## 使用条件
 
 沿用[逐件复核要求](pr76-evidence.md#真实包逐项复核)与[已有来源记录](pr76-evidence.md#首包候选边界)。补查公开原文、上游修订、数据集登记与引用要求。

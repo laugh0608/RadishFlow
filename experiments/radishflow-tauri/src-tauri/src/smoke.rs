@@ -48,7 +48,7 @@ pub fn script() -> String {
         return include_str!("../../scripts/native-smoke-history.js").replace("__CASE__", case);
     }
     if let Ok(
-        case @ ("calculation" | "calculation_reopen" | "heater" | "heater_history"
+        case @ ("calculation" | "calculation_reopen" | "heater" | "vapor" | "heater_history"
         | "heater_reopen"),
     ) = std::env::var("RADISHFLOW_SMOKE_STAGE").as_deref()
     {
@@ -162,7 +162,10 @@ impl Cancellation {
         let Some(c) = &self.controls else {
             return false;
         };
-        if env::var("RADISHFLOW_SMOKE_STAGE").as_deref() == Ok("heater") {
+        if matches!(
+            env::var("RADISHFLOW_SMOKE_STAGE").as_deref(),
+            Ok("heater" | "vapor")
+        ) {
             // Only the first trial holds the original formal reading while
             // paused. Release the slot to poll immediately after cancellation.
             return !self.closing

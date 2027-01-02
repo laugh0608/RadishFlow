@@ -74,8 +74,8 @@ impl Session {
             Ok(
                 "blank" | "reopen" | "layout" | "restore" | "connect" | "complete" | "topology"
                 | "basis" | "source" | "review" | "equipment" | "equipment_reopen" | "calculation"
-                | "calculation_reopen" | "heater" | "heater_history" | "heater_reopen" | "history"
-                | "history_reopen",
+                | "calculation_reopen" | "heater" | "vapor" | "heater_history" | "heater_reopen"
+                | "history" | "history_reopen",
             ) => {
                 return Ok(Self::library(crate::smoke::authoring_root()?)?);
             }
@@ -211,7 +211,7 @@ pub fn run(
         if probe.as_ref().is_some_and(|p| p.hold_poll()) {
             continue;
         }
-        if let Some(reply) = workbench.poll() {
+        if let Some(reply) = workbench.poll().or_else(|| workbench.poll_vapor_progress()) {
             #[cfg(all(feature = "native-smoke", debug_assertions))]
             if let Some(probe) = &mut probe {
                 probe.observe(&reply);

@@ -3,7 +3,7 @@ import type { Snapshot, UnitView } from './protocol.ts'
 export type HeaterFields = { target: string, lower: string, upper: string }
 export type HeaterStep = 'edit' | 'trial' | 'preview' | 'dismiss' | 'adopt' | 'forward' | 'close'
 type Reading = { resultId: string, streamId: string }
-type Request =
+export type Request =
   | { kind: 'open', unitId: string, reading: Reading | null }
   | { kind: 'check', actionId: string, fields: HeaterFields }
   | { kind: 'step', actionId: string, step: HeaterStep }
@@ -33,7 +33,7 @@ const steps: Record<HeaterView['stage'], HeaterStep[]> = {
   adopted: ['close', 'forward'], forward: [], reviewed: ['close'], blocked: ['close'],
 }
 
-function text(value: unknown) {
+export function text(value: unknown) {
   return typeof value === 'string' && value.trim().length > 0
 }
 function validFields(f: HeaterFields) {
@@ -54,10 +54,12 @@ export function observation(s: Snapshot, unit: UnitView) {
   return result.readings.streams.find(row => row.id === id && row.totalMolarFlowMolS > 0 && row.temperatureK > 0)
 }
 
-export function allowsHeater(s: Snapshot, op: Request) {
+export function allowsDesign(s: Snapshot, op: Request, vapor: boolean,
+  outlet: (u: UnitView) => unknown, observe: (s: Snapshot, u: UnitView) => { id: string } | undefined) {
   const c = s.controls
-  const d = c.heaterDesign
-  if (!s.library?.active?.authoring || !s.graph || !op || s.close || !c.canEdit || c.phase !== 'idle' ||
+  const d = vapor ? c.vaporDesign : c.heaterDesign
+  const other = vapor ? c.heaterDesign : c.vaporDesign
+  if (other || !s.library?.active?.authoring || !s.graph || !op || s.close || !c.canEdit || c.phase !== 'idle' ||
       c.pendingDrafts || c.reviewingSaved || c.basis?.upgradeId || c.topology?.preview || s.package.candidate ||
       s.library.delivery || Object.keys(op).length !== 3) return false
   if (op.kind === 'open') {
@@ -65,18 +67,37 @@ export function allowsHeater(s: Snapshot, op: Request) {
     if (d || !u || !outlet(u)) return false
     const r = op.reading
     return r === null || !!r && Object.keys(r).length === 2 && s.result?.resultId === r.resultId &&
-      observation(s, u)?.id === r.streamId && text(r.streamId)
+      observe(s, u)?.id === r.streamId && text(r.streamId)
   }
   if (!d || op.actionId !== d.actionId) return false
   if (op.kind === 'check') return d.stage === 'draft' && validFields(op.fields)
   return op.kind === 'step' && steps[d.stage].includes(op.step)
 }
 
-function validEvidence(e: Evidence, target: number) {
-  return !!e && [e.actualK, e.residualK, e.componentMolS, e.energyW, e.scaled].every(Number.isFinite) &&
-    e.actualK > 0 && e.residualK === e.actualK - target &&
+export function allowsHeater(s: Snapshot, op: Request) {
+  return allowsDesign(s, op, false, outlet, observation)
+}
+
+export function validBalance(e: Pick<Evidence, 'componentMolS' | 'energyW' | 'scaled'>) {
+  return [e.componentMolS, e.energyW, e.scaled].every(Number.isFinite) &&
     e.componentMolS >= 0 && e.componentMolS <= 1e-10 && e.energyW >= 0 && e.energyW <= 1e-6 &&
     e.scaled >= 0 && e.scaled <= 1e-10
+}
+
+export function validDialog(s: Snapshot, d: Pick<HeaterView,
+  'taskId' | 'actionId' | 'streamId' | 'stage' | 'fields' | 'message'>) {
+  const c = s.controls
+  if (!d || !s.library?.active?.authoring || !s.graph || s.close || c.pendingDrafts || c.reviewingSaved ||
+      s.package.candidate || c.topology?.preview || c.basis?.upgradeId || !c.canEdit ||
+      !text(d.taskId) || !text(d.actionId) || !text(d.streamId) || !validFields(d.fields) ||
+      !Object.hasOwn(steps, d.stage) || !(d.message === null || text(d.message))) return false
+  if (d.stage === 'trial') return c.phase === 'solving' || c.phase === 'draining'
+  return d.stage === 'forward' ? ['solving', 'verifying', 'draining'].includes(c.phase) : c.phase === 'idle'
+}
+
+function validEvidence(e: Evidence, target: number) {
+  return !!e && validBalance(e) && Number.isFinite(e.actualK) && Number.isFinite(e.residualK) &&
+    e.actualK > 0 && e.residualK === e.actualK - target
 }
 
 // Validate the complete projection after applying each delta. Trial readings
@@ -85,16 +106,10 @@ export function validHeater(s: Snapshot) {
   const c = s.controls
   const d = c.heaterDesign
   if (d === undefined) return true
-  if (!d || !s.library?.active?.authoring || s.close || c.pendingDrafts || c.reviewingSaved ||
-      s.package.candidate || c.topology?.preview || c.basis?.upgradeId || !c.canEdit ||
-      !text(d.taskId) || !text(d.actionId) || !text(d.streamId) || !validFields(d.fields) ||
-      !Object.hasOwn(steps, d.stage) || !(d.message === null || text(d.message))) return false
+  if (!validDialog(s, d) || c.vaporDesign !== undefined) return false
   const u = s.graph?.units.find(item => item.id === d.unitId)
   if (!u || outlet(u) !== d.streamId || !s.graph?.streams.some(row => row.id === d.streamId)) return false
   const { stage, trial, check, forward } = d
-  const active = stage === 'trial' || stage === 'forward'
-  if (active ? !['solving', 'verifying', 'draining'].includes(c.phase) : c.phase !== 'idle') return false
-  if (stage === 'trial' && c.phase === 'verifying') return false
   const adopted = ['adopted', 'forward', 'reviewed'].includes(stage)
   if (d.observedK !== null && (!Number.isFinite(d.observedK) || d.observedK <= 0 ||
       (!adopted && stage !== 'blocked' && observation(s, u)?.temperatureK !== d.observedK))) return false

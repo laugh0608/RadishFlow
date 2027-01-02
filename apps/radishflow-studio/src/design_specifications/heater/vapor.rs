@@ -79,7 +79,7 @@ impl Workbench {
         heater: UnitId,
         flash: UnitId,
     ) -> Result<(VaporTask, f64), VaporIssue> {
-        let host = self.vapor_context()?;
+        let host = self.heater_context()?;
         let missing = HeaterIssue::NoCurrentForwardResult;
         let (Some(result), Some(Pr76FlowExecutionOutcome::Acyclic(snapshot))) =
             (host.state.result_id, host.state.result.as_ref())
@@ -137,6 +137,15 @@ fn producer<'a>(flow: &'a Flowsheet, id: &StreamId) -> Option<&'a UnitNode> {
 
 impl VaporOutlet {
     fn read(flow: &Flowsheet, flash: &UnitId, heater: &HeaterOutlet) -> Result<Self, VaporIssue> {
+        let (unit, outlet) = Self::upstream(flow, flash)?;
+        if unit != heater.unit {
+            return Err(VaporIssue::UnsupportedPath);
+        }
+        Ok(outlet)
+    }
+
+    // Both the desktop entry and preflight follow the actual material ports.
+    pub(crate) fn upstream(flow: &Flowsheet, flash: &UnitId) -> Result<(UnitId, Self), VaporIssue> {
         let invalid = || VaporIssue::InvalidFlash(flash.clone());
         let drum = flow
             .units
@@ -163,18 +172,24 @@ impl VaporOutlet {
         // flow and the released heat along this dependency path.
         let mut next = inlet(drum).ok_or_else(invalid)?;
         let mut visited = std::collections::BTreeSet::new();
-        while *next != heater.stream {
+        let heater = loop {
             let unit = producer(flow, next).ok_or(VaporIssue::UnsupportedPath)?;
+            if unit.kind == "heater" && unit.material_outlets().count() == 1 {
+                break unit.id.clone();
+            }
             if unit.kind != "valve" || !visited.insert(&unit.id) {
                 return Err(VaporIssue::UnsupportedPath);
             }
             next = inlet(unit).ok_or(VaporIssue::UnsupportedPath)?;
-        }
-        Ok(Self {
-            flash: flash.clone(),
-            vapor,
-            liquid,
-        })
+        };
+        Ok((
+            heater,
+            Self {
+                flash: flash.clone(),
+                vapor,
+                liquid,
+            },
+        ))
     }
 }
 
@@ -188,7 +203,7 @@ impl VaporTask {
     }
 
     fn check(&self, owner: &Workbench) -> Result<CheckedVapor, VaporIssue> {
-        let host = owner.vapor_context()?;
+        let host = owner.heater_context()?;
         let w = host.workspace;
         if !self.start.same_input(&w.flow_execution_qualification()) {
             return Err(HeaterIssue::Changed.into());
@@ -279,7 +294,7 @@ impl CheckedVapor {
     }
 
     pub(crate) fn recheck_live(&self, owner: &Workbench) -> Result<(), HeaterIssue> {
-        let host = owner.vapor_context()?;
+        let host = owner.heater_context()?;
         if !self.inputs.matches_workspace(host.workspace)
             || &self.binding != host.binding
             || self.result != host.state.result_id

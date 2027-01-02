@@ -252,8 +252,12 @@ impl Plan {
     pub(in crate::pr76_workbench) fn stage(self: Box<Self>) -> Result<Box<Staged>, Diagnostic> {
         let source_lock = self.library.root.lock()?;
         self.selection.read(&self.library)?;
-        let dir = fs::File::open(&self.target.dir).map_err(|_| access())?;
-        dir.try_lock().map_err(|_| access())?;
+        let dir = DirectoryLock::acquire(&self.target.dir).map_err(|error| match error {
+            fs::TryLockError::WouldBlock => {
+                Diagnostic::new("studio.delivery.locked", "交付目录正在写入，请稍后重试。")
+            }
+            fs::TryLockError::Error(_) => access(),
+        })?;
         self.target.check()?;
         let path = self
             .target
@@ -296,8 +300,8 @@ pub(in crate::pr76_workbench) struct Staged {
     path: PathBuf,
     id: FileId,
     published: bool,
-    _source: fs::File,
-    _dir: fs::File,
+    _source: DirectoryLock,
+    _dir: DirectoryLock,
 }
 
 impl Staged {

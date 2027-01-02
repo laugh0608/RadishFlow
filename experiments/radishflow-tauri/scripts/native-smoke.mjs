@@ -117,11 +117,18 @@ if (process.argv[2] === '--heater-history') {
   process.exit()
 }
 if (process.argv.length > 2) {
-  assert.deepEqual(process.argv.slice(2), ['--heater'])
+  const vapor = process.argv[2] === '--vapor'
+  assert.deepEqual(process.argv.slice(2), [vapor ? '--vapor' : '--heater'])
   await mkdir(join(home.path, 'm02'), { mode: 0o700 })
-  const { rows, steps } = await run('heater')
+  const { rows, steps } = await run(vapor ? 'vapor' : 'heater')
   assert.deepEqual(steps, ['reconnected', 'close', 'drained'])
-  const jobs = rows.filter(r => r.phase === 'solving')
+  const solving = rows.filter(r => r.phase === 'solving')
+  // Progress deltas reuse the same trial ID, result and unchanged duty.
+  const jobs = vapor ? solving.filter((r, i) => r.run !== solving[i - 1]?.run) : solving
+  if (vapor) {
+    assert.ok(solving.every(r => r.run && r.bound && !r.canResume && r.kelvin === 330))
+    assert.ok(!rows.some(r => r.outcome === 'rejected'))
+  }
   assert.equal(jobs.length, 4, 'initial, cancelled trial, retried trial, explicit forward')
   const [initial, cancelled, trial, forward] = jobs
   assert.equal(new Set(jobs.map(j => j.run)).size, 4)
@@ -130,6 +137,12 @@ if (process.argv.length > 2) {
   assert.ok(cancelled.result && [cancelled, trial].every(j =>
     j.mode === 'paused' && j.watts === initial.watts && j.result === cancelled.result))
   assert.ok(!forward.result && forward.mode === 'paused' && forward.watts > 35000 && forward.watts < 40000)
+  if (vapor) {
+    assert.ok(Math.abs(forward.watts - 38160.353089) < 0.001)
+    for (const r of solving.filter(r => r.run === cancelled.run || r.run === trial.run)) {
+      assert.ok(r.watts === 35000 && r.result === cancelled.result && r.mode === 'paused')
+    }
+  }
   assert.deepEqual(rows.filter(r => r.phase === 'verifying').map(r => r.run), [initial.run, forward.run])
   const draining = rows.filter(r => r.phase === 'draining')
   assert.ok(draining.length && draining.every(r => !r.run && !r.canResume &&
@@ -145,7 +158,7 @@ if (process.argv.length > 2) {
   assert.ok(after.some(r => r.mode === 'auto' && r.result === results[1] && r.watts === forward.watts))
   assert.ok(!rows.some(r => r.phase === 'saving'), 'implicit save')
   await home.remove()
-  console.log('heater: cancellation, preview, adoption, explicit forward, resume and reconnect verified')
+  console.log(vapor ? 'vapor' : 'heater', 'cancellation, preview, adoption, explicit forward, resume and reconnect verified')
   process.exit()
 }
 

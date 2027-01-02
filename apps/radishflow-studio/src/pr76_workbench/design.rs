@@ -100,6 +100,11 @@ impl Workbench {
     }
 
     pub(crate) fn heater_context(&self) -> Result<HeaterContext<'_>, HeaterIssue> {
+        // The modal owner takes its own dialog out for the duration of an
+        // action or a worker receipt. Other clients cannot displace it.
+        if self.design_dialog.is_some() {
+            return Err(HeaterIssue::PendingReview);
+        }
         let p = self.design_project()?;
         let w = &p.app.workspace;
         if !self.can_edit()

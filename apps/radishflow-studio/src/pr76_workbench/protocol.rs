@@ -3,6 +3,8 @@ use super::*;
 use serde::{Deserialize, Serialize};
 
 mod heater;
+mod vapor;
+pub use vapor::*;
 mod model;
 pub use heater::*;
 pub use model::*;
@@ -35,6 +37,8 @@ pub enum Command {
     AttachWorkbench,
     GetSnapshot,
     HeaterDesign(HeaterOperation),
+    /// Same sealed actions. Open refers to the measuring flash drum.
+    VaporDesign(HeaterOperation),
     ListCases,
     CreateBlankCase {
         name: String,
@@ -455,6 +459,8 @@ pub enum RunMode {
 pub struct Controls {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub heater_design: Option<Box<HeaterDesignView>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub vapor_design: Option<Box<VaporDesignView>>,
     /// An old trial can still own the worker after its page has detached.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub draining_trial: bool,

@@ -323,6 +323,7 @@ fn invalid_duplicate_and_locked_destinations_allow_retry_without_partial_publica
     let lock = fs::File::open(c.root.path().join("cases")).unwrap();
     lock.try_lock().unwrap();
     deny(&mut c, action);
+    lock.unlock().unwrap();
     drop(lock);
 
     // A different writer reserved this exact name after the earlier preview.

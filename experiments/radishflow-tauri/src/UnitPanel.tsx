@@ -10,7 +10,7 @@ import { Specification } from './Specification'
 import type { Wiring } from './ModelTopology'
 import { FeedSpecification } from './FeedSpecification'
 import { EquipmentSpecification } from './EquipmentSpecification'
-import { HeaterEntry } from './HeaterTask'
+import { DesignEntry } from './HeaterTask'
 import { workbenchStatus } from './workbenchStatus'
 
 type Props = {
@@ -97,7 +97,7 @@ function Results(props: Readings) {
   if (!snapshot.result) return <Summary {...props} />
   return <div className="readings">
     <h3>设备自身结果 <span>已应用规格</span></h3>
-    {unit.kind === 'heater' && <HeaterEntry snapshot={snapshot} unitId={unit.id} fromResult />}
+    <DesignEntry snapshot={snapshot} unitId={unit.id} fromResult />
     {!!snapshot.controls.pendingDrafts && <small>读数不含未应用草稿。</small>}
     {connections(graph, unit).map(({ port, stream }) => {
       const r = reading(snapshot, stream.id)

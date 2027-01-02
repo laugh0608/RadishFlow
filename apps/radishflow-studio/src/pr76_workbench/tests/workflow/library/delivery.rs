@@ -855,3 +855,22 @@ fn export_interruptions_preserve_old_or_complete_new_file_and_leave_foreign_file
         }
     }
 }
+
+#[test]
+fn export_lock_conflict_keeps_destination_and_releases_source() {
+    let mut c = home();
+    let (_lease, path) = external();
+    fs::write(&path, b"prior").unwrap();
+    let confirm = destination(&mut c, &path, 0, false);
+    let other = fs::File::open(path.parent().unwrap()).unwrap();
+    other.try_lock().unwrap();
+    c.ok(confirm);
+    assert_eq!(
+        c.finish(Outcome::Rejected).unwrap().code,
+        "studio.delivery.locked"
+    );
+    assert_eq!(fs::read(&path).unwrap(), b"prior");
+    assert_eq!(files(path.parent().unwrap()).len(), 1);
+    other.unlock().unwrap();
+    export(&mut c, &path, 0, false);
+}

@@ -3,7 +3,7 @@
 use super::*;
 use crate::design_specifications::heater::{
     CheckedHeater,
-    HeaterField::{Lower, Target, Upper},
+    HeaterField::{Lower, Target as TargetField, Upper},
     HeaterOutlet, HeaterTask,
     trial::PassEvidence,
 };
@@ -11,6 +11,7 @@ use HeaterStage as Stage;
 use rf_app::FlowRunId;
 
 mod messages;
+mod vapor;
 
 pub(super) struct Dialog {
     pub(super) view: HeaterDesignView,
@@ -27,16 +28,6 @@ impl Dialog {
         unit_id: String,
         reading: Option<HeaterReading>,
     ) -> Result<Self, Diagnostic> {
-        let p = owner.project.as_ref().ok_or_else(stale)?;
-        if !p.authoring()
-            || p.reviewing_saved
-            || p.model_review_open()
-            || owner.editing.reviewing_paste()
-            || owner.session.drafts.pending_count() != 0
-            || EditSession::workspace_pending(&p.app.workspace)
-        {
-            return Err(busy());
-        }
         let unit = unit_id.as_str().into();
         let (task, observed_k) = match reading {
             Some(reading) => {
@@ -254,74 +245,154 @@ fn evidence(pass: &PassEvidence, residual_k: f64) -> HeaterEvidence {
     }
 }
 
-impl Workbench {
-    pub(super) fn heater_completed(&mut self, result: &Result<Outcome, Diagnostic>) {
-        let Some(mut dialog) = self.heater_dialog.take() else {
-            return;
-        };
-        match dialog.view.stage {
-            Stage::Trial => dialog.trial_done(self, result),
-            Stage::Forward => dialog.forward_done(self, result),
-            _ => {}
-        }
-        self.heater_dialog = Some(dialog);
-    }
+#[derive(PartialEq, Eq, Clone, Copy)]
+pub(super) enum Target {
+    Temperature,
+    Vapor,
+}
 
-    pub(super) fn heater_action(&mut self, action: HeaterOperation) -> Result<Outcome, Diagnostic> {
-        use HeaterOperation::*;
-        if self.worker.is_some() || self.session.busy() {
+pub(super) enum Active {
+    Temperature(Box<Dialog>),
+    Vapor(Box<vapor::Dialog>),
+}
+
+impl Active {
+    fn open(
+        owner: &Workbench,
+        target: Target,
+        unit_id: String,
+        reading: Option<HeaterReading>,
+    ) -> Result<Self, Diagnostic> {
+        let p = owner.project.as_ref().ok_or_else(stale)?;
+        if !p.authoring()
+            || p.reviewing_saved
+            || p.model_review_open()
+            || owner.editing.reviewing_paste()
+            || owner.session.drafts.pending_count() != 0
+            || EditSession::workspace_pending(&p.app.workspace)
+        {
             return Err(busy());
         }
-        let grant = match &action {
-            Open { .. } => None,
-            Check { action_id, .. } | Step { action_id, .. } => Some(action_id),
-        };
-        if grant != self.heater_dialog.as_ref().map(|d| &d.view.action_id) {
-            return Err(stale());
-        }
-        match action {
-            Open { unit_id, reading } => {
-                self.heater_dialog = Some(Box::new(Dialog::open(self, unit_id, reading)?));
+        match target {
+            Target::Temperature => {
+                Dialog::open(owner, unit_id, reading).map(|d| Self::Temperature(Box::new(d)))
             }
-            Check { fields, .. } => {
-                for text in [&fields.target, &fields.lower, &fields.upper] {
-                    check_numeric_length(text)?;
-                }
-                let mut d = self.heater_dialog.take().ok_or_else(stale)?;
-                if d.view.stage != Stage::Draft {
-                    self.heater_dialog = Some(d);
-                    return Err(stale());
-                }
+            Target::Vapor => {
+                vapor::Dialog::open(owner, unit_id, reading).map(|d| Self::Vapor(Box::new(d)))
+            }
+        }
+    }
+
+    fn grant(&self) -> (Target, &str, Stage) {
+        match self {
+            Self::Temperature(d) => (Target::Temperature, &d.view.action_id, d.view.stage),
+            Self::Vapor(d) => (Target::Vapor, &d.view.action_id, d.view.stage),
+        }
+    }
+
+    pub(super) fn temperature(&self) -> Option<Box<HeaterDesignView>> {
+        let Self::Temperature(d) = self else {
+            return None;
+        };
+        Some(Box::new(d.view.clone()))
+    }
+
+    pub(super) fn vapor(&self, phase: Phase) -> Option<Box<VaporDesignView>> {
+        let Self::Vapor(d) = self else { return None };
+        let mut view = d.view.clone();
+        if phase == Phase::Draining {
+            view.progress = None;
+        }
+        Some(Box::new(view))
+    }
+
+    fn check(&mut self, owner: &Workbench, fields: HeaterFields) {
+        match self {
+            Self::Temperature(d) => {
                 d.task.edit(|s| {
-                    s.replace(Target, &fields.target);
+                    s.replace(TargetField, &fields.target);
                     s.replace(Lower, &fields.lower);
                     s.replace(Upper, &fields.upper);
                 });
                 d.view.fields = fields;
-                d.check(self);
-                self.heater_dialog = Some(d);
+                d.check(owner);
             }
-            Step {
-                step: HeaterStep::Close,
-                ..
-            } => {
-                self.heater_dialog = None;
-                self.project
-                    .as_mut()
-                    .ok_or_else(stale)?
-                    .clear_heater_review();
+            Self::Vapor(d) => d.check(owner, fields),
+        }
+    }
+
+    fn step(&mut self, owner: &mut Workbench, step: HeaterStep) -> Result<(), Diagnostic> {
+        let result = match self {
+            Self::Temperature(d) => d.step(owner, step),
+            Self::Vapor(d) => d.step(owner, step),
+        };
+        if let Err(error) = &result
+            && error.code != "studio.workbench.stale"
+        {
+            let message = Some(error.message.clone());
+            match self {
+                Self::Temperature(d) => d.transition(Stage::Blocked, message),
+                Self::Vapor(d) => d.block(message),
             }
-            Step { step, .. } => {
-                let mut d = self.heater_dialog.take().ok_or_else(stale)?;
-                let result = d.step(self, step);
-                if let Err(error) = &result
-                    && error.code != "studio.workbench.stale"
-                {
-                    d.transition(Stage::Blocked, Some(error.message.clone()));
+        }
+        result
+    }
+}
+
+impl Workbench {
+    pub(super) fn heater_completed(&mut self, result: &Result<Outcome, Diagnostic>) {
+        let Some(mut dialog) = self.design_dialog.take() else {
+            return;
+        };
+        match &mut dialog {
+            Active::Temperature(d) => match d.view.stage {
+                Stage::Trial => d.trial_done(self, result),
+                Stage::Forward => d.forward_done(self, result),
+                _ => {}
+            },
+            Active::Vapor(d) => d.completed(self, result),
+        }
+        self.design_dialog = Some(dialog);
+    }
+
+    pub(super) fn design_action(
+        &mut self,
+        target: Target,
+        action: HeaterOperation,
+    ) -> Result<Outcome, Diagnostic> {
+        use HeaterOperation::*;
+        if self.worker.is_some() || self.session.busy() {
+            return Err(busy());
+        }
+        let grant = self.design_dialog.as_ref().map(Active::grant);
+        match action {
+            Open { unit_id, reading } if grant.is_none() => {
+                self.design_dialog = Some(Active::open(self, target, unit_id, reading)?);
+            }
+            Check { action_id, fields } if grant == Some((target, &action_id, Stage::Draft)) => {
+                for text in [&fields.target, &fields.lower, &fields.upper] {
+                    check_numeric_length(text)?;
                 }
-                self.heater_dialog = Some(d);
-                result?;
+                let mut d = self.design_dialog.take().ok_or_else(stale)?;
+                d.check(self, fields);
+                self.design_dialog = Some(d);
             }
+            Step { action_id, step }
+                if grant.is_some_and(|(kind, id, _)| kind == target && action_id == id) =>
+            {
+                let mut d = self.design_dialog.take().ok_or_else(stale)?;
+                if matches!(step, HeaterStep::Close) {
+                    self.project
+                        .as_mut()
+                        .ok_or_else(stale)?
+                        .clear_heater_review();
+                } else {
+                    let result = d.step(self, step);
+                    self.design_dialog = Some(d);
+                    result?;
+                }
+            }
+            _ => return Err(stale()),
         }
         Ok(Outcome::Accepted)
     }

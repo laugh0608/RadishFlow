@@ -102,7 +102,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 
 ### 命令与视图
 
-协议 v1 共 51 项。[invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回传视图。禁传路径、权限或任意调用。
+协议 v1 共 52 项。[invoke](https://v2.tauri.app/develop/calling-rust/) 请求，[Channel](https://v2.tauri.app/develop/calling-frontend/#channels) 回传视图。禁传路径、权限或任意调用。
 
 | 命令 | 参数与返回约束 |
 | --- | --- |
@@ -126,7 +126,7 @@ statusNote: Tauri 2 为后续桌面优先候选。两端完成合成工程七步
 | `confirm_feed_review`、`resolve_upgrade` | 凭 `controls.basis` 同值复核或确认、取消清单升级 |
 | `update_draft`、`switch_unit` | 示例负荷（W／kW）或旧件进料温度 |
 | `edit_equipment` | 建模按草稿和设备 ID 改规格，整组应用 |
-| `heater_design` | 按设备或读数发起，凭动作 ID 反算与采纳 |
+| `heater_design`、`vapor_design` | 按温度或气量反算，凭动作 ID 采纳 |
 | `edit_feed` | 凭草稿、设备、字段编辑、换单位或还原。组成按 ID 定位，整列换单位 |
 | `paste_feed` | 按草稿、设备、出口和有序组分 ID 预览 TSV，凭预览 ID 取消或填一行，可撤回 |
 | `apply_draft`、`discard_draft` | 凭提交 ID 和意图应用，凭草稿 ID 放弃。凭检查点拒绝迟到动作 |

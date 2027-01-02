@@ -143,10 +143,8 @@ impl Workbench {
             .and_then(VersionInputs::from_graph);
         let can_save = current.is_some() || p.is_some_and(Project::can_save_authoring);
         let controls = Controls {
-            heater_design: self
-                .heater_dialog
-                .as_ref()
-                .map(|d| Box::new(d.view.clone())),
+            heater_design: self.design_dialog.as_ref().and_then(|d| d.temperature()),
+            vapor_design: self.design_dialog.as_ref().and_then(|d| d.vapor(phase)),
             draining_trial: phase == Phase::Draining
                 && self.worker.as_ref().is_some_and(|w| w.trial.is_some()),
             preflight: p.and_then(|p| {

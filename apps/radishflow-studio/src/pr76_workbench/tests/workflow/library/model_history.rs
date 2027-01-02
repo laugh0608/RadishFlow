@@ -175,6 +175,7 @@ fn keep_commits_both_saved_and_unsaved_then_selects_the_actual_target() {
     );
     assert_eq!(c.symbol_x(&feed), 55.);
     assert_eq!(fs::read(&path).unwrap(), before);
+    lock.unlock().unwrap();
     drop(lock);
     c.switch_model(0, Keep);
     let h = c.model_versions();

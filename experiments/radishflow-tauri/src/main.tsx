@@ -77,6 +77,7 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
   const { pending, error } = status
   const s = frame.snapshot
   const { graph, controls: c, result, issue } = s
+  const design = c.vaporDesign ?? c.heaterDesign
   const [previous, setNav] = useState(() => initialNavigation(frame, innerWidth, innerHeight))
   const [menu, setMenu] = useState<Menu>()
   const [tray, setTray] = useState<Tray>()
@@ -483,8 +484,8 @@ function Workbench({ frame, status }: { frame: Frame, status: ReturnType<typeof 
     </ObjectCard>}
     {graph && table && <StreamTable graph={graph} snapshot={s} nav={nav} go={go} />}
     {graph && wire.choice && <TopologyPanel graph={graph} wire={wire} />}
-    {c.heaterDesign && !s.close && <HeaterTask key={c.heaterDesign.taskId} snapshot={s}
-      task={c.heaterDesign} pending={!!pending} error={error} />}
+    {design && !s.close && <HeaterTask key={design.taskId} snapshot={s}
+      task={design} pending={!!pending} error={error} />}
     {!s.close && c.topology?.preview && <TopologyReview key={c.topology.preview.previewId}
       review={c.topology.preview} pending={!!pending} error={error} />}
     {c.basis?.upgradeId ? <CaseUpgrade upgradeId={c.basis.upgradeId} pending={!!pending} closing={!!s.close} /> :

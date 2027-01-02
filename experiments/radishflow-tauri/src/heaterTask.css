@@ -72,3 +72,22 @@
   .heater-actions, .heater-head, #heater-verdict { flex-wrap: wrap }
   .heater-metrics, #heater-form { grid-template-columns: 1fr }
 }
+.vapor-progress, .vapor-diagnostic {
+  padding: 12px 15px;
+  border-radius: 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.vapor-progress {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  background: var(--mint);
+  color: #00624e;
+}
+.vapor-progress small { width: 100%; font-size: 12px }
+.vapor-diagnostic { background: #fff5e4; color: #864217 }
+.vapor-diagnostic summary { cursor: pointer }
+.vapor-diagnostic dl { margin-top: 8px; color: var(--ink) }
+.heater-input input[data-flow] { padding-right: 60px }

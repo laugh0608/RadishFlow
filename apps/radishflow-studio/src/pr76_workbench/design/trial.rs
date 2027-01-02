@@ -23,12 +23,12 @@ impl Workbench {
         if self.worker.is_some() {
             return Err(TrialError::Ineligible(HeaterIssue::Busy));
         }
-        if let Some(p) = &mut self.project {
-            p.clear_heater_review();
-        }
         checked
             .recheck(task, self)
             .map_err(TrialError::Ineligible)?;
+        if let Some(p) = &mut self.project {
+            p.clear_heater_review();
+        }
         let host = self.heater_context().map_err(TrialError::Ineligible)?;
         let stale = || TrialError::Ineligible(HeaterIssue::Changed);
         let source = Source::capture(self).map_err(TrialError::Ineligible)?;

@@ -3,7 +3,8 @@
 ;(async () => {
   const stage = '__CASE__'
   const history = stage === 'heater_history' || stage === 'heater_reopen'
-  const name = history ? 'DS1-L 负荷分支' : stage === 'heater' ? 'DS1-K 加热器反算' : 'M07 自动计算'
+  const vapor = stage === 'vapor'
+  const name = vapor ? 'DS1-O 气量反算' : history ? 'DS1-L 负荷分支' : stage === 'heater' ? 'DS1-K 加热器反算' : 'M07 自动计算'
   const entry = '.case-item[data-authoring=true][aria-label="' + name + '"]'
   const find = selector => document.querySelector(selector)
   const all = selector => [...document.querySelectorAll(selector)]
@@ -226,6 +227,8 @@
   }
 
   async function heaterTask() {
+    const deviceKind = vapor ? 'flash_drum' : 'heater'
+    const entryId = vapor ? '#vapor' : '#heater'
     const saved = JSON.parse(sessionStorage.getItem('rf-heater'))
     if (saved) {
       const now = await wait('reattached authoring case', () => idle() && idle().view !== saved.view && idle())
@@ -233,8 +236,8 @@
         now.dirty === 'true' && now.packageBound === 'true', 'reconnect replaced the formal working case')
       assert(!find('#heater-task, #heater-adopt, dialog[open]'), 'stale design task after reconnect')
       document.title = 'rf-smoke:reconnected'
-      await select('heater')
-      await click('#heater-design')
+      await select(deviceKind)
+      await click(entryId + '-design')
       await wait('#heater-task')
       assert(find('#heater-target')?.value === '' && !find('#heater-observed, #heater-adopt:enabled'),
         'reopened task reused prior observation or preview')
@@ -247,8 +250,8 @@
 
     await build()
     const first = await result()
-    await select('heater')
-    await click('#heater-design')
+    await select(deviceKind)
+    await click(entryId + '-design')
     const dialog = await wait('dialog#heater-task[open]')
     const key = (node, key, shiftKey = false) => node.dispatchEvent(
       new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }))
@@ -259,7 +262,9 @@
     assert(!key(fields[0], 'Tab', true) && document.activeElement === fields[fields.length - 1],
       'Shift+Tab escaped the dialog')
     assert(!key(document.activeElement, 'Tab') && document.activeElement === fields[0], 'Tab escaped the dialog')
-    for (const [field, value] of [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]) {
+    const inputs = vapor ? [['target', '18 kmol/h'], ['lower', '35 kW'], ['upper', '40000 W']] :
+      [['target', '357 K'], ['lower', '0 W'], ['upper', '50 kW']]
+    for (const [field, value] of inputs) {
       const input = await wait('#heater-' + field + ':read-write')
       fill(input, value)
       await new Promise(resolve => requestAnimationFrame(resolve))
@@ -273,6 +278,10 @@
     await wait('first trial collected', () => idle()?.mode === 'paused' && idle().result === first)
     assert(!find('#heater-preview:enabled, #heater-adopt:enabled'), 'cancelled trial produced a candidate')
     await click('#heater-trial')
+    if (vapor) {
+      await wait('bounded search', () => idle()?.result === first && find('#heater-preview:enabled'))
+      assert(Math.abs(parseFloat(find('.heater-watts').textContent) - 38160.353089) < 0.001, 'wrong vapor duty')
+    }
     await click('#heater-preview')
     const dismiss = await wait('#heater-dismiss:focus')
     assert(idle()?.result === first, 'preview changed the formal result')
@@ -294,14 +303,16 @@
     await click('#status')
     await click('#resume-auto')
     await wait('explicit resume', () => idle()?.mode === 'auto' && idle().result === fresh)
-    await select('heater')
+    await select(deviceKind)
     const tab = await wait('#card-tab-0')
     tab.focus()
     key(tab, 'ArrowRight')
     await wait('#card-tab-1[aria-selected=true]:focus')
-    await click('#heater-from-result')
+    await click(entryId + '-from-result')
     const observed = await wait('#heater-observed')
-    assert(Math.abs(Number(observed.dataset.temperatureK) - 357) <= 1e-4 && find('#heater-target')?.value === '',
+    const match = vapor ? Math.abs(Number(observed.dataset.flowMolS) - 5) <= 1e-8 :
+      Math.abs(Number(observed.dataset.temperatureK) - 357) <= 1e-4
+    assert(match && find('#heater-target')?.value === '',
       'observation lost or silently used as a target')
     const { view, session } = await wait('result draft', idle)
     sessionStorage.setItem('rf-heater', JSON.stringify({ view, session, result: fresh }))
@@ -456,7 +467,7 @@
   }
 
   if (history) return heaterHistory()
-  if (stage === 'heater') return heaterTask()
+  if (stage === 'heater' || vapor) return heaterTask()
   if (stage === 'calculation') {
     await build()
     const first = await result()

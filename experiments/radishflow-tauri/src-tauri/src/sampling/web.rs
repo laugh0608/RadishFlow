@@ -78,6 +78,7 @@ const ACTIONS: &[&str] = &[
     "save_copy",
     "resolve_close",
     "heater_design",
+    "vapor_design",
 ];
 const PHASES: &[&str] = &[
     "idle",

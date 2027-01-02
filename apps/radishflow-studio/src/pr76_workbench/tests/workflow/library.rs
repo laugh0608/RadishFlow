@@ -349,6 +349,7 @@ fn writer_lock_and_pending_bytes_are_checked_before_publishing_v0() {
         c.finish(Outcome::Rejected).unwrap().code,
         "studio.case.locked"
     );
+    other.unlock().unwrap();
     drop(other);
     c.ok(CreateCase {
         name: "待确认".into(),

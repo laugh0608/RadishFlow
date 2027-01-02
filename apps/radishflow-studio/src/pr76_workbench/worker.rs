@@ -45,6 +45,23 @@ impl Worker {
         assert!(matches!(original.join(), Ok(Finished::Run(Ok(_)))));
     }
 
+    // Make a real final checkpoint observable without timing the solver.
+    #[cfg(all(test, unix))]
+    pub(super) fn hold_trial_receipt(&mut self) -> std::sync::mpsc::Sender<()> {
+        assert!(self.trial.is_some() && self.finished());
+        let (release, wait) = std::sync::mpsc::channel();
+        let (send, receive) = std::sync::mpsc::channel();
+        let held = thread::spawn(move || {
+            let result = receive.recv().unwrap();
+            wait.recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            result
+        });
+        let original = std::mem::replace(&mut self.handle, held);
+        send.send(original.join().unwrap()).unwrap();
+        release
+    }
+
     pub(super) fn finished(&self) -> bool {
         self.handle.is_finished()
     }
@@ -741,11 +758,15 @@ impl Workbench {
             }),
             Ok(Finished::Run(result)) => self.finish_run(run.expect("running"), result),
             Ok(Finished::HeaterTrial(result)) => {
-                self.finish_heater_trial(trial.expect("trial ticket"), result, consent)
+                let dialog = self.design_dialog.take();
+                let receipt =
+                    self.finish_heater_trial(trial.expect("trial ticket"), result, consent);
+                self.design_dialog = dialog;
+                receipt
             }
         };
         self.sync();
-        if self.worker.is_none() && self.heater_dialog.is_some() {
+        if self.worker.is_none() && self.design_dialog.is_some() {
             self.heater_completed(&result);
         }
         let result = self.advance_close(result);

@@ -172,6 +172,7 @@ fn action(command: &Command) -> &'static str {
         Command::SaveCopy { .. } => "save_copy",
         Command::ResolveClose { .. } => "resolve_close",
         Command::HeaterDesign(_) => "heater_design",
+        Command::VaporDesign(_) => "vapor_design",
     }
 }
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { receive } from '../src/protocol.ts'
+import { allowsVapor } from '../src/vaporDesign.ts'
 import { allowsHeater } from '../src/heaterDesign.ts'
 import { primaryAction, phaseLabel } from '../src/workbenchLayout.ts'
 import { workbenchStatus } from '../src/workbenchStatus.ts'
@@ -296,4 +297,116 @@ test('the bridge only forwards the current pause, explicit resume and matching c
   assert.equal(client.send(resume), true)
   show(solved())
   assert.deepEqual(calls.slice(1).map(c => c.request.action.command), ['pause_auto', 'resume_auto', 'cancel_run', 'resume_auto'])
+})
+
+// A direct heater → adiabatic drum, with different IDs for the two products.
+function vaporStage(stage, phase = 'idle') {
+  const s = heaterStage(stage, phase)
+  const c = s.controls
+  delete c.heaterDesign
+  const product = name => ({ ...port('outlet', name), name })
+  s.graph.units.push({ id: 'drum', kind: 'flash_drum', outletTemperatureK: null, outletPressurePa: 5e6,
+    ports: [port('inlet', 't'), product('vapor'), product('liquid')] })
+  c.layout.positions.push({ unitId: 'drum', x: 2, y: 0 })
+  const readings = s.result.readings
+  readings.steps.push({ index: 2, unitId: 'drum', consumedStreamIds: ['t'],
+    producedStreamIds: ['liquid', 'vapor'], energyBalance: null })
+  for (const id of ['liquid', 'vapor']) {
+    s.graph.streams.push({ id, feed: null })
+    const row = structuredClone(readings.streams[0])
+    row.id = id
+    row.totalMolarFlowMolS = 0.5
+    row.phases.push({ ...row.phases[0], label: id })
+    readings.streams.push(row)
+  }
+  const evidence = { actualMolS: 0.5, residualMolS: 0, componentMolS: 0, scaled: 0, energyW: 0 }
+  c.vaporDesign = {
+    taskId: 'task', actionId: 'grant', stage, unitId: 'drum', heaterId: 'h', streamId: 'vapor', liquidId: 'liquid',
+    observedResultId: stage === 'reviewed' ? 'old' : 'verified', observedMolS: 0.5,
+    fields: { target: '0.5 mol/s', lower: '1 kW', upper: '2 kW' }, message: null,
+    check: { lowerW: 1000, upperW: 2000, beforeW: 1250, targetMolS: 0.5, outletPressurePa: null, fingerprint: 'test' },
+    progress: null, failure: null,
+    trial: ['ready', 'trial'].includes(stage) ? null :
+      { dutyW: 1250, method: 'radishflow.acyclic-pr76/1', fingerprint: 'test', samples: 9, searchResidualMolS: 0, evidence },
+    forward: stage === 'reviewed' ? { resultId: 'verified', met: true, evidence: { ...evidence } } : null,
+  }
+  return s
+}
+
+test('vapor actions only accept the actual two-phase reading and a fresh matching step', () => {
+  const s = vaporStage('preview')
+  capture(s)
+  const adopt = { kind: 'step', step: 'adopt', actionId: 'grant' }
+  assert.ok(allowsVapor(s, adopt))
+  assert.ok(!allowsHeater(s, adopt))
+  for (const patch of [{ actionId: 'old' }, { dutyW: 1 }, { path: 'x' }, { step: 'forward' }]) {
+    assert.ok(!allowsVapor(s, { ...adopt, ...patch }))
+  }
+  delete s.controls.vaporDesign
+  const open = { kind: 'open', unitId: 'drum', reading: { resultId: 'verified', streamId: 'vapor' } }
+  assert.ok(allowsVapor(s, open))
+  for (const patch of [{ streamId: 'liquid' }, { resultId: 'old' }, { target: 1 }]) {
+    assert.ok(!allowsVapor(s, { ...open, reading: { ...open.reading, ...patch } }))
+  }
+  s.result.readings.streams.find(r => r.id === 'liquid').totalMolarFlowMolS = 0
+  assert.ok(!allowsVapor(s, open))
+})
+
+test('vapor progress is a controls delta, never an adoption grant or a late drain update', () => {
+  const s = vaporStage('trial', 'solving')
+  const initial = capture(s)
+  const c = structuredClone(s.controls)
+  const d = c.vaporDesign
+  d.progress = { stage: { kind: 'probe', dutyW: 1500 }, completed: 1, last: { dutyW: 1000, residualMolS: -0.1 } }
+  const frame = receive(initial, reply([{ kind: 'controls', value: c }], 2, 'changes'))
+  assert.equal(frame.snapshot.result, s.result)
+  assert.ok(!allowsVapor(frame.snapshot, { kind: 'step', step: 'adopt', actionId: 'grant' }))
+  for (const mutate of [
+    p => { p.completed = 74 }, p => { p.last = null }, p => { p.stage.dutyW = 3000 },
+    p => { p.last.residualMolS = Infinity }, p => { p.stage.kind = 'receive' },
+  ]) {
+    const copy = structuredClone(frame.snapshot)
+    mutate(copy.controls.vaporDesign.progress)
+    assert.throws(() => capture(copy))
+  }
+  const draining = vaporStage('trial', 'draining')
+  assert.throws(() => capture(draining))
+  draining.controls.drainingTrial = true
+  capture(draining)
+  draining.controls.vaporDesign.progress = d.progress
+  assert.throws(() => capture(draining))
+})
+
+test('vapor failures retain the issuing task, diagnostic and measured outlets together', () => {
+  const s = vaporStage('ready')
+  const d = s.controls.vaporDesign
+  d.message = '搜索未括根'
+  d.failure = { stage: { kind: 'search' }, samples: 9, diagnostic: { code: 'studio.pr76.vapor_no_bracket',
+    message: d.message, unitIds: ['h', 'drum'], streamIds: ['vapor', 'liquid'], componentIds: [] } }
+  capture(s)
+  d.failure.diagnostic.streamIds.pop()
+  assert.throws(() => capture(s))
+})
+
+test('vapor preflight, replay, package and formal result must agree, including missing evidence', () => {
+  const reviewed = vaporStage('reviewed')
+  capture(reviewed)
+  const d = reviewed.controls.vaporDesign
+  d.forward.met = null
+  d.forward.evidence = null
+  d.message = '证据不足'
+  capture(reviewed)
+  for (const mutate of [
+    v => { v.forward.met = false }, v => { v.forward.resultId = 'old' }, v => { v.observedResultId = 'verified' },
+    v => { v.check.fingerprint = 'old' }, v => { v.heaterId = 'f' }, v => { v.liquidId = 'vapor' },
+    v => { v.trial.evidence.energyW = 1 }, v => { v.trial.dutyW = 3000 }, v => { v.trial.searchResidualMolS = 1e-7 },
+    v => { v.forward.evidence.actualMolS = 1 }, v => { v.streamId = 'liquid' },
+  ]) {
+    const s = vaporStage('reviewed')
+    mutate(s.controls.vaporDesign)
+    assert.throws(() => capture(s))
+  }
+  const both = vaporStage('ready')
+  both.controls.heaterDesign = heaterStage('preview').controls.heaterDesign
+  assert.throws(() => capture(both))
 })

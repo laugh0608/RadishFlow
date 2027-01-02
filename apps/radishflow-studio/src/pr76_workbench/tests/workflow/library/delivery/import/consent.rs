@@ -156,6 +156,7 @@ fn a_locked_writer_requires_new_consent_and_double_submit_publishes_once() {
         c.finish(Outcome::Rejected).unwrap().code,
         "studio.case.locked"
     );
+    lock.unlock().unwrap();
     drop(lock);
     c.reject(confirm);
     empty(&c);

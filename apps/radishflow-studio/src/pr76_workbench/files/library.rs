@@ -34,7 +34,7 @@ use crate::{
 use record::Record;
 use rf_store::sha256_hex;
 use std::collections::BTreeSet;
-use storage::{Pending, Root, checked_read, write_new};
+use storage::{DirectoryLock, Pending, Root, checked_read, write_new};
 
 const INDEX: &str = "case.json";
 const V0: &str = "v0.rfproj.json";
@@ -286,7 +286,7 @@ impl Library {
         self.stage_creation(record, lock, &body, CreationSource::Blank)
     }
 
-    fn reserve_name(&self, name: &str) -> Result<fs::File, Diagnostic> {
+    fn reserve_name(&self, name: &str) -> Result<DirectoryLock, Diagnostic> {
         let lock = self.root.lock()?;
         self.catalog(None)?.check_name(name)?;
         Ok(lock)
@@ -295,7 +295,7 @@ impl Library {
     fn stage_creation(
         self,
         record: Record,
-        lock: fs::File,
+        lock: DirectoryLock,
         body: &[u8],
         source: CreationSource,
     ) -> Result<Prepared, Diagnostic> {

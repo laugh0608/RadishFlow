@@ -403,6 +403,7 @@ fn branch_preparation_failure_preserves_both_inputs_and_does_not_allocate_a_vers
     lock.try_lock().unwrap();
     c.denied_version(c.continue_action(0, Keep));
     assert!(c.view.controls.dirty);
+    lock.unlock().unwrap();
     drop(lock);
     c.branch(0, Keep);
     assert_eq!(c.active_entry().version_count, 4);

@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: M01–M08 已验从空白建案、自动计算与恢复到历史分支和 CLI v17 独立复算。DS1-K、L 已验加热器反算和保存件复算。均限合成工程。
+statusNote: M01–M08 已验从空白建案、自动计算与恢复到历史分支和 CLI v17 独立复算。DS1-K、L 已验加热器反算和保存件复算。DS1-O 已验气量任务的 macOS 实窗。均限合成工程。
 ---
 
 # 工作台 03 · 完整建模
@@ -211,3 +211,13 @@ M07 检查正式配方、当前来源和绑定。子集计算须另验包内向�
 - 后台取消沿用 `cancel_run` 和本次运行 ID。断开页面使试算失效。若后台尚在回收，`controls.drainingTrial` 区分可保留旧正式读数的试算与普通运行。回收完成前不发新任务。
 
 [操作与目标判据](../topics/modeling/design-specifications.md#ds1-k-工作台加热器反算) · [反算实窗](../devlogs/2026-12/ds1-k.md) · [采纳后的版本与 CLI 对照](../devlogs/2026-12/ds1-l.md)
+
+## 气量反算任务
+
+[反算任务](../topics/modeling/design-specifications.md#ds1-o-桌面气量反算)沿用内部协议 v1、原有派发和取消动作。新增 `vapor_design`，只读状态见 [controls.vaporDesign](../../apps/radishflow-studio/src/pr76_workbench/protocol/vapor.rs)。温度和气量共用一个对话框所有者、一个后台名额，任一时刻只允许一种任务。
+
+- `open.unitId` 指向绝热闪蒸罐。Rust 按唯一生产者沿物料端口逆查加热器，允许中间有等焓阀。可选的 `reading` 须与当前正式结果和实际气相出口同时相符。页面不能指定加热器负荷或借用液相读数。
+- `check`、`step` 复用加热器任务的字段、动作和一次性 ID。目标按摩尔流量解析。[宿主](../../experiments/radishflow-tauri/src-tauri/src/session.rs)在同一接收循环先取最终回执，再按变化合并试算进度，最短间隔 100 ms。更新只有视图序号，没有请求 ID，不轮换动作 ID。快速完成可跳过中间进度。撤权、断开或回收时不再发布进度。
+- [前端](../../experiments/radishflow-tauri/src/vaporDesign.ts)在合成完整视图后核对气液流股、阶段、包指纹、负荷、残差、收支及正式结果身份。失败可显示阶段、诊断码、相关对象和已算样点数。进度不授权采纳。重连不恢复任务。保存格式、宿主权限和 CLI 保持不变。
+
+[macOS 定向自检](../devlogs/2026-12/ds1-o.md#macos-定向实窗)覆盖设备和结果两个入口。气量任务的保存重开、分支与 CLI v17 对照待验。

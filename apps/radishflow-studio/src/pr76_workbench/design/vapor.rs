@@ -52,14 +52,6 @@ impl VaporPreview {
 }
 
 impl Workbench {
-    /// A temperature dialog owns its existing draft, candidate and preview.
-    pub(crate) fn vapor_context(&self) -> Result<HeaterContext<'_>, HeaterIssue> {
-        if self.heater_dialog.is_some() {
-            return Err(HeaterIssue::PendingReview);
-        }
-        self.heater_context()
-    }
-
     /// Each probe starts with a Duty checkpoint, including the fresh replay.
     pub fn run_vapor_trial(
         &mut self,

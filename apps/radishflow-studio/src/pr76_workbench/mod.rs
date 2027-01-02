@@ -185,7 +185,7 @@ pub struct Workbench {
     fork: Option<files::library::ForkGrant>,
     session: EditSession,
     editing: Editing,
-    heater_dialog: Option<Box<heater_dialog::Dialog>>,
+    design_dialog: Option<heater_dialog::Active>,
     session_id: String,
     view_id: String,
     sequence: u64,
@@ -213,7 +213,7 @@ impl Workbench {
             fork: None,
             session: EditSession::default(),
             editing: Editing::default(),
-            heater_dialog: None,
+            design_dialog: None,
             session_id: token(),
             view_id: String::new(),
             sequence: 0,
@@ -259,7 +259,7 @@ impl Workbench {
         }
         self.view_id.clear();
         self.revoke_heater_work();
-        self.heater_dialog = None;
+        self.design_dialog = None;
         self.delivery = None;
         self.fork = None;
         self.published = None;
@@ -342,8 +342,8 @@ impl Workbench {
                 return self.resolve_close(&close_id, choice, request);
             }
             _ if self.close.is_some() => return Err(busy()),
-            _ if self.heater_dialog.is_some()
-                && !matches!(action, HeaterDesign(_) | CancelRun { .. }) =>
+            _ if self.design_dialog.is_some()
+                && !matches!(action, HeaterDesign(_) | VaporDesign(_) | CancelRun { .. }) =>
             {
                 return Err(busy());
             }
@@ -414,7 +414,10 @@ impl Workbench {
             return Err(busy());
         }
         if let HeaterDesign(operation) = action {
-            return self.heater_action(operation);
+            return self.design_action(heater_dialog::Target::Temperature, operation);
+        }
+        if let VaporDesign(operation) = action {
+            return self.design_action(heater_dialog::Target::Vapor, operation);
         }
         let p = self.project.as_mut().ok_or_else(stale)?;
         let binding = p.binding.as_ref();
@@ -686,6 +689,7 @@ impl Workbench {
             }
             AttachWorkbench
             | HeaterDesign(_)
+            | VaporDesign(_)
             | ListCases
             | CreateCase { .. }
             | CreateBlankCase { .. }
